@@ -261,8 +261,8 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	}
 }
 
-// submit queues one job unless the same key is in flight in this process: nil when it is queued or already running, ErrStartBusy for a full queue and
-// ErrStartClosed after the shutdown began. It is Start's queueing, for a caller that has made or found the investigation itself (BEN-39 P6b).
+// submit hands one job to the pool unless the same key is in flight in this process: nil when it is taken or already running, ErrStartBusy when the pool has no
+// room and ErrStartClosed after the shutdown began. It is Start's hand-over, for a caller that has made or found the investigation itself (BEN-39 P6b).
 func (s *turnStarter) submit(job startJob) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
