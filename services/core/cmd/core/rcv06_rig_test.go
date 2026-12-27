@@ -157,10 +157,11 @@ type rcvRig struct {
 	escStarts       int
 	decisions       []orchestrator.Decision
 	counts          []intake.DispatchCount
-	forceUngoverned bool   // test 3's control: the same ESCALATE without the governed flag
-	forceAllow      bool   // test 5: the stand-in issues an ALLOW whatever the gate says (a defect of Trust the runner must refuse)
-	beforeOnce      func() // armed once, called before the next verification (the fault's timing)
-	lastTok         string // the version token the stand-in last read
+	countKey        intake.DispatchKey // the key T12 last asked for
+	forceUngoverned bool               // test 3's control: the same ESCALATE without the governed flag
+	forceAllow      bool               // test 5: the stand-in issues an ALLOW whatever the gate says (a defect of Trust the runner must refuse)
+	beforeOnce      func()             // armed once, called before the next verification (the fault's timing)
+	lastTok         string             // the version token the stand-in last read
 	n               int
 }
 
