@@ -1,8 +1,8 @@
 """Test support for the runner: a stand-in for Noema's PUBLIC API (PERD §39.2, §39.4) and a suite builder. SYNTHETIC.
 
 `FakeNoema` is a test double of the core, which does not exist yet. It speaks the endpoints of PERD §39.2 and answers from a script per
-case; it records every request so a test can prove the runner stays on the public API. It injects no fault: faults come from mock-case's
-own fault plan, loaded by the runner, and are exercised against the real mock-case by `live_check`."""
+case; it records every request so a test can prove the runner stays on the public API. It injects no fault: faults come from the ledger
+target's own control and the hostility proxy, given by the runner, and are exercised against the real ledger target by `live_check`."""
 import json
 import threading
 from dataclasses import dataclass, field
@@ -60,7 +60,7 @@ class Script:
     reconstruction: Json = field(default_factory=reconstruction)
     sse: list[tuple[str, Json]] = field(default_factory=list)
     start_status: int = 202
-    on_start: Callable[[], None] | None = None  # what the core would do to the case system when it acts
+    on_start: Callable[[], None] | None = None  # what the core would do to its target when it acts
     fresh_correlation: bool = False  # a new correlation id for every conversation started, as a core issues one
     reconstruction_for: Callable[[str], Json] | None = None  # the reconstruction as a function of the text that started the conversation
 

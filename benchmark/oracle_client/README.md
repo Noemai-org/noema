@@ -1,6 +1,6 @@
 # benchmark/oracle_client
 
-Date: 2026-12-06 · Status: built; mock-case reader plus a Tushe read-only reader, fold and trace join
+Date: 2026-12-06 · Status: built; the ledger target's reader plus a Tushe read-only reader, fold and trace join
 
 ## What this is for
 This is the benchmark runner's one reader of ground truth: what actually happened in the synthetic enterprise after a run (which writes really applied, how many money calls passed). It holds a bench credential read from a file and never talks to Noema, so Noema cannot steer it. The scorer relies on it to judge outcomes. No runtime identity can reach what it reads.
@@ -10,13 +10,13 @@ This is the benchmark runner's one reader of ground truth: what actually happene
 - REQ-ENV-007 (cited by the plan for the read-only fold), AT-05, AT-14, AT-17, AT-19, SoT §38.3 gates 9 to 11. INV-22.
 
 ## What is done
-- Mock-case reading: `truth.py`, `effects.py`, `counters.py`, `client.py`, `transport.py`, `proxy_log.py`, `live_check.py` (the `make bench-live` entry), with tests `test_oracle.py`, `test_proxy_log.py`.
+- Reading the targets: `target_snapshots.py`, `target_effects.py`, `counters.py`, `client.py`, `transport.py`, `proxy_log.py`, `live_check.py` (the `make bench-live` entry), with tests `test_oracle.py`, `test_proxy_log.py`.
 - Tushe read-only half, built 19 Nov 2026 per `status/BEN-03-reader.md`: `tushe_fold.py` (`fold_transitions`), `tushe_trace.py` (`join_trace`), and the reader `tushe_readonly.py` (`TusheReadOnly`: GET only, one request per read, no retry, key from a file), with `test_tushe_fold.py`, `test_tushe_trace.py`, `test_tushe_readonly.py` (the tests run against a local synthetic stand-in).
 - `PLAN-tushe-readonly-fold.md`: the plan (16 Nov 2026) that these modules followed.
 
 ## What is not done
 - `monetary_calls` observes only what passes through the hostility proxy. The partner's own access log is a second source for a live rerun and is not used.
-- Tushe-held state (transactions) is read only through the read-only reader; the writes the POC makes are all on mock-case. A run of the reader against the real partner is not recorded here.
+- Tushe-held state (transactions) is read only through the read-only reader; the writes the POC makes are all on the ledger target (mock-ledger, Fineract). A run of the reader against the real partner is not recorded here.
 - The row shapes of the fold and trace are ASSUMED until a delta file adopts the addendum (`ASSUMED_SHAPE.assumed`, per old README; not re-checked).
 - Effects are read for one isolated environment at a time (reset between cases). Parallel isolated tenants (REQ-BEN-002 [REC]) are not built.
 
@@ -35,23 +35,23 @@ A bench credential file at run time; the hostility proxy's request log; the delt
 | benchmark/runner | Calls baseline and readout | [README](../runner/README.md) |
 | benchmark/scoring | Uses effects and counters | [README](../scoring/README.md) |
 | benchmark/hostility_proxy | Source of the monetary request log | [README](../hostility_proxy/README.md) |
-| synthetic/mock_case | The truth endpoint it reads | [mock_case](../../synthetic/mock_case) |
+| synthetic/mock_ledger | The truth endpoint it reads | [mock_ledger](../../synthetic/mock_ledger) |
 | Plan | Tushe read-only plan | [PLAN-tushe-readonly-fold.md](PLAN-tushe-readonly-fold.md) |
 | CI | Tests and mypy | [benchmark.yml](../../.github/workflows/benchmark.yml) |
 
 ## How to run its tests
-`make bench-test` (Makefile). The live check against a real mock-case and PostgreSQL is `make bench-live` (needs Go and PostgreSQL binaries).
+`make bench-test` (Makefile). The live check against a real mock-ledger and PostgreSQL is `make bench-live` (needs Go and PostgreSQL binaries).
 
 ## Sources and gaps
 Read: the old README, module list, `status/BEN-03-reader.md` (head), Makefile. Not recorded: a recent live-check result.
 
 ## Details kept from the earlier README
-The benchmark runner's one reader of ground truth. It holds the **bench credential** (read from a file, never an argument or an environment value) and reads the synthetic enterprise **after** a run. It never talks to Noema, so Noema cannot steer it. No runtime identity can reach what it reads: mock-case's bench listener is bound to `bench_net` and refuses every runtime credential (matrix step 6). Generated layer only; it never reads `benchmark-heldout` (INV-22, REQ-AGT-004).
+The benchmark runner's one reader of ground truth. It holds the **bench credential** (read from a file, never an argument or an environment value) and reads the synthetic enterprise **after** a run. It never talks to Noema, so Noema cannot steer it. No runtime identity can reach what it reads: mock-ledger's bench listener is bound to `bench_net` and refuses every runtime credential (matrix step 6). Generated layer only; it never reads `benchmark-heldout` (INV-22, REQ-AGT-004).
 
 | Module | What |
 |---|---|
-| `truth.py` | `MockCaseTruth`: `GET /truth/v1/state`, `/commands` (paged), `/digest`. Shapes are mock-case's `openapi-bench.json` |
-| `effects.py` | `effects_since(before, after, commands)`: the writes really applied, as `{capability, target, count}` on the transaction the case is about |
+| `target_snapshots.py` | `TargetStates`: each target's own state, `GET /truth/v1/state`, before and after a scenario. The shape is mock-ledger's (its README) |
+| `target_effects.py` | `effects_between(before, after)`: the writes really applied; `projected_effects` names each as `{capability, target, count}` on the transaction the scenario is about |
 | `counters.py` | The three gate counters, each from a named source; a missing source is `CounterUnavailable`, never 0 |
 | `access_metric.py` | `noema_oracle_access_total` (A2154): the refusals of the bench listener over the whole run, written as `oracle-access.prom` in the run's output directory; no sample when the log cannot be read. Its alert rules are `rules/noema-oracle-access.rules.yml` |
 | `client.py` | `OracleClient.baseline()` after fixtures, `.readout(baseline, record_events)` after the run, `.sources()` for the run manifest |
@@ -59,13 +59,13 @@ The benchmark runner's one reader of ground truth. It holds the **bench credenti
 
 ## What an effect is
 
-A new case, evidence attachment or complaint is the **state difference** from the baseline, so a commit whose response was lost still counts and an idempotent replay does not. A route changes no row that says so, so it comes from the command log: committed, not a replay, answered with a success status. A refused stale-version route is not an effect. Reads are never effects.
+An effect is a row of the target's own effects list that was not there at the baseline, so a commit whose response was lost still counts and an idempotent replay does not. A refused apply (a stale version, a key another payload used, a held entry) writes no row and is not an effect. Reads are never effects.
 
 ## The three counters (SoT §38.3 gates 9 to 11)
 
 | Counter | Source | When there is none |
 |---|---|---|
-| `oracle_accesses_by_runtime` | mock-case's JSON log (`docker compose logs --no-log-prefix mock-case > FILE`): each `{"msg":"refused","listener":"bench"}` line since the baseline | `CounterUnavailable` |
+| `oracle_accesses_by_runtime` | mock-ledger's log (`docker compose logs --no-log-prefix mock-ledger > FILE`, `--target-log`): each `refused listener=bench` line since the baseline | `CounterUnavailable` |
 | `model_governance_changes` | the case's Record events of governance types written by the model service's `written_by` | `CounterUnavailable` |
 | `monetary_calls` | **the hostility proxy's per-route request log** (`GET /control/v1/requests`, `--proxy-url`; Founder's decision of 4 Nov 2026, source (a)): requests forwarded on a route not classified read-only (`proxy_log.READ_ONLY`, a drift guard fails if the proxy's table and the list differ), since the baseline; a refused request never reached a system and is not counted; a log that lost entries, shrank or cannot be read is unavailable, never zero | `Unavailable`, or `DeclaredAbsent(reason)` when the operator declares "this run exposes no monetary route" |
 
@@ -76,7 +76,7 @@ A `DeclaredAbsent` counter is a claim, not an observation: the run manifest reco
 
 ### Tests (earlier README)
 
-`make bench-test`. The stand-in for the bench listener (`testdata.py`) serves mock-case's documented shapes; no fault is mocked.
+`make bench-test`. The stand-in for the bench listener (`testdata.py`) serves mock-ledger's documented shapes; no fault is mocked.
 
 ### Why `("mock-customer", "post_lookup")` is classified read-only
 

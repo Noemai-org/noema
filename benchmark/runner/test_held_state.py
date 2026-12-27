@@ -62,7 +62,7 @@ class SplitState(unittest.TestCase):
 class InThePlan(unittest.TestCase):
     def test_a_held_state_is_supported_and_loads_nothing_else(self) -> None:
         s = split_plan(case(), plan(split(), source="TUSHE"), fixture=world())
-        self.assertEqual((s.mock_case, s.proxy, s.unsupported, s.held), (None, None, [], ["mock-switch.get_status SPLIT_STATE"]))
+        self.assertEqual((s.ledger_faults, s.proxy, s.unsupported, s.held), ([], None, [], ["mock-switch.get_status SPLIT_STATE"]))
 
     def test_the_same_fault_without_the_state_or_without_the_world_is_unsupported_not_dropped(self) -> None:
         for fixture in (None, world(switch="APPROVED")):
