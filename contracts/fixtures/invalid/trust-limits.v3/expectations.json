@@ -67,5 +67,14 @@
   "expiry_null.json": "type",
   "expiry_boolean.json": "type",
   "v2_document.json": "enum",
-  "v2_document_with_the_members.json": "enum"
+  "v2_document_with_the_members.json": "enum",
+  "speech_threshold_below_8500.json": "minimum",
+  "speech_threshold_zero.json": "minimum",
+  "speech_threshold_negative.json": "minimum",
+  "speech_threshold_above_10000.json": "maximum",
+  "speech_threshold_as_ratio.json": "type",
+  "speech_threshold_fractional.json": "type",
+  "speech_threshold_string.json": "type",
+  "speech_threshold_boolean.json": "type",
+  "speech_threshold_null.json": "type"
 }

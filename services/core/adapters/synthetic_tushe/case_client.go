@@ -19,8 +19,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"crypto/tls"
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"slices"
 )
 
 // CaseClient is the core's client of mock-case, the synthetic case system (PERD 34.4; REQ-ENV-001,
@@ -35,6 +39,8 @@ type CaseClient struct {
 	token string
 	http  *http.Client // reads
 	write *http.Client // writes: no connection reuse, so the transport has nothing to replay a keyed POST on (REQ-EXE-006)
+	// singleUse says write's transport is one the client made single-use; a caller's other RoundTripper is used as it is (A2282)
+	singleUse bool
 }
 
 var _ adapters.Case = (*CaseClient)(nil)
@@ -72,26 +78,46 @@ func NewCaseClient(baseURL, tokenFile string, httpClient *http.Client) (*CaseCli
 	}
 	hc := *httpClient
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &CaseClient{base: strings.TrimRight(baseURL, "/"), token: token, http: &hc, write: noReuse(&hc)}, nil
+	write, singleUse := noReuse(&hc)
+	return &CaseClient{base: strings.TrimRight(baseURL, "/"), token: token, http: &hc, write: write, singleUse: singleUse}, nil
 }
+
+// errNotSendableOnce is an empty-body write through a transport the client cannot make single-use: refused before it is sent (A2282).
+var errNotSendableOnce = errors.New("case client: an empty-body write cannot be sent once through this transport, so it was not sent")
 
 // noReuse is the client of the writes: a copy whose transport opens a connection for each request and keeps none. Go's net/http sends a request again, on its own, when a reused
 // keep-alive connection fails before any byte of the answer and the request is replayable, and a POST that carries an Idempotency-Key is (Request.isReplayable): so "one request per
 // write, never retried" (REQ-EXE-006, AGENT-08) would be false below the adapter. With no connection to reuse there is nothing to replay on. A caller-supplied RoundTripper that is
 // not an *http.Transport is the caller's and is used as it is.
-func noReuse(hc *http.Client) *http.Client {
+func noReuse(hc *http.Client) (*http.Client, bool) {
 	w := *hc
 	switch t := hc.Transport.(type) {
 	case nil:
 		base := http.DefaultTransport.(*http.Transport).Clone()
 		base.DisableKeepAlives = true
+		onlyHTTP1(base)
 		w.Transport = base
 	case *http.Transport:
 		c := t.Clone()
 		c.DisableKeepAlives = true
+		onlyHTTP1(c)
 		w.Transport = c
+	default:
+		return &w, false
 	}
-	return &w
+	return &w, true
+}
+
+// onlyHTTP1 makes the write transport speak HTTP/1.1 and nothing else. Go's HTTP/2 transport sends a request with no body again, on its own, when the target answers
+// RST_STREAM REFUSED_STREAM, whatever DisableKeepAlives says (A2320, SR2 on noema#1855), so over HTTP/2 "one send is one request" cannot be held below the adapter.
+func onlyHTTP1(t *http.Transport) {
+	t.ForceAttemptHTTP2 = false
+	t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{} // a non-nil empty map turns the transport's HTTP/2 off
+	if t.TLSClientConfig != nil {
+		cfg := t.TLSClientConfig.Clone()
+		cfg.NextProtos = slices.DeleteFunc(slices.Clone(cfg.NextProtos), func(p string) bool { return p == "h2" })
+		t.TLSClientConfig = cfg
+	}
 }
 
 // wire shapes (synthetic/mock_case/internal/api/openapi.json). Unknown fields are refused: schema drift
@@ -160,8 +186,18 @@ func strict(raw []byte, v any) error {
 	return nil
 }
 
+// maxStatusLength is the longest status a pack can declare (pack.v3, terminal_statuses), in characters.
+const maxStatusLength = 64
+
+// plainWord is whether the target's status is a word at all: 1 to 64 characters, not blank, and every one printable, so no control, hidden or broken character passes. The word itself goes through
+// unchanged and is never judged here: which one means finished is the pack's to say, and every other counts as open (EXE-18, A2036). A status that is no word refuses the whole answer.
+func plainWord(s string) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maxStatusLength &&
+		!strings.ContainsFunc(s, func(c rune) bool { return c == utf8.RuneError || !unicode.IsPrint(c) })
+}
+
 func (w wireCase) record() (adapters.CaseRecord, bool) {
-	ok := w.CaseID != "" && w.Reference != "" && w.VersionToken != "" && (w.Status == "OPEN" || w.Status == "ROUTED")
+	ok := w.CaseID != "" && w.Reference != "" && w.VersionToken != "" && plainWord(w.Status)
 	return adapters.CaseRecord{CaseID: w.CaseID, Reference: w.Reference, Status: w.Status, OwnerQueue: w.OwnerQueue,
 		Priority: w.Priority, IdempotencyKey: w.IdempotencyKey, RouteIdempotencyKey: w.RouteKey, VersionToken: w.VersionToken, CreatedAt: w.CreatedAt,
 		TenantID: w.TenantID, PrincipalID: w.PrincipalID, TransactionRef: w.TransactionRef, ReasonCode: w.ReasonCode,
@@ -322,6 +358,11 @@ func (c *CaseClient) send(ctx context.Context, method, path string, query url.Va
 	}
 	client := c.http
 	if method != http.MethodGet {
+		// A request with an empty body is replayable whatever its GetBody (A2282): through a caller's RoundTripper the client cannot make single-use, an empty-body write is
+		// refused before it is sent. Not sent is never an effect.
+		if !c.singleUse && body == nil {
+			return 0, nil, nil, errNotSendableOnce
+		}
 		client = c.write // every write, keyed or not, goes through the client that reuses no connection
 		// and is never replayable (A2081; design v4.3 §11.3): a caller's transport that is not an *http.Transport is used as it is, so a write that kept its
 		// GetBody and its Idempotency-Key would be resent by Go's transport on a lost reused connection.

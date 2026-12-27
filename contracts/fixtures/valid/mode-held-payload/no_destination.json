@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "alert": "GOVERNED_HELD_AT_ASSISTED",
+  "capability_id": "tst.cap.example_write",
+  "config_version": 3,
+  "pack_version": "tst@1.0.0",
+  "requested_mode": "GOVERNED",
+  "effective_mode": "ASSISTED",
+  "reason": "NO_HANDOFF_DESTINATION"
+}
