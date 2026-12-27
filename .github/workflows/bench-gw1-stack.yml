@@ -1159,8 +1159,9 @@ jobs:
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification of the writes is posted through it (A1346), as in the gw1-stack job
       # TRU-21, TRU-22: a capability with no mode is inactive and Trust records no ALLOW for it, so bench-up seeds each tenant's modes (bench-modes.yml) through the
       # synthetic operator, as the gw1-stack jobs do. The five operator settings are their SYNTHETIC bench values, approved by the Founder (A2149, A2186;
-      # the step-up login: OD-P-321), for the bench stacks alone; none is chosen here (A2101). SYNTHETIC.
+      # the step-up login: OD-P-321), for the bench stacks alone; none is chosen here (A2101).
       NOEMA_BENCH_MODES: "1"
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), as in the two jobs above.
       NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
       NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
       NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
