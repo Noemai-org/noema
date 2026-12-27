@@ -242,3 +242,16 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Also tested: a spent dispatch budget with no setting (no red of its own; it covers the same fix).
 - Hand mutants: dropping the hand-over test, dropping the fail-closed check and dropping the over-rate branch were all caught.
 - Conflicts raised: none; PERD 23.3 lets T12 hand over, so no conflict between A2285 and A225/A2121 remains.
+
+# Session 2026-12-27 15:30 WAT · EXE-16, #1942: the per-test mapping Codex asked for (HO)
+
+## Session summary
+- What changed: `status/EXE-16-no-case-system-tests.csv`, one row for every top-level core, benchmark and pack test function that #1942 removes or rewrites against its base (`release/G2-packs`): 1,100 rows. 586 REMOVED, 10 MOVED (the same name now sits in another file), 470 REWRITTEN, 34 REWRITTEN_FEWER_ASSERTIONS. Go `Test...` functions and Python `test_...` functions only; UI node tests are not in it (the two UI edits are described in the session of 27 Dec 15:00 above).
+- How it was made (so it can be re-run): `git diff -M` of the base against the head for test files, the functions parsed from both sides, names matched, a body compared after whitespace is removed. A REMOVED row names the commit that last touched its file (the evidence) and, as its receiver, the tests that same commit added in the same directory. A REWRITTEN row says how many assertion calls (`t.Fatal*`, `t.Error*`, `require.`, `assert`) its body had before and after.
+- What it does not prove: a receiver named for a REMOVED row is where to look, not a proof that it holds the same property; the assertion count is a counter, not a review. The 586 REMOVED rows are tests of the case system's own capabilities, connector, readers and workflows (removed with them, A2309), or of the exemption of a step after a handoff (replaced by the rule that no decision rests on a handoff). I have not read each of the 586.
+- The 34 REWRITTEN_FEWER_ASSERTIONS rows were read at the level of the removed assertion lines. Most remove a check of a case-system field (`creates_case`, `mock_case`, `CREATE_WORK_ITEM` binding, the create-escalation-case dispatch). Four are not that and need a reviewer's eye before anyone says no safety check was lost: `trust/intake/tru14_later_step_test.go` (a step of another prior decision must not get the first step's record), `trust/intake/held_slot_test.go` and `governed_budget_test.go` (the Record-only marking of a handoff, A1436), `trust/policy/policy_test.go` (the shipped policy becomes a table; its old default-deny, no-write-on-unresolved-subject and prohibited-capability checks must each be a row of the table). I did not confirm those four; this is a flag, not a finding.
+
+## Pre-work for the next agent
+- Exact next step: read the four named tests against the table of their new form, record the verdict here, and then answer Codex on #1942 with the file link.
+- Files to read first: `status/EXE-16-no-case-system-tests.csv`.
+- Do not touch: the old test names (they are the keys).

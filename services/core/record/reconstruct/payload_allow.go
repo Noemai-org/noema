@@ -8,7 +8,7 @@ package reconstruct
 // reasonCodes is the list of reason codes of PolicyEvaluatedPayload: core codes and pack codes, at least one, each once.
 var reasonCodes = reasonCodesOf()
 
-// refusalReasonCodes is that of TrustRefusedPayload since minor 4.15 (A2285): one core code more, which a refusal may state and a policy never does.
+// refusalReasonCodes is that of TrustRefusedPayload since minor 4.14 (A2285): one core code more, which a refusal may state and a policy never does.
 var refusalReasonCodes = reasonCodesOf("CAPABILITY_MODE_NOT_SET")
 
 func reasonCodesOf(more ...string) shape {
