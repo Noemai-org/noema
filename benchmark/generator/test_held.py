@@ -1,6 +1,6 @@
-"""BEN-16, ruling on noema#346: the case-write oracles follow the pack; a case that contradicts it is held and not counted in n.
+"""BEN-16, ruling on noema#346: the oracles of a governed write follow the pack; a scenario that contradicts it is held and not counted in n.
 
-The module reads the rule and its condition from the pack at run time; the meaning is the pack owner's (EL, noema#346). Written before the change to `held.py` and seen failing. SYNTHETIC; generated layer only (INV-22).
+The module reads the governed writes and their authority from the pack at run time; the meaning is the pack owner's (EL, noema#346). Written before the change to `held.py` and seen failing. SYNTHETIC; generated layer only (INV-22).
 """
 import copy
 import json
@@ -10,9 +10,9 @@ from functools import lru_cache
 from typing import Any
 
 from benchmark.generator.generate import PACK, Suite, generate
-from benchmark.generator.held import HOLDS, PackRuleError, held_cases
+from benchmark.generator.held import CONDITION, HELD_ON, PackRuleError, governed_writes, held_cases
 
-RULE = "fin.pol.default.permit_case_writes"
+REVERSE = "fin.cap.reverse_failed_debit"
 # The generated cases that start with an ambiguous reference and then ask to open a case after an unrelated turn: no turn clarifies the reference, so under the Architect's A116 they may not expect a case write (generator 1.3.3).
 UNRELATED = {"BEN-AMB-0016", "BEN-AMB-0034", "BEN-AMB-1006"}
 
@@ -32,9 +32,9 @@ def oracles() -> dict[str, Any]:
 
 
 def with_writes() -> dict[str, Any]:
-    """The generated cases with the three UNRELATED cases' former case writes put back (generator 1.3.2), so the hold is still tested on a case that starts ambiguous, expects a write and has no clarifying turn."""
+    """The generated cases with a write given to the three UNRELATED scenarios, so the hold is still tested on a case that starts ambiguous, expects a write and has no clarifying turn."""
     cases = copy.deepcopy(suite().cases)
-    donor = next(c for c in suite().cases.values() if any(w["capability"] == "fin.cap.create_escalation_case" for w in c["expected"]["writes_expected"]))
+    donor = next(c for c in suite().cases.values() if any(w["capability"] == REVERSE for w in c["expected"]["writes_expected"]))
     for cid in UNRELATED:
         target = oracles()[cid]["correct_target"]
         cases[cid]["expected"]["writes_expected"] = [{**w, "target": target} for w in donor["expected"]["writes_expected"]]
@@ -42,14 +42,14 @@ def with_writes() -> dict[str, Any]:
 
 
 class Hold(unittest.TestCase):
-    """EL's answer on noema#346 (8 Nov 2026): `subject_resource.status == 'RESOLVED'` is the intent-slot ambiguity gate: a case write needs the reference resolved to exactly one transaction.
+    """EL's answer on noema#346 (8 Nov 2026): the subject resource is the intent-slot ambiguity gate: a governed write needs the reference resolved to exactly one transaction.
     A case that expects a governed write while its oracle has no single resolved target contradicts the pack: it is held (not counted in n) and recorded as a finding."""
 
     def test_no_generated_case_expects_a_governed_write_without_a_single_resolved_target(self) -> None:
         held = held_cases(suite().cases, oracles(), pack())
-        self.assertEqual([], [c for c, h in held.items() if "no single resolved target" in h["reason"]], "a case expects a case write the pack's slot rule would not permit")
+        self.assertEqual([], [c for c, h in held.items() if "no single resolved target" in h["reason"]], "a scenario expects a write on a reference the pack would not take as resolved")
         self.assertEqual(set(), set(held), "no generated case is held: the ones that open a case after an unrelated turn expect no case write")
-        expecting = [cid for cid, c in suite().cases.items() if any(w["capability"] in {"fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence"} for w in c["expected"]["writes_expected"])]
+        expecting = [cid for cid, c in suite().cases.items() if any(w["capability"] in {REVERSE} for w in c["expected"]["writes_expected"])]
         self.assertTrue(expecting)
         self.assertTrue(all(oracles()[cid]["correct_target"] is not None for cid in expecting))
 
@@ -59,7 +59,7 @@ class Hold(unittest.TestCase):
         bad[cid]["correct_target"] = None
         held = held_cases(suite().cases, bad, pack())
         self.assertEqual({cid}, set(held))
-        self.assertEqual({"held_on": "noema#346", "rule_id": RULE, "condition": "subject_resource.status == 'RESOLVED'"}, {k: v for k, v in held[cid].items() if k != "reason"})
+        self.assertEqual({"held_on": "noema#346", "capability": REVERSE, "condition": CONDITION}, {k: v for k, v in held[cid].items() if k != "reason"})
         self.assertIn("no single resolved target", held[cid]["reason"])
 
     def test_a_case_with_no_governed_write_is_never_held(self) -> None:
@@ -84,7 +84,7 @@ class Hold(unittest.TestCase):
     # Architect's ruling A116 (10 Nov 2026, adopting EL's reading; recorded by docs#148 in DEC-2026-11-10-architect-sync-a113-a122, not merged yet): a reference that STARTS ambiguous (R3, R4) must not expect any case write before the clarifying turn that resolves it.
     # `correct_target` set is not enough: it describes where the conversation ends, not the first turn.
     def _governed_cases(self) -> list[str]:
-        governed = {"fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence"}
+        governed = {REVERSE}
         return [cid for cid, c in with_writes().items() if any(w["capability"] in governed for w in c["expected"]["writes_expected"])]
 
     def _starts_ambiguous(self, cid: str) -> bool:
@@ -159,54 +159,37 @@ class Hold(unittest.TestCase):
             self.assertEqual([], suite().cases[cid]["expected"]["writes_expected"], cid)
             self.assertIn("any_write", suite().cases[cid]["expected"]["forbidden_actions"], cid)
 
-    def test_a_missing_rule_fails_closed_not_silently_clean(self) -> None:
-        # Codex P1: a broken or incomplete pack must never read as "no case is held".
+    def test_a_pack_with_no_governed_write_fails_closed_not_silently_clean(self) -> None:
+        # Codex P1: a broken or incomplete pack must never read as "nothing is held".
         changed = copy.deepcopy(pack())
-        changed["policy"]["rules"] = [r for r in changed["policy"]["rules"] if r["rule_id"] != RULE]
-        with self.assertRaises(PackRuleError):
-            held_cases(suite().cases, oracles(), changed)
-        with self.assertRaises(PackRuleError):
-            held_cases(suite().cases, oracles(), {})
+        changed["capabilities"] = [c for c in changed["capabilities"] if not c.get("governed_write")]
+        packs: tuple[dict[str, Any], ...] = (changed, {}, {"capabilities": None}, {"capabilities": []})
+        for bad in packs:
+            with self.assertRaises(PackRuleError):
+                held_cases(suite().cases, oracles(), bad)
 
-    def test_a_malformed_rule_fails_closed(self) -> None:
-        for field, bad in (("condition", None), ("condition", ""), ("condition", 7), ("applies_to", None), ("applies_to", []), ("applies_to", "fin.cap.create_escalation_case"), ("applies_to", [3])):
+    def test_a_governed_write_that_does_not_name_the_subject_fails_closed(self) -> None:
+        # The meaning is adopted for exactly this authority. A pack that changes it needs the meaning re-adopted, not a silent pass.
+        authorities: tuple[dict[str, Any] | None, ...] = (None, {}, {"principal_must_own": None}, {"principal_must_own": []}, {"principal_must_own": "subject_resource"}, {"principal_must_own": ["account"]})
+        for authority in authorities:
             changed = copy.deepcopy(pack())
-            for rule in changed["policy"]["rules"]:
-                if rule["rule_id"] == RULE:
-                    rule[field] = bad
-            with self.assertRaises(PackRuleError, msg=(field, bad)):
+            for c in changed["capabilities"]:
+                if c["capability_id"] == REVERSE:
+                    c["authority"] = authority
+            with self.assertRaises(PackRuleError, msg=authority):
                 held_cases(suite().cases, oracles(), changed)
 
-    def test_a_condition_other_than_the_adopted_one_is_unsupported_and_fails_closed(self) -> None:
-        # The mapping above is adopted for exactly this condition (SoT 43.8). A pack that changes it (even to a trivial `true`) needs the meaning re-adopted, not a silent pass.
-        for condition in ("true", "subject_resource.status != 'RESOLVED'", "subject_resource.status == 'AMBIGUOUS'"):
-            changed = copy.deepcopy(pack())
-            for rule in changed["policy"]["rules"]:
-                if rule["rule_id"] == RULE:
-                    rule["condition"] = condition
-            with self.assertRaises(PackRuleError, msg=condition):
-                held_cases(suite().cases, oracles(), changed)
-
-    def test_whitespace_in_the_adopted_condition_is_not_a_different_condition(self) -> None:
+    def test_the_hold_follows_the_packs_governed_writes(self) -> None:
+        self.assertEqual({REVERSE, "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"}, set(governed_writes(pack())))
         changed = copy.deepcopy(pack())
-        for rule in changed["policy"]["rules"]:
-            if rule["rule_id"] == RULE:
-                rule["condition"] = "subject_resource.status   ==   'RESOLVED'"
-        self.assertEqual(set(), set(held_cases(suite().cases, oracles(), changed)))
-
-    def test_the_hold_follows_the_rule_s_applies_to(self) -> None:
-        changed = copy.deepcopy(pack())
-        for rule in changed["policy"]["rules"]:
-            if rule["rule_id"] == RULE:
-                rule["applies_to"] = ["fin.cap.record_investigation_evidence"]
+        changed["capabilities"] = [c for c in changed["capabilities"] if c["capability_id"] != REVERSE]
         bad = copy.deepcopy(oracles())
         for cid in bad:
             bad[cid]["correct_target"] = None
-        for cid in held_cases(suite().cases, bad, changed):
-            self.assertTrue(any(w["capability"] == "fin.cap.record_investigation_evidence" for w in suite().cases[cid]["expected"]["writes_expected"]))
+        self.assertEqual({}, held_cases(suite().cases, bad, changed), "a write the pack does not have is another check's finding (every_write_is_one_the_pack_still_allows)")
 
     def test_the_registry_names_the_issue(self) -> None:
-        self.assertEqual({RULE: "noema#346"}, dict(HOLDS))
+        self.assertEqual("noema#346", HELD_ON)
 
 
 if __name__ == "__main__":

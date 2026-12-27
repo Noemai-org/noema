@@ -40,8 +40,8 @@ class Golden(unittest.TestCase):
     def test_manifest_digest_is_pinned(self) -> None:
         """A change to any case changes this digest. Change it only with a generator version bump and a note on why (REQ-BEN-001)."""
         from benchmark.contracts import sha256_of
-        self.assertEqual(GENERATOR_VERSION, "1.6.0")  # 1.6.0: the thirteen cases on a frozen target expect no case write and a verified handoff (A2119); no ID, count or input changes. 1.4.1: every case carries its neutral failure_class (A1056); no ID, count or expectation changes. 1.4.0: seven N13 cases added (BEN-AUTH-0901..0905, BEN-POL-0901, BEN-HOST-0901); no existing ID or expectation changes (A829). 1.3.3: amb_change_intent (BEN-AMB-0016, -0034, -1006) expects no case write, its second turn does not clarify the reference (A116, noema#346). 1.3.2: roles are A1's (ops_agent -> ops, viewer -> audit; ruling A37, 1.3.1) and state_reversal_pending expects WAIT (alternative ESCALATE), not ALLOW (ruling A31)
-        self.assertEqual(sha256_of(suite().manifest), "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c")
+        self.assertEqual(GENERATOR_VERSION, "1.7.0")  # 1.7.0: no scenario acts on a case system (A2309): an escalation is a handoff with no write and a write is a reversal on the ledger target; what moved and what did not: test_ledger_target.py
+        self.assertEqual(sha256_of(suite().manifest), "sha256:360320c1872bf8a9fcc847b9fe033a1015f08818c340522238145c58821a8163")
 
 
 class ReversalPending(unittest.TestCase):
