@@ -34,7 +34,7 @@ class G3Scanners(unittest.TestCase):
 
     def test_the_default_steps_name_the_planted_leak_proof_and_the_secret_scan(self) -> None:
         names = [n for n, _ in gs.default_steps("gitleaks")]
-        for needed in ("secret-scan-full-history", "planted-canaries", "planted-leaks-every-surface", "no-rapid-files", "workflow-secret-refs"):
+        for needed in ("secret-scan-full-history", "planted-canaries", "planted-leak-probe-selftest", "no-rapid-files", "workflow-secret-refs"):
             self.assertIn(needed, names)
 
     def test_exit_codes_and_the_written_log(self) -> None:
