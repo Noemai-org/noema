@@ -65,7 +65,7 @@ func (w Refusals) EventID(r Refusal) (string, error) {
 func (w Refusals) Count(ctx context.Context, tx pgx.Tx, r Refusal, eventID string) (known, write bool, ended *RefusalSummary, err error) {
 	var rest *int64
 	var from, to *time.Time
-	if err := tx.QueryRow(ctx, `SELECT o_known, o_write, o_rest, o_from, o_to FROM refusal_count_t($1, $2)`, r.PrincipalID, eventID).Scan(&known, &write, &rest, &from, &to); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT o_known, o_write, o_rest, o_from, o_to FROM refusal_count_t($1, $2, $3)`, r.PrincipalID, eventID, w.Appender.Clock.Now()).Scan(&known, &write, &rest, &from, &to); err != nil {
 		return false, false, nil, fmt.Errorf("%scount a refusal: %w", errPrefix, err)
 	}
 	if rest != nil && from != nil && to != nil {
@@ -78,7 +78,7 @@ func (w Refusals) Count(ctx context.Context, tx pgx.Tx, r Refusal, eventID strin
 func (w Refusals) Close(ctx context.Context, tx pgx.Tx, tenantID string) (bool, error) {
 	var principal string
 	var s RefusalSummary
-	err := tx.QueryRow(ctx, `SELECT o_principal, o_rest, o_from, o_to FROM refusal_window_close_t()`).Scan(&principal, &s.Count, &s.From, &s.To)
+	err := tx.QueryRow(ctx, `SELECT o_principal, o_rest, o_from, o_to FROM refusal_window_close_t($1)`, w.Appender.Clock.Now()).Scan(&principal, &s.Count, &s.From, &s.To)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

@@ -49,6 +49,7 @@ func (w *rlWorld) set(t *testing.T, limit, seconds any) {
 	if _, err := w.console.Exec(ctx(t), `SELECT refusal_limit_set_t($1, $2, $3)`, limit, seconds, w.at); err != nil {
 		t.Fatal(err)
 	}
+	w.at = w.at.Add(time.Millisecond) // the refusals that follow are after the setting, as they are when the clock runs
 }
 
 type rlAnswer struct {
@@ -295,6 +296,7 @@ func TestA2151ADatabaseAt0104UpgradedEqualsANewOne(t *testing.T) {
 func TestA2156APeriodEndsByTheTimeTheCallerGivesAndNotByTheDatabasesClock(t *testing.T) {
 	w := newRlWorld(t)
 	w.set(t, 1, 60)
+	start := w.at
 	if got := w.writes(t, w.trustA, rlUser, 1); got != "W" {
 		t.Fatalf("the first refusal: %s", got)
 	}
@@ -303,12 +305,12 @@ func TestA2156APeriodEndsByTheTimeTheCallerGivesAndNotByTheDatabasesClock(t *tes
 		t.Fatalf("two refusals 59 seconds on, inside the period: %s; want both counted", got)
 	}
 	var before time.Time
-	if err := w.admin.QueryRow(ctx(t), `SELECT window_start FROM refusal_window`).Scan(&before); err != nil || !before.Equal(rlEpoch) {
-		t.Fatalf("the period starts at %v (%v); want the caller's time %v, not the database's", before, err, rlEpoch)
+	if err := w.admin.QueryRow(ctx(t), `SELECT window_start FROM refusal_window`).Scan(&before); err != nil || !before.Equal(start) {
+		t.Fatalf("the period starts at %v (%v); want the caller's time %v, not the database's", before, err, start)
 	}
 	w.age(t, time.Second)
 	a := w.refuse(t, w.trustA, rlUser)
-	if a.rest == nil || *a.rest != 2 || !a.write || a.to == nil || !a.to.Equal(rlEpoch.Add(time.Minute)) {
+	if a.rest == nil || *a.rest != 2 || !a.write || a.to == nil || !a.to.Equal(start.Add(time.Minute)) {
 		t.Fatalf("a minute on: %+v; want the period closed with 2 uncounted, ending at the caller's start plus 60 s, and this refusal written", a)
 	}
 }
