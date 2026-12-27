@@ -20,3 +20,12 @@ No held-out or oracle material was read. The suites in the tests are synthetic c
 - Exact next step: the custodian's first run; a folder shape check tool if the custodian wants one.
 - Open: the shape of the custodian's manifest is theirs; `benchmark-suite-manifest` is the contract.
 - Do not touch: held-out and oracle material; `--suite`'s guard.
+
+# Session 2026-12-27 · BEN-29 (custodian path safety)
+
+## Session summary
+- Merged main (82bfc3337). Added `benchmark/runner/test_custodian_paths.py` (15 synthetic-folder tests: links to files and folders, a link to a lookalike of the repository's held-out path, `..`, a named pipe, a folder in place of a file, an unreadable folder, and failure messages that must carry no word from a file).
+- Red commit 600811fc8 alone: 6 tests failed against the unfixed loader. Holes found: links were followed (3 tests), a named pipe blocked the load forever, and two error messages echoed a key or a value from the folder.
+- Fix in `custodian.py`: refuse any entry that is not a plain file or folder (looked at by mode, never opened), and replace quoted values in every refusal with `<value>`.
+- Not done: Windows junctions (not applicable on Linux CI; a junction is a reparse point, not a symlink, and is untested here). A race between the check and the read is not closed: the custodian's folder is assumed not to change during a run.
+- This is a tool-only implementation; it is not held-out evidence until the custodian runs it independently.
