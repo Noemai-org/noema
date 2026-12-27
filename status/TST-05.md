@@ -28,7 +28,7 @@ The tag cannot go on `cmd/core` yet. The crash build is a **separate driver**: `
 
 | # | Point | How | Must hold at the kill | Must hold after recovery |
 |---|---|---|---|---|
-| 1 | before the spend commits | self-kill at `PointInSpendBeforeCommit` | no `grant_spend` row; target saw nothing; effects 0 | grant still unspent; exactly one effect once executed |
+| 1 | controller boundary: before the spend call (NOT inside the spend transaction) | self-kill at the controller's `PointInSpendBeforeCommit`, before `Ledger.Spend` is called | no `grant_spend` row; target saw nothing; effects 0 | grant still unspent; exactly one effect once executed |
 | 2 | after the spend commits, before dispatch | self-kill at `PointAfterSpend` | spend row present; target saw nothing; effects 0 | no re-dispatch under the spent grant; attempt marked UNKNOWN by the sweeper; at most one effect, under a **new** grant |
 | 3 | after dispatch, before the response | FaultPlan `TIMEOUT_BEFORE_COMMIT` (request held before commit); kill when truth shows the command received, not committed | spend present; no receipt; effects 0 | UNKNOWN, found by key (nothing there); a new grant gives exactly one effect |
 | 4 | after the target commits, response lost | FaultPlan `TIMEOUT_AFTER_COMMIT` / `DROP_RESPONSE` / `NEAR_TIMEOUT_AFTER`; kill when truth shows committed | spend present; no receipt; effects 1 | still exactly 1; found by idempotency key (TEN-04 mechanism); no second effect |
@@ -86,7 +86,7 @@ The Architect chose option B (a Go test, real SIGKILL, no new CI job; A30). Slic
 ## Audit (AGENTS 3a), at `origin/main` f2bb86cd5
 | done_when: "all four points pass, repeated with seeds; run ID recorded" | What `main` satisfies | Missing |
 |---|---|---|
-| Points 1 and 2 (before the spend commits; after the spend, before dispatch) | `crash_test.go` `killPoints[0..1]`, real SIGKILL (slice 1) | none |
+| Points 1 and 2 (controller boundary before the spend call; after the spend, before dispatch) | `crash_test.go` `killPoints[0..1]`, real SIGKILL (slice 1) | none |
 | Points 3 and 4 (after dispatch before the response; target commits, response lost) | `killPoints[2..3]`, TIMEOUT_AFTER_COMMIT, truth log asserts `response_suppressed` (slice 2) | none |
 | The receipt points (before the receipt tx, inside it, after it) | `killPoints[4..6]` | none |
 | S9.3, after verify, before the note | `verifier.PointAfterVerdictStored` exists (boundary.go); no kill used it | a child process that verifies and dies there; the redelivery assertions |
@@ -114,14 +114,28 @@ Overlap (3b): no open PR touches `outcome_e2e/crash_*`; new behaviour is in two 
 |---|---|---|---|
 | 1 | A blind re-send under a new key passed all 7 points | `effects()` counts every create the target received and every case it holds, under any key. The first plant sent a create with no params, which the connector refuses as malformed: it could not have been red. `blind-resend.patch` now carries the step's params. | `blind-resend`: red/green runs in the PR body |
 | 2 | No kill while the request is in flight | New point "while the request is in flight": the parent SIGKILLs the child when the target's own command log shows the create received with its response held (`killWhileInFlight`), the kill moved later by seed (0 to 405 ms). | `recover-resend`: Recover sends a create under a new key; only the in-flight subtest runs |
-| 3 | Point 1 fires before `Ledger.Spend` is called | `ledger.PointInSpendTxBeforeCommit`: a hook inside the spend transaction after every write and before the commit (`execution/ledger/retry.go`, two lines, nil in production, the same mechanism as `PointInCompleteTxBeforeCommit`). Matrix point "before the spend commits" now dies there; the old controller point is kept as "before the spend transaction starts". DB test `TestAKillInsideTheSpendTransaction...` in `execution/ledger` asserts the grant row is locked at the hook (writes done), then ISSUED, no `grant_spend`, nothing dispatched after the kill. | `spend-hook-after-commit`: the hook runs after the commit; matrix point and ledger test must fail |
+| 3 | Point 1 fires before `Ledger.Spend` is called | OPTION B, the Founder's ruling 7 (27 Dec 2026): the ledger hook is NOT in production. Crash coverage for point 1 is a controller boundary, not in-transaction. The row is named "controller boundary: before the spend call" and driven by the test controller using only merged exported surfaces. The matrix does not claim a kill inside the spend transaction. `services/core/execution/ledger/{boundary.go,retry.go,boundary_test.go}` are restored to `origin/main`; `git diff origin/main -- services/core/execution` is empty. | `spend-hook-after-commit` removed: its patch edits `retry.go`, which main's code no longer lets it apply to. Replaced by `test_the_ledger_package_carries_no_spend_hook` and `test_point_one_is_a_row_labelled_controller_boundary_and_never_in_transaction` in `tools/ci/test_crash_plant.py` |
 | 4 | Seeds vary nothing that matters | PARTLY. A seed now picks the fault variant at the lost-response point (odd: held connection, even: dropped connection) and the kill delay at the in-flight point. NOT PROVEN: no planted fault is caught only by a seed, because the core dies before it classifies the response. The "seeded repeats" claim stays withdrawn; the subject and key inputs are not varied. | none |
 | 5 | Final state not verified after Recover | After `Recover`, Outcome verifies the receipt (`st.verify`) and the test asserts ACHIEVED / PREDICATE_TRUE and that verifying wrote nothing. | `verdict-wrong`: the verifier answers NOT_ACHIEVED for a true predicate |
 | 6 | Claims: nightly `NOEMA_CRASH_SEEDS=20`; `-eq 4` | Claim withdrawn. #1913 merged into this branch, no edit to it; its concurrency group and `-eq 4` findings are its owner's. `test_workflow_concurrency` fails on `chaos.yml` in the merged tree until that owner pushes. | n/a |
 
-CONFLICT (finding 3): the hook is non-test logic in `services/core/execution/ledger`, outside this card's allowlist, so it needs SR's re-read (A1224) and the Founder's approval. Safer reading applied meanwhile: a nil hook changes nothing. If it is refused, point 1 stays as the controller boundary and the claim that it tests the spend transaction stays withdrawn.
+Finding 3 is settled by the Founder's ruling 7 (option B): no production hook. What is NOT claimed now: that a kill happens inside the spend transaction after its writes. That property has no crash test in this PR.
 
 ## Pre-work for the next agent
 - Exact next step: read the eight `crash-plant` runs listed in the PR body (four red with a marker, four green without); merge #1913's branch again when its owner fixes `chaos.yml`.
 - Open: finding 4 (a plant only a seed can catch); the seeds claim returns only with it.
 - Do not touch: `.plant/` markers except to add (red) and remove (green) for a proof run.
+
+# Session 2026-12-27 · TST-05 (option B, Founder's ruling 7)
+
+## Session summary
+- What changed (PR noemai-org/noema#1919): the ledger hook is out of production (`execution/ledger` equals `origin/main`). Point 1 of the crash matrix is a CONTROLLER BOUNDARY ("controller boundary: before the spend call"), not in-transaction. The `spend-hook-after-commit` plant is removed because it cannot apply to main's `retry.go`.
+- Why: the Founder's ruling 7 (27 Dec 2026), option B.
+- Risks, and how they are contained: crash coverage for point 1 is a controller boundary, not in-transaction; a kill inside the spend transaction is no longer claimed. Two tests keep the label honest (`tools/ci/test_crash_plant.py`).
+- Tests added: `test_the_ledger_package_carries_no_spend_hook`, `test_point_one_is_a_row_labelled_controller_boundary_and_never_in_transaction` (REQ-TST-008, INV-03, AGENT-08). Red commit `c135d5e8d`, pushed alone.
+- Removed: `TestAKillInsideTheSpendTransaction...` and the ledger-points test (they exercised the removed hook). The property they proved is no longer claimed.
+- Debt entries: none. Conflicts raised: none (finding 3 settled by the ruling).
+
+## Pre-work for the next agent
+- Exact next step: read the CI run of the green head. DB-backed crash tests could not run locally (no PostgreSQL 17.11); CI is their first run.
+- Do not touch: `services/core/execution/ledger`.

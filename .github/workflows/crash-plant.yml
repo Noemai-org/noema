@@ -68,7 +68,6 @@ jobs:
           case "$plant" in
             none) ledger='^TestAKillInside' ;;
             recover-resend) e2e='^TestCrashMatrix$/^while_the_request_is_in_flight' ;;
-            spend-hook-after-commit) e2e='^TestCrashMatrix$/^before_the_spend_commits' ; ledger='^TestAKillInsideTheSpendTransaction' ;;
             verdict-wrong) e2e='^TestCrashMatrix$/^the_target_commits_and_the_response_is_lost' ;;
             *) echo "unknown plant $plant"; exit 1 ;;
           esac

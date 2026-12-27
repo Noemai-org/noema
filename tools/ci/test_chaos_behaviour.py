@@ -17,7 +17,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PATH = ROOT / ".github" / "workflows" / "chaos.yml"
 DECISION = ROOT / "services" / "core" / "trust" / "decide" / "decision.go"
-POINTS = ("before_the_spend_commits", "after_the_spend_commits_and_before_dispatch", "after_dispatch,_before_the_response_is_classified", "the_target_commits_and_the_response_is_lost")
+POINTS = ("controller_boundary:_before_the_spend_call", "after_the_spend_commits_and_before_dispatch", "after_dispatch,_before_the_response_is_classified", "the_target_commits_and_the_response_is_lost")
 ALL_POINTS = POINTS + ("after_the_receipt_is_built,_before_its_transaction_starts", "inside_the_receipt_transaction,_after_its_writes_and_before_commit", "after_the_receipt_commits")
 TRUST_TESTS = ("TestTEN02ReplayedScenariosGiveIdenticalTrustDecisions", "TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant", "TestAnEarlyEscalateIsRecordedWithTheBasisNullAndNoGrant", "TestAGrantTheRealWriterIssuedIsLoadedVerifiedAndExecutedByExecution")
 IN_SCOPE = ("services/core/trust/decide/x.go", "services/core/execution/x.go", "services/core/outcome/x.go", "services/core/evidence/x.go", "services/core/adapters/x.go", "services/core/record/x.go",

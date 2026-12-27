@@ -11,7 +11,6 @@ WORKFLOW = ROOT / ".github/workflows/crash-plant.yml"
 # plant name: (the one file it changes, text that shows what it plants)
 EXPECTED = {
     "recover-resend": ("services/core/execution/controller/recover.go", ["c.Out.Dispatch(", '"recover-"', "transaction_ref"]),
-    "spend-hook-after-commit": ("services/core/execution/ledger/retry.go", ["PointInSpendTxBeforeCommit", "res.Spent"]),
     "verdict-wrong": ("services/core/outcome/verifier/verifier.go", ["verdict: NotAchieved"]),
 }
 

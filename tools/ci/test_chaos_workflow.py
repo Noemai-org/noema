@@ -16,7 +16,7 @@ TEXT = PATH.read_text(encoding="utf-8") if PATH.exists() else ""
 # `on:` parses as the boolean True in YAML 1.1.
 DOC = yaml.safe_load(TEXT) if TEXT else {}
 SUBSET_POINTS = (
-    "before_the_spend_commits",
+    "controller_boundary:_before_the_spend_call",
     "after_the_spend_commits_and_before_dispatch",
     "after_dispatch,_before_the_response_is_classified",
     "the_target_commits_and_the_response_is_lost",

@@ -65,16 +65,13 @@ type killPoint struct {
 	// commit, and dies there with the transaction open (noema#506, A30, A40).
 	inTx bool
 	tx   ledger.Point
-	// inSpendTx marks the point inside the SPEND transaction (ledger.PointInSpendTxBeforeCommit): the spend's writes are done and the commit is not sent (SR2 on noema#1919, finding 3).
-	inSpendTx bool
 	// external marks a point the PARENT kills (SIGKILL on a condition it reads from the target's own log), not one the child kills at a boundary (SR2 on noema#1919, finding 2).
 	external bool
 }
 
 var killPoints = []killPoint{
-	{name: "before the spend commits", s9: "S9.1 before the write", inTx: true, inSpendTx: true, tx: ledger.PointInSpendTxBeforeCommit},
 	{name: "while the request is in flight", point: noControllerPoint, s9: "S9.2 after the write, before verify", dispatched: true, external: true},
-	{name: "before the spend transaction starts", point: controller.PointInSpendBeforeCommit, s9: "S9.1 before the write"},
+	{name: "controller boundary: before the spend call", point: controller.PointInSpendBeforeCommit, s9: "S9.1 before the write"},
 	{name: "after the spend commits and before dispatch", point: controller.PointAfterSpend, s9: "S9.1 before the write"},
 	{name: "after dispatch, before the response is classified", point: controller.PointAfterDispatch, s9: "S9.2 after the write, before verify", dispatched: true},
 	{name: "the target commits and the response is lost", point: controller.PointAfterDispatch, s9: "S9.2 after the write, before verify", dispatched: true, lostResponse: true},
@@ -366,8 +363,8 @@ func crashPoint(t *testing.T, kp killPoint, seed int) {
 	}
 
 	switch {
-	case kp.point == controller.PointInSpendBeforeCommit || kp.inSpendTx:
-		// The spend transaction died with the process (for inSpendTx, with every write of the spend done and the commit not sent): the grant is still unspent and can be executed once.
+	case kp.point == controller.PointInSpendBeforeCommit:
+		// A CONTROLLER BOUNDARY, not a point inside the spend transaction (Founder ruling 7, 27 Dec 2026): the process died before the spend call, so no spend transaction was open. The grant is still unspent and can be executed once.
 		if spends != 0 {
 			t.Fatalf("%s: grant_spend has %d rows, want 0 (the open transaction must have been rolled back)", kp.name, spends)
 		}

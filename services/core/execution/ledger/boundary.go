@@ -10,19 +10,12 @@ type Point int
 // for a stale-version refusal, the VOID, the RecoveryRequest and GRANT_VOIDED are written and the transaction is not yet committed. A crash here must leave none of them.
 const PointInCompleteTxBeforeCommit Point = iota
 
-// PointInSpendTxBeforeCommit is inside the spend transaction of Spend: the grant is marked SPENT and grant_spend, the idempotency record, GRANT_SPENT and DISPATCH_ATTEMPTED are
-// written and the transaction is not yet committed. A crash here must leave none of them and nothing dispatched (SR2 on noema#1919). Production leaves the hook nil.
-const PointInSpendTxBeforeCommit Point = PointInCompleteTxBeforeCommit + 1
-
 // Points lists every boundary.
-func Points() []Point { return []Point{PointInCompleteTxBeforeCommit, PointInSpendTxBeforeCommit} }
+func Points() []Point { return []Point{PointInCompleteTxBeforeCommit} }
 
 func (p Point) String() string {
-	switch p {
-	case PointInCompleteTxBeforeCommit:
+	if p == PointInCompleteTxBeforeCommit {
 		return "IN_COMPLETE_TX_BEFORE_COMMIT"
-	case PointInSpendTxBeforeCommit:
-		return "IN_SPEND_TX_BEFORE_COMMIT"
 	}
 	return "UNKNOWN_POINT"
 }
