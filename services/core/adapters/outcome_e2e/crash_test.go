@@ -23,6 +23,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -209,7 +210,8 @@ func killWhileInFlight(t *testing.T, st *stack, cmd *exec.Cmd, kp killPoint, see
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	deadline := time.Now().Add(90 * time.Second)
+	clk := clock.System{}
+	deadline := clk.Now().Add(90 * time.Second)
 	for {
 		select {
 		case err := <-done:
@@ -220,10 +222,11 @@ func killWhileInFlight(t *testing.T, st *stack, cmd *exec.Cmd, kp killPoint, see
 			if c.Operation == "create_case" && c.ResponseSuppressed {
 				time.Sleep(time.Duration(seed*7%10) * 45 * time.Millisecond) // the seed moves the kill later inside the wait (0 to 405 ms; the core gives up at dispatchMS)
 				_ = cmd.Process.Signal(syscall.SIGKILL)                      // the target has the create and the core is still waiting for the answer
-				return buf.Bytes(), <-done
+				waitErr := <-done                                            // Wait has returned, so the output copiers are finished: read the buffer only now
+				return buf.Bytes(), waitErr
 			}
 		}
-		if time.Now().After(deadline) {
+		if clk.Now().After(deadline) {
 			_ = cmd.Process.Kill()
 			<-done
 			t.Fatalf("%s: the target never showed a create in flight", kp.name)
