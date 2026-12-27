@@ -147,8 +147,7 @@ class G3HiddenWorkflow(unittest.TestCase):
                 self.assertRegex(s["uses"], r"@[0-9a-f]{40}$")
         self.assertIs(steps(DOC)[0]["with"]["persist-credentials"], False)
 
-    def test_the_bench_pack_name_and_a_harness_setting_are_absent(self) -> None:  # A964, A362, A875, A1233
-        self.assertNotIn("gwsyn", TEXT)
+    def test_no_harness_setting_or_stack_is_named(self) -> None:  # A362, A875, A1233 (the bench pack's name is kept out of .github by packs/tests, A964)
         self.assertNotRegex(TEXT, r"(?i)NOEMA_BENCH_[A-Z_]*=|docker compose|--profile")
 
 
