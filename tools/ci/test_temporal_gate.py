@@ -149,7 +149,7 @@ class Workflow(unittest.TestCase):
 
     def test_a_change_of_what_the_tests_run_on_starts_the_real_run(self) -> None:
         (step,) = [s for s in self.doc["jobs"]["changed"]["steps"] if s.get("id") == "changed"]
-        (pattern,) = re.findall(r"grep -qE '([^']+)'", step["run"])
+        (pattern,) = re.findall(r"changed_gate\.py [^']*'([^']+)'", step["run"])  # the one gate every component workflow asks (A2207, PLT-02)
         for path in ("services/core/cmd/core/compose_lapses.go", "deploy/compose/docker-compose.yml", ".github/workflows/core-temporal.yml", "tools/ci/temporal_gate.py"):
             self.assertRegex(path, pattern)
         self.assertNotRegex("ui/src/main.tsx", pattern)
