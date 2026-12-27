@@ -109,3 +109,66 @@ Overlap: noema#1464 edits the same bridge files and has a case connector over ot
 ## Pre-work for the next agent
 - Exact next step: noema#1785 merges this branch. A rule that is added to `execution/bridge/revalidate.go` or `dispatch.go` before noema#1785 merges must be added to the connector too: the text merge of the retired files can be clean.
 - Open questions (owner): none. Files to read first: `whole_list_test.go`. Do not touch: the frozen files.
+
+# Session 2026-12-24 18:00 WAT · EXE-16 (HO's builder, part C for release C: the wiring and the retirement, noema#1785)
+
+## Audit
+| Part of REQ-EXE-011 | Before | Now |
+|---|---|---|
+| The case step runs on the pack's binding | The switch of `bridge/dispatch.go` and `revalidate.go`, by capability id | `completeCaseSeams` and `servedWork` (`cmd/core/compose_execution_site.go`) give `casesource.Over` the bindings and finished statuses of every served pack |
+| No capability id in execution code | Four, pinned | None: `TestNoCapabilityLiteralAppearsInExecutionCode` asserts zero; none in any non-test file of the core either |
+| The steps' capabilities | Constants of the bridge | `stepCapabilitiesOf` (`compose_steps.go`): the pack's `archetype_bindings`; `deliverersOf` (`compose_handoff_arrivals.go`) and the follow-up of a verification (`compose_verifier.go`) too |
+| One composition of the step activities | `buildEscalatePorts` (reached by tests only) and a second, live one | `stepActivities`, the live one; a missing part is named and nothing half-built comes back |
+| Golden and G1 results identical | - | No golden, recording or assertion about them changed; see "Checks" |
+
+Overlap: noema#1738 and noema#1744 (in the release branch, merged in again), noema#1704 (merged in), noema#1752 (the workflow-word guard; read, not changed).
+
+## Session summary
+- What changed (PR links): noema#1785. Release C; it waits for releases A and B and for noema#1704.
+- Two served packs that disagree stop the build: about a binding (`unionDescriptors`), a finished status (`errFinishedConflict`), the connector of the case system (`errCaseConnectors`) or the archetype of a capability (`errArchetypeConflict`).
+- A pack that lacks something: a capability with no `adapter_binding` has no path, its revalidation is an error (E7 voids the grant) and nothing is sent. With one of the three step archetypes, or one of their bindings, missing, no step starts at all: Trust is not asked, the log says `steps_not_bound` once, and the matter stays with the person who opens it in the console. It is never a half-done handoff.
+- The complaint capability gets no `adapter_binding` (HO's ruling). `TestTheComplaintIsRefusedByTheComposedCoreAndNothingIsSent` passes at the red commit (the old path) and at the green one: no adapter at E5, `NO_ADAPTER_FOR_CAPABILITY` at E9, no request. The bridge's mapping for it is gone; the connector's command is reached by tests only.
+- Differences on the live path, all stricter: the seven listed for noema#1704, which now apply, and (8) two versions given for one target are refused (the old path refused any count but one); (9) a grant for a capability no pack binds is void at the revalidation, before it is spent, and not only refused at the dispatch; (10) the case settings also need `NOEMA_EVIDENCE_SOURCE_CASE`: without it the seams stay empty and the setting is a named gap (deploy sets the three together, in `bench-stack.yml`); (11) a pack that binds the create as a handoff delivery (`DELIVER_HANDOFF`) starts no such step, because the console is the only destination (A2043).
+- Changed test input, not assertions of behaviour: the bridge's fixtures now carry one reference as the grant's target and the case's transaction, and rows with an owner; `real_grant_test.go` had two different references for one matter. Two raw expectations moved because of a listed difference: the label of the expected version, and `PARAMETER_NOT_ENCODABLE` for a payload that is not text.
+- `loadWorkerGrantKeys` was reached by tests only and is gone. Its rule "one or two keys" is the key ring's own; the test now gives three keys to the live loader and sees the refusal. The live setting takes 1 to 999 as before.
+- `packs/tests/test_fin_adapter_binding.py` read the names from `dispatch.go`. It now reads two sources, the capability's input schema and the connector's own list for the command, and both must equal the `param_map`.
+- `tools/ci/neutrality_guard.json` has one new entry (`execution/casesource` may import `adapters/caseconnector`), by the rule that already lets that package import the client (A949, A1225). The baseline only shrinks. SR reads this path.
+- Risks, and how they are contained: the live path of a write changes. The parity proof (noema#1704) compares it with a frozen copy of the old one; the end-to-end suites run on it.
+- Tests added (REQ-EXE-003, REQ-EXE-011, REQ-CAP-002, REQ-TRU-010; INV-03, INV-05, INV-11, INV-12, INV-14, INV-19): `compose_steps_test.go`, `archetypes_test.go`, `site_test.go`, `casesource_test.go`, "two versions" in `scoped_connector_test.go`. Red `3a65303b0`, first failing assertion `archetypes_test.go:28`.
+- Faults: wrong tenant, principal and subject (`TestTheComposedRevalidationRefusesAnotherOwnersCase`); a replayed key and a spent grant (`TestG2ASpentCreateGrantExecutedAgainMakesNoSecondCase`); concurrent writes (`TestConcurrentComplaintsOfOneCaseCreateExactlyOne`, `TestG2ACreateRacedByAnotherWriterAfterRevalidationMakesNoSecondCase`); a version that moved (`TestG2ARouteRacedByAnotherWriterAfterRevalidationIsRefusedAndTheGrantIsVoided`); a crash at each point (`TestCrashMatrix`); a lost reply (`TestUS06TheTargetCommitsAndTheResponseIsLostThenOutcomeFindsTheCaseByKey`). The end-to-end harnesses now run on the generic path.
+- Hand mutants: 31 distinct, on every changed branch; each built and was caught by a named test. Two survived the first run: a seam given twice was read again (test added), and a check of the major that the strict reader already makes (removed).
+- noema#1744 changed the retired `revalidate.go` while this was open: a list that says it is whole and names a next page proves nothing. The connector holds the rule now (noema#1704). noema#1744's test `TestAWholeListThatNamesANextPageProvesNothing` keeps its three cases and its assertions: the two revalidations run on the generic path, the read back on `CaseReadBack`, which still uses `wholelist.go`. `TestTheComposedRevalidationTakesNoAbsenceFromAListThatNamesANextPage` proves the create through the composed core over HTTP; the complaint has no composed path to prove (it is refused).
+- Checks, run locally on the tree with the release branch at `e00916268` (noema#1738 and noema#1744) merged in: all tests of `cmd/core` (goldens, G1, GW1, US-06 and US-18 included), all of `execution`, `adapters` (the parity proof and `outcome_e2e` included), `evidence` and `outcome`, `orchestrator/portadapters/trust`, and `packs/tests/test_fin_adapter_binding.py` pass. All of `orchestrator`, `trust/intake` and `trust/recorder` passed on the tree before that merge. The rest of `trust` was not run here. The red was not seen in CI (queue; comment on noema#1785, A770). No CI result was read for the green.
+- Red checks to expect: `pr-base-guard` while stacked, and `core-frozen-diff`, which does not turn green when noema#1704 merges: it counts `adapters/outcome_e2e` as a connector because that directory holds `doc.go` and `README.md` (A1169, on the base since noema#990), and this change must adapt its tests. It needs an exemption or a ruling (HO, Architect); it is never merged past.
+- Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
+
+## Workflow words that stay (noema#1752's guard, run locally)
+The core, the contracts and the model service held 1643 findings at the base and hold 1510 now; `execution/bridge` went from 173 to 24. No capability id is left. What remains, by reason:
+- Contracts (183) and the model service (129): published or generated from them; a rename is a new version (AGENT-15).
+- Stored names: Temporal's `EscalateCase`, `EscalateWorkflowName`, `EndEscalation`, `ReadBackCase` and the `escalate_` prefix, and the states ESCALATE, ESCALATING and ESCALATED (A1859): `workflows` (52), `orchestrator/escalation.go` (38), `worker_start.go` (34). Running and recorded histories need them.
+- The case system's port and its readers: `adapters/case.go` (47), `evidence/portread` (86), `evidence/caseread` (38), `evidence/standinsource` (35), `execution/bridge/orchestration.go` (24), `execution/casesource` (25). They name the one system they read. They can move behind the connector.
+- Names in the composition (`cmd/core`, 435, of which `compose_escalation.go` 80): Go names, setting names and log words. They can be renamed without a stored effect, except the settings, which deploy uses.
+- Trust, explanation and the edge's test tools (about 290): Record payload keys, reason words of the pack and names. To be read one by one before a rename.
+
+## Pre-work for the next agent
+- Exact next step: when releases A and B and noema#1704 are on `main`, retarget noema#1785, merge `main` in and run the full CI.
+- Open questions (owner): the in-flight horizon and the deduplication window of the case system have no value, so `Describe` is not called and nothing depends on it (Architect); the case client of this base reads any status but OPEN and ROUTED as malformed, so a finished case in the list is an error and stops a new case until `fix/EXE-18-case-client-own-words` lands (HO); `benchmark/runner/faultplan.py:29` and `test_policy_trigger.py:2` name the retired `revalidate.go` in a comment (benchmark owner).
+- Files to read first: `services/core/cmd/core/compose_execution_site.go`, `services/core/cmd/core/compose_steps.go`, `services/core/execution/casesource/site.go`.
+- Do not touch: the frozen `oldpath_*_test.go` of `adapters/caseconnector`; the golden files.
+
+# Session 2026-12-24 22:30 WAT · EXE-16, hostile read of release C (HO)
+
+## Session summary
+- What changed (PR links): noema#1794. Four findings of an independent hostile read, each fixed test first. Red `d886f5513`.
+- `TestNoFileOutsideTheCoreNamesTheQualificationKeySettings` failed at every head since the workflow-word baseline was merged: the baseline named `ring.go`, and a file outside the core may not (A1024). Go's test cache printed the earlier pass, because the test reads files the cache does not track. One word of an error text ("lowercase") changed and the baseline no longer names the file. No entry was added to the allowed list. Run the core suite with `-count=1`.
+- `stepCapabilitiesOf` accepted a step that merely had a binding. A pack whose route is read back from another system, or is prohibited, would have created the case and then stopped. It now asks `caseBindings`, the rule the case connector itself uses, for all three steps. The shipped packs were not affected.
+- A stored GOVERNED counted under a pack that hands over somewhere else than the console. `NewPackCaps` now takes the handoff itself and holds it at ASSISTED unless the pack names the console (A1996, A2046).
+- `judge` ignored a change the connector reported for a fact the pack does not declare. Every reported change now voids the grant.
+- Tests added (REQ-EXE-003, REQ-TRU-010, REQ-TRU-017, REQ-CAP-002; INV-03, INV-17): cases in `compose_steps_test.go`, `scoped_connector_test.go`, `packcaps_test.go` and `modesource/handoff_test.go`.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none beyond the section above.
+- Open questions (owner): none new.
+- Files to read first: `services/core/cmd/core/compose_steps.go`.
+- Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.

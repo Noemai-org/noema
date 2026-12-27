@@ -2,10 +2,10 @@ package bridge_test
 
 // TST-01 gap 3 (INV-05, INV-18, REQ-CAP-002; INV-08, REQ-EXE-002). Everything here is SYNTHETIC.
 //
-// INV-05, at the dispatcher: of every capability ID the fintech pack registers, prohibited or not, and of any ID made up, only the allowed ones the bridge maps
-// (create_escalation_case, route_to_internal_owner, record_investigation_evidence and log_complaint_reference) may reach an adapter. Every other ID, every prohibited
-// one included, gets NO_ADAPTER_FOR_CAPABILITY, makes no adapter call, and has no revalidation either (so a grant for it is void at E7). log_complaint_reference is in
-// the mapped set whether or not EXE-09 (ruling A185) has landed: its own behaviour is proved by its own tests, and this test never asserts anything about it.
+// INV-05, at the dispatcher: of every capability ID the fintech pack registers, prohibited or not, and of any ID made up, only the allowed ones the pack binds
+// (create_escalation_case, route_to_internal_owner and record_investigation_evidence) may reach an adapter. Every other ID, every prohibited
+// one included, gets NO_ADAPTER_FOR_CAPABILITY, makes no adapter call, and has no revalidation either (so a grant for it is void at E7). log_complaint_reference is one
+// of them: the pack gives it no adapter_binding.
 // INV-08, at the dispatcher: the key the adapter sees is the key of the request, whatever the attempt number.
 
 import (
@@ -17,7 +17,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 )
@@ -41,7 +40,7 @@ func loadRegistry(t testing.TB) *registry.Registry {
 	return r
 }
 
-var mapped = map[string]bool{bridge.CapCreateEscalationCase: true, bridge.CapRouteToInternalOwner: true, bridge.CapRecordInvestigationEvidence: true, bridge.CapLogComplaintReference: true}
+var mapped = map[string]bool{capCreate: true, capRoute: true, capEvidence: true}
 
 // checkNoPath: whatever shape of request names id, nothing is dispatched to an adapter and nothing is revalidated.
 func checkNoPath(t failer, id string) {
@@ -49,7 +48,7 @@ func checkNoPath(t failer, id string) {
 	for _, withRecords := range []bool{false, true} {
 		for _, shape := range shapes {
 			cr, rr := &recorder{write: ack}, &recordsRecorder{write: ack}
-			d := bridge.CaseDispatcher{Case: cr}
+			d := caseDispatcher{Case: cr, Table: shippedBindings}
 			if withRecords {
 				d.Records = rr
 			}
@@ -63,7 +62,7 @@ func checkNoPath(t failer, id string) {
 			}
 			v := &recorder{get: openCase()}
 			step := controller.PlanStep{CapabilityID: id, Params: req.Params}
-			if rev, err := (bridge.CaseRevalidator{Case: v}).Revalidate(context.Background(), recordGrant(), step); err == nil || rev.Passed || len(v.finds) != 0 {
+			if rev, err := (caseRevalidator{Case: v, Records: rr, Table: shippedBindings}).Revalidate(context.Background(), recordGrant(), step); err == nil || rev.Passed || len(v.finds) != 0 {
 				t.Fatalf("%q: revalidation gave %+v, %v; want an error (the grant is void) and no read", id, rev, err)
 			}
 		}
@@ -123,7 +122,7 @@ func TestINV08TheAdapterSeesTheRequestsKeyForEveryAttempt(t *testing.T) {
 		key := "idk_v1_" + rapid.StringMatching(`[a-f0-9]{8,64}`).Draw(rt, "key")
 		attempt := rapid.Int64Range(1, 9).Draw(rt, "attempt")
 		cr, rr := &recorder{write: ack}, &recordsRecorder{write: ack}
-		d := bridge.CaseDispatcher{Case: cr, Records: rr}
+		d := caseDispatcher{Case: cr, Records: rr}
 		for _, shape := range []func() controller.DispatchRequest{createReq, evidenceReq} {
 			req := shape()
 			req.IdempotencyKey, req.Attempt = key, attempt
