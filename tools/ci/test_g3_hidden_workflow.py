@@ -1,0 +1,191 @@
+"""G3 hidden layer (A2329, A2331, A2332; REQ-TST-013, INV-22): what .github/workflows/g3-hidden.yml can and cannot do, read from the PARSED file, and a log scan over what its commands print.
+
+The checks that matter for a hidden run: the workflow uploads nothing but the totals file; the seed never reaches a log or an argument; the repository is never written. Each check has a planted fault in this file that it must
+catch (A2323), so a check that cannot fail would itself fail. SYNTHETIC; the seed below is a throwaway string.
+"""
+import copy
+import pathlib
+import re
+import sys
+import unittest
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+PATH = ROOT / ".github" / "workflows" / "g3-hidden.yml"
+TEXT = PATH.read_text(encoding="utf-8") if PATH.exists() else ""
+DOC = yaml.safe_load(TEXT) if TEXT else {}
+UPLOAD = "actions/upload-artifact@"
+FAKE_SEED = "THROWAWAY-TEST-SEED-0123456789abcdef-A"
+
+
+def steps(doc: dict) -> list[dict]:
+    return doc["jobs"]["hidden"]["steps"]
+
+
+def uploads(doc: dict) -> list[dict]:
+    return [s for s in steps(doc) if str(s.get("uses", "")).startswith(UPLOAD)]
+
+
+def upload_problems(doc: dict) -> list[str]:
+    """Every way the workflow could upload more than the totals file."""
+    found = []
+    ups = uploads(doc)
+    if len(ups) != 1:
+        found.append(f"{len(ups)} upload steps")
+    for s in ups:
+        path = str(s.get("with", {}).get("path", "")).strip()
+        if path != "${{ runner.temp }}/hidden-totals/hidden-totals.json":
+            found.append("an upload names something other than the totals file")
+        if any(k in s.get("with", {}) for k in ("include-hidden-files",)):
+            found.append("hidden files are included")
+    for s in steps(doc):
+        run = str(s.get("run", ""))
+        if "upload" in run.lower() and "uses" not in s:
+            found.append("a run step uploads by hand")
+    return found
+
+
+def log_problems(doc: dict) -> list[str]:
+    """Every way a step could put the seed or a scenario in the log or an argument."""
+    found = []
+    for s in steps(doc):
+        run = str(s.get("run", ""))
+        if re.search(r"(?m)^\s*set\s+-\S*x", run) or "xtrace" in run:
+            found.append("a step traces its commands")
+        if re.search(r"echo[^\n]*\$\{?(NOEMA_HIDDEN_SEED|SUITE_DIR)", run.replace('"::add-mask::$NOEMA_HIDDEN_SEED"', "")):
+            found.append("a step echoes the seed or the scenario directory")
+        if re.search(r"\b(cat|ls|head|tail|find|tee)\b[^\n]*(SUITE_DIR|hidden-suite)", run):
+            found.append("a step reads the scenarios to the log")
+        if "secrets." in run:
+            found.append("a secret is spliced into a shell script")
+        if re.search(r"--seed\b", run):
+            found.append("the seed is passed as an argument")
+    if "ACTIONS_STEP_DEBUG" in TEXT_OF(doc):
+        found.append("debug logging is switched on")
+    return found
+
+
+def TEXT_OF(doc: dict) -> str:
+    return yaml.safe_dump(doc)
+
+
+class G3HiddenWorkflow(unittest.TestCase):
+    def test_it_is_dispatched_by_hand_only_in_the_protected_environment(self) -> None:
+        self.assertTrue(TEXT, "no g3-hidden.yml")
+        self.assertEqual(set(DOC[True]), {"workflow_dispatch"})
+        self.assertEqual(DOC["jobs"]["hidden"]["environment"], "g3-hidden")
+        self.assertEqual(DOC["permissions"], {"contents": "read"})
+        self.assertEqual(set(DOC["jobs"]), {"hidden"})
+
+    def test_the_only_secret_is_the_seed_and_it_is_read_only_through_the_environment_of_a_step(self) -> None:
+        self.assertEqual(set(re.findall(r"secrets\.([A-Za-z0-9_]+)", TEXT)), {"G3_HIDDEN_SEED"})
+        for s in steps(DOC):
+            if "secrets." in yaml.safe_dump(s):
+                self.assertEqual(set(s.get("env", {})) & {"NOEMA_HIDDEN_SEED"}, {"NOEMA_HIDDEN_SEED"})
+                self.assertNotIn("secrets.", str(s.get("run", "")))
+                self.assertNotIn("secrets.", str(s.get("with", "")))
+        self.assertNotIn("vars.", TEXT)
+        self.assertNotIn("github.token", TEXT)
+
+    def test_the_inputs_are_one_choice_and_every_expression_is_known(self) -> None:
+        self.assertEqual(set(DOC[True]["workflow_dispatch"]["inputs"]), {"kind"})
+        self.assertEqual(DOC[True]["workflow_dispatch"]["inputs"]["kind"]["options"], ["practice", "final"])
+        allowed = re.compile(r"^(inputs\.kind|secrets\.G3_HIDDEN_SEED|runner\.temp|github\.run_id|steps\.(canary|verdict)\.outputs\.code)$")
+        for expr in re.findall(r"\$\{\{\s*(.*?)\s*\}\}", TEXT):
+            self.assertRegex(expr, allowed)
+
+    def test_it_uploads_nothing_but_the_totals_file(self) -> None:
+        self.assertEqual(upload_problems(DOC), [])
+
+    def test_a_planted_upload_of_a_scenario_file_is_caught(self) -> None:  # A2323
+        for mutate in (
+            lambda d: uploads(d)[0]["with"].update(path="${{ runner.temp }}/hidden-suite"),
+            lambda d: uploads(d)[0]["with"].update(path="${{ runner.temp }}/hidden-totals/hidden-totals.json\n${{ runner.temp }}/hidden-suite/manifest.json"),
+            lambda d: steps(d).append({"uses": "actions/upload-artifact@x", "with": {"path": "benchmark/out"}}),
+            lambda d: steps(d).append({"run": "gh run upload scenario.json"}),
+            lambda d: uploads(d)[0]["with"].update({"include-hidden-files": True}),
+        ):
+            doc = copy.deepcopy(DOC)
+            mutate(doc)
+            self.assertNotEqual(upload_problems(doc), [])
+
+    def test_the_seed_never_reaches_a_log_or_an_argument(self) -> None:
+        self.assertEqual(log_problems(DOC), [])
+        self.assertNotIn("ACTIONS_STEP_DEBUG", TEXT)
+
+    def test_a_planted_echo_or_trace_of_the_seed_is_caught(self) -> None:  # A2323
+        for mutate in (
+            lambda d: steps(d)[2].update(run="set -eu\necho $NOEMA_HIDDEN_SEED\n"),
+            lambda d: steps(d)[2].update(run="set -x\npython -m benchmark.hidden generate"),
+            lambda d: steps(d)[2].update(run='python -m benchmark.hidden generate --seed "$NOEMA_HIDDEN_SEED"'),
+            lambda d: steps(d)[2].update(run='ls "$SUITE_DIR"'),
+            lambda d: steps(d)[2].update(run="python x ${{ secrets.G3_HIDDEN_SEED }}"),
+        ):
+            doc = copy.deepcopy(DOC)
+            mutate(doc)
+            self.assertNotEqual(log_problems(doc), [])
+
+    def test_the_seed_is_masked_before_use_and_every_seed_step_checks_in_order(self) -> None:
+        order = [s.get("name") for s in steps(DOC)]
+        self.assertLess(order.index("Mask the seed and check its fingerprint against status/G3.md"), order.index("Generate the scenarios inside the run (never uploaded) and check them against the spec"))
+        for s in steps(DOC):
+            if "NOEMA_HIDDEN_SEED" in s.get("env", {}):
+                self.assertIn('echo "::add-mask::$NOEMA_HIDDEN_SEED"', s["run"])
+        self.assertIn("fingerprint --kind", steps(DOC)[2]["run"])
+
+    def test_the_scenarios_are_made_outside_the_workspace_and_the_job_fails_unless_the_run_counts(self) -> None:
+        self.assertEqual(DOC["jobs"]["hidden"]["env"]["SUITE_DIR"], "${{ runner.temp }}/hidden-suite")
+        last = steps(DOC)[-1]
+        self.assertIn("exit 1", last["run"])
+        self.assertEqual(last["env"]["CODE"], "${{ steps.verdict.outputs.code }}")
+
+    def test_actions_are_pinned_and_checkout_keeps_no_credentials(self) -> None:
+        for s in steps(DOC):
+            if "uses" in s:
+                self.assertRegex(s["uses"], r"@[0-9a-f]{40}$")
+        self.assertIs(steps(DOC)[0]["with"]["persist-credentials"], False)
+
+    def test_the_bench_pack_name_and_a_harness_setting_are_absent(self) -> None:  # A964, A362, A875, A1233
+        self.assertNotIn("gwsyn", TEXT)
+        self.assertNotRegex(TEXT, r"(?i)NOEMA_BENCH_[A-Z_]*=|docker compose|--profile")
+
+
+class LogScan(unittest.TestCase):
+    """What the commands print is fixed words only: run them on the throwaway seed and scan the output (the seed, its integer, its fingerprint, a case id)."""
+
+    def test_the_command_output_holds_no_seed_fingerprint_or_case_id(self) -> None:
+        import contextlib
+        import io
+        import os
+        import tempfile
+
+        from benchmark.hidden import __main__ as cli, seeds
+
+        needles = [FAKE_SEED, str(seeds.derive(FAKE_SEED)), seeds.fingerprint(FAKE_SEED)]
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = pathlib.Path(tmp) / "G3.md"
+            ledger.write_text(f"fingerprint final {seeds.fingerprint(FAKE_SEED)} status: unused\n", encoding="utf-8")
+            os.environ["NOEMA_HIDDEN_SEED"] = FAKE_SEED
+            try:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    cli.main(["fingerprint", "--kind", "final", "--ledger", str(ledger)])
+                    cli.main(["generate", "--out", str(pathlib.Path(tmp) / "suite")])
+                    cli.main(["totals", "--kind", "final", "--out", str(pathlib.Path(tmp) / "t.json")])
+                    cli.main(["verdict", "--totals", str(pathlib.Path(tmp) / "t.json")])
+                    cli.main(["canary-run"])
+            finally:
+                os.environ.pop("NOEMA_HIDDEN_SEED", None)
+        text = buf.getvalue()
+        self.assertTrue(text.strip())
+        self.assertFalse(any(n in text for n in needles))
+        self.assertIsNone(re.search(r"BEN-[A-Z]+-\d{4}", text))
+        # the scan itself can fail: a planted echo is found
+        planted = text + "\nseed=" + FAKE_SEED
+        self.assertTrue(any(n in planted for n in needles))
+
+
+if __name__ == "__main__":
+    unittest.main()
