@@ -1,6 +1,6 @@
 {
   "ruleset_id": "fin.recon.rules",
-  "version": 4,
+  "version": 5,
   "label": "SYNTHETIC",
   "entities": {
     "debit": {
@@ -227,6 +227,14 @@
         "switch"
       ],
       "condition": "exists(debit where debit.status == 'KNOWN' and debit.state == 'POSTED') and exists(switch where switch.status == 'KNOWN' and switch.state in ['TIMED_OUT','EXECUTION_OUTCOME_UNKNOWN']) and not exists(credit where credit.status == 'KNOWN' and (credit.state == 'CREDITED' or (credit.state == 'NOT_CREDITED' and credit.terminal == true)))"
+    },
+    {
+      "id": "R9",
+      "classification": "INSUFFICIENT_EVIDENCE",
+      "uses": [
+        "reversal"
+      ],
+      "condition": "exists(reversal where reversal.status == 'KNOWN' and reversal.state == 'POSTED')"
     },
     {
       "id": "R5",
