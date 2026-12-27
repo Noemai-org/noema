@@ -229,14 +229,15 @@ The model service's compile answer, `{intent_object, canonical_input}`, has no s
 - **Migration note.** Nothing that validated before stops validating: no schema or fixture uses the three words, and the Decision Record's `reason_codes` is an array of core or pack codes, so an old record is still valid. A consumer with its own copy of the closed list (a switch on `CoreReasonCode`) must add the three; the core's is `decide.coreCodes`. Packs may not reuse a core code (`packcheck`): no shipped pack holds the three. Regenerated: the Go, Pydantic and TypeScript models.
 - **Tests.** The Go test above; a valid fixture for each of the three (`contracts/fixtures/valid/enums/`).
 
-## enums.v1 to enums.v4, one core reason code added: EVALUATION_FAILED (OUT-04; A2315, OD-P-326; REQ-TRU-010, REQ-STM-001; AGENT-15)
+## enums.v6, one core reason code added: EVALUATION_FAILED (OUT-04; A2315, OD-P-326; REQ-TRU-010, REQ-STM-001; AGENT-15)
 
-Date: 2026-12-26.
+Date: 2026-12-27.
 
-- **What changed.** `CoreReasonCode` gains `EVALUATION_FAILED` (additive, so the files keep their names; the list goes from 23 to 24). It is the one reason of the ESCALATE that Trust records for an action whose evaluation failed as often as the pack allows (`failed_evaluation_repeats` below). Such a decision claims nothing about the evaluation: its evidence, policy and freshness are null and each layer of its authority is `NOT_EVALUATED`. The four versions of the list are kept equal, as for the codes before it. `errors.v5` lists it under the agent's class `UNDETERMINED`, which is what a code no list names already reads.
-- **Migration note.** Nothing that validated before stops validating, and no database migration is needed: no table names a core code. A reader built before this change refuses a decision that carries the code, so every reader of decisions is deployed before the core that writes it. Regenerated: the Go, Pydantic and TypeScript types and `v1-public-surface.json`.
+- **What changed.** A new `enums.v6.json` is `enums.v5.json` with `EVALUATION_FAILED` added at the end of `CoreReasonCode` (24 codes become 25 with v5's one). It is the one reason of the ESCALATE that Trust records for an action whose evaluation kept failing. `enums.v1` to `enums.v5` are not edited (AGENT-15; a first version of this change edited v1 to v4 in place and was withdrawn).
+- **Who reads it.** `decision-record.v2` (minor 2.1) and `decision-record.v3` (3.1) read the list of v6. No Record event payload does: no rule is applied to a failed evaluation, so no POLICY_EVALUATED is written for it.
+- **Migration note.** See the note in `INVENTORY.md`. Nothing that validated before stops validating, and no database migration is needed. A reader built before this change refuses a decision that carries the code.
 - **Pack text.** None is needed: a pack says nothing about a core code. A person's sentence for the new reason is the pack owner's to add, in a pull request of its own.
-- **Tests.** `TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList` (24 codes); the four pin tests keep their digests and compare a file without this one addition (`tools/contracts/ruled_additions.py`); fixture `valid/enums/CoreReasonCode__accepts_evaluation_failed.json`; `cmd/core/wait_failed_handoff_test.go`.
+- **Tests.** `tools/contracts/test_a2315_enums_v6.py`; `TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList` (25 codes); the pin tests of v1 to v5 keep their digests with no exception.
 
 ## enums.v1, one core reason code added: ROUNDS_EXHAUSTED; common.v1, SlotName has a maximum length (ruling A814 items 2 and 4, interim, relayed; both Founders)
 
@@ -765,7 +766,7 @@ Date: 2026-12-25. Status: the rulings are **Interim**; one Founder approves this
 
 ## record-event.v4, minor 4.14: three payloads, one event type, one security kind and one void reason (CON-10; A1956, A1957, A1960, A2303, A1062, A1828, Interim; TRU-15; CAP-01; AGENT-15)
 
-Date: 2026-12-24. Status: the rulings are **Interim**; one Founder approves this pull request (A111). One minor carries six additions, because six producers wait on the contract and each would otherwise take a minor of its own.
+Date: 2026-12-24. Status: the rulings are **Interim**; one Founder approves this pull request (A111). One minor carries six additions, because six producers wait on the contract and each would otherwise take a minor of its own. Minor 4.14 also holds a second, independent additive change: main's TRU-21 (A2285) writes TRUST_REFUSED at 4.14 with its reason list in `enums.v5`. Both changes are additive, and `contracts/v1-public-surface.json` records each (SR2 on noema#1830).
 
 - **What changed.** A minor change in place (the file keeps its name) in `record-event.v4.json`, `record-event.v5.json` (byte for byte, A1062) and `record-event.v6.json` (references read from `common.v3`, A1828). One event type is added, `POLICY_NO_RULE_MATCHED`, last in the list (77 types).
 
@@ -933,6 +934,27 @@ Four new schemas; no existing file is edited.
 - **assurance-requirement.v1** is the params (`required_assurance: STEP_UP`, `actor_kind`) by which a pack's CONFIRM rule requires step-up for one actor kind (A1557). No pack sets one, and no default is built (OD-P-232). The pack check and the Trust check are BEN-39 P8.
 - **Migration note.** These are new schemas: nothing is migrated and nothing produces them yet. The task named a pack field `agent_requires_step_up`; A1557 ruled "a pack rule may require STEP_UP by actor kind", so it is rule params, not a pack member, and no pack version is needed.
 - **Tests.** `tools/contracts/test_ben39_p1b.py` and `tools/contracts/test_a1728_reply_contradictions.py` (A1728: the progress and outcome matrix, one invalid fixture per contradiction); fixtures `{valid,invalid}/{action-proposal,agent-key-list,proposal-reply,assurance-requirement}`.
+
+## enums.v5: the reason of a capability with no mode setting (TRU-21; ruling A2285; AGENT-15; 26 Dec 2026)
+
+`schemas/enums.v5.json` sits beside `enums.v4.json`, which is not edited (`tools/contracts/test_a2285_enums_v5.py` pins it and v1 to v3).
+
+- **What changed.** `CoreReasonCode` gains one code at its end, `CAPABILITY_MODE_NOT_SET`: a write refused because the enterprise never set a mode for its capability, so the capability is inactive (REQ-TRU-017). Every other list, value, order and description is v4's.
+- **It is not `MODE_NOT_ENABLED`.** That code is a Mode 2 proposal refused because the deployment does not enable the mode (REQ-TRU-011). This one is about the mode of one capability of one tenant.
+- **Who reads it.** `decision-record.v2` at minor 2.1 and `decision-record.v3` at minor 3.1 (`reason_codes`), and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6` at minor 4.14. `PolicyEvaluatedPayload` keeps the list of `enums.v3`: a policy never states this reason.
+- **Compatibility.**
+
+  | Writer or stored document | Reader | Result |
+  |---|---|---|
+  | A stored record at 2.0 | The schema at 2.1 | Valid, unchanged |
+  | A new record without the code (it says 2.0) | A reader pinned to the schema at 2.0 | Valid |
+  | A new record with the code (it says 2.1) | The schema at 2.1 | Valid |
+  | A new record with the code (it says 2.1) | A reader pinned to the schema at 2.0 | **Refused**: the code is not in its list. No such reader is in this repository |
+
+- **An agent.** `errors.v5` maps no class to the code, so an agent is shown the one generic class, `UNDETERMINED` (A1717, OD-P-230), never the code. Which class it should have is the Founder's.
+- **The registry.** `state-registry.md` lists the code in the row of the Decision Record's `reason_codes`; the same line goes into the docs repository's copy.
+- **Migration note.** Additive; the note is in [INVENTORY.md](INVENTORY.md). No stored record is migrated.
+- **Tests.** `tools/contracts/test_a2285_enums_v5.py`; `services/core/trust/recorder/mode_not_set_test.go` (the stored record and its event); fixtures `{valid,invalid}/enums.v5`, `valid/decision-record.v{2,3}/reject_capability_mode_not_set.json`, `valid/record-event.v{4,6}/TrustRefusedPayload__a_capability_with_no_mode_set.json`.
 
 ## enums.v4, common.v3 and errors.v5: the Mode 2 agent's lists, ids and coarse reason classes (BEN-39 P1a; rulings A1490 and its amendments, A1512, A1618; AGENT-15)
 

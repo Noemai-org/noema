@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -183,6 +184,10 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 	if err != nil {
 		return TrustParts{}, fmt.Errorf("cmd/core: the rate check (RateLimits): %w", err)
 	}
+	modeSettings, err := modegate.NewSettings(loginPool, timeout) // A2285: a capability nobody enabled is refused on the Record, not only in a log line
+	if err != nil {
+		return TrustParts{}, err
+	}
 	svc := &intake.Service{
 		Ports: intake.Ports{
 			Intents: adapters.Intents, Writes: adapters.Writes, Capabilities: adapters.Capabilities, Scope: adapters.Scope, Authority: adapters.Authority,
@@ -192,6 +197,7 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 		Rates:       rates, // every write (TRU-11, A1726)
 		Clock:       adapters.Clock,
 		PackVersion: adapters.PackVersion,
+		Modes:       modeSettings,
 	}
 	port := trustport.Port{Evaluator: svc, Intents: intents, Records: recs}
 	return TrustParts{Trust: port, Bindings: port, Dispatches: dispatches, Signer: signer, Service: svc}, nil

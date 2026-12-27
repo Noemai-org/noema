@@ -1869,7 +1869,7 @@ func (t RecordEventV4TrustRefusedNoIntentPayload) MarshalJSON() ([]byte, error) 
 type RecordEventV4TrustRefusedNoIntentPayloadReasonCodesItem string
 
 // RecordEventV4TrustRefusedPayload is generated from record-event.v4.json#$defs/TrustRefusedPayload.
-// The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio...
+// The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15); its reason list is that of minor 4.14 (A2285...
 type RecordEventV4TrustRefusedPayload struct {
 	DecisionId  CommonV1DecisionId                                `json:"decision_id"`
 	ReasonCodes []RecordEventV4TrustRefusedPayloadReasonCodesItem `json:"reason_codes"`

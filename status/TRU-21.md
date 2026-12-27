@@ -204,3 +204,53 @@ Free text only, no behaviour change: refusal messages, comments, README, migrati
 - Open questions (owner): none.
 - Files to read first: `execution/ledger/spend.go`, `execution/controller/mode_gate.go`.
 - Do not touch: nothing held.
+
+# Session 2026-12-26 17:40 WAT · TRU-21 · the reason of a capability with no mode set (A2285)
+
+## Audit table (AGENTS §3a)
+
+| Item of A2285 | What the base already had | Built here |
+|---|---|---|
+| A capability with no mode set is refused with a recorded reason | It was refused: the mode gate at T15 (`NO_CONFIG`). The evaluation ended UNKNOWN, no decision was recorded, and only a log line said why. The user had already been asked to confirm. | `trust/intake/steps_modes.go`: the last question of T11. REJECT, recorded before it is returned, with no confirmation asked. |
+| A closed code, never free text | `modes.CodeNoConfig` is internal. `MODE_NOT_ENABLED` is about the deployment mode (REQ-TRU-011). | `CAPABILITY_MODE_NOT_SET` in `CoreReasonCode`. |
+| Additive contract change with the AGENT-15 steps | `enums.v1` to `v4` are pinned. | `enums.v5`; minors 2.1, 3.1 and 4.14; the notes in `INVENTORY.md` and `README.md`; the models regenerated. |
+| Failing test first | | Red commit `000842ea0`, pull request noema#1895. |
+
+## Session summary
+- What changed (PR links): noema#1895.
+- Why: ruling A2285; REQ-TRU-017 ("A capability is inactive until the customer explicitly enables it").
+- Why T11: PERD 23.3 lets T15 end only in ALLOW, and T12 to T14 have their own outcomes. T11 is the last step that may refuse a write as not permitted. The question comes after the policy and the finality gate, so their own answers are unchanged.
+- Risks, and how they are contained: the question permits nothing. The Recorder's gate still reads the setting in the transaction that issues the grant, so a setting that appears or goes between the two is judged there. A setting that cannot be read ends in UNKNOWN, never "not set". The tenant is the session's; a tenant with no login is an error.
+- Tests added (REQ-TRU-017, REQ-TRU-001, REQ-AUD-001, REQ-SEC-004; INV-03, INV-25): `trust/intake/mode_not_set_test.go`, `trust/recorder/mode_not_set_test.go`, `modegate/settings_test.go`, `cmd/core/mode_not_set_test.go` (the whole turn over real PostgreSQL, and its control), `tools/contracts/test_a2285_enums_v5.py`.
+- Regression cases added: the same.
+- Tests changed, none weakened: the pins that name the newest list, the minor of `TRUST_REFUSED` (4.11 to 4.14), the hash of `decision-record.v2`, and the golden `governed_body.v4.json` (the version of one event and the hashes that follow from it).
+- Not done here: a write refused because the mode is OFF, READ or SHADOW, or because an ASSISTED step has no named approver, still leaves a log line only (A2285 names the missing mode alone). `errors.v5` maps no class to the code, so an agent is shown `UNDETERMINED`; the class is the Founder's (A1717).
+- The registry of the docs repository gets the same line in docs#449.
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, 20, each caught (one needed a stricter test: a read must not even ask for its plan): the question skipped, asked of a read, asked of another tenant, a failed read taken as set and as not set, the answer inverted, only the first step asked, another code, another authority, the refusal not stopping the step, the call removed from T11; the reader with no time limit, with no name, for another capability, with an error dropped, with OFF taken as not set, with everything set; the record always at 2.0 and always at 2.1; the composition without the reader.
+- Boundary and fault cases: no setting, OFF, a tenant with no login, an empty name, an ended context, a plan of two steps in both orders, a plan that is not valid (left to T14), a read whose planner fails, no reader, the Record failing (UNKNOWN, no ID).
+- Try to break it: a client cannot name the tenant or the capability asked about (the session's and the plan's). A setting made between T11 and T15 lets the next turn go on; one removed does not exist, settings are only added. A replay of the turn evaluates again and records again, as every refusal does.
+
+## Pre-work for the next agent
+- Exact next step: SR reads noema#1895 after release C (noema#1794) has merged.
+- Open questions (owner): the agent class of the code (the Founder); whether the other mode refusals get reasons of their own (the Founder).
+- Files to read first: `trust/intake/steps_modes.go`, `contracts/README.md` (enums.v5).
+- Do not touch: `trust/recorder/mode_gate.go`; it stays the gate that authorises.
+
+# Session 2026-12-27 14:00 WAT · TRU-21, SR2's finding on 963cf2cf2 (HO, at the Steward's request)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1895 retargeted to `main` (release C, noema#1794, has merged) and `main` merged in (no conflicts, no rebase). T11 no longer asks for a capability's mode setting before T12's hand-over: for a write whose capability the mode ledger covers, T12 is asked first (it only reads), and when it hands the matter to a person (a breached clock, a spent dispatch budget) the setting is not asked about; a T12 that fails closed is not a hand-over, so the refusal stands. `decide.StepResult.GoesOn()` is added (the same two lines as in noema#1942, so the two merge without a conflict).
+- Why: SR2 on `963cf2cf2` (NOT READY): with a breached clock and no mode set the outcome was REJECT, which raises no handoff (A225, A2121). A2285 keeps the refusal narrow: an absent mode only; OFF, READ, SHADOW and a missing approver are not recorded by this reason.
+- Risks, and how they are contained: T12 now runs a second time for such a write (once in T11, once at step 12). T12 only reads (clocks, routing, the handoff-routed check, the dispatch count) and sets `slaPhase` to the same value, so the second run answers the same.
+- Tests added: `TestA2320ABreachedClockIsHandedOverEvenWhenTheCapabilityHasNoModeSetting` (red first: T11 terminal, setting asked, seen failing before the fix) and `TestA2320ASpentDispatchBudgetIsHandedOverEvenWhenTheCapabilityHasNoModeSetting`; REQ-TRU-012, REQ-TRU-014, A2285, A2320.
+- Mutants, all caught by the intake tests: hand-over never recognised; a failing T12 counted as a hand-over; always a hand-over; T12 asked with no mode reader.
+- Regression cases added: the two tests above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the new head; the Founder approves; when this merges, noema#1942 (which carries the same fix) takes this version of `steps_t10_t12.go` on its next merge of `main`.
+- Do not touch: `trust/recorder/mode_gate.go`.

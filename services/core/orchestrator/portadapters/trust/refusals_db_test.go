@@ -78,7 +78,7 @@ func refRequest(raw, turn string) intake.RefusalRequest {
 
 func (w *refWorld) limit(t *testing.T, n, seconds int) {
 	t.Helper()
-	if _, err := w.console.Exec(recCtx(t), `SELECT refusal_limit_set_t($1, $2)`, n, seconds); err != nil {
+	if _, err := w.console.Exec(recCtx(t), `SELECT refusal_limit_set_t($1, $2, $3)`, n, seconds, recEpoch); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -295,7 +295,7 @@ func TestA2156WhenTheCountCannotBeKeptTheRefusalItselfIsWritten(t *testing.T) {
 	w := newRefWorld(t)
 	w.limit(t, 1, 60)
 	a := w.adapter(t, 1)
-	if _, err := w.admin.Exec(recCtx(t), `REVOKE EXECUTE ON FUNCTION refusal_count_t(text, text) FROM trust_rw`); err != nil {
+	if _, err := w.admin.Exec(recCtx(t), `REVOKE EXECUTE ON FUNCTION refusal_count_t(text, text, timestamp with time zone) FROM trust_rw`); err != nil {
 		t.Fatal(err)
 	}
 	for _, turn := range []string{refTurn, refTurn2, refTurn2} {

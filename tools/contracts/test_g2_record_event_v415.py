@@ -63,7 +63,7 @@ class TheMinor(Minor415):
         self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED"])
 
     def test_the_table_keeps_what_the_writers_write_and_lists_the_new_minor(self):  # A1136: no writer changes with this minor
-        self.assertEqual(TABLE["TRUST_REFUSED"], {"schema_version": "4.11", "payload": "TrustRefusedPayload", "also_written_as": ["4.15"]})
+        self.assertEqual(TABLE["TRUST_REFUSED"], {"schema_version": "4.14", "payload": "TrustRefusedPayload", "also_written_as": ["4.15"]})
         self.assertEqual(TABLE["EXPLANATION_RENDERED"],
                          {"schema_version": "4.14", "payload": "ExplanationRenderedPayload", "also_written_as": ["3.0", "4.15"]})
 
@@ -111,7 +111,9 @@ class TheForms(Minor415):
 
     def test_the_refusal_code_and_the_principal_have_the_shapes_the_contracts_already_have(self):
         d = defs("v4")
-        self.assertEqual(d[NO_INTENT]["properties"]["reason_codes"]["items"], d["TrustRefusedPayload"]["properties"]["reason_codes"]["items"])
+        # the decision form reads enums.v5 since 4.14 (A2285: one code more, CAPABILITY_MODE_NOT_SET, which a refusal with no intent never has); the other form keeps enums.v3
+        decision = json.loads(json.dumps(d["TrustRefusedPayload"]["properties"]["reason_codes"]["items"]).replace("enums.v5.json", "enums.v3.json"))
+        self.assertEqual(d[NO_INTENT]["properties"]["reason_codes"]["items"], decision)
         for name in (NO_INTENT, SUMMARY):
             self.assertTrue(d[name]["properties"]["principal_ref"]["$ref"].endswith("/PrincipalId"))
 

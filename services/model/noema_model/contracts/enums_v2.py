@@ -92,7 +92,6 @@ class EnumsV2CoreReasonCode(StrEnum):
     NO_RUNNABLE_CAPABILITY = 'NO_RUNNABLE_CAPABILITY'
     MISSING_SLOT = 'MISSING_SLOT'
     ROUNDS_EXHAUSTED = 'ROUNDS_EXHAUSTED'
-    EVALUATION_FAILED = 'EVALUATION_FAILED'
 
 
 # EnumsV2DataSensitivity. Source: enums.v2.json#$defs/DataSensitivity

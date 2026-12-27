@@ -296,8 +296,7 @@
         "POLICY_STALE",
         "INTERNAL_ERROR",
         "RECORD_INTEGRITY_FAILURE",
-        "CALLBACK_DELIVERY_FAILED",
-        "EVALUATION_FAILED"
+        "CALLBACK_DELIVERY_FAILED"
       ]
     },
     "AgentReasonClassCodesNotExecuted": {

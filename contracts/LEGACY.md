@@ -29,6 +29,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
 
+## Excused: `enums.v4.json` (TRU-21, A2285)
+
+`enums.v5` is v4 plus one core reason code, `CAPABILITY_MODE_NOT_SET`. Every list and value of v4 stays correct, and only the schemas that carry the reason of a Trust refusal read v5 (`decision-record.v2` and `v3`, and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6`). It becomes legacy when a ruling moves the other contracts to v5.
+
 ## Excused: `intent-object.v4.json` (BEN-39 P1c)
 
 `intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
@@ -93,3 +97,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 - `contracts/README.md` and `contracts/INVENTORY.md` do not yet point to this file: both are in the diff of noema#1516, which ruling A1386 keeps this pull request from touching. The pointer is one line each, after GW1 merges.
 - `packs/schemas/fin/**` is not moved under the fin pack, and the three `pack_id_literal` findings are not removed: see `status/NEU-06.md`.
 - Description-only leaks in current versions (`common.v2`, `connector-mapping.v1`, `capability-descriptor.v3`, `enums.v3`, `decision-record.v3`) need a new version or an approved in-place fix (NEU-01 Q4); not decided here.
+
+## Excused: `enums.v5.json` (OUT-04, A2315)
+
+`enums.v6` is v5 plus one core reason code, `EVALUATION_FAILED`. Every list and value of v5 stays correct, and only the Decision Record reads v6 (`decision-record.v2` and `v3`); no Record event payload carries the new code, because a failed evaluation applies no rule and writes no POLICY_EVALUATED. It becomes legacy when a ruling moves the other contracts to v6.
