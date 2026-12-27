@@ -842,6 +842,27 @@ Four new schemas; no existing file is edited.
 - **Migration note.** These are new schemas: nothing is migrated and nothing produces them yet. The task named a pack field `agent_requires_step_up`; A1557 ruled "a pack rule may require STEP_UP by actor kind", so it is rule params, not a pack member, and no pack version is needed.
 - **Tests.** `tools/contracts/test_ben39_p1b.py` and `tools/contracts/test_a1728_reply_contradictions.py` (A1728: the progress and outcome matrix, one invalid fixture per contradiction); fixtures `{valid,invalid}/{action-proposal,agent-key-list,proposal-reply,assurance-requirement}`.
 
+## enums.v5: the reason of a capability with no mode setting (TRU-21; ruling A2285; AGENT-15; 26 Dec 2026)
+
+`schemas/enums.v5.json` sits beside `enums.v4.json`, which is not edited (`tools/contracts/test_a2285_enums_v5.py` pins it and v1 to v3).
+
+- **What changed.** `CoreReasonCode` gains one code at its end, `CAPABILITY_MODE_NOT_SET`: a write refused because the enterprise never set a mode for its capability, so the capability is inactive (REQ-TRU-017). Every other list, value, order and description is v4's.
+- **It is not `MODE_NOT_ENABLED`.** That code is a Mode 2 proposal refused because the deployment does not enable the mode (REQ-TRU-011). This one is about the mode of one capability of one tenant.
+- **Who reads it.** `decision-record.v2` at minor 2.1 and `decision-record.v3` at minor 3.1 (`reason_codes`), and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6` at minor 4.14. `PolicyEvaluatedPayload` keeps the list of `enums.v3`: a policy never states this reason.
+- **Compatibility.**
+
+  | Writer or stored document | Reader | Result |
+  |---|---|---|
+  | A stored record at 2.0 | The schema at 2.1 | Valid, unchanged |
+  | A new record without the code (it says 2.0) | A reader pinned to the schema at 2.0 | Valid |
+  | A new record with the code (it says 2.1) | The schema at 2.1 | Valid |
+  | A new record with the code (it says 2.1) | A reader pinned to the schema at 2.0 | **Refused**: the code is not in its list. No such reader is in this repository |
+
+- **An agent.** `errors.v5` maps no class to the code, so an agent is shown the one generic class, `UNDETERMINED` (A1717, OD-P-230), never the code. Which class it should have is the Founder's.
+- **The registry.** `state-registry.md` lists the code in the row of the Decision Record's `reason_codes`; the same line goes into the docs repository's copy.
+- **Migration note.** Additive; the note is in [INVENTORY.md](INVENTORY.md). No stored record is migrated.
+- **Tests.** `tools/contracts/test_a2285_enums_v5.py`; `services/core/trust/recorder/mode_not_set_test.go` (the stored record and its event); fixtures `{valid,invalid}/enums.v5`, `valid/decision-record.v{2,3}/reject_capability_mode_not_set.json`, `valid/record-event.v{4,6}/TrustRefusedPayload__a_capability_with_no_mode_set.json`.
+
 ## enums.v4, common.v3 and errors.v5: the Mode 2 agent's lists, ids and coarse reason classes (BEN-39 P1a; rulings A1490 and its amendments, A1512, A1618; AGENT-15)
 
 `schemas/enums.v4.json`, `schemas/common.v3.json` and `schemas/errors.v5.json` sit beside the versions they extend; `enums.v3`, `common.v2` and `errors.v4` (and every earlier version) are not edited (`tools/contracts/test_ben39_p1a.py` pins their SHA-256). Four carried descriptions are reworded in the new versions because they named a pack or an industry (`ConsequenceLevel`, `Finality`, `Vertical`, `ResourceRef`; INV-14, the neutrality guard's ratchet); every value, pattern and type is carried unchanged.

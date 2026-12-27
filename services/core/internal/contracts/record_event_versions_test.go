@@ -116,7 +116,7 @@ func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1
 		"CIRCUIT_STATE_CHANGED":    "4.8",
 		"TRIPWIRE_FIRED":           "4.9",
 		"POLICY_EVALUATED":         "4.10",
-		"TRUST_REFUSED":            "4.11",
+		"TRUST_REFUSED":            "4.14",
 		"SLA_EVALUATED":            "4.12",
 		"HANDOFF_OPENED":           "4.13",
 		"APPROVAL_GRANTED":         "4.0",
