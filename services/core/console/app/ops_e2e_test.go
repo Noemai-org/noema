@@ -42,6 +42,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -134,6 +135,7 @@ func (examplePack) Registered(id string) bool              { return id == exampl
 func (examplePack) IsProhibited(string) bool               { return false }
 func (examplePack) Governed(string) (string, string, bool) { return "", "", false }
 func (examplePack) Ref() string                            { return "tst@1.0.0" }
+func (examplePack) Handoff() *packdoc.Handoff              { return nil } // this pack declares no handoff
 func (examplePack) ManifestSHA256() string                 { return "sha256:" + strings.Repeat("ab", 32) }
 func (examplePack) Capabilities() []modesource.Capability {
 	return []modesource.Capability{{ID: exampleCap, Label: "Example write"}}
