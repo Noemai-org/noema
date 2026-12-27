@@ -257,7 +257,7 @@ func TestARevokedConnectorCredentialVoidsTheGrantAtRevalidationAndNothingIsWritt
 	good, bad := s.credentials(t, mc)
 	revoked := true
 	sw := swappedCase{good: good, revokedClient: bad, revoked: func() bool { return revoked }}
-	ctl := withCase(s.ctl, sw)
+	ctl := withCase(t, s.ctl, s.clk, sw)
 
 	grant, err := s.trust.issueCreate(bg(t))
 	if err != nil {
@@ -295,7 +295,7 @@ func TestAConnectorCredentialRevokedBetweenTheSpendAndTheWriteWritesNothingAndTh
 	good, bad := s.credentials(t, mc)
 	revoked := false
 	sw := swappedCase{good: good, revokedClient: bad, revoked: func() bool { return revoked }}
-	ctl := withCase(s.ctl, sw)
+	ctl := withCase(t, s.ctl, s.clk, sw)
 	ctl.Boundary = func(p controller.Point) error {
 		if p == controller.PointAfterSpend {
 			revoked = true
