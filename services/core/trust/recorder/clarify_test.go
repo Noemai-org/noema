@@ -181,11 +181,11 @@ func TestAClarifyWriteThatRollsBackLeavesNothing(t *testing.T) { // EC-E16
 // A2318 (REQ-AUD-003, REQ-SEC-003, SoT 38.3): the event of a question names the resource behind each option that was shown, masked to its last four digits, and an empty list for a question that shows
 // none. The Record's guard is not changed for it: a longer digit run never reaches the event.
 func TestAQuestionNamesTheResourcesItShowedMasked(t *testing.T) {
-	w := newWorld(t)
 	for want, r := range map[string]recorder.Request{
 		`["test.transaction:TX4411", "test.transaction:TX*8213"]`: clarifyRequest(t, optionsQuestion(), optionFacts()),
 		`[]`: slotRequest(t, slotFacts()),
 	} {
+		w := newWorld(t) // each its own: a second write for the same input returns the stored decision (A186)
 		res, err := w.write(t, r, true)
 		if err != nil {
 			t.Fatal(err)
