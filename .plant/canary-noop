@@ -1,1 +1,0 @@
-A2323 plant: every canary patch leaves its protection on, so the canary job must go red with CANARY_DID_NOT_TRIP (remove this file in the next commit).
