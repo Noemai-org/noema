@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"reflect"
@@ -398,9 +399,14 @@ func typeOf(spec map[string]any) predicate.Type {
 	panic(fmt.Sprintf("unknown type %v", spec["type"]))
 }
 
-func loadFintech(t *testing.T) (policy.Version, policy.Vocabulary) {
+const (
+	shippedPack   = "../../../../packs/fintech_v1.json"
+	workItemsPack = "../../../../packs/fixtures/workitems/fintech_v1.json" // frozen and SYNTHETIC: a policy with a confirmed write and a rule that counts rows (A2309)
+)
+
+func loadPolicy(t *testing.T, path string) (policy.Version, policy.Vocabulary) {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,13 +446,52 @@ func loadFintech(t *testing.T) (policy.Version, policy.Vocabulary) {
 	}
 	doc, err := policy.Parse(p.Policy, v)
 	if err != nil {
-		t.Fatalf("the shipped fintech policy must load: %v", err)
+		t.Fatalf("the policy must load: %v", err)
 	}
 	return must(doc.WithMeta(policy.Meta{Status: policy.Active, EffectiveFrom: 100, PublishedAt: 100})), v
 }
 
 func TestTheShippedFintechPolicy(t *testing.T) {
-	ver, _ := loadFintech(t)
+	ver, _ := loadPolicy(t, shippedPack)
+	if ver.PolicyID() != "fin.pol" || ver.Version() != "3.1" {
+		t.Fatalf("%s@%s", ver.PolicyID(), ver.Version())
+	}
+	s := must(policy.NewSet(ver))
+	at := func(target string, env predicate.Env) policy.Result {
+		r, err := s.Evaluate("fin.pol", policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		return r
+	}
+	resolved := map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"), "logical_resolution_epoch": predicate.Int(1)}
+	if r := at("fin.cap.lookup_transaction", predicate.Env{Variables: resolved}); r.Effect != policy.Permit {
+		t.Errorf("a read is permitted: %+v", r)
+	}
+	if r := at("fin.cap.transfer_funds", predicate.Env{Variables: resolved}); r.Effect != policy.Reject || r.Reason != "PROHIBITED_CAPABILITY" {
+		t.Errorf("a prohibited capability is rejected: %+v", r)
+	}
+	// A2309: the four writes to a case system are no capability any more, so no rule can permit them, whatever the evidence says.
+	for _, gone := range []string{"fin.cap.create_escalation_case", "fin.cap.route_to_internal_owner", "fin.cap.record_investigation_evidence", "fin.cap.log_complaint_reference", "fin.cap.never_registered"} {
+		if r := at(gone, predicate.Env{Variables: resolved}); r.Effect != policy.Reject || r.Reason != "NO_PERMITTING_RULE" || r.PermitMatched {
+			t.Errorf("default deny for %s: %+v", gone, r)
+		}
+	}
+	correct := func(state string) policy.Result {
+		vars := maps.Clone(resolved)
+		vars["transaction.failed_debit_state"] = predicate.Enum(state)
+		return at("fin.cap.reverse_failed_debit", predicate.Env{Variables: vars})
+	}
+	if r := correct("NOT_POSTED"); r.Effect != policy.Permit {
+		t.Errorf("the reversal of a debit that is not corrected yet: %+v", r)
+	}
+	if r := correct("REVERSED"); r.Effect != policy.Reject || r.Reason != "fin.reason.already_corrected" {
+		t.Errorf("a second reversal of one debit is rejected: %+v", r)
+	}
+}
+
+func TestAPolicyWithAConfirmedWriteAndACountedRow(t *testing.T) {
+	ver, _ := loadPolicy(t, workItemsPack)
 	if ver.PolicyID() != "fin.pol" || ver.Version() != "3.1" {
 		t.Fatalf("%s@%s", ver.PolicyID(), ver.Version())
 	}
@@ -527,7 +572,7 @@ func TestAConfirmAloneIsDeniedAndWithAPermitRequiresConfirmation(t *testing.T) {
 // A1255 (interim; the Founder may replace it), REQ-TRU-004, INV-03: one explicit PERMIT lets the read-only investigation intent through T11 when it asks for no capability. It is not a default
 // permit: the node's other targets still need their own rules, and nothing here permits a write.
 func TestTheReadOnlyInvestigationNodeIsPermittedAndNoWriteCapabilityPassesThroughIt(t *testing.T) {
-	ver, vocab := loadFintech(t)
+	ver, vocab := loadPolicy(t, shippedPack)
 	vertical, _, _ := strings.Cut(ver.PolicyID(), ".") // the pack's own prefix, read from its policy id (INV-14: no vertical word in this file)
 	target := func(suffix string) string {             // a target of the pack's own vocabulary, found by the end of its id
 		for _, x := range vocab.Targets {
@@ -561,10 +606,10 @@ func TestTheReadOnlyInvestigationNodeIsPermittedAndNoWriteCapabilityPassesThroug
 	}
 }
 
-// SR's note 3 on noema#1511 (A1287): the investigation node's read rule never authorises a write. The two case-write capabilities have a rule of their own; the rule that permits the node must not
-// be among the rules applied to either of them, so a read rule that covers a write (its condition is "true") fails here.
-func TestTheInvestigationReadRuleDoesNotAuthoriseACaseWrite(t *testing.T) {
-	ver, vocab := loadFintech(t)
+// SR's note 3 on noema#1511 (A1287): the investigation node's read rule never authorises a write. The governed writes have a rule of their own; the rule that permits the node must not
+// be among the rules applied to any of them, so a read rule that covers a write (its condition is "true") fails here.
+func TestTheInvestigationReadRuleDoesNotAuthoriseAWrite(t *testing.T) {
+	ver, vocab := loadPolicy(t, shippedPack)
 	target := func(suffix string) string {
 		for _, x := range vocab.Targets {
 			if strings.HasSuffix(x, suffix) {
@@ -576,7 +621,7 @@ func TestTheInvestigationReadRuleDoesNotAuthoriseACaseWrite(t *testing.T) {
 	}
 	s := must(policy.NewSet(ver))
 	env := predicate.Env{Variables: map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"),
-		"logical_resolution_epoch": predicate.Int(1), "case_id": predicate.Ref("case_1")}}
+		"logical_resolution_epoch": predicate.Int(1), "transaction.failed_debit_state": predicate.Enum("NOT_POSTED")}}
 	at := func(target string) policy.Result {
 		r, err := s.Evaluate(ver.PolicyID(), policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
 		if err != nil {
@@ -589,7 +634,7 @@ func TestTheInvestigationReadRuleDoesNotAuthoriseACaseWrite(t *testing.T) {
 		t.Fatalf("the investigation node is permitted by a rule: %+v", node)
 	}
 	readRule := node.Applied[0].RuleID
-	for _, suffix := range []string{".cap.create_escalation_case", ".cap.record_investigation_evidence"} {
+	for _, suffix := range []string{".cap.reverse_failed_debit", ".cap.refund_unmatched_charge", ".cap.place_dispute_hold"} {
 		for _, applied := range at(target(suffix)).Applied {
 			if applied.RuleID == readRule {
 				t.Errorf("%s: the investigation node's read rule %s applies to a write", suffix, readRule)

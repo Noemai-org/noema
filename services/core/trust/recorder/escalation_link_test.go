@@ -34,7 +34,7 @@ const (
 // packEscalationCapabilities reads the capability IDs of the pack's escalation graph from the pack data, as the production adapter will (not built here).
 func packEscalationCapabilities(t testing.TB) []string {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech/graph/g2_escalate.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech/graph/g2_escalate.json")
 	if err != nil {
 		t.Fatal(err)
 	}

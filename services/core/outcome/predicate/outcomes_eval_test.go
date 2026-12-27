@@ -28,7 +28,7 @@ func row(kv ...any) ip.Row {
 }
 
 func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
-	pack, err := op.LoadPack(fintech(t))
+	shipped, err := op.LoadPack(fintech(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +114,23 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 		}
 		tables[id] = cases
 	}
-	requireEveryOutcomeEvaluates(t, pack, tables)
+	// the frozen SYNTHETIC work-item pack still has the outcomes of a case system (A2309): counts and joins of two entities stay proved on it
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workItems, err := op.LoadPack(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireEveryOutcomeEvaluates(t, workItems, tables)
+	for _, id := range []string{"case_opened", "case_routed", "evidence_recorded", "complaint_logged"} {
+		delete(tables, "fin.outcome.exception."+id)
+	}
+	requireEveryOutcomeEvaluates(t, shipped, tables)
 }
 
-// REQ-VER-002: the order of the rows never changes the result, for a predicate that counts and filters over several rows (case_opened), in both orders
+// REQ-VER-002: the order of the rows never changes the result, for a predicate that counts and filters over several rows (reversed_once), in both orders
 // and with the deciding row first and last. (An unbound variable is UNKNOWN in the verifier, which checks the binding before it evaluates; equality
 // with a null in the language itself is false, so that rule is not asserted here.)
 func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
@@ -125,23 +138,26 @@ func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prog, err := op.Compile(pack.Definitions["fin.outcome.exception.case_opened"].SuccessPredicate, pack.Scope)
+	prog, err := op.Compile(pack.Definitions["fin.outcome.debit.reversed_once"].SuccessPredicate, pack.Scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := func(id, status, intent string) ip.Row {
-		return row("id", ip.Ref(id), "status", ip.Enum(status), "owner_queue", ip.Ref("Q"), "subject", ip.Ref("tx_1"), "created_by_intent", ip.Ref(intent), "epoch", ip.Int(1))
+	r := func(corrects, kind string) ip.Row {
+		return row("corrects", ip.Ref(corrects), "kind", ip.Enum(kind))
 	}
-	vars := map[string]ip.Value{"subject_resource": ip.Ref("tx_1"), "intent_id": ip.Ref("int_1")}
-	for name, rows := range map[string][]ip.Row{
-		"mine and a closed one of another intent": {r("c1", "OPEN", "int_1"), r("c2", "CLOSED", "int_2")},
-		"mine and an open one of another intent":  {r("c1", "OPEN", "int_1"), r("c2", "OPEN", "int_2")},
-		"two of mine":                             {r("c1", "OPEN", "int_1"), r("c2", "ROUTED", "int_1")},
+	vars := map[string]ip.Value{"subject_resource": ip.Ref("tx_1")}
+	for name, c := range map[string]struct {
+		rows []ip.Row
+		want bool
+	}{
+		"mine and one of another payment": {[]ip.Row{r("tx_1", "REVERSAL"), r("tx_2", "REVERSAL")}, true},
+		"mine and one of another kind":    {[]ip.Row{r("tx_1", "REVERSAL"), r("tx_1", "REFUND")}, true},
+		"two of mine":                     {[]ip.Row{r("tx_1", "REVERSAL"), r("tx_1", "REVERSAL")}, false},
 	} {
-		fwd, errF := prog.EvalBool(ip.Env{Entities: map[string][]ip.Row{"case": rows}, Variables: vars})
-		rev, errR := prog.EvalBool(ip.Env{Entities: map[string][]ip.Row{"case": {rows[1], rows[0]}}, Variables: vars})
-		if errF != nil || errR != nil || fwd != rev {
-			t.Errorf("%s: row order changed the result: %v %v (%v, %v)", name, fwd, rev, errF, errR)
+		fwd, errF := prog.EvalBool(ip.Env{Entities: map[string][]ip.Row{"correction": c.rows}, Variables: vars})
+		rev, errR := prog.EvalBool(ip.Env{Entities: map[string][]ip.Row{"correction": {c.rows[1], c.rows[0]}}, Variables: vars})
+		if errF != nil || errR != nil || fwd != rev || fwd != c.want {
+			t.Errorf("%s: row order changed the result: %v %v, want %v (%v, %v)", name, fwd, rev, c.want, errF, errR)
 		}
 	}
 }

@@ -199,9 +199,10 @@ type world struct {
 // benchmark configuration would supply it.
 var budget = verifier.ReadBudget{Backoffs: []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}, MaxPages: 3}
 
+// newWorld reads the frozen SYNTHETIC work-item pack: its outcomes count rows by the intent and the epoch (A2309). The shipped outcomes are verified on the ledger in adapters/outcome_e2e.
 func newWorld(t *testing.T, mutate ...func(*world)) *world {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
