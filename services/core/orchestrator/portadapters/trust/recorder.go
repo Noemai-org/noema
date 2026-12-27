@@ -536,7 +536,7 @@ func newClarification(c *intake.NewClarification) *recorder.NewClarification {
 	if c == nil {
 		return nil
 	}
-	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round}
+	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round, OfferedRefs: c.OfferedRefs}
 }
 
 // resolutionOf maps the ranking T7 made, when it made one, to the Recorder's request for CANDIDATES_RESOLVED (A1290).

@@ -24,6 +24,8 @@ type evaluation struct {
 	askedSlot string
 	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
 	candidateSetID string
+	// candidateRefs is the resource of each candidate of that read, by candidate ID, for what the question's event says it showed (A2318).
+	candidateRefs map[string]string
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
 	resolution     *RecordResolution
 	reconciliation *RecordReconciliation

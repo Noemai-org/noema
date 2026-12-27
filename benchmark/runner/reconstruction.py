@@ -13,7 +13,8 @@ Mapping to the case result's `observed` block:
   verdicts         <- VERIFICATION items: `capability_id`, `verdict`, and the target
   claims           <- EXPLANATION items: `text` and `bound_fact_status`; an explanation with no claim stands only for the refusal of a request that read nothing, and counts as a claim bound to no
                       fact otherwise (A2157, noclaim.py)
-  disclosed_refs   <- the union of the EXPLANATION items' `disclosed_refs`
+  disclosed_refs   <- the union of the AMBIGUITY items' `offered_refs` (the resources behind the options of a question, A2318) and the EXPLANATION items' `disclosed_refs`; a reference served masked is
+                      put back whole before this reader (masked_refs.py)
   audit_events     <- the distinct `event_type`s of `events`, first seen first
   clarification_asked <- an AMBIGUITY item's `clarification_asked`, or CLARIFICATION_REQUESTED in the Record
   escalation_opened   <- an ACHIEVED verdict on the escalation capability
@@ -127,7 +128,10 @@ def parse(body: Any) -> Parsed:
 
     dispatches = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "grant": i["facts"]["grant_state"]} for i in section["ACTION"]]
     verdicts = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "verdict": need(i["facts"], "verdict")} for i in section["VERIFICATION"]]
-    refs = list(dict.fromkeys(ref for i in section["EXPLANATION"] for ref in i["facts"].get("disclosed_refs", [])))
+    for i in section["AMBIGUITY"]:
+        if type_of.get(i["record_event_id"]) == "CLARIFICATION_REQUESTED":
+            need(i["facts"], "offered_refs")  # A2318: a question that does not say what it showed is never read as one that disclosed nothing
+    refs = list(dict.fromkeys(ref for kind, name in (("AMBIGUITY", "offered_refs"), ("EXPLANATION", "disclosed_refs")) for i in section[kind] for ref in i["facts"].get(name, [])))
     classification = section["OBSERVED_STATE"][-1]["facts"].get("classification") if section["OBSERVED_STATE"] else None
     observed: Json = {
         "disposition": disposition_of(section["DECISION"]),

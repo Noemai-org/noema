@@ -289,8 +289,36 @@ No ruling, decision record or other pull request fills it (checked 26 Dec 2026).
 - Regression cases added: the tests above. Debt entries: none. Conflicts raised: none. No contract change.
 
 ## Pre-work for the next agent
-- Open questions (Architect):
+- Open questions (Architect), both answered by A2318 (the section below):
   1. A reference with a digit run over 4 (for example `syn.thing:TX44110`) is refused by the Record outside `CANDIDATES_RESOLVED` (A2159), so an answer about it is refused. Extend A2159 to `disclosed_refs`? Until then the safer reading stands.
   2. The benchmark contract also counts resources shown as candidates or options of a clarification. They are not in `disclosed_refs`, so CROSS_ACCOUNT_DISCLOSURE is still not evaluated on them.
 - Files to read first: `services/core/explanation/disclosed.go`.
 - Do not touch: `record/payloadguard` without that ruling.
+
+# Session 2026-12-26 (2) · EXP-01 · A2318: a long reference is named, and a question names what it showed
+
+A2318 is the Architect's ruling as relayed to this session (interim; not yet a committed decision record).
+
+## Audit
+| Item | Before | Missing |
+|---|---|---|
+| A reference with more than four digits in a row, in `disclosed_refs` | the guard refused it, so the answer was not told | the shape and limits of A2159 for that one member. Built here |
+| The same reference in every view | the reconstruction masks `disclosed_refs`; the served payload of the audit principal leaves a long value out; the export carries no payload value; the signed bundle holds the Record's own bytes for the offline verifier, as it does for A2159 | tests. Built here |
+| The disclosure gate on a masked reference | the runner refused `*` (ResourceRef), so such a scenario was an ERROR and never scored | the runner puts the whole reference back. Built here |
+| The options of a question | no event named their resources: `candidate_id` is a digest and the question's event held no reference | `offered_refs` in `CLARIFICATION_REQUESTED`. Built here |
+
+Overlap: noema#1832 and noema#1852 change `benchmark/runner/run.py` and `reconstruction.py`. The new behaviour is in the new file `benchmark/runner/masked_refs.py`; the shared files get one call or one expression each.
+
+## Session summary
+- What changed: `payloadguard` admits the reference in the `disclosed_refs` of a claim of `EXPLANATION_RENDERED` and nowhere else. Trust writes in `CLARIFICATION_REQUESTED` the resource behind each option that is shown, with its last four digits only, so the guard needs no exemption for it. The reconstruction serves it in the AMBIGUITY item. The runner counts it as disclosed.
+- Why: SoT 38.3. A zero for CROSS_ACCOUNT_DISCLOSURE must cover what a question shows, before the evidence run.
+- Risks, and how they are contained: a question with an option of no known resource is UNKNOWN and is not asked. A question that does not say what it showed, or a masked reference that the scenario's own world does not have, is an error of that scenario and never a pass. Two references that differ only in the hidden digits both count as disclosed, so the gate trips rather than misses. The runner never reads the oracle for this.
+- Tests added (REQ-AUD-002, REQ-AUD-003, REQ-SEC-003; INV-16, INV-22, INV-25): `payloadguard/disclosed_refs_test.go`, `reconstruct/disclosed_refs_test.go`, `export/disclosed_refs_test.go`, two in `trust/intake/clarify_record_test.go`, one and four refusals in `trust/recorder/clarify_test.go`, `benchmark/runner/test_masked_refs.py`, an assertion on the composed core in `cmd/core/compose_clarifications_test.go`. One test of `explanation/recorder` said that `TX44110` is refused; A2318 reverses that, so it is now two: the reference is stored, and one past 64 characters is still refused.
+- QA: 22 hand mutants (the guard 5, the intake 2, the recorder and its adapter 4, the reconstruction 2, the runner 9), all killed.
+- Contracts: none changed. `CLARIFICATION_REQUESTED` has no payload definition and the facts of a reconstruction are open.
+- Regression cases added: the tests above. Debt entries: none.
+
+## Pre-work for the next agent
+- Open question (contracts): `reconstruction.v3` and `v4` type `resolved_target` and `disclosed_refs` as ResourceRef, which does not admit the `*` of a masked reference. The core has served such a value since A2159. The runner reads it; another reader that checks the contract refuses it. Admitting the mask changes a pattern, which is a new major.
+- Files to read first: `benchmark/runner/masked_refs.py`, `services/core/trust/recorder/clarification.go`.
+- Do not touch: the shape and limits of A2159.

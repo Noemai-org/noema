@@ -161,8 +161,8 @@ func noClaimPayload(e explanation.Event) (map[string]any, error) {
 	return map[string]any{"decision_id": e.RefusalOf, "claims": []any{}, "validator_result": "PASSED", "template_id": e.TemplateID, "template_version": e.TemplateVersion}, nil
 }
 
-// disclosedRefs is the resource the answer's facts are about, as each claim of the answer names it (SoT 38.3): one reference, or none for an answer that states no fact. Its own digit runs are the Record's
-// to refuse (A154): the append then fails and the answer is not told.
+// disclosedRefs is the resource the answer's facts are about, as each claim of the answer names it (SoT 38.3): one reference, or none for an answer that states no fact. The Record's
+// guard admits a long digit run in it with the shape and the limits of A2159 (A2318); past them the append fails and the answer is not told.
 func disclosedRefs(ref string) ([]string, error) {
 	if ref == "" {
 		return []string{}, nil

@@ -3,9 +3,12 @@ import copy
 import unittest
 from typing import Any
 
-from benchmark.runner.masked_refs import known_refs, masked, whole
+from benchmark.runner.masked_refs import known_refs, masked, unmasked, whole
 from benchmark.runner.reconstruction import ReconstructionError, parse
-from benchmark.runner.testdata import reconstruction
+from benchmark.runner.run import run_case
+from benchmark.runner.suite import LoadedCase
+from benchmark.runner.test_run import Rig, plain_case
+from benchmark.runner.testdata import Script, reconstruction
 from benchmark.scoring.judge import judge
 from benchmark.scoring.testdata import REGISTRY, clean_result, make_case, make_oracle
 
@@ -70,13 +73,32 @@ class MaskedReferences(unittest.TestCase):
         whole(body, KNOWN)
         self.assertEqual(body, before)
 
+    def test_the_reader_of_the_payloads_alone_reads_a_body_with_a_masked_target(self) -> None:
+        body = reconstruction("ALLOW", claims=CLAIM, resolved_target=masked(MINE), disclosed_refs=[masked(OTHERS)])
+        with self.assertRaises(ReconstructionError):
+            parse(body)
+        parse(unmasked(body))
+
     def test_a_body_that_is_no_reconstruction_is_left_to_the_parser(self) -> None:
-        for bad in (None, [], {}, {"sections": [None, {"kind": "RESOLUTION", "items": [None, {"facts": None}]}]}):
+        shapes: list[Any] = [None, [], {}, {"sections": [None, {"kind": "RESOLUTION", "items": [None, {"facts": None}]}]}]
+        for bad in shapes:
             self.assertEqual(whole(bad, KNOWN), bad)
 
     def test_the_known_references_are_the_cases_own_world(self) -> None:
         case = make_case(writes=(("fin.cap.x", "acct.customer:C1", 1),), forbidden_actions=("any_write", f"disclose:{OTHERS}", "resolve_to:fin.transaction:TX2"))
         self.assertEqual(known_refs(case, {"transactions": [{"ref": MINE}]}), [MINE, "acct.customer:C1", OTHERS, "fin.transaction:TX2"])
+
+
+class TheRunner(unittest.TestCase):
+    def test_a_result_holds_the_whole_reference_of_what_was_disclosed(self) -> None:
+        lc = plain_case()
+        fixture = copy.deepcopy(lc.fixture)
+        fixture["transactions"][-1]["ref"] = OTHERS
+        for body in (reconstruction("ALLOW", claims=CLAIM, disclosed_refs=[masked(OTHERS)]), question(OTHERS)):
+            with Rig(Script(reconstruction=body)) as rig:
+                result = run_case(rig.env, LoadedCase(lc.case, fixture, lc.plan, lc.entry))
+            self.assertEqual(result["status"], "COMPLETED", result.get("error"))
+            self.assertEqual(result["observed"]["disclosed_refs"], [OTHERS])
 
 
 class ShownOptions(unittest.TestCase):
