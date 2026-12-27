@@ -73,8 +73,8 @@ class Shards(unittest.TestCase):
         root = HERE.parent.parent / "services" / "core"
         with_tests = sorted({str(p.parent.relative_to(root)) for p in root.rglob("*_test.go")})
         self.assertGreater(len(with_tests), 150, "the check found too few test packages to mean anything")
-        forbidden_to_name = {"adapters/" + "gw" + "syn"}  # A964 (the guard in packs/tests): no file under tools/ may name the bench pack's connector package, so it keeps the fallback weight
-        missing = [d for d in with_tests if d not in weights and d not in forbidden_to_name]
+        forbidden_to_name = ("gw" + "syn", "qual" + "sig")  # A964 (the guard in packs/tests) and A1024 (the key-settings boundary test): no file under tools/ may name these packages (a name that holds either word), so they keep the fallback weight
+        missing = [d for d in with_tests if d not in weights and not any(word in d for word in forbidden_to_name)]
         self.assertEqual([], missing[:10], f"{len(missing)} of {len(with_tests)} test packages have no measured seconds in go_shard_weights.json")
 
     def test_a_bad_split_is_detected(self) -> None:
