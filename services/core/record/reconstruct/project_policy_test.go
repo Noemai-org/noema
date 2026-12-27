@@ -73,11 +73,17 @@ func TestThePolicyItemServesTheRuleIDsAndNothingElseNew(t *testing.T) {
 	}
 }
 
-// TRU-08 (its done_when, REQ-AUD-003): "evaluated, no rule matched" is on the Record as an empty list, and is shown as one. Refusing it would refuse the whole reconstruction of a decision no rule matched.
-func TestAnEvaluationNoRuleMatchedShowsAnEmptyList(t *testing.T) {
-	f := factsOf(t, []stored{policyEvent("recev_01", policyPayload("3.1"))})
-	if got, ok := f["rule_ids"].([]string); !ok || got == nil || len(got) != 0 {
-		t.Errorf("facts %v, want rule_ids as an empty list", f)
+// TRU-08 (its done_when, REQ-AUD-003; A2303): "evaluated, no rule matched" is an event of its own, shown as an item of POLICY that names the version and holds no rule list.
+func TestAnEvaluationNoRuleMatchedShowsTheVersionAndNoRuleList(t *testing.T) {
+	e := policyEvent("recev_01", map[string]any{"policy_id": "test.pol", "policy_version": "test.pol@3.1"})
+	e.eventType = "POLICY_NO_RULE_MATCHED"
+	items, err := project([]stored{e, policyEvent("recev_02", policyPayload("3.2", "test.pol.default.permit_case_writes"))})
+	if err != nil || len(items) != 2 {
+		t.Fatalf("%d items, %v; want the version no rule of matched beside the one that decided", len(items), err)
+	}
+	want := map[string]any{"policy_id": "test.pol", "policy_version": "test.pol@3.1"}
+	if it := items[0]; it.section != secPolicy || it.value["basis"] != basisRule || it.value["record_event_id"] != "recev_01" || !reflect.DeepEqual(it.value["facts"], want) {
+		t.Errorf("item %v, want exactly %v in POLICY", it, want)
 	}
 }
 
@@ -88,7 +94,7 @@ func TestRuleIDsThatAreNotAListOfRuleIDsAreRefused(t *testing.T) {
 		tooMany[i] = "test.pol.default.permit_case_writes"
 	}
 	for name, bad := range map[string]any{
-		"null": nil, "a string": "test.pol.default.permit_case_writes", "free text": []any{"they said yes"}, "an empty ID": []any{""},
+		"an empty list": []any{}, "null": nil, "a string": "test.pol.default.permit_case_writes", "free text": []any{"they said yes"}, "an empty ID": []any{""},
 		"not a string": []any{true}, "one bad among good": []any{"test.pol.default.permit_case_writes", "Test.Pol"}, "a nested list": []any{[]any{"test.pol.a"}}, "too many": tooMany,
 	} {
 		if _, err := project([]stored{policyEvent("recev_01", map[string]any{"rule_ids": bad})}); err == nil {

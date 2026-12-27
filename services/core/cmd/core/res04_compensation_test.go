@@ -130,3 +130,27 @@ func TestWithAMappingThatReadsNoCompensationAMovedTargetStillStopsTheWrite(t *te
 	w.tg.arm(t, "fp-outside_writer-1", "outside_writer", w.subject, nil)
 	w.mustBeVoid(t, grant, 0, controller.VoidStateChanged, "subject_resource.status")
 }
+
+// A2313 (OD-P-327, REQ-RES-004): a compensation that is not the whole amount in one entry is not observed as one, and the write is stopped all the same: the grant is void and nothing is sent.
+func TestACompensationThatIsNotTheWholeAmountIsNotConfirmedAndStillStopsTheWrite(t *testing.T) {
+	t.Parallel()
+	for name, parts := range map[string]func(whole int64) []int64{
+		"smaller":    func(whole int64) []int64 { return []int64{whole - 1} },
+		"larger":     func(whole int64) []int64 { return []int64{whole + 1} },
+		"two halves": func(whole int64) []int64 { return []int64{whole / 2, whole / 2} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newR4World(t, true)
+			grant := w.granted(t)
+			w.src.compensateInParts(t, parts)
+			out := w.execute(t, grant)
+			if n, _ := w.px.Writes(); out.Void == "" || out.Receipt != nil || n != 0 {
+				t.Fatalf("outcome %+v, %d writes; want a void grant and nothing sent", out, n)
+			}
+			if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'REVALIDATION_FAILED' AND payload->>'changed_fact' = $2`, rcvTenant, controller.FactCompensation); n != 0 {
+				t.Errorf("the Record says the compensation was observed (%d)", n)
+			}
+		})
+	}
+}

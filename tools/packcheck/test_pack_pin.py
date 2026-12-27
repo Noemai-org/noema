@@ -14,7 +14,7 @@ Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1
 request served as before.
 
 Both pins move again on 26 Dec 2026, by ruling A2309 (Interim, relayed, not yet committed): the POC has no case system, so the pack loses its four capabilities, their bindings, graphs, reasons and texts, and
-the clock that started from that system's record. The label and the policy version stay. No model request changes: the served and compiled requests are pinned by their own tests."""
+the clock that started from that system's record. The label and the policy version stay. The manifest's pin moves once more by ruling A2313 (Interim, relayed): the evidence mapping (version 8) and the rule set (version 5, R9) of the reversal change. No model request changes: the served and compiled requests are pinned by their own tests."""
 import hashlib
 import json
 import unittest
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "c434163c07aded1d1c3a39d04842186b606c7a09c2b1fc3123a5fe2d0092c923"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+MANIFEST_SHA256 = "5383d43d4060f2e05a19d3798cde6506e5dc52201cd55d9e3f4cd326bcb1266c"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
 PACK_SHA256 = "ad133e8b1eb74ba35a7e44777042b029e9c1f3234074a36ad04231183e4e3490"  # packs/fintech_v1.json: the pack the compile request carries
 
 

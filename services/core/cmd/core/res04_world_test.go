@@ -9,7 +9,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -258,6 +260,26 @@ func (s *r4Source) compensate(t *testing.T, status string) {
 	}
 	next["entry_id"], next["entry_type"], next["posting_status"], next["version"] = "le_res04_2", r4Load(t).EntryType, status, 2
 	l["entries"] = append(entries, next)
+	s.load(t)
+}
+
+// compensateInParts adds one posted compensation entry per amount: together or alone they are not the one entry of the whole amount.
+func (s *r4Source) compensateInParts(t *testing.T, amounts func(whole int64) []int64) {
+	t.Helper()
+	const member = "amount_minor"
+	l := s.entries(t)
+	entries := l["entries"].([]any)
+	first := entries[0].(map[string]any)
+	whole, ok := first[member].(float64)
+	if !ok || whole < 2 || int64(whole)%2 != 0 {
+		t.Fatalf("the original's amount is %v; the test needs one with two halves", first[member])
+	}
+	for i, amount := range amounts(int64(whole)) {
+		next := maps.Clone(first)
+		next["entry_id"], next["entry_type"], next["posting_status"], next["version"], next[member] = fmt.Sprintf("le_res04_%d", i+2), r4Load(t).EntryType, "POSTED", i+2, amount
+		entries = append(entries, next)
+	}
+	l["entries"] = entries
 	s.load(t)
 }
 

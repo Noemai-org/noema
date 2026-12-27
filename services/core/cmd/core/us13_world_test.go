@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -64,6 +65,9 @@ type us13Words struct {
 	Minor         int64            `json:"minor"`
 	Unit          string           `json:"unit"`
 	MappingRows   []map[string]any `json:"mapping_rows"`
+	AmountField   string           `json:"amount_field"`
+	RuleAfter     string           `json:"unconfirmed_after"`
+	Rule          map[string]any   `json:"unconfirmed_rule"`
 }
 
 func us13Load(t *testing.T) (w us13Words) {
@@ -183,6 +187,7 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 		}
 	})
 	in.Verified.ReconRules = edit(in.Verified.ReconRules, func(doc map[string]any) {
+		doc["rules"] = lackingAfter(w.t, doc["rules"].([]any), w.words.RuleAfter, w.words.Rule)
 		for _, m := range doc["pending_markers"].([]any) {
 			if e := m.(map[string]any); e["entity"] == w.words.Pending {
 				if e["wait_seconds"] = w.words.WaitSeconds; !waits {
@@ -224,6 +229,19 @@ func lacking(rows []any, row map[string]any, keys ...string) []any {
 		}
 	}
 	return append(rows, row)
+}
+
+// lackingAfter is lacking for a rule, whose place counts: it goes right after the rule named.
+func lackingAfter(t *testing.T, rules []any, after string, rule map[string]any) []any {
+	t.Helper()
+	if len(lacking(rules, rule, "id")) == len(rules) {
+		return rules
+	}
+	i := slices.IndexFunc(rules, func(r any) bool { return r.(map[string]any)["id"] == after })
+	if i < 0 {
+		t.Fatalf("no rule %s", after)
+	}
+	return slices.Insert(slices.Clone(rules), i+1, any(rule))
 }
 
 func (w *us13World) evidenceAdapter(in trustInputsIn, signers map[string]chain.Signer, gen *ids.Generator) orchestrator.Evidence {

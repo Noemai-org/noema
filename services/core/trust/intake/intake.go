@@ -39,6 +39,9 @@ type Service struct {
 	// Modes is optional (A2285, REQ-TRU-017): whether each capability of the plan has a mode setting, asked last at T11 of a write that would go on. One that has none is refused there with ReasonModeNotSet, and the
 	// refusal is recorded. Nil asks nothing; the Recorder's own mode gate then still issues no grant. The composition always sets it.
 	Modes ModeSettings
+	// Slots is optional (EXE-05): whether the effect slot of a plan step is already held, asked at the end of T12. Nil asks nothing, and Execution's own refusal of the grant stays; the composition sets
+	// it wherever it can send a governed write.
+	Slots EffectSlots
 }
 
 // Result is the outcome of one evaluation: the decision and the trace of the steps it reached.
