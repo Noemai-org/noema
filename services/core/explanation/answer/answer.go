@@ -1,10 +1,9 @@
 // Package answer builds the customer's answer (customer-answer.v1) and is where the core, not the UI, decides what is verified (ruling A237, interim, relayed; noema#611; PERD 13
-// rule 6 and 40.1; REQ-UI-001). `done.verified` is true only when there is at least one verdict and every verdict is ACHIEVED. `case_ref_masked` is present only when the case-opened
-// outcome has an ACHIEVED verdict. The UI renders what it is given and derives nothing.
+// rule 6 and 40.1; REQ-UI-001). `done.verified` is true only when there is at least one verdict and every verdict is ACHIEVED. It never sets `case_ref_masked` (A2307, A2309). The UI renders what it is given and derives nothing.
 //
 // May import: the standard library, internal/contracts, explanation (the renderer's output type only, A3), record/payloadguard (the one digit definition, A194).
 //
-// Must never: name an outcome or an industry term (the pack gives the case-opened outcome's ID, INV-14); show a reference that is not masked; guess, mask or trim a text that breaks
+// Must never: name an outcome or an industry term (INV-14); show a reference that is not masked; guess, mask or trim a text that breaks
 // the contract (it is an error); read the Record, a clock or a store; import decision, grant or verdict code (explanation output is never an input to them, SoT 51).
 package answer
 

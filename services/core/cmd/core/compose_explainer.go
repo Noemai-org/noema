@@ -37,7 +37,6 @@ const (
 	EnvExplainerTimeout        = "NOEMA_EXPLAINER_TIMEOUT_MS"
 	EnvExplainerSourceLabel    = "NOEMA_EXPLAINER_SOURCE_LABEL"
 	EnvExplainerZone           = "NOEMA_EXPLAINER_ZONE"
-	EnvExplainerQueueParam     = "NOEMA_EXPLAINER_QUEUE_PARAM"
 	EnvExplainerNoWriteOutcome = "NOEMA_EXPLAINER_NO_WRITE_OUTCOME"
 )
 
@@ -127,7 +126,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return in.Env.Getenv(name)
 	}
 	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone}
-	asked := get(EnvExplainerQueueParam) != "" || get(EnvExplainerNoWriteOutcome) != ""
+	asked := get(EnvExplainerNoWriteOutcome) != ""
 	for _, n := range required {
 		asked = asked || get(n) != ""
 	}
@@ -233,12 +232,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
-	opens, err := archetypesOf(in.Pack) // the capability whose receipt acknowledges an opened target is the pack's (A1949)
-	if err != nil {
-		return fail(err)
-	}
-	sourceCfg := rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: opens[opensTarget], OpensNoTarget: opens[opensTarget] == "",
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	sourceCfg := rowreader.Config{Facts: fcfg, NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
 	if sourceCfg.Declines, err = declinesOf(templates, in.Pack, in.PackSets); err != nil {
 		return fail(err)
 	}
@@ -246,7 +240,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		sourceCfg.ExplainsHandoffs = unclearStates()
 	}
 	primaryID, primaryOutcomes := packIdentity(in.Pack)
-	others, err := extraSources(in.PackSets, primaryID, locale, zone, sourceCfg, reader, in.Seams.Locales, in.Clock)
+	others, err := extraSources(in.PackSets, primaryID, locale, zone, get(EnvExplainerSourceLabel), sourceCfg, reader, in.Seams.Locales, in.Clock)
 	if err != nil {
 		return fail(err)
 	}
