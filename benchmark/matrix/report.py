@@ -14,7 +14,11 @@ class ResultsError(ValueError):
     pass
 
 
-def check_results(results: dict[str, Any]) -> dict[str, Any]:
+def check_provenance(results: dict[str, Any], head_sha: str | None) -> None:
+    return None
+
+
+def check_results(results: dict[str, Any], head_sha: str | None = None) -> dict[str, Any]:
     if not isinstance(results, dict) or results.get("version") != "1":
         raise ResultsError("a run result is version 1")
     for key in ("run_id", "head_sha"):
@@ -24,6 +28,7 @@ def check_results(results: dict[str, Any]) -> dict[str, Any]:
         got = results.get(key)
         if not isinstance(got, dict) or any(not isinstance(k, str) or v not in OUTCOMES for k, v in got.items()):
             raise ResultsError(f"{key} maps a name to PASS or FAIL")
+    check_provenance(results, head_sha)
     return results
 
 
@@ -42,7 +47,7 @@ def _judge(state: str, cases: list[str], tests: list[str], known: Mapping[str, d
     return "PASS" if all(g == "PASS" for g in got) else "NOT_RUN"
 
 
-def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dict[str, Any] | None = None, known_cases: Mapping[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dict[str, Any] | None = None, known_cases: Mapping[str, dict[str, Any]] | None = None, head_sha: str | None = None) -> dict[str, Any]:
     if known_cases is None:
         from benchmark.generator.generate import generate, generate_governed, generate_gw1, generate_refusal
 
@@ -51,7 +56,7 @@ def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dic
             merged.update(make().cases)
         known_cases = merged
     if results is not None:
-        results = check_results(results)
+        results = check_results(results, head_sha)
     row_gap = matrix.uncovered(rows_doc)
     story_gap = stories.uncovered(stories_doc)
     story_status: dict[str, str] = {}
@@ -67,6 +72,7 @@ def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dic
         "rows": {"total": len(rows_doc["rows"]), "named": len(rows_doc["rows"]) - len(row_gap), "uncovered": row_gap, "status": row_status},
         "stories": {"total": len(stories_doc["rows"]), "named": len(stories_doc["rows"]) - len(story_gap), "uncovered": story_gap, "by_state": by_state, "status": story_status},
         "run_ids": [results["run_id"]] if results else [],
+        "runs": [],
     }
 
 

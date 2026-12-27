@@ -7,7 +7,11 @@ from typing import Any
 from benchmark.matrix import matrix, report, stories
 from benchmark.matrix.test_stories import shipped_cases
 
-RESULT: dict[str, Any] = {"version": "1", "run_id": "run_synthetic_1", "head_sha": "0" * 40, "cases": {}, "tests": {}}
+HEAD = "0" * 40
+RUN_ID = "1000000001"  # SYNTHETIC platform run ID
+RESULT: dict[str, Any] = {
+    "version": "1", "run_id": RUN_ID, "run_url": f"https://github.com/example-org/example-repo/actions/runs/{RUN_ID}", "head_sha": HEAD, "cases": {}, "tests": {},
+}
 
 
 class Report(unittest.TestCase):
@@ -22,7 +26,7 @@ class Report(unittest.TestCase):
         cls.known = shipped_cases()
 
     def build(self, results: dict[str, Any] | None = None) -> dict[str, Any]:
-        return report.build(self.rows, self.doc, results=results, known_cases=self.known)
+        return report.build(self.rows, self.doc, results=results, known_cases=self.known, head_sha=HEAD)
 
     def status(self, out: dict[str, Any], story: str) -> str:
         return str(out["stories"]["status"][story])
@@ -54,7 +58,7 @@ class Report(unittest.TestCase):
         out = self.build(results)
         for story in ("S25", "S27", "S30"):
             self.assertEqual(self.status(out, story), "PARTIAL")
-        self.assertEqual(out["run_ids"], ["run_synthetic_1"])
+        self.assertEqual(out["run_ids"], [RUN_ID])
 
     def test_a_covered_story_is_a_pass_only_with_every_proof_passing_in_a_run(self) -> None:
         doc = copy.deepcopy(self.doc)
@@ -65,13 +69,13 @@ class Report(unittest.TestCase):
             ({**RESULT, "cases": {"BEN-DUP-0951": "FAIL"}}, "FAIL"),
             ({**RESULT, "cases": {"BEN-DUP-0951": "PASS"}}, "PASS"),
         ):
-            out = report.build(self.rows, doc, results=results, known_cases=self.known)
+            out = report.build(self.rows, doc, results=results, known_cases=self.known, head_sha=HEAD)
             self.assertEqual(self.status(out, "S30"), want, results)
 
     def test_a_story_marked_covered_over_a_case_the_runner_refuses_is_cannot_run_even_with_a_pass(self) -> None:
         doc = copy.deepcopy(self.doc)
         next(r for r in doc["rows"] if r["id"] == "S15").update(state="covered", missing="")
-        out = report.build(self.rows, doc, results={**RESULT, "cases": {"BEN-AUTH-0921": "PASS"}}, known_cases=self.known)
+        out = report.build(self.rows, doc, results={**RESULT, "cases": {"BEN-AUTH-0921": "PASS"}}, known_cases=self.known, head_sha=HEAD)
         self.assertEqual(self.status(out, "S15"), "CANNOT_RUN")
 
     def test_a_result_without_a_run_id_or_head_is_refused(self) -> None:
