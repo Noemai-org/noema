@@ -1,6 +1,6 @@
 package modes_test
 
-// TRU-21 (REQ-TRU-017; D-25 in DEC-2026-12-22-founder-decisions-io, Interim; AGENT-16): the capability evidence record and the Founder waiver. No threshold is set in code or here: the values below
+// TRU-21 (REQ-TRU-017; D-25 in DEC-2026-12-22-founder-decisions-io, Interim; AGENT-16): the capability evidence record, the only route to GOVERNED on a real tenant (A1895). No threshold is set in code or here: the values below
 // are SYNTHETIC test values, labelled so.
 
 import (
@@ -30,14 +30,14 @@ func syntheticRecord() *contracts.CapabilityEvidenceRecordV1 {
 }
 
 func realBasis() modes.GovernedBasis {
-	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A", Declaring: 1}
+	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A", Declaring: 1, HandoffDeclared: true, HandoffDestination: true}
 }
 
 func waiverBasis() modes.GovernedBasis {
 	r := syntheticRecord()
 	r.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{}
 	r.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
-	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B", Declaring: 1} // a waiver is for the capability: pack and connector may have moved
+	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B", Declaring: 1, HandoffDeclared: true, HandoffDestination: true} // a waiver is for the capability: pack and connector may have moved
 }
 
 // REQ-TRU-017: a record that is committed, labelled VALIDATED, for this capability, pack, connector and tier, with every D-25 value set, is the evidence. On a real tenant only.
@@ -89,7 +89,7 @@ func TestARecordCountsOnlyForItsOwnCapability(t *testing.T) {
 	}
 }
 
-// A1792 (d), REQ-TRU-017: a waiver "checked by form only" is not accepted for any non-bench class. Until waivers are verified against a committed Founder decision, a real tenant has NO waiver path: a
+// A1792 (d), REQ-TRU-017: there is no waiver route (A1895): a
 // record that carries a waiver is refused, whatever else it holds, and the only way to GOVERNED is the committed D-25 evidence record.
 func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	if err := modes.CheckGoverned(false, capID, waiverBasis()); modes.CodeOf(err) != modes.CodeGovernedEvidence {

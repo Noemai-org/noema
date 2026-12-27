@@ -1,4 +1,7 @@
-package bridge
+package caseconnector_test
+
+// THE OLD PATH, FROZEN (EXE-16; A1860, A1893). This is execution/bridge/revalidate.go as it was at e00916268 (release A), with the package name changed and nothing else: the reference the parity proof compares
+// the generic path with, so that the proof outlives the retirement of the old path. It is a test file: no process can run it. It is never edited; a rule that changes is a listed difference.
 
 import (
 	"context"
