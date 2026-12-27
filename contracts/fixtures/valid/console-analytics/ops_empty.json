@@ -178,9 +178,9 @@
       "why": null,
       "opens": null
     },
-    "escalation_decisions": {
-      "metric_id": "ana.escalate_decisions",
-      "name": "Escalation decisions",
+    "handoff_decisions": {
+      "metric_id": "ana.handoff_decisions",
+      "name": "Handoff decisions",
       "status": "NO_DATA",
       "value": null,
       "text": "No data",

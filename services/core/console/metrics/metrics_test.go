@@ -372,7 +372,7 @@ func TestTheTwoRatesTheArchitectDefinedAreNoSourceWithTheReasonAndNeverZero(t *t
 		t.Errorf("autonomy rate: %v", x)
 	}
 	wantCount(t, a, 1, "resolution", "answered_without_action")
-	wantCount(t, a, 1, "resolution", "escalation_decisions")
+	wantCount(t, a, 1, "resolution", "handoff_decisions")
 }
 
 func TestAutonomyCountsActionsThatNeededNoPersonAndTheTrendHasADayEach(t *testing.T) {

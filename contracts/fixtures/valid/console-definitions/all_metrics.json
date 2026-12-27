@@ -170,8 +170,8 @@
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
-      "metric_id": "ana.escalate_decisions",
-      "name": "Escalation decisions (a disposition, not a delivered handoff)",
+      "metric_id": "ana.handoff_decisions",
+      "name": "Handoff decisions (a disposition, not a delivered handoff)",
       "section": "Resolution",
       "definition": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff.",
       "computability": "COMPUTABLE"

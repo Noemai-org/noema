@@ -121,7 +121,7 @@ class ConsoleAnalyticsV1Resolution(ContractModel):
     refusal_rate: ConsoleMeasureV1Rate
     unknown_rate: ConsoleMeasureV1Rate
     answered_without_action: ConsoleMeasureV1Measure
-    escalation_decisions: ConsoleMeasureV1Measure
+    handoff_decisions: ConsoleMeasureV1Measure
 
 
 class ConsoleAnalyticsV1SchemaVersion(StrEnum):

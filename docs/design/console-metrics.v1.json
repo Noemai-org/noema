@@ -1225,8 +1225,8 @@
       "plain": "Requests that were answered and ended without Noema acting: no action was granted and no outcome was checked."
     },
     {
-      "id": "ana.escalate_decisions",
-      "name": "Escalation decisions (a disposition, not a delivered handoff)",
+      "id": "ana.handoff_decisions",
+      "name": "Handoff decisions (a disposition, not a delivered handoff)",
       "group": "resolution",
       "screens": [
         "analytics"

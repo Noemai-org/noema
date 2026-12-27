@@ -140,7 +140,7 @@ func Analytics(in AnalyticsIn) obj {
 	}
 
 	// resolution: the two rates and the three that share their denominator need the per-action fact "an action was required", which no stored record keeps
-	var noAction, escalated int64
+	var noAction, handedOff int64
 	for _, c := range endedIn(curT) {
 		if answeredWithoutAction(c) {
 			noAction++
@@ -151,19 +151,19 @@ func Analytics(in AnalyticsIn) obj {
 	for _, d := range v.decisions {
 		if curT(d.CreatedAt) {
 			nDec++
-			if d.Outcome == "ESCALATE" {
+			if d.Outcome == read.HandoffOutcome {
 				corr[d.Correlation] = true
 			}
 		}
 	}
-	escalated = int64(len(corr))
+	handedOff = int64(len(corr))
 	resolution := obj{
 		"verified_resolution_rate": rateNoSource("ana.verified_resolution_rate", "Verified resolution rate", whyNeedsWrite),
 		"handoff_rate":             rateNoSource("ana.handoff_rate", "Handoff rate", whyNeedsWrite),
 		"refusal_rate":             rateNoSource("ana.refusal_rate", "Refusal rate", whyNeedsWrite),
 		"unknown_rate":             rateNoSource("ana.unknown_rate", "Unknown-outcome rate", whyNeedsWrite),
 		"answered_without_action":  count("ana.answered_no_action", "Answered without an action", len(endedIn(curT)), noAction, nil),
-		"escalation_decisions":     count("ana.escalate_decisions", "Escalation decisions", nDec, escalated, nil),
+		"handoff_decisions":        count("ana.handoff_decisions", "Handoff decisions", nDec, handedOff, nil),
 	}
 
 	// autonomy
@@ -230,7 +230,7 @@ func Analytics(in AnalyticsIn) obj {
 		return breakdown(id, name, "decisions", rows, nil)
 	}
 	whyStopped := obj{
-		"handoff":       why("ESCALATE", "ana.why_stopped.handoff", "Why Noema stopped: handoff"),
+		"handoff":       why(read.HandoffOutcome, "ana.why_stopped.handoff", "Why Noema stopped: handoff"),
 		"refusal":       why("REJECT", "ana.why_stopped.refusal", "Why Noema stopped: refusal"),
 		"clarification": why("CLARIFY", "ana.why_stopped.clarification", "Why Noema stopped: clarification"),
 	}

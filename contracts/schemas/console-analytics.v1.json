@@ -318,7 +318,7 @@
         "answered_without_action": {
           "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
         },
-        "escalation_decisions": {
+        "handoff_decisions": {
           "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
         }
       },
@@ -328,7 +328,7 @@
         "refusal_rate",
         "unknown_rate",
         "answered_without_action",
-        "escalation_decisions"
+        "handoff_decisions"
       ],
       "additionalProperties": false
     },

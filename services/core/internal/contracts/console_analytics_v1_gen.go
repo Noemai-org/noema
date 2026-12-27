@@ -400,10 +400,10 @@ type ConsoleAnalyticsV1Resolution struct {
 	RefusalRate            ConsoleMeasureV1Rate    `json:"refusal_rate"`
 	UnknownRate            ConsoleMeasureV1Rate    `json:"unknown_rate"`
 	AnsweredWithoutAction  ConsoleMeasureV1Measure `json:"answered_without_action"`
-	EscalationDecisions    ConsoleMeasureV1Measure `json:"escalation_decisions"`
+	HandoffDecisions       ConsoleMeasureV1Measure `json:"handoff_decisions"`
 }
 
-var ConsoleAnalyticsV1ResolutionShape = objectShape{name: "ConsoleAnalyticsV1Resolution", props: map[string]bool{"verified_resolution_rate": true, "handoff_rate": true, "refusal_rate": true, "unknown_rate": true, "answered_without_action": true, "escalation_decisions": true}, required: []string{"verified_resolution_rate", "handoff_rate", "refusal_rate", "unknown_rate", "answered_without_action", "escalation_decisions"}, nonNull: map[string]bool{"verified_resolution_rate": true, "handoff_rate": true, "refusal_rate": true, "unknown_rate": true, "answered_without_action": true, "escalation_decisions": true}, closed: true}
+var ConsoleAnalyticsV1ResolutionShape = objectShape{name: "ConsoleAnalyticsV1Resolution", props: map[string]bool{"verified_resolution_rate": true, "handoff_rate": true, "refusal_rate": true, "unknown_rate": true, "answered_without_action": true, "handoff_decisions": true}, required: []string{"verified_resolution_rate", "handoff_rate", "refusal_rate", "unknown_rate", "answered_without_action", "handoff_decisions"}, nonNull: map[string]bool{"verified_resolution_rate": true, "handoff_rate": true, "refusal_rate": true, "unknown_rate": true, "answered_without_action": true, "handoff_decisions": true}, closed: true}
 
 func (t *ConsoleAnalyticsV1Resolution) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleAnalyticsV1ResolutionShape.check(b)
