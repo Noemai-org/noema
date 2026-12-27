@@ -53,9 +53,7 @@ orchestrator/portadapters/trust/intents.go|admitted_intent|0|login
 orchestrator/portadapters/trust/killswitch.go|tenant|0|login
 orchestrator/portadapters/trust/rates.go|decision_grant,decision_record|0|login
 orchestrator/portadapters/trust/reconciler/store.go|context_snapshot,evidence_item|0|login
-orchestrator/portadapters/trust/routescopes.go|context_snapshot|0|login
 orchestrator/portadapters/trustpg/decisions.go|admitted_intent,decision_grant,decision_record|0|login
-orchestrator/portadapters/trustpg/dispositions.go|decision_record|0|login
 orchestrator/portadapters/trustpg/records.go|admitted_intent,decision_grant,decision_record|0|login
 orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
 # trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0215).

@@ -221,3 +221,35 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 - Open questions (owner): unchanged.
 - Files to read first: `execution/controller/tiergate.go`, `execution/ledger/spend.go`.
 - Do not touch: the frozen `oldpath_*_test.go`.
+
+# Session 2026-12-27 12:00 WAT · EXE-16, the case system leaves the POC (HO, A2309, A2310, A2312)
+
+## Audit (AGENTS 3a, 3b)
+| done_when / order item | What `main` satisfied | What this PR does |
+|---|---|---|
+| The four case-system capabilities (escalate, add evidence, route, log reference) and their connectors are out of the fintech pack (A2309) | none: the pack bound all four | pack, manifest pins and policy 3.1 pins move; `packs/fintech/` binds writes on the ledger target only |
+| Handoffs live only in the console and the Record (A2043) | release C: the console is the only destination | no step opens, routes or logs anything in another system; an ESCALATE starts nothing |
+| Every scenario and test that used the mock case system runs on the ledger target (mock-ledger, Fineract) | none | benchmark scenarios, `cmd/core` tests, the stacks and the generator move; 94 old test names are gone and 32 new ones state the stricter rule (see the cmd report) |
+| #1840, #1887, #1895 are carried (A2312) | open, stacked | folded in; they close after this PR merges (A2184) |
+| Overlap (3b) | #1831 (release/G2-packs), #1846, #1905 | stacked on #1831; #1905 is reworked on top of this PR |
+
+## Session summary
+- What changed: the pack, the core's escalation and later-step exemptions, the interpreter's epoch and clock, the explainer's case facts, the bench scenarios, generator and stacks, and the `cmd/core` tests.
+- Why: A2307 to A2310. Noema has no case concept and no case system in the POC; the unit is the action.
+- Risks, and how they are contained: a later step after a recorded handoff is now held by every gate (policy, rate, freeze, prohibited, writes off) and counts against the hourly rate. Epoch stays 1 (strictest dedupe). The clock engine and its tests stay; only the anchor, which came from the case system, is gone. Disposition changes of benchmark scenarios are listed in the PR and need the Founder's read: `dup_open_case_exists` ALLOW to REJECT, `state_reversal_and_complaint` CONFIRM to REJECT, version-conflict mutations ESCALATE to UNKNOWN.
+- Findings fixed: the governed write path never set `KeyCollision` (EC-E06 SECURITY event existed on the case path only); the native ledger connector classed a failed read MALFORMED with no bytes and lost the hash of a malformed 200 body (INV-19, REQ-CTX-002); a pack that lists no entity left Trust unbuilt and `/readyz` at 503 when served alone.
+- Findings not fixed (follow-ups): after a verified absence a governed slot stays held (no core caller of `effect_slot_release`), a new grant returns `SlotHeld`, and `orchestrator/portadapters/executor/port.go` has no case for it, so the run ends `ErrNotDispatched` with the investigation PLANNED; `Service.EvaluateStep`, `compose_compensation.go` doubt steps and `workflows/retry.go` have no case-system subject left; the interpreter's `Epochs` port without a subject reader is refused.
+- Tests added (REQ-TRU-010, REQ-EXE-003, REQ-CAP-002, REQ-ENV-008; INV-03, INV-04, INV-07, INV-17, INV-20): see the commits titled RED. Regression cases added: the same.
+- Debt entries: none new. Conflicts raised: none.
+
+## Adversarial QA (evidence in the PR)
+- Hand mutants: two on the stage-two removal, survivors 0 each; more on the explainer words change in the words PR.
+- Boundary and fault cases: the ledger faults of mock-ledger (apply_partial, crash_midway, commit_then_drop, lying_ack, rate_limited, unavailable, key_collision, outside_writer, verification_flaps) run through the moved tests.
+- Allowlist: `git diff --stat` against the base is read before ticking the box; gitleaks and the guards run at the head.
+- CI workflow edits are in their own commits, flagged for the Founder.
+
+## Pre-work for the next agent
+- Exact next step: the words PR (`refactor/EXE-16-action-not-case`), then #1905 as a general write-connector check, then retire mock-case (its own PR).
+- Open questions (owner): how an epoch advances and a clock anchor source (Founder, [OPEN] entries in the docs PR); the dispositions listed above (Founder); `tmo_200_no_case` scoring (BEN-42 owner).
+- Files to read first: `services/core/trust/intake/steps_governed.go`, `services/core/cmd/core/compose_steps.go`.
+- Do not touch: `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`, any recording.

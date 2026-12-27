@@ -191,7 +191,7 @@ func TestEveryRejectOfTrustIsRecordedOnceBeforeItIsReturned(t *testing.T) {
 // stepOf is the request of a later step: a worker asks for it after a handoff, so it answers no turn of a person.
 func stepOf(r intake.Request) intake.ContinuationRequest {
 	r.TurnID = ""
-	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}, DispositionDecisionID: "dec_synthdisp01"}
+	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}}
 }
 
 type rejRunnable struct{}
@@ -241,7 +241,6 @@ func TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn(t *testing.
 	}, true)
 	for name, change := range map[string]func(*spy, *intake.ContinuationRequest){
 		"another capability":     func(_ *spy, r *intake.ContinuationRequest) { r.CapabilityID = "syn.cap.other" },
-		"another prior decision": func(_ *spy, r *intake.ContinuationRequest) { r.DispositionDecisionID = "dec_synthdisp02" },
 		"another fact":           func(_ *spy, r *intake.ContinuationRequest) { r.Facts["ref"] = "case_synth0002" },
 		"a fact of another name": func(_ *spy, r *intake.ContinuationRequest) { r.Facts = map[string]string{"other": "case_synth0001"} },
 		"another correlation": func(s *spy, r *intake.ContinuationRequest) {

@@ -4,7 +4,7 @@ Date: 2026-12-26 · Status: connectors and read ports built
 
 ## What this is for
 
-Enterprise adapters: one Go interface per logical service, so core powers depend on interfaces only and an adapter can be replaced by a stub (REQ-ENV-001, REQ-NFR-006). The POC targets are Vellum Bank on Apache Fineract and the synthetic `mock-ledger`. The case system, its client and everything only it used left on 26 Dec 2026 (rulings A2309, A2310). Handoffs live in Noema's console and Record. This folder holds the read ports and shared vocabulary; `native/` and `fineract/` hold the connectors; `synthetic_tushe/` holds read clients; `outcome_e2e/`, `exposure_e2e/` and `conformance_e2e/` hold tests only.
+Enterprise adapters: one Go interface per logical service, so core powers depend on interfaces only and an adapter can be replaced by a stub (REQ-ENV-001, REQ-NFR-006). The targets are the reference bank and the synthetic `mock-ledger`; the plan names them. The case system, its client and everything only it used left on 26 Dec 2026 (rulings A2309, A2310). Handoffs live in Noema's console and Record. This folder holds the read ports and shared vocabulary; `native/` and the reference bank's folder hold the connectors; `synthetic_tushe/` holds read clients; `outcome_e2e/`, `exposure_e2e/` and `conformance_e2e/` hold tests only.
 
 ## Tasks and requirements
 

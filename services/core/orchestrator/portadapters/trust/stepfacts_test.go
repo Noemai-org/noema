@@ -33,7 +33,7 @@ const (
 	svfToken  = "tok-SECRET-12"
 )
 
-var svfPackDir = filepath.Join("..", "..", "..", "..", "..", "packs")
+var svfPackDir = filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems")
 
 // svfMapping is the pack's real evidence mapping, loaded the way a composition root loads it, so the declaration's member names are the pack's and not the test's.
 func svfMapping(t *testing.T) *mapping.Mapping {
