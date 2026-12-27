@@ -49,3 +49,15 @@ Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflo
 - Gap: a seed can be run twice if the Founder forgets to mark it `run`. The workflow cannot check that a run happened elsewhere. A follow-up could have the workflow open a Draft PR marking the line, which needs `contents: write` on this workflow (a reviewed change of `check_workflow_permissions.py`); not done.
 - Not done: the stack steps of the workflow; the canary build; the end-to-end of the workflow itself (a `workflow_dispatch` workflow cannot be dispatched from a branch; the evidence is the tests that read its parsed text and the command's own tests).
 - Local: `python3 -m unittest benchmark.hidden.test_hidden tools.ci.test_g3_hidden_workflow` OK (40 tests); `mypy -p benchmark.hidden` clean; `check_secret_refs`, `check_workflow_permissions`, `check_checkout_credentials`, `check_pins`, `test_workflow_concurrency`, neutrality guard OK.
+
+# Session 2026-12-27 · G3-hidden (workflow file validity)
+
+## Session summary
+- What changed: `g3-hidden.yml` set `TOTALS_DIR` and `SUITE_DIR` from `${{ runner.temp }}` in the job-level `env:`; GitHub does not offer the `runner` context there, so the file was rejected and could never run when dispatched. The two paths are now set by a step that writes them to `$GITHUB_ENV` (same directories, under the runner's temp directory, outside the workspace).
+- Red: `269cb1f00` adds `tools/ci/test_workflow_job_contexts.py` (every workflow; planted faults included) and wires it in `safeguards.yml`; it fails on `g3-hidden.yml` job `hidden`, `env`.
+- Green: the fix commit after it. One assertion in `tools/ci/test_g3_hidden_workflow.py` that encoded the invalid location now asserts the same property (outside the workspace, under the runner's temp directory) on the new step. No assertion was dropped.
+- Other workflows scanned: no other workflow uses `runner`, `job` or `steps` in a job-level key (benchmark.yml, reduce-compile-recordings.yml and safeguards.yml use `runner.temp` only in steps).
+
+## Pre-work for the next agent
+- Exact next step: read CI at the green head; SR re-reads (`.github`, Tier 1). #1949 (stacked) must merge this branch.
+- Do not touch: the canary build (#1949).
