@@ -16,8 +16,6 @@ jobs:
   canary:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      CANARY_DIR: ${{ runner.temp }}/canary-tree
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -36,9 +34,9 @@ jobs:
           cache: false
       - if: steps.changed.outputs.run == 'true'
         name: Make the canary build (a copy, test profile only)
-        run: python3 -m benchmark.hidden canary-build --dest "$CANARY_DIR"
+        run: python3 -m benchmark.hidden canary-build --dest "$RUNNER_TEMP/canary-tree"
       - if: steps.changed.outputs.run == 'true'
         name: Every protection's own test goes red on the canary
-        run: python3 -m benchmark.hidden canary-verify --dest "$CANARY_DIR"
+        run: python3 -m benchmark.hidden canary-verify --dest "$RUNNER_TEMP/canary-tree"
       - if: steps.changed.outputs.run != 'true'
         run: echo "nothing the canary build reads changed"
