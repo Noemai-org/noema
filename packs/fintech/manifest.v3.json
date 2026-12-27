@@ -12,7 +12,7 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "208c0067f9091aee57665555651d236f6f8dc4c9fcd1e2695653237cd496bb90"
+      "sha256": "eea713f0455a2694b4ca9fbcfce22b3fbadd9e36da328aaf3763a20a87b508bf"
     },
     {
       "kind": "evidence_mapping",
@@ -102,7 +102,7 @@
     {
       "kind": "limits",
       "path": "fintech/limits/trust_limits.json",
-      "sha256": "17119141d9dcbe0b0003cebc16d8f92a36c7e21b813b4f748a9503994cd1c1b6"
+      "sha256": "e8f44721c5ba8d52d8c07835812fd245990815028cff1a1d3d042f425d8811e8"
     },
     {
       "kind": "injection_patterns",
