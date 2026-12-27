@@ -95,8 +95,8 @@ func TestAllowedCapabilitiesGiveAHandleThatNamesThem(t *testing.T) {
 		}
 		n++
 	}
-	if n != 15 {
-		t.Fatalf("%d allowed capabilities, want 15 (12 plain and the 3 governed writes of GW1)", n)
+	if n != 11 {
+		t.Fatalf("%d allowed capabilities, want 11 (the 8 reads and the 3 governed writes of GW1)", n)
 	}
 }
 
