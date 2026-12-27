@@ -40,6 +40,54 @@ Updated 2026-11-03. Owner: the Founder (benchmark owner B). Needs: BEN-12, BEN-1
 ## Session 2026-11-29 · BEN-29 · A798: #1066 dispatch-only test
 - SR's condition: a test that nothing but a hand dispatch starts the smoke. `test_no_other_workflow_and_no_other_make_target_starts_it`: only `bench-suites.yml` names `smoke-30`; no Makefile line other than the target and `.PHONY` calls it; the workflow carries no `schedule` or `cron`. Two hand mutants killed (a mention in another workflow; another target calling it). Red not observed in CI (A770 queue).
 
+# Session 2026-12-26 · BEN-29 · BO1: replay twice from clean (G3 item, A2295)
+
+## Audit (AGENTS 3a)
+| Item | What `main` has | Missing |
+|---|---|---|
+| Two legs from reset, then a replay diff | `benchmark/suites/g1.py` `run_g1`, `make bench-g1`, `bench-g1-stack.yml`, `benchmark/replay` (`--all` exists, BEN-18) | only for the g1 suite and two stories |
+| A dispatch for any suite twice | `bench-suites.yml` runs a suite once | a twice mode |
+
+## Session summary
+- What changed: `benchmark/suites/replay_twice.py` (new), `replay-twice` subcommand in `__main__.py`, `make bench-replay-twice`, a `twice` dispatch input in `bench-suites.yml` (`.github/` is Tier 1, SR path), `test_replay_twice.py` (6 tests). Reuses `run_g1`; replay is `--all --exclude-mutated`.
+- Evidence rule: only exit 0 with an IDENTICAL replay over full coverage is evidence; the record names both run IDs.
+- Red: `1d6d` series, module absent (error). Mutants killed: drop `--all`; ignore full coverage.
+- Not claimed: no run. A dispatch needs the stack; until then it ends NOT RUN (exit 3) and fails the job.
+- Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: dispatch `bench-suites` with suite `full` and `twice` true once the stack answers; record both run IDs here.
+- Do not touch: held-out, `g1.py` semantics.
+
+# Session 2026-12-27 · BEN-29 · BO1: SR2's findings on noema#1918 and A2323 (planted faults)
+
+## Audit: each SR2 finding, what fixes it, the evidence
+| SR2 | Fix | Test (all in `benchmark/suites/test_replay_twice_execute.py` unless named) |
+|---|---|---|
+| 1 subset suites could never pass (`--all` over the whole generated suite) | the replay is run over the leg's own `subset` directory, with the registry cut to the cases that subset holds (the replay refuses a registry naming an absent case) | `test_the_replay_diffs_the_legs_own_selection_not_the_whole_generated_suite`; `test_replay_twice.py::test_a_selection_with_no_open_exclusion_drops_no_case_and_names_no_registry` |
+| 2 evidence with no reset | the record carries `reset_done` (both legs' `suite-run.json` said so AND the run asked for it); evidence needs it | `test_no_reset_is_never_evidence_even_when_the_replay_is_identical` |
+| 3 the workflow dropped the result | upload and summary name `replay-twice.json` and `replay/` | `test_replay_twice.py::test_the_dispatch_keeps_the_pair_s_verdict_...` |
+| 4 a stale report read as this run's | the directory is archived first; a report whose run IDs are not this pair's is refused | `test_an_earlier_output_directory_is_moved_aside...`, `test_a_report_of_another_pair_is_never_this_pairs...`, `test_an_earlier_report_in_the_same_directory...` |
+| 5 `smoke-30`, `all` | `smoke-30` is mapped to `smoke`; `all`, `g1`, `rows` and unknown names exit 2 before anything runs. `rows` (rows-v1 + twice) is refused: it would replay the default suite under the label rows | `test_a_suite_that_cannot_be_replayed_this_way_is_refused_before_anything_runs` |
+| 6 no mock-case log, no settings | the legs capture the log as the G1 pair does; a capture that cannot start is NOT RUN (3). The runner settings (fixture loader, session settings) belong to the dispatch PR, see the pre-work below | `MockCaseLog` tests |
+| 7 `execute()` untested; five mutants survived | 16 tests drive `execute()` with the REAL replay diff on real run directories | hand mutants below |
+| 8a 0 of 0 evidence | `of > 0` and `of == covered == selected` | `RecordShape.test_zero_of_zero_is_not_evidence`, `test_a_report_that_covers_fewer_cases...` |
+| 8b `full` with an open exclusion | the headline names the exclusion and says the suite cannot be evidence until it runs | `RecordShape.test_an_open_exclusion_says...` |
+
+## Proof it can fail (A2323)
+The planted faults run through `execute()` and the product's own replay (`benchmark.replay`) on real run directories; only the bench stack (the suites runner and `make reset`) is stood in for, because no stack exists in CI or here.
+| Planted fault | Result | Clean twin |
+|---|---|---|
+| no reset before the legs | `is_evidence` false, headline "no reset was recorded" | `Clean.test_a_reset_pair_that_replays_identical_is_evidence...` is_evidence true, two `make reset` calls |
+| a leftover write between the legs (leg b decides ESCALATE where leg a ALLOWed) | the real replay says DIFFERENT, exit 1, not evidence | same |
+| a leg that did not run | exit 3, "NOT RUN", the replay never starts | same |
+| a report of another pair left in the directory | not evidence, even with the archive step disabled | same |
+Hand mutants (each makes the suite fail): never reset; always exit 0; same run ID for both legs; report never read; replay never run; replay the whole suite; reset not required for evidence; no archive; foreign report accepted; 0 of 0 allowed; no suite refusal; no log capture. 12 of 12 killed after two tests were added for the archive and the foreign report.
+Not done: a run against the real stack (it needs the bench stack and the dispatch settings below), so no red/green run on a stack exists yet. A dispatch of a NEW workflow input is only possible after merge to main.
+
+## Pre-work for the next agent
+- #1912 (feat/BEN-29-dispatch) moved to a red commit `fea34984a` while this was written; merge it into this branch when its green lands and resolve `bench-suites.yml` and `Makefile` additively. The fixture-loader and session settings the legs need are that PR's.
+
 # Session 2026-12-26 · BEN-29 · BO1: `make bench-all` and the `all` dispatch option (A2295)
 
 ## Audit (AGENTS 3a), at `origin/main` of 26 Dec
