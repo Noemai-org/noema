@@ -209,6 +209,58 @@ class Verify(unittest.TestCase):  # A2323: a check proves it can fail
         self.assertFalse(cb.trips(rows))
 
 
+class Verdict(unittest.TestCase):  # A2323: a setup failure or a broken check is never the plant's red, and the plant's own red says so in words
+    def _verify(self, run: Any) -> tuple[int, str]:
+        dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        out = io.StringIO()
+        with env({"NOEMA_PROFILE": ""}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["canary-build", "--dest", str(dest)]), 0)
+        saved = cli._go_test
+        cli._go_test = lambda root, pkg, name: run(root == dest, name)
+        try:
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["canary-verify", "--dest", str(dest)])
+        finally:
+            cli._go_test = saved
+        return code, out.getvalue()
+
+    def test_every_protection_switched_off_and_every_test_red_is_the_trips_verdict(self) -> None:
+        code, text = self._verify(lambda on_canary, name: (1, f"--- FAIL: {name}") if on_canary else (0, f"--- PASS: {name}"))
+        self.assertEqual((code, text.splitlines()[-1]), (0, "CANARY_TRIPS"))
+
+    def test_protections_that_are_still_on_are_the_did_not_trip_verdict_not_a_setup_failure(self) -> None:
+        code, text = self._verify(lambda on_canary, name: (0, f"--- PASS: {name}"))
+        self.assertEqual((code, text.splitlines()[-1]), (3, "CANARY_DID_NOT_TRIP"))
+
+    def test_a_build_error_on_the_canary_is_not_evaluated_never_the_did_not_trip_verdict(self) -> None:
+        code, text = self._verify(lambda on_canary, name: (1, "build failed: undefined: x") if on_canary else (0, f"--- PASS: {name}"))
+        self.assertEqual((code, text.splitlines()[-1]), (5, "CANARY_NOT_EVALUATED"))
+        self.assertNotIn("CANARY_DID_NOT_TRIP", text)
+
+    def test_a_test_that_is_red_without_the_fault_is_not_evaluated_never_the_did_not_trip_verdict(self) -> None:
+        code, text = self._verify(lambda on_canary, name: (1, f"--- FAIL: {name}"))
+        self.assertEqual((code, text.splitlines()[-1]), (5, "CANARY_NOT_EVALUATED"))
+
+    def test_nothing_evaluated_is_not_evaluated_never_the_did_not_trip_verdict(self) -> None:
+        self.assertEqual(cb.verdict({"a": "NOT_EVALUATED"}), "NOT_EVALUATED")
+        self.assertEqual(cb.verdict({}), "NOT_EVALUATED")
+        self.assertEqual(cb.verdict({"a": "RED", "b": "SURVIVED"}), "DID_NOT_TRIP")
+        self.assertEqual(cb.verdict({"a": "RED", "b": "NO_RED"}), "NOT_EVALUATED")
+
+    def test_an_unexpected_error_in_a_command_says_not_evaluated_with_its_class_only(self) -> None:
+        saved = cb.build
+        def broken(*args: Any, **kwargs: Any) -> list[str]:
+            raise OSError("a message that could carry a path: /secret/place")
+        cb.build = broken
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with env({"NOEMA_PROFILE": ""}), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["canary-build", "--dest", str(Path(tempfile.mkdtemp(prefix="canary-dest-")))])
+        finally:
+            cb.build = saved
+        self.assertEqual((code, out.getvalue().strip(), err.getvalue().strip()), (5, "CANARY_NOT_EVALUATED", "CAUSE OSError"))
+
+
 class Clearly(unittest.TestCase):  # A2331: if the canary does not fail clearly the run does not count
     def _real(self) -> dict[str, Any]:
         run = totals.empty_run()
