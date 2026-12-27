@@ -244,25 +244,11 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 		return nil // it has moved: it was run, or is being run, and a run is never made twice
 	}
 	job := startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID, PackRef: t.PackRef}}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return ErrStartClosed
-	}
-	if _, running := s.inflight[job.key]; running {
-		return nil
-	}
-	select {
-	case s.queue <- job:
-		s.inflight[job.key] = struct{}{}
-		return nil
-	default:
-		return ErrStartBusy
-	}
+	return s.submit(job)
 }
 
-// submit queues one job unless the same key is in flight in this process: nil when it is queued or already running, ErrStartBusy for a full queue and
-// ErrStartClosed after the shutdown began. It is Start's queueing, for a caller that has made or found the investigation itself (BEN-39 P6b).
+// submit hands one job to the pool unless the same key is in flight in this process: nil when it is taken or already running, ErrStartBusy when the pool has no
+// room and ErrStartClosed after the shutdown began. It is Start's hand-over, for a caller that has made or found the investigation itself (BEN-39 P6b).
 func (s *turnStarter) submit(job startJob) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
