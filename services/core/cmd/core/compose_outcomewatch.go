@@ -132,7 +132,7 @@ func checkOutcomeWatch(env Env) (missing []string, err error) {
 // buildOutcomeWatch builds the watch once all its settings are given and the Execution side's Outcome logins exist: one post-remedy writer per tenant on that tenant's own outcome_rw login, its
 // Record read on the tenant's record_read login, and the sweep loop over them in sorted tenant order, started under ctx. With a setting missing, or no Execution parts, it builds nothing and
 // returns no error: /readyz keeps naming the gap. The returned function stops the loop and closes the Record read pools.
-func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, orch *orchestratorRecorder, logger *slog.Logger) (*outcomeWatch, func(), error) {
+func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, orch *orchestratorRecorder, deliverers delivererSource, logger *slog.Logger) (*outcomeWatch, func(), error) {
 	noop := func() {}
 	set, missing, err := outcomeWatchSettingsFrom(env)
 	if err != nil {
@@ -169,7 +169,12 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		tenants = append(tenants, tenant)
 	}
 	sort.Strings(tenants)
-	w.Arrivals, err = newHandoffArrivals(orch, parts.OutcomePools, rec, set.Rollback)
+	delivers, err := deliverers()
+	if err != nil {
+		closeReaders()
+		return nil, noop, err
+	}
+	w.Arrivals, err = newHandoffArrivals(orch, parts.OutcomePools, rec, delivers, set.Rollback)
 	if err != nil {
 		closeReaders()
 		return nil, noop, err

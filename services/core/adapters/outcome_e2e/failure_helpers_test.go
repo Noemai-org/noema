@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -33,7 +32,7 @@ func (s *trustStandIn) issueCreateFor(ctx context.Context, ref string) (string, 
 	}
 	now := s.clk.Now()
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_us%04d", n), DecisionID: "dec_us06", PrincipalID: principal, IntentHash: hash(1),
-		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: ref, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
+		CapabilityID: capCreate, TargetRef: ref, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
 		PolicyVersion: policyScope + "@1.0", PackVersion: "fintech@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_ab1%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: correlation}
 	canon, err := crypto.CanonicalJSON(g)
@@ -191,10 +190,11 @@ func wallNow() time.Time { return clock.System{}.Now() }
 
 func wallSince(start time.Time) time.Duration { return wallNow().Sub(start) }
 
-// withCase is a copy of the controller whose revalidation and dispatch go through the case client c. It is the one place these tests build the bridge's case adapters, so a change
-// to how a connector is wired is a change here and nowhere else (an open pull request, noema#1464, changes it in stack_test.go).
-func withCase(ctl *controller.Controller, c adapters.Case) controller.Controller {
+// withCase is a copy of the controller whose revalidation and dispatch go through the case client c. The path is the
+// one stack_test.go builds (casePath). These tests write no record, so it has no client for records.
+func withCase(t testing.TB, ctl *controller.Controller, clk clock.Clock, c adapters.Case) controller.Controller {
+	t.Helper()
 	out := *ctl
-	out.Reval, out.Out = bridge.CaseRevalidator{Case: c}, bridge.CaseDispatcher{Case: c}
+	out.Out, out.Reval = casePath(t, c, nil, clk)
 	return out
 }
