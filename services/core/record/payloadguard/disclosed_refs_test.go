@@ -13,11 +13,10 @@ const explainedType = "EXPLANATION_RENDERED"
 // A2318, A2159, A193 (REQ-AUD-002, REQ-AUD-003): an explanation names the reference the target minted in the disclosed_refs of a claim, in the shape and with the limits of a resolution. Nowhere else.
 func TestAnExplanationNamesATargetsReferenceInItsDisclosedRefs(t *testing.T) {
 	for name, js := range map[string]string{
-		"one reference":             `{"claims":[{"disclosed_refs":["test.transaction:TX88213"]}]}`,
-		"two claims, two refs":      `{"claims":[{"disclosed_refs":["test.transaction:TX4411"]},{"disclosed_refs":["test.transaction:TX4411","test.transaction:TX88213"]}]}`,
-		"ten digits":                `{"claims":[{"disclosed_refs":["test.transaction:TX0000123456"]}]}`,
-		"a bare number, as in A193": `{"claims":[{"disclosed_refs":["4111111111111111"]}]}`,
-		"a token of 64 characters":  `{"claims":[{"disclosed_refs":["` + strings.Repeat("a", 59) + `12345"]}]}`,
+		"one reference":                `{"claims":[{"disclosed_refs":["test.transaction:TX88213"]}]}`,
+		"two claims, two refs":         `{"claims":[{"disclosed_refs":["test.transaction:TX4411"]},{"disclosed_refs":["test.transaction:TX4411","test.transaction:TX88213"]}]}`,
+		"ten digits":                   `{"claims":[{"disclosed_refs":["test.transaction:TX0000123456"]}]}`,
+		"a typed one of 64 characters": `{"claims":[{"disclosed_refs":["test.transaction:` + strings.Repeat("a", 42) + `12345"]}]}`,
 	} {
 		if err := payloadguard.CheckEvent(explainedType, []byte(js)); err != nil {
 			t.Errorf("%s: refused: %v", name, err)
@@ -40,6 +39,9 @@ func TestAnExplanationNamesATargetsReferenceInItsDisclosedRefs(t *testing.T) {
 func TestAnExplanationIsHeldToTheDigitRuleEverywhereElse(t *testing.T) {
 	for name, js := range map[string]string{
 		"a space":                       `{"claims":[{"disclosed_refs":["4111 1111 1111 1111"]}]}`,
+		"a bare 16-digit number":        `{"claims":[{"disclosed_refs":["4111111111111111"]}]}`, // C1, SR2 on noema#1929: the recorder writes only the typed form, so the guard admits only that
+		"a bare token with digits":      `{"claims":[{"disclosed_refs":["` + strings.Repeat("a", 59) + `12345"]}]}`,
+		"a typed form with no kind":     `{"claims":[{"disclosed_refs":["fin:TX88213"]}]}`,
 		"a space at the end":            `{"claims":[{"disclosed_refs":["TX88213 "]}]}`,
 		"a new line at the end":         `{"claims":[{"disclosed_refs":["TX88213\n"]}]}`,
 		"65 characters":                 `{"claims":[{"disclosed_refs":["` + strings.Repeat("a", 60) + `12345"]}]}`,
