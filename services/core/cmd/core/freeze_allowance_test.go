@@ -1,7 +1,7 @@
 package main
 
 // EXE-18 (A2119; REQ-RES-002, REQ-TRU-010; INV-20): on a frozen target the pack may allow only the steps of its own handoff, and the pack load holds it to that. The first pack's handoff has no step, so it allows
-// nothing: a case write asked for on a frozen target ends in an ESCALATE with no grant, and the matter reaches a person through the console. SYNTHETIC.
+// nothing: a write asked for on a frozen target ends in an ESCALATE with no grant, and the matter reaches a person through the console. SYNTHETIC.
 
 import (
 	"context"
@@ -13,7 +13,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
-var caseWrites = []string{firstPackID("cap.create_escalation_case"), firstPackID("cap.record_investigation_evidence"), firstPackID("cap.route_to_internal_owner")}
+// governedWrites are the three writes of the shipped pack.
+var governedWrites = []string{firstPackID("cap.reverse_failed_debit"), firstPackID("cap.refund_unmatched_charge"), firstPackID("cap.place_dispute_hold")}
 
 func allowedOf(t *testing.T, v packload.Pack) []string {
 	t.Helper()
@@ -32,7 +33,7 @@ func TestA2119ThePackLoadRefusesAFreezeAllowanceThatIsNoStepOfTheHandoff(t *test
 	if got := allowedOf(t, tiVerified(t)); len(got) != 0 {
 		t.Errorf("the first pack allows %v on a frozen target; its handoff has no step", got)
 	}
-	for _, id := range append([]string{firstPackID("cap.lookup_transaction"), firstPackID("cap.made_up")}, caseWrites...) {
+	for _, id := range append([]string{firstPackID("cap.lookup_transaction"), firstPackID("cap.made_up")}, governedWrites...) {
 		v := ckWith(t, func(m map[string][]byte, path string) {
 			m[path] = ckEdit(t, m[path], func(d map[string]any) { d["allowed_under_freeze"] = []any{id} })
 		})
@@ -42,7 +43,7 @@ func TestA2119ThePackLoadRefusesAFreezeAllowanceThatIsNoStepOfTheHandoff(t *test
 	}
 }
 
-// frozenTrust is asked for one case write itself on a target frozen for a contradiction, with the allowance and the reason of the committed pack.
+// frozenTrust is asked for one write itself on a target frozen for a contradiction, with the allowance and the reason of the committed pack.
 type frozenTrust struct {
 	*handoffTrust
 	asks    string
@@ -62,7 +63,7 @@ func (f *frozenTrust) Reconcile(context.Context, string, string) (intake.Reconci
 	return intake.Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, AllowedUnderFreeze: f.allowed, EscalateReason: f.reason}, nil
 }
 
-func TestA2119ACaseWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter(t *testing.T) {
+func TestA2119AWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter(t *testing.T) {
 	t.Parallel()
 	v := tiVerified(t)
 	_, doc, err := trustLimitsOf(v)
@@ -71,7 +72,7 @@ func TestA2119ACaseWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter(t *testi
 	}
 	allowed := allowedOf(t, v)
 	for name, reason := range map[string]string{"the pack routes the contradiction": (*doc.EscalationReasons)[0].ReasonCode, "nothing routes it": ""} {
-		for _, id := range caseWrites {
+		for _, id := range governedWrites {
 			t.Run(name+"/"+id, func(t *testing.T) {
 				w, trust, adm := newHandoffWorld(t)
 				trust.direct = true

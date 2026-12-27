@@ -65,7 +65,7 @@ func TestTheSinglePackSourceGivesTheRateOfItsOnePack(t *testing.T) {
 		t.Fatal("the pack source gave no rate limits")
 	}
 	p := mustPack(t)
-	id := firstPackID("cap.create_escalation_case")
+	id := firstPackID("cap.reverse_failed_debit")
 	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(id)
 	if !wantDeclared {
 		t.Fatalf("the fixture pack declares no rate for %s: the test needs one", id)
@@ -85,7 +85,7 @@ func TestTheRoutedWiringReadsTheRateFromTheTenantsOwnPack(t *testing.T) {
 	if _, _, err := a.RateLimits.RateOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("a tenant the routes do not bind: %v; want errPackRouteUnknown (the single pack must not answer it)", err)
 	}
-	id := firstPackID("cap.create_escalation_case")
+	id := firstPackID("cap.reverse_failed_debit")
 	want, wantDeclared, wantErr := rt.router.RateOf("ten_aa", id)
 	limit, declared, err := a.RateLimits.RateOf("ten_aa", id)
 	if err != nil || wantErr != nil || limit != want || declared != wantDeclared || !declared {
