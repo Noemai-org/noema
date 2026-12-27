@@ -130,6 +130,8 @@ Overlap: the branch stands on `release/G2-core` at `1670bf624`. No other branch 
 
 ## A conflict to decide
 
+**Answered by A2315 (relayed; OD-P-326): alternative 1.** Trust records an ESCALATE decision with the reason code EVALUATION_FAILED and the existing handoff follows. Built in the section of 27 Dec 2026 below. The block stays as it was written.
+
 CONFLICT DETECTED
 Affected IDs: A2160, A1850, REQ-STM-001, REQ-TRU-010; PERD 28.2
 Statements in conflict: PERD 28.2 enters ESCALATING through a decision of Trust (`DECISION_MADE`, ESCALATE), and the handoff, its delivery and the console's list are all made from that decision. A2160 takes a case to ESCALATING because its evaluation failed, so there is no decision, and it becomes ESCALATED only after a handoff was delivered.
@@ -160,3 +162,66 @@ Safer reading applied meanwhile: what A2160 orders and no more. No decision is m
 - Open questions (owner): the conflict and the three decisions (Architect); the pack's value (the enterprise).
 - Files to read first: `cmd/core/wait_repeats.go`, `orchestrator/investigations/repeat.go`.
 - Do not touch: the count's place on the Record without a migration that carries it over.
+
+# Session 2026-12-27 · OUT-04 · a builder for G2 (a failed evaluation is decided and handed off: A2315, OD-P-326)
+
+All data is SYNTHETIC. Base: `release/G2-answers` at `9570c0f25` (noema#1846). A2315 and OD-P-326 are relayed: they are not in the `docs` checkout this session could read.
+
+## Audit
+
+| What A2315 asks | On the base | Now |
+|---|---|---|
+| An additive reason code EVALUATION_FAILED | Missing | `CoreReasonCode` in `enums.v1` to `enums.v4`, its class in `errors.v5`, the registry, a fixture, the generated Go, Pydantic and TypeScript types, a note in `contracts/README.md` |
+| Trust records an ESCALATE decision when the last repeat failed (A2160) | Missing: ESCALATING with an alert and no decision | `trust/decide/failed.go`, `trust/intake/evaluation_failed.go`; asked through `orchestrator.FailureDecider` (`portadapters/trust/evaluationfailed.go`) |
+| The decision comes before the move | - | `cmd/core/wait_repeats.go`: Trust is asked while the row is locked; if it cannot record, nothing moves (EC-E16) |
+| The normal handoff follows | The start existed for a run only | `orchestrator/evaluationfailed.go` (`StartHandoff`: same port, queue and workflow id), `cmd/core/wait_failed.go` |
+| ESCALATED only after a verified delivery (A1850) | Held by the trigger of migration 0093 | Unchanged; no code here sets ESCALATED |
+
+Overlap: this branch stands on noema#1846. No other branch was compared.
+
+## Session summary
+- What changed (not pushed, no pull request yet; red `a244c0c3d`, green `065eadd54`, one more case `4cd458bd9`; second red `73285bd70`, green `45e1e2aac`, two more tests after it): the table above.
+- What the decision says: ESCALATE, EVALUATION_FAILED, no evidence, policy or freshness, every layer of the authority NOT_EVALUATED, no target confirmed. T1 and T2 run (the intent is the session's own and the latest); nothing else does. It carries no grant, and an answer that does is refused. A grant for the handoff's own first write is asked of Trust as for every handoff.
+- Why: REQ-TRU-010, REQ-STM-001, REQ-RCV-001, REQ-RES-005; INV-01, INV-03, INV-07, INV-12, INV-16, INV-25, INV-30; PERD 28.2.
+- Two defects found by an adversarial read and fixed, failing test first:
+  1. The decision was recorded and the process stopped before the move. If the next process had another pack loaded, Trust's answer never agreed with the recorded one (INV-21), so the action stayed in EVALUATING for ever; with a larger number of repeats, a decided evaluation was run again. The recorded decision is now read first and ends the repeats.
+  2. All owed starts shared one deadline, so one that hung kept every later one from starting. Each now has its own, and the Record is read again just before each.
+- Risks, and how they are contained: a conversation that spent a grant or sent a write is neither decided nor handed off here (INV-07). The workflow is one for each decision, so a second start finds the first. A reader built before this change refuses the new code: deploy readers of decisions before the core that writes it.
+- Tests added: `cmd/core/wait_failed_handoff_test.go` (11), `trust/decide/failed_test.go` (2), `orchestrator/portadapters/trust/evaluationfailed_test.go` (1), one case in `trust/intake/a1256_t10_test.go`, one fixture (REQ-TRU-002, REQ-TRU-010, REQ-STM-001, REQ-RCV-001, REQ-SEC-004; INV-01, INV-03, INV-07, INV-12, INV-16, INV-21, INV-25, INV-30; EC-E16). Not seen failing before the code: `TestA2315AHandoffThatStartedMeanwhileIsNotStartedAgain`, the two cases of `failedSinceRepeat` and the T10 case; the mutants below show that they bite.
+- Tests changed: the shared check of `wait_repeats_test.go` said that nothing is decided; it now wants exactly one decision, of this content, in ESCALATING. The closed list has 24 codes. The four tests that pin earlier contract versions keep their digests and take out this one ruled addition before they hash (`tools/contracts/ruled_additions.py`), so any other edit still fails.
+- Regression cases added: one for each of the two defects. Debt entries: none.
+- Conflicts raised: one, below.
+
+## A conflict to decide (27 Dec 2026)
+
+CONFLICT DETECTED
+Affected IDs: A2315, A1256, OD-P-326, REQ-TRU-010, REQ-RES-001
+Statements in conflict: "the normal handoff follows, so the investigation can reach ESCALATED only after a verified delivery" (A2315, relayed) vs a step of the handoff passes T10 only when the reason codes of its disposition "hold the reason T10 finds now" (A1256, `trust/intake/steps_t10_t12.go`, `disposedUnderA1256`)
+Evidence: the disposition of a failed evaluation holds EVALUATION_FAILED alone, because nothing was evaluated. When the fresh read of the first write finds a classification the pack sends to a person, T10 looks for the pack's reason, does not find it and refuses the write. `TestA1256EachOtherCaseStillEscalatesAtT10`, "the reason of a failed evaluation". The action then stays in ESCALATING; the decision and its handoff are on the Record, and the refusal stands as for any other handoff.
+Proposed alternatives: (1) T10 lets a step pass whose verified disposition holds EVALUATION_FAILED, on a target that is not frozen (blast radius: one condition in Trust and its tests; it widens what Trust allows). (2) Leave it: such an action is taken from the console's list alone (blast radius: none in code; ESCALATED needs the console's path). (3) Nothing to build if the case-system writes leave the pack first (A2309), because the handoff then has no such write.
+Safer reading applied meanwhile (AGENT-20): A1256 as it is. The write is refused and no wider pass is given.
+Decision required from: the Architect
+
+## Decisions taken, to confirm
+- The code was added in place to `enums.v1`, `v2` and `v3`, which tests pin, as A814 did for ROUNDS_EXHAUSTED. Decision Records read v1 and Record events v3; a new version of the list would have needed new versions of both.
+- `errors.v5` lists the code under the class UNDETERMINED, which is what a code that no list names already reads.
+- The operator's alert of A2160 stays, beside the decision.
+
+## QA (the author's evidence, not acceptance)
+- Hand mutants: 16, each killed by a named test. They cover the recorded decision (not used, not ending the repeats, taken from before the last repeat), the owed starts (one shared time, a spent grant ignored, one that may be running made again, a refusal asked again, the issued grant forgotten, the Record not read again), the key of the failure, the handoff left out, a grant or another version taken for an answer, T1 and T2 skipped, the reconstruction's list, and T10 made wider.
+- Faults tried: a stop after the decision, after the move and after the first grant; another pack and another number loaded in between; Trust's Record away for three rounds; the orchestrator's Record away; two workers at once; a start that hangs; another tenant, another person, a replaced intent, a request with no key; an evaluation that recorded a decision and then failed.
+- `go test`, local: `cmd/core` with `-run 'A2315|OUT04|A2160|Wait'` and the packages `trust/decide`, `trust/intake`, `trust/recorder`, `orchestrator`, `orchestrator/investigations`, `portadapters/trust`, `portadapters/trustpg`, `internal/contracts`, `record/reconstruct`: all pass. Contracts 1046, codegen 53, packcheck 527, packs 198: all pass.
+- Not tried: the whole suite of `cmd/core`, the race detector, the model service's tests and CI. The reds of this branch were seen failing locally, not in CI: nothing is pushed.
+
+## Limits
+- The start of the handoff's workflow is a double in these tests, and so is the evaluation that fails. PostgreSQL, the Record chain, Trust's intake and its recorder are real. The path from this decision to a verified delivery was not run end to end.
+- The queue and the first write need the pack's clocks and a sealed snapshot no older than the intent. An action with neither has its decision and its alert, and each round reports that the start failed.
+- Two core processes that both find the same unstarted handoff can each ask Trust for its first grant. One workflow starts and spends one; the other grant expires unspent.
+- An action that A2160 left in ESCALATING before this change has no decision, and gets none.
+- No sentence for the person is added: a pack says nothing of a core code, and packs are not touched here.
+
+## Pre-work for the next agent
+- Exact next step: a ruling on the conflict above; then a run of a failed evaluation to a verified delivery on the composed core.
+- Open questions (owner): the conflict and the decisions to confirm (Architect).
+- Files to read first: `cmd/core/wait_failed.go`, `cmd/core/wait_repeats.go`, `trust/intake/evaluation_failed.go`.
+- Do not touch: `disposedUnderA1256` without that ruling.
