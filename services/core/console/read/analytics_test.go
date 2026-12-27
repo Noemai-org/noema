@@ -1,7 +1,7 @@
 package read_test
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-AUD-003, REQ-SEC-004; INV-12, AGENT-21; A1901 items 1 and 2, A1903): every number of the dashboard and the analytics equals an independent query over the seeded set. The
-// set (internal/consoleseed) holds open, unknown, expired, answered-without-an-action, SHADOW and two-currency actions and another tenant's. The page's numbers are read through the console's read-only login and
+// set (internal/testpg/consoleseed) holds open, unknown, expired, answered-without-an-action, SHADOW and two-currency actions and another tenant's. The page's numbers are read through the console's read-only login and
 // counted by console/metrics; each expectation here is a different query by the administrator over the stored tables (not a function the console runs), so a figure that is counted wrongly, or read from the
 // wrong tenant, fails by name. SYNTHETIC throughout.
 
@@ -14,9 +14,9 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/console/metrics"
 	"github.com/Noemai-org/noema/services/core/console/read"
-	"github.com/Noemai-org/noema/services/core/internal/consoleseed"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/internal/testpg/consoleseed"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 )

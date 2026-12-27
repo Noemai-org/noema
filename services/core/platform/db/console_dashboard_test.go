@@ -1,7 +1,7 @@
 package db_test
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): what the dashboard and the analytics read through the console's read-only role: eight
-// functions of the login's own tenant that give facts (a row per action, decision, receipt, approval, handoff, exposure and version change) and no document, no word and no clock. The seeded set (internal/consoleseed)
+// functions of the login's own tenant that give facts (a row per action, decision, receipt, approval, handoff, exposure and version change) and no document, no word and no clock. The seeded set (internal/testpg/consoleseed)
 // is SYNTHETIC and small enough to count by hand: open, unknown, expired, answered-without-an-action, two currencies and another tenant's actions are all in it.
 
 import (
@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/internal/consoleseed"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/internal/testpg/consoleseed"
 )
 
 var (

@@ -17,7 +17,7 @@ Requirements: REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-AUD-003; SoT v1.18 §39,
 | Playwright + axe per screen | shell, capabilities, handoffs | `ui/browser-console/dashboard.spec.mjs`, `analytics.spec.mjs` |
 
 ## Overlap check (AGENTS §3b)
-Open PRs read (list at the time): none touches `console/metrics`, `console/definitions`, `internal/consoleseed`, `ui/console/src/{dashboard,analytics,charts,measure}*`. #1797 (TRU-RELEASE-2b, DECISION_MADE gains `mode` and `write_needed`) is the fact the two named rates lack; not on this base, so the rates stay `No source` (Decision 3). Shared files touched on the stack: `console/web/web.go`, `console/app/app.go`, `console/read/read.go`, `console/settings/settings.go` (one new required setting), `cmd/console/boundary_test.go` (two packages added to the allow-list), `platform/db/{console_read,rls_paths}_test.go` (reviewed lists extended, nothing weakened), `ui/console/src/shell.ts`, `ui/src/tokens.css`, `docs/design/console-metrics.{md,v1.json}`, `contracts/INVENTORY.md`. Migration 0225 renumbers at merge (A34, A2008).
+Open PRs read (list at the time): none touches `console/metrics`, `console/definitions`, `internal/testpg/consoleseed`, `ui/console/src/{dashboard,analytics,charts,measure}*`. #1797 (TRU-RELEASE-2b, DECISION_MADE gains `mode` and `write_needed`) is the fact the two named rates lack; not on this base, so the rates stay `No source` (Decision 3). Shared files touched on the stack: `console/web/web.go`, `console/app/app.go`, `console/read/read.go`, `console/settings/settings.go` (one new required setting), `cmd/console/boundary_test.go` (two packages added to the allow-list), `platform/db/{console_read,rls_paths}_test.go` (reviewed lists extended, nothing weakened), `ui/console/src/shell.ts`, `ui/src/tokens.css`, `docs/design/console-metrics.{md,v1.json}`, `contracts/INVENTORY.md`. Migration 0225 renumbers at merge (A34, A2008).
 
 ## Decisions (each with what would invalidate it)
 1. **Empty view is `No data`, a zero only when the view is not empty.** Every count has a universe (the rows the metric ranges over in the period); empty universe is NO_DATA. Invalid if the Architect wants zero for "nothing happened today".
@@ -64,7 +64,7 @@ The metrics note said four handoff metrics were not computable; EXE-18 has since
 1. Zero versus `No data` for an empty day (Decision 1). 2. The three period presets and the 7-day default. 3. `NOEMA_CONSOLE_ANALYTICS_ROWS_MAX`: value from the first measured run (no default). 4. Accept the reservation as the "verified corrected" amount (note question 3). 5. Show the "verified then contradicted" proxy? (hidden). 6. #1797 first, so the two rates can be computed.
 
 ## Index rows to add (the IO adds them)
-- `docs/architecture.md`: `console/metrics`, `console/definitions`, `console/read/analytics.go`, `console/web/{analytics,export}.go`, `internal/consoleseed` (tests only) -> REQ-UI-003, REQ-AUD-003, REQ-SEC-004 -> SoT §39, INV-12, AGENT-21; migration 0225 -> REQ-SEC-004.
+- `docs/architecture.md`: `console/metrics`, `console/definitions`, `console/read/analytics.go`, `console/web/{analytics,export}.go`, `internal/testpg/consoleseed` (tests only) -> REQ-UI-003, REQ-AUD-003, REQ-SEC-004 -> SoT §39, INV-12, AGENT-21; migration 0225 -> REQ-SEC-004.
 - `services/core/README.md`: the same packages. `docs/db_schema.md`: the eight `console_*_t` functions.
 
 ## Pre-work for the next agent
@@ -78,7 +78,7 @@ Exact next step: wire the control facts in the browser harness (a pack for `ops`
 - Red first: `tools/contracts/test_console_no_case_word.py` code scan fails on 0d03e74d3 (first finding `services/core/console/metrics/analytics.go:22`); commit b16c235d9 is red for A2306 (`TestTheComparisonIsTheSameElapsedPartOfThePreviousPeriod`: "TODAY: the comparison window is 24h0m0s long, the figures' window is 9h0m0s"; Python `TheComparisonIsLikeWithLike`).
 - Seed and test facts of the 25th (c9, rcp_4, h3, the policy publication) moved from 10:00/11:00 to 07:00/08:00 so that the previous window (00:00 to 09:00) still holds them; the independent-query test compares with `[day25, as_of - 24h)`.
 - A period with no row in either window still says `No data`, never zero (existing tests, plus the new one).
-- Pre-existing red on #1907 (also on 0d03e74d3, not caused by this work, NOT fixed here): `platform/db` `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed` (console_action_attrs, was console_case_attrs), `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed` (console_exposure_limits_t, console_versions_t), `TestNoRuntimeCodeAltersTheSessionsTenantBinding` and `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` (internal/consoleseed). Each needs a reviewed entry with proof, the IO's call.
+- Pre-existing red on #1907 (also on 0d03e74d3, not caused by this work, NOT fixed here): `platform/db` `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed` (console_action_attrs, was console_case_attrs), `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed` (console_exposure_limits_t, console_versions_t), `TestNoRuntimeCodeAltersTheSessionsTenantBinding` and `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` (internal/testpg/consoleseed). Each needs a reviewed entry with proof, the IO's call.
 
 ## Pre-work for the next agent
 - Exact next step: IO pushes and decides the four pre-existing platform/db reviews above.
@@ -90,13 +90,24 @@ Exact next step: wire the control facts in the browser harness (a pack for `ops`
 - Red first (the guards themselves, on 9c6bbb8c0, run with the pgsodium shim; first failing line of each):
   1. `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed`: `tenant_reach_test.go:131: console_action_attrs is SECURITY DEFINER, takes a tenant argument and has not been reviewed`
   2. `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed`: `tenant_reach_test.go:196: console_exposure_limits_t() reads or writes a registry table and has not been reviewed` (and console_versions_t)
-  3. `TestNoRuntimeCodeAltersTheSessionsTenantBinding`: `non-test code alters the session's binding: internal/consoleseed/consoleseed.go: "ALTER TABLE execution_receipt DISABLE TRIGGER ..."; "SET session_replication_role = replica"`
-  4. `TestEveryCoreStatementOverATenantTableIsInAReviewedFile`: `internal/consoleseed/consoleseed.go runs SQL over tenant tables (...) and is not reviewed`
+  3. `TestNoRuntimeCodeAltersTheSessionsTenantBinding`: `non-test code alters the session's binding: internal/testpg/consoleseed/consoleseed.go: "ALTER TABLE execution_receipt DISABLE TRIGGER ..."; "SET session_replication_role = replica"`
+  4. `TestEveryCoreStatementOverATenantTableIsInAReviewedFile`: `internal/testpg/consoleseed/consoleseed.go runs SQL over tenant tables (...) and is not reviewed`
 - Fixes:
   1. console_action_attrs: chose to REMOVE the argument (migration 0225 is not merged, edited in place). It now takes no tenant: it reads `console_tenant_required()` (= console_login_tenant(), refused when none) inside, so nothing can hand it another tenant; it stays owner-only (REVOKE from PUBLIC, no grant to console_read, which the existing test TestNoFunctionOfTheDashboardMovesWhatItReads asserts). Its six callers pass nothing. A review entry would have kept a function that accepts a tenant; removing the argument is the safer reading.
   2. console_exposure_limits_t and console_versions_t now call `console_login_tenant()` directly (and refuse a login with no mapping with 42501, the same text as console_tenant_required), so they match the guard's reviewed form "login_tenant"; reviewed entries added (executors record_append: owner; console_read's grant is outside the guard's role list, like console_shell_t). DB tests: B reads none of A's policy/pack rows through console_versions_t, B reads no limits of A, a trust login is refused (42501) for both.
-  3 and 4. `internal/consoleseed` is test support only (imported by _test.go files; Seed runs as the administrator of the throwaway test database). Followed the existing pattern: two exact literals in `reviewedSessionStatements` (the SET session_replication_role and the DISABLE TRIGGER; the ENABLE ALWAYS TRIGGER is not a forbidden statement) and one line in `testdata/tenant_sql_inventory.txt` with pool class test-support, the exact table list and 0 unfiltered statements the guard reported. No guard weakened, no blanket exemption.
+  3 and 4. `internal/testpg/consoleseed` is test support only (imported by _test.go files; Seed runs as the administrator of the throwaway test database). Followed the existing pattern: two exact literals in `reviewedSessionStatements` (the SET session_replication_role and the DISABLE TRIGGER; the ENABLE ALWAYS TRIGGER is not a forbidden statement) and one line in `testdata/tenant_sql_inventory.txt` with pool class test-support, the exact table list and 0 unfiltered statements the guard reported. No guard weakened, no blanket exemption.
 - Not run: browser Playwright suite (no UI change); the Python/TS checks are unaffected by this change but are listed in the report.
 
 ## Pre-work for the next agent
 - Do not touch: the migration's number (the IO renumbers at merge, A2304).
+
+# Session 2026-12-27 · UI-08 (R8: the seed package is a test aid)
+
+## Session summary
+- What changed: `services/core/internal/consoleseed` moved (git mv, package name unchanged) to `services/core/internal/testpg/consoleseed`, the one prefix where test aids may be imported by non-test files; every import path, the `reviewedSessionStatements` key, the `tenant_sql_inventory.txt` line (re-sorted) and the no-case-word guard's path updated. `declaredWriters` in `record/chain/writer_versions_test.go` gains `internal/testpg/consoleseed/consoleseed.go:Seed` with the types it appends: INPUT_RECEIVED, DECISION_MADE (the third `typ`, "OPEN", is a handoff row the seed writes outside the Record). No guard weakened, no new exemption.
+- Red (the two guards on head 2bc030a1a, before the fix): `internal/recordsig/boundary_test.go:41: internal/consoleseed/consoleseed.go imports ".../internal/recordsig": a test aid, never production code` (and `.../internal/testpg`); `record/chain/writer_versions_test.go:118: internal/consoleseed/consoleseed.go:203 Seed: the event type is not a constant and not a parameter ...; declare the writer in declaredWriters`. The red is the head's own CI failure, not a separate commit.
+- Green: both pass after the move and the entry; the table held both types without a disagreement.
+- Tests: REQ-SEC-004, REC-18 (A1136), INV-12 guards above.
+
+## Pre-work for the next agent
+- Seed is test-only; keep it under `internal/testpg/`.

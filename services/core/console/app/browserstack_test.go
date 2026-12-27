@@ -26,7 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
-	"github.com/Noemai-org/noema/services/core/internal/consoleseed"
+	"github.com/Noemai-org/noema/services/core/internal/testpg/consoleseed"
 )
 
 func TestBrowserStack(t *testing.T) {
@@ -153,7 +153,7 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 		}
 		answer(rw, map[string]bool{"on": on})
 	})
-	// POST /seed-analytics answers that the SYNTHETIC set of internal/consoleseed is planted: the harness plants it once, before the consoles start (actions open, unknown, expired and answered without an action,
+	// POST /seed-analytics answers that the SYNTHETIC set of internal/testpg/consoleseed is planted: the harness plants it once, before the consoles start (actions open, unknown, expired and answered without an action,
 	// approvals, handoffs with one SHADOW, two currencies and another tenant's, moved so that its "now" is the real now). GET /truth then answers, by independent queries over the stored tables, the numbers a
 	// spec expects on the dashboard: the page must say the same.
 	mux.HandleFunc("POST /seed-analytics", func(rw http.ResponseWriter, _ *http.Request) { answer(rw, map[string]bool{"ok": true}) })
