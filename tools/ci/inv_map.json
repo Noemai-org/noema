@@ -91,10 +91,13 @@
   },
   "10": {
    "statement": "Every consequential decision is reconstructable from the Record alone.",
-   "status": "GAP",
-   "reason": "no property reconstructs from the Record alone (SR2 finding 2: a reconstruction that drops verdicts stays green); not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV10 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/record/completeness/inv10_property_test.go::TestINV10ADecisionIsReconstructableOnlyFromTheWholeEventSetAndTheCheckNamesWhatIsMissing"
+   ],
+   "mutants": [
+    "m10-verdict"
+   ]
   },
   "11": {
    "statement": "The Record is append-only and hash-chained;",
@@ -105,10 +108,13 @@
   },
   "12": {
    "statement": "Identity is never derived from model output or user text.",
-   "status": "GAP",
-   "reason": "no TestINV12 property; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV12 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/inputgateway/inv12_property_test.go::TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays"
+   ],
+   "mutants": [
+    "m12-identity"
+   ]
   },
   "13": {
    "statement": "No user-facing statement presents a non-KNOWN fact as certain.",
@@ -158,10 +164,13 @@
   },
   "18": {
    "statement": "The Planner can emit only registered capability IDs;",
-   "status": "GAP",
-   "reason": "registry check covered by an example only (SR2 finding 2); not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV18 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/planner/inv18_property_test.go::TestINV18APlanWithAnUnregisteredOrProhibitedCapabilityCannotBeBuiltOrHashed"
+   ],
+   "mutants": [
+    "m18-callable"
+   ]
   },
   "19": {
    "statement": "Absence of evidence is never recorded as a negative fact;",
@@ -496,6 +505,30 @@
    "find": "if !r.req.QueryableByKey {\n\t\treturn unknown(ReasonNotQueryableByKey)",
    "replace": "if !r.req.QueryableByKey || r.v.cfg.Clock.Now().Second()%2 == 1 {\n\t\treturn unknown(ReasonNotQueryableByKey)",
    "test": "services/core/outcome/verifier/inv21_property_test.go::TestINV21TheSameEvidenceGivesTheSameVerdictWhenItIsReplayedAtAnotherTime"
+  },
+  {
+   "id": "m10-verdict",
+   "inv": "10",
+   "file": "services/core/record/completeness/completeness.go",
+   "find": "\"VERIFICATION_READ\", \"VERDICT\"}",
+   "replace": "\"VERIFICATION_READ\"}",
+   "test": "services/core/record/completeness/inv10_property_test.go::TestINV10ADecisionIsReconstructableOnlyFromTheWholeEventSetAndTheCheckNamesWhatIsMissing"
+  },
+  {
+   "id": "m18-callable",
+   "inv": "18",
+   "file": "services/core/execution/planner/planner.go",
+   "find": "if _, err := reg.Callable(s.CapabilityID); err != nil {",
+   "replace": "if _, err := reg.Callable(s.CapabilityID); err != nil && reg.Registered(s.CapabilityID) {",
+   "test": "services/core/execution/planner/inv18_property_test.go::TestINV18APlanWithAnUnregisteredOrProhibitedCapabilityCannotBeBuiltOrHashed"
+  },
+  {
+   "id": "m12-identity",
+   "inv": "12",
+   "file": "services/core/inputgateway/gateway.go",
+   "find": "return Turn{Identity: id, CorrelationID: corr,",
+   "replace": "return Turn{Identity: Identity{TenantID: id.TenantID, PrincipalID: in.requestID, PrincipalKind: id.PrincipalKind, SessionID: id.SessionID, AssertedBy: id.AssertedBy}, CorrelationID: corr,",
+   "test": "services/core/inputgateway/inv12_property_test.go::TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays"
   }
  ]
 }
