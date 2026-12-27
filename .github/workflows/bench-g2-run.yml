@@ -2,8 +2,8 @@
 # recording (bench-live-compile.yml), which main must hold already: without them g2_run.sh stops before anything starts. SYNTHETIC; the bench profile only; the held-out set is never mounted or read (INV-22, REQ-AGT-004).
 # This job records what happened. It does not say that G2 passed: that is the gate record's, signed by the Founder (GOV-11, A2263).
 #
-# The runner keeps its real clock: a hosted runner does not live through this run on a synthetic one (bench-gw1-stack.yml, probes 93 to 97). The cases say "this morning" and make their payments up to two and a half hours before
-# they run, and the pack's morning is 05:00 to 12:00 in Lagos (OD-P-329), so a run starts between 06:30 and 09:30 UTC and is over by 11:00. Outside that it is refused, or marked as not evidence.
+# It can be started at any hour (A2317). The cases say "this morning" and make their payments up to two and a half hours before they run, so the stacks run on the SYNTHETIC clock of the governed run (A1248, bench-gw1-stack.yml): the host's
+# clock is at 2026-10-01 09:40 in Lagos for the one step that holds the stacks, and at real time for every other. The job's own limit ends it well before the pack's morning does, at 12:00. A run that the keeper of the clock flags is not a pass.
 name: bench-g2-run
 on:
   workflow_dispatch:
@@ -31,14 +31,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Refuse any commit but main's, a changed tree and a run outside the morning
+      - name: Refuse any commit but main's, or a changed tree
         run: |
           set -eu
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::NOT RUN: the G2 evidence is a run of main, and this is not main"; exit 3; }
           [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::NOT RUN: the checkout is not the commit of this run"; exit 3; }
           [ -z "$(git status --porcelain)" ] || { echo "::error::NOT RUN: the tree is not clean"; exit 3; }
-          now="$(date -u +%H%M)"
-          [ "$now" -ge 0630 ] && [ "$now" -le 0930 ] || { echo "::error::NOT RUN: it is $now UTC, and the cases' morning needs a start between 0630 and 0930 UTC (OD-P-329)"; exit 3; }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/core/go.mod
@@ -50,15 +48,37 @@ jobs:
         run: |
           python -m venv /tmp/venv
           /tmp/venv/bin/pip install --require-hashes -r services/model/requirements.lock -r benchmark/requirements.lock
+      - name: Download the Go modules the script builds with (before the synthetic clock is set)
+        run: |
+          for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
+      - name: Pull and build the images of every pass (before the synthetic clock is set, on which no registry can be reached)
+        run: sh benchmark/g2_run.sh images
+      - name: Begin the synthetic clock span; the certificates are made again in it (SYNTHETIC, A1248)
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
+          { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
+          printf 'SYNTHETIC host clock: the span starts at 2026-10-01T09:40:00+01:00; real wall time at the start: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
+          REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
+          rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - id: run
         name: Run the recorded G2 cases and score them (the script's output goes to a file until the leak scan has read it)
+        timeout-minutes: 75
+        env:
+          GW1_STEP_BOUND_S: "4500" # the step's timeout-minutes, on the monotonic clock
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
         run: |
           set +e
           mkdir -p benchmark/out/joblog
           sh benchmark/g2_run.sh recorded > benchmark/out/joblog/g2_run.log 2>&1
           code=$?
           id="$(cd benchmark/out && ls -d g2-2*-passes 2>/dev/null | tail -n 1)"
-          { echo "code=$code"; echo "id=${id%-passes}"; echo "ended=$(date -u +%H%M)"; } >> "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "id=${id%-passes}"; } >> "$GITHUB_OUTPUT"
+      - name: Return the host clock to real time and end the synthetic span (before any upload; A1248)
+        if: always()
+        run: |
+          if [ -n "${REAL_EPOCH:-}" ]; then bash tools/ci/gw1_synthetic_step.sh end; else sudo timedatectl set-ntp true || true; fi
       - id: tree
         name: Check that the run changed no file of the commit
         if: always()
@@ -87,12 +107,11 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
-      - name: Summary and result (passes only when every case was handled, the scorer exited 0, the tree stayed clean, the morning held and the leak scan is clean)
+      - name: Summary and result (passes only when every case was handled, the scorer exited 0, the tree stayed clean, the synthetic clock held and the leak scan is clean)
         if: always()
         env:
           CODE: ${{ steps.run.outputs.code }}
           ID: ${{ steps.run.outputs.id }}
-          ENDED: ${{ steps.run.outputs.ended }}
           CLEAN: ${{ steps.tree.outputs.clean }}
           SCAN: ${{ steps.scan.outputs.scan }}
         run: |
@@ -107,5 +126,6 @@ jobs:
           if [ "$SCAN" = 0 ]; then tail -n 100 benchmark/out/evidence/joblog/g2_run.log; else echo "::error::the leak scan did not pass (exit ${SCAN:-missing}): nothing is shown or uploaded"; fail=1; fi
           [ "${CODE:-missing}" = 0 ] || { echo "::error::g2_run.sh ended with exit code ${CODE:-missing}: a run that did not finish, or did not handle every case, is not a pass"; fail=1; }
           [ "$CLEAN" = 1 ] || { echo "::error::the run changed the tree of the commit it ran"; fail=1; }
-          [ "${ENDED:-9999}" -le 1100 ] || { echo "::error::the run ended at ${ENDED:-an unknown time} UTC, after the cases' morning (OD-P-329): it is not evidence"; fail=1; }
+          flags=benchmark/out/evidence/joblog/lease.flags
+          [ -f "$flags" ] && [ ! -s "$flags" ] || { echo "::error::the synthetic clock did not hold for the run: $(head -n 1 "$flags" 2>/dev/null)"; fail=1; }
           exit "$fail"

@@ -3,6 +3,10 @@
 #
 #   sh benchmark/g2_run.sh rehearsal [--smoke] [--story US-13 ...]    free: the model's answers were written by a person (benchmark/rehearsal). SYNTHETIC REHEARSAL, never evidence.
 #   sh benchmark/g2_run.sh recorded  [--smoke] [--story US-13 ...]    the recordings of the g2 run. Refused, before anything starts, while a request has no recorded answer.
+#   sh benchmark/g2_run.sh images                                     pulls and builds what the stacks of every pass of a recorded run need, starts nothing and runs no case: for a run whose clock is then set to the synthetic start.
+#
+# The clock (A2317): the cases say "this morning" and make their payments up to two and a half hours before they run, so the clock of the stack, which is the host's, must stand in the pack's morning. bench-g2-run.yml puts the host on
+# the SYNTHETIC clock of the governed run (tools/ci/gw1_synthetic_step.sh, 2026-10-01T09:40:00+01:00), and the hour it is started at does not matter. A host left on its own clock shows US-02 and US-11 only in the morning in Lagos.
 #
 # The cases run in passes, each on a stack of its own, under one run ID and one commit (benchmark/suites/passes.py reads from each case's events which it needs): the ordinary cases; one pass for each further case that publishes a
 # policy; one for each mode of the hostile provider (deploy/compose/bench-evil-model.yml); one for the cases on a governed write, on the stack of the governed run (deploy/compose/bench-gw1.yml), whose writes `make bench-gw1-qualify`
@@ -19,7 +23,8 @@ side="${1:-}"
 case "$side" in
   rehearsal) overlay=deploy/compose/bench-rehearsal.yml; id="rehearsal-$(date -u +%Y%m%dT%H%M%SZ)"; mark=--rehearsal ;;
   recorded) overlay=deploy/compose/bench-g2-model.yml; id="g2-$(date -u +%Y%m%dT%H%M%SZ)"; mark= ;;
-  *) echo "usage: sh benchmark/g2_run.sh rehearsal|recorded [--smoke] [--story US-xx ...]" >&2; exit 2 ;;
+  images) overlay=deploy/compose/bench-g2-model.yml; id= mark= ;;
+  *) echo "usage: sh benchmark/g2_run.sh rehearsal|recorded [--smoke] [--story US-xx ...], or images" >&2; exit 2 ;;
 esac
 shift
 cd "$(dirname "$0")/.."
@@ -28,6 +33,25 @@ operator="$(SUITE=gw1-v2 bash tools/ci/gw1_suite.sh runner)"
 python="${BENCH_PYTHON:-python3}"
 out="$(mkdir -p "${BENCH_OUT:-benchmark/out}" && cd "${BENCH_OUT:-benchmark/out}" && pwd)"
 recordings=services/model/tests/fixtures/replay/g2-compile
+
+# the relay's notices for the core (bench-notices.yml), the operator's listener, a mode for each capability (without one a capability is inactive and no write is planned) and the policy publisher; the same for the start and the stop
+parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
+overlays_of() {  # overlays_of MODE|- governed|-: the overlays, the profiles and the settings of the stack of one pass
+  profiles=
+  unset NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
+  target=
+  if [ "$2" = governed ]; then  # the settings of bench-gw1-stack.yml; this run's own model side comes after its overlay, so it is the one that stays
+    target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-approvals.yml"; profiles="--profile vellum"
+    export NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_SESSION_TENANTS="ten_alpha,ten_beta,ten_gamma" NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json
+  fi
+  overlays="$target -f $overlay -f deploy/compose/bench-gw1-handoffs.yml -f deploy/compose/bench-notices.yml"
+  [ "$1" = - ] || { overlays="$overlays -f deploy/compose/bench-evil-model.yml"; export NOEMA_BENCH_EVIL_MODE="$1"; }
+}
+if [ "$side" = images ]; then  # one stack that has every overlay; the mode is not used, because nothing starts
+  overlays_of prohibited_remedy governed
+  # shellcheck disable=SC2086 # one argument per word
+  exec make bench-images BENCH_OUT="$out" BENCH_OVERLAY="$overlays" BENCH_PROFILES="$profiles" $parts
+fi
 
 commit="$(git rev-parse HEAD)"
 $python -m benchmark.generator g2 --out "$out/g2-suite"
@@ -48,20 +72,10 @@ fi
 project="label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-}"
 service() { docker ps -q --filter "label=com.docker.compose.service=$1" ${COMPOSE_PROJECT_NAME:+--filter "$project"}; }
 
-# the relay's notices for the core (bench-notices.yml), the operator's listener, a mode for each capability (without one a capability is inactive and no write is planned) and the policy publisher; the same for the start and the stop
-parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
 stack=
 stack_up() {  # stack_up MODE|- governed|-
   [ -z "$(docker ps -aq --filter "$project")$(docker volume ls -q --filter "$project")" ] || { echo "the project $COMPOSE_PROJECT_NAME already holds a container or a volume, and each pass needs an empty one: remove it, or name another with COMPOSE_PROJECT_NAME" >&2; exit 2; }
-  profiles=
-  unset NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
-  target=
-  if [ "$2" = governed ]; then  # the settings of bench-gw1-stack.yml; this run's own model side comes after its overlay, so it is the one that stays
-    target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-approvals.yml"; profiles="--profile vellum"
-    export NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_SESSION_TENANTS="ten_alpha,ten_beta,ten_gamma" NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json
-  fi
-  overlays="$target -f $overlay -f deploy/compose/bench-gw1-handoffs.yml -f deploy/compose/bench-notices.yml"
-  [ "$1" = - ] || { overlays="$overlays -f deploy/compose/bench-evil-model.yml"; export NOEMA_BENCH_EVIL_MODE="$1"; }
+  overlays_of "$1" "$2"
   stack=started
   # shellcheck disable=SC2086 # one argument per word
   make bench-up BENCH_OUT="$out" BENCH_OVERLAY="$overlays" BENCH_PROFILES="$profiles" $parts

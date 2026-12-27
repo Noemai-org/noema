@@ -134,7 +134,7 @@ elif kind == "runner":
 class ThePasses(unittest.TestCase):
     """BEN-12 (US-08, US-10, US-20): the script is run with doubles in place of docker and make, to see which stacks it starts, in what order, and what it scores."""
 
-    def run_it(self, *args: str, **settings: str) -> tuple[int, str, list[dict[str, str]]]:
+    def run_it(self, *args: str, side: str = "rehearsal", **settings: str) -> tuple[int, str, list[dict[str, str]]]:
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
         (self.dir / "bin").mkdir()
@@ -146,7 +146,7 @@ class ThePasses(unittest.TestCase):
         out.mkdir()
         env = {"PATH": f"{self.dir}/bin:/usr/bin:/bin", "PYTHONPATH": str(ROOT), "HOME": os.environ.get("HOME", "/"), "BENCH_OUT": str(out), "BENCH_PYTHON": sys.executable, "BENCH_MAX_BODY_BYTES": "1", "CALLS": str(self.dir / "calls"),
                **OPERATOR, **settings}
-        done = subprocess.run(["sh", str(ROOT / "benchmark" / "g2_run.sh"), "rehearsal", *args], env=env, capture_output=True, text=True, timeout=240, check=False)
+        done = subprocess.run(["sh", str(ROOT / "benchmark" / "g2_run.sh"), side, *args], env=env, capture_output=True, text=True, timeout=240, check=False)
         calls = [json.loads(line) for line in (self.dir / "calls").read_text(encoding="utf-8").splitlines()] if (self.dir / "calls").is_file() else []
         return done.returncode, done.stdout + done.stderr, calls
 
@@ -196,6 +196,17 @@ class ThePasses(unittest.TestCase):
         first, second = [c for c in calls if c["call"].startswith("make bench-up")]
         self.assertEqual([("bench-gw1.yml" in c["call"], c["tenants"], c["modes"]) for c in (first, second)], [(False, None, None), (True, "ten_alpha ten_beta ten_gamma", "bench_modes.gw1.synthetic.json")])
         self.assertNotIn("--governed", next(c["call"] for c in calls if c["kind"] == "runner"))
+
+    def test_the_images_of_every_pass_are_made_in_one_go_and_nothing_is_started(self) -> None:
+        """A2317: a run on the synthetic clock cannot reach a registry, so what its stacks need from the network is fetched and built before the clock is set."""
+        code, said, calls = self.run_it("--story", "US-08", "--story", "US-10", "--story", "US-15", side="rehearsal")
+        self.assertEqual(code, 0, said)
+        used = {word for c in calls if c["call"].startswith("make bench-up") for word in c["call"].split() if word.startswith("deploy/compose/") or "NOEMA_BENCH_" in word}
+        code, said, calls = self.run_it(side="images")
+        self.assertEqual((code, len(calls), calls[0]["call"].split()[:2] if calls else []), (0, 1, ["make", "bench-images"]), said)
+        self.assertEqual({w.replace("bench-rehearsal", "bench-g2-model") for w in used} - set(calls[0]["call"].split()), set())
+        self.assertIn("--profile vellum", calls[0]["call"])
+        self.assertEqual(calls[0]["tenants"], "ten_alpha ten_beta ten_gamma")
 
     def test_a_selection_for_one_stack_starts_one(self) -> None:
         code, said, calls = self.run_it("--story", "US-02")
