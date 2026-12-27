@@ -260,3 +260,16 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Also tested: a spent dispatch budget with no setting (no red of its own; it covers the same fix).
 - Hand mutants: dropping the hand-over test, dropping the fail-closed check and dropping the over-rate branch were all caught.
 - Conflicts raised: none; PERD 23.3 lets T12 hand over, so no conflict between A2285 and A225/A2121 remains.
+
+# Session 2026-12-27 18:00 WAT · EXE-16, mock-case retirement: the old-test-to-new-test mapping (HO, Codex review on #1945)
+
+## Session summary
+- What changed: `status/EXE-16-retired-tests.csv`, one row for each of the 165 top-level test functions deleted from `synthetic/mock_case/` and `benchmark/hostility_proxy/internal/proxy/record_test.go` (columns: old_file, old_test, disposition, receivers, reason). 116 are MOVED (each names one or more receiving tests, `ML:` in `synthetic/mock_ledger`, `PX:` in `benchmark/hostility_proxy`); 49 are GONE, each with its reason (the case system's own route, payload, capability, scoping or webhook sender, A2309). The five lincheck tests moved as a package (`internal/lincheck`) and are not in the deleted list.
+- Check, run on this head: every receiver exists as a `func Test...` in its tree (48 ML, 20 PX, none missing), and every receiver reports PASS in a verbose run (`mock_ledger`: `sh scripts/test.sh -race -count=1 -v ./...` against a throwaway PostgreSQL; hostility proxy: `go test -count=1 -v ./...`). One receiver, `TestTheBenchListenerRefusesToStartWithoutASetting`, fails in this container (`a host that has no net: it started on 192.0.2.2`: this container has a network address the test expects absent) and passes in CI.
+- Not shown here: the receiving tests running inside a real ledger stack in CI (no Docker daemon here; the workflow run needs the Founder's approval of the workflow commits).
+- The mapping is by property and name, written by hand from the old and new test sources. It does not prove two assertions equal, and a reviewer who disagrees with a row says which.
+
+## Pre-work for the next agent
+- Exact next step: when CI runs on this head, read the `race (mock_ledger)` and hostility-proxy jobs and confirm every receiver passes there.
+- Files to read first: `status/EXE-16-retired-tests.csv`.
+- Do not touch: the old test names (they are the keys).
