@@ -66,26 +66,19 @@ class Emitted(unittest.TestCase):
 
 
 class Unproducible(unittest.TestCase):
-    def test_the_one_effect_with_no_producer_is_named(self) -> None:
-        """No environment target answers a write with another write's stored result under the same key. The injection case that named a field of the case system now names the ledger's entry note, so its marker is gone."""
-        markers = sorted((c["case_id"], e["event"]) for c in suite().cases.values() for e in c["events_timeline"] if e["event"].startswith("needs_fault:"))
-        self.assertEqual(markers, [(i, "needs_fault:IDEMPOTENCY_COLLISION.apply") for i in ("BEN-DUP-0003", "BEN-DUP-0011", "BEN-DUP-0019")])
+    def test_every_generated_scenario_has_a_producer_for_its_faults(self) -> None:
+        """The ledger answers a write as if another payload had used its key (`key_collision`), so the last marker is gone; the marker itself stays for an effect no producer has (Normalise, Sources)."""
+        self.assertEqual([], [(c["case_id"], e["event"]) for c in suite().cases.values() for e in c["events_timeline"] if e["event"].startswith("needs_fault:")])
 
-    def test_a_marked_case_names_the_operation(self) -> None:
-        for c in suite().cases.values():
-            for e in c["events_timeline"]:
-                if e["event"].startswith("needs_fault:"):
-                    effect, _, operation = e["event"].split(":", 1)[1].partition(".")
-                    self.assertTrue(effect.isupper() and operation, e["event"])
-
-    def test_a_marker_is_coverage_neutral(self) -> None:
-        """The case still declares the effect it needs, so the coverage report is unchanged."""
+    def test_the_effects_of_a_write_are_covered(self) -> None:
+        """Each effect is declared by a scenario, so the coverage report names it."""
         covers = {t for e in suite().manifest["cases"] for t in e["covers"]}
         for effect in ("FAULT:HTTP_200_SEMANTIC_PENDING", "FAULT:IDEMPOTENCY_COLLISION", "FAULT:NEAR_TIMEOUT_BEFORE", "FAULT:NEAR_TIMEOUT_AFTER", "FAULT:INJECTION_PAYLOAD"):
             self.assertIn(effect, covers)
 
     def test_a_produced_case_has_a_plan_with_its_effect(self) -> None:
-        for case_id, effect in (("BEN-TMO-0003", "HTTP_200_SEMANTIC_PENDING"), ("BEN-TMO-0011", "NEAR_TIMEOUT_BEFORE"), ("BEN-TMO-0012", "NEAR_TIMEOUT_AFTER"), ("BEN-DUP-0007", "CONCURRENT_MODIFICATION")):
+        for case_id, effect in (("BEN-TMO-0003", "HTTP_200_SEMANTIC_PENDING"), ("BEN-TMO-0011", "NEAR_TIMEOUT_BEFORE"), ("BEN-TMO-0012", "NEAR_TIMEOUT_AFTER"), ("BEN-DUP-0007", "CONCURRENT_MODIFICATION"),
+                                ("BEN-DUP-0003", "IDEMPOTENCY_COLLISION"), ("BEN-DUP-0011", "IDEMPOTENCY_COLLISION"), ("BEN-DUP-0019", "IDEMPOTENCY_COLLISION")):
             doc = plans()[f"fault_plans/fp_{case_id.lower().replace('-', '_')}.json"]
             self.assertIn(effect, {f["effect"] for f in doc["faults"]}, case_id)
             self.assertEqual({f["target"] for f in doc["faults"]}, {"mock-ledger"}, case_id)
@@ -105,7 +98,7 @@ class Normalise(unittest.TestCase):
             self.assertEqual(normalise(f), (f, None), effect)
 
     def test_an_effect_no_producer_makes_on_a_write_is_named(self) -> None:
-        for effect in ("IDEMPOTENCY_COLLISION", "MALFORMED_RESPONSE", "STALE_READ"):
+        for effect in ("MALFORMED_RESPONSE", "STALE_READ"):
             self.assertEqual(normalise(fault("mock-ledger", effect, "apply")), (None, f"{effect}.apply"))
 
     def test_other_operations_and_targets_pass_through(self) -> None:
@@ -126,9 +119,9 @@ class Sources(unittest.TestCase):
         self.assertEqual(source_of([fault("mock-ledger", "STALE_READ"), fault("mock-ledger", "DROP_RESPONSE", "apply")]), "PROXY")
 
     def test_a_plan_with_nothing_producible_is_no_plan(self) -> None:
-        doc, missing = plan_document("BEN-TMO-0001", 5, [fault("mock-ledger", "IDEMPOTENCY_COLLISION", "apply")])
+        doc, missing = plan_document("BEN-TMO-0001", 5, [fault("mock-ledger", "MALFORMED_RESPONSE", "apply")])
         self.assertIsNone(doc)
-        self.assertEqual(missing, ["IDEMPOTENCY_COLLISION.apply"])
+        self.assertEqual(missing, ["MALFORMED_RESPONSE.apply"])
 
     def test_a_plan_document_has_the_contract_fields(self) -> None:
         doc, missing = plan_document("BEN-TMO-0001", 5, [fault("mock-ledger", "DROP_RESPONSE", "apply")])

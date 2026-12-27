@@ -112,9 +112,6 @@ class TheLedgerTarget(unittest.TestCase):
             effect, count = wanted
             target = self.suite.oracles[i]["correct_target"]
             self.assertEqual(case["expected"]["writes_expected"], [{"capability": REVERSE, "target": target, "count": 1}] if count else [], i)
-            if effect == "IDEMPOTENCY_COLLISION":  # no producer: named, never dropped (test_faultplans.py)
-                self.assertIn("needs_fault:IDEMPOTENCY_COLLISION.apply", {e["event"] for e in case["events_timeline"]}, i)
-                effect = None
             self.assertEqual([f["effect"] for f in self.faults(case) if (f["target"], f["operation"]) == ("mock-ledger", "apply")], [effect] if effect else [], i)
             self.assertIn(REVERSE, case["permitted_capabilities"], i)
             row = next(t for t in self.suite.fixtures[case["known_facts_fixture"]]["transactions"] if t["ref"] == target)
