@@ -7,16 +7,18 @@ package outcomee2e_test
 
 import (
 	"context"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"strings"
 	"testing"
+
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/policystore"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // storeBinder answers the active-version question from the publication store, as the tenant's Execution login. The composite production binder is

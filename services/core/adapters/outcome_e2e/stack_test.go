@@ -435,13 +435,32 @@ func provision(t testing.TB, operator, exec *pgxpool.Pool, step controller.PlanS
 	if err != nil {
 		t.Fatal(err)
 	}
-		if _, err := operator.Exec(ctx, `SELECT connector_qualification_provision($1)`, sealed); err != nil {
+	if _, err := operator.Exec(ctx, `SELECT connector_qualification_provision($1)`, sealed); err != nil {
 		t.Fatalf("provision the qualification: %v", err)
 	}
 	if _, err := operator.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_e2e', now())`, capReverse); err != nil {
 		t.Fatalf("set the mode: %v", err)
 	}
 	return &qualstore.Reader{Pool: exec, Verifier: verify}, dir
+}
+
+// ledger is the stack's own grant ledger, with its Record appender.
+func (s *stack) ledger(t testing.TB) *ledger.Ledger {
+	t.Helper()
+	led, ok := s.ctl.Ledger.(*ledger.Ledger)
+	if !ok {
+		t.Fatalf("the stack's ledger is %T", s.ctl.Ledger)
+	}
+	return led
+}
+
+// reader is the tenant's record_read login, the only role that may read the Record. One login for each stack: the test database refuses a second role of the same name.
+func (s *stack) reader(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	if s.pools["record_read"] == nil {
+		s.pools["record_read"] = testpg.TenantLogin(t, s.admin, s.dsn, "record_read", tenant)
+	}
+	return s.pools["record_read"]
 }
 
 // connector is what the core needs of the ledger's connector to write: the write and the fresh read of the revalidation.

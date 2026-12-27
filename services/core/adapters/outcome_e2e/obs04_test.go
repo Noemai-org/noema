@@ -1,8 +1,8 @@
-package obs04e2e_test
+package outcomee2e_test
 
 // OBS-04 on the real US-06 stack (REQ-OBS-001, REQ-OBS-002, REQ-AUD-004, DEBT-02 criterion 2's fixture): per-power timing from the real Execution, Outcome, Record append, Trust issuer and
 // Understanding client, read with the simulated clock; the correlation chain of a completed case read back from the Record; and a forged receipt signature taken from the Record to a metric to
-// a rule that fires. The faults are the stack's own (the mock case's FaultPlan and a replaced public key), never a mock of a failure (AGENT-12). All data is SYNTHETIC.
+// a rule that fires. The faults are the stack's own (the wire's faults and a replaced public key), never a mock of a failure (AGENT-12). All data is SYNTHETIC.
 //
 // No human is told by anything here: the delivery channel and the recipient of DEBT-02 are deferred to pre-production (OD-P-71), and a rule that fires in a test is not an alert that
 // reached a person. DEBT-02 stays open.
@@ -17,39 +17,23 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Noemai-org/noema/services/core/execution/ledger"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/outcome/receiptsig"
 	"github.com/Noemai-org/noema/services/core/platform/alerting"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 	"github.com/Noemai-org/noema/services/core/platform/telemetry/corrcheck"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
-var (
-	readersMu sync.Mutex
-	readers   = map[*stack]*pgxpool.Pool{}
-)
-
 // rows reads the tenant's chain as the record_read login, the one read path into the Record (DEBT-04).
 func (s *stack) rows(t *testing.T) []chain.Row {
 	t.Helper()
-	readersMu.Lock()
-	reader := readers[s]
-	if reader == nil {
-		reader = testpg.TenantLogin(t, s.admin, s.dsn, "record_read", tenant) // one login for each stack: the test database refuses a second role of the same name
-		readers[s] = reader
-	}
-	readersMu.Unlock()
-	rows, err := chain.ReadChain(bg(t), reader)
+	rows, err := chain.ReadChain(bg(t), s.reader(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +46,7 @@ func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
 // Verifier.Verify, the Record is one Appender.Append in its own transaction. The numbers are the simulated clock's (one millisecond for each read); they prove that the stages are measured,
 // and are not a measurement of the SoT 48 targets.
 func TestOBS04EachPowerIsTimedOnARealFlow(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	std, err := alerting.NewStandard()
 	if err != nil {
 		t.Fatal(err)
@@ -78,13 +61,9 @@ func TestOBS04EachPowerIsTimedOnARealFlow(t *testing.T) {
 		}
 		return h
 	}
-	plan, err := os.ReadFile(faultFixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bench.loadPlan(t, plan)
+	s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 
-	grant, err := s.trust.issueCreate(bg(t))
+	grant, err := s.trust.issueWrite(bg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,15 +79,10 @@ func TestOBS04EachPowerIsTimedOnARealFlow(t *testing.T) {
 	if out.Receipt == nil {
 		t.Fatalf("no receipt: %+v", out)
 	}
-	s.bench.advance(t, "after_receipt")
 
 	// Record: one append of a real event, through the Appender, as Execution's role.
 	rec, _ := std.Histogram("noema_record_append_ms")
-	led, ok := s.ctl.Ledger.(*ledger.Ledger)
-	if !ok {
-		t.Fatalf("the stack's ledger is %T", s.ctl.Ledger)
-	}
-	app := led.Rec
+	app := s.ledger(t).Rec
 	stop = rec.Time(s.clk)
 	tx, err := s.pools["execution_rw"].Begin(bg(t))
 	if err != nil {
@@ -217,15 +191,9 @@ func TestOBS04TheUnderstandingHopIsTimedAndCarriesTheChain(t *testing.T) {
 // REQ-AUD-004, SoT 43.11: a completed case, read back from the Record as the real emitters wrote it, carries the chain on every event and every link resolves. The negative cases take that
 // same chain and break it, and each break is flagged (an event with a broken chain is flagged).
 func TestOBS04TheCorrelationChainOfARealCaseIsWholeAndABreakIsFlagged(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
-	plan, err := os.ReadFile(faultFixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bench.loadPlan(t, plan)
+	s := newStack(t)
+	s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 	rc := s.dispatch(t)
-	s.bench.advance(t, "after_receipt")
 	if _, err := s.verify(t, rc.ReceiptID); err != nil {
 		t.Fatal(err)
 	}
@@ -276,20 +244,14 @@ func TestOBS04TheCorrelationChainOfARealCaseIsWholeAndABreakIsFlagged(t *testing
 // DEBT-02 criterion 2, the fixture only (REQ-AUD-006, INV-04, AGENT-21): a receipt that does not verify makes Outcome append one SECURITY_EVENT SIGNATURE_INVALID; the Record is read, the
 // event is counted, the metric is non-zero and the rule fires. The same read again counts nothing more. NO PERSON IS TOLD: the channel and the recipient are not chosen (OD-P-71).
 func TestOBS04AForgedReceiptSignatureTakesTheRecordToTheMetricToTheRule(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
-	plan, err := os.ReadFile(faultFixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bench.loadPlan(t, plan)
+	s := newStack(t)
+	s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 	std, err := alerting.NewStandard()
 	if err != nil {
 		t.Fatal(err)
 	}
 	rule := signatureRule(t)
 	rc := s.dispatch(t)
-	s.bench.advance(t, "after_receipt")
 
 	if n, err := std.ObserveRecord(tenant, s.rows(t)); err != nil || n != 0 {
 		t.Fatalf("before the forgery: counted %d err %v", n, err)

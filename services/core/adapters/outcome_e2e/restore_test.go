@@ -90,7 +90,7 @@ func newRestoreWorld(t *testing.T) *restoreWorld {
 		app:    &chain.Appender{Clock: s.clk, IDs: ids.New(s.clk, nil), Signers: signers},
 		bbExec: testpg.TenantLogin(t, s.admin, s.dsn, "execution_rw", secondTenant)}
 	w.appendBB(t, w.bbExec, 1, 5)
-	w.srcRead = testpg.TenantLogin(t, s.admin, s.dsn, "record_read", tenant)
+	w.srcRead = s.reader(t)
 	var err error
 	if w.srcRecon, err = reconstruct.Build(bg(t), w.srcRead, tenant, correlation); err != nil {
 		t.Fatal(err)

@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
@@ -46,8 +45,7 @@ func (r recon) items(kind string) []map[string]any {
 // reconstruct builds the body for the stack's correlation as the tenant's record_read login, the only role that may.
 func (s *stack) reconstruct(t *testing.T) (recon, error) {
 	t.Helper()
-	reader := testpg.TenantLogin(t, s.admin, s.dsn, "record_read", tenant)
-	raw, err := reconstruct.Build(bg(t), reader, tenant, correlation)
+	raw, err := reconstruct.Build(bg(t), s.reader(t), tenant, correlation)
 	if err != nil {
 		return recon{}, err
 	}
