@@ -268,12 +268,21 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		} else if stop {
 			return decide.Stop(gd)
 		}
-		if md, stop, err := e.modeGate(ctx, r); err != nil {
-			return decide.FailStep(err)
-		} else if stop {
-			return decide.Stop(md)
+		// A2320: a clock or the dispatch budget that hands the matter to a person ends the evaluation at T12 with no step, so the missing setting is not asked about: a REJECT here would raise nothing (A225, A2121).
+		ran := over || e.svc.Modes != nil // T12 is run early only when the limit or the setting needs its answer
+		var t12 decide.StepResult
+		if ran {
+			t12 = e.t12(ctx)
 		}
-		if over && !e.endsAtT12(ctx) {
+		handsOver := ran && !t12.GoesOn() && t12.Err() == nil
+		if !handsOver {
+			if md, stop, err := e.modeGate(ctx, r); err != nil {
+				return decide.FailStep(err)
+			} else if stop {
+				return decide.Stop(md)
+			}
+		}
+		if over && t12.GoesOn() {
 			return e.rateLimited(r)
 		}
 		return decide.Continue()
