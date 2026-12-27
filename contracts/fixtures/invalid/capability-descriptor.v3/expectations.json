@@ -28,7 +28,5 @@
   "slot_key_family_not_an_id.json": "pattern",
   "slot_key_subject_not_a_name.json": "pattern",
   "tier_d.json": "enum",
-  "unknown_archetype.json": "enum",
-  "adapter_binding_tier_d.json": "enum",
-  "two_minimum_tiers.json": "not"
+  "unknown_archetype.json": "enum"
 }

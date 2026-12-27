@@ -22,7 +22,7 @@ func (r reportingBinder) Plan(ctx context.Context, g controller.Grant) (controll
 	}
 	h, herr := crypto.HashOf(step.Params)
 	planOK, stepOK, capOK, paramsOK := step.PlanHash == g.PlanHash, step.Step == g.PlanStep, step.CapabilityID == g.CapabilityID, herr == nil && h == g.ParamsHash
-	tierOK := (!step.GovernedWrite && step.MinConnectorTier == "") || (step.ConnectorRef != "" && step.ConnectorCommand != "" && step.MinConnectorTier != "")
+	tierOK := !step.GovernedWrite || (step.ConnectorRef != "" && step.ConnectorCommand != "" && step.MinConnectorTier != "")
 	slotOK := !step.GovernedWrite || (g.SlotKey != "" && g.SlotEpoch >= 1)
 	if planOK && stepOK && capOK && paramsOK && tierOK && slotOK && step.Registered && !step.Prohibited && step.AdapterExists {
 		return step, err

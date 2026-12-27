@@ -154,12 +154,13 @@ type ReconRuleSetV1Name string
 
 // ReconRuleSetV1PendingMarker is generated from recon-rule-set.v1.json#$defs/PendingMarker.
 type ReconRuleSetV1PendingMarker struct {
-	Entity ReconRuleSetV1Name `json:"entity"`
-	Field  ReconRuleSetV1Name `json:"field"`
-	Values []string           `json:"values"`
+	Entity      ReconRuleSetV1Name `json:"entity"`
+	Field       ReconRuleSetV1Name `json:"field"`
+	Values      []string           `json:"values"`
+	WaitSeconds *int64             `json:"wait_seconds,omitempty"`
 }
 
-var ReconRuleSetV1PendingMarkerShape = objectShape{name: "ReconRuleSetV1PendingMarker", props: map[string]bool{"entity": true, "field": true, "values": true}, required: []string{"entity", "field", "values"}, nonNull: map[string]bool{"entity": true, "field": true, "values": true}, closed: true}
+var ReconRuleSetV1PendingMarkerShape = objectShape{name: "ReconRuleSetV1PendingMarker", props: map[string]bool{"entity": true, "field": true, "values": true, "wait_seconds": true}, required: []string{"entity", "field", "values"}, nonNull: map[string]bool{"entity": true, "field": true, "values": true, "wait_seconds": true}, closed: true}
 
 func (t *ReconRuleSetV1PendingMarker) UnmarshalJSON(b []byte) error {
 	raw, err := ReconRuleSetV1PendingMarkerShape.check(b)

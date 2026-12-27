@@ -38,7 +38,7 @@ func policyRow(t *testing.T, version string, payload map[string]any) []chain.Row
 
 func TestAPolicyEvaluationIsServedWithItsRulesWhicheverVersionRecordedIt(t *testing.T) { // A1754, INV-09: the first two-digit minor verifies as any other
 	stored := validPayloads()["POLICY_EVALUATED"]
-	for _, version := range []string{"3.0", "4.10"} {
+	for _, version := range []string{"3.0", "4.10", "4.14"} {
 		res := served(t, policyRow(t, version, stored), "ten_synth01", "corr_pol00001", Options{Payloads: true})
 		b := decodeBody(t, res.Body)
 		if res.Omitted != 0 || res.Dropped != 0 || len(b.Payloads) != 1 || !reflect.DeepEqual(b.Payloads[0].Payload, stored) {
@@ -59,9 +59,21 @@ func TestAPolicyEvaluationRecordedBeforeTheMinorStillVerifiesAndTheViewIsServed(
 	}
 }
 
-func TestAPolicyEvaluationWithNoRuleOrARepeatedRuleIsNeverServed(t *testing.T) { // A1593
+func TestAnEvaluationThatMatchedNoRuleIsServedWithItsEmptyList(t *testing.T) { // TRU-08, REQ-AUD-003: "evaluated, no rule matched" is shown as an empty list, never as nothing
+	stored := map[string]any{"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{}}
+	res := served(t, policyRow(t, "4.14", stored), "ten_synth01", "corr_pol00001", Options{Payloads: true})
+	b := decodeBody(t, res.Body)
+	if res.Omitted != 0 || res.Dropped != 0 || len(b.Payloads) != 1 || !reflect.DeepEqual(b.Payloads[0].Payload, stored) {
+		t.Errorf("served %+v (omitted %d, dropped %d), want %v", b.Payloads, res.Omitted, res.Dropped, stored)
+	}
+	out, defined := servePayload("POLICY_EVALUATED", map[string]any{"policy_id": "synth.pol", "policy_version": "synth.pol@3.1"})
+	if !defined || !out.omitted || out.payload != nil {
+		t.Errorf("no rule_ids at all: %+v (defined %v), want the payload omitted", out, defined)
+	}
+}
+
+func TestAPolicyEvaluationWithARepeatedRuleOrTextIsNeverServed(t *testing.T) { // A1593
 	for name, rules := range map[string][]any{
-		"no rule":        {},
 		"a rule twice":   {"synth.pol.rule", "synth.pol.rule"},
 		"a rule as text": {"the default rule"},
 	} {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sort"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -32,6 +33,9 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
+	if res, done := e.named(ctx); done {
+		return res
+	}
 	if _, ok := adm.Resolved(); ok {
 		return e.t7Resolved(ctx)
 	}
@@ -39,31 +43,51 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 	if !ok {
 		return decide.FailStep(ErrIntentView)
 	}
+	if e.svc.Questions != nil && slices.Contains(e.intent.View.MaterialFlags, lowKeySlotSpeech) {
+		return e.t7KeySlot(ctx, u) // what was not heard well is asked about before anything is searched for with it
+	}
+	if res, done := e.reresolved(ctx); done {
+		return res
+	}
 	s := e.req.Session
 	tc, err := e.svc.Ports.Candidates.ScopedCandidates(ctx, s.TenantID, s.PrincipalID, *e.intent)
 	if err != nil {
-		return decide.FailStep(err)
+		return e.t7Missing(ctx, u, err)
 	}
 	e.candidateSetID = tc.SetID
 	if tc.Resolution != nil {
 		e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
 	}
-	return e.t7Ask(u, tc)
+	return e.t7Ask(ctx, u, tc)
 }
 
 // t7Resolved holds the reference Understanding marked RESOLVED to Trust's own ranking (A1297; a tightening). A port that cannot rank for a resolved slot, or an intent with nothing to rank, passes as
-// before. The reference stands only when Trust's ranking is AUTO_RESOLVED to the same reference; anything else is treated exactly like an unresolved slot (the clarify-or-escalate branch below), and a
+// before. The reference stands when Trust's ranking is AUTO_RESOLVED to the same reference, or when the person chose it themselves (chosen, A1969); anything else is treated exactly like an unresolved slot (the clarify-or-escalate branch below), and a
 // read that fails fails closed. The ranking is kept for CANDIDATES_RESOLVED, which the decision records whatever it is.
 func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	rr, ok := e.svc.Ports.Candidates.(ResolvedRanker)
 	if !ok {
 		return decide.Continue()
 	}
+	res, ranked := e.t7Ranked(ctx, rr)
+	if !ranked {
+		return decide.Continue()
+	}
+	return res
+}
+
+// t7Ranked is t7Resolved with the ranker in hand. ranked is false when the intent has nothing to rank.
+func (e *evaluation) t7Ranked(ctx context.Context, rr ResolvedRanker) (res decide.StepResult, ranked bool) {
 	s := e.req.Session
 	tc, err := rr.RankResolved(ctx, s.TenantID, s.PrincipalID, *e.intent)
 	if errors.Is(err, ErrCandidatesNotNeeded) {
-		return decide.Continue()
+		return decide.StepResult{}, false
 	}
+	return e.t7Stands(ctx, tc, err), true
+}
+
+// t7Stands says whether the reference stands against the ranking read for it.
+func (e *evaluation) t7Stands(ctx context.Context, tc TargetCandidates, err error) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -73,6 +97,13 @@ func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	e.candidateSetID = tc.SetID
 	e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
 	if tc.Resolution.State == candidaterank.AutoResolved && tc.Resolution.ResolvedRef != "" && tc.Resolution.ResolvedRef == e.intent.TargetRef {
+		return decide.Continue()
+	}
+	settled, err := e.chosen(ctx, tc)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if settled {
 		return decide.Continue()
 	}
 	view := e.intent.View
@@ -85,12 +116,29 @@ func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	if !ok {
 		return decide.FailStep(ErrIntentView)
 	}
-	return e.t7Ask(u, tc)
+	return e.t7Ask(ctx, u, tc)
+}
+
+// chosen says whether the reference is the person's own recorded choice and still stands (A1969): it is one of the candidates read now for this person, at or above the pack's floor. The ranking's
+// margin tells candidates apart for the machine and does not apply to a person's choice. Whether it is theirs is asked again at T8, and its freshness at T9.
+func (e *evaluation) chosen(ctx context.Context, tc TargetCandidates) (bool, error) {
+	a := e.intent
+	if e.svc.Choices == nil || a.TargetRef == "" {
+		return false, nil
+	}
+	current := slices.ContainsFunc(tc.Ranked, func(c RankedCandidate) bool {
+		return tc.Refs[c.ID] == a.TargetRef && c.Score >= tc.Disambiguation.Floor
+	})
+	if !current {
+		return false, nil
+	}
+	s := e.req.Session
+	return e.svc.Choices.Chose(ctx, s.TenantID, s.PrincipalID, a.CorrelationID, a.IntentID, a.Version, tc.ReferenceSlot)
 }
 
 // t7Ask is the clarify-or-escalate branch of T7: escalated when none of the candidates reaches the pack's floor, more of them reach it than the pack allows in one question, or the question
-// cannot be built (one candidate, labels that do not tell the options apart); clarified otherwise.
-func (e *evaluation) t7Ask(u decide.UnresolvedIntent, tc TargetCandidates) decide.StepResult {
+// cannot be built (one candidate, labels that do not tell the options apart) or has no text (A1971); clarified otherwise.
+func (e *evaluation) t7Ask(ctx context.Context, u decide.UnresolvedIntent, tc TargetCandidates) decide.StepResult {
 	d := tc.Disambiguation
 	// A pack may be stricter than the ceilings and never looser (A154 as corrected, A205 Q1, PERD v1.24): a value above one is an unusable answer, not clamped and not shown.
 	if d.MaxCandidates < 1 || d.MaxCandidates > ceilings.MaxClarificationOptions || d.Floor < 0 || d.MaxDigitRun < 0 || d.MaxDigitRun > ceilings.MaxLabelDigitRun {
@@ -110,6 +158,15 @@ func (e *evaluation) t7Ask(u decide.UnresolvedIntent, tc TargetCandidates) decid
 	q, err := decide.BuildClarification(offered, d.AttributeOrder, d.OptionsKey, decide.Limits{MaxOptions: d.MaxCandidates, MaxDigitRun: d.MaxDigitRun})
 	if err != nil {
 		return stopWith(u.Escalate(reason)) // one candidate, or labels that do not tell the options apart: a handoff, not a question
+	}
+	if e.svc.Questions != nil {
+		worded, err := e.svc.Questions.Worded(ctx, e.req.Session.TenantID, q.QuestionKey)
+		if err != nil {
+			return decide.FailStep(errors.Join(errNoQuestions, err))
+		}
+		if !worded {
+			return stopWith(u.Escalate(reason))
+		}
 	}
 	return stopWith(u.Clarify(q, reason))
 }
@@ -148,13 +205,11 @@ func (e *evaluation) t8(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	s := e.req.Session
-	owned, err := e.svc.Ports.Ownership.OwnsTarget(ctx, s.TenantID, s.PrincipalID, *e.intent)
-	if errors.Is(err, ErrNotFound) {
-		owned, err = false, nil
-	}
-	if err != nil {
-		return decide.FailStep(err)
+	owned := false
+	if !e.notTheirs { // T7 already read that the named target is not theirs, and nothing after it may say otherwise
+		if owned, err = e.owns(ctx, *e.intent); err != nil {
+			return decide.FailStep(err)
+		}
 	}
 	if owned {
 		return decide.Continue()
@@ -253,13 +308,23 @@ func classify(ev SnapshotEvidence) (unavailable, stale bool, err error) {
 	return unavailable, stale, nil
 }
 
-// escalateEvidence is the one ESCALATE of T9. Ownership passed at T8 but the business layer is not finished, so only the technical layer is PASS.
-func (e *evaluation) escalateEvidence(r decide.ResolvedIntent, code string) decide.StepResult {
-	reason, err := decide.Core(code)
+// askSlot is the CLARIFY of SLOT mode for one slot, or the handoff when there is no slot to name or the pack has no text to ask for it with.
+func (e *evaluation) askSlot(ctx context.Context, u decide.UnresolvedIntent, slot string) decide.StepResult {
+	reason, err := decide.Core("MISSING_SLOT")
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	return stopWith(r.Escalate(decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.NotEvaluated}, reason))
+	key := ""
+	if slot != "" {
+		if key, err = e.svc.Questions.SlotQuestion(ctx, e.req.Session.TenantID, e.intent.IntentNode, slot); err != nil {
+			return decide.FailStep(errors.Join(errNoQuestions, err))
+		}
+	}
+	if key == "" {
+		return stopWith(u.Escalate(reason))
+	}
+	e.askedSlot = slot
+	return stopWith(u.Clarify(decide.Clarification{Mode: decide.ModeSlot, QuestionKey: key}, reason))
 }
 
 // stopWith ends the evaluation with d, or fails the step when the decision could not be built.

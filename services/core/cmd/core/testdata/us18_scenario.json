@@ -1,23 +1,25 @@
 {
-  "note": "SYNTHETIC. The pack-bound half of the US-18 story (TRU-07): the names the rig asks the shipped pack for, and the evidence before and after the change.",
+  "note": "SYNTHETIC. The pack-bound half of the US-18 story (TRU-07): the names the rig asks the shipped pack for, and the evidence before and after the change with the classification its sealed snapshot carries.",
   "pack_version": "fin.pack@1.0.0",
   "capability": "fin.cap.log_complaint_reference",
+  "financial": "fin.cap.transfer_funds",
   "target": "fin.transaction:tx_us18",
+  "unit": "NGN",
   "intent_node": "fin.payments.exception.investigate",
   "policy": "fin.pol",
   "no_write_outcome": "fin.outcome.exception.status_explained",
   "version_source": "fin.src.core_ledger",
   "authority_class": "AUTHORITATIVE_FOR:debit_posted_or_reversed",
-  "before": [
+  "before": {"classification": "EXECUTION_OUTCOME_UNKNOWN", "items": [
     {"source": "fin.src.core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "POSTED"}], "complete": true}},
     {"source": "fin.src.switch", "payload": {"semantic_status": "SUCCESS"}},
     {"source": "fin.src.settlement", "payload": {"settlement_state": "PENDING"}},
     {"source": "fin.src.case_system", "payload": {"items": [], "complete": true}}
-  ],
-  "after": [
+  ]},
+  "after": {"classification": "REVERSED_CONFIRMED", "items": [
     {"source": "fin.src.core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "REVERSED"}, {"entry_type": "REVERSAL", "posting_status": "POSTED"}], "complete": true}},
     {"source": "fin.src.switch", "payload": {"semantic_status": "SUCCESS"}},
     {"source": "fin.src.settlement", "payload": {"settlement_state": "PENDING"}},
     {"source": "fin.src.case_system", "payload": {"items": [], "complete": true}}
-  ]
+  ]}
 }

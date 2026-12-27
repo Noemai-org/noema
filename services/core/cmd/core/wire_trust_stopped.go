@@ -41,7 +41,7 @@ var recordSentinels = []struct {
 	err  error
 }{
 	{"RECORD_REQUEST", trustport.ErrRecordRequest}, {"RECORD_CONFLICT", trustport.ErrRecordConflict}, {"BASIS_DIGEST", trustport.ErrBasisDigest}, {"PLAN_HASH", trustport.ErrPlanHash},
-	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig},
+	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig}, {"RATE_LIMITED", trustport.ErrRateLimited},
 	{"WRITER_REQUEST", trustrecorder.ErrRequest}, {"RESERVATION", trustrecorder.ErrReservation}, {"GRANTS_NEED_ALLOW", trustrecorder.ErrGrantsNeedAllow},
 	{"NO_EVALUATED_BASIS", trustrecorder.ErrNoEvaluatedBasis}, {"UNSUPPORTED", trustrecorder.ErrUnsupported}, {"DECISION_CONFLICT", trustrecorder.ErrDecisionConflict},
 	{"DISPOSITION_REQUIRED", trustrecorder.ErrDispositionRequired}, {"DISPOSITION_WITHOUT_STEPS", trustrecorder.ErrDispositionWithoutSteps}, {"DISPOSITION_NOT_VALID", trustrecorder.ErrDispositionNotValid},
@@ -75,16 +75,6 @@ func recordSentinel(err error) string {
 		}
 	}
 	return "OTHER"
-}
-
-// routeStopped is the same report for a step decision of the escalation that was not recorded (A1310); a nil logger reports nothing.
-func routeStopped(l *slog.Logger) func(outcome, stoppedAt string, reasons []string, cause error) {
-	if l == nil {
-		return nil
-	}
-	return func(outcome, stoppedAt string, reasons []string, cause error) {
-		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
-	}
 }
 
 // reportStalledTurns makes the Interpreter port say, once per turn that needs the user, which required slots of which node are not resolved and how many ambiguity flags there are: slot and node names

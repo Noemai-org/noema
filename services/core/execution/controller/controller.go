@@ -36,6 +36,8 @@ type Controller struct {
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
@@ -129,8 +131,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
-	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use, and so does any other step whose
-	// capability declares a minimum tier (EXE-16, A1071). A shortfall is a refusal that goes back to Trust.
+	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
 	if step.tiered() {
 		v, err := c.tierVerdict(ctx, tenantID, g, step)
 		switch {
@@ -161,6 +162,11 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return c.void(ctx, g, r)
 		}
 	}
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -176,12 +182,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		}
 		return c.void(ctx, g, VoidStateChanged)
 	}
-	// A conditional write is dispatched only with the version it is conditional on: the one the revalidation read, or else the grant's own (A1315). With neither, nothing is spent or sent.
-	expected := g.TargetVersions
-	if len(rev.ExpectedFrom) > 0 {
-		expected = rev.ExpectedFrom
-	}
-	if step.Conditional && len(expected) == 0 {
+	// A conditional write is dispatched only with the version it is conditional on, the grant's own. Without one, nothing is spent or sent.
+	if step.Conditional && len(g.TargetVersions) == 0 {
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
@@ -261,6 +263,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return Outcome{AgentKeysInvalid: true}, nil
 	case spend.AgentCredentialRevoked:
 		return c.voidRevoked(ctx, g)
+	case spend.IntentSuperseded:
+		return c.void(ctx, g, VoidIntentSuperseded) // the person said something else between E3 and the spend (INP-01, A404)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -276,12 +280,14 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
 		Params: step.Params, SlotKey: g.SlotKey, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
-		req.ExpectedFrom = expected
+		req.ExpectedFrom = g.TargetVersions
 	}
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
+	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
 	cancel()
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}

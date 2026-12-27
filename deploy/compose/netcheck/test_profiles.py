@@ -67,6 +67,10 @@ class LiveFindings(unittest.TestCase):
         declared = {"core", "model", "ui", "postgres", "temporal", "trust-dsn-init-2"}
         self.assertEqual(matrix.live_findings("bench", declared, declared - {"trust-dsn-init-2"}), ["bench: trust-dsn-init-2 should be running and is not"])
 
+    def test_the_one_shot_notice_token_init_step_may_have_exited_too_by_exact_name(self) -> None:  # BEN-12: it writes the core's pull token and exits
+        declared = {"core", "model", "ui", "postgres", "temporal", "notice-token-init"}
+        self.assertEqual(matrix.live_findings("bench", declared, declared - {"notice-token-init"}), [])
+
     def test_the_one_shot_core_tls_init_step_may_have_exited_in_every_run_profile_by_exact_name(self) -> None:  # A667, EL and SR on noema#971: it runs to completion (restart "no"), so the live matrix must not call it missing
         base = {"core", "model", "ui", "postgres", "temporal"}
         for profile in matrix.LIVE_PROFILES:
@@ -86,7 +90,7 @@ class LiveFindings(unittest.TestCase):
 
     # A506 (interim): the rows the final composition reads, each checked by value; the grant lifetime must not exceed the record lifetime (EL's loader refuses it if it does).
     def test_the_a506_rows_are_in_the_table_and_the_lifetimes_are_ordered(self) -> None:
-        want = {'NOEMA_RECORD_READ_DSN_DIR': '/run/record-read-dsn', 'NOEMA_ORCHESTRATOR_DSN_DIR': '/run/orchestrator-dsn', 'NOEMA_EDGE_DSN_DIR': '/run/edge-dsn', 'NOEMA_ORCHESTRATOR_KEY_DIR': '/run/orchestrator-keys', 'NOEMA_EDGE_KEY_DIR': '/run/edge-keys', 'NOEMA_INPUT_HASH_KEY_FILE': '/run/input-hash/key', 'NOEMA_ORCHESTRATOR_KEY_MAX_ACTIVE': '2', 'NOEMA_TEMPORAL_NAMESPACE': 'default', 'NOEMA_TEMPORAL_TASK_QUEUE': 'noema-investigations', 'NOEMA_TEMPORAL_TLS_CA_FILE': '/run/tls/ca.crt', 'NOEMA_TRUST_ESCALATION_GRAPH': 'fin.graph.escalate', 'NOEMA_TRUST_GRANT_LIFETIME_MS': '600000', 'NOEMA_TRUST_RECORD_LIFETIME_MS': '600000', 'NOEMA_TRUST_TX_TIMEOUT_MS': '10000'}
+        want = {'NOEMA_RECORD_READ_DSN_DIR': '/run/record-read-dsn', 'NOEMA_ORCHESTRATOR_DSN_DIR': '/run/orchestrator-dsn', 'NOEMA_EDGE_DSN_DIR': '/run/edge-dsn', 'NOEMA_ORCHESTRATOR_KEY_DIR': '/run/orchestrator-keys', 'NOEMA_EDGE_KEY_DIR': '/run/edge-keys', 'NOEMA_INPUT_HASH_KEY_FILE': '/run/input-hash/key', 'NOEMA_ORCHESTRATOR_KEY_MAX_ACTIVE': '2', 'NOEMA_TEMPORAL_NAMESPACE': 'default', 'NOEMA_TEMPORAL_TASK_QUEUE': 'noema-investigations', 'NOEMA_TEMPORAL_TLS_CA_FILE': '/run/tls/ca.crt', 'NOEMA_TRUST_GRANT_LIFETIME_MS': '600000', 'NOEMA_TRUST_RECORD_LIFETIME_MS': '600000', 'NOEMA_TRUST_TX_TIMEOUT_MS': '10000'}
         for name, value in want.items():
             self.assertEqual(profiles.BENCH_CORE_SETTINGS.get(name), value, name)
         self.assertEqual(profiles.settings_order_problems(profiles.BENCH_CORE_SETTINGS), [])

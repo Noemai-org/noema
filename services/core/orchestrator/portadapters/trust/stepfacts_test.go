@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,7 +55,7 @@ func svfMapping(t *testing.T) *mapping.Mapping {
 		t.Fatal(err)
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@5",
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), packpin.Mapping("fintech"),
 		mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(scope))
 	if err != nil {
 		t.Fatal(err)
@@ -367,6 +368,32 @@ func TestAFrozenTargetPermitsOnlyACapabilityThePackAllowsUnderAFreeze(t *testing
 	}
 }
 
+// A1965: after a confirmed compensation no grant can be built, for no capability the pack allows under a freeze and whatever the freeze row says.
+func TestAConfirmedCompensationPermitsNothing(t *testing.T) {
+	for _, f := range []reconcile.RecordedFreeze{reconcile.FreezeNone, reconcile.FreezeCleared, reconcile.FreezeRecorded} {
+		r := &svfRecon{rec: intake.Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: []string{recCap}}}
+		if got, err := svfPermit(t, r, &svfFreeze{state: f}); !errors.Is(err, ErrStepPermission) || got.Permission.Valid() || got.TargetVersions != nil {
+			t.Errorf("freeze row %v: got %+v, %v; want ErrStepPermission and no facts", f, got, err)
+		}
+	}
+}
+
+// A1965, REQ-RES-004: a compensation confirmed once stays confirmed on the Record. A later reading that contradicts it, or that is older and shows no compensation, opens nothing: not even a step the
+// pack lists for a frozen target. A contradiction's own freeze still lets a listed step through.
+func TestACompensationOnTheRecordPermitsNothingWhateverTheReadingSaysNow(t *testing.T) {
+	listed := func(c reconcile.Classification, frozen bool) *svfRecon {
+		return &svfRecon{rec: intake.Reconciliation{Classification: c, Frozen: frozen, AllowedUnderFreeze: []string{recCap}}}
+	}
+	for name, r := range map[string]*svfRecon{"contradicted since": listed(reconcile.ContradictoryState, true), "an older reading": listed(reconcile.SuccessConfirmed, false)} {
+		if got, err := svfPermit(t, r, &svfFreeze{state: reconcile.FreezeCompensated}); !errors.Is(err, ErrStepPermission) || got.Permission.Valid() || got.TargetVersions != nil {
+			t.Errorf("%s: got %+v, %v; want ErrStepPermission and no facts", name, got, err)
+		}
+	}
+	if got, err := svfPermit(t, listed(reconcile.ContradictoryState, true), &svfFreeze{state: reconcile.FreezeRecorded}); err != nil || !got.Permission.Valid() {
+		t.Errorf("a contradiction's freeze: got %+v, %v; want a permission for a listed step", got, err)
+	}
+}
+
 // A freeze recorded and never cleared holds even when the classification is no longer contradictory (the safer reading, A642); a cleared freeze does not hold and does not hide a new contradiction.
 func TestARecordedFreezeHoldsUntilClearedAndAClearedOneDoesNotHideANewContradiction(t *testing.T) {
 	if got, err := svfPermit(t, svfOpen(), &svfFreeze{state: reconcile.FreezeRecorded}); !errors.Is(err, ErrStepPermission) || got.Permission.Valid() {
@@ -463,7 +490,7 @@ func TestTheRecorderTreatsAFrozenStepAsNotPermitted(t *testing.T) {
 		t.Fatalf("facts %+v, err %v; want no facts and ErrStepPermission", facts, err)
 	}
 	w, b := &recWriter{res: recGrants(1)}, &recBegin{tx: &recTx{}}
-	a := &RecorderAdapter{begin: b, facts: sealed, writer: w, txTimeout: recTxTimeout}
+	a := &RecorderAdapter{begin: b, facts: sealed, writer: w, txTimeout: recTxTimeout, rates: noRateLimits}
 	if _, err := a.Record(recCtx(t), recRequest(t, 1)); !errors.Is(err, ErrStepPermission) {
 		t.Errorf("Record err %v, want ErrStepPermission", err)
 	}

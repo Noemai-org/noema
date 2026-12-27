@@ -48,12 +48,6 @@ func (f descriptorStepFacts) StepFacts(ctx context.Context, capabilityID string)
 		Conditional: d.ConcurrencyControl != nil && *d.ConcurrencyControl == contracts.EnumsV1ConcurrencyControlCONDITIONALWRITE}
 	if d.AdapterBinding != nil {
 		out.ConnectorRef, out.ConnectorCommand = d.AdapterBinding.ConnectorRef, d.AdapterBinding.Command // the connector and command whose qualification the tier gate reads (REQ-EXE-010)
-		if m := d.AdapterBinding.MinConnectorTier; m != nil {
-			if d.GovernedWrite != nil { // two minimums: neither is chosen (the schema and the pack's load refuse the pair too)
-				return planStepFacts{}, errStepFacts
-			}
-			out.MinConnectorTier = string(*m)
-		}
 	}
 	if d.RevalidationReads != nil {
 		for _, r := range *d.RevalidationReads {

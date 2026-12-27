@@ -310,11 +310,12 @@ func candDisambiguationUsable(d intake.Disambiguation) bool {
 		}
 		names[a.Name] = true
 	}
-	return true
+	return !slices.ContainsFunc(d.AnswerWords, func(w string) bool { return !decide.IsAnswerWord(w) })
 }
 
 func candCloneDisambiguation(d intake.Disambiguation) intake.Disambiguation {
 	d.AttributeOrder = append([]decide.AttributeSpec(nil), d.AttributeOrder...)
+	d.AnswerWords = slices.Clone(d.AnswerWords)
 	return d
 }
 
@@ -390,7 +391,10 @@ func (c Candidates) scoped(ctx context.Context, tenantID, principalID string, a 
 	if err != nil {
 		return none, err
 	}
-	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked}
+	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked, Refs: make(map[string]string, len(rows))}
+	for _, row := range rows {
+		out.Refs[row.CandidateId] = string(row.ResourceRef)
+	}
 	if canResolve && node.AutoResolve {
 		res, err := resolver.Resolve(ctx, tm.search, rows, ResolveThresholds{FloorBP: int64(node.Disambiguation.Floor), MarginBP: int64(node.AutoResolveMarginBP), MaxAboveFloor: node.Disambiguation.MaxCandidates, MaxRaw: node.MaxRaw})
 		if err != nil {
@@ -459,9 +463,12 @@ func candReadTerms(doc []byte, principalID string, n CandidateNode) (candTerms, 
 	}
 	var t candTerms
 	if !n.Unbounded {
-		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, whose type is not a time reference
+		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, which has no window
 		if err != nil {
 			return candTerms{}, err
+		}
+		if len(ts.Window) == 0 {
+			return candTerms{}, refuseCandidates(ErrCandidatesNoWindow, &intake.MissingPartError{Slot: n.TimeSlot}) // the person can be asked for it (A1971)
 		}
 		from, to, ok := candWindow(ts.Window)
 		if ts.Type != "TimeRef" || !ok {
@@ -667,7 +674,7 @@ func (c Candidates) rankAndLabel(ctx context.Context, search CandidateSearch, ro
 		askable[a.Name] = true
 	}
 	out := make([]intake.RankedCandidate, 0, len(rows))
-	for _, row := range rows {
+	for _, row := range labelRows(rows, n.Fields, func(id string) bool { return byID[id] >= n.Disambiguation.Floor }) {
 		score, ok := byID[row.CandidateId]
 		if !ok {
 			return nil, refuseCandidates(ErrBadAnswer, nil)
@@ -683,6 +690,27 @@ func (c Candidates) rankAndLabel(ctx context.Context, search CandidateSearch, ro
 		out = append(out, intake.RankedCandidate{Candidate: decide.Candidate{ID: row.CandidateId, Display: l.Display, Attrs: attrs}, Score: score})
 	}
 	return out, nil
+}
+
+// labelRows is the rows as they are labelled: without each value a source may leave out that some offered row lacks, so that no option differs from another only because the source said less about it
+// (AMB-03, REQ-AMB-004). The rows themselves are not changed.
+func labelRows(rows []contracts.CandidatesResponseV3Candidate, fields candidatefields.Table, offered func(id string) bool) []contracts.CandidatesResponseV3Candidate {
+	drop := map[string]bool{}
+	for _, f := range fields.Fields() {
+		for _, row := range rows {
+			if _, has := candidatefields.Attribute(row, f.Key); candidatefields.Optional(f.Role) && !has && offered(row.CandidateId) {
+				drop[f.Key] = true
+			}
+		}
+	}
+	if len(drop) == 0 {
+		return rows
+	}
+	out := slices.Clone(rows)
+	for i := range out {
+		out[i].Attributes = slices.DeleteFunc(slices.Clone(out[i].Attributes), func(a contracts.CandidatesResponseV3Attribute) bool { return drop[string(a.Key)] })
+	}
+	return out
 }
 
 // candCheckLabel holds a label to what REQ-AMB-004 and AGENT-13 ask of it, and returns its own copy of the attributes.

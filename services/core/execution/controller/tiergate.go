@@ -35,13 +35,12 @@ func tierRank(t connector.Tier) int {
 	return -1
 }
 
-// tiered says whether the step goes through the tier gate: every governed write, and every step that declares a minimum tier.
-func (s PlanStep) tiered() bool { return s.GovernedWrite || s.MinConnectorTier != "" }
+// tiered says whether the step goes through the tier gate.
+func (s PlanStep) tiered() bool { return s.GovernedWrite }
 
 // tierVerdict is the gate's answer for a governed step. A write that follows a recorded approval (the grant carries the confirmation Trust spent, decision-grant confirmation_event_id) needs tier
 // B or better; any other write needs tier A. A qualification below the capability's minimum tier is refused whatever the approval says, and a CONFIRM that could never be satisfied is not
-// offered: a connector worse than the minimum hands off. A step that is no governed write has no financial or access consequence, so INV-34 asks no approval of it: its declared minimum decides, and tier C never
-// dispatches. The error is errTierUnbound or the Qualifier's own read error.
+// offered: a connector worse than the minimum hands off. The error is errTierUnbound or the Qualifier's own read error.
 func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, error) {
 	v, _, err := c.tierGate(ctx, tenantID, g, s)
 	return v, err
@@ -59,7 +58,7 @@ type TierCheck struct {
 // tierCheck is the check of a step that goes through the tier gate.
 func tierCheck(g Grant, s PlanStep) TierCheck {
 	need := connector.NeedAutonomous
-	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" || !s.GovernedWrite {
+	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" {
 		need = connector.NeedApproved
 	}
 	return TierCheck{ConnectorRef: s.ConnectorRef, Command: s.ConnectorCommand, Min: connector.Tier(s.MinConnectorTier), Need: need, Correction: s.Correction}

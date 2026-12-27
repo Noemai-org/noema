@@ -14,7 +14,8 @@
 // the generated decoder does not know them: SLOT offers nothing and names no candidate set (A582, A593); OPTIONS and ATTRIBUTE name theirs. A CLARIFY with an incomplete basis (a question
 // asked before the evidence is read) is not written: the early key of migration 0040 and its CHECK (0043) allow only ESCALATE and REJECT (listed for a ruling).
 //
-// Order inside Write, which is the order of the Record-first rule (PERD §32.4, EC-E16): the request and the basis are checked; DECISION_MADE is appended; the
+// Order inside Write, which is the order of the Record-first rule (PERD §32.4, EC-E16): the request and the basis are checked; POLICY_EVALUATED is appended, one for
+// each policy version that was evaluated, with an empty rule list when none matched (TRU-08, policy_evaluated.go), SLA_EVALUATED, one for each clock evaluated (TRU-06, sla_decision.go), then DECISION_MADE; the
 // signed Decision Record (decision-record.v2) is inserted; then for each step the grant is issued, inserted, and its GRANT_ISSUED event appended. Any failure
 // is returned and the caller rolls back, so the record, the grants and the events appear together or not at all. A failed append fails the write, so a
 // grant never exists without its event.

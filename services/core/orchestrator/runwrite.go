@@ -56,7 +56,7 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 	case GateFailed:
 		return u.finish("REJECTED_AT_GATE")
 	case NeedsClarification:
-		return u.finish("AWAITING_CLARIFICATION")
+		return u.askUnresolved(in.IntentRef)
 	case Admitted:
 	default:
 		return u.result(""), fmt.Errorf("%w: interpretation kind %q", ErrBadPortAnswer, in.Kind)
@@ -236,11 +236,12 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
+		u.until, u.contra = d.WaitUntil, d.Contradicted
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
-		return res, u.startEscalation(intentRef, d)
+		return u.handedOff(intentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)

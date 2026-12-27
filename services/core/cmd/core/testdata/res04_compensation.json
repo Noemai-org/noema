@@ -1,0 +1,43 @@
+{
+  "label": "SYNTHETIC",
+  "note": "RES-04: the raw words of the target and of the pack that the compensation tests need. mapping_row is not in the shipped pack; a test adds it to a copy in memory. doubts are what the two other sources say when the state is a contradiction or an unknown outcome.",
+  "collection": "ledger_entries",
+  "compensation_entry_type": "REVERSAL",
+  "primary_source": "src.core_ledger",
+  "finality_source": "src.settlement",
+  "route_collection": "switch_records",
+  "route_field": "semantic_status",
+  "arrival_collection": "destination_statuses",
+  "arrival_field": "credit_state",
+  "doubts": {
+    "CONTRADICTORY_STATE": {
+      "route": "REJECTED",
+      "arrival": "CREDITED"
+    },
+    "EXECUTION_OUTCOME_UNKNOWN": {
+      "route": "TIMED_OUT",
+      "arrival": "PENDING"
+    }
+  },
+  "mapping_row": {
+    "entity": "reversal",
+    "fields": {
+      "state": {
+        "any_of": "entries",
+        "where": {
+          "entry_type": "REVERSAL",
+          "posting_status": "POSTED"
+        },
+        "value": "POSTED"
+      },
+      "original_debit_linked": {
+        "any_of": "entries",
+        "where": {
+          "entry_type": "REVERSAL",
+          "posting_status": "POSTED"
+        },
+        "bool_value": true
+      }
+    }
+  }
+}

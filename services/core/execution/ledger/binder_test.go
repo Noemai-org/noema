@@ -9,10 +9,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
@@ -24,21 +21,10 @@ const (
 	intentHash = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
 )
 
-// trustLogins holds one Trust login per world: testpg creates the role on each call, so a test that publishes twice must reuse it.
-var trustLogins sync.Map
-
 func (w *world) publish(t *testing.T, version string) {
 	t.Helper()
-	// Only Trust's own tenant login publishes (the table's guard); the Execution login only reads.
-	v, ok := trustLogins.Load(w)
-	if !ok {
-		v = testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "trust_rw", tenant)
-		trustLogins.Store(w, v)
-		t.Cleanup(func() { trustLogins.Delete(w) })
-	}
-	trust := v.(*pgxpool.Pool)
-	if _, err := trust.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, $2, $3, policy_version_key($3), 'adm_synth01', $4)`,
-		tenant, policy, version, "sha256:00000000000000000000000000000000000000000000000000000000000000aa"); err != nil {
+	// Only the operations path publishes (SEC-04, A1963); the Execution login only reads.
+	if err := testpg.PublishPolicy(t, w.admin, tenant, policy, version, "sha256:00000000000000000000000000000000000000000000000000000000000000aa"); err != nil {
 		t.Fatal(err)
 	}
 }

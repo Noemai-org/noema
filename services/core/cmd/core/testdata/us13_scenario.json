@@ -1,0 +1,29 @@
+{
+  "label": "SYNTHETIC",
+  "note": "US-13: the words of the target and of the pack that the composed test needs. The two mapping rows, the marker's seconds, the escalation reason of an answer the evidence does not settle and the notice's shape are not in the shipped files: the test adds them to copies in memory.",
+  "transaction": "TX1",
+  "status_collection": "destination_statuses",
+  "status_field": "settlement_state",
+  "status_before": "REVERSAL_PENDING",
+  "status_after": "REVERSED",
+  "entries_collection": "ledger_entries",
+  "original_status_after": "REVERSED",
+  "undo_entry_type": "REVERSAL",
+  "undo_entry_status": "POSTED",
+  "pending_entity": "reversal",
+  "wait_seconds": 3600,
+  "classification": "INSUFFICIENT_EVIDENCE",
+  "reason_code": "fin.reason.insufficient_evidence",
+  "notice_source": "syn.src.rail",
+  "notice_type": "syn.reversal.posted",
+  "notice_member": "transaction_ref",
+  "cites": "A reversal of this transaction is confirmed.",
+  "minor": 250000,
+  "unit": "NGN",
+  "mapping_rows": [
+    {"entity": "reversal", "source": "fin.src.settlement", "fields": {"state": {"path": "settlement_state", "map": {"REVERSAL_PENDING": "PENDING"}}}},
+    {"entity": "reversal", "source": "fin.src.core_ledger", "fields": {
+      "state": {"any_of": "entries", "where": {"entry_type": "REVERSAL", "posting_status": "POSTED"}, "value": "POSTED"},
+      "original_debit_linked": {"any_of": "entries", "where": {"entry_type": "REVERSAL", "posting_status": "POSTED"}, "bool_value": true}}}
+  ]
+}

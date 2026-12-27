@@ -1,6 +1,6 @@
 {
   "ruleset_id": "fin.recon.rules",
-  "version": 3,
+  "version": 4,
   "label": "SYNTHETIC",
   "entities": {
     "debit": {
@@ -306,7 +306,8 @@
       "field": "state",
       "values": [
         "PENDING"
-      ]
+      ],
+      "wait_seconds": 259200
     }
   ]
 }

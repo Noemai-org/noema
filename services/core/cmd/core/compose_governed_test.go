@@ -112,6 +112,7 @@ func govQuery(class string, value int64, unit string) intake.GovernedQuery {
 }
 
 func TestGovernedGateAnswersFromThePackAndTheMeter(t *testing.T) {
+	t.Parallel()
 	g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
 	unit := g.limits.Limits.Unit
 	r := g.table.Reasons()
@@ -141,6 +142,7 @@ func TestGovernedGateAnswersFromThePackAndTheMeter(t *testing.T) {
 }
 
 func TestGovernedGateEscalatesWhenTheEnvelopeIsFull(t *testing.T) {
+	t.Parallel()
 	g := govGateDeclaring(t, fakeMeter{used: 499999999, limit: 500000000, declared: true})
 	a, err := g.Evaluate(context.Background(), govQuery("REJECTED_CONFIRMED", 250000, g.limits.Limits.Unit))
 	if err != nil || a.Disposition != finality.Escalate || a.ReasonCode != g.table.Reasons().EnvelopeFull || a.Reserve != 0 {
@@ -149,6 +151,7 @@ func TestGovernedGateEscalatesWhenTheEnvelopeIsFull(t *testing.T) {
 }
 
 func TestGovernedGateIsClosedWhenTheMeterCannotBeRead(t *testing.T) {
+	t.Parallel()
 	g := govGateDeclaring(t, fakeMeter{err: errors.New("down")})
 	if a, err := g.Evaluate(context.Background(), govQuery("REJECTED_CONFIRMED", 250000, g.limits.Limits.Unit)); !errors.Is(err, ErrGovernedGate) || a.Governed {
 		t.Fatalf("%+v %v", a, err)
@@ -156,6 +159,7 @@ func TestGovernedGateIsClosedWhenTheMeterCannotBeRead(t *testing.T) {
 }
 
 func TestGovernedGateLeavesAnUngovernedCapabilityAlone(t *testing.T) {
+	t.Parallel()
 	g := govGate(t, fakeMeter{})
 	q := govQuery("REJECTED_CONFIRMED", 1, g.limits.Limits.Unit)
 	q.CapabilityID = "x.cap.other"
@@ -166,6 +170,7 @@ func TestGovernedGateLeavesAnUngovernedCapabilityAlone(t *testing.T) {
 
 // A1337 (REQ-TRU-015; INV-34; AGENT-16): a remedy strictly above the pack's approval threshold is eligible and needs a person; one at the threshold does not.
 func TestGovernedGateAsksForAnApprovalStrictlyAboveTheThresholdOnly(t *testing.T) {
+	t.Parallel()
 	g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
 	unit, above := g.limits.Limits.Unit, g.limits.Limits.ApprovalAbove
 	for _, c := range []struct {
@@ -182,6 +187,7 @@ func TestGovernedGateAsksForAnApprovalStrictlyAboveTheThresholdOnly(t *testing.T
 
 // A1337: the terms of a governed approval are the pack's: the requirement and the texts of its packet labels, the descriptor's summary and magnitude parameter, and the validity of its limits.
 func TestTheGovernedTermsAreThePacksAndEveryGovernedCapabilityHasThem(t *testing.T) {
+	t.Parallel()
 	dir := psrcCopy(t)
 	p, err := packload.Load(dir, psrcManifest, 1<<20)
 	if err != nil {
@@ -208,6 +214,7 @@ func TestTheGovernedTermsAreThePacksAndEveryGovernedCapabilityHasThem(t *testing
 
 // A1338 (REQ-TRU-013; INV-02; fail closed): a pack whose lattice declares no original write cannot have a remedy allowed, and neither can a remedy whose sealed original named none.
 func TestGovernedGateAllowsNoRemedyWithoutADeclaredOriginalWrite(t *testing.T) {
+	t.Parallel()
 	m := fakeMeter{used: 0, limit: 500000000, declared: true}
 	for _, c := range []struct {
 		name string
@@ -230,6 +237,7 @@ func TestGovernedGateAllowsNoRemedyWithoutADeclaredOriginalWrite(t *testing.T) {
 // A1353 (INV-32; fail closed): what the sealed original states about its finality decides which variant of the row applies; an absent, unknown or mis-cased value is UNDECLARED, never irrevocable, and no
 // stated value allows a remedy that the irrevocable one would not.
 func TestTheStatedFinalityDecidesTheVariantAndUnsetIsNeverIrrevocable(t *testing.T) {
+	t.Parallel()
 	unit := govGateDeclaring(t, fakeMeter{}).limits.Limits.Unit
 	meters := map[string]fakeMeter{"room": {used: 0, limit: 500000000, declared: true}, "full": {used: 499999999, limit: 500000000, declared: true}, "none declared": {declared: false}}
 	for meterName, m := range meters {
@@ -274,6 +282,7 @@ func TestTheStatedFinalityDecidesTheVariantAndUnsetIsNeverIrrevocable(t *testing
 // established" by its existing branch: a governed ESCALATE with the pack's existing absence code, no reservation and no new ALLOW, whatever the classification says. The slot asked is the one the
 // grant would name: the tenant's, with the capability's family and the step's target.
 func TestA1437AnUnresolvedEarlierDispatchIsNotEstablished(t *testing.T) {
+	t.Parallel()
 	for _, class := range []string{"REJECTED_CONFIRMED", "SUCCESS_CONFIRMED", "NO_SUCH_CLASS"} {
 		var asked []string
 		g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
@@ -291,6 +300,7 @@ func TestA1437AnUnresolvedEarlierDispatchIsNotEstablished(t *testing.T) {
 // A1437: a slot that holds nothing changes no answer (the cases of TestGovernedGateAnswersFromThePackAndTheMeter run with it); a slot that cannot be read, no slot view, or a target that forms
 // no key fails closed, never as a free slot.
 func TestA1437ASlotThatCannotBeReadClosesTheGate(t *testing.T) {
+	t.Parallel()
 	for name, fix := range map[string]func(*governedGate, *intake.GovernedQuery){
 		"the read fails": func(g *governedGate, _ *intake.GovernedQuery) {
 			g.slots = slotStub{err: errors.New("synthetic slot read failure")}
@@ -321,6 +331,7 @@ func (v *rsView) SlotUnresolved(_ context.Context, tenantID, _ string) (bool, er
 
 // A1437, INV-12: a tenant with no slot view (absent or nil) closes the gate; it never borrows another tenant's view and never reads as "nothing held".
 func TestA1437ATenantWithNoSlotViewClosesTheGateAndNeverBorrowsAnother(t *testing.T) {
+	t.Parallel()
 	other := &rsView{held: false}
 	for name, views := range map[string]map[string]slotReader{
 		"absent": {"ten_other": other},

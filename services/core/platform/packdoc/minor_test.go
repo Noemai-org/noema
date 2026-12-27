@@ -9,7 +9,7 @@ import (
 
 // EXE-18 (AGENT-15, INV-16): every read of a pack.v3 document takes the minors the core knows and refuses any other, with or without a member it does not know. SYNTHETIC.
 func TestEveryReadOfAPackTakesTheKnownMinorsAndRefusesAnyOther(t *testing.T) {
-	for version, known := range map[string]bool{"3.0": true, "3.1": true, "3.2": true, "3.3": false, "3.9": false, "3.10": false, "3.1.1": false, "3.01": false, "3.": false, "3": false} {
+	for version, known := range map[string]bool{"3.0": true, "3.1": true, "3.2": false, "3.9": false, "3.10": false, "3.1.1": false, "3.01": false, "3.": false, "3": false} {
 		raw := edited(t, func(d map[string]any) { d["schema_version"] = version; delete(d, "handoff") })
 		for read, call := range map[string]func() error{
 			"Decode":          func() error { _, err := packdoc.Decode(raw); return err },

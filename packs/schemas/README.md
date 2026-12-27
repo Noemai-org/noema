@@ -1,6 +1,6 @@
 # packs/schemas
 
-Date: 2026-12-06 · Status: data (JSON Schemas for the fintech pack): 12 tool parameter schemas under `fin/`, the manifest schema and the priority routing schema
+Date: 2026-12-06 · Status: data (JSON Schemas for the fintech pack): 8 tool parameter schemas under `fin/`, the manifest schema and the priority routing schema
 
 ## What this is for
 Each permitted capability in the fintech pack is offered to callers as a tool. This folder holds the parameter schema of each tool (`fin/`), so the tool facade can publish the same tools to every benchmark arm. It also holds two schemas for pack data: `manifest.v1.json` (the pack manifest) and `priority_routing.v1.json` (the routing table). These are pack schemas, not contracts, and they are data (the one exception is the explanation vocabulary, below). Terms are in the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md). The `fin/` folder is data-only and has no README of its own; its 12 files are listed in the rule below.
@@ -30,8 +30,8 @@ Pack data, loaded and never imported as code (SoT §51). A change is a pack chan
 
 Every string input has a `maxLength` and is refused when empty. No string is longer than 1 MiB, the request body bound the mock case already enforces (`synthetic/mock_case/internal/api/server.go`); that is a sanity bound, and a tighter cap on `payload` is a pack decision for the Founders (AGENT-16). A timestamp (`lookup_transaction_history` `from` and `to`) is the committed `common.v1` Timestamp pattern with `maxLength` 30, plus `not: {pattern: "\n"}` because Python's `re` lets `$` match before a trailing newline and ECMA 262 does not. JSON Schema `format` is not used as a validation, since validators do not enforce it by default.
 
-- `fin/` holds one `*.v1.json` per permitted capability: `lookup_transaction`, `lookup_transaction_history`, `lookup_account`, `lookup_beneficiary`, `query_switch_status`, `query_settlement_status`, `reconcile_transaction_state`, `evaluate_sla_status`, `create_escalation_case`, `log_complaint_reference`, `route_to_internal_owner`, `record_investigation_evidence`.
-- `manifest.v1.json` is the schema `packs/tests/test_manifest_schema.py` and `tools/packcheck manifest` validate the manifest against. `priority_routing.v1.json` is the schema of [`../fintech/routing/`](../fintech/routing/README.md).
+- `fin/` holds one `*.v1.json` per permitted capability: `lookup_transaction`, `lookup_transaction_history`, `lookup_account`, `lookup_beneficiary`, `query_switch_status`, `query_settlement_status`, `reconcile_transaction_state`, `evaluate_sla_status`. The governed writes have theirs in [`../fintech/schemas/`](../fintech/schemas).
+- `manifest.v1.json` is the schema `packs/tests/test_manifest_schema.py` and `tools/packcheck manifest` validate the manifest against. `priority_routing.v1.json` is the schema of a pack's optional table of clock phases; no shipped pack has one.
 
 ## What is not done
 - A tighter cap on `payload` than 1 MiB is a pack decision for the Founders (above); not decided.

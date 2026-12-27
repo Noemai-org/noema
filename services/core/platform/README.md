@@ -26,9 +26,10 @@ Date: 2026-12-06 · Status: container folder of 18 shared helper packages (all w
 | [egress](egress/) | Callback URL safety guard | built, no production importer |
 | [ids](ids/) | Prefixed ULID identifiers (`<prefix>_<ULID>`), time from the clock | built, tested |
 | [masking](masking/) | Reads `masking-limits.v1` | built, tested |
+| [namedref](namedref/) | Finds the one resource a message names by its written reference, in the form the pack declares (AMB-01) | built, tested, used by `understanding/interpreter`, the Trust intents adapter and `cmd/core` |
 | [outbox](outbox/) | Transactional outbox enqueue and dispatcher | built, no production importer |
 | [packload](packload/) | Manifest-verified pack loader | built, used by `cmd/core` |
-| [priorityrouting](priorityrouting/) | Parses the pack's priority routing member | built, no production importer |
+| [priorityrouting](priorityrouting/) | Parses the pack's priority routing member | read only by the old escalation path in `cmd/core` (A1893); Trust does not read it (A1975) |
 | [sigverify](sigverify/) | Version- and algorithm-aware verifier of grants and Record events (read-only for HMAC) | built, tested, no production importer yet |
 | [redaction](redaction/) | Digit-run and secret redactor for logs and traces | built, installed in `cmd/core` |
 | [resourceref](resourceref/) | The one parser of `<vertical>.<kind>:<id>` resource references | built, used by `outcome/request` |
@@ -36,7 +37,7 @@ Date: 2026-12-06 · Status: container folder of 18 shared helper packages (all w
 | [telemetry](telemetry/) | Trace context and correlation chain | built, partly mounted |
 | [trustlimits](trustlimits/) | Reads `trust-limits.v3` | built, used by `cmd/core` |
 
-`ids` is imported by `cmd/core`, `edge`, `trust/recorder`, `record/reconstruct` and others; `priorityrouting` parses bytes `packload` returns (`Pack.PriorityRouting`) and nothing outside its tests calls it yet; `resourceref.Parse` is called by `outcome/request`.
+`ids` is imported by `cmd/core`, `edge`, `trust/recorder`, `record/reconstruct` and others; `priorityrouting` parses bytes `packload` returns (`Pack.PriorityRouting`) and only `cmd/core/compose_escalation.go`, the old escalation path, calls it; `resourceref.Parse` is called by `outcome/request`.
 
 ## What is not done
 

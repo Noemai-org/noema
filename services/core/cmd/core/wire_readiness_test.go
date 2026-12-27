@@ -21,13 +21,13 @@ import (
 
 // readinessOrder is the stable order in which /readyz names what is missing: every component of Components, the ports first. It is written out here, not derived from the
 // code under test, so a reordering or a rename is a failure of this test.
-var readinessOrder = []string{"interpreter", "evidence", "trust", "explainer", "recorder", "admissions", "investigations", "edge chain", "record reader", "input gateway", "confirmation route", "events route", "evidence read", "outcome watch"}
+var readinessOrder = []string{"interpreter", "evidence", "trust", "explainer", "recorder", "admissions", "investigations", "edge chain", "record reader", "input gateway", "confirmation route", "events route", "messages route", "evidence read", "outcome watch"}
 
 // readinessNameOfField maps each field of Components and of Ports to the name /readyz gives it. AccessLog is a logger the Record reader needs (buildAPI refuses a reader
 // without it); it is not a component, and "edge chain" is the protected handler, which is an argument, not a field.
 var readinessNameOfField = map[string]string{
 	"Ports.Interpreter": "interpreter", "Ports.Evidence": "evidence", "Ports.Trust": "trust", "Ports.Explainer": "explainer", "Ports.Recorder": "recorder",
-	"Ports.Admissions": "admissions", "Investigations": "investigations", "Records": "record reader", "Gateway": "input gateway", "Confirmations": "confirmation route", "Events": "events route", "EvidenceRead": "evidence read",
+	"Ports.Admissions": "admissions", "Investigations": "investigations", "Records": "record reader", "Gateway": "input gateway", "Confirmations": "confirmation route", "Events": "events route", "Messages": "messages route", "EvidenceRead": "evidence read",
 	"OutcomeWatch": "outcome watch",
 }
 
@@ -58,7 +58,7 @@ func TestEveryComponentFieldHasAReadinessName(t *testing.T) {
 			for j := 0; j < pt.NumField(); j++ {
 				fields = append(fields, "Ports."+pt.Field(j).Name)
 			}
-		case "AccessLog", "ServedTenants", "TrustLogins", "trustRecordSigner", "PackSets", "PolicyFacts", "packRoutes", "packFacts", "TrustUnbuilt", "Understanding", "UnderstandingUnbuilt", "EvidenceUnbuilt", "EvidenceSettings", "InjectionFailures", "UnopenableHandoffs", "Escalation", "EscalationQueues", "OutcomeWatchUnbuilt", "ApprovalPacket", "EventLabels":
+		case "AccessLog", "ServedTenants", "TrustLogins", "trustRecordSigner", "PackSets", "PolicyFacts", "PolicyDocuments", "packRoutes", "packFacts", "TrustUnbuilt", "Understanding", "UnderstandingUnbuilt", "EvidenceUnbuilt", "EvidenceSettings", "InjectionFailures", "UnopenableHandoffs", "Escalation", "EscalationQueues", "OutcomeWatchUnbuilt", "ApprovalPacket", "EventLabels", "eventQuestions":
 		default:
 			fields = append(fields, f.Name)
 		}
@@ -151,7 +151,7 @@ func TestReadyzOfTheProductionBuildNamesWhatIsMissingAndLeaksNothing(t *testing.
 	}
 	defer closer()
 	code, body, raw := readyz(t, composeReadiness(c, nil))
-	want := wantReason("interpreter", "evidence", "trust", "explainer", "edge chain", "input gateway", "confirmation route", "events route", "evidence read", "outcome watch",
+	want := wantReason("interpreter", "evidence", "trust", "explainer", "edge chain", "input gateway", "confirmation route", "events route", "messages route", "evidence read", "outcome watch",
 		"outcome watch: "+EnvOutcomeDSNDir+" missing", "outcome watch: "+EnvOutcomeKeyDir+" missing", "outcome watch: "+EnvOutcomeKeyMaxActive+" missing", "outcome watch: "+EnvOutcomeWatchSweepMS+" missing", "outcome watch: "+EnvOutcomeWatchSweepTimeoutMS+" missing", "outcome watch: "+EnvOutcomeWatchRollbackTimeoutMS+" missing", "outcome watch: "+EnvOutcomeWatchPageLimit+" missing")
 	if code != http.StatusServiceUnavailable || body["status"] != "not_ready" || body["reason"] != want || len(body) != 2 {
 		t.Fatalf("status %d, body %s; want 503, not_ready and %q", code, raw, want)
