@@ -125,6 +125,10 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 		"T12: a breached clock is not":     {func(m rig) { m.ev.now = tNow; m.f.set = due }, "CLOCK_BREACHED_UNROUTED", true},
 		"T12: nothing is runnable":         {func(m rig) { m.nothingRunnable() }, reasonNoRunnable, true},
 		"T12: the dispatch budget is used": {func(m rig) { m.ev.withCapability(tWriteCap); m.f.dispatch.Used = 1 }, "DISPATCH_BUDGET_EXHAUSTED", true},
+		"T12: the effect slot is held": {func(m rig) {
+			m.governed()
+			m.ev.svc.Governed, m.ev.svc.Slots = nil, &slotsFake{held: true}
+		}, "INSUFFICIENT_EVIDENCE", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMatterRig(t)
@@ -197,7 +201,7 @@ func TestEveryPlaceThatEscalatesHasARow(t *testing.T) {
 					case *ast.Ident:
 						name = f.Name
 					}
-					if name == "Escalate" || name == "Escalated" || name == "escalate" || name == "escalateCore" || name == "escalateEvidence" {
+					if name == "Escalate" || name == "Escalated" || name == "escalate" || name == "escalateCore" || name == "handOver" || name == "escalateEvidence" {
 						got[fn.Name.Name]++
 					}
 				}
@@ -205,7 +209,7 @@ func TestEveryPlaceThatEscalatesHasARow(t *testing.T) {
 			})
 		}
 	}
-	want := map[string]int{"t7Ask": 3, "askSlot": 1, "recordClarify": 1, "t9": 3, "escalateEvidence": 1, "t10": 4, "escalateCore": 1, "escalate": 1, "policyOutcome": 1, "governedGate": 1, "t12": 2, "noRunnable": 1, "dispatchBudget": 1}
+	want := map[string]int{"t7Ask": 3, "askSlot": 1, "recordClarify": 1, "t9": 3, "escalateEvidence": 1, "t10": 4, "escalateCore": 1, "escalate": 1, "policyOutcome": 1, "governedGate": 1, "t12": 2, "noRunnable": 1, "heldSlot": 1, "handOver": 1, "dispatchBudget": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ESCALATE is made in %v, the table was written for %v", got, want)
 	}

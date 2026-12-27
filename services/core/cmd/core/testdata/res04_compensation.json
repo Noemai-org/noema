@@ -36,7 +36,16 @@
           "entry_type": "REVERSAL",
           "posting_status": "POSTED"
         },
-        "bool_value": true
+        "bool_value": true,
+        "same_as": {
+          "where": {
+            "entry_type": "DEBIT"
+          },
+          "fields": {
+            "amount_minor": "integer",
+            "currency": "string"
+          }
+        }
       }
     }
   }
