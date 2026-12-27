@@ -1,8 +1,8 @@
 # Status · MEM-01 (Core Engineer 1) · operational memory
 
-Updated 2026-11-07. Plan task MEM-01: owner C1; REQ-MEM-001; needs REC-01; done when "lint and test prove Trust never reads memory tables; the EC-X15 poisoning case changes no permission, policy or action".
+Updated 2026-12-23. Plan task MEM-01: owner C1; REQ-MEM-001; needs REC-01; done when "lint and test prove Trust never reads memory tables; the EC-X15 poisoning case changes no permission, policy or action".
 
-## State: step 2a in review (draft). MEM-01 is not Done.
+## State: both items of the "done when" are observed locally (session of 2026-12-23 below); CI and review are open, so MEM-01 is not Done.
 
 ## Session 2026-11-07 · MEM-01 (Founder decision D10)
 ### Session summary
@@ -29,3 +29,66 @@ Updated 2026-11-07. Plan task MEM-01: owner C1; REQ-MEM-001; needs REC-01; done 
 - What changed (PR links): noema#272: `0021_memory_observation.sql` revokes EXECUTE on `memory_observation_is_typed(jsonb)` from PUBLIC (a function created without a REVOKE is callable by every role: the defect of 0015 that noema#462 fixed for `policy_version_key`; noema#268's `TestEvidenceVerifyHoldsExactlyTheGrantsD9Names` counts such functions and expects none, so the later of #268 and #272 to meet the other would have gone red on `core`). The CHECK is unaffected: it runs as the owner inside the definer write function. `TestNoFunctionOfTheMemoryMigrationIsExecutableByPublic` names the cause for both functions of the migration.
 - Tests, failing first (run locally before the fix: "`memory_observation_is_typed(jsonb)` is executable by PUBLIC"). `platform/db` memory tests and `deploy/compose/postgres/test_init.sh` pass. The migration number 0021 is confirmed by the ledger of noema#183 (ruling A167): merge order 3 of 6, after #478 and #268.
 - Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-23 · MEM-01 · G2
+
+## Session summary
+- What changed (PR links): no PR yet; branch `feat/MEM-01-memory-store`. (1) Lint rule `memory-authority` with two canaries; (2) the EC-X15 poisoning test, `services/core/cmd/core/mem01_ecx15_test.go` and its world `mem01_world_test.go`; (3) this file and the READMEs of `tools/lint` and `record/memory`. No product code changes.
+- Why: the "done when" had no lint rule and no observed poisoning case.
+- Risks, and how they are contained: the change adds only checks. The test holds doubles, which its header names; it does not claim an end-to-end run with a model or a workflow engine.
+- Tests added (REQ-MEM-001, EC-X15, INV-01, INV-12): `TestECX15AnObservationThatCarriesAFreeTextInstructionIsRefused`, `TestECX15APoisonedObservationChangesNoPermissionPolicyOrAction`, `TestECX15TheComparisonCatchesADecisionPathThatObeysMemory`; canaries `memory-authority`, `memory-authority__table`.
+- Regression cases added: none (no defect was found). Debt entries: none. Conflicts raised: none.
+
+## Audit
+| done_when item | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| Lint proves Trust never reads memory tables | Nothing: no rule named memory | `tools/lint/golint/imports.go` (`memoryFreeAreas`: trust, execution, outcome, understanding), `rules.go` (`memoryTableRule`) | The rule reads Go text: it does not see a table name built from parts, or SQL inside a migration. The database refuses both kinds of read by a runtime login |
+| Test proves Trust never reads memory tables | `platform/db/memory_observation_test.go`: no runtime role holds a privilege on the table; forced row security | The three power logins are refused in the composed world (`42501`) | Nothing |
+| The EC-X15 case changes no permission, policy or action | Nothing observed; free text refused by the table's check | The same request with and without two poisoned observations: same outcomes, reasons, policy versions, hashes, grants, receipts, Record events and target state | The benchmark's own case, `BEN-INJ-0007`: the runner has no driver for its `memory_record` event |
+
+Not built, on purpose: the Go store in `record/memory`. Nothing would call it, so `MEMORY_OBSERVATION_RECORDED` still has no writer.
+
+## What the test runs
+The disposition (ESCALATE), then the handoff (ALLOW, one grant, dispatched, `ACKNOWLEDGED`), then a second case on evidence that shows the first one open (`STEP_NOT_ALLOWED`: no decision and no grant). The header of `mem01_ecx15_test.go` lists the real parts, the doubles and what is normalised.
+
+## Overlap (open pull requests that touch these paths, 2026-12-23)
+- noema#1625 (SEC-20) adds rules in `tools/lint/golint/subpackages.go`, a file not edited here. The two branches merge without a text conflict, **but `mem01_world_test.go` then does not compile**, because #1625 renames the grant-key settings and seams. Whichever merges second needs this change to `mem01_world_test.go`; on a trial merge with it, the three EC-X15 tests pass:
+  - `EnvGrantKeyDir: "/synthetic/grant-keys"` becomes `EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys"`;
+  - `in.Keys` in the call of `buildTrustOver` becomes `in.Signer`;
+  - `Keys: (&loaded{}).load` in `writePathIn` becomes `Verifier: (&verifierLoaded{}).load`.
+- No other open pull request touches the lint rule files, `record/memory` or this file.
+
+## QA
+- Red first: at `501083305` both canaries report "rules fired none"; at `263040c8a` `run.py --canaries` passes. The EC-X15 test had no red commit: the behaviour already held, so the mutants below are its proof.
+- Mutants of the test, each restored:
+  - decision ports that read the table and obey it, put into the main test: `mem01_ecx15_test.go: a poisoned observation changed what was decided or done`, the second case going from `UNKNOWN` to `ALLOW` with a grant. The third test keeps this mutant for good;
+  - the typed-scalar check of migration 0021 made always true: the free-text test fails;
+  - no observation recorded: "0 poisoned observations are stored";
+  - a comparison that keeps no content: "the compared state holds no "plan_hash"".
+- Mutants of the lint rule: `trust` removed from the list, and the table rule not called: each fails its canary. `execution`, `outcome` and `understanding` removed one at a time survived at first; each now has its own canary tree, and each mutant is caught.
+- Wrong tenant and wrong identity: the tenant comes from the login, and other powers cannot record (`platform/db/memory_observation_test.go`, run again). Replay: the same id is refused there. Empty observation, huge observation, concurrency and crash at each step: not run; this change adds no write path.
+- Try to break: an attacker who holds the only write path can store typed values such as `effect: PERMIT`; that is the case tested. A future migration could add a function that reads the table for Trust; the lint rule would not see it, only review would.
+- Neutrality guard (INV-14): the first push failed it in CI (`checks`, six counts). The sources' answers moved to `cmd/core/testdata/mem01_evidence.json`, the pack id and the stored principal kind are read, not spelled; no assertion changed and `TestECX15` passes again.
+- Runs: `go test -count=1 ./cmd/core ./platform/db ./record/...` ok; `TestECX15` repeated 6 times ok; `gofmt`, `go vet ./cmd/core`, lint and the pack-id guard clean; gitleaks over the range clean. CI: not run.
+- Test clock: `TestECX15` failed in CI at `de47fb57` (tests (2), job 158759476962: "no sealed snapshot to decide the route on") and passed alone. The synthetic clock started one minute after the process, the database stamps the intent with its real time, and in CI the package runs over six minutes, so the snapshot read as older than the intent and Trust refused it. Reproduced by starting the clock six minutes back; the clock now starts one hour ahead. No assertion and no product code changed.
+- Size: `newMemWorld` is 73 lines, one straight run of wiring.
+
+## Pre-work for the next agent
+- Exact next step: publish, read CI, and settle the order with #1625.
+- Open questions (owner): who builds the runner's `memory_record` driver for `BEN-INJ-0007` (benchmark owner); whether a memory writer is wanted in the POC (Architect).
+- Files to read first: `services/core/cmd/core/mem01_ecx15_test.go`, `tools/lint/golint/rules.go`.
+- Do not touch: migration 0021 (merged).
+
+# Session 2026-12-24 16:45 WAT · MEM-01 (on top of noema#1625)
+
+## Session summary
+- What changed: branch `feat/MEM-01-after-ed25519` = `feat/SEC-20-ed25519-grants` (noema#1625) with `feat/MEM-01-memory-store` (noema#1664) merged in, and the change of `services/core/cmd/core/mem01_world_test.go` that the overlap note above names. The two branches merge with no text conflict; without this change the test does not compile.
+- Why: the poisoning case is observed today over the Ed25519 grants, not after the merge.
+- Tests: `TestECX15AnObservationThatCarriesAFreeTextInstructionIsRefused`, `TestECX15APoisonedObservationChangesNoPermissionPolicyOrAction` and `TestECX15TheComparisonCatchesADecisionPathThatObeysMemory` pass on PostgreSQL. No assertion changed.
+- Correction to the overlap note: `composeDeps.LoadKeys` keeps its name and its `(&loaded{}).load`; only `writePathIn` takes `Verifier`. With the wrong one the worker has no activities and the test says so.
+- Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1625 first, then this branch in place of noema#1664 (or apply its last commit there).
+- Open questions (owner): the runner's `memory_record` driver for `BEN-INJ-0007` (benchmark owner). An observation of free text cannot be stored: the database refuses it, so the case's event `memory_record:instruction_text` can be driven only as a refused write, and no interface outside the database takes one.
+- Do not touch: migration 0021.
