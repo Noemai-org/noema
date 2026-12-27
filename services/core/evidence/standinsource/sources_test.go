@@ -22,7 +22,7 @@ const sourcesPack = `{"evidence_sources":[
 
 func roles() Roles {
 	return Roles{TransactionSlot: "slot_one", ResourceKind: "acme.thing", Primary: "acme.src.primary", Switch: "acme.src.switch", Destination: "acme.src.destination",
-		Finality: "acme.src.final", Case: "acme.src.case", Complaint: "acme.src.case", CaseKind: "acme.case", ComplaintKind: "acme.complaint"}
+		Finality: "acme.src.final"}
 }
 
 func TestEachRoleTakesItsDescriptorFromThePackAndTheKindFromTheRoles(t *testing.T) { // A1000, SoT 14
@@ -97,29 +97,6 @@ func TestTheFinalityRoleTakesItsDescriptorFromThePack(t *testing.T) { // A1250 (
 	}
 	if s := got.Finality; s.ID != "acme.src.final" || s.Authority != layer.AuthAuthoritative || s.Fact != "final_state" || s.Limit != 200*time.Second || s.ResourceKind != "acme.thing" {
 		t.Errorf("finality %+v", s)
-	}
-}
-
-func TestTheCaseListSourcesTakeTheirDescriptorsFromThePackAndTheirKindsFromTheRoles(t *testing.T) { // A1250 (2)
-	got, err := CaseSourcesFor([]byte(sourcesPack), roles())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c := got.Case; c.ID != "acme.src.case" || c.Fact != "case_status" || c.Limit != 30*time.Second || c.ResourceKind != "acme.case" {
-		t.Errorf("case %+v", c)
-	}
-	if c := got.Complaint; c.ID != "acme.src.case" || c.ResourceKind != "acme.complaint" {
-		t.Errorf("complaint %+v", c)
-	}
-	for name, mutate := range map[string]func(*Roles){
-		NameCase:      func(r *Roles) { r.Case = "acme.src.absent" },
-		NameComplaint: func(r *Roles) { r.Complaint = "acme.src.absent" },
-	} {
-		r := roles()
-		mutate(&r)
-		if _, err := CaseSourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "acme.src.absent") {
-			t.Errorf("%s: err %v; want an error that names the setting and not the id", name, err)
-		}
 	}
 }
 

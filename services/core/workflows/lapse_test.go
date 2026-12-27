@@ -22,6 +22,8 @@ import (
 
 const (
 	lapseInv   = "inv_AA11"
+	tenantID   = "ten_SYN1"
+	timeout    = time.Minute
 	lapseStart = 1_000 // a SYNTHETIC offset, seconds
 )
 

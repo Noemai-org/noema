@@ -23,7 +23,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // wire_decisions.go is the decisions lane of the G1 final composition (STM-01; A537, interim, relayed, recorded in docs#229; REQ-STM-001, REQ-TRU-002, REQ-TRU-008, REQ-TRU-009;
@@ -80,9 +79,6 @@ type decisionInputs struct {
 	ConfirmationTTLCeiling time.Duration
 	// RequestPools are the Trust logins of the tenants as pools: the confirmation store is the Trust login of one tenant (A710). Empty: the store is not built.
 	RequestPools map[string]*pgxpool.Pool
-	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
-	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
-	OwnEscalationOnly bool
 	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
 	Obs *obsMetrics
 	// RecordReads is the Record's per-tenant read login, through which the Recorder reads a target's freeze row (RES-02). Nil: a decision that freezes its target is refused.
@@ -246,7 +242,7 @@ func decisionRecorderAndStores(in decisionInputs) (intake.Recorder, map[string]*
 	return ra, stores, nil, nil
 }
 
-// decisionRecorderConfig is the Recorder's configuration: the three lifetimes of loadRecorderSettings, the escalation set of the pack's escalation graph, and the seams no adapter on
+// decisionRecorderConfig is the Recorder's configuration: the three lifetimes of loadRecorderSettings and the seams no adapter on
 // main fills. With anything absent it returns the names of what is absent and no configuration.
 func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []string, error) {
 	var missing []string
@@ -266,20 +262,6 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 		return trustport.RecorderConfig{}, nil, err
 	}
 	var cfg trustport.RecorderConfig
-	graph := in.Env.Getenv(EnvTrustEscalationGraph)
-	switch {
-	case graph == "":
-		missing = append(missing, EnvTrustEscalationGraph)
-	case in.Pack != nil:
-		set, err := trustpack.EscalationSetFromPack(in.Pack, graph)
-		if err != nil && in.OwnEscalationOnly && errors.Is(err, trustpack.ErrEscalationGraph) {
-			set, err = trustrecorder.NewEscalationSet(), nil
-		}
-		if err != nil {
-			return trustport.RecorderConfig{}, nil, fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
-		}
-		cfg.Escalation = set
-	}
 	for _, need := range []struct {
 		absent bool
 		text   string

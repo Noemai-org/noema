@@ -27,6 +27,9 @@ var (
 	prov  = adapters.Provenance{RawHash: hash, DataSource: "stand-in", Synthetic: true}
 )
 
+// portScope is the session's scope as the source port takes it.
+var portScope = sourceread.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}
+
 type ports struct {
 	ledger  func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error)
 	sw      func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error)

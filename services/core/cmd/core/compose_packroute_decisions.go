@@ -247,7 +247,6 @@ func decisionInputsOfPack(in packDecisionsIn, rp routedPack, own trustInputsIn, 
 	if err != nil {
 		return trustWiringIn{}, decisionInputs{}, err
 	}
-	di.OwnEscalationOnly = true
 	di.PlanTextMaxBytes = in.PlanText
 	di.TenantPacks = router.trustPacks()
 	return pin, di, nil

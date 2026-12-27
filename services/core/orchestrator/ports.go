@@ -68,7 +68,7 @@ type Decision struct {
 	Read      bool
 	GrantIDs  []string
 	IntentRef string
-	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
+	// Governed is set by the Trust port for a decision that came from the governed gate (A1405).
 	Governed bool
 	// ReasonCodes are the machine reasons of a decision that is not an ALLOW, in Trust's order: codes, never a sentence for a person.
 	ReasonCodes []string

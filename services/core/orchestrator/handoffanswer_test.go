@@ -22,38 +22,19 @@ func (a *tellingFakes) ExplainsHandoff(context.Context, orchestrator.Session, st
 	return a.yes, a.askEr
 }
 
-type startedOnce struct {
-	n   int
-	err error
-}
-
-func (s *startedOnce) Start(context.Context, orchestrator.Session, orchestrator.EscalationRequest) error {
-	s.n++
-	return s.err
-}
-
-type aQueue struct{}
-
-func (aQueue) QueueFor(context.Context, orchestrator.Session, string) (string, error) {
-	return "SYNTH_QUEUE", nil
-}
-
 func TestRESAHandoffOnAnUnclearStateTellsWhatIsKnownAndNeverDependsOnTheText(t *testing.T) {
-	askFails, startFails := errors.New("synthetic: no rows"), errors.New("synthetic: no workflow")
+	askFails := errors.New("synthetic: no rows")
 	for name, c := range map[string]struct {
-		yes, blocked   bool
-		ask, start     error
-		explain        error
-		answer         string
-		wantAsk, wantS bool
+		yes, blocked bool
+		ask, explain error
+		answer       string
+		wantAsk      bool
 	}{
 		"an unclear state":            {yes: true, answer: "What we know."},
 		"another handoff":             {},
 		"a text that may not be told": {yes: true, blocked: true},
 		"the question fails":          {ask: askFails, wantAsk: true},
 		"the text fails":              {yes: true, explain: askFails, wantAsk: true},
-		"the handoff fails":           {yes: true, start: startFails, answer: "What we know.", wantS: true},
-		"both fail":                   {ask: askFails, start: startFails, wantAsk: true, wantS: true},
 	} {
 		f := happy()
 		f.decision = orchestrator.Decision{ID: "dec_BB22", Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: f.interp.IntentRef}
@@ -61,36 +42,35 @@ func TestRESAHandoffOnAnUnclearStateTellsWhatIsKnownAndNeverDependsOnTheText(t *
 		if c.blocked {
 			f.expl = orchestrator.Explanation{Blocked: true}
 		}
-		esc := &startedOnce{err: c.start}
-		r := rejectRunner(t, f, &tellingFakes{fakes: f, yes: c.yes, askEr: c.ask}).WithEscalation(esc).WithEscalationQueues(aQueue{})
+		r := rejectRunner(t, f, &tellingFakes{fakes: f, yes: c.yes, askEr: c.ask})
 		res, err := r.RunRead(context.Background(), sess, turn)
-		if res.Investigation.State != "ESCALATING" || res.Answer != c.answer || esc.n != 1 {
-			t.Errorf("%s: %s, answer %q, %d handoffs", name, res.Investigation.State, res.Answer, esc.n)
+		if res.Investigation.State != "ESCALATING" || res.Answer != c.answer {
+			t.Errorf("%s: %s, answer %q", name, res.Investigation.State, res.Answer)
 		}
-		if errors.Is(err, askFails) != c.wantAsk || errors.Is(err, startFails) != c.wantS || (!c.wantAsk && !c.wantS && err != nil) {
+		if errors.Is(err, askFails) != c.wantAsk || (!c.wantAsk && err != nil) {
 			t.Errorf("%s: error %v", name, err)
 		}
 	}
 }
 
-// The write path tells the person as the read path does; and a decision that is another run's starts no handoff and tells nobody anything, on either path (INV-12).
+// The write path tells the person as the read path does; and a decision that is another run's is refused and tells nobody anything, on either path (INV-12).
 func TestRESAHandoffIsToldOnBothPathsAndAnotherRunsDecisionIsNot(t *testing.T) {
 	for name, c := range map[string]struct {
 		intent string
 		answer string
-		starts int
+		own    bool
 	}{
-		"the run's own": {intent: "int_AA11", answer: "What we know.", starts: 1},
+		"the run's own": {intent: "int_AA11", answer: "What we know.", own: true},
 		"another run's": {intent: "int_OTHER"},
 	} {
 		d := orchestrator.Decision{ID: "dec_BB22", Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: c.intent}
-		for path, run := range map[string]func(*startedOnce) (orchestrator.Result, error){
-			"read": func(esc *startedOnce) (orchestrator.Result, error) {
+		for path, run := range map[string]func() (orchestrator.Result, error){
+			"read": func() (orchestrator.Result, error) {
 				f := happy()
 				f.interp.IntentRef, f.decision, f.expl = "int_AA11", d, orchestrator.Explanation{Text: "What we know."}
-				return rejectRunner(t, f, &tellingFakes{fakes: f, yes: true}).WithEscalation(esc).WithEscalationQueues(aQueue{}).RunRead(context.Background(), sess, turn)
+				return rejectRunner(t, f, &tellingFakes{fakes: f, yes: true}).RunRead(context.Background(), sess, turn)
 			},
-			"write": func(esc *startedOnce) (orchestrator.Result, error) {
+			"write": func() (orchestrator.Result, error) {
 				w := escalatingWrite(d)
 				w.expl = orchestrator.Explanation{Text: "What we know."}
 				tab, err := orchestrator.LoadTable()
@@ -103,14 +83,12 @@ func TestRESAHandoffIsToldOnBothPathsAndAnotherRunsDecisionIsNot(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				r.WithEscalation(esc).WithEscalationQueues(aQueue{})
 				return r.RunWrite(context.Background(), sess, turn)
 			},
 		} {
-			esc := &startedOnce{}
-			res, err := run(esc)
-			if res.Investigation.State != "ESCALATING" || res.Answer != c.answer || esc.n != c.starts || errors.Is(err, orchestrator.ErrEscalationNotOwn) != (c.starts == 0) {
-				t.Errorf("%s, %s: %s, answer %q, %d handoffs, %v", path, name, res.Investigation.State, res.Answer, esc.n, err)
+			res, err := run()
+			if res.Investigation.State != "ESCALATING" || res.Answer != c.answer || errors.Is(err, orchestrator.ErrHandoffNotOwn) == c.own {
+				t.Errorf("%s, %s: %s, answer %q, %v", path, name, res.Investigation.State, res.Answer, err)
 			}
 		}
 	}

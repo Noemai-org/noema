@@ -48,7 +48,6 @@ The mTLS model client, the gate over the mounted pack, the tenant's orchestrator
 |---|---|---|
 | `understanding` | client and gate | [../README.md](../README.md) |
 | `understanding/intentstore` | save | [../intentstore](../intentstore/README.md) |
-| `evidence/epochport` | the `Epochs` port adapter | [../../evidence/epochport](../../evidence/epochport/README.md) |
 | Orchestrator interpreter adapter | caller | [../../orchestrator/portadapters/interpreter](../../orchestrator/portadapters/interpreter/) |
 | CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
 

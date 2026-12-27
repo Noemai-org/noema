@@ -239,7 +239,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, effects, err := newGovernedRoute(ds, r.conn, nil, nil)
+	route, effects, err := newGovernedRoute(ds, r.conn)
 	if err != nil || route == nil {
 		t.Fatalf("route %v %v", route, err)
 	}

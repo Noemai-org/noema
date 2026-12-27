@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -9,9 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
-
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 // worker.go: the core's Temporal worker (STM-04; card status/STM-04.md; REQ-EXE-006, REQ-RCV-002, REQ-EXE-005, REQ-OPS-003; INV-30, AGENT-16). This slice holds the settings and the
@@ -104,13 +104,14 @@ type registry interface {
 	RegisterActivity(a any)
 }
 
-// registerWorker registers exactly the workflows and activities `workflows` declares: the EscalateCase workflow and the one activities value whose methods the Activities table gives a
-// retry policy to. A write activity runs once and a read is bounded (D8); the options come from workflows/options.go, never from here.
-// more registers what the composition adds to the same worker (AMB-05's timer).
-func registerWorker(r registry, a *workflows.EscalateActivities, more ...func(registry)) {
-	r.RegisterWorkflowWithOptions(workflows.EscalateCase, workflow.RegisterOptions{Name: workflows.EscalateWorkflowName})
-	r.RegisterActivity(a)
-	for _, m := range more {
+// registerWorker registers what the composition gives and nothing else. A write activity runs once and a read is bounded (D8); the options come from workflows/options.go, never from here.
+func registerWorker(r registry, register ...func(registry)) {
+	for _, m := range register {
 		m(r)
 	}
+}
+
+// workflowClient is the part of the Temporal client a start uses (client.Client has this method), so a test can record what is started.
+type workflowClient interface {
+	ExecuteWorkflow(ctx context.Context, options client.StartWorkflowOptions, workflow interface{}, args ...interface{}) (client.WorkflowRun, error)
 }
