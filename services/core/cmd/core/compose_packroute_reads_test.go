@@ -11,6 +11,7 @@ import (
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // A1161, A1116, REQ-CAP-006, REQ-EXE-009, INV-37 (write path): the slot of a governed step is read from the pack that declares the step's capability, for the tenant of the snapshot. The
@@ -45,11 +46,13 @@ func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *tes
 // acct binds its subject parameter (GW1 run 33: the subject comes from the step, not from an intent subject slot), and a capability of acct is never answered with fin's.
 func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T) {
 	t.Parallel()
-	r, err := newPackRouter(routeWorld(t))
+	withParams := membersOf(workItemsVerified(t)) // no write of the shipped pack binds a plan param
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": withParams, "acct@1": routeAcctMembers(t)}),
+		"ten_bb": routeSet(t, map[string]map[string][]byte{"fin@1": withParams})})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := r.StepParamsOf("ten_aa", firstPackID("cap.route_to_internal_owner"))
+	first, err := r.StepParamsOf("ten_aa", tstRoute)
 	if err != nil || len(first) != 2 || first["case_id"] == "" || first["owner_queue"] == "" {
 		t.Fatalf("fin's binding: %v, err %v", first, err)
 	}
@@ -100,7 +103,7 @@ func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPack
 	if err != nil {
 		t.Fatal(err)
 	}
-	rp, err := r.PackOfCapability("ten_aa", firstPackID("cap.create_escalation_case"))
+	rp, err := r.PackOfCapability("ten_aa", r4Governed(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,9 +111,9 @@ func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPack
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(firstPackID("cap.create_escalation_case"))
-	limit, declared, err := r.RateOf("ten_aa", firstPackID("cap.create_escalation_case"))
-	if err != nil || limit != wantLimit || declared != wantDeclared {
+	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(r4Governed(t))
+	limit, declared, err := r.RateOf("ten_aa", r4Governed(t))
+	if err != nil || !wantDeclared || limit != wantLimit || declared != wantDeclared {
 		t.Fatalf("fin rate %d/%v (want %d/%v), err %v", limit, declared, wantLimit, wantDeclared, err)
 	}
 	if _, _, err := r.RateOf("ten_aa", routeAcctCap); err != nil {

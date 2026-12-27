@@ -36,25 +36,6 @@ type handoffTrust struct {
 	direct bool
 }
 
-func (handoffTrust) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
-	return []string{us18Pack.Capability}, nil
-}
-
-func (h *handoffTrust) Requested(ctx context.Context, a intake.AdmittedIntent) (intake.Capability, bool, error) {
-	if h.direct {
-		return intake.Capability{ID: us18Pack.Capability, Registered: true}, true, nil
-	}
-	return h.us18Trust.Requested(ctx, a)
-}
-
-func (h *handoffTrust) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
-	return []string{us18Pack.Capability}, nil
-}
-
-func (h *handoffTrust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Pack.Capability, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
-}
-
 func (h *handoffTrust) Reconcile(ctx context.Context, tenant, snapshot string) (intake.Reconciliation, error) {
 	if h.wait {
 		return intake.Reconciliation{Classification: reconcile.InsufficientEvidence, WaitUntil: apiEpoch.Add(time.Hour).Unix()}, nil
@@ -205,7 +186,6 @@ func (l everyLimit) RatePerPrincipalPerHour(string) (int, bool) { return int(l),
 func TestADirectAskForAWriteIsHeldToItsHourlyLimit(t *testing.T) {
 	w, trust, _ := newHandoffWorld(t)
 	trust.direct = true
-	w.seal("AA1", us18Pack.Before)
 	const planted = 2
 	w.writeGrants(planted)
 	for i, c := range []struct {
@@ -219,6 +199,7 @@ func TestADirectAskForAWriteIsHeldToItsHourlyLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.svc.Rates = r
+		w.seal([]string{"AA1", "BB2", "CC3"}[i], us18Pack.Before) // each ask reads its own evidence: one input has one stored decision
 		res := w.evaluate(w.snap)
 		if got := reasonsOf(res.Decision); res.Decision.Outcome() != c.outcome || !slices.Equal(got, c.reasons) || len(res.GrantIDs) != c.grants {
 			t.Errorf("ask %d, a limit of %d: %s %v, grants %v, %v; want %s %v and %d grants", i, c.limit, res.Decision.Outcome(), got, res.GrantIDs, res.FailedError, c.outcome, c.reasons, c.grants)
