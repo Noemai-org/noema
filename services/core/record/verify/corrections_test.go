@@ -99,6 +99,7 @@ func (w *world) withCorrections(store *memStore) *recordEvidence {
 	w.withAnchors(store)
 	e := &recordEvidence{holds: true}
 	w.v.Corrections = e
+	w.v.PinnedCorrectionKeys = []verify.PinnedKey{genuinePin()} // a deployment pins the Record key outside the database
 	return e
 }
 
@@ -387,6 +388,7 @@ func TestASignedCorrectionTheRecordDoesNotHoldChangesNothing(t *testing.T) {
 			w := newWorld(t, "ten_aa")
 			store := &memStore{}
 			w.withAnchors(store)
+			w.v.PinnedCorrectionKeys = []verify.PinnedKey{genuinePin()} // the pin is not what these cases are about: only the evidence port is
 			ev := c.wire(w)
 			w.appendN(t, "ten_aa", 3)
 			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")

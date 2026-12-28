@@ -153,7 +153,7 @@ func (d *fakeDB) Head(_ context.Context, id string) (anchor.Head, bool, error) {
 	return h, ok, d.headsErr
 }
 
-func (d *fakeDB) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, _ clock.Clock, results verify.ResultStore) runner {
+func (d *fakeDB) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, _ clock.Clock, results verify.ResultStore, _ []verify.PinnedKey) runner {
 	d.runner.alerts, d.runner.metrics, d.runner.anchors, d.runner.results = a, m, anchors, results
 	return d.runner
 }

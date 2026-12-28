@@ -21,6 +21,8 @@ const (
 	envLimitsFile    = "NOEMA_ANCHOR_LIMITS_FILE"
 	envPackID        = "NOEMA_ANCHOR_PACK_ID"
 	envRunTimeout    = "NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S"
+	// envPinnedKeysFile is optional: the correction keys pinned outside the database. Not set: no correction is ever honoured.
+	envPinnedKeysFile = "NOEMA_RECORD_ANCHOR_CORRECTION_PINNED_KEYS_FILE"
 )
 
 var packIDRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)

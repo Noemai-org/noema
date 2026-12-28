@@ -100,6 +100,11 @@ func SignDoc(label, identity, tag string, jcs []byte) (keyID, sigHex string) {
 	return identity + ".ed25519.1", hex.EncodeToString(ed25519.Sign(synthKey(label, identity), append([]byte(tag), jcs...)))
 }
 
+// Public is the SYNTHETIC public key of an identity in a world named label (the key All or For registered): a test aid for a verifier that pins keys outside the database.
+func Public(label, identity string) ed25519.PublicKey {
+	return synthKey(label, identity).Public().(ed25519.PublicKey)
+}
+
 // synthKey is the SYNTHETIC private key of an identity in a world named label. The seed is fixed by label and identity, so a second process of the same test (the crash
 // child of TST-05, which cannot reach the administrator pool) derives the same key the parent registered.
 func synthKey(label, id string) ed25519.PrivateKey {

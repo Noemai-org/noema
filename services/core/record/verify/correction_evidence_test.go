@@ -195,6 +195,7 @@ func TestTheVerifierHonoursACorrectionOnlyOnTheRecordsEvent(t *testing.T) {
 		w := newWorld(t, "ten_aa")
 		store := &memStore{}
 		w.withAnchors(store)
+		w.v.PinnedCorrectionKeys = []verify.PinnedKey{genuinePin()} // the pin is not what this test is about: the Record's event is
 		w.v.Corrections = verify.RecordEvidence{DB: db}
 		if db == nil {
 			w.v.Corrections = verify.RecordEvidence{DB: w.ver}
