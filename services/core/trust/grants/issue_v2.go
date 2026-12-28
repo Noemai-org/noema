@@ -21,6 +21,9 @@ type GovernedSlot struct {
 	Family     string
 	SubjectRef string
 	Epoch      int64
+	// Occurrence is the occurrence of the resource this write acts on, fixed from the state read before the action and stored (A1923; design v4.3 §12). Empty: the slot is
+	// keyed by the resource alone, as before.
+	Occurrence string
 }
 
 // IssueV2 builds, signs and returns the decision-grant.v2 for one write plan step of an ALLOW decision, carrying the slot key and the slot epoch of a governed write. It makes the same
@@ -60,6 +63,9 @@ func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contrac
 	}
 	if slot != nil {
 		key, err := slotkey.Derive(slot.Family, slot.SubjectRef)
+		if slot.Occurrence != "" { // A1923: a second occurrence of the resource is a new effect, on its own slot
+			key, err = slotkey.ForOccurrence(slot.Family, slot.SubjectRef, slot.Occurrence)
+		}
 		if err != nil || slot.Epoch < 1 {
 			return contracts.DecisionGrantV2{}, ErrSlot
 		}
