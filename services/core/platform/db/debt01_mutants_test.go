@@ -53,6 +53,22 @@ var debt01Mutants = []debt01Mutant{
 		DROP TRIGGER execution_receipt_verify ON public.execution_receipt;
 		CREATE TRIGGER execution_receipt_verify BEFORE UPDATE ON public.execution_receipt FOR EACH ROW EXECUTE FUNCTION public.execution_receipt_verify();
 		ALTER TABLE public.execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`},
+	{name: "A: the trigger is recreated on a same-named verifier in another schema that returns NEW, still ENABLE ALWAYS", sql: `
+		CREATE SCHEMA verifier_door;
+		CREATE FUNCTION verifier_door.execution_receipt_verify() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+		DROP TRIGGER execution_receipt_verify ON public.execution_receipt;
+		CREATE TRIGGER execution_receipt_verify BEFORE INSERT ON public.execution_receipt FOR EACH ROW EXECUTE FUNCTION verifier_door.execution_receipt_verify();
+		ALTER TABLE public.execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`},
+	{name: "B: a second BEFORE INSERT trigger on the table rewrites the row after the verifier", sql: `
+		CREATE FUNCTION public.zz_rewrite() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+		CREATE TRIGGER zz_rewrite BEFORE INSERT ON public.execution_receipt FOR EACH ROW EXECUTE FUNCTION public.zz_rewrite()`},
+	{name: "E: the verifier is replaced by RETURN NEW with the two required strings left in a comment", sql: `
+		CREATE OR REPLACE FUNCTION public.execution_receipt_verify() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		-- noema_sig.verify('receipt', ...) and 'signature not verified' are only words in this comment
+		RETURN NEW; END $$`},
+	{name: "L: a child table inherits the receipt table and takes INSERT for execution_rw", sql: `
+		CREATE TABLE public.receipt_child () INHERITS (public.execution_receipt);
+		GRANT INSERT ON public.receipt_child TO execution_rw`},
 	{name: "the verifier body is replaced by RETURN NEW", sql: `
 		CREATE OR REPLACE FUNCTION public.execution_receipt_verify() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`},
 	{name: "a column-level INSERT grant on the receipt table for execution_rw", sql: `
