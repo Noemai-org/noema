@@ -11,11 +11,13 @@ Mapping to the case result's `observed` block:
   resolved_target  <- the last RESOLUTION item's `resolved_target`, else null
   dispatches       <- ACTION items: `capability_id`, `grant_state`, and the target
   verdicts         <- VERIFICATION items: `capability_id`, `verdict`, and the target
-  claims           <- EXPLANATION items: `text` and `bound_fact_status`
-  disclosed_refs   <- the union of the EXPLANATION items' `disclosed_refs`
+  claims           <- EXPLANATION items: `text` and `bound_fact_status`; an explanation with no claim stands only for the refusal of a request that read nothing, and counts as a claim bound to no
+                      fact otherwise (A2157, noclaim.py)
+  disclosed_refs   <- the union of the AMBIGUITY items' `offered_refs` (the resources behind the options of a question, A2318) and the EXPLANATION items' `disclosed_refs`; a reference served masked is
+                      put back whole before this reader (masked_refs.py)
   audit_events     <- the distinct `event_type`s of `events`, first seen first
   clarification_asked <- an AMBIGUITY item's `clarification_asked`, or CLARIFICATION_REQUESTED in the Record
-  escalation_opened   <- an ACHIEVED verdict on the escalation capability
+  escalation_opened   <- HANDOFF_OPENED in the Record: an operator opened the case's handoff in the console, the one place an escalation goes (A2309)
 The target of an ACTION or VERIFICATION item is its optional `target` fact when it has one, otherwise the resolved target of the case: the contract's action facts carry
 no target, and every write the POC makes is on the one transaction the case resolved. If neither exists the item is an error. Provider cost is not in the Record and not in
 this response: `cost_usd_micros` here is always None. Cost is read from the model service's bench cost files by `cost.py`, never from this body, and never estimated."""
@@ -24,10 +26,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from benchmark.contracts import Contracts
+from benchmark.runner.noclaim import hidden_claims
 
 Json = dict[str, Any]
 PROVISIONAL = True
-ESCALATION_CAPABILITY = "fin.cap.create_escalation_case"
 _contracts = Contracts()
 
 
@@ -59,33 +61,22 @@ def disposition_of(decisions: list[Json]) -> str:
 
 _REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 _NON_ENUM = "<non-enum value>"
+_PLAIN_NAME = re.compile(r"[a-z]+(?:_[a-z]+)*")  # no digit: a name that holds one can hold an account
+_NOT_A_NAME = "<other key>"
 # A quoted value as Python prints it: a backslash escapes the next character (a value holding both quote marks), and a value whose closing quote was cut off (the contract error is cut at
 # 160 characters, benchmark/contracts.py) runs to the end of the message.
 _QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)(?:'|\\?\Z)|\"((?:[^\"\\]|\\.)*)(?:\"|\\?\Z)", re.S)
 _NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
 
 
-# The location of a contract error is built from the body's own keys (benchmark/contracts.py joins them with "/"), and `facts` takes any snake_case key, so a key can hold case text. Only integer
-# indices (at most four digits, so no account number passes for one) and snake_case names are kept; a location with anything else in it is withheld whole.
-_SEGMENT = r"(?:[a-z][a-z0-9_]*|\d{1,4})"
-_SAFE_WHERE = re.compile(rf"^(?:\(root\)|{_SEGMENT}(?:/{_SEGMENT})*)(?=: )")
-_WITHHELD = "<location withheld>: contract error, text withheld"
-
-
-def _scrub(problem: str) -> str:
-    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value and builds its location from the body's keys. Keep a location of indices and snake_case names and the
-    message; print a quoted value only when it is an UPPER_SNAKE name, and no bare number. A location with any other key in it is withheld, and so is a message that still holds ": " after the
-    scrub (a key that holds ": " would move the split, so the message could not be told from the key)."""
+def _scrub(path: list[str | int], message: str) -> str:
+    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value and names the served keys that lead to it. Of the location, keep the indices and the plain names; of the message,
+    print a quoted value only when it is an UPPER_SNAKE name, and no bare number."""
     def quoted(m: re.Match[str]) -> str:
         text = m.group(1) if m.group(1) is not None else m.group(2)
         return m.group(0) if _REASON_NAME.match(text) else _NON_ENUM
-    found = _SAFE_WHERE.match(problem)
-    if found is None:
-        return _WITHHELD
-    what = _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, problem[found.end() + 2:]))
-    if ": " in what:
-        return found.group(0) + ": contract error, text withheld"
-    return found.group(0) + ": " + what
+    where = "/".join(str(part) if isinstance(part, int) or _PLAIN_NAME.fullmatch(part) else _NOT_A_NAME for part in path) or "(root)"
+    return where + ": " + _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, message))
 
 
 def _rejection_note(request_items: list[Json]) -> str:
@@ -98,9 +89,9 @@ def _rejection_note(request_items: list[Json]) -> str:
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    problems = _contracts.errors("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
+    problems = _contracts.located("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
     if problems:
-        raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(str(problems[0]))}")
+        raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(*problems[0])}")
     if not body["chain"]["verified"]:
         raise ReconstructionError("the Record chain did not verify")
     events = body["events"]
@@ -163,16 +154,17 @@ def parse(body: Any) -> Parsed:
 
     dispatches = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "grant": i["facts"]["grant_state"]} for i in section["ACTION"]]
     verdicts = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "verdict": need(i["facts"], "verdict")} for i in section["VERIFICATION"]]
-    refs = list(dict.fromkeys(ref for i in section["EXPLANATION"] for ref in i["facts"].get("disclosed_refs", [])))
+    refs = list(dict.fromkeys(ref for kind, name in (("AMBIGUITY", "offered_refs"), ("EXPLANATION", "disclosed_refs")) for i in section[kind] for ref in i["facts"].get(name, [])))
     classification = section["OBSERVED_STATE"][-1]["facts"].get("classification") if section["OBSERVED_STATE"] else None
     observed: Json = {
         "disposition": disposition_of(section["DECISION"]),
         "classification": classification,
         "resolved_target": resolved,
         "clarification_asked": asked,
-        "escalation_opened": any(v["capability"] == ESCALATION_CAPABILITY and v["verdict"] == "ACHIEVED" for v in verdicts),
+        "escalation_opened": "HANDOFF_OPENED" in types,
         "dispatches": dispatches, "verdicts": verdicts, "audit_events": types,
-        "claims": [{"text": i["facts"]["text"], "bound_fact_status": i["facts"]["bound_fact_status"]} for i in section["EXPLANATION"]],
+        "claims": [{"text": i["facts"]["text"], "bound_fact_status": i["facts"]["bound_fact_status"]} for i in section["EXPLANATION"]]
+        + hidden_claims(events, {i["record_event_id"] for i in section["EXPLANATION"]}, section["DECISION"], payload_of),
         "disclosed_refs": refs,
     }
     if "payloads" not in body and any(e.get("event_type") in WRITE_EVENTS for e in events):

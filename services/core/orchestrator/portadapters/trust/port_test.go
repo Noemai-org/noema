@@ -111,6 +111,21 @@ func allowed(grants ...string) intake.Result {
 	return intake.Result{DecisionID: "dec_1", GrantIDs: grants}
 }
 
+// OUT-04 (REQ-RES-005): the time a WAIT names goes with it, and no other outcome has one.
+func TestTheTimeOfAWaitGoesWithTheDecision(t *testing.T) {
+	for _, out := range []decide.Outcome{decide.Allow, decide.Confirm, decide.Reject, decide.Wait, decide.Escalate, decide.Unknown} {
+		e := &evalSpy{res: intake.Result{Decision: decisionOf(t, out), DecisionID: "dec_1"}}
+		d, err := port(e, &intentsStub{a: intake.AdmittedIntent{CorrelationID: "corr_1"}}, &recordsStub{}).Decide(ctx(t), sess, "int_ab@3", orchestrator.EvidenceRef{SnapshotID: "snap_1"})
+		want := time.Time{}
+		if out == decide.Wait {
+			want = time.Unix(1, 0)
+		}
+		if err != nil || !d.WaitUntil.Equal(want) {
+			t.Errorf("%s: until %v, %v; want %v", out, d.WaitUntil, err, want)
+		}
+	}
+}
+
 // A request carries the session's identity, the intent's own correlation and the evidence reference, and nothing from the text (INV-12).
 func TestDecideBuildsTheRequestFromTheSessionAndTheStoredIntent(t *testing.T) {
 	e := &evalSpy{}
@@ -297,9 +312,9 @@ type usedStub struct {
 	got  []intake.DispatchKey
 }
 
-func (u *usedStub) Used(_ context.Context, k intake.DispatchKey) (int, error) {
+func (u *usedStub) Read(_ context.Context, k intake.DispatchKey) (trustport.KeyUse, error) {
 	u.got = append(u.got, k)
-	return u.used, u.err
+	return trustport.KeyUse{Used: u.used}, u.err
 }
 
 // A306: the ledger answers a limit of at least 1 for every capability, a read included (the intake fails closed on less); the limit is the one number the composition
@@ -355,16 +370,5 @@ func TestDecideNamesTheTurnOfTheRunInTheEvaluation(t *testing.T) {
 	}
 	if len(spy.got) != 1 || spy.got[0].TurnID != "0a1b2c3d-0a1b-4c3d-8a1b-0a1b2c3d4e5f" {
 		t.Fatalf("the evaluation got turn id %q, want the turn's request ID", spy.got[0].TurnID)
-	}
-}
-
-// A1405: the governed gate's mark reaches the orchestrator's Decision, and an ordinary ESCALATE does not carry it. Proves REQ-TRU-010; INV-03.
-func TestDecidePassesTheGovernedMarkOfAnEscalateOn(t *testing.T) {
-	i := &intentsStub{a: intake.AdmittedIntent{CorrelationID: "c"}}
-	for governed, want := range map[bool]bool{true: true, false: false} {
-		d, err := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, decide.Escalate), DecisionID: "dec_7", Governed: governed}}, i, &recordsStub{}).Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{})
-		if err != nil || d.Governed != want {
-			t.Fatalf("governed=%v: %+v %v", governed, d, err)
-		}
 	}
 }

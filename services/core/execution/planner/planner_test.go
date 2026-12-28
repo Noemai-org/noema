@@ -74,7 +74,7 @@ func twoSteps() []planner.StepSpec {
 	return []planner.StepSpec{
 		{NodeID: "lookup_transaction", CapabilityID: "fin.cap.lookup_transaction", Params: map[string]any{"transaction_id": "txn_01"},
 			Postconditions: []string{"exists(transaction where transaction.id == subject_resource)"}},
-		{NodeID: "create_escalation_case", CapabilityID: "fin.cap.create_escalation_case",
+		{NodeID: "reverse_failed_debit", CapabilityID: "fin.cap.reverse_failed_debit",
 			Params:        map[string]any{"owner_queue": "DISPUTES", "priority": int64(2), "urgent": false, "note": nil},
 			Preconditions: []string{"true"}},
 	}

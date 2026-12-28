@@ -33,7 +33,7 @@ type sfReader struct {
 	err   error
 }
 
-func (r *sfReader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int) ([]recovery.Candidate, error) {
+func (r *sfReader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int, _ recovery.Place) ([]recovery.Candidate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, ok := ctx.Deadline()
@@ -208,6 +208,22 @@ func TestTheStartupPassLogsTheReportCountsAndNoRow(t *testing.T) {
 	line := buf.String()
 	if !strings.Contains(line, `"refused":1`) || !strings.Contains(line, `"no_recorded_session":0`) || strings.Contains(line, "inv_ZZ99") || strings.Contains(line, "usr_zz") {
 		t.Fatalf("log %q; want the counts refused 1 and no_recorded_session 0, and no row", line)
+	}
+}
+
+// STM-05: a pass that ended before its list did says for how many tenants, so an operator knows that rows were not looked at. No tenant and no row is named.
+func TestTheStartupPassLogsThatAListWasNotFinished(t *testing.T) {
+	e := sfRecoveryEnv()
+	e[recovery.EnvBatchSize] = "1"
+	cand := recovery.Candidate{TenantID: "ten_other", CorrelationID: "corr_x", Investigation: orchestrator.Investigation{ID: "inv_1"}}
+	s, _, err, buf := sfBuildRecovery(t, e, SurfaceSeams{Recovery: &sfReader{cands: map[string][]recovery.Candidate{"ten_aa": {cand}}}}, "ten_aa", "ten_bb")
+	if s == nil || err != nil {
+		t.Fatalf("surface %v, error %v", s, err)
+	}
+	s.Start(t.Context())
+	sfDone(t, s)
+	if out := buf.String(); !strings.Contains(out, `"unfinished":1`) || strings.Contains(out, "ten_") || strings.Contains(out, "inv_") {
+		t.Errorf("log %s", out)
 	}
 }
 

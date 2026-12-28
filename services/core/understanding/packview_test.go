@@ -41,8 +41,7 @@ func TestThePackViewIsReadFromTheMountedPack(t *testing.T) {
 	if !reflect.DeepEqual(n.Slots, wantSlots) {
 		t.Errorf("slots %v, want %v", n.Slots, wantSlots)
 	}
-	wantOutcomes := map[string]bool{"fin.outcome.exception.status_explained": true, "fin.outcome.exception.case_opened": true, "fin.outcome.exception.case_routed": true,
-		"fin.outcome.exception.evidence_recorded": true, "fin.outcome.exception.complaint_logged": true}
+	wantOutcomes := map[string]bool{"fin.outcome.exception.status_explained": true}
 	if !reflect.DeepEqual(n.Outcomes, wantOutcomes) {
 		t.Errorf("outcomes %v, want %v", n.Outcomes, wantOutcomes)
 	}

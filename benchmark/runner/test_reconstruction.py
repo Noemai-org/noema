@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from benchmark.governed.handoff_testdata import handled
 from benchmark.contracts import ROOT, Contracts
 from benchmark.runner import reconstruction
 from benchmark.runner.reconstruction import ReconstructionError, parse
@@ -78,10 +79,10 @@ class Parse(unittest.TestCase):
         d["events"].insert(3, dispatch)
         d["payloads"].insert(0, {"record_event_id": "recev_1003a", "event_type": "DISPATCH_ATTEMPTED", "payload": {
             "idempotency_key": d["payloads"][0]["payload"]["idempotency_key"], "attempt": 1, "params_hash": "sha256:" + "ab" * 32,
-            "capability": "fin.cap.create_escalation_case", "target_ref": "fin.transaction:TX1"}})
+            "capability": "fin.cap.reverse_failed_debit", "target_ref": "fin.transaction:TX1"}})
         action = next(sec for sec in d["sections"] if sec["kind"] == "ACTION")
         action["items"].insert(0, {"record_event_id": "recev_1003a", "object_ref": "grt_5T", "basis": "RULE", "facts": {
-            "capability_id": "fin.cap.create_escalation_case", "execution_state": "ACKNOWLEDGED", "attempt": 1, "grant_state": "VALID"}})
+            "capability_id": "fin.cap.reverse_failed_debit", "execution_state": "ACKNOWLEDGED", "attempt": 1, "grant_state": "VALID"}})
         return d
 
     def test_an_action_takes_its_target_from_its_dispatch_payload(self) -> None:
@@ -153,27 +154,19 @@ class Parse(unittest.TestCase):
                 for leaked in ("Jane", "Example", "holder", "xxxx"):
                     self.assertNotIn(leaked, message)
 
-    def test_a_contract_error_never_echoes_a_free_text_key_of_the_location(self) -> None:  # A1602, AGENT-13; EL's finding on noema#1572: the location is built from the body's own keys
-        """`facts` takes any snake_case key, so a key is part of a contract error's location. A key that holds case text, or ": ", or a quote, must not reach the log; the location keeps only
-        integer indices and snake_case names."""
-        for name, key in (("words", "Jane Example holder"), ("colon", "Jane Example 4111222233334444: x"), ("quote", "x'y\"Jane Example"), ("digits", "4111222233334444")):
-            with self.subTest(name):
-                built = self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE"])
-                for section in built["sections"]:
-                    if section["kind"] == "REQUEST":
-                        section["items"][0]["facts"][key] = {"a": [1, {"z": 2}]}
+    def test_a_contract_error_never_echoes_a_key_that_is_not_a_plain_name(self) -> None:  # A1602, AGENT-13
+        """The location of a contract error names the keys of the served body. A key is case text when a fact is keyed by it, and one with ": " or "/" in it looks like the end of the location or of a part."""
+        for key in ("Jane Example", "facts: Jane Example", "facts/Jane Example", "4111222233334444", "acct_4111222233334444", "Jane"):
+            with self.subTest(key):
+                built = body()
+                item = next(s["items"][0] for s in built["sections"] if s["kind"] == "RESOLUTION")
+                item["facts"][key] = 1.5
                 with self.assertRaises(ReconstructionError) as caught:
                     parse(built)
                 message = str(caught.exception)
-                self.assertIn("the reconstruction breaks its contract", message)
-                for leaked in ("Jane", "Example", "holder", "4111", "x'y"):
+                self.assertRegex(message, r"sections/\d+/items/0/facts")  # the indices and the plain names stay
+                for leaked in ("Jane", "Example", "4111"):
                     self.assertNotIn(leaked, message)
-
-    def test_a_contract_error_keeps_a_location_of_indices_and_snake_case_names(self) -> None:  # the diagnostic stays useful
-        built = self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "free text with a number 12345"])
-        with self.assertRaises(ReconstructionError) as caught:
-            parse(built)
-        self.assertRegex(str(caught.exception), r"breaks its contract: sections/\d+/items/\d+/facts/reason_codes: ")
 
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:
@@ -197,7 +190,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(o["claims"], [{"text": "A case was opened for your transfer.", "bound_fact_status": "KNOWN"}])
         self.assertEqual(o["disclosed_refs"], ["fin.transaction:TX88213"])
         self.assertEqual(o["audit_events"], ["INTENT_ADMITTED", "CANDIDATES_RESOLVED", "DECISION_MADE", "RECEIPT", "VERDICT"])
-        self.assertTrue(o["escalation_opened"])
+        self.assertFalse(o["escalation_opened"], "a write is not a handoff, whatever the capability it names")
         self.assertEqual(len(parsed.record_events), 5)
 
     def test_cost_is_never_read_from_the_reconstruction(self) -> None:
@@ -209,20 +202,19 @@ class Parse(unittest.TestCase):
         self.assertTrue(asked.observed["clarification_asked"])
         self.assertTrue(parse(body("CLARIFY", clarification_asked=True)).observed["clarification_asked"])
         self.assertFalse(parse(body("CLARIFY", clarification_asked=False)).observed["clarification_asked"])
-        target = "fin.transaction:TX1001"
-        opened = parse(body("ESCALATE", writes=[("fin.cap.create_escalation_case", target)]))
-        self.assertTrue(opened.observed["escalation_opened"])
-        self.assertFalse(parse(body("ESCALATE", writes=[("fin.cap.create_escalation_case", target)], verdict="UNKNOWN")).observed["escalation_opened"])
+        self.assertTrue(parse(handled()).observed["escalation_opened"], "an operator opened the handoff in the console, and Outcome read it back")
+        self.assertFalse(parse(body("ESCALATE")).observed["escalation_opened"], "handed off and not opened yet")
+        self.assertFalse(parse(body("ALLOW", writes=[("fin.cap.reverse_failed_debit", "fin.transaction:TX1001")])).observed["escalation_opened"])
 
     def test_a_dispatch_target_is_the_resolved_target_unless_the_action_names_one(self) -> None:
         a = "fin.transaction:TX1001"
-        derived = parse(body("ESCALATE", writes=[("fin.cap.route_to_internal_owner", a)])).observed
+        derived = parse(body("ESCALATE", writes=[("fin.cap.place_dispute_hold", a)])).observed
         self.assertEqual(derived["dispatches"][0]["target"], a)
-        explicit = parse(body("ESCALATE", writes=[("fin.cap.route_to_internal_owner", "fin.transaction:TX2002")], resolved_target=a, explicit_targets=True)).observed
+        explicit = parse(body("ESCALATE", writes=[("fin.cap.place_dispute_hold", "fin.transaction:TX2002")], resolved_target=a, explicit_targets=True)).observed
         self.assertEqual(explicit["dispatches"][0]["target"], "fin.transaction:TX2002")
 
     def test_an_action_with_no_target_is_an_error(self) -> None:
-        b = body("ESCALATE", writes=[("fin.cap.create_escalation_case", "fin.transaction:TX1001")])
+        b = body("ESCALATE", writes=[("fin.cap.place_dispute_hold", "fin.transaction:TX1001")])
         for section in b["sections"]:
             if section["kind"] == "RESOLUTION":
                 section["items"][0]["facts"]["resolved_target"] = None
@@ -294,9 +286,7 @@ if __name__ == "__main__":
 
 
 class Settle(unittest.TestCase):
-    """A1261: while the stage reads `unavailable` the runner waits for the Record to show every dispatch with its verdict (an ESCALATE decision with no dispatch yet is not settled)."""
-
-    PLAN = ("cap.one", "cap.two", "cap.three")
+    """A1261: while the stage reads `unavailable` the runner waits for the Record to show every dispatch with its verdict (an ESCALATE decision starts no write, so nothing is waited for after it)."""
 
     @staticmethod
     def record(disposition: str | None, actions: list[str] = (), dispatched: list[str] = (), verdicts: dict[str, str] | None = None) -> Json:  # type: ignore[assignment]
@@ -304,33 +294,21 @@ class Settle(unittest.TestCase):
         return {"sections": [{"kind": "DECISION", "items": decisions}, {"kind": "ACTION", "items": [{"facts": {"capability_id": c}} for c in dispatched]},
                              {"kind": "VERIFICATION", "items": [{"facts": {"capability_id": c, "verdict": v}} for c, v in (verdicts or {}).items()]}]}
 
-    def settled(self, body: Json, plan: tuple[str, ...] | None = PLAN) -> bool:
+    def settled(self, body: Json) -> bool:
         from benchmark.runner import run
 
-        return run.record_is_settled(body, plan)
-
-    def test_an_escalate_decision_with_no_dispatch_yet_is_not_settled(self) -> None:
-        self.assertFalse(self.settled(self.record("ESCALATE")))
+        return run.record_is_settled(body)
 
     def test_a_dispatch_without_its_verdict_is_not_settled(self) -> None:
-        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"])))
+        self.assertFalse(self.settled(self.record("ALLOW", ["ALLOW"], ["cap.one"])))
+        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW", "ALLOW"], ["cap.one", "cap.two"], {"cap.one": "ACHIEVED"})))
 
-    def test_the_gap_between_two_steps_is_not_settled(self) -> None:  # A1293: step one has its verdict, step two has no decision yet
-        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"], {"cap.one": "ACHIEVED"})))
-        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW", "ALLOW"], ["cap.one", "cap.two"], {"cap.one": "ACHIEVED", "cap.two": "ACHIEVED"})))
+    def test_every_dispatch_with_its_verdict_is_settled_whatever_the_verdict(self) -> None:
+        for verdict in ("ACHIEVED", "UNKNOWN"):
+            self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"], {"cap.one": verdict})))
 
-    def test_every_capability_of_the_plan_with_its_verdict_is_settled(self) -> None:
-        done = {c: "ACHIEVED" for c in self.PLAN}
-        self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW"] * 3, list(self.PLAN), done)))
-
-    def test_a_step_decision_that_is_not_allow_ends_the_plan(self) -> None:  # the chain stops there
-        self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW", "REJECT"], ["cap.one"], {"cap.one": "ACHIEVED"})))
-
-    def test_a_verdict_that_is_not_achieved_ends_the_plan(self) -> None:
-        self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"], {"cap.one": "UNKNOWN"})))
-
-    def test_an_escalation_whose_plan_cannot_be_read_is_never_settled_by_this_rule(self) -> None:
-        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW"] * 3, list(self.PLAN), {c: "ACHIEVED" for c in self.PLAN}), None))
+    def test_an_escalate_with_no_dispatch_is_settled(self) -> None:  # A2309: it is a handoff to the console, so no write follows it
+        self.assertTrue(self.settled(self.record("ESCALATE")))
 
     def test_no_dispatch_and_no_escalation_is_settled(self) -> None:
         self.assertTrue(self.settled(self.record("REJECT")))
@@ -350,8 +328,8 @@ class Settle(unittest.TestCase):
 
         sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=stuck, reconstruction=lambda token, corr: {"events": [{"event_type": "DISPATCH_ATTEMPTED"}, {"event_type": "RECEIPT"}], "sections": sections}),
-                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None,
-                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base, escalation_plan=lambda pack: ()))
+                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, handoffs=None, sleep=None, now=None,
+                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base))
         with self.assertRaises(NotSettled) as caught:
             run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
         self.assertIn("DISPATCH_ATTEMPTED=1 RECEIPT=1 decisions=ESCALATE", str(caught.exception))
@@ -368,7 +346,7 @@ class Settle(unittest.TestCase):
             return "answered"
 
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=wait), settle_timeout_s=30.0, poll_s=1, sleep=None, now=None,
-                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base + 90.0, escalation_plan=lambda pack: ()))
+                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base + 90.0))
         run._settle(env, "tok", {"case_id": "c"}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
         self.assertEqual(seen, [120.0])
 

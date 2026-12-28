@@ -17,7 +17,7 @@ import (
 // dsnVariant copies the DSN of a pool's login into a new file of the given mode (set with chmod, so the process's umask cannot change it).
 func (w *world) dsnVariant(name string, mode os.FileMode) string {
 	w.t.Helper()
-	raw, err := os.ReadFile(w.login("src-"+name, w.trustA))
+	raw, err := os.ReadFile(w.login("src-"+name, w.opA))
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func (w *world) refusedAsAnUnusableDSNFile(what, path string) {
 	if o.code != 2 || o.code != base.code || o.err != base.err || o.rep.Result != base.rep.Result || o.rep.Reason != base.rep.Reason {
 		w.t.Errorf("%s: exit %d stderr %q result %q reason %q; want what a missing file gives: exit %d stderr %q result %q reason %q", what, o.code, o.err, o.rep.Result, o.rep.Reason, base.code, base.err, base.rep.Result, base.rep.Reason)
 	}
-	for _, leak := range []string{path, filepath.Base(path), "postgres://", "trust_rw", "sslmode"} {
+	for _, leak := range []string{path, filepath.Base(path), "postgres://", "record_emitter", "sslmode"} {
 		if strings.Contains(o.out+o.err, leak) {
 			w.t.Errorf("%s: the output holds %q: %s%s", what, leak, o.out, o.err)
 		}

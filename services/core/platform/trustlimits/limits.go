@@ -46,6 +46,8 @@ type Limits struct {
 	confirmCeilMS int
 	// The three clarification times (A803 item 1), in milliseconds.
 	clarOptionsMS, clarDormancyMS, clarExpiryMS int
+	speechBP                                    int // 0 when the pack stores no threshold; a stored one is never 0
+	repeats                                     int // 0 when the pack states no number; a stated one is never 0
 	label                                       string
 	loaded                                      bool
 }
@@ -114,6 +116,24 @@ func (l Limits) ClarificationExpiryMS() (int, error) {
 	return l.clarExpiryMS, nil
 }
 
+// SpeechConfidenceThresholdBP is the least confidence, in basis points, at which speech is treated like typed text (REQ-AMB-007; A1970, OD-P-270; AGENT-16). The member is optional: set is false,
+// and the value 0, when the pack stores none, and a consumer then treats no speech as heard well. A Limits that was not loaded returns ErrNotLoaded.
+func (l Limits) SpeechConfidenceThresholdBP() (bp int, set bool, err error) {
+	if !l.loaded {
+		return 0, false, ErrNotLoaded
+	}
+	return l.speechBP, l.speechBP > 0, nil
+}
+
+// FailedEvaluationRepeats is how many times an evaluation that ended a wait and failed is run again before a person has it (REQ-RES-005; A2160, OD-P-315; AGENT-16). The member is optional: set is
+// false, and the value 0, when the pack stores none, and the consumer then hands over after the first repeat that failed. A Limits that was not loaded returns ErrNotLoaded.
+func (l Limits) FailedEvaluationRepeats() (n int, set bool, err error) {
+	if !l.loaded {
+		return 0, false, ErrNotLoaded
+	}
+	return l.repeats, l.repeats > 0, nil
+}
+
 // packIDShape is the pattern of pack_id in trust-limits.v3.json. The generated type does not check patterns, so Load does (\z, not $).
 var packIDShape = regexp.MustCompile(`\A[a-z][a-z0-9]*\z`)
 
@@ -164,7 +184,19 @@ func Load(r io.Reader, wantPackID string) (Limits, error) {
 	if err != nil {
 		return Limits{}, err
 	}
-	return Limits{floor: floor, atRisk: atRisk, confirmCeilMS: ceil, clarOptionsMS: options, clarDormancyMS: dormancy, clarExpiryMS: expiry, label: string(d.Label), loaded: true}, nil
+	speech := 0
+	if v := d.SpeechConfidenceThresholdBp; v != nil {
+		if speech, err = boundedInt("speech_confidence_threshold_bp", int64(*v), ceilings.MinSpeechConfidenceThresholdBP, maxBasisPoints); err != nil {
+			return Limits{}, err
+		}
+	}
+	repeats := 0
+	if v := d.FailedEvaluationRepeats; v != nil {
+		if repeats = int(*v); repeats < 1 || int64(repeats) != *v {
+			return Limits{}, refuse("failed_evaluation_repeats is not a whole number of at least 1 (A2160)", nil)
+		}
+	}
+	return Limits{repeats: repeats, speechBP: speech, floor: floor, atRisk: atRisk, confirmCeilMS: ceil, clarOptionsMS: options, clarDormancyMS: dormancy, clarExpiryMS: expiry, label: string(d.Label), loaded: true}, nil
 }
 
 // positiveInt checks a member the contract bounds from below only (A803 item 1): at least 1, and a value the platform's int can hold. No upper bound is ruled, so none is set here
@@ -179,7 +211,7 @@ func positiveInt(member string, v int64) (int, error) {
 // boundedInt checks an integer member of the document against the bounds the rulings fix (platform/ceilings).
 func boundedInt(member string, v, least, most int64) (int, error) {
 	if v < least || v > most {
-		return 0, refuse(member+" is outside the bounds of the ruling (A233, A561)", nil)
+		return 0, refuse(member+" is outside the bounds of the ruling (A233, A561, A1970)", nil)
 	}
 	return int(v), nil
 }

@@ -16,7 +16,7 @@ import (
 // evidencePacketVariable is the predicate variable the question's EvidencePacket fills; the graph's conditions of the verified step read it.
 const evidencePacketVariable = "evidence_packet_hash"
 
-// caseVariable is the predicate variable the continuation learns: the id of the case an earlier step created. A first evaluation has none, so it is null there (never asked of the source).
+// caseVariable is the predicate variable the continuation learns: the id of the record an earlier step created. A first evaluation has none, so it is null there (never asked of the source).
 const caseVariable = "case_id"
 
 // Conditions gives every predicate of the intent node's action graph: node preconditions and edge conditions.

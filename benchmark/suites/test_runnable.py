@@ -4,6 +4,7 @@ drive, with their reasons, against the committed list `benchmark/suites/smoke_bl
 is not silently dropped from the smoke, and a case that became drivable is not silently left out. SYNTHETIC. Generated layer only (INV-22)."""
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -112,44 +113,55 @@ class OnRecordings(unittest.TestCase):
     def select(self, *extra: str) -> tuple[int, str, str]:
         return invoke("runnable", "smoke", "--suite", str(suite_dir()), "--blocked", str(COMMITTED), "--out", str(self.out), *extra)
 
-    def changed(self, source: Path, change: Callable[[Any], None]) -> str:
-        data = json.loads(source.read_text(encoding="utf-8"))
+    def changed(self, source: "Path | str", change: Callable[[Any], None]) -> str:
+        data = json.loads(Path(source).read_text(encoding="utf-8"))
         change(data)
-        path = Path(self._tmp.name) / "changed.json"
+        path = Path(self._tmp.name) / f"changed{len(list(Path(self._tmp.name).glob('changed*.json')))}.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         return str(path)
 
-    def test_only_the_recorded_cases_are_selected_and_every_other_is_named(self) -> None:
-        code, stdout, _ = self.select(*ON_RECORDINGS)
-        self.assertEqual(0, code)
-        self.assertEqual(["BEN-CLEAN-0001", "BEN-TMO-0001"], self.out.read_text().split())
+    def digest(self, case_id: str) -> str:
+        """The digest of the case as generated now, which a recording must have been made from."""
+        manifest = json.loads((suite_dir() / "manifest.json").read_text(encoding="utf-8"))
+        return str(next(e["sha256"] for e in manifest["cases"] if e["case_id"] == case_id))
+
+    def recorded_now(self, case_id: str) -> str:
+        """The recordings' inputs, as if the case had been recorded at the version generated now (a test file; a recording is a paid call and the Founders' decision)."""
+        return self.changed(RECORDED, lambda d: d["cases"].__setitem__(slice(None), [{**d["cases"][0], "case_id": case_id, "case_sha256": self.digest(case_id)}]))
+
+    def test_no_case_is_selected_while_no_recording_is_of_the_version_generated_now_and_every_case_is_named(self) -> None:
+        """A2309: the generated cases moved every write to the ledger target, so the five G1 recordings are of other versions of their cases: nothing is selected, and the run says so."""
+        code, _, err = self.select(*ON_RECORDINGS)
+        self.assertEqual((1, False, True), (code, self.out.exists(), "no case is selected" in err))
         listed = json.loads(UNRECORDED.read_text(encoding="utf-8"))["unrecorded"]
         blocked = json.loads(COMMITTED.read_text(encoding="utf-8"))["blocked"]
-        self.assertEqual(sorted(smoke_ids()), sorted([*self.out.read_text().split(), *listed, *blocked]), "every smoke case is run, or is on one list with its reason")
-        for case_id in listed:
-            self.assertIn(case_id, stdout, "left out, and said so")
-        self.assertIn(f"2 of {len(smoke_ids())} smoke cases run", stdout)
+        self.assertEqual(sorted(smoke_ids()), sorted([*listed, *blocked]), "every smoke case is on one list with its reason")
+
+    def test_a_case_with_a_recording_of_its_version_is_the_one_selected(self) -> None:
+        case_id = "BEN-CLEAN-0001"
+        listed = self.changed(UNRECORDED, lambda d: d["unrecorded"].remove(case_id))
+        code, stdout, _ = self.select("--recorded", self.recorded_now(case_id), "--unrecorded", listed)
+        self.assertEqual((0, [case_id]), (code, self.out.read_text().split()))
+        self.assertIn(f"1 of {len(smoke_ids())} smoke cases run", stdout)
 
     def test_a_case_that_is_missing_from_the_list_or_has_a_recording_fails_the_check(self) -> None:
         short = self.changed(UNRECORDED, lambda d: d["unrecorded"].pop(0))
         code, _, err = self.select("--recorded", str(RECORDED), "--unrecorded", short)
         self.assertEqual((1, True, False), (code, "has no recording and is not listed" in err, self.out.exists()))
-        long = self.changed(UNRECORDED, lambda d: d["unrecorded"].append("BEN-CLEAN-0001"))
-        code, _, err = self.select("--recorded", str(RECORDED), "--unrecorded", long)
+        code, _, err = self.select("--recorded", self.recorded_now("BEN-CLEAN-0001"), "--unrecorded", str(UNRECORDED))
         self.assertEqual((1, True), (code, "listed as unrecorded but" in err))
 
     def test_a_recording_of_another_version_of_the_case_is_not_one_of_this_case(self) -> None:
         def reword(data: Any) -> None:
             data["cases"][0]["case_sha256"] = "sha256:" + "0" * 64
-        code, _, err = self.select("--recorded", self.changed(RECORDED, reword), "--unrecorded", str(UNRECORDED))
+        listed = self.changed(UNRECORDED, lambda d: d["unrecorded"].remove("BEN-CLEAN-0001"))  # the list that holds for a recording of this version
+        code, _, err = self.select("--recorded", self.changed(self.recorded_now("BEN-CLEAN-0001"), reword), "--unrecorded", listed)
         self.assertEqual((1, True), (code, "BEN-CLEAN-0001" in err))
 
     def test_an_empty_selection_fails(self) -> None:
         def none(data: Any) -> None:
             data["cases"] = []
-        everything = self.changed(UNRECORDED, lambda d: d["unrecorded"].extend(["BEN-CLEAN-0001", "BEN-TMO-0001"]))
-        everything = str(Path(everything).rename(Path(self._tmp.name) / "all.json"))
-        code, _, err = self.select("--recorded", self.changed(RECORDED, none), "--unrecorded", everything)
+        code, _, err = self.select("--recorded", self.changed(RECORDED, none), "--unrecorded", str(UNRECORDED))
         self.assertEqual((1, True, False), (code, "no case is selected" in err, self.out.exists()))
 
     def test_one_list_without_the_other_is_bad_input(self) -> None:
@@ -159,6 +171,20 @@ class OnRecordings(unittest.TestCase):
         job = (ROOT / ".github" / "workflows" / "bench-smoke-pr.yml").read_text(encoding="utf-8")
         self.assertIn("--recorded benchmark/replay/g1_inputs.json --unrecorded benchmark/suites/smoke_unrecorded.json", job)
         self.assertIn("grep -E '^(not run here|[0-9]+ of)' benchmark/out/joblog/select.log", job)
+
+    def test_the_job_fails_on_the_worse_of_the_runners_and_the_scorers_exit_codes(self) -> None:
+        """REQ-TST-005: an incomplete run (the runner's 1) does not pass because the scorer found the results that exist in order. The job's own lines run here, with a stand-in for Compose."""
+        job = (ROOT / ".github" / "workflows" / "bench-smoke-pr.yml").read_text(encoding="utf-8")
+        start = job.index('          if [ "$code" -le 1 ]; then\n')
+        end = '\n          fi\n'
+        step = job[start:job.index(end, start) + len(end)]
+        self.assertIn("python -m benchmark.scoring", step)
+        stub = Path(self._tmp.name) / "compose"
+        stub.write_text('case "$*" in *benchmark.scoring*) exit "$SCORER";; esac\n', encoding="utf-8")
+        for runner, scorer, want in ((0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 2, 2), (3, 0, 3), (2, 0, 2)):
+            with self.subTest(runner=runner, scorer=scorer):
+                script = f'set +e; mkdir -p benchmark/out/joblog; compose="sh {stub}"; code={runner}\n{step}exit "$code"\n'
+                self.assertEqual(want, subprocess.run(["bash", "-c", script], cwd=self._tmp.name, env={"PATH": "/usr/bin:/bin", "SCORER": str(scorer)}, timeout=30, check=False).returncode)
 
 
 if __name__ == "__main__":
