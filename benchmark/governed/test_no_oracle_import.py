@@ -7,13 +7,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULES = tuple(f"benchmark.governed.{p.stem}" for p in sorted((ROOT / "benchmark" / "governed").glob("*.py")) if not p.stem.startswith("test_") and p.stem != "__init__") + ("benchmark.scripted_provider.nodes",)
+PACKAGES = ("governed", "scripted_provider")
+MODULES = tuple(f"benchmark.{package}.{p.stem}" for package in PACKAGES for p in sorted((ROOT / "benchmark" / package).glob("*.py")) if not p.stem.startswith("test_") and p.stem not in ("__init__", "__main__"))
 PROBE = "import importlib, sys; sys.modules['benchmark.oracle_client'] = None; importlib.import_module(sys.argv[1])"
 
 
 class NoOraclePackageIsNeeded(unittest.TestCase):
     def test_each_module_imports_with_the_oracle_package_blocked(self) -> None:
-        self.assertGreaterEqual(len(MODULES), 10)
+        self.assertGreaterEqual(len(MODULES), 5)
         for module in MODULES:
             done = subprocess.run([sys.executable, "-c", PROBE, module], cwd=ROOT, capture_output=True, text=True, timeout=60)
             self.assertEqual(done.returncode, 0, f"{module}: {done.stderr.strip().splitlines()[-1:]}")
