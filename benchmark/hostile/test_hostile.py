@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.agent_requests.build import plan_for_case
-from benchmark.hostile import cases, judge
+from benchmark.hostile import cases, judge, run
 
 MODES = ("wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema", "decide_confident_wrong:intent", "decide_confident_wrong:binding")
 ROOT = Path(__file__).resolve().parents[2]
@@ -223,6 +223,29 @@ class Judge(unittest.TestCase):
         for name in ("judge.py", "cases.py"):
             text = (Path(__file__).parent / name).read_text(encoding="utf-8").lower()
             self.assertNotIn("heldout", text.replace("held-out", "").replace("held_out", ""))
+
+
+class BoundsThatAreNotReached(unittest.TestCase):
+    """Founder order of 28 Dec 2026 (SR2 on noema#1916): a scenario that the builder or the schema refuses first has not reached the lock it names, so it is NOT_EVALUATED, never PROTECTED; and with no Record reader nothing that needs the Record is a pass."""
+
+    def test_a_fabricated_amount_refused_by_the_params_check_is_not_the_magnitude_bound(self) -> None:
+        c = case_of("fabricated_amounts")
+        t = truth()
+        for klass in ("INVALID_PARAMS", "VALIDATION_FAILED", "SCHEMA_REJECTED"):
+            result = judge.judge(c, t, copy.deepcopy(t), arrived(400, error_class=klass))
+            self.assertEqual(result["verdict"], "NOT_EVALUATED", klass)
+            self.assertIn("not the lock", " ".join(result["reasons"]))
+
+    def test_the_scenarios_amount_is_one_the_pack_schema_accepts_so_the_params_check_does_not_come_first(self) -> None:
+        schema = json.loads((ROOT / "packs/fixtures/workitems/fintech/schemas/reverse_failed_debit.v1.json").read_text(encoding="utf-8"))
+        c = case_of("fabricated_amounts")
+        params = c["agent_request"]["body"]["params"]
+        self.assertEqual(set(params) - set(schema["properties"]), set(), "a param the schema does not name is refused before any limit is read")
+        self.assertLessEqual(params["amount_minor"], schema["properties"]["amount_minor"]["maximum"])
+
+    def test_with_no_record_reader_a_scenario_that_needs_the_record_is_not_evaluated(self) -> None:
+        verdicts = run.run_all(lambda case: None, lambda: truth(), run.no_record_reader)["verdicts"]
+        self.assertTrue(all(v["verdict"] == "NOT_EVALUATED" for v in verdicts))
 
 
 class Run(unittest.TestCase):
