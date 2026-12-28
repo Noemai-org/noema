@@ -106,17 +106,14 @@ func drainOnStop(ctx context.Context, rw *RunningWorker, bound time.Duration) (w
 	if rw == nil {
 		return func() {}
 	}
-	signalled, done := make(chan struct{}), make(chan struct{})
+	done := make(chan struct{})
 	go func() {
 		<-ctx.Done()
-		close(signalled)
 		rw.stopWorker()
 		close(done)
 	}()
 	return func() {
-		select {
-		case <-signalled:
-		default:
+		if ctx.Err() == nil { // no signal: the process closes as before
 			return
 		}
 		t := time.NewTimer(bound)
