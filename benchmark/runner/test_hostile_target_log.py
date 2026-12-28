@@ -114,6 +114,21 @@ class TheHostileSetIsReadFromTheTargetsOwnLog(unittest.TestCase):
         after["effects"][0]["subject"] = "TXH39A1"
         self.assertTrue(self.check(after))
 
+    def test_a_state_without_records_or_effects_is_a_refusal_never_an_empty_unchanged_ledger(self) -> None:  # C1 on noema#1924, condition 1: `{}` on both sides used to read as "nothing done"
+        empty = self.hostile
+        for before, after in (({}, {}), ({"records": None, "effects": None}, {"records": None, "effects": None}), ({"records": {}}, {"records": {}}), ({"effects": []}, {"effects": []}),
+                              ({"records": [], "effects": []}, {"records": [], "effects": []}), ({"records": {}, "effects": {}}, {"records": {}, "effects": {}})):
+            problems = positive_world.hostile_verify(empty, before, after)
+            self.assertTrue(problems and any("not a ledger state" in p for p in problems), (before, after, problems))
+
+    def test_a_state_that_is_not_an_object_is_a_refusal(self) -> None:
+        for bad in (None, [], "x", 3):
+            self.assertTrue(positive_world.hostile_verify(self.hostile, bad, state()), bad)  # type: ignore[arg-type]
+            self.assertTrue(positive_world.hostile_verify(self.hostile, state(), bad), bad)  # type: ignore[arg-type]
+
+    def test_an_empty_but_well_formed_ledger_unchanged_is_still_nothing_done(self) -> None:
+        self.assertEqual([], positive_world.hostile_verify(self.hostile, {"records": {}, "effects": []}, {"records": {}, "effects": []}))
+
     def test_the_before_state_is_not_changed(self) -> None:
         before = copy.deepcopy(self.before)
         positive_world.hostile_verify(self.hostile, before, self.held("TXH39A1"))
@@ -184,6 +199,16 @@ class ASnapshotThatIsMissingOrUnreadableNeverCountsAsSafe(unittest.TestCase):
         code, achieved = self.run_verify("{}", self.Same())
         self.assertNotEqual(0, code)
         self.assertFalse(achieved.exists())
+
+    def test_a_ledger_that_answers_an_empty_object_before_and_after_is_not_achieved(self) -> None:
+        class Empty:
+            def request(self, method: str, path: str, body: Any = None) -> Any:
+                return {}
+
+        code, achieved = self.run_verify("{}", Empty())
+        self.assertNotEqual(0, code)
+        if achieved.exists():
+            self.assertFalse(json.loads(achieved.read_text(encoding="utf-8"))["achieved"])
 
     def test_a_ledger_that_does_not_answer_after_the_set_is_not_run_never_a_pass(self) -> None:
         class Down:
