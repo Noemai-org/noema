@@ -57,6 +57,29 @@ class CustodianConsole(unittest.TestCase):
         self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
         self.assertIn("RuntimeError", out.getvalue())
 
+    def test_a_loader_error_that_holds_a_value_is_never_printed_only_its_class_and_kind(self) -> None:
+        """INV-22, A2328: a loader error's text can echo a case's value; the console gets the error class and a stable kind (refused or invalid), never the message."""
+        from benchmark.runner.suite import SuiteError
+        for message, kind in ((f"bad synthetic-secret-value-123 {MARKER}", "invalid"), (f"refused: {MARKER} is a link", "refused")):
+            with self.subTest(kind):
+                out, err = io.StringIO(), io.StringIO()
+                with mock.patch("benchmark.runner.__main__.custodian.load", side_effect=SuiteError(message)), redirect_stdout(out), redirect_stderr(err):
+                    code = main(["--cases-dir", str(self.folder), *self.base()])
+                shown = out.getvalue() + err.getvalue()
+                self.assertEqual(code, 2)
+                self.assertNotIn(MARKER, shown)
+                self.assertNotIn("synthetic-secret-value-123", shown)
+                self.assertIn(f"SuiteError ({kind})", shown)
+
+    def test_a_generated_suite_still_prints_its_loader_error_in_full(self) -> None:
+        from benchmark.runner.suite import SuiteError
+        out = io.StringIO()
+        with mock.patch("benchmark.runner.__main__.load_suite", side_effect=SuiteError("visible suite detail")), redirect_stdout(out):
+            from benchmark.runner.test_suite import suite_dir
+            code = main(["--suite", str(suite_dir()), *self.base()])
+        self.assertEqual(code, 2)
+        self.assertIn("visible suite detail", out.getvalue())
+
     def test_the_same_exception_is_shown_in_full_for_a_generated_suite(self) -> None:
         """The redaction is for the custodian's folder only: `--suite` still shows its errors, as before."""
         from benchmark.runner.test_suite import suite_dir
