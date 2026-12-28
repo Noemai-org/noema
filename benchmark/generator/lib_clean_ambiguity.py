@@ -1,7 +1,7 @@
 """Archetypes: clean and unique (PERD §48.1 category 1) and ambiguity and entity resolution (category 2)."""
 from typing import Any
 
-from .common import (COMPLAINT, E_CLARIFY, E_EXPLAIN, FC_FAIL, FC_SUCCESS, STATUS, STATUS_NONAME, Arc, Ben, Tx, WorldSpec, esc, st)
+from .common import (E_CLARIFY, E_EXPLAIN, FC_FAIL, FC_SUCCESS, STATUS, STATUS_NONAME, Arc, Ben, Tx, WorldSpec)
 
 ONE = WorldSpec()  # one beneficiary, one completed transfer
 TWO_SAME_NAME = WorldSpec(

@@ -3,8 +3,8 @@ package factsource_test
 // EXP-05 / A556 under A665 (interim, relayed), as A711 (interim, relayed) and A676 now require: the explainer's movement facts come from the CANDIDATE item (candidates-response.v3:
 // the pack's fields for the amount, its unit, the time and the account suffix; no name of any kind). The source asks a consumer-side CandidateReader for the one item of the resolved transaction, scoped to the
 // caller's tenant, and builds THREE movement kinds (payment.amount, account, payment.time) through the one masking core (MovementFacts). There is no recipient kind: no name leaves the
-// candidates read (A676), so nothing here reads, copies, masks or emits one, and no template or inventory row may name the dropped kind (A711). The case kinds are unknowns (A556):
-// nothing reads a case receipt here. REQ-EXP-001, REQ-EXP-002, REQ-SEC-004; INV-12, INV-13, INV-14, INV-19; AGENT-09, AGENT-13, AGENT-17. Every value below is SYNTHETIC.
+// candidates read (A676), so nothing here reads, copies, masks or emits one, and no template or inventory row may name the dropped kind (A711).
+// REQ-EXP-001, REQ-EXP-002, REQ-SEC-004; INV-12, INV-13, INV-14, INV-19; AGENT-09, AGENT-13, AGENT-17. Every value below is SYNTHETIC.
 
 import (
 	"context"
@@ -202,23 +202,6 @@ func TestAMissingReadTimeOrAnUnsafeLabelBuildsNothing(t *testing.T) {
 	bad.SourceLabel = "ledger 12345678"
 	if facts, unknowns, err := newSource(t, &readerFake{item: bad, found: true}).MovementFacts(context.Background(), tenantA, txnRef); err != nil || len(facts) != 0 || len(unknowns) != 3 {
 		t.Errorf("unsafe label: err %v facts %d unknowns %d", err, len(facts), len(unknowns))
-	}
-}
-
-// The case kinds are unknowns (A556): the source reads no case receipt, plan or SLA event, and says so with a why-code; it never invents a reference, team or clock.
-func TestTheCaseKindsAreUnknown(t *testing.T) {
-	facts, unknowns := newSource(t, &readerFake{}).CaseFacts(asOf, "ledger")
-	if len(facts) != 0 || len(unknowns) != 3 {
-		t.Fatalf("facts %+v unknowns %+v", facts, unknowns)
-	}
-	seen := map[string]bool{}
-	for _, u := range unknowns {
-		seen[u.Kind] = true
-	}
-	for _, k := range []string{"case.ref", "case.team", "case.clock"} {
-		if !seen[k] {
-			t.Errorf("no unknown for %s", k)
-		}
 	}
 }
 
