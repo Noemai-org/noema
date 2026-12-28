@@ -1,5 +1,7 @@
 package reconstruct
 
+import "github.com/Noemai-org/noema/services/core/platform/ids"
+
 // The three payloads of record-event.v4 minor 4.14 (A1956, A1957, TRU-15; REQ-AUD-003, A1110), restated as payload_allow.go restates the others and held to the contract by the same test.
 
 const (
@@ -67,11 +69,11 @@ var explanationRendered = []payloadForm{{def: "ExplanationRenderedPayload",
 	members: map[string]shape{
 		"answer": {kind: "object",
 			members: map[string]shape{
-				"advice":          {kind: "object", members: map[string]shape{"do": answerTexts(4), "do_not": answerTexts(4)}, required: []string{"do", "do_not"}},
-				"case_ref_masked": {kind: "string", minLen: 1, maxLen: 64, text: textMasked},
-				"done":            {kind: "object", members: map[string]shape{"summary": answerText, "verified": {kind: "boolean"}}, required: []string{"summary", "verified"}},
-				"found":           answerTexts(8),
-				"next":            {kind: "object", members: map[string]shape{"what": answerText, "when": {kind: "string", minLen: 1, maxLen: 100, text: textDigits}}, required: []string{"what"}},
+				"advice":                     {kind: "object", members: map[string]shape{"do": answerTexts(4), "do_not": answerTexts(4)}, required: []string{"do", "do_not"}},
+				ids.WorkItem + "_ref_masked": {kind: "string", minLen: 1, maxLen: 64, text: textMasked},
+				"done":                       {kind: "object", members: map[string]shape{"summary": answerText, "verified": {kind: "boolean"}}, required: []string{"summary", "verified"}},
+				"found":                      answerTexts(8),
+				"next":                       {kind: "object", members: map[string]shape{"what": answerText, "when": {kind: "string", minLen: 1, maxLen: 100, text: textDigits}}, required: []string{"what"}},
 				"not_known": {kind: "array", maxItems: 8, items: &shape{kind: "object",
 					members: map[string]shape{"what": answerText, "why": answerText}, required: []string{"what", "why"}}},
 				"schema_version": {kind: "string", pats: []string{`^[0-9]+\.[0-9]+$`}},

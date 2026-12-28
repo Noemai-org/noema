@@ -4,6 +4,7 @@ package trustport_test
 // the database clock, as the tenant's own trust_rw login, and compares the count with the descriptor's limit. Real PostgreSQL. SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -137,6 +138,11 @@ func TestTheRateAdapterFailsClosed(t *testing.T) {
 	if got, err := r.Exceeded(tctx(t), intake.RateQuery{TenantID: "ten_nobody", PrincipalID: "usr_a", CapabilityID: rcap}); err == nil || got || !errors.Is(err, trustport.ErrNoPool) {
 		t.Errorf("a tenant with no login: %v, %v; want false and ErrNoPool", got, err)
 	}
+	ended, cancel := context.WithCancel(tctx(t))
+	cancel()
+	if got, err := r.Exceeded(ended, intake.RateQuery{TenantID: tenantA, PrincipalID: "usr_a", CapabilityID: rcap}); !errors.Is(err, trustport.ErrStore) || got {
+		t.Errorf("a count that could not be read: %v, %v; want false and ErrStore", got, err)
+	}
 	var nilRates *trustport.Rates
 	if got, err := nilRates.Exceeded(tctx(t), intake.RateQuery{TenantID: tenantA, PrincipalID: "usr_a", CapabilityID: rcap}); err == nil || got {
 		t.Errorf("a nil adapter: %v, %v", got, err)
@@ -153,5 +159,34 @@ func TestTheRateAdapterNeedsItsPartsAndATimeout(t *testing.T) {
 		if r, err := build(); !errors.Is(err, trustport.ErrConfig) || r != nil {
 			t.Errorf("%s: %v, %v; want ErrConfig and no adapter", name, r, err)
 		}
+	}
+}
+
+// A2037 (REQ-TRU-012, REQ-TRU-010): the grant of a step of a handoff does not use up the hour of its principal, for that capability or any other. The database holds that the disposition it names is an ESCALATE
+// (decision_record_disposition_fkey), so nothing else can be dressed as one.
+func TestTheGrantOfAHandoffStepDoesNotUseUpTheRate(t *testing.T) {
+	w := newWorld(t)
+	r := w.rates(limitsFake{rcap: 1})
+	w.grant(tenantA, "usr_a", rcap, 30)
+	if !ask(t, r, tenantA, "usr_a", rcap) {
+		t.Fatal("one grant of a limit of one: not over the rate")
+	}
+	w.exec(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		SELECT 'dec_rateesc', tenant_id, json || '{"decision_id": "dec_rateesc", "outcome": "ESCALATE", "evidence_snapshot_id": "evs_rateesc"}', 'ESCALATE', intent_hash, policy_versions_json, sig_key_id, sig_value FROM decision_record WHERE decision_id = 'dec_rate0'`)
+	w.exec(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, disposition_decision_id, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		SELECT 'dec_ratestep', tenant_id, json || '{"decision_id": "dec_ratestep", "disposition_decision_id": "dec_rateesc", "evidence_snapshot_id": "evs_ratestep"}', 'ALLOW', 'dec_rateesc', intent_hash, policy_versions_json, sig_key_id, sig_value
+		FROM decision_record WHERE decision_id = 'dec_rate0'`)
+	w.exec(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at)
+		SELECT 'grt_ratestep', tenant_id, 'dec_ratestep', 'n_ratestep', json || '{"decision_id": "dec_ratestep", "principal_id": "usr_handoff"}', policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at
+		FROM decision_grant WHERE decision_id = 'dec_rate0'`)
+	if ask(t, r, tenantA, "usr_handoff", rcap) {
+		t.Error("the only grant of the principal is a step of a handoff: over the rate")
+	}
+}
+
+func (w *world) exec(sql string) {
+	w.t.Helper()
+	if _, err := w.admin.Exec(tctx(w.t), sql); err != nil {
+		w.t.Fatal(err)
 	}
 }

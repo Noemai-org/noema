@@ -176,6 +176,7 @@
   "TripwireFiredPayload__principal_scope_without_principal_ref.json": "required",
   "TripwireFiredPayload__capability_scope_with_principal_ref.json": "not",
   "PolicyEvaluatedPayload__no_rule_ids.json": "required",
+  "PolicyEvaluatedPayload__empty_rule_ids.json": "minItems",
   "PolicyEvaluatedPayload__null_rule_ids.json": "type",
   "PolicyEvaluatedPayload__a_rule_twice.json": "uniqueItems",
   "PolicyEvaluatedPayload__a_rule_id_that_is_text.json": "pattern",
@@ -240,5 +241,10 @@
   "DecisionMadePayload__an_outcome_outside_the_set.json": "enum",
   "DecisionMadePayload__a_shared_key_id.json": "pattern",
   "DecisionMadePayload__a_reason_that_is_text.json": "oneOf",
-  "DecisionMadePayload__an_unknown_member.json": "additionalProperties"
+  "DecisionMadePayload__an_unknown_member.json": "additionalProperties",
+  "PolicyNoRuleMatchedPayload__no_policy_version.json": "required",
+  "PolicyNoRuleMatchedPayload__a_version_without_its_policy.json": "pattern",
+  "PolicyNoRuleMatchedPayload__carries_an_empty_rule_list.json": "additionalProperties",
+  "PolicyNoRuleMatchedPayload__carries_a_reason.json": "additionalProperties",
+  "PolicyNoRuleMatchedPayload__carries_the_outcome.json": "additionalProperties"
 }

@@ -19,7 +19,7 @@ import (
 // decision_record_input_key) is over exactly these and the confirmation state.
 type inputKey struct {
 	tenant, intentID, intentHash, snapshot, policy string
-	// turn and principal are the key of an early decision (A581, A590; migration 0040): the client's request ID of the turn and the verified principal, with an empty snapshot and policy. They are empty for every other decision.
+	// turn and principal are the key of an early decision (A581, A590; migration 0040): the client's request ID of the turn (or the UUID version 8 the intake made of a later step, A1955) and the verified principal, with an empty snapshot and policy. They are empty for every other decision.
 	turn, principal string
 }
 

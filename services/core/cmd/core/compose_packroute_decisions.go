@@ -165,6 +165,21 @@ func (r *routedDecisions) Status(ctx context.Context, a intake.AdmittedIntent, f
 	return d.Confirmations.Status(ctx, a, f)
 }
 
+// LateAccept asks the Confirmations of the pack that declares the intent's node (US-18, INV-25). A pack whose port cannot say is an error, never "nobody accepted".
+func (r *routedDecisions) LateAccept(ctx context.Context, a intake.AdmittedIntent, evidenceHash string) (intake.Confirmation, bool, error) {
+	d, err := r.ofNode(a.TenantID, a.IntentNode)
+	if err != nil {
+		return intake.Confirmation{}, false, err
+	}
+	p, ok := d.Confirmations.(interface {
+		LateAccept(context.Context, intake.AdmittedIntent, string) (intake.Confirmation, bool, error)
+	})
+	if !ok {
+		return intake.Confirmation{}, false, errPackConfirmationsNotBuilt
+	}
+	return p.LateAccept(ctx, a, evidenceHash)
+}
+
 // Record writes the decision with the Recorder of the pack that declares the node of the intent the decision is on.
 func (r *routedDecisions) Record(ctx context.Context, req intake.RecordRequest) (intake.RecordResult, error) {
 	d, err := r.ofIntent(ctx, req.TenantID, req.IntentID, req.IntentVersion)

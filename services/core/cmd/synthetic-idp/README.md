@@ -49,6 +49,7 @@ The login service's SYNTHETIC values (the 2 s answer timeout, the 5 s reuse boun
 ## How the bench uses it
 
 `make bench-tokens` (`deploy/compose/bench_tokens.sh`) builds it, runs `prepare` into `$BENCH_OUT/idp/key` (one SYNTHETIC person for each role of the bench tenant, then each `BENCH_PRINCIPALS` entry) and writes `core.env` (the twelve `NOEMA_IDP_*` settings) and `runner-args`. In the bench Compose profile the `synthetic-idp` service (`deploy/compose/bench-stack.yml`) runs `serve` in the core's own network namespace, so its directory is `http://127.0.0.1:8445/directory`. One sign-in source per deployment: the core carries all twelve `NOEMA_IDP_*` and no `NOEMA_SESSION_*` verifier setting; `netcheck/profiles.py` pins this and a console, when one is composed, must use this service's issuer, key set and client. The service is the `bench-idp` stage of `services/core/Dockerfile`, never the last stage.
+`main.go`: `synthetic-idp keygen -dir DIR` and `synthetic-idp issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M ...] [-decision-id D -packet-hash H -binding-hash H]`. Time comes from `platform/clock`. With the three decision flags (approver audience only, all or none), `approvalclaims.go` adds `decision_id`, `packet_hash`, `binding_hash` and a fresh `jti_<ULID>` for every token (A1773, A1756; TRU-15's claim list, A1531), so the verifier of `trust/approval` accepts the token. Nothing calls that verifier yet. `main_test.go` exists.
 
 ## What is not done
 

@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 var (
@@ -32,25 +34,36 @@ type ports struct {
 	calls   []string
 	scopes  []adapters.Scope
 	budgets []time.Time
+	fault   func(ctx context.Context, call int) error // asked first at each call, by its number; an error is the port's answer
 }
 
-func (p *ports) note(ctx context.Context, name string, s adapters.Scope) {
+func (p *ports) note(ctx context.Context, name string, s adapters.Scope) error {
 	p.calls = append(p.calls, name)
 	p.scopes = append(p.scopes, s)
 	if d, ok := ctx.Deadline(); ok {
 		p.budgets = append(p.budgets, d)
 	}
+	if p.fault != nil {
+		return p.fault(ctx, len(p.calls)-1)
+	}
+	return nil
 }
-func (p *ports) LedgerEntries(ctx context.Context, s adapters.Scope, ref string) (adapters.LedgerRead, error) {
-	p.note(ctx, "ledger", s)
+func (p *ports) LedgerEntries(ctx context.Context, s adapters.Scope, ref string) (out adapters.LedgerRead, err error) {
+	if err := p.note(ctx, "ledger", s); err != nil {
+		return out, err
+	}
 	return p.ledger(ctx, s, ref)
 }
-func (p *ports) SwitchStatus(ctx context.Context, s adapters.Scope, ref string) (adapters.SwitchRead, error) {
-	p.note(ctx, "switch", s)
+func (p *ports) SwitchStatus(ctx context.Context, s adapters.Scope, ref string) (out adapters.SwitchRead, err error) {
+	if err := p.note(ctx, "switch", s); err != nil {
+		return out, err
+	}
 	return p.sw(ctx, s, ref)
 }
-func (p *ports) DestinationStatus(ctx context.Context, s adapters.Scope, ref string) (adapters.DestinationRead, error) {
-	p.note(ctx, "destination", s)
+func (p *ports) DestinationStatus(ctx context.Context, s adapters.Scope, ref string) (out adapters.DestinationRead, err error) {
+	if err := p.note(ctx, "destination", s); err != nil {
+		return out, err
+	}
 	return p.dest(ctx, s, ref)
 }
 
@@ -96,16 +109,22 @@ func sources() portread.Sources {
 		Destination: mk("fin.src.destination", "beneficiary_credited")}
 }
 
-func reader(p *ports, rec *recorder) *portread.Reader {
-	return &portread.Reader{Primary: p, Switch: p, Destination: p, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
+// finalSource is the finality source of the tests that set one (finality_test.go); a reader without it asks for none.
+const finalSource = "acme.src.final"
+
+// reader is the transaction read as the composition wires it (EVD-07 slice 2): the generic reader over the connector's TransactionSource over the three ports.
+func reader(p *ports, rec *recorder) *portread.TransactionReader {
+	s := sources()
+	return &portread.TransactionReader{Source: synthetic_tushe.TransactionSource{Primary: p, Switch: p, Destination: p, PrimaryID: s.Primary.ID, SwitchID: s.Switch.ID, DestinationID: s.Destination.ID,
+		FinalityID: finalSource}, Sources: s, Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
 		DataSource: "stand-in", Synthetic: true}
 }
 
-func run(t *testing.T, r *portread.Reader) ([]layer.Item, error) {
+func run(t *testing.T, r *portread.TransactionReader) ([]layer.Item, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	return r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1")
+	return r.ReadTransaction(ctx, portScope, "corr_synthetic", "TX1")
 }
 
 func status(o layer.Observation) contracts.EnumsV1FactStatus {
@@ -310,14 +329,14 @@ func TestAnAnswerTheReaderCannotUseIsUnknownAndKeepsNoPayload(t *testing.T) {
 
 func TestARequestOrConfigurationTheReaderRefusesReadsNothing(t *testing.T) {
 	ctxNoDeadline := context.Background()
-	bad := map[string]func(*portread.Reader){
-		"no read timeout":                 func(r *portread.Reader) { r.ReadTimeout = 0 },
-		"a read_by outside the list":      func(r *portread.Reader) { r.ReadBy = "EVERYONE" },
-		"no recorder":                     func(r *portread.Reader) { r.Rec = nil },
-		"a source with no freshness":      func(r *portread.Reader) { r.Sources.Switch.Limit = 0 },
-		"an authoritative source no fact": func(r *portread.Reader) { r.Sources.Primary.Fact = "" },
-		"a resource kind with a path":     func(r *portread.Reader) { r.Sources.Primary.ResourceKind = "fin/transaction" },
-		"a sensitivity off the shape":     func(r *portread.Reader) { r.Sources.Destination.Sensitivity = "secret" },
+	bad := map[string]func(*portread.TransactionReader){
+		"no read timeout":                 func(r *portread.TransactionReader) { r.ReadTimeout = 0 },
+		"a read_by outside the list":      func(r *portread.TransactionReader) { r.ReadBy = "EVERYONE" },
+		"no recorder":                     func(r *portread.TransactionReader) { r.Rec = nil },
+		"a source with no freshness":      func(r *portread.TransactionReader) { r.Sources.Switch.Limit = 0 },
+		"an authoritative source no fact": func(r *portread.TransactionReader) { r.Sources.Primary.Fact = "" },
+		"a resource kind with a path":     func(r *portread.TransactionReader) { r.Sources.Primary.ResourceKind = "fin/transaction" },
+		"a sensitivity off the shape":     func(r *portread.TransactionReader) { r.Sources.Destination.Sensitivity = "secret" },
 	}
 	for name, mutate := range bad {
 		p, rec := healthy(), &recorder{}
@@ -329,19 +348,19 @@ func TestARequestOrConfigurationTheReaderRefusesReadsNothing(t *testing.T) {
 	}
 	reqs := map[string]struct {
 		ctx      context.Context
-		scope    adapters.Scope
+		scope    sourceread.Scope
 		corr     string
 		ref      string
 		wantCall bool
 	}{
-		"no deadline":           {ctxNoDeadline, scope, "corr_s", "TX1", false},
-		"an empty tenant":       {nil, adapters.Scope{PrincipalID: "usr_ab12"}, "corr_s", "TX1", false},
-		"an empty principal":    {nil, adapters.Scope{TenantID: "ten_aa"}, "corr_s", "TX1", false},
-		"a principal off shape": {nil, adapters.Scope{TenantID: "ten_aa", PrincipalID: "alice"}, "corr_s", "TX1", false},
-		"a reference with a /":  {nil, scope, "corr_s", "TX/1", false},
-		"an empty reference":    {nil, scope, "corr_s", "", false},
-		"a huge reference":      {nil, scope, "corr_s", strings.Repeat("A", 65), false},
-		"no correlation id":     {nil, scope, "", "TX1", false},
+		"no deadline":           {ctxNoDeadline, portScope, "corr_s", "TX1", false},
+		"an empty tenant":       {nil, sourceread.Scope{PrincipalID: "usr_ab12"}, "corr_s", "TX1", false},
+		"an empty principal":    {nil, sourceread.Scope{TenantID: "ten_aa"}, "corr_s", "TX1", false},
+		"a principal off shape": {nil, sourceread.Scope{TenantID: "ten_aa", PrincipalID: "alice"}, "corr_s", "TX1", false},
+		"a reference with a /":  {nil, portScope, "corr_s", "TX/1", false},
+		"an empty reference":    {nil, portScope, "corr_s", "", false},
+		"a huge reference":      {nil, portScope, "corr_s", strings.Repeat("A", 65), false},
+		"no correlation id":     {nil, portScope, "", "TX1", false},
 	}
 	for name, q := range reqs {
 		p, rec := healthy(), &recorder{}
@@ -364,7 +383,7 @@ func TestEachPortCallGetsItsOwnDeadlineFromConfiguration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	parent, _ := ctx.Deadline()
-	if _, err := r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1"); err != nil {
+	if _, err := r.ReadTransaction(ctx, portScope, "corr_synthetic", "TX1"); err != nil {
 		t.Fatal(err)
 	}
 	if len(p.budgets) != 3 {
@@ -496,7 +515,7 @@ type versionPort struct {
 	asked []string
 }
 
-func (v *versionPort) VersionToken(_ context.Context, _ adapters.Scope, subjectRef string) (string, error) {
+func (v *versionPort) VersionToken(_ context.Context, _ sourceread.Scope, _ sourceread.Target, subjectRef string) (string, error) {
 	v.asked = append(v.asked, subjectRef)
 	return v.token, v.err
 }
@@ -559,11 +578,11 @@ func (v *tenantVersions) VersionToken(_ context.Context, tenant, ref string) (st
 
 func TestTheScopedVersionsAskTheConnectorAsTheSessionsTenant(t *testing.T) { // A1425; INV-12
 	c := &tenantVersions{}
-	tok, err := portread.ScopedVersions{Connector: c}.VersionToken(context.Background(), scope, "x.thing:T1")
+	tok, err := portread.ScopedVersions{Connector: c}.VersionToken(context.Background(), portScope, sourceread.Target{}, "x.thing:T1")
 	if err != nil || tok != "opaque" || c.tenant != "ten_aa" || c.ref != "x.thing:T1" {
 		t.Fatalf("token %q err %v tenant %q ref %q", tok, err, c.tenant, c.ref)
 	}
-	if _, err := (portread.ScopedVersions{}).VersionToken(context.Background(), scope, "x.thing:T1"); err == nil {
+	if _, err := (portread.ScopedVersions{}).VersionToken(context.Background(), portScope, sourceread.Target{}, "x.thing:T1"); err == nil {
 		t.Error("no connector gave a token")
 	}
 }

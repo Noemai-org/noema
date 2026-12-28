@@ -52,8 +52,8 @@ PRODUCER_PAYLOADS = [
 # The decision record is what Trust signs; this minor does not touch it (A2026). Pins of the files as they were on the base of this change.
 DECISION_RECORD_SHA256 = {
     "decision-record.v1.json": "d8a89c75719a08994ee147a5e6cb5d2403723cff02de92489071714eb56d5a18",
-    "decision-record.v2.json": "efc51ee3282fea8cfe8dedf5c8fb7ce960a7e972bdd24b8945fb37984c33a2bd",
-    "decision-record.v3.json": "76826916c2fcb5ba1ea37d0e286dfa64054885db2c79d9891e4d412962fc7eaa",
+    "decision-record.v2.json": "7cc2e53b84d302c1691241aee294b3a63f1ed34cf96c6b13aa37c6713c87d38a",
+    "decision-record.v3.json": "379ebebfa0c13b510e8829b0c6e78b17fe9178e5b4a178667d0d335d49a1e1fb",
 }
 
 
@@ -85,7 +85,7 @@ class TheMinor(DecisionMade):
 
     def test_no_event_type_is_added(self):  # AGENT-15: additive; DECISION_MADE is a type of record-event.v3
         self.assertIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
-        self.assertEqual(len(defs("v4")["RecordEventType"]["enum"]), 76)
+        self.assertEqual(len(defs("v4")["RecordEventType"]["enum"]), 77)  # POLICY_NO_RULE_MATCHED joined at 4.14 (A2303) before this minor
 
     def test_each_description_names_the_minor_and_the_ruling(self):
         for version in VERSIONS:

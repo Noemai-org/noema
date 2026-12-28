@@ -122,7 +122,7 @@ func checkPerson(p Person) error {
 	}
 	for i, m := range p.AMR {
 		if !amrValue.MatchString(m) {
-			return registryError("an authentication method is not a short lower-case name")
+			return registryError("an authentication method is not a short name in lower letters")
 		}
 		for _, earlier := range p.AMR[:i] {
 			if earlier == m {

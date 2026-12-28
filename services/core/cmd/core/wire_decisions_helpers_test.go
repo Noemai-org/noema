@@ -69,13 +69,14 @@ func (decFacts) Facts(context.Context, intake.RecordRequest) (trustport.RecordFa
 func decInputs(t *testing.T, over map[string]string) decisionInputs {
 	t.Helper()
 	return decisionInputs{
-		Env:    decEnv(t, over),
-		Clock:  clock.NewManual(time.Unix(1_800_000_000, 0)),
-		Pools:  trustport.PoolsOf(map[string]*pgxpool.Pool{}),
-		Pack:   decPack(t),
-		Signer: decKeys(t),
-		Begin:  decBegin{},
-		Facts:  decFacts{},
+		Env:        decEnv(t, over),
+		Clock:      clock.NewManual(time.Unix(1_800_000_000, 0)),
+		Pools:      trustport.PoolsOf(map[string]*pgxpool.Pool{}),
+		Pack:       decPack(t),
+		Signer:     decKeys(t),
+		Begin:      decBegin{},
+		Facts:      decFacts{},
+		Unopenable: &unopenableHandoffs{log: redactedLog(nil)},
 	}
 }
 

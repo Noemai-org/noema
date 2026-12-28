@@ -7,6 +7,7 @@ a fragment of the message, so a fixture that fails for the wrong reason fails th
 import copy
 import json
 import random
+import re
 import string
 import sys
 import tempfile
@@ -90,7 +91,7 @@ class BadPacks(unittest.TestCase):
     def test_there_are_enough_fixtures(self):
         self.assertGreaterEqual(len(BAD), 8)  # REQ-CAP-001: 8 crafted invalid descriptors
         covered = {json.loads(p.read_text())["expect_check"] for p in BAD}
-        self.assertEqual(covered, {"schema", "references", "capability", "predicate", "graph", "routing", "reasons", "understanding", "roles"})
+        self.assertEqual(covered, {"schema", "references", "capability", "predicate", "graph", "routing", "reasons", "understanding", "roles", "handoff"})
 
     def test_each_fails_for_its_stated_reason(self):
         for path in BAD:
@@ -308,6 +309,77 @@ class TemplateCoverage(unittest.TestCase):
                 problems = checks.check_templates(pack, Path(tmp))
                 self.assertEqual(len(problems), 1, (key, problems))
 
+    def test_a_state_the_pack_advises_on_may_have_a_text_and_a_state_it_does_not_name_may_not(self):
+        """RES-03 (A1974, REQ-RES-003): the fallback text of an unclear state may exist before a reconciliation rule can produce the state. The states are the keys of the pack's own
+        `explanation_advice`: allowed, never required, with the parts of the answer."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = pack["outcome_definitions"][0]["outcome_id"]
+        produced = {k.split("/", 1)[1] for k in checks.required_template_keys(pack, PACKS)}
+        advised = sorted(set(pack["explanation_advice"]) - produced)
+        self.assertIn("EVENT_ORDER_UNCERTAIN", advised)
+        for state in advised:
+            for key in (f"{outcome}/{state}", f"{outcome}/{state}/advice_do_not"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=("en-NG", key))
+                    self.assertEqual(checks.check_templates(pack, Path(tmp)), [], key)
+                    unadvised = {k: v for k, v in pack.items() if k != "explanation_advice"}
+                    self.assertEqual(len(checks.check_templates(unadvised, Path(tmp))), 1, key)
+        with tempfile.TemporaryDirectory() as tmp:  # allowed is not required: a pack without the texts is not refused for them
+            self.pack_dir(Path(tmp))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{outcome}/SYN_STATE", f"fin.outcome.nowhere/{advised[0]}", f"{outcome}/{advised[0]}/syn_part"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
+
+    def test_the_options_and_attribute_questions_the_pack_names_may_have_a_text(self):
+        """AMB-02, AMB-03 (A1971; INV-14): the core asks a person to choose with the text of `disambiguation.options_key` and by an attribute with that of `attribute_order[].question_key`. Exactly
+        the keys the pack names are allowed, in every locale, and none is required: a question with no text is handed off."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        named = {n["disambiguation"]["options_key"] for n in pack["intent_nodes"] if "options_key" in n.get("disambiguation", {})}
+        named |= {a["question_key"] for n in pack["intent_nodes"] for a in n.get("disambiguation", {}).get("attribute_order", [])}
+        self.assertEqual(len(named), 5)
+        with tempfile.TemporaryDirectory() as tmp:  # allowed is not required
+            self.pack_dir(Path(tmp))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        silent = json.loads(json.dumps(pack))
+        for node in silent["intent_nodes"]:
+            for member in ("options_key", "attribute_order"):
+                node.get("disambiguation", {}).pop(member, None)
+        for key in sorted(named):
+            for loc in ("en-NG", "yo"):
+                with self.subTest(key=key, locale=loc), tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=(loc, key))
+                    self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+                    self.assertEqual(len(checks.check_templates(silent, Path(tmp))), 1)  # the pack names it, or it is refused
+            with self.subTest(key=key, text="empty"), tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), empty=("en-NG", key))
+                self.assertEqual(checks.check_templates(pack, Path(tmp)), [("templates", f"en-NG: the template for {key} is empty")])
+            for wrong in (f"{key}/found", f"{key}_syn", key.upper()):  # a question has no parts, and a near miss is not the key
+                with self.subTest(wrong), tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=("en-NG", wrong))
+                    self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1)
+
+    def test_a_node_with_no_outcome_may_have_a_decline_text(self):
+        """UND-07 (US-10, PUS-03, A1650): a request refused at a node that has no outcome has nowhere to key its decline text, so the node's own id is the key's first part. A node with an
+        outcome keeps the outcome's key, so one refusal never has two texts."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        bare = [n["node_id"] for n in pack["intent_nodes"] if not n["outcome_definitions"]]
+        bound = [n["node_id"] for n in pack["intent_nodes"] if n["outcome_definitions"]]
+        self.assertTrue(bare and bound)
+        decline = f"{bare[0]}/REJECT_SYN_REASON"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", decline))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+            path = Path(tmp) / "fintech/templates/en-NG.json"
+            path.write_text(json.dumps(json.loads(path.read_text()) | {f"{decline}/advice_do": "SYNTHETIC alternative"}))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{decline}/advice_do",  # a part with no summary beside it, as for an outcome's own refusal
+                    f"{bound[0]}/REJECT_SYN_REASON", f"{bare[0]}/SYN_REASON", f"{bare[0]}/REJECT_syn", f"{bare[0]}/EVENT_ORDER_UNCERTAIN"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
+
     def test_a_complete_set_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = self.pack_dir(Path(tmp))
@@ -443,6 +515,71 @@ class SlotQuestions(unittest.TestCase):
         for bad in ("", "When did you send it", "fin", "Fin.clarify.when"):
             self.slot(base, "when")["question_key"] = bad
             self.assertTrue(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), f"{bad!r} is accepted")
+
+
+class ReadCapability(unittest.TestCase):
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads, so that no setting names a capability. SYNTHETIC."""
+
+    def problems(self, edit):
+        pack, _ = real()
+        edit(pack, {c["capability_id"]: c for c in pack["capabilities"]})
+        return checks.check_read_capabilities(pack)
+
+    def refused(self, edit, words):
+        found = self.problems(edit)
+        self.assertEqual(len(found), 1, found)  # one problem for the source, and it names the source
+        self.assertEqual(found[0][0], "read_capability")
+        for word in ("syn.src.first", words):
+            self.assertIn(word, found[0][1])
+
+    @staticmethod
+    def name(pack, capability, source=0):
+        pack["evidence_sources"][source].update(source_id=("syn.src.first", "syn.src.second")[source], read_capability=capability)
+
+    READ = "fin.cap.lookup_transaction"
+
+    def test_a_source_that_names_none_is_allowed(self):
+        self.assertEqual(self.problems(lambda pack, caps: [s.pop("read_capability", None) for s in pack["evidence_sources"]]), [])
+
+    def test_a_read_capability_is_allowed_and_two_sources_may_share_it(self):
+        def edit(pack, caps):
+            self.name(pack, self.READ)
+            self.name(pack, self.READ, 1)
+        self.assertEqual(self.problems(edit), [])
+
+    def test_a_capability_the_pack_does_not_declare_is_refused(self):
+        self.refused(lambda pack, caps: self.name(pack, "syn.cap.made_up"), "does not declare")
+
+    def test_a_prohibited_capability_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["prohibited"] = True
+            self.name(pack, self.READ)
+        self.refused(edit, "prohibited")
+
+    def test_a_capability_with_a_side_effect_is_refused(self):
+        writes = next(c["capability_id"] for c in real()[0]["capabilities"] if c["side_effect_class"] != "NONE" and not c["prohibited"])
+        self.refused(lambda pack, caps: self.name(pack, writes), "side effect")
+
+    def test_a_capability_with_no_circuit_breaker_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["limits"].pop("circuit_breaker")
+            self.name(pack, self.READ)
+        self.refused(edit, "circuit_breaker")
+
+    def test_each_bad_source_has_its_own_problem_and_a_capability_with_two_faults_has_one(self):
+        def edit(pack, caps):
+            self.name(pack, "fin.cap.transfer_funds")  # prohibited, and it has a side effect
+            self.name(pack, "syn.cap.made_up", 1)
+        found = self.problems(edit)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("syn.src.second", found[1][1])
+
+    def test_the_whole_run_makes_the_check(self):
+        for capability, expected in ((self.READ, 0), ("fin.cap.made_up", 1)):
+            pack, graphs = real()
+            pack["evidence_sources"][0]["read_capability"] = capability
+            found = checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs)
+            self.assertEqual([k for k, _ in found], ["read_capability"] * expected, found)
 
 
 class SubjectSlot(unittest.TestCase):
@@ -683,9 +820,24 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
-    def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
-        """REQ-RES-002 [ADOPTED DEC-2026-10-17]: CREATE_ESCALATION_CASE, RECORD_INVESTIGATION_EVIDENCE and ROUTE_TO_INTERNAL_OWNER, and no other."""
-        self.assertEqual(sorted(self.limits["allowed_under_freeze"]), ["fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
+    def test_the_freeze_allows_only_the_steps_of_the_packs_own_handoff(self):
+        """INV-20 as written (A2119): on a frozen target only the pack's handoff steps go on. This pack's handoff has no step, so it lists nothing, and an empty list is not a way to say it (A1373 D4)."""
+        self.assertEqual(self.pack["handoff"]["steps"], [])
+        self.assertNotIn("allowed_under_freeze", self.limits)
+
+    def test_a_freeze_capability_that_is_no_step_of_the_handoff_fails(self):
+        """A2119. The binding alone is not enough: this pack binds two of the three to APPEND_EVIDENCE and LOG_REFERENCE, and hands over with neither."""
+        for cap in ("fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner", "fin.cap.log_complaint_reference", "fin.cap.lookup_transaction"):
+            self.fails(lambda l, c=cap: l.__setitem__("allowed_under_freeze", [c]), "is not a step of the pack's handoff")
+
+    def test_a_step_of_the_handoff_may_go_on_under_a_freeze(self):
+        self.pack["handoff"]["steps"] = [{"capability_id": "fin.cap.record_investigation_evidence"}]
+        self.assertEqual(self.run_check(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence"])), [])
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence", "fin.cap.create_escalation_case"]), "create_escalation_case")
+
+    def test_a_pack_with_no_handoff_allows_nothing_under_a_freeze(self):
+        del self.pack["handoff"]
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence"]), "is not a step of the pack's handoff")
 
     def test_only_the_two_classifications_the_perd_routes_have_an_escalation_reason(self):
         """PERD 23.3 T10: ESCALATE on contradiction or unknown outcome, per pack mapping (the examples of 23.1 are the two catalogue codes)."""
@@ -711,10 +863,10 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda l: l["escalation_reasons"].append(dict(l["escalation_reasons"][0])), "twice")
 
     def test_a_freeze_capability_the_pack_does_not_declare_fails(self):
-        self.fails(lambda l: l["allowed_under_freeze"].append("fin.cap.made_up"), "made_up")
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.made_up"]), "made_up")
 
     def test_a_prohibited_capability_allowed_under_a_freeze_fails(self):
-        self.fails(lambda l: l["allowed_under_freeze"].append("fin.cap.transfer_funds"), "prohibited")
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.transfer_funds"]), "prohibited")
 
     def test_a_phase_route_must_be_a_clock_mapping_reason_and_a_phase_routed_once(self):
         self.fails(lambda l: l.__setitem__("phase_routes", [{"phase": "BREACHED", "reason_code": "fin.reason.contradictory_state"}]), "CLOCK_MAPPING")
@@ -854,6 +1006,36 @@ class CandidateLabels(unittest.TestCase):
             d["display_template"] = "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}"
         self.assertEqual(self.problems(good), [])
 
+    def suffix_problems(self, mutate, role="PARTY_CONTAINER_SUFFIX"):
+        """AMB-03: the pack with a field of the role a source may leave out, shown in the label and asked by, and the wording for a set that lacks it."""
+        base, graphs = real()
+        base["candidate_features"].append({"key": "other_last4", "value_type": "STRING", "source_role": role})
+        for n in base["intent_nodes"]:
+            if "disambiguation" in n:
+                d = n["disambiguation"]
+                d["display_template_fallback"], d["display_template"] = d["display_template"], "{attr:amount_minor}, to the one ending {attr:other_last4}"
+                d["attribute_order"].append({"name": "other_last4", "question_key": "fin.clarify.by_other_account", "label_template": "the one ending {attr:other_last4}"})
+                mutate(d)
+        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c in ("disambiguation", "schema")]
+
+    def test_a_label_may_show_the_other_partys_suffix_when_the_pack_says_how_a_set_without_it_reads(self):
+        self.assertEqual(self.suffix_problems(lambda d: None), [])
+        cases = {
+            "no wording for a set without it": lambda d: d.pop("display_template_fallback"),
+            "that wording needs it too": lambda d: d.__setitem__("display_template_fallback", "the one ending {attr:other_last4}"),
+            "that wording names no field": lambda d: d.__setitem__("display_template_fallback", "a transfer"),
+            "that wording names an unknown field": lambda d: d.__setitem__("display_template_fallback", "{attr:nope}"),
+            "that wording holds a digit": lambda d: d.__setitem__("display_template_fallback", "{attr:amount_minor} on day 5"),
+        }
+        for name, mutate in cases.items():
+            self.assertTrue(self.suffix_problems(mutate), name)
+
+    def test_a_field_of_another_role_is_not_made_labelable_by_its_name(self):
+        self.assertTrue(any("other_last4" in m for m in self.suffix_problems(lambda d: None, role="PARTY_KNOWN")))
+
+    def test_wording_for_a_set_without_a_value_the_display_never_shows_is_refused(self):
+        self.assertTrue(self.problems(lambda d: d.__setitem__("display_template_fallback", "{attr:amount_minor}")))
+
     def test_an_attribute_that_is_not_a_labelable_candidate_field_is_refused(self):
         for name in ("candidate_id", "resource_ref", "beneficiary_alias_match", "currency", "nope", "schema_version"):
             def bad(d, name=name):
@@ -901,6 +1083,23 @@ class CandidateLabels(unittest.TestCase):
     def test_the_three_members_go_together(self):
         for member in ("options_key", "display_template", "attribute_order"):
             self.assertTrue(self.problems(lambda d, m=member: d.pop(m)), member)
+
+    def test_a_filler_word_that_denies_or_doubts_is_refused(self):
+        """AMB-03 (REQ-AMB-005; AGENT-20): a filler word is ignored in a person's answer, so "not the one ending 8372" would select that one. The refused words are those the schema's own description names."""
+        denied = re.search(r"denies or doubts \(([^)]*)\)", json.loads((ROOT / "contracts/schemas/intent-node.v2.json").read_text())["properties"]["disambiguation"]["properties"]["answer_words"]["description"]).group(1)
+        for word in re.findall(r"`([^`]+)`", denied):
+            for said in (word, word + ".", "'" + word):
+                found = self.problems(lambda d, w=said: d.__setitem__("answer_words", ["the", w]))
+                self.assertTrue(any("answer_words" in m and self.NODE in m for m in found), (said, found))
+        self.assertEqual(self.problems(lambda d: d.__setitem__("answer_words", ["the", "one", "ending", "note"])), [])
+        self.assertEqual(checks.answer_words_denied({"description": "The filler words."}), None)  # a schema that names none refuses the member, it does not allow every word
+
+    def test_a_node_that_names_only_its_filler_words_has_them_checked(self):
+        def only(d):
+            for member in checks.LABEL_MEMBERS:
+                d.pop(member)
+            d["answer_words"] = ["not"]
+        self.assertTrue(any("answer_words" in m for m in self.problems(only)))
 
     def test_a_node_that_does_not_search_candidates_declares_none(self):
         base, graphs = real()
@@ -1413,6 +1612,13 @@ class ReconRuleSet(unittest.TestCase):
         doc["incompatible"][0]["convergence_window_seconds"] = 0
         doc["single_valued"][0]["convergence_window_seconds"] = 0
         self.assertEqual(self.problems(doc), [])
+
+    def test_a_pending_value_may_say_how_long_to_wait_and_only_in_whole_seconds(self):
+        """REQ-RES-005 (RES-05): `wait_seconds` on a pending marker is optional and a whole number of seconds of at least 0."""
+        for good, value in ((True, 0), (True, 60), (False, -1), (False, 1.5), (False, "60"), (False, None), (False, True)):
+            doc = rules_file(2, 60)
+            doc["pending_markers"] = [{"entity": "credit", "field": "state", "values": ["PENDING"], "wait_seconds": value}]
+            self.assertEqual(self.problems(doc) == [], good, repr(value))
 
     def test_version_1_declares_no_window(self):
         doc = rules_file(1)

@@ -45,8 +45,8 @@ func TestACompensationFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing
 			t.Errorf("%s: error %v; want ErrClearingDecision (a compensation freeze is never lifted automatically)", by, err)
 		}
 	}
-	if got := w.state(t); got != reconcile.FreezeRecorded {
-		t.Fatalf("state %v, want FreezeRecorded", got)
+	if got := w.state(t); got != reconcile.FreezeCompensated {
+		t.Fatalf("state %v, want FreezeCompensated", got)
 	}
 }
 
@@ -88,8 +88,9 @@ func TestTrustRefusesAnOperatorLiftAndWritesNothing(t *testing.T) {
 				t.Errorf("%s, by %s: error %v; want ErrClearingDecision (Trust does not write an operator's clearing, A802)", name, lname, err)
 			}
 		}
-		if got := w.state(t); got != reconcile.FreezeRecorded || len(w.events(t)) != 1 {
-			t.Fatalf("%s: state %v with %d freeze events; want FreezeRecorded and only the SET", name, got, len(w.events(t)))
+		want := map[reconcile.FreezeCause]reconcile.RecordedFreeze{reconcile.CauseCompensation: reconcile.FreezeCompensated, reconcile.CauseContradiction: reconcile.FreezeRecorded}[cause]
+		if got := w.state(t); got != want || len(w.events(t)) != 1 {
+			t.Fatalf("%s: state %v with %d freeze events; want %v and only the SET", name, got, len(w.events(t)), want)
 		}
 	}
 }
