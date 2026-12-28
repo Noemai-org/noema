@@ -6,7 +6,8 @@
 #   - after `apply` each login opens with its own secret and with no other, the shared password opens none, and `check` passes;
 #   - privileges are the same before and after (same members, same attributes, nobody is a member of noema_migrator);
 #   - a second run changes nothing, and a login put back on the shared password is found by `check`;
-#   - `check` cannot prove anything without the retired password to probe with (exit 4), and fails closed.
+#   - `check` cannot prove anything without the retired password to probe with (exit 4), and fails closed;
+#   - an empty tenant list is exit 2 for both `check` and `apply` (nothing probed is never a clean bill), and a secret with an embedded newline is refused whole, never run as SQL (SR2 on noema#1922).
 # `--mutants` plants each fault in a COPY of the script and requires this suite to fail on every one (A2323). Needs PostgreSQL's server binaries and an unprivileged user (initdb refuses root).
 # SYNTHETIC passwords, a temporary directory, no secret.
 set -eu
@@ -81,15 +82,29 @@ set +e; out="$(run check)"; rc=$?; set -e
 [ "$rc" = "4" ] || { echo "check without the retired password exited $rc, want 4: $out"; exit 1; }
 mv "$work/retired.keep" "$work/secrets/noema_tenant_login_password"
 
+# 2b. An empty or unset tenant list probes nothing: check and apply both refuse (exit 2) instead of printing a clean bill or writing an empty transaction (SR2 on noema#1922, finding 2).
+for tenants in "" "   "; do
+  set +e; out="$(NOEMA_TENANTS="$tenants" run check)"; rc=$?; set -e
+  [ "$rc" = "2" ] || { echo "check with no tenants exited $rc, want 2: $out"; exit 1; }
+  case "$out" in *"no shared credential remains"*) echo "check with no tenants said that no shared credential remains"; exit 1 ;; esac
+  set +e; out="$(NOEMA_TENANTS="$tenants" run apply)"; rc=$?; set -e
+  [ "$rc" = "2" ] || { echo "apply with no tenants exited $rc, want 2: $out"; exit 1; }
+  case "$out" in *applied*) echo "apply with no tenants said it applied"; exit 1 ;; esac
+done
+set +e; out="$(env -u NOEMA_TENANTS sh "$script" check 2>&1)"; rc=$?; set -e
+[ "$rc" = "2" ] || { echo "check with NOEMA_TENANTS unset exited $rc, want 2: $out"; exit 1; }
+
 # 3. apply refuses bad secrets BEFORE it changes a login (exit 2): a missing file, a bare newline, a short word, a secret equal to the shared one, two logins with one secret.
 refuses() { # name; secrets directory $work/bad
   set +e; out="$(NOEMA_SECRETS_DIR="$work/bad" run apply)"; rc=$?; set -e
   [ "$rc" = "2" ] || { echo "apply accepted ($rc): $1: $out"; exit 1; }
   no_secret "$out" "apply refusing: $1"
   for l in $(all_logins); do login_ok "$l" "$shared" || { echo "apply changed $l while refusing: $1"; exit 1; }; done
+  [ "$(sql "select count(*) from pg_roles where rolname = 'injected'")" = "0" ] || { echo "apply ran a secret as SQL while refusing: $1"; exit 1; }
 }
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; rm "$work/bad/power_logins/trust_rw__ten_bb"; refuses "a missing secret"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; printf '\n' > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a bare newline"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; printf "synthetic-longlonglongline1\nx'; CREATE ROLE injected SUPERUSER; --\n" > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a valid first line with SQL after an embedded newline"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; echo "password" > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a short word"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_tenant_login_password" "$work/bad/power_logins/outcome_rw__ten_aa"; refuses "a secret equal to the shared password"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/trust_rw__ten_bb"; refuses "one secret for two logins"
