@@ -27,7 +27,7 @@ var (
 	OSReadFile = os.ReadFile
 )
 
-// dataAddr accepts host:port or :port. The networks the container joins decide who reaches the data side, as with mock-case's case API.
+// dataAddr accepts host:port or :port. The networks the container joins decide who reaches the data side.
 func dataAddr(getenv func(string) string) (string, error) {
 	v := getenv("STANDIN_DATA_LISTEN")
 	_, port, err := net.SplitHostPort(v)

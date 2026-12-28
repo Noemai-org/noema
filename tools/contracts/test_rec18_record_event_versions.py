@@ -58,7 +58,7 @@ DEFINED = {
     "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
     "POLICY_NO_RULE_MATCHED": ("4.14", "PolicyNoRuleMatchedPayload"),  # A2303, a new type of minor 4.14
     "HANDOFF_OPENED": ("4.13", "HandoffOpenedPayload"),  # A1891, a new type of minor 4.13
-    "TRUST_REFUSED": ("4.11", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11
+    "TRUST_REFUSED": ("4.14", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11; one core code more at 4.14 (A2285)
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
@@ -69,7 +69,8 @@ SERVED = {  # Part B of 4.4: the served subset, by event
     "WATCH_CREATED": "WatchCreatedServedPayload",
     "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
 }
-ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0"],  # 4.14 defines the payload their writers store at 3.0
+ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0", "4.15"],  # 4.14 defines the payload their writers store at 3.0
+        "TRUST_REFUSED": ["4.15"],  # A2156: two further payload forms; EXPLANATION_RENDERED's 4.15 is A2157's
         "SECURITY_EVENT": ["4.14"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 

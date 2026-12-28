@@ -9,10 +9,10 @@ import (
 
 // ReconstructionV4Item is generated from reconstruction.v4.json#$defs/Item.
 type ReconstructionV4Item struct {
-	RecordEventId CommonV1RecordEventId                     `json:"record_event_id"`
-	ObjectRef     string                                    `json:"object_ref"`
-	Basis         ReconstructionV4ItemBasis                 `json:"basis"`
-	Facts         map[string]ReconstructionV4ItemFactsValue `json:"facts"`
+	RecordEventId CommonV1RecordEventId     `json:"record_event_id"`
+	ObjectRef     string                    `json:"object_ref"`
+	Basis         ReconstructionV4ItemBasis `json:"basis"`
+	Facts         ReconstructionV4ItemFacts `json:"facts"`
 }
 
 var ReconstructionV4ItemShape = objectShape{name: "ReconstructionV4Item", props: map[string]bool{"record_event_id": true, "object_ref": true, "basis": true, "facts": true}, required: []string{"record_event_id", "object_ref", "basis", "facts"}, nonNull: map[string]bool{"record_event_id": true, "object_ref": true, "basis": true, "facts": true}, closed: true}
@@ -30,15 +30,6 @@ func (t *ReconstructionV4Item) UnmarshalJSON(b []byte) error {
 	_ = raw
 	*t = ReconstructionV4Item(a)
 	return nil
-}
-
-func (t ReconstructionV4Item) MarshalJSON() ([]byte, error) {
-	type alias ReconstructionV4Item
-	a := alias(t)
-	if a.Facts == nil {
-		a.Facts = map[string]ReconstructionV4ItemFactsValue{}
-	}
-	return json.Marshal(a)
 }
 
 // ReconstructionV4ItemBasis is generated from reconstruction.v4.json#$defs/Item/properties/basis.
@@ -62,6 +53,61 @@ func (e *ReconstructionV4ItemBasis) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: ReconstructionV4ItemBasis: %q is not one of its values", s)
+}
+
+// ReconstructionV4ItemFacts is generated from reconstruction.v4.json#$defs/Item/properties/facts.
+// (A278) Every string fact value is checked by VALUE, under any key: a typed or minted ID by shape with a letter in its body, a resource reference with a letter in its body, or a string without five digits joined by sep...
+type ReconstructionV4ItemFacts struct {
+	Text  *string                                   `json:"text,omitempty"`
+	Extra map[string]ReconstructionV4ItemFactsValue `json:"-"`
+}
+
+var ReconstructionV4ItemFactsShape = objectShape{name: "ReconstructionV4ItemFacts", props: map[string]bool{"text": true}, required: []string{}, nonNull: map[string]bool{"text": true}, closed: false}
+
+func (t *ReconstructionV4ItemFacts) UnmarshalJSON(b []byte) error {
+	raw, err := ReconstructionV4ItemFactsShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ReconstructionV4ItemFacts
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ReconstructionV4ItemFacts: %w", err)
+	}
+	a.Extra = map[string]ReconstructionV4ItemFactsValue{}
+	for k, v := range raw {
+		if ReconstructionV4ItemFactsShape.props[k] {
+			continue
+		}
+		var x ReconstructionV4ItemFactsValue
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: ReconstructionV4ItemFacts.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = ReconstructionV4ItemFacts(a)
+	return nil
+}
+
+func (t ReconstructionV4ItemFacts) MarshalJSON() ([]byte, error) {
+	type alias ReconstructionV4ItemFacts
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
 }
 
 // ReconstructionV4ItemFactsValue is generated from reconstruction.v4.json#$defs/Item/properties/facts/additionalProperties.

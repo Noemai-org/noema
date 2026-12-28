@@ -48,7 +48,7 @@ func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInpu
 	if !ok {
 		return "", errors.New("cmd/core: no confirmation store for this tenant")
 	}
-	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI, StandingLabel: a.StandingLabel})
+	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI, Approval: a.Approval, StandingLabel: a.StandingLabel})
 	return id, mapConfirmationError(err)
 }
 
@@ -91,9 +91,14 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 	if len(logins) == 0 || app == nil || gen == nil || clk == nil {
 		return nil, "confirmations: the Trust logins, the appender or the clock are not built", nil
 	}
+	// A2276: an answer is stored only for a request Trust signed, so the route needs what verifies it: Trust's public key directory and the rotation overlap. Without them the route is a named gap.
+	verifier, verr := newRequestVerifier(env)
+	if verr != nil {
+		return nil, "confirmations: " + verr.Error(), nil
+	}
 	stores := confirmationStores{}
 	for tenant, pool := range logins {
-		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
+		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: verifier}
 	}
 	cfg := &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log, Refusals: stores}
 	router, _, err := composeStanding(env, logins, timeout)
@@ -126,6 +131,9 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		return err
 	}
 	c.Confirmations = cfg
+	if cfg == nil { // A2276: a route that cannot verify what Trust signed is not built; /readyz says which of the two key settings is missing
+		c.ConfirmationsUnbuilt = missingConfirmationKeySettings(env)
+	}
 	if cfg != nil && cfg.Standing != nil { // A1787: the core does not start with a real tenant in ASSISTED or GOVERNED and no real source
 		router, pg, err := composeStanding(env, logins, cfg.Timeout)
 		if err != nil {
@@ -139,4 +147,15 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		}
 	}
 	return nil
+}
+
+// missingConfirmationKeySettings names the settings, of the two that the verification of Trust's request signatures needs (A2276), that the deployment does not hold. Fixed names, never a value.
+func missingConfirmationKeySettings(env Env) []string {
+	var out []string
+	for _, n := range []string{EnvGrantPublicKeyDir, EnvGrantKeyMaxActive} {
+		if env.Getenv(n) == "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }

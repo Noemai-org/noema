@@ -1,0 +1,130 @@
+{
+  "label": "SYNTHETIC",
+  "note": "A2313 (OD-P-327): the rule for a posted return that is not matched to its original, the rule it follows, and the evidence it must decide.",
+  "after": "R2",
+  "rule": {
+    "id": "R9",
+    "classification": "INSUFFICIENT_EVIDENCE",
+    "uses": [
+      "reversal"
+    ],
+    "condition": "exists(reversal where reversal.status == 'KNOWN' and reversal.state == 'POSTED')"
+  },
+  "cases": [
+    {
+      "name": "not matched, the other end confirmed",
+      "evidence": [
+        {
+          "entity": "debit",
+          "fields": {
+            "state": "POSTED"
+          }
+        },
+        {
+          "entity": "credit",
+          "fields": {
+            "state": "CREDITED"
+          }
+        },
+        {
+          "entity": "reversal",
+          "fields": {
+            "state": "POSTED"
+          },
+          "flags": {
+            "original_debit_linked": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "says nothing of its original, the other end confirmed",
+      "evidence": [
+        {
+          "entity": "debit",
+          "fields": {
+            "state": "POSTED"
+          }
+        },
+        {
+          "entity": "credit",
+          "fields": {
+            "state": "CREDITED"
+          }
+        },
+        {
+          "entity": "reversal",
+          "fields": {
+            "state": "POSTED"
+          }
+        }
+      ]
+    },
+    {
+      "name": "not matched, completion pending in its time",
+      "evidence": [
+        {
+          "entity": "debit",
+          "fields": {
+            "state": "POSTED"
+          }
+        },
+        {
+          "entity": "switch",
+          "fields": {
+            "state": "SUCCESSFUL"
+          }
+        },
+        {
+          "entity": "settlement",
+          "fields": {
+            "state": "PENDING"
+          },
+          "times": {
+            "expected_by": 100
+          }
+        },
+        {
+          "entity": "reversal",
+          "fields": {
+            "state": "POSTED"
+          }
+        }
+      ]
+    },
+    {
+      "name": "not matched, on an original that never posted: no correction is due on it",
+      "evidence": [
+        {
+          "entity": "failed_debit",
+          "fields": {
+            "state": "NOT_POSTED"
+          }
+        },
+        {
+          "entity": "switch",
+          "fields": {
+            "state": "FAILED"
+          }
+        },
+        {
+          "entity": "reversal",
+          "fields": {
+            "state": "POSTED"
+          }
+        }
+      ]
+    },
+    {
+      "name": "not matched, alone",
+      "evidence": [
+        {
+          "entity": "reversal",
+          "fields": {
+            "state": "POSTED"
+          }
+        }
+      ]
+    }
+  ]
+}

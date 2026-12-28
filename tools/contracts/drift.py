@@ -240,13 +240,14 @@ PAYLOAD_MINOR = {
     "GrantVoidedPayload": "4.14", "CircuitStateChangedPayload": "4.8",  # A1530: principal_ref at 4.7, CIRCUIT_OPEN at 4.14 (CAP-01) (4.6 is A1662's, EFFECT_SLOT_DISPATCHED); A1548 at 4.8
     "TripwireFiredPayload": "4.9",  # A1768 (Interim): TRIPWIRE_FIRED, a new type of minor 4.9 (test_exe13_record_event_v49.py)
     "PolicyEvaluatedPayload": "4.10",  # A1593 (Interim): POLICY_EVALUATED, a type of v3 whose payload 4.10 defines (test_tru08_record_event_v410.py)
-    "TrustRefusedPayload": "4.11",  # A205 Q4 (Interim): TRUST_REFUSED, a new type of minor 4.11 (test_tru14_record_event_v411.py)
+    "TrustRefusedPayload": "4.14",  # A205 Q4 (Interim): TRUST_REFUSED, a new type of minor 4.11 (test_tru14_record_event_v411.py); A2285: one core code more at 4.14 (test_a2285_enums_v5.py)
     "SlaEvaluatedPayload": "4.12",  # A1862, A1887 (Interim): SLA_EVALUATED, a type of v3 whose payload 4.12 defines (test_tru06_record_event_v412.py)
     "HandoffOpenedPayload": "4.13",  # A1891 (Interim): HANDOFF_OPENED, a new type of minor 4.13 (test_exe18_record_event_v413.py)
     "PolicyNoRuleMatchedPayload": "4.14",  # A2303 (Interim): POLICY_NO_RULE_MATCHED, a new type of minor 4.14 (test_a2303_policy_no_rule_matched.py)
     "PlanCreatedPayload": "4.14",  # A1956 (Interim): PLAN_CREATED (test_g2_record_event_v414.py)
     "ConfirmationReceivedPayload": "4.14",  # TRU-15: CONFIRMATION_RECEIVED, with the optional signed approval (test_g2_record_event_v414.py)
     "ExplanationRenderedPayload": "4.14",  # A1957 (Interim): EXPLANATION_RENDERED, with the optional structured answer (test_g2_record_event_v414.py)
+    "TrustRefusedNoIntentPayload": "4.15", "TrustRefusedSummaryPayload": "4.15", "ExplanationNoClaimPayload": "4.15",  # A2156, A2157 (Interim): further forms of TRUST_REFUSED and EXPLANATION_RENDERED, listed in also_written_as (test_g2_record_event_v415.py)
 }
 
 
@@ -274,7 +275,7 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
         if entry.get("payload") in PAYLOAD_MINOR and entry["schema_version"] != PAYLOAD_MINOR[entry["payload"]]:
             problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor of {entry['payload']}")
         elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
-            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.14")
+            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.15")
         elif "payload" not in entry and got != default_version(t, v3, v6_only):
             problems.append(f"{t}: with no payload definition the schema_version is the chain default {default_version(t, v3, v6_only)}, not {got}")
         if any((t in v6_only) != v.startswith("6.") for v in [got, *entry.get("also_written_as", [])]):
