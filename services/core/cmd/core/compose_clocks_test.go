@@ -44,10 +44,10 @@ func ckPath(t *testing.T, v packload.Pack) string {
 	return ""
 }
 
-// ckWith returns the real verified pack with its limits map changed by mut (the map is copied first).
+// ckWith returns the verified pack of an enterprise that keeps clocks and lists (workItemsVerified; the shipped pack declares none, A2309) with its limits map changed by mut (the map is copied first).
 func ckWith(t *testing.T, mut func(m map[string][]byte, path string)) packload.Pack {
 	t.Helper()
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	path := ckPath(t, v)
 	m := map[string][]byte{}
 	for k, b := range v.Limits {
@@ -73,8 +73,8 @@ func ckEdit(t *testing.T, b []byte, f func(d map[string]any)) []byte {
 	return out
 }
 
-func TestTheLimitsOfTheRealPackLoadWithTheirAnchorMapping(t *testing.T) {
-	l, doc, err := trustLimitsOf(tiVerified(t))
+func TestTheLimitsOfAPackLoadWithTheirAnchorMapping(t *testing.T) {
+	l, doc, err := trustLimitsOf(workItemsVerified(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +83,24 @@ func TestTheLimitsOfTheRealPackLoadWithTheirAnchorMapping(t *testing.T) {
 	}
 	if doc.AnchorEntities == nil || len(*doc.AnchorEntities) != 1 || (*doc.AnchorEntities)[0].Event != "complaint_logged" || (*doc.AnchorEntities)[0].Entity != "complaint_ref" || (*doc.AnchorEntities)[0].Field != "effective_at" {
 		t.Errorf("anchor mapping %+v; want complaint_logged to complaint_ref.effective_at", doc.AnchorEntities)
+	}
+}
+
+// A2309, A1359: the shipped pack declares no clock and reads no list, so its Clocks need no anchor: they are built, no clock applies, and the at-risk fraction is still the pinned file's.
+func TestTheShippedPackHasNoClockAndItsClocksAreNoGap(t *testing.T) {
+	_, doc, err := trustLimitsOf(tiVerified(t))
+	if err != nil || doc.AnchorEntities != nil {
+		t.Fatalf("anchor mapping %+v, %v; want none", doc.AnchorEntities, err)
+	}
+	in := tiIn(t)
+	in.NoLists = true
+	got, err := buildTrustInputs(in)
+	if err != nil || got.Clocks == nil || slices.Contains(got.Gaps, "Clocks") {
+		t.Fatalf("Clocks %v, gaps %v, %v", got.Clocks, got.Gaps, err)
+	}
+	set, err := got.Clocks.Applicable(tiDeadline(t), intake.ClockQuery{TenantID: "ten_aa", IntentNode: ckNodeWithClock, SnapshotID: "evs_s1"})
+	if err != nil || len(set.Clocks) != 0 || set.AtRisk != (clocks.Ratio{Num: 2500, Den: 10000}) {
+		t.Errorf("%+v, %v; want no clock and the limits' 2500 over 10000", set, err)
 	}
 }
 
@@ -218,7 +236,7 @@ func TestWithoutACompletePackSettingNothingIsCheckedHere(t *testing.T) {
 
 // The builder: a complete input builds Clocks from the pack's clocks and the at-risk fraction of the pinned limits; it is no gap and fill hands it to the composition.
 func TestClocksIsBuiltFromThePackAndItsLimits(t *testing.T) {
-	got, err := buildTrustInputs(tiInWithLists(t))
+	got, err := buildTrustInputs(workItemsIn(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +278,7 @@ func TestClocksWithAPartMissingIsANamedGap(t *testing.T) {
 		},
 	}
 	for name, mut := range cases {
-		in := tiInWithLists(t)
+		in := workItemsIn(t)
 		mut(&in)
 		got, err := buildTrustInputs(in)
 		if err != nil {
@@ -284,7 +302,7 @@ func TestBadLimitsAreAnErrorOfTheBuilderWhateverElseIsMissing(t *testing.T) {
 
 // An anchor mapping that names a list entity the lists do not serve is an error (present and invalid), never a gap.
 func TestAnAnchorEntityTheListsDoNotServeIsAnError(t *testing.T) {
-	in := tiInWithLists(t)
+	in := workItemsIn(t)
 	in.ListEntities = map[string]intakesources.ListSpec{"case": in.ListEntities["case"]}
 	if _, err := buildTrustInputs(in); err == nil {
 		t.Fatal("an anchor entity that is not served was not an error")

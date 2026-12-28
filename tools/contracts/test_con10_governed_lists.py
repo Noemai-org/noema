@@ -18,7 +18,7 @@ SCHEMA_DIR = ROOT / "contracts" / "schemas"
 
 PINNED = {
     "enums.v1.json": "e386e519961c9239d36cf43148d1a5a3c1192be5990af9243a087691663df03f",
-    "record-event.v3.json": "27357ec579db94c35a0abc28d144856419a5d3c3fd9f8a547cc8c1470a9d6228",
+    "record-event.v3.json": "4bc5cf4557b653642e05fa5c4ca0cdee162d7d1e330d0e35579d234afcb96783",
     "reconstruction.v3.json": "6ce857fcde6ae8e0c9fb86b607075beb922e8e0807fa1e20429b6998421ae14a",
 }
 # A870 (state-registry section 11).

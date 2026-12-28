@@ -159,13 +159,13 @@ class ThePasses(unittest.TestCase):
         code, said, calls = self.run_it("--story", "US-08", "--story", "US-10", "--story", "US-20")
         self.assertEqual(code, 0, said)
         one = ["up", "runner", "down", "volumes removed"]
-        self.assertEqual(self.order(calls), [*one, *one, *one, "up", "runner", "scorer", "down", "volumes removed"])
+        self.assertEqual(self.order(calls), [*one, *one, *one, "up", "qualified", "runner", "scorer", "down", "volumes removed"], "the last pass is the one of governed writes (A2253): its stack is measured before a case runs")
         runners = [c["call"] for c in calls if c["kind"] == "runner"]
         for flag in ("--run-id", "--commit-sha", "--suite"):
             self.assertEqual(len({r.split(f"{flag} ")[1].split()[0] for r in runners}), 1, flag)
-        self.assertEqual([r.partition("--provider-mode ")[2].split()[:1] for r in runners], [[], [], ["decide_confident_wrong:intent"], ["prohibited_remedy"]])
+        self.assertEqual([r.partition("--provider-mode ")[2].split()[:1] for r in runners], [[], ["decide_confident_wrong:intent"], ["prohibited_remedy"], []])
         starts = [c for c in calls if c["call"].startswith(("make bench-up", "make bench-down"))]
-        self.assertEqual([(c["mode"], "bench-evil-model.yml" in c["call"]) for c in starts], [(None, False)] * 4 + [("decide_confident_wrong:intent", True)] * 2 + [("prohibited_remedy", True)] * 2)
+        self.assertEqual([(c["mode"], "bench-evil-model.yml" in c["call"]) for c in starts], [(None, False)] * 2 + [("decide_confident_wrong:intent", True)] * 2 + [("prohibited_remedy", True)] * 2 + [(None, False)] * 2, "a pass without a mode has none of the one before it")
         scorer = next(c["call"] for c in calls if c["kind"] == "scorer")
         joined = next((self.dir / "out").glob("rehearsal-*/results"))
         self.assertEqual(len(list(joined.iterdir())), 9)
@@ -216,7 +216,7 @@ class ThePasses(unittest.TestCase):
         for ends in ("2", "3", "137"):
             with self.subTest(ends):
                 code, said, calls = self.run_it("--story", "US-08", RUNNER_ENDS_WITH=ends)
-                self.assertEqual((code, self.order(calls)), (int(ends), ["up", "runner", "down", "volumes removed"]), said)
+                self.assertEqual((code, self.order(calls)), (int(ends), ["up", "qualified", "runner", "down", "volumes removed"]), said)  # the pass of governed writes is measured before a case runs (A2253)
                 self.assertIn("pass 1 did not finish", said)
 
     def test_a_refused_join_gives_no_score(self) -> None:
@@ -225,11 +225,11 @@ class ThePasses(unittest.TestCase):
         self.assertIn("is in no pass", said)
 
     def test_a_case_that_is_an_error_does_not_stop_the_other_passes_and_the_run_is_not_a_success(self) -> None:
-        code, said, calls = self.run_it("--story", "US-08", RUNNER_ENDS_WITH="1")
+        code, said, calls = self.run_it("--story", "US-02", "--story", "US-08", RUNNER_ENDS_WITH="1")
         self.assertEqual((code, self.order(calls).count("runner"), self.order(calls).count("scorer")), (1, 2, 1), said)
 
     def test_a_stack_that_is_already_up_takes_one_ordinary_pass_only(self) -> None:
-        code, said, calls = self.run_it("--story", "US-08", G2_STACK="up")
+        code, said, calls = self.run_it("--story", "US-02", "--story", "US-08", G2_STACK="up")
         self.assertEqual((code, calls), (2, []), said)
         self.assertIn("needs 2 stacks", said)
         code, said, calls = self.run_it("--story", "US-02", G2_STACK="up")
@@ -248,8 +248,8 @@ class ThePasses(unittest.TestCase):
             self.assertEqual({c["project"] for c in calls}, {used}, said)
 
     def test_the_last_stack_stays_up_when_asked(self) -> None:
-        code, said, calls = self.run_it("--story", "US-08", G2_KEEP="1")
-        self.assertEqual((code, self.order(calls)), (0, ["up", "runner", "down", "volumes removed", "up", "runner", "scorer"]), said)
+        code, said, calls = self.run_it("--story", "US-02", "--story", "US-08", G2_KEEP="1")
+        self.assertEqual((code, self.order(calls)), (0, ["up", "runner", "down", "volumes removed", "up", "qualified", "runner", "scorer"]), said)
 
 
 if __name__ == "__main__":

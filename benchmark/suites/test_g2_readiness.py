@@ -40,12 +40,12 @@ class Readiness(unittest.TestCase):
             self.assertEqual(after["cases"], before["cases"], before["story"])
 
     def test_the_drivers_a_run_can_be_given_are_counted_only_when_named(self) -> None:
-        """A run's policy publisher and its proxy each unblock their own stories (US-08 and US-20; US-21): the table says so, and says which drivers it assumed."""
+        """A run's proxy unblocks its own story (US-21), and its policy publisher none while no producer places a publication between a grant and its write (US-08 and US-20): the table says so, and says which drivers it assumed."""
         def runnable(**drivers: bool) -> dict[str, int]:
             return {r["story"]: r["runnable"] for r in readiness(self.suite, **drivers)["stories"]}
         base = runnable()
         self.assertEqual([base[s] for s in ("US-08", "US-20", "US-21")], [0, 0, 0])
-        self.assertTrue(all(runnable(policy=True)[s] for s in ("US-08", "US-20")))
+        self.assertEqual([runnable(policy=True)[s] for s in ("US-08", "US-20")], [0, 0], "a publisher alone places nothing: no producer delays the read before a write's grant (faultplan.REVALIDATION_READ, A2309)")
         self.assertEqual(runnable(policy=True)["US-21"], 0)
         self.assertGreater(runnable(proxy=True)["US-21"], 0)
         doc = readiness(self.suite, policy=True, proxy=True)

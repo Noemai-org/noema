@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, load_strict
-from benchmark.runner.control import MockCaseControl
+from benchmark.runner.control import WebhookSenderControl
 from benchmark.runner.run import run_case
 from benchmark.runner.suite import LoadedCase, load_suite
 from benchmark.runner.test_landing import LandingLoader
@@ -16,7 +16,7 @@ from benchmark.runner.test_governed_events import World
 from benchmark.runner.test_run import Rig
 from benchmark.runner.test_webhooks import Fake
 from benchmark.runner.testdata import Script, reconstruction
-from benchmark.runner.webhooks import MockCaseWebhooks, WebhookNotDelivered, read_payloads
+from benchmark.runner.webhooks import SignedWebhooks, WebhookNotDelivered, read_payloads
 
 Json = dict[str, Any]
 SUITES = Path(__file__).resolve().parents[1] / "suites"
@@ -42,8 +42,8 @@ def announced() -> list[LoadedCase]:
     return [lc for lc in _G2 if any(e["event"].startswith("webhook:") for e in lc.case["events_timeline"])]
 
 
-def sender(fake: Fake, payloads: Json, now: Any = lambda: AT) -> MockCaseWebhooks:
-    made = MockCaseWebhooks(MockCaseControl(fake.url, "bench-secret"), payloads, "run-7")
+def sender(fake: Fake, payloads: Json, now: Any = lambda: AT) -> SignedWebhooks:
+    made = SignedWebhooks(WebhookSenderControl(fake.url, "bench-secret"), payloads, "run-7")
     made.clock = now
     return made
 

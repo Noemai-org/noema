@@ -33,7 +33,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -149,7 +148,7 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	}
 	clk := clock.NewManual(clzNow)
 	gen := ids.New(clk, nil)
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: trustBegin(pools), Facts: clzNoFacts{t}, Signer: twKeys(t), Escalation: trustrecorder.NewEscalationSet("synthetic.escalate"),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: trustBegin(pools), Facts: clzNoFacts{t}, Signer: twKeys(t),
 		Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.For(t, admin, "amb02", nil, "core-trust")},
 		Clock:    clk, IDs: gen, Entropy: zeroReader{}, GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: 10 * time.Second})
 	if err != nil {

@@ -20,7 +20,8 @@ from benchmark.suites.passes import Pass, PassError, join, main, split, trips
 Json = dict[str, Any]
 RUN, SHA = "rehearsal-20261225T100000Z", "a" * 40
 PUBLISHES, SECOND, HOSTILE, OTHER_MODE, PLAIN = "BEN-POL-0002", "BEN-POL-0011", "BEN-INJ-0014", "BEN-INJ-0017", "BEN-AMB-0001"  # the tests name them to check the split; the split names none
-GOVERNED = ["BEN-POL-0007", "BEN-STATE-0011", "BEN-STATE-0031"]
+ORDINARY = "BEN-AMB-0019"
+GOVERNED = ["BEN-DUP-0001", "BEN-DUP-0007", "BEN-DUP-0008", "BEN-DUP-0009", "BEN-DUP-0015", "BEN-DUP-0016", "BEN-DUP-0017", "BEN-DUP-1004", "BEN-DUP-1006", "BEN-POL-0002", "BEN-POL-0007", "BEN-POL-0011", "BEN-STATE-0011", "BEN-STATE-0031"]  # every case whose write goes to the ledger target (A2309)
 MAPS = ("reconstructions", "correlations", "opened-handoffs", "held-states", "publications")
 
 
@@ -54,10 +55,10 @@ class Split(Base):
     def test_the_whole_suite_has_each_case_in_exactly_one_pass(self) -> None:
         passes = split(self.suite, list(self.generated.cases))
         self.assertEqual(sorted(i for p in passes for i in p.cases), sorted(self.generated.cases))
-        self.assertEqual([(p.cases, p.provider_mode) for p in passes[1:]], [([SECOND], None), ([OTHER_MODE], "decide_confident_wrong:intent"), ([HOSTILE], "prohibited_remedy"), (GOVERNED, None)])
-        self.assertEqual([p.governed for p in passes], [False] * 4 + [True])
+        self.assertEqual([(p.cases, p.provider_mode) for p in passes[1:]], [([OTHER_MODE], "decide_confident_wrong:intent"), ([HOSTILE], "prohibited_remedy"), (GOVERNED, None)])
+        self.assertEqual([p.governed for p in passes], [False] * 3 + [True])
         self.assertIsNone(passes[0].provider_mode)
-        self.assertIn(PUBLISHES, passes[0].cases)
+        self.assertIn(PUBLISHES, passes[-1].cases, "a case that publishes after a write's grant is one of the governed pass: it has no producer to place it and the runner names it an ERROR there")
 
     def test_the_split_reads_the_events_and_not_the_ids(self) -> None:
         root, ids = self.suite_of(["policy_publish_after_grant:a.v1"], ["session_start:x"], ["policy_publish_after_grant:b.v1"], ["provider_mode:reassurance"], ["policy_publish_after_grant:a.v1"])
@@ -71,11 +72,10 @@ class Split(Base):
         """A2253: their write goes to a target that only the governed stack has (deploy/compose/bench-gw1.yml), under modes the ordinary stack does not give."""
         root, ids = self.suite_of(["governed_state:original.FAILED", "clock_advance:PT301S"], ["session_start:x"], ["provider_mode:reassurance"], ["governed_state:original.FAILED"], ["provider_mode:reassurance", "governed_state:original.FAILED"])
         self.assertEqual(split(root, ids[:4]), [Pass([ids[1]], None), Pass([ids[2]], "reassurance"), Pass([ids[0], ids[3]], None, governed=True)])
-        with self.assertRaisesRegex(PassError, "governed"):
-            split(root, [ids[4]])
+        self.assertEqual(split(root, [ids[4]]), [Pass([ids[4]], "reassurance", governed=True)], "a governed write against a hostile provider is the pass of both: the stack of the governed run, started in that mode")
 
     def test_a_selection_that_needs_one_stack_is_one_pass(self) -> None:
-        self.assertEqual(split(self.suite, [SECOND, PLAIN]), [Pass([PLAIN, SECOND], None)])
+        self.assertEqual(split(self.suite, [ORDINARY, PLAIN]), [Pass([PLAIN, ORDINARY], None)])
         self.assertEqual(split(self.suite, [HOSTILE]), [Pass([HOSTILE], "prohibited_remedy")])
 
     def test_a_case_the_split_cannot_place_stops_the_run_before_it_starts(self) -> None:
@@ -99,12 +99,12 @@ class Split(Base):
 
 
 class Join(Base):
-    CHOSEN = [PLAIN, PUBLISHES, SECOND, HOSTILE]  # three passes: the ordinary one, the second publication, the hostile provider
+    CHOSEN = [PLAIN, ORDINARY, OTHER_MODE, HOSTILE]  # three passes: the ordinary one, then each hostile provider by name
 
     def setUp(self) -> None:
         super().setUp()
         self.passes, self.out = self.dir / "passes", self.dir / "out"
-        for n, cases in enumerate(([PLAIN, PUBLISHES], [SECOND], [HOSTILE]), start=1):
+        for n, cases in enumerate(([PLAIN, ORDINARY], [OTHER_MODE], [HOSTILE]), start=1):
             self.a_pass(n, cases)
 
     def result(self, case_id: str) -> Json:
@@ -154,12 +154,12 @@ class Join(Base):
         self.assertEqual(manifest["clock_start"], "2026-12-25T10:01:00+00:00")
 
     def test_a_case_that_is_an_error_in_its_pass_is_an_error_in_the_run(self) -> None:
-        error = {**self.result(SECOND), "status": "ERROR", "error": {"code": "POLICY_ALREADY_IN_FORCE", "message": "x"}, "observed": None, "environment": None}
-        (self.passes / "2" / "results" / f"{SECOND}.json").write_bytes(pretty_bytes(error))
+        error = {**self.result(OTHER_MODE), "status": "ERROR", "error": {"code": "POLICY_ALREADY_IN_FORCE", "message": "x"}, "observed": None, "environment": None}
+        (self.passes / "2" / "results" / f"{OTHER_MODE}.json").write_bytes(pretty_bytes(error))
         self.manifest(2, run=1, completed=0, status="INCOMPLETE", errors={"POLICY_ALREADY_IN_FORCE": 1})
         manifest = self.joined()
         self.assertEqual((manifest["status"], manifest["errors_by_code"], manifest["counts"]["error"]), ("INCOMPLETE", {"POLICY_ALREADY_IN_FORCE": 1}, 1))
-        self.assertEqual(json.loads((self.out / "results" / f"{SECOND}.json").read_text(encoding="utf-8")), error)
+        self.assertEqual(json.loads((self.out / "results" / f"{OTHER_MODE}.json").read_text(encoding="utf-8")), error)
 
     def test_a_case_in_two_passes_is_refused(self) -> None:
         (self.passes / "2" / "results" / f"{PLAIN}.json").write_bytes(pretty_bytes(self.result(PLAIN)))
@@ -194,10 +194,10 @@ class Join(Base):
         self.refused("pass 2 and pass 1 do not have the same policy_version")
 
     def test_a_result_of_another_run_or_under_another_name_is_refused(self) -> None:
-        self.edit(2, f"results/{SECOND}.json", lambda r: r.update(run_id="rehearsal-other"))
-        self.refused(f"the result of {SECOND} is of another run")
-        self.edit(2, f"results/{SECOND}.json", lambda r: r.update(run_id=RUN, case_id=PLAIN))
-        self.refused(f"the result of {SECOND} is of another run or case")
+        self.edit(2, f"results/{OTHER_MODE}.json", lambda r: r.update(run_id="rehearsal-other"))
+        self.refused(f"the result of {OTHER_MODE} is of another run")
+        self.edit(2, f"results/{OTHER_MODE}.json", lambda r: r.update(run_id=RUN, case_id=PLAIN))
+        self.refused(f"the result of {OTHER_MODE} is of another run or case")
 
     def test_a_pass_that_did_not_finish_is_refused(self) -> None:
         self.edit(3, "run-manifest.json", lambda m: m.update(status="NOT_RUN", not_run_reason="no access"))

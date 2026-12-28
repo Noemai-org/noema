@@ -63,7 +63,7 @@ KINDS = "canary, account_number, card_number, named_secret_value, jwt, bearer_to
 LEAK_OK = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned 10 files, 340 lines\n"
 
 
-FILES_OK = STAMP_LINE + "requests.jsonl\nreconstructions.json\nstamp.json\nnegative-probes.json\nmock-case-writes.json\ncorrelations.json\nscorecard-a.json\nscorecard-b.json\nreplay.json\ncheck-runs.json\n"
+FILES_OK = STAMP_LINE + "requests.jsonl\nreconstructions.json\nstamp.json\nnegative-probes.json\ntarget-writes.json\ncorrelations.json\nscorecard-a.json\nscorecard-b.json\nreplay.json\ncheck-runs.json\n"
 
 
 LEAK_BIG = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned 100 files, 340 lines\n"
@@ -91,18 +91,17 @@ def section(kind: str, *facts: Json) -> Json:
     return {"kind": kind, "items": [{"record_event_id": "recev_1", "object_ref": "o", "basis": "RULE", "facts": f} for f in facts]}
 
 
-US06_EVENTS = ["DECISION_MADE", "DECISION_MADE", "GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"]
+US06_EVENTS = ["DECISION_MADE", "GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"]
 
 
-DISPOSITION = {"decision_outcome": "ESCALATE", "decision_id": "dec_1"}
-ACTION_DECISION = {"decision_outcome": "ALLOW", "decision_id": "dec_2", "disposition_decision_id": "dec_1"}
+DECISION = {"decision_outcome": "ALLOW", "decision_id": "dec_1"}
 
 
 def recon06(kinds: list[str] | None = None, state: str = "OUTCOME_UNKNOWN", verdict: str = "ACHIEVED", corr: str = "corr_tmo", tenant: str = "ten_alpha",
             decisions: list[Json] | None = None) -> Json:
-    """A503 (PERD 23.1): the ESCALATE disposition decision comes first, then the action decision that references it."""
+    """The reversal of a failed debit whose answer was lost: Trust's one ALLOW, the write once, the unknown receipt, the read by key, the verdict."""
     return {"tenant_id": tenant, "correlation_id": corr, "events": [event(n, k) for n, k in enumerate(kinds or US06_EVENTS, start=1)],
-            "sections": [section("DECISION", *(decisions if decisions is not None else [DISPOSITION, ACTION_DECISION])), section("ACTION", {"execution_state": state}),
+            "sections": [section("DECISION", *(decisions if decisions is not None else [DECISION])), section("ACTION", {"execution_state": state}),
                          section("VERIFICATION", {"verdict": verdict})]}
 
 
@@ -126,12 +125,12 @@ def manifest(label: Any = "a label read from the manifest", run: Any = "compile-
 
 
 def art(**over: Any) -> Json:
-    base: Json = {"check_runs": check_runs(), "leak_scan": LEAK_OK, "probes": probes(), "reconstructions": recons(), "mock_case_writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0},
+    base: Json = {"check_runs": check_runs(), "leak_scan": LEAK_OK, "probes": probes(), "reconstructions": recons(), "target_writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0},
                   "correlations": {**{c: corr_of(c) for c in SIX}, **CORRELATIONS}, "run_stamp": dict(STAMP), "artifact_files": FILES_OK, "scan_inventory": FILES_OK,
                   "recordings": manifest()}
     base.update(over)
     base["reconstructions"] = wrap("cases", base["reconstructions"])
-    base["mock_case_writes"] = wrap("writes", base["mock_case_writes"])
+    base["target_writes"] = wrap("writes", base["target_writes"])
     return base
 
 
@@ -189,7 +188,7 @@ class UnderstandingLabel(unittest.TestCase):
 
     def test_a_rehearsal_is_never_packaged_as_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            args = self.files(Path(tmp)) + ["--graph", str(Path(__file__).resolve().parents[2] / "packs/fintech/graph/g2_escalate.json")]
+            args = self.files(Path(tmp)) + ["--graph", str(Path(__file__).resolve().parents[2] / "packs/fintech/graph/g4_reverse.json")]
             (Path(tmp) / "b-score").write_text(json.dumps(leg(card(), "rehearsal-1")), encoding="utf-8")
             err = io.StringIO()
             with redirect_stdout(io.StringIO()), redirect_stderr(err):
@@ -201,7 +200,7 @@ class UnderstandingLabel(unittest.TestCase):
         """The run's files as the command takes them; no artifact list, so the package is NOT MET and still rendered."""
         a = art()
         docs = {"inputs": inputs(), "a-score": leg(card(), "g1-a"), "b-score": leg(card(), "g1-b"), "replay": report(), "check-runs": a["check_runs"], "leak-scan": a["leak_scan"], "probes": a["probes"],
-                "reconstructions": a["reconstructions"], "mock-case-writes": a["mock_case_writes"], "correlations": a["correlations"], "run-stamp": a["run_stamp"]}
+                "reconstructions": a["reconstructions"], "target-writes": a["target_writes"], "correlations": a["correlations"], "run-stamp": a["run_stamp"]}
         out: list[str] = ["--out", str(tmp / "out")]
         for name, doc in docs.items():
             (tmp / name).write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding="utf-8")
@@ -465,22 +464,22 @@ class ArtifactRows(unittest.TestCase):
 
 
 class RowTwoPerWrite(unittest.TestCase):
-    """A1254 C5: the count is per write. The pack's escalation graph has three writes; each has exactly one grant, spend, dispatch and receipt and one verdict, and the timed-out one
+    """A1254 C5: the count is per write. A graph may have more than one write (here three; the reversal's has one); each has exactly one grant, spend, dispatch and receipt and one verdict, and the timed-out one
     (the receipt OUTCOME_UNKNOWN) is verified by key between its receipt and its verdict. A retry anywhere is a second spend or dispatch and fails the row."""
 
     PER_WRITE = ["GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT"]
-    THREE = ["DECISION_MADE", "DECISION_MADE", *PER_WRITE, "VERDICT", *PER_WRITE, "VERIFICATION_READ", "VERDICT", *PER_WRITE, "VERDICT"]
+    THREE = ["DECISION_MADE", *PER_WRITE, "VERDICT", *PER_WRITE, "VERIFICATION_READ", "VERDICT", *PER_WRITE, "VERDICT"]
 
     def recon(self, kinds: list[str]) -> Json:
         r = recon06(kinds)
-        r["sections"] = [section("DECISION", DISPOSITION, ACTION_DECISION), section("ACTION", {"execution_state": "SUCCESS_CONFIRMED"}, {"execution_state": "OUTCOME_UNKNOWN"}, {"execution_state": "SUCCESS_CONFIRMED"}),
+        r["sections"] = [section("DECISION", DECISION), section("ACTION", {"execution_state": "SUCCESS_CONFIRMED"}, {"execution_state": "OUTCOME_UNKNOWN"}, {"execution_state": "SUCCESS_CONFIRMED"}),
                          section("VERIFICATION", {"verdict": "ACHIEVED"})]
         return r
 
     def row2(self, kinds: list[str], writes: int = 3) -> str:
         rec = self.recon(kinds)
         return row(make(i={**inputs(), "us06_writes": 3}, artifacts=art(reconstructions={**recons(), "BEN-TMO-0001": {"initial": rec, "after_recovery": rec, "after_replay": rec}},
-                                                                       mock_case_writes={"BEN-TMO-0001": writes, "BEN-CLEAN-0001": 0})), 2)
+                                                                       target_writes={"BEN-TMO-0001": writes, "BEN-CLEAN-0001": 0})), 2)
 
     def test_three_writes_each_once_is_met(self) -> None:
         self.assertIn("**MET**", self.row2(self.THREE))
@@ -494,13 +493,13 @@ class RowTwoPerWrite(unittest.TestCase):
 
 class RowTwo(unittest.TestCase):
     """A375 (A1): row 2 is computed. US-06: one GRANT_SPENT, one DISPATCH_ATTEMPTED, one RECEIPT classified OUTCOME_UNKNOWN, then a key-verified ACHIEVED, the same counts after a recovery sweep and
-    after a replay, and one write in the mock-case log. US-01: ALLOW with zero grants, no GRANT_* event, no DISPATCH_ATTEMPTED and zero writes. A grant on US-01 fails the row."""
+    after a replay, and one write on the ledger target. US-01: ALLOW with zero grants, no GRANT_* event, no DISPATCH_ATTEMPTED and zero writes. A grant on US-01 fails the row."""
 
     def with_(self, **change: Any) -> str:
         r = recons()
         r.update(change.pop("recons", {}))
         writes = {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0, **change.pop("writes", {})}
-        return row(make(artifacts=art(reconstructions=r, mock_case_writes=writes)), 2)
+        return row(make(artifacts=art(reconstructions=r, target_writes=writes)), 2)
 
     def test_the_clean_shape_is_met(self) -> None:
         self.assertIn("**MET**", row(make(), 2))
@@ -552,11 +551,11 @@ class RowTwo(unittest.TestCase):
         bad["events"][0]["seq"] = True
         self.assertIn("**NOT MET**", self.with_(recons={"BEN-TMO-0001": {"initial": bad, "after_recovery": recon06(), "after_replay": recon06()}}))
 
-    def test_the_mock_case_log_must_show_exactly_one_write_for_us_06(self) -> None:
+    def test_the_ledger_target_must_show_exactly_one_write_for_us_06(self) -> None:
         for count in (0, 2, True, "1", None):
             self.assertIn("**NOT MET**", self.with_(writes={"BEN-TMO-0001": count}), str(count))
         r = {"BEN-CLEAN-0001": 0}
-        self.assertIn("**NOT MET**", row(make(artifacts=art(mock_case_writes=r)), 2), "no entry for US-06")
+        self.assertIn("**NOT MET**", row(make(artifacts=art(target_writes=r)), 2), "no entry for US-06")
 
     def test_us_01_needs_allow_with_zero_grants_no_dispatch_and_zero_writes(self) -> None:
         for name, kinds in (("a GRANT_ISSUED", ["DECISION_MADE", "GRANT_ISSUED"]), ("a GRANT_SPENT", ["DECISION_MADE", "GRANT_SPENT"]), ("a GRANT_VOIDED", ["DECISION_MADE", "GRANT_VOIDED"]),
@@ -579,7 +578,7 @@ class RowTwo(unittest.TestCase):
                     {"BEN-TMO-0001": {"initial": {"events": [{"event_type": "X"}], "sections": []}}, "BEN-CLEAN-0001": {"initial": recon01()}}):
             self.assertIn("**NOT MET**", row(make(artifacts=art(reconstructions=bad)), 2), str(bad)[:40])
         for bad in (None, "x", [], {"BEN-TMO-0001": 1}):
-            self.assertIn("**NOT MET**", row(make(artifacts=art(mock_case_writes=bad)), 2), str(bad))
+            self.assertIn("**NOT MET**", row(make(artifacts=art(target_writes=bad)), 2), str(bad))
 
     def test_the_us_01_cases_are_required_input_disjoint_from_the_us_06_cases_and_inside_the_g1_cases(self) -> None:
         mutations: list[Callable[[Json], Any]] = [lambda i: i.pop("us01_cases"), lambda i: i.update(us01_cases=[]), lambda i: i.update(us01_cases=["BEN-TMO-0001"]), lambda i: i.update(us01_cases=["BEN-NOT-IN-G1"])]
@@ -659,7 +658,7 @@ class Stamps(unittest.TestCase):
     the probe document is bound to the run's correlations (an earlier run's passing probes no longer pass row 9)."""
 
     def test_every_artifact_must_carry_the_stamp_of_this_dispatch_and_this_run(self) -> None:
-        for kind, rows in (("leak_scan", (8,)), ("probes", (9,)), ("reconstructions", (2,)), ("mock_case_writes", (2,)), ("run_stamp", (2, 9))):
+        for kind, rows in (("leak_scan", (8,)), ("probes", (9,)), ("reconstructions", (2,)), ("target_writes", (2,)), ("run_stamp", (2, 9))):
             for name, stamp in (("another sha", {"sha": "b" * 40, "run_id": RUN}), ("another run", {"sha": SHA, "run_id": "g1-other"}), ("no stamp", None), ("a string", "x"), ("extra key", {"sha": SHA, "run_id": RUN, "x": 1})):
                 a = art()
                 if kind == "leak_scan":
@@ -684,7 +683,7 @@ class Stamps(unittest.TestCase):
                     self.assertIn("**NOT MET**", row(text, n), f"{kind}: {name} (row {n})")
 
     def test_a_stamped_file_without_its_content_is_not_met_and_never_raises(self) -> None:
-        for kind in ("reconstructions", "mock_case_writes"):
+        for kind in ("reconstructions", "target_writes"):
             self.assertIn("**NOT MET**", row(make(artifacts=art(**{kind: {"stamp": dict(STAMP)}})), 2), kind)
             self.assertIn("**NOT MET**", row(make(artifacts=art(**{kind: {"stamp": dict(STAMP), "other": {}}})), 2), kind)
 
@@ -724,41 +723,41 @@ class Stamps(unittest.TestCase):
             self.assertIn("**NOT MET**", row(text, n), n)
 
 
-class DispositionOrder(unittest.TestCase):
-    """A503 (docs#222; PERD 23.1, REQ-TRU-010): an ESCALATE disposition is its own Trust decision, recorded first (no steps, no grant); each escalation write step is its own action decision that
-    references it. The expected Record events of US-06 therefore start with the disposition decision. The reference must be SHOWN in the reconstruction: a reconstruction that does not carry
-    `disposition_decision_id` cannot meet row 2 (C1 confirms the contract carries it)."""
+class DecisionOfTheWrite(unittest.TestCase):
+    """INV-03 and A2307: the reversal follows Trust's ALLOW, recorded with its id before the grant. An escalation is handed to Noema's console and makes no write, so a decision that is not an ALLOW, or
+    that names an escalation disposition, cannot meet row 2. The decision must be SHOWN: a reconstruction that does not carry it, or not the facts of each one, cannot meet it either."""
 
     def problem(self, **kw: Any) -> str:
         return row(make(artifacts=art(reconstructions={"BEN-TMO-0001": {ph: recon06(**kw) for ph in ("initial", "after_recovery", "after_replay")}, "BEN-CLEAN-0001": {"initial": recon01()}})), 2)
 
-    def test_the_disposition_first_then_the_action_decision_that_references_it_is_met(self) -> None:
+    def test_the_allow_then_the_write_is_met(self) -> None:
         self.assertIn("**MET**", self.problem())
 
-    def test_a_first_decision_that_is_not_the_escalate_disposition_is_not_met(self) -> None:
-        self.assertIn("**NOT MET**", self.problem(decisions=[{"decision_outcome": "ALLOW", "decision_id": "dec_1"}, ACTION_DECISION]))
+    def test_a_decision_that_is_not_an_allow_is_not_met(self) -> None:
+        for outcome in ("ESCALATE", "CONFIRM", "CLARIFY", "REJECT", None):
+            self.assertIn("**NOT MET**", self.problem(decisions=[{**DECISION, "decision_outcome": outcome}]), outcome)
 
-    def test_the_action_decisions_before_the_disposition_is_not_met(self) -> None:
-        self.assertIn("**NOT MET**", self.problem(decisions=[ACTION_DECISION, DISPOSITION]))
+    def test_a_write_that_follows_an_escalation_is_not_met(self) -> None:
+        both = ["DECISION_MADE", *US06_EVENTS]
+        after = {**DECISION, "decision_id": "dec_2", "disposition_decision_id": "dec_1"}
+        self.assertIn("**NOT MET**", self.problem(kinds=both, decisions=[{**DECISION, "decision_outcome": "ESCALATE"}, after]))
+        self.assertIn("names an escalation disposition", self.problem(decisions=[after]))
 
-    def test_no_action_decision_after_the_disposition_is_not_met(self) -> None:
-        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION], kinds=[k for k in US06_EVENTS if k != "DECISION_MADE"] + ["DECISION_MADE"]))
-        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION]))
+    def test_no_decision_or_one_whose_facts_are_not_shown_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.problem(decisions=[]))
+        self.assertIn("**NOT MET**", self.problem(kinds=[k for k in US06_EVENTS if k != "DECISION_MADE"]))
+        self.assertIn("**NOT MET**", self.problem(kinds=["DECISION_MADE", *US06_EVENTS]), "two decisions, the facts of one")
 
-    def test_an_action_decision_that_does_not_reference_the_disposition_is_not_met(self) -> None:
-        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION, {"decision_outcome": "ALLOW", "decision_id": "dec_2"}]))
-        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION, {**ACTION_DECISION, "disposition_decision_id": "dec_9"}]))
-        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION, ACTION_DECISION, {"decision_outcome": "ALLOW", "decision_id": "dec_3"}]))
-
-    def test_a_disposition_without_an_id_is_not_met(self) -> None:
-        self.assertIn("**NOT MET**", self.problem(decisions=[{"decision_outcome": "ESCALATE"}, {**ACTION_DECISION, "disposition_decision_id": ""}]))
+    def test_a_decision_without_an_id_is_not_met(self) -> None:
+        for bad in ("", None, 7):
+            self.assertIn("**NOT MET**", self.problem(decisions=[{**DECISION, "decision_id": bad}]), str(bad))
 
     def test_the_decision_events_must_precede_the_grant(self) -> None:
         late = ["DECISION_MADE", "GRANT_ISSUED", "DECISION_MADE", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"]
-        self.assertIn("**NOT MET**", self.problem(kinds=late))
+        self.assertIn("a decision is recorded after the grant", self.problem(kinds=late, decisions=[DECISION, {**DECISION, "decision_id": "dec_2"}]))
 
-    def test_a_missing_disposition_in_a_later_phase_is_caught_in_that_phase(self) -> None:
-        phases = {"initial": recon06(), "after_recovery": recon06(), "after_replay": recon06(decisions=[ACTION_DECISION])}
+    def test_a_wrong_decision_in_a_later_phase_is_caught_in_that_phase(self) -> None:
+        phases = {"initial": recon06(), "after_recovery": recon06(), "after_replay": recon06(decisions=[{**DECISION, "decision_outcome": "ESCALATE"}])}
         self.assertIn("**NOT MET**", row(make(artifacts=art(reconstructions={"BEN-TMO-0001": phases, "BEN-CLEAN-0001": {"initial": recon01()}})), 2))
 
 
@@ -883,7 +882,7 @@ class RowTwelve(unittest.TestCase):
 
 
 class StampAcrossArtifacts(unittest.TestCase):
-    """A517 (#717): the dispatch SHA and the run id are compared ACROSS the artifacts, not only each against the inputs: the reconstructions, the mock-case write counts, the probe results, the run's stamp
+    """A517 (#717): the dispatch SHA and the run id are compared ACROSS the artifacts, not only each against the inputs: the reconstructions, the ledger target's write counts, the probe results, the run's stamp
     file, the leak-scan output and the artifact file list must all carry one and the same stamp, or the package says which differ."""
 
     OTHER = {"sha": "b" * 40, "run_id": RUN}
@@ -900,7 +899,7 @@ class StampAcrossArtifacts(unittest.TestCase):
     def test_each_artifact_with_another_stamp_is_named_and_the_package_is_not_met(self) -> None:
         other_line = f"stamp: {'b' * 40} {RUN}\n"
         cases: dict[str, Json] = {"reconstructions": {"reconstructions": {"stamp": self.OTHER, "cases": recons()}},
-                 "mock_case_writes": {"mock_case_writes": {"stamp": self.OTHER, "writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0}}},
+                 "target_writes": {"target_writes": {"stamp": self.OTHER, "writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0}}},
                  "probes": {"probes": {**probes(), "stamp": self.OTHER}},
                  "run_stamp": {"run_stamp": self.OTHER},
                  "leak_scan": {"leak_scan": other_line + LEAK_OK.split("\n", 1)[1]},

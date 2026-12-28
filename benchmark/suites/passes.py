@@ -60,8 +60,7 @@ def split(suite: Path, chosen: list[str]) -> list[Pass]:
         mode = modes[0] if modes else ""
         publishes = any(e.startswith(f"{TRIGGER_EVENT}:") for e in events)
         governed = any(e.partition(":")[0] == GOVERNED for e in events)
-        if governed and (mode or publishes):
-            raise PassError(f"{case_id} needs the governed stack and another one")
+        publishes = publishes and not governed  # the one that publishes after a governed write's grant has no producer to place it (faultplan.REVALIDATION_READ): the runner names it an ERROR in the governed pass, and nothing is published
         groups[governed, mode, published[mode] if publishes else 0].append(case_id)
         published[mode] += publishes
     return [Pass(groups[key], key[1] or None, key[0]) for key in sorted(groups)]

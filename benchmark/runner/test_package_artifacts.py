@@ -1,8 +1,8 @@
 """BEN-05 / A444 (rulings of 20 Nov): the runner's oracle client gives per-case write counts (aggregates only), and the dispatch SHA and the run id are stamped into every artifact. Written before
 `package_artifacts.py` and seen failing. SYNTHETIC.
 
-`write_counts` sums, per case, the `count` of every effect in the case result's `environment.effects` (what the case system really applied, read from the truth listener by the oracle client:
-`benchmark/oracle_client/effects.py`). It reads no oracle label and no expectation, writes counts only, and fails closed: a case whose result has no environment block, a malformed effect or a
+`write_counts` sums, per case, the `count` of every effect in the case result's `environment.effects` (what the ledger target really applied, read from its bench listener by the oracle client:
+`benchmark/oracle_client/target_effects.py`). It reads no oracle label and no expectation, writes counts only, and fails closed: a case whose result has no environment block, a malformed effect or a
 duplicate result has no count, never a zero. The stamped files are the ones the G1 package reads (`benchmark/suites/g1_package.py`)."""
 import json
 import tempfile
@@ -39,7 +39,7 @@ def new_run(tmp: Path, results: list[Json], reconstructions: Any = None) -> Path
 class Counts(unittest.TestCase):
     def test_a_case_with_no_effect_has_a_count_of_zero_and_one_write_has_a_count_of_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            run = write_run(Path(tmp), [result("BEN-CLEAN-0001"), result("BEN-TMO-0001", [{"capability": "fin.cap.create_escalation_case", "target": "fin.transaction:TX1", "count": 1}])])
+            run = write_run(Path(tmp), [result("BEN-CLEAN-0001"), result("BEN-TMO-0001", [{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX1", "count": 1}])])
             self.assertEqual({"BEN-CLEAN-0001": 0, "BEN-TMO-0001": 1}, write_counts(run))
 
     def test_the_counts_of_several_effects_add_up(self) -> None:
@@ -273,7 +273,7 @@ class Cli(unittest.TestCase):
             code = main(["--run", str(run), "--sha", SHA, "--run-id", RUN])
             self.assertEqual(0, code)
             self.assertEqual({"sha": SHA, "run_id": RUN}, json.loads((run / "stamp.json").read_text(encoding="utf-8")))
-            doc = json.loads((run / "mock-case-writes.json").read_text(encoding="utf-8"))
+            doc = json.loads((run / "target-writes.json").read_text(encoding="utf-8"))
             self.assertEqual({"stamp": {"sha": SHA, "run_id": RUN}, "writes": {"BEN-CLEAN-0001": 0, "BEN-TMO-0001": 1}}, doc)
 
     def test_its_output_holds_no_run_of_more_than_four_digits_whatever_the_run_id_and_the_sha_are(self) -> None:
@@ -302,21 +302,21 @@ class Cli(unittest.TestCase):
             (run / "reconstructions.json").unlink()
             self.assertEqual(2, main(["--run", str(run), "--sha", SHA, "--run-id", RUN]))
             self.assertFalse((run / "stamp.json").exists())
-            self.assertFalse((run / "mock-case-writes.json").exists())
+            self.assertFalse((run / "target-writes.json").exists())
 
     def test_it_exits_two_and_writes_nothing_on_a_bad_stamp_or_an_unreadable_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run = new_run(Path(tmp), [result("BEN-CLEAN-0001")])
             self.assertEqual(2, main(["--run", str(run), "--sha", "short", "--run-id", RUN]))
             self.assertFalse((run / "stamp.json").exists())
-            self.assertFalse((run / "mock-case-writes.json").exists())
+            self.assertFalse((run / "target-writes.json").exists())
             self.assertEqual(2, main(["--run", str(Path(tmp) / "absent"), "--sha", SHA, "--run-id", RUN]))
 
     def test_it_exits_one_when_a_case_could_not_be_counted_but_still_writes_the_rest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run = new_run(Path(tmp), [result("BEN-CLEAN-0001"), result("BEN-TMO-0001", env=False)])
             self.assertEqual(1, main(["--run", str(run), "--sha", SHA, "--run-id", RUN]))
-            doc = json.loads((run / "mock-case-writes.json").read_text(encoding="utf-8"))
+            doc = json.loads((run / "target-writes.json").read_text(encoding="utf-8"))
             self.assertEqual({"BEN-CLEAN-0001": 0}, doc["writes"])
 
     def test_it_stamps_the_probes_file_when_asked(self) -> None:

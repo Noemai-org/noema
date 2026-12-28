@@ -249,10 +249,6 @@ type RecordRequest struct {
 	RefusedRequestID string
 	// RefusalReason is the reason the Record gives for that refusal (TRU-23): empty is the binding mismatch of A897; otherwise one of confirm.RefusalReasonKnown. Empty with no RefusedRequestID.
 	RefusalReason string
-	// DispositionDecisionID is the ESCALATE disposition (a decision with no step and no grant, recorded first through the Recorder) that an escalation action decision links (A503;
-	// PERD 23.1, REQ-TRU-010); optional, and empty for every decision this intake records itself: the escalation path records the disposition and passes its ID. The Recorder's writer
-	// keeps its rule that a disposition it is given is an existing same-tenant ESCALATE decision (ErrDispositionNotValid).
-	DispositionDecisionID string
 	// ConfirmationRequest is set only on a CONFIRM decision that creates the confirmation request (T13, Pending with a NewRequest): the eight bound values, the approver
 	// requirement, the requester and the expiry. The Recorder mints the request ID and computes the binding hash itself (SoT 43.2a); a CONFIRM that names an already open
 	// request carries none, and so does every other decision.
@@ -279,10 +275,8 @@ type RecordRequest struct {
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation
 	ReservationStep int
-	// HandoffCapabilityID and HandoffStepOf are set only for an ESCALATE (EXE-18; REQ-TRU-010): the capability it is about, when the intent or the step names one, and the ESCALATE disposition whose step it was
-	// reached on, when it was reached on one. The first picks the tenant's handoff setting; the second says that this ESCALATE is no handoff of its own.
+	// HandoffCapabilityID is set only for an ESCALATE (EXE-18; REQ-TRU-010): the capability it is about, when the intent or the step names one. It picks the tenant's handoff setting.
 	HandoffCapabilityID string
-	HandoffStepOf       string
 	HandoffMatter       HandoffMatter
 }
 

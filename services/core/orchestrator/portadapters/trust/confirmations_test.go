@@ -82,7 +82,7 @@ func cpBinding() confirm.BindingInput {
 }
 
 func cpOpen(requirement string) trustport.StoredRequest {
-	return trustport.StoredRequest{Request: confirm.Request{ID: "cfr_1", Binding: cpBinding(), Requirement: requirement, RequesterID: "prn_1", ExpiresAt: cpNow.Add(cpTTL).Unix()}}
+	return trustport.StoredRequest{Request: confirm.Request{ID: "cfr_1", Binding: cpBinding(), Requirement: requirement, RequesterID: "prn_1", ExpiresAt: cpNow.Add(cpTTL).Unix()}, Signed: true}
 }
 
 func cpAnswered(requirement string, ev confirm.Event) trustport.StoredRequest {
