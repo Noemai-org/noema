@@ -40,7 +40,7 @@ class Support(unittest.TestCase):
     def test_a_run_that_reaches_the_proxy_can_run_the_faults_mapped_to_it_and_one_that_does_not_cannot(self) -> None:
         """The report asks the same question as the run (`run.py` passes `proxy` to `split_plan`): US-21's rate-limited reads and the mapped injections need the proxy's control API."""
         suite = load_suite(suite_dir())
-        without, with_proxy = report(suite), report(suite, proxy=True)
+        without, with_proxy = report(suite, governed=True), report(suite, proxy=True, governed=True)  # the writes are the ledger's (A2309)
         self.assertIn("fault: mock-ledger HTTP_429", without["blocked_by"])
         self.assertNotIn("fault: mock-ledger HTTP_429", with_proxy["blocked_by"])
         self.assertLess(with_proxy["blocked_by"].get("fault: mock-customer INJECTION_PAYLOAD", 0), without["blocked_by"]["fault: mock-customer INJECTION_PAYLOAD"])

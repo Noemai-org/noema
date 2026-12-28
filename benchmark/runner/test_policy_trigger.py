@@ -8,6 +8,8 @@ from typing import Any
 
 from benchmark.runner.drivers import driven
 from benchmark.runner.env import RunEnv
+from benchmark.runner.policy import Publication
+from benchmark.runner.progress import Progress
 from benchmark.runner.faultplan import split_plan
 from benchmark.runner.run import CaseError, _publish_after_grant, run_case
 from benchmark.runner.support import reasons_for

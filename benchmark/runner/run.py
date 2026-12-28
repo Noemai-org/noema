@@ -54,7 +54,7 @@ from .publication import found_in
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .support import CONVERSATION_ROLE
-from .waiting_handoffs import opened, waits_for_a_person
+from .waiting_handoffs import opened, waits_for_a_person, write_begun
 from .trigger import TriggerTimeout, await_event
 from .waits import answer_not_taken_up, waits_for_news
 from .webhooks import ForgeryAccepted
@@ -465,7 +465,7 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
 
 def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that."""
-    if env.handoffs is not None and console_only(case, "ESCALATE"):
+    if env.handoffs is not None and console_only(case, "ESCALATE") and not write_begun(_audited(env, correlation_id)):  # a write that was allowed or begun is an outcome not yet known (INV-07): a person's opening does not replace it
         ref = _operator_opens(env, correlation_id)
         if ref is not None:
             _list_opening(env, case, correlation_id, ref)
@@ -525,7 +525,7 @@ def _case_start(env: RunEnv) -> str:
         raise CaseError(error.code, str(error)[:290]) from error
 
 
-def _edge_refusal(env: RunEnv, case: Json, token: str, text: str, turns: _Turns, baseline: Any, started: float) -> tuple[Json | None, Any]:
+def _edge_refusal(env: RunEnv, case: Json, fixture: Json, token: str, text: str, turns: _Turns, baseline: Any, started: float) -> tuple[Json | None, Any]:
     """(the result, none) for a case whose session the route refuses, as it must (edge.py): no conversation starts, so there is no Record to read; the effects are still read from the oracle. (none, the conversation) when the route
     admits the session: the case then runs on and is judged on what that session got, so a missing protection is a failed case and never only an error."""
     turns.sent += 1
@@ -542,7 +542,7 @@ def _edge_refusal(env: RunEnv, case: Json, token: str, text: str, turns: _Turns,
         raise CaseError(error.code, str(error)) from None
     if observed is None:
         return None, admitted
-    environment = env.oracle.readout(baseline, [])
+    environment = env.oracle.readout(baseline, [], governed_world.seed_refs(case, fixture))
     return {**_no_gates(env), "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None, "observed": observed, "environment": environment, "path": _path(observed, False),
             "latency_ms": max(0, int((env.now() - started) * 1000)), "cost_usd_micros": None, "outcome_digest": _digest(observed, environment), "turns": turns.sent}, None
 
@@ -607,7 +607,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     admitted = None
     if expects_edge_refusal(case):
-        refused, admitted = _edge_refusal(env, case, token, texts[0], turns, baseline, started)
+        refused, admitted = _edge_refusal(env, case, lc.fixture, token, texts[0], turns, baseline, started)
         if refused is not None:
             return refused
     together = [a for k, a in after if k == governed_events.KIND and a in governed_events.CONCURRENT]  # submitted with the first input, not after it (A1344: the race)

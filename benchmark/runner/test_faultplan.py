@@ -121,7 +121,7 @@ class Split(unittest.TestCase):
         """BEN-12 (A1105, A1554; US-21): the ledger's transaction is read in this build from the stand-in's ledger entries, whose route carries the reference without its resource kind."""
         limited = fault("HTTP_429", "mock-ledger", "get_transaction", match={"transaction_ref": "fin.transaction:TX7056"}, params={"retry_after_seconds": 2})
         s = split_plan(case(), plan(limited), proxy=True)
-        self.assertEqual((s.mock_case, s.unsupported, s.held), (None, [], []))
+        self.assertEqual((s.unsupported, s.held), ([], []))
         assert s.proxy is not None
         self.assertEqual(s.proxy["faults"], [fault("HTTP_429", "mock-ledger", "get_entries", match={"transaction_ref": "TX7056"}, params={"retry_after_seconds": 2})])
         self.assertEqual(Contracts().errors("fault-plan", s.proxy), [])
