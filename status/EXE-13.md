@@ -338,3 +338,24 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): CONFLICT 1 as before.
 - Files to read first: `execution/tripwire/packrules.go`.
 - Do not touch: `record/verify/verify.go` (D5).
+
+# Session 2026-12-25 05:00 WAT · EXE-13 · G2 (the migration takes number 0074, A1983)
+
+## Session summary
+- What changed (PR noema#1168): `0075_kill_switch_scope_engage.sql` is now `0074_kill_switch_scope_engage.sql`, and the comments that name it follow. noema#1177 withdrew its own 0074, so the number is free. No SQL statement changed: a renumber needs no second read (A1226).
+- Why: ruling A1983. The older sections of this file keep the number the file had then.
+- Tests: `platform/db`, `execution/tripwire` and `execution/ledger` pass. Regression cases added: none, because no behaviour changed.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0074, then the release pull request noema#1830.
+
+# Session 2026-12-28 · EXE-13 · IO (noema#1555: EL's findings 1 and 2)
+
+## Session summary
+- What changed (PR noema#1555): `origin/feat/EXE-13-tripwires` merged in (no rebase); the one conflict, in this file, keeps both sides' sections. The comments in `execution/tripwire/dbengage.go` and `dbengage_test.go` now name migration 0074 (EL's finding 2; comments only, no behaviour change).
+- EL finding 3 (no test proves that an unpinned file is never offered to `LoadAtStart`): the package takes only the verified, manifest-pinned bytes as its input and refuses a path the map does not hold (`TestAPackFileMustBeNamedAndPinned`); that the composition feeds it only those bytes is a property of the composition PR, and is to be tested there. Not fixable in this PR's allowlist.
+- EL finding 4 (`RefusalRecorder` writes OPS_ALERT_RAISED at 3.0, open question 2 of the audit, noema#1554): not ruled; nothing in this PR writes it. It needs a ruling before the composition.
+- Conflicts raised: none new. CONFLICT blocks 1 and 2 of the body were answered (A1528, A1529, A2155); the Architect has still to close them in the body.
+
+## Pre-work for the next agent
+- Exact next step: noema#1168 first, then retarget to `main` (A941).
