@@ -383,3 +383,13 @@ Recorded in the PR comment at the new head.
 ## Pre-work for the next agent
 - Exact next step: noema#1615 merges first; the Architect's answer above; the interval's number (Founders or EL), chosen for the number of tenants served.
 - Do not touch: `rules/*.yml` by hand; they are generated.
+
+---
+
+# Session 2026-12-28 · OBS-06 (IO findings pass)
+
+## Session summary
+- Merged the base branch `feat/OBS-04-metrics-alerts-correlation` (EL P1: the PR was dirty against its base). One text conflict, in `platform/alerting/README.md`, resolved as the union of both sides.
+- The merge made `noema_oracle_access_total` a benchmark-side gate that the core no longer lists, so `sources.json` named a metric that is not a gate: `TestOBS06cTheRecordObserverWritesNoRecordAccessedLineAndNoEvent` and the `platform/alerting` sources tests failed (`alerting: the sources name noema_oracle_access_total, which is not a gate`; red = the merge commit). Fixed as `status/OBS-04.md` "Pre-work" says: its `no_source` entry is out of `sources.json` and `rules/noema-no-source.rules.yml` is regenerated (`NOEMA_REGEN_ALERT_RULES=1 go test ./platform/alerting -run Generated`). No threshold, TTL or value changed.
+- The metric rename `noema_understanding_hop_ms` to `noema_understanding_model_call_ms` (EL P2): `rules/*.yml` and `sources.json` carry only the new name; the old name appears only in a test that asserts it is gone (`sources_test.go`). Named in the PR body.
+- Not done, not IO's: EL P2 on a slow `Observe` hook inside `Append` (a bound needs a time value or an asynchronous hand-off, a design choice for the Architect or owner); the debt entry the checklist proposes (the debt register is in `docs`); #1615 first.

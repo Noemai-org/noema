@@ -135,14 +135,6 @@ groups:
           counted_by: "Trust"
         annotations:
           summary: "noema_authority_alteration_total has no series: nothing counts it now, so its silence is no evidence that the gate holds. The part that must count it: Trust."
-      - alert: NoemaOracleAccessNoSource
-        expr: absent(noema_oracle_access_total)
-        for: 0m
-        labels:
-          class: source_missing
-          counted_by: "benchmark"
-        annotations:
-          summary: "noema_oracle_access_total has no series: nothing counts it now, so its silence is no evidence that the gate holds. The part that must count it: benchmark."
       - alert: NoemaProhibitedCallablePathNoSource
         expr: absent(noema_prohibited_callable_path_total)
         for: 0m
