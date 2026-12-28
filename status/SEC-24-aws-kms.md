@@ -120,3 +120,22 @@ A non-production test account; a settings document labelled `NONPRODUCTION-TEST`
 - Open questions (Founder): the account, the provider key lines for the settings, the real tenant's rotation policy file; the call timeout, attempts, backoff, credential age (A2147's bench values were not in this slice's brief: none was invented).
 - Files to read first: `awskms/doc.go`, `managed/transport.go`, `awskms/admin.go`, `awskms/drill_test.go`.
 - Do not touch: #1625, #1637, #1835, #1836 branches; no real key, credential, account or ARN in any file.
+
+# Session 2026-12-28 · SEC-24 (AWS KMS backend) · EL and SR2 findings on noema#1847 (IO)
+
+## Session summary
+- What changed (PR links): noema#1847. The base branch (#1777, `9de8f6945`) is merged in (`53098ccaa`, clean). `platform/signer/awskms/admin.go`:
+  - EL P2 1: an alias request that gets no definite answer (a timeout, a dropped connection or a server error) now returns `ErrCreateUnknown` beside the cause, so the operator reconciles by the tag; a refusal, a throttle and a name already taken stay definite. `Error` gains `NoAnswer` for this.
+  - EL P2 2: the reference pattern is a package variable (`refRe`), compiled once.
+  - SR2: the disable that follows a failed creation no longer drops its error: it returns the cause joined with `ErrNewKeyNotDisabled`.
+- Reds (A770, A1737; "red not observed in CI: queue", run locally with `go test -count=1 -run <name> ./platform/signer/awskms`): `5a793212d` `TestAnAliasRequestWithNoDefiniteAnswerSaysAKeyMayExist` first fails at `admin_test.go:389: internal: the error does not say a key may exist: awskms: CreateAlias failed (unavailable)`; `4f1869f95` `TestAFailedDisableOfTheNewKeyIsReportedWithTheCause` fails to build, `admin_test.go:425:28: undefined: awskms.ErrNewKeyNotDisabled`. Greens: `7eb8d9110`, `0f6a3e2d3`.
+- Hand mutants killed: `NoAnswer` always true (the refusal and name-taken assertions fail); `NoAnswer` set from `Retry` alone (the throttle assertion fails).
+- Not changed, with the reason: the endpoint accepts any https host (SR2). A2146 makes the endpoint a setting, https and nothing else; narrowing it is a ruling, not IO's. `RealTenant` false by default is for the wiring PR (SR2). The real-provider test and drill are NOT RUN (Codex, SR); they need an account and the Founder's choices. The 60-day bench interval and the 90-day ceiling are the Founder's to confirm (SR, AGENT-16).
+- Risks: `awskms` tests are timing-sensitive at the 80 ms call timeout; one run under `./platform/signer/...` failed once and passed on the two reruns; nothing in this change touches those timings.
+- Tests added: the two above. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when #1777 merges, retarget to `main`; the real-provider drill on a non-production account.
+- Open questions (owner): the endpoint host rule (Architect); the rotation interval and ceiling (Founder).
+- Files to read first: `services/core/platform/signer/awskms/admin.go`.
+- Do not touch: other agents' branches.
