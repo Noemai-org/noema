@@ -1,7 +1,7 @@
 # The Vellum Bank reference build in the `vellum` profile (ENV-23, ENV-24; A861; REQ-ENV-009, REQ-ENV-012). Included by ../docker-compose.yml. SYNTHETIC; a test environment, not a Noema deployable (DEC-2026-10-16 E5).
 # Nothing here is in `dev`, `ci`, `bench` or `demo`: start it with `--profile vellum`. Each target has its own database and its own file-mounted credentials, made by `vellum-credentials` into named volumes.
 # Networks: the target is on tushe_net (the enterprise side) and bench_net; its database on bench_net only. No published port. netcheck/vellum.py holds these.
-# Truth listeners (A934): each target binds its bench (truth) listener through `vellum-anchor`, an address that exists on bench_net only. The services must read `*_BENCH_BIND_VIA` and `*_BENCH_PORT` (as mock-case does); one that ignores them would bind on every address, and the vellum-profile run refuses that.
+# Truth listeners (A934): each target binds its bench (truth) listener through `vellum-anchor`, an address that exists on bench_net only. The services must read `*_BENCH_BIND_VIA` and `*_BENCH_PORT`; one that ignores them would bind on every address, and the vellum-profile run refuses that.
 networks:
   tushe_net:
     internal: true
@@ -27,7 +27,7 @@ volumes:
   mock_destination_db_credentials: {}
   mock_destination_db_data: {}
 services:
-  # A listener on bench_net only: each target binds its truth listener to the address it shares with this one (as hostility-proxy-anchor and mock-case do).
+  # A listener on bench_net only: each target binds its truth listener to the address it shares with this one (as hostility-proxy-anchor does).
   vellum-anchor:
     image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
     profiles: [vellum]

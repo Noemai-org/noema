@@ -16,12 +16,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/sigfixture"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 	"github.com/Noemai-org/noema/services/core/outcome/request"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
 
@@ -93,10 +91,7 @@ func rwDeadline(t *testing.T) context.Context {
 // newRWWorld makes two tenants, a spent grant with its signed receipt for tenant A, and each tenant's own outcome and Record-read login.
 func newRWWorld(t *testing.T) *rwWorld {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(rwDeadline(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	key := sigfixture.NewKey("recovery-write", 1)
 	sigfixture.Register(t, admin, key)
 	w := &rwWorld{admin: admin, parts: &executionParts{OutcomePools: map[string]*pgxpool.Pool{}}, records: rwRecords{}, verifier: &rwVerifier{result: outcomeverifier.Result{Verdict: outcomeverifier.Achieved}}}
