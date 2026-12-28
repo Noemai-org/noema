@@ -88,12 +88,16 @@ def forbidden_imports(source: str, package: str = PACKAGE) -> list[str]:
                 parts = package.split(".")[: len(package.split(".")) - (node.level - 1)]
                 base = ".".join(parts + ([node.module] if node.module else []))
             names = [base] + [f"{base}.{a.name}" for a in node.names]
+            if base == "importlib" or base.startswith("importlib."):
+                names.append("benchmark.<dynamic import>")
+            if any(a.name == "*" for a in node.names) and (base == "benchmark" or base.startswith("benchmark.")):
+                names.append("benchmark.<star import>")
         elif isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)):
             called = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
-            names = ["benchmark.<dynamic import>"] if called in {"import_module", "__import__"} else []
+            names = ["benchmark.<dynamic import>"] if called in {"import_module", "__import__", "exec", "eval"} else []
         else:
             names = []
-        found.extend(name for name in names if name.startswith(FORBIDDEN_MODULES) or name == "benchmark.<dynamic import>")
+        found.extend(name for name in names if name.startswith(FORBIDDEN_MODULES) or name in {"benchmark.<dynamic import>", "benchmark.<star import>"})
     return found
 
 

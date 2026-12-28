@@ -113,3 +113,16 @@ Tests: `test_surfaces.py`. They guard a property that already held, so they were
 | Symlinks and alternate mounts to the oracle | Codex | OPEN | the kit has no filesystem access to the oracle; this is a property of the deployment (compose) and not testable in these unit tests. Owner: IL (deploy) |
 | Gwsyn tier records | SR2 (non-blocking) | OPEN | Architect decision; this PR does not cover them |
 | Leave Draft with green CI at the final head | SR2, condition 4 | open | owner: BO1 |
+
+# Session 2026-12-28 · BEN-38 · Founder order, SR2's new finding (BO1)
+
+| finding | state | resolution |
+|---|---|---|
+| `forbidden_imports` misses `from importlib import import_module as im; im(...)`, `exec(...)`, `eval(...)` and `from benchmark import *` (SR2, 28 Dec, new finding 1) | fixed | red `e78009b51` (four planted sources the check returned nothing for: seen failing locally, `FAILED (failures=4)`; red not observed in CI: queue, A770), green: any `from importlib import ...` counts as a dynamic import; `exec` and `eval` count with `import_module` and `__import__`; a star import from a `benchmark` module is refused. The four sources are in `PLANTS`; the five allowed sources still pass. |
+
+Attacked before calling it done (what was tried, the Founder's order of 28 Dec, point 5):
+- `import importlib as il; il.import_module(...)`: found (the call name is `import_module`).
+- `getattr(__builtins__, "__import__")(...)`: NOT found. The check reads imports and named calls, not every way to reach the loader; the kit has no reason to touch `__builtins__`, and `test_no_kit_module_imports_...` runs it over every real module, none of which does. A residual limit of an AST check, stated here; the real fix is the container run, which is OPEN (owner: Founder).
+- `from benchmark.connector_kit import *`: refused too (stricter than needed; no kit module does it).
+- A comment or a string that only mentions `exec`: not refused (an AST check reads calls, not text); `NoOracle` keeps the text check for the held-out names.
+- Not run here: `test_live` needs PostgreSQL 17.11.
