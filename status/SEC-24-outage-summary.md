@@ -119,3 +119,6 @@ Finding: the gap is a visibility gap only. With no tracker in the core, a signin
 Open, named follow-up: compose `outage.Tracker` in `cmd/core` (a login per tenant for the emitter, the call timeout from configuration with no default, the sweeper calling `Settle`). Owner: the Architect to assign (EXE/SEC task).
 
 Local note: with the pgsodium shim, `TestAFailedAppendLosesNothingAndIsRetried/lie` fails because the shim's signature verification always returns true; it is a shim artifact, not a code defect (CI uses the real extension). Not observed in CI: queue.
+
+# Session 2026-12-28 · SEC-24-outage-summary · folded
+- [#1841](https://github.com/Noemai-org/noema/pull/1841) (head `1f662782a`) was merged, with a merge commit and no rebase, into [#1797](https://github.com/Noemai-org/noema/pull/1797)'s branch `feat/TRU-RELEASE-2b-decision-members-oidc` on the Founder's order of 28 Dec 2026 (Release bundle). Further work on this task goes on that branch. Its checks and attack notes are in the 28 Dec section of `status/TRU-RELEASE-2b.md`.
