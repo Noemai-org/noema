@@ -71,6 +71,8 @@ CREATE ROLE outcome_rw NOLOGIN;
 CREATE ROLE record_append NOLOGIN;
 CREATE ROLE evidence_rw NOLOGIN;
 CREATE ROLE orchestrator_rw NOLOGIN;
+-- The benchmark memory writer's group (DEBT-121, migration 0232): it holds CONNECT and EXECUTE on memory_observation_record and nothing else. No login joins it unless the bench stack makes one.
+CREATE ROLE memory_writer_rw NOLOGIN;
 GRANT record_append TO noema_migrator WITH ADMIN OPTION;
 -- The read and verification group roles (REC-03, REC-05; DEBT-04 option A). Migrations 0003 and 0006 grant to them and never create them.
 CREATE ROLE record_read NOLOGIN;
@@ -89,7 +91,7 @@ REVOKE ALL ON DATABASE noema FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal_visibility FROM PUBLIC;
 -- The core may connect and nothing more: no CREATE, no TEMPORARY. Rights on tables come from the per-power roles (migrations).
-GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_read, record_verify, record_emitter, evidence_verify;
+GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, memory_writer_rw, record_read, record_verify, record_emitter, evidence_verify;
 \connect noema
 -- DEC-2026-11-01 D10, D10a (EXE-08 slice B, ruling A2): pgsodium verifies Ed25519 signatures in the database; the private keys never are in it. The extension
 -- is created without shared_preload_libraries (no server key management). Its event trigger reads a setting that exists only when the library is preloaded,

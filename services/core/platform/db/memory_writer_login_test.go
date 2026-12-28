@@ -5,6 +5,7 @@ package db_test
 // appends Record events in the orchestrator's name. These tests run on a real PostgreSQL with every migration applied. All tenants, logins and observations are SYNTHETIC.
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,10 +98,34 @@ func TestTheMemoryWriterLoginCannotWriteAnotherTenantAndNoOtherPowerGainsTheFunc
 	}
 }
 
+// A login that is also a member of another power's role is refused, whichever group it joined first: the writer's group never combines with a decision path (the check of 0021 kept).
+func TestAMemoryWriterLoginThatIsAlsoAnotherPowerIsRefused(t *testing.T) {
+	admin, dsn := migratedDSN(t)
+	for i, other := range []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw"} {
+		tenant := fmt.Sprintf("ten_%d", i)
+		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, tenant); err != nil {
+			t.Fatal(err)
+		}
+		w := testpg.TenantLogin(t, admin, dsn, "memory_writer_rw", tenant)
+		var login string
+		if err := w.QueryRow(ctx(t), `SELECT session_user`).Scan(&login); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.Exec(ctx(t), `GRANT `+other+` TO "`+login+`"`); err != nil {
+			t.Fatal(err)
+		}
+		args := goodObservation()
+		args[0] = "mem_" + other
+		_, err := w.Exec(ctx(t), recordObservation, args...)
+		wantCode(t, err, denied, "a memory writer login that is also a member of "+other)
+	}
+}
+
+// executableFunctions lists the functions the role may call. A trigger function is left out: PostgreSQL refuses to call one by name, and it runs only as the trigger of a table.
 func executableFunctions(t *testing.T, pool *pgxpool.Pool, role string) []string {
 	t.Helper()
 	rows, err := pool.Query(ctx(t), `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-		 WHERE n.nspname = 'public' AND has_function_privilege($1, p.oid, 'EXECUTE') ORDER BY 1`, role)
+		 WHERE n.nspname = 'public' AND p.prorettype <> 'pg_catalog.trigger'::regtype AND has_function_privilege($1, p.oid, 'EXECUTE') ORDER BY 1`, role)
 	if err != nil {
 		t.Fatal(err)
 	}
