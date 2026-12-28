@@ -1,4 +1,4 @@
--- 0229: the console reads the handoffs of its own tenant, and how many wait (UI-08 slice 3; EXE-18 stacked; REQ-UI-003, REQ-SEC-004, REQ-TRU-010; INV-12; A1875, A2044, A2049, A2050).
+-- 0232: the console reads the handoffs of its own tenant, and how many wait (UI-08 slice 3; EXE-18 stacked; REQ-UI-003, REQ-SEC-004, REQ-TRU-010; INV-12; A1875, A2044, A2049, A2050).
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- Numbered above main's highest at the time (A2237, A2249); the second of two migrations to merge renumbers. It follows 0220 (the console's own role) and 0209 (the handoff builder's list, which this reads).

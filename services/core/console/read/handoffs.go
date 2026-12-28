@@ -2,7 +2,7 @@ package read
 
 // UI-08 slice 3 (REQ-UI-003, REQ-SEC-004, REQ-TRU-010; INV-04, INV-12, AGENT-21; A1875, A2044, A2049, A2050): the handoffs of the console's own tenant, and how many wait. The handoffs are the
 // handoff builder's (EXE-18): the list and the count are orchestrator/handoff/list, which read the ESCALATE decisions, the openings and Outcome's verification of the Record through the
-// functions of migrations 0209 and 0229. This file adds no second handoff record, no query of its own and no write.
+// functions of migrations 0209 and 0232. This file adds no second handoff record, no query of its own and no write.
 
 import (
 	"context"
