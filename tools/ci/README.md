@@ -84,7 +84,7 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 | `core.yml` | Uses `go_shards.py` | [core.yml](../../.github/workflows/core.yml) |
 | `core-temporal.yml` | Uses `temporal_gate.py` | [core-temporal.yml](../../.github/workflows/core-temporal.yml) |
 | `arch-lint.yml`, `contracts.yml`, `compose.yml` | Use `docs_only.py` | [arch-lint.yml](../../.github/workflows/arch-lint.yml) |
-| `benchmark`, `compose-scripts`, `core`, `hostility-proxy`, `mock-case`, `model`, `standin`, `toolfacade`, `ui`, `webhook-relay` | Use `changed_gate.py` (one regex each) | [core.yml](../../.github/workflows/core.yml) |
+| `benchmark`, `compose-scripts`, `core`, `hostility-proxy`, `model`, `standin`, `toolfacade`, `ui`, `webhook-relay` | Use `changed_gate.py` (one regex each) | [core.yml](../../.github/workflows/core.yml) |
 | `cancel-superseded.yml` | The only workflow with `actions: write` (reviewed in `check_workflow_permissions.py`) | [cancel-superseded.yml](../../.github/workflows/cancel-superseded.yml) |
 | Gitleaks config | Used by the secret scan | [.gitleaks.toml](../../.gitleaks.toml) |
 | Pull request template | Read by the trace check's tests | [pull_request_template.md](../../.github/pull_request_template.md) |

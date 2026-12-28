@@ -203,5 +203,16 @@ class TheWorkflows(unittest.TestCase):
         self.assertNotRegex(text, r"mock.case")
 
 
+class TheCaseSystemIsGone(unittest.TestCase):
+    """A2307 to A2310: the POC has no case system. Nothing that runs may name it; published contracts, merged migrations and recorded history keep the word and are not looked at here."""
+
+    def test_nothing_that_runs_names_the_retired_case_system(self) -> None:
+        self.assertFalse((ROOT / "synthetic" / "mock_case").exists(), "synthetic/mock_case is retired")
+        runs = [ROOT / "Makefile", ROOT / ".env.example", *(ROOT / ".github" / "workflows").glob("*.yml"),
+                *(p for p in COMPOSE.rglob("*") if p.suffix in {".yml", ".py", ".sh", ".json"} and "secrets" not in p.parts)]
+        self.assertGreater(len(runs), 40)
+        self.assertEqual([], [str(p.relative_to(ROOT)) for p in runs if re.search(r"(?i)mock[-_]?case", p.read_text(encoding="utf-8"))])
+
+
 if __name__ == "__main__":
     unittest.main()

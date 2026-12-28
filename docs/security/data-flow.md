@@ -320,5 +320,5 @@ flowchart LR
 
 - **Mode segment, ASSISTED approvals and the per-power grant keys.** None is built on `main`; they appear in `threat-model.md` section 8 as abuse cases with their tasks (TRU-20, TRU-21, UI-08, SEC-18 to SEC-21).
 - **Voice, partner callbacks, the Mode 2 edge.** Dashed above.
-- **Test infrastructure.** The oracle, the hostility proxy, the evil provider, `mock-case` and the Vellum targets sit on `bench_net` and `tushe_net` in test profiles only (PERD 65.1; `deploy/compose/netcheck/profiles.py`). No flow from them reaches a production path.
+- **Test infrastructure.** The oracle, the hostility proxy, the evil provider and the Vellum targets sit on `bench_net` and `tushe_net` in test profiles only (PERD 65.1; `deploy/compose/netcheck/profiles.py`). No flow from them reaches a production path.
 - **Networks.** The Compose file declares `edge_net` (internal), `svc_net` (internal), `data_net` (internal), `tushe_net` (internal), `bench_net` (internal), `provider_egress` (the model service only) and `ui_publish_net` (the UI only): `deploy/compose/docker-compose.yml:28` to `:50`. The core has no non-internal network.

@@ -317,6 +317,24 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 - Exact next step: when #1942 merges, retarget this PR to `main`.
 - Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
 
+# Session 2026-12-27 16:00 WAT · EXE-16, mock-case is retired (HO and a builder, A2309)
+
+## Audit (AGENTS 3a, 3b)
+| order item | Satisfied before this PR | What this PR does |
+|---|---|---|
+| Move every scenario and test that used mock-case to the ledger target, then retire mock-case in its own PR | scenarios and core tests moved in #1942; stacks in the bench-stacks PR | the safety tests of mock-case move into `synthetic/mock_ledger` first (`e4e8673b1`), then the synthetic case system, its workflow and its recordings go |
+| No safety test is deleted, only moved | n/a | the table in the PR body maps each retired test to the test that proves the property now |
+
+## Session summary
+- Commits: moved tests `e4e8673b1` (no red: the properties already held; nine hand mutants of the ledger were run against the moved files alone, none survived), red `d17822593` (nothing that runs may name the case system), retirement `acf73c691`, workflows `246e97f2f` (`mock-case.yml` deleted, `mock-race.yml` extended; CI, for the Founder), a wording fix `cfb9fdeec`.
+- `mock-race.yml` now also prints and checks TEN-03 and TEN-04 and runs on `main` when a mock changes; TEN-04's line says `seed=none` (it used to carry a number).
+- Not run: any real stack; see the bench-stacks PR.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after this merges, a hostile read from `main`.
+- Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
+
 # Session 2026-12-27 · EXE-16 (P2, the general write-connector check, #1905)
 
 ## Session summary
@@ -340,6 +358,18 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 - Also tested: a spent dispatch budget with no setting (no red of its own; it covers the same fix).
 - Hand mutants: dropping the hand-over test, dropping the fail-closed check and dropping the over-rate branch were all caught.
 - Conflicts raised: none; PERD 23.3 lets T12 hand over, so no conflict between A2285 and A225/A2121 remains.
+
+# Session 2026-12-27 18:00 WAT · EXE-16, mock-case retirement: the old-test-to-new-test mapping (HO, Codex review on #1945)
+
+## Session summary
+- What changed: `status/EXE-16-retired-tests.csv`, one row for each of the 165 top-level test functions deleted from `synthetic/mock_case/` and `benchmark/hostility_proxy/internal/proxy/record_test.go` (columns: old_file, old_test, disposition, receivers, reason). 116 are MOVED (each names one or more receiving tests, `ML:` in `synthetic/mock_ledger`, `PX:` in `benchmark/hostility_proxy`); 49 are GONE, each with its reason (the case system's own route, payload, capability, scoping or webhook sender, A2309). The five lincheck tests moved as a package (`internal/lincheck`) and are not in the deleted list.
+- Check, run on this head: every receiver exists as a `func Test...` in its tree (48 ML, 20 PX, none missing), and every receiver reports PASS in a verbose run (`mock_ledger`: `sh scripts/test.sh -race -count=1 -v ./...` against a throwaway PostgreSQL; hostility proxy: `go test -count=1 -v ./...`). One receiver, `TestTheBenchListenerRefusesToStartWithoutASetting`, fails in this container (`a host that has no net: it started on 192.0.2.2`: this container has a network address the test expects absent) and passes in CI.
+- Not shown here: the receiving tests running inside a real ledger stack in CI (no Docker daemon here; the workflow run needs the Founder's approval of the workflow commits).
+- The mapping is by property and name, written by hand from the old and new test sources. It does not prove two assertions equal, and a reviewer who disagrees with a row says which.
+
+## Pre-work for the next agent
+- Exact next step: when CI runs on this head, read the `race (mock_ledger)` and hostility-proxy jobs and confirm every receiver passes there.
+- Files to read first: `status/EXE-16-retired-tests.csv`.
 
 # Session 2026-12-27 15:30 WAT · EXE-16, #1942: the per-test mapping Codex asked for (HO)
 

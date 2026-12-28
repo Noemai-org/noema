@@ -8,7 +8,7 @@ Two halves of the proposer swap test meet in this folder: the model service writ
 
 ## Tasks and requirements
 
-- ENV-08 – Build mock-case (the swap test is recorded in `status/ENV-08.md`, 28 Oct 2026) – Done (tasks.csv)
+- ENV-08 (retired, EXE-16) – Build mock-case (the swap test is recorded in `status/ENV-08.md`, 28 Oct 2026) – Done (tasks.csv)
 - PERD REQs: not recorded in this folder; the files cite Intent Object (SoT §43.1, PERD §20.1, `contracts/schemas/intent-object.v1.json`)
 
 ## What is done

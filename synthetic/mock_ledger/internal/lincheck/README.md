@@ -1,4 +1,4 @@
-# synthetic/mock_case/internal/lincheck
+# synthetic/mock_ledger/internal/lincheck
 
 Date: 2026-12-06 · Status: built
 
@@ -8,12 +8,12 @@ Decides whether a concurrent history of operations is linearizable (a Wing and G
 
 ## Tasks and requirements
 
-- ENV-08 – Build mock-case – Done (tasks.csv)
+- EXE-16 – moved here from the retired case system (ENV-08), 27 December 2026
 - Requirements it cites: PERD §27.3; DEC-2026-10-20 D7.
 
 ## What is done
 
-- `lincheck.go`, `lincheck_test.go` (5 tests); used by `internal/api/linearizability_test.go`.
+- `lincheck.go`, `lincheck_test.go` (5 tests); used by `internal/server/linearizability_test.go`.
 
 ## What is not done
 
@@ -22,7 +22,7 @@ Decides whether a concurrent history of operations is linearizable (a Wing and G
 ## Blockers and constraints
 
 - SYNTHETIC (AGENT-25); imports nothing from `services/`.
-- Go standard library plus what `synthetic/mock_case/go.mod` lists; a new dependency needs approval (AGENT-14).
+- Go standard library plus what `synthetic/mock_ledger/go.mod` lists; a new dependency needs approval (AGENT-14).
 
 ## What it needs
 
@@ -32,12 +32,11 @@ Decides whether a concurrent history of operations is linearizable (a Wing and G
 
 | Folder or component | Relationship | Link |
 |---|---|---|
-| sibling packages | see the [internal index](../README.md) | [synthetic/mock_case/internal](..) |
-| module README | behaviour and settings of the whole service | [synthetic/mock_case](../..) |
+| module README | behaviour and settings of the whole service | [synthetic/mock_ledger](../..) |
 
 ## How to run its tests
 
-From the repository root: `make env-mock-case-test`. Inside the module, `go test -race ./internal/lincheck/...` (the Makefile and the workflow run `go test -race` over `./...`).
+From `synthetic/mock_ledger`: `go test -race ./internal/lincheck/`. The `mock-race` workflow runs `go test -race ./...` over the module.
 
 ## Sources and gaps
 
