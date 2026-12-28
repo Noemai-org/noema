@@ -173,5 +173,48 @@ class EachPlantTurnsTheSuiteRed(unittest.TestCase):
             self.assertNotEqual(0, ran.returncode, f"plant {name} was not caught: the suite stayed green")
 
 
+class ExecutedIsNotAPass(unittest.TestCase):
+    """SR2 on noema#1923, new finding 1: a COMPLETED result is the runner's end state; the case's scored verdict is separate. So a row whose cases all ran to the end is EXECUTED, never COVERED, and nothing the guard
+    prints or returns says "covered" or "passed" for it. A row is proved only by a scored verdict, which this guard does not read."""
+
+    def test_the_states_say_executed_and_never_covered(self) -> None:
+        self.assertEqual(("EXECUTED", "NOT_RUN", "UNCOVERED"), executed.STATES)
+
+    def test_a_completed_result_makes_its_row_executed_whatever_the_case_verdict_is(self) -> None:
+        failed_score = {**result("C1"), "verdict": {"correct": False}, "passed": False}
+        directory = write_results(Path(tempfile.mkdtemp()) / "r", [failed_score])
+        report = executed.coverage(doc(("A-01", ["C1"])), executed.read_results(directory, RUN))
+        self.assertEqual({"A-01": "EXECUTED"}, report.states)
+
+    def test_the_module_and_the_summary_say_executed_is_not_a_pass(self) -> None:
+        self.assertIn("not a pass", executed.__doc__ or "")
+        directory = write_results(Path(tempfile.mkdtemp()) / "r", [result("C1")])
+        matrix = Path(tempfile.mkdtemp()) / "m.json"
+        matrix.write_text(json.dumps(doc(("A-01", ["C1"]))), encoding="utf-8")
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            executed.main(["--results", str(directory), "--run-id", RUN, "--matrix", str(matrix)])
+        self.assertIn("EXECUTED 1", out.getvalue())
+        self.assertIn("not a pass", out.getvalue())
+        self.assertNotIn("COVERED", out.getvalue().replace("UNCOVERED", ""))
+
+
+class AnUnknownPlantFileIsAnError(unittest.TestCase):
+    """SR2 on noema#1923, new finding 4: the docstring of apply_marked says an unknown name is an error; a file in `.plant` that names no plant was ignored."""
+
+    def test_a_marker_file_that_names_no_plant_is_refused(self) -> None:
+        marker = Path(tempfile.mkdtemp())
+        (marker / "no-such-plant").write_text("", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            apply_marked(marker, executed)
+
+    def test_a_marker_file_that_names_a_plant_is_applied_and_a_readme_is_not_a_plant(self) -> None:
+        marker = Path(tempfile.mkdtemp())
+        (marker / "README.md").write_text("what this folder is", encoding="utf-8")
+        self.assertEqual([], apply_marked(marker, executed))
+
+
 if __name__ == "__main__":
     unittest.main()
