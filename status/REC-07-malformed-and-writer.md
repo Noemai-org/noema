@@ -53,7 +53,7 @@ A malformed object can never be removed from a write-once store, so a tenant tha
 ## Pre-work for the next agent
 - Exact next step: A2241 (`feat/REC-07-correction-anchor`, stacked on this branch).
 - Open questions: the one above.
-- Files to read first: `services/core/record/anchor/checker.go`, `services/core/record/verify/anchors.go`, `services/core/migrations/0219_record_verification_result_writer.sql`.
+- Files to read first: `services/core/record/anchor/checker.go`, `services/core/record/verify/anchors.go`, `services/core/migrations/0228_record_verification_result_writer.sql`.
 - Do not touch: migration 0199.
 
 ## Evidence
@@ -93,7 +93,7 @@ Red commit `1eb32335b5bcac5ad50e5c4861648939c38d0e0b` ("REC-07: RED ..."). No CI
 Checked: `origin/main` highest is `0216_principal_id_one_format.sql`. Release PR #1794 (`c99235a94`) holds `0217_mode_hold_recorded.sql` and `0218_handoff_one_index.sql`; open #1896 holds `0218_confirmation_request_signature.sql`; #1887 and #1837's `0213` are not above. This migration is renumbered `0217` to `0228`, file renamed and every reference updated (migration header, `migrations/README.md`, the tenant matrix/readers/isolation tests' comments, `anchorstatus/pg.go`, `verify/anchors.go`, `verify/README.md`, `deploy/compose/{README.md,postgres/init.sh,assert_roles.sql,test_init.sh}`). The header says the number is a claim, not a reservation.
 
 ## PR body corrections (IO to apply to the body of #1881)
-- Replace every "0200" and "0217" that names this migration with "0228" (file `services/core/migrations/0219_record_verification_result_writer.sql`). "0200" in the body is stale: it was the number before noema#1787 took 0200 to 0211.
+- Replace every "0200" and "0217" that names this migration with "0228" (file `services/core/migrations/0228_record_verification_result_writer.sql`). "0200" in the body is stale: it was the number before noema#1787 took 0200 to 0211.
 - Replace the head "662daeedd" with the current head (the SHA of the commit that holds this section).
 - Say that the number 0228 is a claim: main's highest is 0216, #1794 holds 0217 and 0218, #1896 also claims 0218.
 - Add: red `1eb32335b` evidence is in this status file (first failing test `TestTheStoredMalformedCountIsReadBack`, `anchorstatus/pg_test.go:87`, `column "anchor_malformed" ... does not exist`); no CI run for the red.
