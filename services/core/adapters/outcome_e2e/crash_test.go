@@ -14,11 +14,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -31,19 +35,22 @@ import (
 //
 // How: the test re-executes its own binary (TestCrashChild) with the crash point in the environment. The child attaches to the parent's
 // database through the tenant's own logins (no password on the throwaway server), wires the real controller, ledger and case client around
-// the real mock-case, and kills itself at the point. Linux only: the matrix needs SIGKILL.
+// the real synthetic ledger, and kills itself at the point. Linux only: the matrix needs SIGKILL.
 //
 // The kill-point list is shared with RESIST S9 (ruling A40); see README.md. SYNTHETIC (AGENT-25). It says nothing about Tushe.
 
 const (
-	envChild   = "NOEMA_CRASH_CHILD"
-	envDSN     = "NOEMA_CRASH_DSN"
-	envMockURL = "NOEMA_CRASH_MOCKCASE_URL"
-	envMockTok = "NOEMA_CRASH_MOCKCASE_TOKEN_FILE"
-	envGrant   = "NOEMA_CRASH_GRANT"
-	envPoint   = "NOEMA_CRASH_POINT"
-	envLabel   = "NOEMA_CRASH_LABEL"
-	childMiss  = 3 // the child came back from Execute: the point was never reached
+	envChild    = "NOEMA_CRASH_CHILD"
+	envDSN      = "NOEMA_CRASH_DSN"
+	envTarget   = "NOEMA_CRASH_TARGET_URL"
+	envRead     = "NOEMA_CRASH_READ_FILE"
+	envWrite    = "NOEMA_CRASH_WRITE_FILE"
+	envQualKeys = "NOEMA_CRASH_QUALIFICATION_KEY_DIR"
+	envNow      = "NOEMA_CRASH_NOW"
+	envGrant    = "NOEMA_CRASH_GRANT"
+	envPoint    = "NOEMA_CRASH_POINT"
+	envLabel    = "NOEMA_CRASH_LABEL"
+	childMiss   = 3 // the child came back from Execute: the point was never reached
 )
 
 // noControllerPoint is a controller.Point that is never reached: a child that kills inside the ledger must not also die at a controller boundary.
@@ -71,15 +78,6 @@ var killPoints = []killPoint{
 	{name: "after the receipt is built, before its transaction starts", point: controller.PointInCompleteBeforeCommit, s9: "S9.2 after the write, before verify", dispatched: true},
 	{name: "inside the receipt transaction, after its writes and before commit", s9: "S9.2 after the write, before verify", dispatched: true, inTx: true, tx: ledger.PointInCompleteTxBeforeCommit},
 	{name: "after the receipt commits", point: controller.PointAfterComplete, s9: "S9.2 after the write, before verify", dispatched: true, receiptAtKill: true},
-}
-
-// createPlan is the plan step of the first create grant, exactly as trustStandIn.issueCreate records it for n = 1. The child needs it
-// because the plan lives in the Trust stand-in's memory, not in the database.
-func createPlan() controller.PlanStep {
-	return controller.PlanStep{PlanHash: hash(3), Step: 1, CapabilityID: capCreate, Registered: true, AdapterExists: true,
-		Params:    map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)},
-		KeyFields: controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
-		TimeoutMS: dispatchMS}
 }
 
 // tenantPool connects as the tenant's own login for a power, as testpg.TenantLogin names it: <group>__<tenant>_<database>.
@@ -119,7 +117,7 @@ func TestCrashChild(t *testing.T) {
 		}
 	}
 	execPool, trustPool := tenantPool(t, dsn, "execution_rw"), tenantPool(t, dsn, "trust_rw")
-	clk := &tickClock{now: time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)} // SYNTHETIC
+	clk := childClock(t)
 	gen := ids.New(clk, nil)
 	execKeys := sigtest.Synthetic("outcome-e2e", execKeyID)
 	// The Controller needs a receipt signer (noema#229), and its Record events are signed (REC-08): this is core-execution's SYNTHETIC key, the same one the parent registered.
@@ -129,10 +127,17 @@ func TestCrashChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	led := &ledger.Ledger{Pool: execPool, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.Local("outcome-e2e", map[string]chain.Signer{"core-execution": ring}, "core-trust")}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
-	cases, err := synthetic_tushe.NewCaseClient(os.Getenv(envMockURL), os.Getenv(envMockTok), nil)
+	conn := newConnector(t, os.Getenv(envTarget), os.Getenv(envRead), os.Getenv(envWrite))
+	table, step := boundCapability(t, packFile(t))
+	verify, err := qualsig.Load(os.Getenv(envQualKeys), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
+	modes, err := modegate.NewExecutionGate(execPool, clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	led.Modes = modes
 	if txPoint != nil {
 		want := *txPoint
 		led.Boundary = func(p ledger.Point) error {
@@ -143,10 +148,14 @@ func TestCrashChild(t *testing.T) {
 			return nil
 		}
 	}
-	trust := &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{grant: createPlan()}}
-	out, reval := casePath(t, cases, cases, clk)
-	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust,
-		Reval: reval, Ledger: led, Out: out, IDs: gen}
+	trust := &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, conn: conn, step: step, plans: map[string]controller.PlanStep{}}
+	params, _, err := writeParams(txRecord, reasonCode) // the plan lives in the Trust stand-in's memory, not in the database, so the child says it again
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust.plans[grant] = trust.planStep(hash(3), 1, txRef, params)
+	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.ConnectorRevalidator{Connector: conn},
+		Ledger: led, Out: bridge.ConnectorDispatcher{Table: table, Connector: conn}, IDs: gen, Quals: &qualstore.Reader{Pool: execPool, Verifier: verify}, Modes: modes}
 	ctl.Boundary = func(p controller.Point) error {
 		if p == point {
 			_ = syscall.Kill(syscall.Getpid(), syscall.SIGKILL) // no deferred cleanup runs; the server rolls the open transaction back
@@ -161,12 +170,12 @@ func TestCrashChild(t *testing.T) {
 }
 
 // killAt runs the child against the parent's database and mock-case and requires that it died by SIGKILL.
-func killAt(t *testing.T, st *stack, mc mockCase, grant string, kp killPoint) {
+func killAt(t *testing.T, st *stack, grant string, kp killPoint) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCrashChild$", "-test.count=1")
-	cmd.Env = append(os.Environ(), envChild+"=1", envDSN+"="+st.admin.Config().ConnString(), envMockURL+"="+mc.URL, envMockTok+"="+mc.TokenFile,
+	cmd.Env = append(os.Environ(), envChild+"=1", envDSN+"="+st.admin.Config().ConnString(), envTarget+"="+st.tg.URL, envRead+"="+st.tg.ReadFile, envWrite+"="+st.tg.WriteFile, envQualKeys+"="+st.qualKeys, envNow+"="+st.clk.Now().Format(time.RFC3339),
 		envGrant+"="+grant, envPoint+"="+kp.name, envLabel+"="+t.Name())
 	out, err := cmd.CombinedOutput()
 	if err == nil {
@@ -182,17 +191,25 @@ func killAt(t *testing.T, st *stack, mc mockCase, grant string, kp killPoint) {
 	}
 }
 
-// effects is what the target itself reports (its truth), not what the core believes: create commands received and committed for the key,
-// and the cases it holds for it.
-func effects(t *testing.T, st *stack) (received, committed, cases int) {
+// childClock is the parent's SYNTHETIC clock where the parent stopped it: the grant's times are read against it.
+func childClock(t *testing.T) *tickClock {
 	t.Helper()
-	received, committed = creates(st.bench.commands(t), theKey())
-	for _, c := range st.bench.cases(t) {
-		if c.IdempotencyKey == theKey() {
-			cases++
+	now, err := time.Parse(time.RFC3339, os.Getenv(envNow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tickClock{now: now}
+}
+
+// effects is what happened at the target, not what the core believes: the writes sent to it, and the effects it holds, which must all be under the one key.
+func effects(t *testing.T, st *stack) (received, committed int) {
+	t.Helper()
+	for _, e := range st.tg.effects(t) {
+		if e.IdempotencyKey != theKey() {
+			t.Fatalf("the target holds %+v, an effect under another key", e)
 		}
 	}
-	return received, committed, cases
+	return st.tg.writes(t)
 }
 
 func (s *stack) receiptStates(t *testing.T, grant string) []string {
@@ -230,17 +247,16 @@ func recordCounts(t *testing.T, st *stack, when string, spent, receipts int) {
 func TestCrashMatrix(t *testing.T) {
 	for _, kp := range killPoints {
 		t.Run(kp.name, func(t *testing.T) {
-			mc := startMockCase(t)
-			st := newStack(t, mc)
-			grant, err := st.trust.issueCreate(bg(t))
+			st := newStack(t)
+			grant, err := st.trust.issueWrite(bg(t))
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			if kp.lostResponse { // the real target's own fault: it commits the create and suppresses the response (the same fixture US-06 uses)
-				st.bench.loadPlan(t, planWith(t, "fp_crash_response_lost_v1", fault("create_case", "TIMEOUT_AFTER_COMMIT", map[string]any{"delay_ms": 3500})))
+			if kp.lostResponse { // the target commits the write and the answer is held on the wire until the client gives up (the fault US-06 uses)
+				st.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 			}
-			killAt(t, st, mc, grant, kp)
+			killAt(t, st, grant, kp)
 
 			// What is true at the kill. Before dispatch the target saw nothing. After it, the target holds exactly one committed create under the key.
 			spends := st.count(t, `SELECT count(*) FROM grant_spend WHERE grant_id = $1`, grant)
@@ -248,8 +264,8 @@ func TestCrashMatrix(t *testing.T) {
 			if kp.dispatched {
 				wantTarget = 1
 			}
-			if r, c, n := effects(t, st); r != wantTarget || c != wantTarget || n != wantTarget {
-				t.Fatalf("%s: at the kill the target received %d create commands, committed %d and holds %d cases, want %d of each", kp.name, r, c, n, wantTarget)
+			if r, c := effects(t, st); r != wantTarget || c != wantTarget {
+				t.Fatalf("%s: at the kill the target received %d writes and committed %d, want %d of each", kp.name, r, c, wantTarget)
 			}
 			wantReceipts := 0
 			if kp.receiptAtKill {
@@ -273,12 +289,9 @@ func TestCrashMatrix(t *testing.T) {
 				}
 			}
 			if kp.lostResponse {
-				lost := false
-				for _, c := range st.bench.commands(t) {
-					lost = lost || (c.Operation == "create_case" && c.ResponseSuppressed && c.FaultEffect != nil && *c.FaultEffect == "TIMEOUT_AFTER_COMMIT")
-				}
-				if !lost {
-					t.Fatalf("%s: the fault trace shows no TIMEOUT_AFTER_COMMIT: the response was not really lost", kp.name)
+				st.tg.wire.Wait()
+				if st.tg.lostReplies() != 1 {
+					t.Fatalf("%s: the wire shows no lost answer: the response was not really lost", kp.name)
 				}
 			}
 			if kp.dispatched {
@@ -286,6 +299,7 @@ func TestCrashMatrix(t *testing.T) {
 				return
 			}
 
+			wantFinal := 1
 			switch kp.point {
 			case controller.PointInSpendBeforeCommit:
 				// The spend transaction died with the process: the grant is still unspent and can be executed once.
@@ -306,8 +320,8 @@ func TestCrashMatrix(t *testing.T) {
 				if err != nil || !out.Replayed || out.Receipt != nil {
 					t.Fatalf("%s: executing the spent grant again must be a replay with no write: %+v, %v", kp.name, out, err)
 				}
-				if r, _, _ := effects(t, st); r != 0 {
-					t.Fatalf("%s: the target received %d create commands after the replay, want 0", kp.name, r)
+				if r, _ := effects(t, st); r != 0 {
+					t.Fatalf("%s: the target received %d writes after the replay, want 0", kp.name, r)
 				}
 				// The sweeper marks the dead attempt UNKNOWN. It never dispatches (EC-E09).
 				if n, err := st.ctl.Recover(bg(t), tenant); err != nil || n != 1 {
@@ -317,32 +331,34 @@ func TestCrashMatrix(t *testing.T) {
 					t.Fatalf("%s: receipts after recovery %v, want one OUTCOME_UNKNOWN", kp.name, got)
 				}
 				recordCounts(t, st, kp.name+" after recovery", 1, 1)
-				if r, _, _ := effects(t, st); r != 0 {
-					t.Fatalf("%s: recovery dispatched: the target received %d create commands, want 0", kp.name, r)
+				if r, _ := effects(t, st); r != 0 {
+					t.Fatalf("%s: recovery dispatched: the target received %d writes, want 0", kp.name, r)
 				}
-				// Only a new grant may write again.
-				fresh, err := st.trust.issueCreate(bg(t))
+				// The dead attempt holds the effect slot until it is known what became of it, so even a new grant writes nothing: a second attempt at the same remedy is never made on a guess
+				// (INV-31, INV-37). It goes to a person.
+				fresh, err := st.trust.issueWrite(bg(t))
 				if err != nil {
 					t.Fatal(err)
 				}
 				out, err = st.ctl.Execute(bg(t), tenant, fresh)
-				if err != nil || out.Receipt == nil || out.Void != "" {
-					t.Fatalf("%s: executing a new grant: %+v, %v", kp.name, out, err)
+				if err != nil || out.Receipt != nil || out.SlotHeld != "VERIFY_BY_KEY" {
+					t.Fatalf("%s: executing a new grant while the slot is held: %+v, %v; want VERIFY_BY_KEY and no write", kp.name, out, err)
 				}
+				wantFinal = 0
 			}
 
-			// Exactly one effect at the end, whatever happened before: one received, one committed, one case.
-			if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
-				t.Fatalf("%s: final effects: received %d, committed %d, cases %d, want 1, 1, 1", kp.name, r, c, n)
+			// Exactly one effect at the end, whatever happened before: one received, one committed, one effect.
+			if r, c := effects(t, st); r != wantFinal || c != wantFinal {
+				t.Fatalf("%s: at the end the target received %d writes and committed %d, want %d of each", kp.name, r, c, wantFinal)
 			}
-			t.Logf("CRASH_RESULT point=%q s9=%q effects_at_kill=0 effects_final=1 pass=%t", kp.name, kp.s9, !t.Failed())
+			t.Logf("CRASH_RESULT point=%q s9=%q effects_at_kill=0 effects_final=%d pass=%t", kp.name, kp.s9, wantFinal, !t.Failed())
 		})
 	}
 }
 
 // afterTheWrite is the recovery path for a core that died after the target saw the create (S9.2): the target holds exactly one effect and must keep exactly one. The grant is
 // spent, so executing it again is not a write (AGENT-08); the sweeper only ever records what it does not know and never dispatches (EC-E09); and nothing, not the replay and not
-// the recovery, sends the target a second create (INV-07: an unknown outcome is verified, never retried blind).
+// the recovery, sends the target a second write (INV-07: an unknown outcome is verified, never retried blind).
 func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends int) {
 	t.Helper()
 	if spends != 1 {
@@ -350,13 +366,13 @@ func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends i
 	}
 	// Executing the spent grant again must never write. The controller revalidates (E7) before it reaches the spend, and after the write the target already holds the case for
 	// the subject, so revalidation fails and the grant is voided as STATE_CHANGED: that is the form this takes once the target has committed (CI run 43243610931 showed it).
-	// A replay is the other safe form. What is forbidden is a receipt, a race or any other void, and a second create at the target (checked below).
+	// A replay is the other safe form. What is forbidden is a receipt, a race or any other void, and a second write at the target (checked below).
 	out, err := st.ctl.Execute(bg(t), tenant, grant)
 	if err != nil || out.Receipt != nil || out.Raced || !(out.Replayed || out.Void == controller.VoidStateChanged) {
 		t.Fatalf("%s: executing the spent grant again must be a replay or a STATE_CHANGED void and never a write: %+v, %v", kp.name, out, err)
 	}
-	if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
-		t.Fatalf("%s: after the replay the target received %d creates, committed %d and holds %d cases, want 1 of each (a second dispatch happened)", kp.name, r, c, n)
+	if r, c := effects(t, st); r != 1 || c != 1 {
+		t.Fatalf("%s: after the replay the target received %d writes and committed %d, want 1 of each", kp.name, r, c)
 	}
 	wantReceiptEvents := 0 // the replay or the void appends no receipt; a receipt that committed before the kill keeps its one event
 	if kp.receiptAtKill {
@@ -374,8 +390,8 @@ func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends i
 	if len(got) != 1 || (!kp.receiptAtKill && got[0] != "OUTCOME_UNKNOWN") {
 		t.Fatalf("%s: receipts after recovery %v, want exactly one (OUTCOME_UNKNOWN when none had committed)", kp.name, got)
 	}
-	if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
-		t.Fatalf("%s: after recovery the target received %d creates, committed %d and holds %d cases, want 1 of each (recovery must not dispatch)", kp.name, r, c, n)
+	if r, c := effects(t, st); r != 1 || c != 1 {
+		t.Fatalf("%s: after recovery (which must not dispatch) the target received %d writes and committed %d, want 1 of each", kp.name, r, c)
 	}
 	recordCounts(t, st, kp.name+" after recovery", 1, 1) // exactly one RECEIPT event, never duplicated by the sweeper
 	t.Logf("CRASH_RESULT point=%q s9=%q effects_at_kill=1 effects_final=1 pass=%t", kp.name, kp.s9, !t.Failed())

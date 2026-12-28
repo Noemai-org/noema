@@ -22,14 +22,10 @@ import (
 
 const exception = "fin.outcome.exception."
 
-// groupKinds is the slot inventory of noema#586 as approved: the fact kinds each outcome's templates hold, in the order the sentence holds them. Kinds the inventory marked [REC]
-// (case.team, case.clock) are not in the pack yet, and there is no recipient kind (A711, A676).
+// groupKinds is the slot inventory of noema#586 as approved: the fact kinds each outcome's templates hold, in the order the sentence holds them. There is no recipient kind (A711, A676), and
+// the four outcomes of a case system went with it (A2309).
 var groupKinds = map[string][]string{
-	exception + "status_explained":  {"payment.amount", "account", "payment.time"},
-	exception + "case_opened":       {"case.ref"},
-	exception + "case_routed":       {"case.ref"},
-	exception + "complaint_logged":  {"case.ref"},
-	exception + "evidence_recorded": {"case.ref"},
+	exception + "status_explained": {"payment.amount", "account", "payment.time"},
 }
 
 // A1649: an outcome the pack explains by the Outcome verdict (read from the pack's own keys, never named here) states the amount and the account, the first two kinds of the status sentence, each from a KNOWN fact.
@@ -119,8 +115,8 @@ func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *tes
 	tpl := load(t)
 	keys := summaryKeys(tpl)
 	need := needed(tpl)
-	if len(need) != 70 { // 8 outcomes by 8 classifications, and the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649)
-		t.Fatalf("%d summaries are needed, want 70", len(need))
+	if len(need) != 38 { // 4 outcomes by 8 classifications, and the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649)
+		t.Fatalf("%d summaries are needed, want 38", len(need))
 	}
 	for _, key := range need {
 		if !slices.Contains(keys, key) {

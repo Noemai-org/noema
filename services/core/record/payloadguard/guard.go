@@ -300,8 +300,8 @@ func (e *Error) Unwrap() error { return ErrDigitRun }
 // Check refuses a payload (JSON) that holds a string with a digit run over Limit, unless the string as a whole is exempt. A payload that is not JSON is an error.
 func Check(payload []byte) error { return CheckEvent("", payload) }
 
-// CheckEvent is Check for the payload of an event of the named type, which is what the Record appends: a resolution may name a reference the target minted (A2159, dropResolvedReferences). In every other
-// type, and with no type, the rule is Check's.
+// CheckEvent is Check for the payload of an event of the named type, which is what the Record appends: a resolution may name a reference the target minted (A2159, dropResolvedReferences), and so may the
+// claims of an explanation (A2318, dropDisclosedReferences). In every other type, and with no type, the rule is Check's.
 func CheckEvent(eventType string, payload []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(payload))
 	dec.UseNumber()
@@ -309,8 +309,11 @@ func CheckEvent(eventType string, payload []byte) error {
 	if err := dec.Decode(&v); err != nil {
 		return fmt.Errorf("payloadguard: the payload is not JSON: %w", err)
 	}
-	if eventType == candidatesResolved {
+	switch eventType {
+	case candidatesResolved:
 		dropResolvedReferences(v)
+	case explanationRendered:
+		dropDisclosedReferences(v)
 	}
 	var out []Violation
 	walk("", v, &out)
@@ -382,11 +385,15 @@ func longestRun(s string) int {
 func CommaJoinedRun(s string) int { return longestRun(strings.ReplaceAll(s, ",", " ")) }
 
 // targetReference is the shape of a reference the target system minted, accepted by ruling A193 at two paths for the POC only: the acknowledgement of a receipt
-// (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`); A2159 adds the record of a resolution (dropResolvedReferences). One token of at most 64 characters with no space. A bare number
+// (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`); A2159 adds the record of a resolution (dropResolvedReferences) and A2318 what an explanation discloses (dropDisclosedReferences). One token of at most 64 characters with no space. A bare number
 // passes it: the Architect accepted that knowingly (DEBT-30: before the pilot these get an adapter-declared shape, or a masked reference plus its hash), because the case
 // system's reference form is not known until G0-T and a stricter rule could refuse a real receipt, which is an unknown outcome after the target acted (A201). They appear on
 // audit and ops surfaces only, never on the customer overlay or in an arm.
 var targetReference = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\z`)
+
+// typedReference is the form `<vertical>.<kind>:<id>` that the explanation's recorder requires of a disclosed reference before it appends (explanation/recorder, resourceref.Parse). The exemption of
+// disclosed_refs admits only that form, so a bare number from another writer of the event is still refused (C1 and SR2 on noema#1929).
+var typedReference = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}\z`)
 
 // candidatesResolved is the one event type whose payload names the reference at places of its own (A2159): the ranker's result, platform/candidaterank AuditPayload.
 const candidatesResolved = "CANDIDATES_RESOLVED"
@@ -408,6 +415,25 @@ func dropResolvedReferences(payload any) {
 		candidates, _ := m["candidates"].([]any)
 		for _, c := range candidates {
 			drop(c, "candidate_id")
+		}
+	}
+}
+
+// explanationRendered is the event type whose claims name the resources they disclose (A2318).
+const explanationRendered = "EXPLANATION_RENDERED"
+
+// dropDisclosedReferences empties, in the decoded copy of an EXPLANATION_RENDERED payload, the strings of the `disclosed_refs` list of each item of the top-level `claims` list (A2318), each only when it has
+// the typed form and the shape of targetReference: the limits of A2159, by the structure and not by a path. Every other string stays for the walk. The reader masks what it serves of them (record/reconstruct).
+func dropDisclosedReferences(payload any) {
+	m, _ := payload.(map[string]any)
+	claims, _ := m["claims"].([]any)
+	for _, c := range claims {
+		claim, _ := c.(map[string]any)
+		refs, _ := claim["disclosed_refs"].([]any)
+		for i, r := range refs {
+			if s, ok := r.(string); ok && typedReference.MatchString(s) && targetReference.MatchString(s) {
+				refs[i] = ""
+			}
 		}
 	}
 }

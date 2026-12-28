@@ -112,8 +112,6 @@ type trustWired struct {
 	HeldClassifiers map[string]readseal.Reconciler
 	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
 	Reasons map[string][]string
-	// MatterReasons gives Trust the reason of the case a step logs a reference on (A2158); nil when no served pack logs one or a part is missing.
-	MatterReasons intake.MatterReasons
 }
 
 // givenSetting reports whether a setting is present; a present one is read by read, and an invalid one is an error that names the setting and never the value (A469).
@@ -166,14 +164,13 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	lists := in.ListEntities
 	if lists == nil && in.Pack != nil && in.Understanding.Mapping != nil {
-		if lists, err = listEntitiesFor(in.Pack.PackBytes(), in.Understanding.Mapping, in.Env.Getenv(EnvEvidenceSourceCase)); err != nil { // A545: from the mapping and the pack's descriptors
+		if lists, err = listEntitiesFromDescriptors(in.Pack.PackBytes(), in.Understanding.Mapping); err != nil { // A545: from the mapping and the pack's descriptors
 			return trustWired{}, err
 		}
 	}
 	ti := trustInputsIn{
 		Pack: in.Pack, Tenants: in.Tenants, Pools: in.Pools, Timeout: timeout, Clock: in.Clock, RuleSet: in.Understanding.RuleSet, Mapping: in.Understanding.Mapping,
-		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
-		CaseSource: in.Env.Getenv(EnvEvidenceSourceCase),
+		Screen: in.Screen, ListEntities: lists, NoLists: in.ListEntities == nil && lists != nil && len(lists) == 0, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
 	}
 	switch {
 	case len(in.Verified.Pack) > 0:
@@ -207,7 +204,6 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	var routedIns *routedInputs
 	var routedDec *routedDecisions
 	loaded := [][]byte{ti.Verified.Pack}
-	var ownInputs map[string]trustInputsIn // of the packs of the tenants' sets
 	var heldCands map[string]heldRanker
 	var heldSrc ownedSource
 	var heldClass map[string]readseal.Reconciler
@@ -216,7 +212,6 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
 			return trustWired{}, err
 		}
-		ownInputs = own
 		for _, o := range own {
 			loaded = append(loaded, o.Verified.Pack)
 		}
@@ -264,9 +259,6 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		return trustWired{}, err
 	}
 	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, HeldCandidates: heldCands, HeldSource: heldSrc, HeldClassifiers: heldClass, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
-	if w.MatterReasons, err = buildMatterReasons(ti, ownInputs); err != nil {
-		return trustWired{}, err
-	}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }

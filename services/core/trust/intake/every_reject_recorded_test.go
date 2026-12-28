@@ -33,14 +33,11 @@ type rejPorts struct {
 	pol      intake.PolicyEvaluation
 	conf     intake.Confirmation
 	over     bool
-	noMode   bool // the capability has no mode setting (A2285)
 	governed intake.GovernedAnswer
+	noMode   bool // the enterprise set no mode for the capability (A2285)
 	recorded []intake.RecordRequest
 	recErr   error
 }
-
-// HasMode answers the mode setting of every capability, except when a case says it has none (A2285, REQ-TRU-017).
-func (p *rejPorts) HasMode(context.Context, string, string) (bool, error) { return !p.noMode, nil }
 
 func (p *rejPorts) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
 	return p.pol, nil
@@ -51,6 +48,8 @@ func (p *rejPorts) Status(context.Context, intake.AdmittedIntent, intake.FreshBi
 }
 
 func (p *rejPorts) Exceeded(context.Context, intake.RateQuery) (bool, error) { return p.over, nil }
+
+func (p *rejPorts) HasMode(context.Context, string, string) (bool, error) { return !p.noMode, nil }
 
 func (p *rejPorts) Record(_ context.Context, r intake.RecordRequest) (intake.RecordResult, error) {
 	if (r.TurnID == "") != r.Decision.HasCompleteBasis() {
@@ -102,6 +101,7 @@ func rejectCases() []rejCase {
 	governed := func(_ *spy, p *rejPorts, _ *intake.Request) {
 		p.governed = intake.GovernedAnswer{Governed: true, Disposition: finality.Reject, ReasonCode: rejPack}
 	}
+	noMode := func(_ *spy, p *rejPorts, _ *intake.Request) { p.noMode = true }
 	answered := func(status intake.ConfirmationStatus) func(*spy, *rejPorts, *intake.Request) {
 		return func(_ *spy, p *rejPorts, _ *intake.Request) {
 			p.conf = intake.Confirmation{Status: status, RequestID: "cfr_synth0001"}
@@ -115,13 +115,14 @@ func rejectCases() []rejCase {
 		{"the intent node is out of scope", "OUT_OF_SCOPE", decide.T5Scope, func(s *spy, _ *rejPorts, _ *intake.Request) { s.inScope = false }, false},
 		{"the role is not allowed", "NOT_AUTHORIZED", decide.T6TechnicalAuthority, func(s *spy, _ *rejPorts, _ *intake.Request) { s.roleAllowed = false }, false},
 		{"the target is another person's", "NOT_FOUND_OR_NOT_AUTHORIZED", decide.T8BusinessOwnership, func(s *spy, _ *rejPorts, _ *intake.Request) { s.owned = false }, false},
-		{"the capability has no mode setting", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.noMode = true }, false},
 		{"the principal is over the rate", "RATE_LIMITED", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.over = true }, false},
 		{"no rule permits", "NO_PERMITTING_RULE", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.pol = intake.PolicyEvaluation{Effect: policy.Permit} }, false},
 		{"a policy rule refuses", rejPack, decide.T11Policy, refusedBy(rejPack), false},
 		{"a policy rule refuses, with no turn", rejPack, decide.T11Policy, refusedBy(rejPack), true},
 		{"the governed gate refuses", rejPack, decide.T11Policy, governed, false},
 		{"the governed gate refuses, with no turn", rejPack, decide.T11Policy, governed, true},
+		{"the capability has no mode setting", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, noMode, false},
+		{"the capability has no mode setting, with no turn", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, noMode, true},
 		{"the approver declined", "DECLINED_BY_APPROVER", decide.T13Confirmation, answered(intake.ConfirmationDeclined), false},
 		{"a late ACCEPT is refused", "NOT_AUTHORIZED", decide.T13Confirmation, answered(intake.ConfirmationRefused), false},
 	}
@@ -190,7 +191,7 @@ func TestEveryRejectOfTrustIsRecordedOnceBeforeItIsReturned(t *testing.T) {
 // stepOf is the request of a later step: a worker asks for it after a handoff, so it answers no turn of a person.
 func stepOf(r intake.Request) intake.ContinuationRequest {
 	r.TurnID = ""
-	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}, DispositionDecisionID: "dec_synthdisp01"}
+	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}}
 }
 
 type rejRunnable struct{}
@@ -240,7 +241,6 @@ func TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn(t *testing.
 	}, true)
 	for name, change := range map[string]func(*spy, *intake.ContinuationRequest){
 		"another capability":     func(_ *spy, r *intake.ContinuationRequest) { r.CapabilityID = "syn.cap.other" },
-		"another prior decision": func(_ *spy, r *intake.ContinuationRequest) { r.DispositionDecisionID = "dec_synthdisp02" },
 		"another fact":           func(_ *spy, r *intake.ContinuationRequest) { r.Facts["ref"] = "case_synth0002" },
 		"a fact of another name": func(_ *spy, r *intake.ContinuationRequest) { r.Facts = map[string]string{"other": "case_synth0001"} },
 		"another correlation": func(s *spy, r *intake.ContinuationRequest) {
@@ -363,7 +363,7 @@ func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 			})
 		}
 	}
-	if want := map[string]int{"t8": 1, "modeGate": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
+	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "modeGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
 		t.Errorf("a REJECT is built in %v, want %v: give the new place its own case", places, want)
 	}
 }

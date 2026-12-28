@@ -16,7 +16,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 const rpFault = "synthetic: the source cannot be read"
@@ -120,7 +119,7 @@ func TestA2160ThePacksNumberOfRepeatsThenESCALATINGWithOneAlert(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if moved, err := ends.EndEscalation(clzCtx(t), workflows.EndRequest{TenantID: clzTenant, CorrelationID: w.about().CorrelationID, InvestigationID: resInv}); moved || err != nil {
+			if moved, err := ends.EndEscalation(clzCtx(t), endRequest{TenantID: clzTenant, CorrelationID: w.about().CorrelationID, InvestigationID: resInv}); moved || err != nil {
 				t.Errorf("ESCALATED with no handoff delivered: %v, %v", moved, err)
 			}
 			w.round()

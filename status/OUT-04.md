@@ -174,7 +174,7 @@ All data is SYNTHETIC. Base: `release/G2-answers` at `ac201126e` (noema#1846), m
 | An additive reason code EVALUATION_FAILED | Missing | `CoreReasonCode` in `enums.v1` to `enums.v4`, its class in `errors.v5`, the registry, a fixture, the generated Go, Pydantic and TypeScript types, a note in `contracts/README.md` |
 | Trust records an ESCALATE decision when the last repeat failed (A2160) | Missing: ESCALATING with an alert and no decision | `trust/decide/failed.go`, `trust/intake/evaluation_failed.go`; asked through `orchestrator.FailureDecider` (`portadapters/trust/evaluationfailed.go`) |
 | The decision comes before the move | - | `cmd/core/wait_repeats.go`: Trust is asked while the row is locked; if it cannot record, nothing moves (EC-E16) |
-| The normal handoff follows | The start existed for a run only | `orchestrator/evaluationfailed.go` (`StartHandoff`: same port, queue and workflow id), `cmd/core/wait_failed.go` |
+| The normal handoff follows | The start existed for a run only; on main (noema#1942, A2309) the case system and its start are gone, and the handoff is the ESCALATE decision on the Record (A1906) | Nothing is started. `cmd/core/wait_failed.go` reads the held decision of a failed evaluation (`heldFailure`); the handoff is read from the Record by the console and the arrivals round. Re-pointed on 28 Dec 2026 after #1942 merged (the start, its grant carry-over and the A1256 continuation reason are removed; the tests of them with them) |
 | ESCALATED only after a verified delivery (A1850) | Held by the trigger of migration 0093 | Unchanged; no code here sets ESCALATED |
 
 Overlap: this branch stands on noema#1846. No other branch was compared.
@@ -242,3 +242,18 @@ Decision required from: the Architect
 - Open questions (owner): none.
 - Files to read first: `trust/intake/a2315_t10_test.go`, `trust/intake/steps_t10_t12.go`.
 - Do not touch: the other A1256 guards.
+
+# Session 2026-12-28 09:00 WAT · OUT-04
+
+## Session summary
+- What changed: merged main (noema#1942) into this branch. The handoff start of a failed evaluation (`StartHandoff`, `startOwed`, the issued-grant carry-over, `CreateGrantID`) and the A1256 continuation reason are removed, because main deleted the case system and its start path; Trust's decision and the move to ESCALATING remain, and the handoff is that decision (A1906, ruling 3 of 27 Dec: this PR adds no grant).
+- Why: the PR could not merge as it stood: three conflicts, two of them files that main deleted.
+- Risks: the held decision is still read from the Record after the last repeat (`heldFailure`), so a crash between decision and move finds the same decision (INV-21).
+- Tests: A2315 tests of the start, of a hung start and of the issued grant are removed with the code; the decision, crash, two-worker, Record-away and tenant tests remain, with the table for `heldFailure`.
+- Regression cases added: none new.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the merge; confirm with HO that nothing else should follow ESCALATING for this reason.
+- Open questions (HO): does the handoff arrivals round pick up an ESCALATE with EVALUATION_FAILED unchanged?
+- Do not touch: HO's branches.

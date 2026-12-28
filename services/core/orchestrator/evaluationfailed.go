@@ -7,10 +7,3 @@ import "context"
 type FailureDecider interface {
 	DecideFailed(ctx context.Context, s Session, intentRef string) (Decision, error)
 }
-
-// StartHandoff starts the handoff of a decision that took inv to ESCALATING outside a run, through the same port and queue as the handoff of any ESCALATE (A2315; REQ-TRU-010, INV-03). grantID is the grant Trust already
-// issued for its first write, when a process stopped before the start; empty asks Trust. The workflow is one for each decision, so a second start finds the first.
-func (w *WriteRunner) StartHandoff(ctx context.Context, s Session, inv Investigation, d Decision, grantID string) error {
-	u := &run{ctx: ctx, r: w.Runner, s: s, inv: inv}
-	return u.startHandoffWith(d.IntentRef, d, grantID)
-}

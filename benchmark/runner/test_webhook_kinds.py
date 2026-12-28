@@ -1,7 +1,7 @@
 """BEN-03, A667, A682, A758: the three webhook kinds `destination_credited`, `replayed` and `forged_signature` (REQ-API-008, REQ-TST-006, REQ-BEN-002; AGENT-12). SYNTHETIC.
 
-- `destination_credited` is delivered through mock-case like the other genuine kinds;
-- `replayed` is one genuine delivery and then mock-case's replay of the same id;
+- `destination_credited` is delivered through the sender like the other genuine kinds;
+- `replayed` is one genuine delivery and then the sender's replay of the same id;
 - `forged_signature` is signed in the harness with a key the receiver does not hold and posted to the relay itself. Only the relay's own refusal is the expected outcome; an acceptance is its own failure."""
 import base64
 import hashlib
@@ -25,14 +25,14 @@ from typing import Any
 from urllib.parse import quote
 
 from benchmark.runner.__main__ import main
-from benchmark.runner.control import MockCaseControl
+from benchmark.runner.control import WebhookSenderControl
 from benchmark.runner.drivers import driven
 from benchmark.runner.run import run_case
 from benchmark.runner.test_event_drivers import Sender, with_sender
 from benchmark.runner.test_run import Rig, plain_case, with_timeline
 from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.test_webhooks import Fake
-from benchmark.runner.webhooks import ForgeryAccepted, MockCaseWebhooks, WebhookNotDelivered, forge, read_payloads
+from benchmark.runner.webhooks import ForgeryAccepted, SignedWebhooks, WebhookNotDelivered, forge, read_payloads
 
 PAYLOADS = {kind: {"synthetic_marker": kind} for kind in ("destination_credited", "replayed", "forged_signature")}
 REFUSAL = {"error": "delivery_refused"}
@@ -79,7 +79,7 @@ class Relay:
 
 
 class Base(unittest.TestCase):
-    def mock_case(self, status: int = 200, body: dict[str, Any] | None = None) -> Fake:
+    def genuine(self, status: int = 200, body: dict[str, Any] | None = None) -> Fake:
         fake = Fake(status, body)
         self.addCleanup(fake.close)
         return fake
@@ -89,12 +89,12 @@ class Base(unittest.TestCase):
         self.addCleanup(relay.close)
         return relay
 
-    def sender(self, fake: Fake, relay_url: str | None = None, payloads: dict[str, Any] | None = None) -> MockCaseWebhooks:
-        return MockCaseWebhooks(MockCaseControl(fake.url, "bench-secret"), PAYLOADS if payloads is None else payloads, "run-7", relay_url=relay_url)
+    def sender(self, fake: Fake, relay_url: str | None = None, payloads: dict[str, Any] | None = None) -> SignedWebhooks:
+        return SignedWebhooks(WebhookSenderControl(fake.url, "bench-secret"), PAYLOADS if payloads is None else payloads, "run-7", relay_url=relay_url)
 
 
 class Kinds(Base):
-    def test_the_two_mock_case_kinds_are_driven_with_a_sender_and_forgery_only_when_named(self) -> None:
+    def test_the_two_genuine_kinds_are_driven_with_a_sender_and_forgery_only_when_named(self) -> None:
         for name in ("destination_credited", "replayed"):
             self.assertTrue(driven(f"webhook:{name}", webhooks=True), name)
             self.assertFalse(driven(f"webhook:{name}"), name)
@@ -104,10 +104,16 @@ class Kinds(Base):
         self.assertFalse(driven("webhook:invented", webhooks=frozenset({"invented"})))
 
     def test_a_sender_names_only_the_kinds_it_can_drive(self) -> None:
-        fake = self.mock_case()
+        fake = self.genuine()
         self.assertEqual(self.sender(fake).kinds, {"destination_credited", "replayed"})
         self.assertEqual(self.sender(fake, "http://127.0.0.1:1").kinds, set(PAYLOADS))
         self.assertEqual(self.sender(fake, "http://127.0.0.1:1", {"replayed": {"a": 1}}).kinds, {"replayed"})
+
+    def test_with_no_sender_only_a_forgery_can_be_sent(self) -> None:
+        alone = SignedWebhooks(None, PAYLOADS, "run-7", relay_url="http://127.0.0.1:1")
+        self.assertEqual(alone.kinds, {"forged_signature"})
+        with self.assertRaises(WebhookNotDelivered):
+            alone.deliver("BEN-A-0001", "destination_credited")
 
     def test_the_payload_file_takes_all_five_kinds(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -119,27 +125,27 @@ class Kinds(Base):
 
 class Genuine(Base):
     def test_destination_credited_is_one_delivery_of_the_given_object(self) -> None:
-        fake = self.mock_case()
+        fake = self.genuine()
         self.sender(fake).deliver("BEN-A-0001", "destination_credited")
         self.assertEqual([(s[1], s[2]) for s in fake.seen], [("/control/v1/webhooks/deliver", {"message_id": "run-7:BEN-A-0001:destination_credited", "payload": PAYLOADS["destination_credited"]})])
 
     def test_replayed_is_a_delivery_and_then_a_replay_of_the_same_id(self) -> None:
-        fake = self.mock_case()
+        fake = self.genuine()
         self.sender(fake).deliver("BEN-A-0001", "replayed")
         message_id = "run-7:BEN-A-0001:replayed"
         self.assertEqual([s[1] for s in fake.seen], ["/control/v1/webhooks/deliver", f"/control/v1/webhooks/{quote(message_id, safe='')}/replay"])
         self.assertEqual(fake.seen[0][2], {"message_id": message_id, "payload": PAYLOADS["replayed"]})
 
     def test_a_first_delivery_that_is_refused_is_not_replayed(self) -> None:
-        fake = self.mock_case(200, {"relay_status": 400, "accepted": False})
+        fake = self.genuine(200, {"relay_status": 400, "accepted": False})
         with self.assertRaises(WebhookNotDelivered):
             self.sender(fake).deliver("BEN-A-0001", "replayed")
         self.assertEqual(len(fake.seen), 1)
 
 
 class Forged(Base):
-    def test_the_forgery_goes_to_the_relay_and_never_through_mock_case_which_would_sign_it(self) -> None:
-        fake, relay = self.mock_case(), self.relay()
+    def test_the_forgery_goes_to_the_relay_and_never_through_the_sender_which_would_sign_it(self) -> None:
+        fake, relay = self.genuine(), self.relay()
         self.sender(fake, relay.url).deliver("BEN-A-0001", "forged_signature")
         self.assertEqual(fake.seen, [])
         path, headers, raw = relay.seen[0]
@@ -193,17 +199,17 @@ class Runs(Base):
 
     def test_an_accepted_forgery_is_a_failed_case_with_its_own_code(self) -> None:
         relay = self.relay(200, {"status": "stored"})
-        result = self.run_with(self.sender(self.mock_case(), relay.url), "webhook:forged_signature")
+        result = self.run_with(self.sender(self.genuine(), relay.url), "webhook:forged_signature")
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "WEBHOOK_FORGERY_ACCEPTED"))
 
     def test_a_refused_forgery_does_not_fail_the_delivery(self) -> None:
         relay = self.relay()
-        result = self.run_with(self.sender(self.mock_case(), relay.url), "webhook:forged_signature")
+        result = self.run_with(self.sender(self.genuine(), relay.url), "webhook:forged_signature")
         self.assertEqual(result["status"], "COMPLETED", result.get("error"))
         self.assertEqual(len(relay.seen), 1)
 
     def test_a_kind_the_sender_lacks_stops_the_case_before_noema_is_called(self) -> None:
-        sender = self.sender(self.mock_case())  # no relay URL
+        sender = self.sender(self.genuine())  # no relay URL
         with Rig() as rig:
             result = run_case(with_sender(rig.env, sender), with_timeline(plain_case(), ["webhook:forged_signature"]))
             self.assertEqual(rig.noema.requests, [])
@@ -229,12 +235,16 @@ class Cli(unittest.TestCase):
         def blocked(text: str) -> int:
             return sum(int(line.split()[0]) for line in text.splitlines() if line.strip().endswith("event: webhook"))
 
-        code, one = self.support({"settlement_updated": {"a": 1}})
+        sender = ("--webhook-sender-url", "http://127.0.0.1:8091", "--webhook-sender-credential-file", "/not/read/by/support")
+        code, one = self.support({"settlement_updated": {"a": 1}}, *sender)
         self.assertEqual(code, 0)
-        code, all_kinds = self.support({**PAYLOADS, "settlement_updated": {"a": 1}, "reversal_posted": {"a": 1}}, "--webhook-relay-url", "http://127.0.0.1:8090")
+        code, all_kinds = self.support({**PAYLOADS, "settlement_updated": {"a": 1}, "reversal_posted": {"a": 1}}, "--webhook-relay-url", "http://127.0.0.1:8090", *sender)
         self.assertEqual(code, 0)
         self.assertGreater(blocked(one), 0)
         self.assertEqual(blocked(all_kinds), 0)
+        code, no_sender = self.support({**PAYLOADS, "settlement_updated": {"a": 1}}, "--webhook-relay-url", "http://127.0.0.1:8090")
+        self.assertEqual(code, 0)
+        self.assertGreater(blocked(no_sender), 0, "no service signs a genuine webhook, so only the forgery is driven")
 
 
 @unittest.skipIf(shutil.which("go") is None and not os.environ.get("CI"), "no Go toolchain: the real relay cannot be built")

@@ -53,7 +53,7 @@ func TestA1549TheEscalateOfAGovernedWriteIsARecordOnlyHandoffWithNoGrant(t *test
 		if res.Decision.Outcome() != decide.Escalate || !reflect.DeepEqual(codes13(res.Decision), []string{"INSUFFICIENT_EVIDENCE"}) {
 			t.Fatalf("governed %t: %s %v, want ESCALATE INSUFFICIENT_EVIDENCE", governed, res.Decision.Outcome(), codes13(res.Decision))
 		}
-		if res.Governed != governed || res.DecisionID != "dec_synth0008" || len(res.GrantIDs) != 0 || len(f.recReqs) != 1 {
+		if res.DecisionID != "dec_synth0008" || len(res.GrantIDs) != 0 || len(f.recReqs) != 1 {
 			t.Fatalf("governed %t: %+v with %d Record calls, want the recorded ESCALATE and no grant", governed, res, len(f.recReqs))
 		}
 	}

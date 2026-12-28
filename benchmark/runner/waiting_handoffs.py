@@ -20,6 +20,13 @@ def _in_flight(events: list[Json]) -> bool:
     return bool(live) or any(e.get("event_type") in TRIED for e in events)
 
 
+def write_begun(body: Any) -> bool:
+    """Whether the Record shows a write that was allowed and not voided, or begun. A Record that cannot be read shows one: nothing is opened on a body that cannot be judged."""
+    if not isinstance(body, dict) or not isinstance(body.get("events"), list):
+        return True
+    return _in_flight([e for e in body["events"] if isinstance(e, dict)])
+
+
 def _steps(body: Json) -> set[Any]:
     """The decisions about one step of a handoff's own case: each names the decision it follows (A1291), so it is not a later decision about the matter."""
     items = [i for s in body["sections"] if s.get("kind") == "DECISION" for i in s["items"]]

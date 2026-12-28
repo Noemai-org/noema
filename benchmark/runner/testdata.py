@@ -1,8 +1,8 @@
 """Test support for the runner: a stand-in for Noema's PUBLIC API (PERD §39.2, §39.4) and a suite builder. SYNTHETIC.
 
 `FakeNoema` is a test double of the core, which does not exist yet. It speaks the endpoints of PERD §39.2 and answers from a script per
-case; it records every request so a test can prove the runner stays on the public API. It injects no fault: faults come from mock-case's
-own fault plan, loaded by the runner, and are exercised against the real mock-case by `live_check`."""
+case; it records every request so a test can prove the runner stays on the public API. It injects no fault: faults come from the ledger
+target's own control and the hostility proxy, given by the runner, and are exercised against the real ledger target by `live_check`."""
 import json
 import threading
 from dataclasses import dataclass, field
@@ -61,7 +61,7 @@ class Script:
     reconstruction: Json = field(default_factory=reconstruction)
     sse: list[tuple[str, Json]] = field(default_factory=list)
     start_status: int = 202
-    on_start: Callable[[], None] | None = None  # what the core would do to the case system when it acts
+    on_start: Callable[[], None] | None = None  # what the core would do to its target when it acts
     fresh_correlation: bool = False  # a new correlation id for every conversation started, as a core issues one
     reconstruction_for: Callable[[str], Json] | None = None  # the reconstruction as a function of the text that started the conversation
 
@@ -70,6 +70,7 @@ class FakeNoema:
     def __init__(self, script: Script | None = None) -> None:
         self.script = script or Script()
         self.requests: list[tuple[str, str, str | None, Json | None]] = []
+        self.approvals: list[tuple[str, str]] = []  # the method and path of each request that carried an approval token
         self._polls = 0
         self._started: list[str] = []
         outer = self
@@ -94,6 +95,8 @@ class FakeNoema:
                 body = json.loads(self.rfile.read(length)) if length else None
                 auth = self.headers.get("Authorization")
                 outer.requests.append((method, self.path, auth, body))
+                if self.headers.get("X-Noema-Approval-Token") is not None:
+                    outer.approvals.append((f"{method} {self.path}", str(self.headers["X-Noema-Approval-Token"])))
                 if auth not in (f"Bearer {USER_TOKEN}", f"Bearer {ADMIN_TOKEN}"):
                     self._json(401, {"error": {"code": "SESSION_INVALID", "message": "no", "retryable": False}})
                     return

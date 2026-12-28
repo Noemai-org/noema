@@ -119,38 +119,7 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		}
 		return decide.Continue()
 	}
-	if pass, err := e.disposedUnderA1256(ctx, rec); err != nil {
-		return decide.FailStep(err)
-	} else if pass {
-		return decide.Continue()
-	}
 	return escalate(r, rec.EscalateReason, decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
-}
-
-// inHandoffPlan says whether the pack's escalation plan (A562) holds the capability; without a plan it holds none.
-func (e *evaluation) inHandoffPlan(capabilityID string) bool {
-	plan := e.svc.Escalation
-	return plan != nil && plan.Contains(capabilityID)
-}
-
-// evaluationFailedReason is the core reason code of the decision about a failed evaluation (A2315; decide.EvaluateFailed).
-const evaluationFailedReason = "EVALUATION_FAILED"
-
-// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen, or the
-// pack lists the step's capability for a frozen target (A1965: never after a confirmed compensation, for which WriteFreeze leaves no list), and a contradiction is always frozen; and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
-// intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
-// that cannot be read is an error and the step fails closed. The first evaluation (no step) never passes. T11 and everything after it still apply to the step.
-func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation) (bool, error) {
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || !e.inHandoffPlan(e.step.capabilityID) || (rec.Frozen && !slices.Contains(rec.AllowedUnderFreeze, e.step.capabilityID)) ||
-		(rec.Classification == reconcile.ContradictoryState && !rec.Frozen) {
-		return false, nil
-	}
-	d, err := e.verifiedDisposition(ctx)
-	if err != nil || d == nil {
-		return false, err
-	}
-	// A2315 (OD-P-326, over A1256): a decision about a failed evaluation read nothing, so no reason of a fresh read is compared with it; the handoff follows it. Every guard above still applies.
-	return slices.Contains(d.ReasonCodes, rec.EscalateReason) || slices.Contains(d.ReasonCodes, evaluationFailedReason), nil
 }
 
 // goesOnUnmapped reports whether a classification the pack maps to nothing lets the evaluation go on. Only the classifications that name a settled, understood state do;
@@ -299,13 +268,13 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		} else if stop {
 			return decide.Stop(gd)
 		}
-		// A2320: a clock or the dispatch budget that hands the matter to a person ends the evaluation at T12 with no step, so a capability with no mode setting is not asked about first: a
-		// REJECT here would raise nothing (A225, A2121). T12 only reads (clocks, routing, the dispatch count), so it is asked here as it is at step 12; a T12 that fails closed is not a hand-over.
-		handsOver := false
-		if e.svc.Modes != nil && e.late.needsWrite && e.intent != nil {
-			t12 := e.t12(ctx)
-			handsOver = !t12.GoesOn() && t12.Err() == nil
+		// A2320: a clock or the dispatch budget that hands the matter to a person ends the evaluation at T12 with no step, so the missing setting is not asked about: a REJECT here would raise nothing (A225, A2121).
+		ran := over || e.svc.Modes != nil // T12 is run early only when the limit or the setting needs its answer
+		var t12 decide.StepResult
+		if ran {
+			t12 = e.t12(ctx)
 		}
+		handsOver := ran && !t12.GoesOn() && t12.Err() == nil
 		if !handsOver {
 			if md, stop, err := e.modeGate(ctx, r); err != nil {
 				return decide.FailStep(err)
@@ -313,7 +282,7 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 				return decide.Stop(md)
 			}
 		}
-		if over && !e.endsAtT12(ctx) {
+		if over && t12.GoesOn() {
 			return e.rateLimited(r)
 		}
 		return decide.Continue()
@@ -526,13 +495,9 @@ func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent
 	return decide.Continue()
 }
 
-// handOver ends T12 with ESCALATE for a write that may not be sent again (dispatchBudget, heldSlot).
+// handOver ends T12 with ESCALATE for a write that may not be sent again (dispatchBudget, heldSlot). No step and no grant follow it: the handoff is the console's and the Record's (A2309).
 func (e *evaluation) handOver(r decide.ResolvedIntent, reason string) decide.StepResult {
-	res := escalateCore(r, reason, passed())
-	// A1436: the A1405 rule covers every ESCALATE of a governed write, whatever its cause. The governed gate of T11 has said the write is governed, so this ESCALATE is a Record-only
-	// handoff as well, and no escalation workflow follows it. The flag is read only for a result that is an ESCALATE (intake.go), so a step that failed is not marked.
-	e.late.governedEscalate = e.late.governedWrite
-	return res
+	return escalateCore(r, reason, passed())
 }
 
 // authorizedCapabilities reads the authorized set once per evaluation, whichever step asks first (T11, T12 or T14): the port's answer and the intent's own capability, without
@@ -544,16 +509,8 @@ func (e *evaluation) authorizedCapabilities(ctx context.Context) ([]string, erro
 	if e.intent == nil {
 		return nil, errNoIntent
 	}
-	var ids []string
-	v, err := e.verifiedDisposition(ctx)
+	ids, err := e.svc.Ports.Capabilities.Authorized(ctx, *e.intent)
 	if err != nil {
-		return nil, err
-	}
-	if e.step != nil && v != nil {
-		// A1257 (judgement, flagged in the PR): the intent's own graph does not name the steps of the escalation plan; a verified escalation step is authorized by the plan (A562) and by
-		// the Record's ESCALATE decision it follows, and by nothing wider. The Runnable port, the policy at T11, the budget at T12 and the one-step plan at T14 still decide it.
-		ids = []string{e.step.capabilityID}
-	} else if ids, err = e.svc.Ports.Capabilities.Authorized(ctx, *e.intent); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
@@ -593,47 +550,6 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 		return nil, errStepNotAllowed
 	}
 	return []string{st.capabilityID}, nil
-}
-
-// ratedCapabilities are the ones of ids an hourly limit applies to. It never applies to a handoff (A2037), and what is one is decided by what the write is, never by its name: a continuation the Record verifies as a
-// step of an ESCALATE is not limited at all. In a first evaluation the steps of the escalation plan are left out, because it can grant none of them (the recorder refuses such a step with no disposition) and a
-// refusal here would keep the person from the handoff itself. A person who asks for such a step in so many words asks for a write and not for a handoff, so every limit applies (REQ-TRU-012). That a matter is one
-// handoff for each reason, however often it is evaluated, is held where the Record is read (migration 0205, handoff_one).
-func (e *evaluation) ratedCapabilities(ctx context.Context, ids []string) ([]string, error) {
-	if e.step != nil {
-		if d, err := e.verifiedDisposition(ctx); err != nil || d != nil {
-			return nil, err
-		}
-		return ids, nil
-	}
-	plan := e.svc.Escalation
-	if plan == nil || e.capability != nil && plan.Contains(e.capability.ID) {
-		return ids, nil
-	}
-	return slices.DeleteFunc(slices.Clone(ids), plan.Contains), nil
-}
-
-// verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
-// decision is read from the Record as the session's tenant, never taken on the caller's word, and it is an ESCALATE of this very intent and correlation. It returns nil for anything else,
-// and an error when the Record cannot be read. The answer is read once per evaluation. Only a verified disposition makes a continuation an escalation step.
-func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposition, error) {
-	if e.dispositionRead {
-		return e.verified, e.dispositionErr
-	}
-	e.dispositionRead = true
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || !e.inHandoffPlan(e.step.capabilityID) {
-		return nil, nil
-	}
-	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)
-	if err != nil {
-		e.dispositionErr = err
-		return nil, err
-	}
-	if !found || d.Outcome != string(decide.Escalate) || d.IntentID != e.intent.IntentID || d.CorrelationID != e.intent.CorrelationID {
-		return nil, nil
-	}
-	e.verified = &d
-	return e.verified, nil
 }
 
 // severity lists the phases from the least severe to the most severe: a phase's position in it is its rank. A phase not in it ranks below all of them.

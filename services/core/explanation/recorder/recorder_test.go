@@ -145,7 +145,9 @@ func blocked(rules ...string) explanation.Event {
 // REQ-AUD-002: a rendered explanation is EXPLANATION_RENDERED, written by core-explainer in the tenant of the login, with the claim as the reconstruction reads it.
 func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreExplainer(t *testing.T) {
 	w := newWorld(t)
-	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of XTA 5,000 has settled.", "f1")); err != nil {
+	told := rendered("Your transfer of XTA 5,000 has settled.", "f1")
+	told.Discloses = "syn.thing:TX4411"
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, told); err != nil {
 		t.Fatal(err)
 	}
 	evs := w.events("EXPLANATION_RENDERED")
@@ -167,14 +169,41 @@ func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreExplainer(t *t
 	if c["text"] != "Your transfer of XTA 5,000 has settled." || c["bound_fact_status"] != "KNOWN" || c["fact_id"] != "f1" {
 		t.Errorf("claim %v", c)
 	}
-	if refs, ok := c["disclosed_refs"].([]any); !ok || len(refs) != 0 {
-		t.Errorf("disclosed_refs %v: nothing is disclosed by this slice", c["disclosed_refs"])
+	if refs, ok := c["disclosed_refs"].([]any); !ok || len(refs) != 1 || refs[0] != "syn.thing:TX4411" {
+		t.Errorf("disclosed_refs %v: the claim states a fact about one resource and names it", c["disclosed_refs"])
 	}
 	if e.Payload["validator_result"] != "PASSED" || e.Payload["template_id"] != "en-NG/sim.outcome.exception.status_explained/SUCCESS_CONFIRMED" || !strings.HasPrefix(e.Payload["template_version"].(string), "sha256:") {
 		t.Errorf("payload %v", e.Payload)
 	}
 	if _, has := e.Payload["rule"]; has {
 		t.Errorf("a rendered explanation carries no rule: %v", e.Payload)
+	}
+}
+
+// A2318, A2159 (REQ-AUD-002): a reference with more than four digits in a row is stored whole in the one member that names it, so the answer about it is recorded and can be told.
+func TestAnAnswerAboutAResourceWithALongReferenceNamesIt(t *testing.T) {
+	w := newWorld(t)
+	told := rendered("Your transfer of XTA 5,000 has settled.", "f1")
+	told.Discloses = "syn.thing:TX44110"
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, told); err != nil {
+		t.Fatal(err)
+	}
+	c := w.events("EXPLANATION_RENDERED")[0].Payload["claims"].([]any)[0].(map[string]any)
+	if refs, ok := c["disclosed_refs"].([]any); !ok || len(refs) != 1 || refs[0] != "syn.thing:TX44110" {
+		t.Errorf("disclosed_refs %v", c["disclosed_refs"])
+	}
+}
+
+// A2159, EC-E16: past the 64 characters of A2159 the Record stores no reference with a longer digit run, so the answer is refused and nothing is stored. It is never recorded as if it disclosed nothing.
+func TestAnAnswerAboutAResourceTheRecordCannotNameIsRefused(t *testing.T) {
+	w := newWorld(t)
+	told := rendered("Your transfer of XTA 5,000 has settled.", "f1")
+	told.Discloses = "syn.thing:TX44110" + strings.Repeat("a", 48)
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, told); err == nil {
+		t.Error("the append was accepted")
+	}
+	if n := len(w.events("EXPLANATION_RENDERED", "EXPLANATION_BLOCKED")); n != 0 {
+		t.Errorf("%d events stored, want 0", n)
 	}
 }
 

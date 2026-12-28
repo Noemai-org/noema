@@ -17,7 +17,7 @@ Trust is the part of the core that decides whether one specific action on one sp
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
 - TRU-08 – Policy publication does not void grants eagerly (Block D, D8 – tasks.csv says In progress (blocked: true)
 - TRU-09 – Decision determinism: the same snapshot, intent and policy give the same decision – tasks.csv says Done
-- TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
+- TRU-10 – Disposition and action decision linkage: every action decision carried disposition_decision_id while a handoff had write steps; none has now (A2309)
 - TRU-11 – Tenant rate limits and per-principal limits inside Trust – tasks.csv says Backlog
 - TRU-12 – Mode 2-compatible Trust interface kept clean: Trust takes a typed request, not a conversation – tasks.csv says In progress
 - TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done

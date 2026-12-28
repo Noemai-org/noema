@@ -60,7 +60,7 @@ The controller is Execution's engine. Given a grant ID it verifies the grant, co
 | execution/signing | receipt signing | [services/core/execution/signing/README.md](../signing/README.md) |
 | execution/planner | plan hash | [services/core/execution/planner/README.md](../planner/README.md) |
 | execution/registry | callable capabilities | [services/core/execution/registry/README.md](../registry/README.md) |
-| execution/e2e | end-to-end run | [services/core/execution/e2e/README.md](../e2e/README.md) |
+| adapters/outcome_e2e | end-to-end run | [services/core/adapters/outcome_e2e.md](../../adapters/outcome_e2e.md) |
 | orchestrator executor adapter | calls Execute | [services/core/orchestrator/portadapters/executor](../../orchestrator/portadapters/executor) |
 | cmd/core | composition root | [services/core/cmd/core](../../cmd/core) |
 | Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |

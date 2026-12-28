@@ -46,8 +46,7 @@ type waitContinuation struct {
 	log     *slog.Logger                                                               // says which evaluations are run again; nil says nothing
 	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
-	decider  orchestrator.FailureDecider // Trust, for an evaluation whose last repeat failed (wait_failed.go)
-	handoffs handoffStarter
+	decider orchestrator.FailureDecider // Trust, for an evaluation whose last repeat failed (wait_failed.go)
 
 	repeats func(tenantID, intentNode string) int // how often the pack has a failed evaluation run again; 0, or nil, when it states no number (wait_repeats.go)
 
@@ -260,7 +259,6 @@ func (c *waitContinuation) runOwed(ctx context.Context, kind claimKind) {
 				return
 			}
 		}
-		c.startOwed(ctx, tenant)
 	}
 }
 
@@ -341,7 +339,7 @@ func buildWaitContinuation(ctx context.Context, env Env, clk clock.Clock, c Comp
 	if err != nil {
 		return nil, nil, err
 	}
-	w := &waitContinuation{stores: rec, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, decider: decider, handoffs: runner, machine: &orchestrator.Machine{Table: table}, clock: clk, repeats: c.Messages.lapses.repeats,
+	w := &waitContinuation{stores: rec, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, decider: decider, machine: &orchestrator.Machine{Table: table}, clock: clk, repeats: c.Messages.lapses.repeats,
 		run: cfg.Run, failed: failed, slots: make(chan struct{}, cfg.Workers), base: context.WithoutCancel(ctx)}
 	c.Messages.lapses.waits, w.rearm = w, c.Messages.lapses.Waits
 	rec.waitsTime = c.Messages.lapses.Waits
