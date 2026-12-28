@@ -295,6 +295,26 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 
 ## Pre-work for the next agent
 - Exact next step: read the first CI run of the four stacks; retire mock-case (the next PR).
+
+# Session 2026-12-27 14:00 WAT · EXE-16, "case" becomes "action" in Noema's own words (HO, A2307, A2308)
+
+## Audit (AGENTS 3a, 3b)
+| order item | What `main` (and #1942) satisfy | What this PR does |
+|---|---|---|
+| The explainer tells no fact of a target's work item (A2307) | #1942 removes the pack's case capabilities; the explainer still read case facts | `explanation/answer`, `factsource`, `rowreader` lose the case reader and the case-capability slot; vocabulary v2 (`packs/schemas/explanation_vocabulary.v2.json`), packs move to 2.0. v1 is not edited (AGENT-15) |
+| Noema's own code names "action", not "case" (A2308) | not done | comments and names in the composition, outcome request, telemetry, priority routing, plan graphs, intake sources |
+| Pack words in core tests are data (INV-14) | the neutrality baseline listed them | `cmd/core` tests read pack words from `testdata`; the baseline shrinks |
+| Overlap (3b) | #1942 (this stacks on it), #1904 (IO, console names), docs#454 | none of the console files are touched |
+
+## Session summary
+- What changed: see the commits (RED `333287784`, GREEN `05927e2cd`, then `a57b48400`, `685a1be61`, `c7e003a3f`, merges of #1942's branch).
+- Why: A2307 and A2308: Noema has no case concept of its own; "case" stays only where it names an enterprise's own case system.
+- Risks: the explainer's pack vocabulary is a new version (2.0); packs on 1.x are refused by the loader of this code (the only packs are in this repository and move together).
+- Left as they are, on purpose: `case_id` as the wire field of the policy publisher (it carries a scenario id), the `CASE` column label of the export table, and existing contracts and migrations (never edited, AGENT-15). Console names are IO's (#1904).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when #1942 merges, retarget this PR to `main`.
 - Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
 
 # Session 2026-12-27 · EXE-16 (P2, the general write-connector check, #1905)
