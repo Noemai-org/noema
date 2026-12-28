@@ -103,3 +103,11 @@ Overlap: `cmd/core/compose_messages.go` and `trust/intake/gates_t7_t9.go`; no op
 - Exact next step: the continuation after the answer is AMB-05, stacked on this branch.
 - Files to read first: `trust/intake/gates_t7_t9.go`, `orchestrator/portadapters/trust/recorded_choice.go`.
 - Do not touch: the A1297 check for a reference nobody chose.
+
+---
+
+# Session 2026-12-28 · AMB-03 (IO findings pass)
+
+## Session summary
+- EL P2 (a request id used for two questions): `TestAMB03TheRequestIDOfOneQuestionGivesAnotherQuestionItsOwnDecision` (`cmd/core/compose_messages_test.go`) sends the request id that decided the first question as the request id of the answer to the second; the answer is applied as version 2 and Trust writes a decision of its own, not the first question's. The behaviour already held (the decision key carries the intent's hash, `trust/recorder/recorder.go`), so the test passed when first written and there is no red commit; it pins G2's answer of 25 Dec. Run locally with the pgsodium shim (not committed).
+- Not done, not IO's: Codex's database-level proof for two concurrent answers (`TestAMB03TwoAnswersAtOnceGiveOneNextVersion` exists); A1969 equal-candidate choice is built (`634ea4d52`); the Architect's OD-P-269.
