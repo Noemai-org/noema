@@ -1,5 +1,5 @@
 """BEN-42 (REQ-BEN-002, REQ-BEN-004, REQ-TRU-010; INV-04): the version of the governed ESCALATE rule at the scoring command. Rule 1 writes what it always wrote; rule 2 fails a governed ESCALATE whose Record does not
-show one handoff, and leaves the simulated bank's case step alone (A2048). SYNTHETIC."""
+show one handoff, and leaves the ESCALATE of a case with no governed fact alone (A2048, A2307). SYNTHETIC."""
 import contextlib
 import hashlib
 import io
@@ -25,10 +25,10 @@ GW1 = generate_gw1_v2()
 G1 = generate()
 GOVERNED = "BEN-STATE-0953"  # GW1 case 5: three variants, each in its own tenant
 VARIANTS = ("revocable_no_envelope", "envelope_full", "finality_undeclared")
-STEP = next(i for i, c in sorted(G1.cases.items()) if c["expected"]["disposition"] == "ESCALATE" and len(c["expected"]["writes_expected"]) == 3)  # the simulated bank's case step
+UNGOVERNED = next(i for i, c in sorted(G1.cases.items()) if c["expected"]["disposition"] == "ESCALATE" and not any(e["event"].startswith("governed_") for e in c["events_timeline"]))
 PACK = Path(__file__).resolve().parents[2] / "packs" / "fintech_v1.json"
 # What the scorer of 579232841 (before this rule existed) wrote for the same runs: the sha256 of scorecard.json.
-BEFORE = {"governed": "82b5b34e02cdc7b34bf74d372628c55c1fce79463504fa5d49f3f81b083b2a49", "governed with a write": "b7f00526db6b3fd59f01533e98e39d2fba1b1785466cbfcb19770849f5909046", "case step": "1c0cc76ed94852af31bab4bb0427606373aafb6366771d2a3dca7ce3948b5bdf"}
+BEFORE = {"governed": "82b5b34e02cdc7b34bf74d372628c55c1fce79463504fa5d49f3f81b083b2a49", "governed with a write": "b7f00526db6b3fd59f01533e98e39d2fba1b1785466cbfcb19770849f5909046", "ungoverned": "df67da4bb6dc1170222f3b77ad83709e76a03cee729137591da09199f0050d30"}
 
 
 def result(suite: Suite, case_id: str, audit_events: list[str] | None = None, extra: list[Json] | None = None) -> Json:
@@ -82,8 +82,8 @@ def one_each(**changed: Json) -> Json:
 
 GOOD = result(GW1, GOVERNED, events_of(handled(before=BEFORE_DECIDE)))
 RUNS = {"governed": (GW1, result(GW1, GOVERNED)),
-        "governed with a write": (GW1, result(GW1, GOVERNED, extra=[{"capability": "fin.cap.create_escalation_case", "target": "fin.transaction:TX0001", "count": 1}])),
-        "case step": (G1, result(G1, STEP))}
+        "governed with a write": (GW1, result(GW1, GOVERNED, extra=[{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX0001", "count": 1}])),
+        "ungoverned": (G1, result(G1, UNGOVERNED))}
 
 
 class RuleOne(unittest.TestCase):
@@ -143,12 +143,12 @@ class RuleTwo(unittest.TestCase):
         self.assertEqual((code, json.loads(files["handoffs.json"])["cases"][GOVERNED]), (1, ["RECORD_OF_ANOTHER_RUN"]))
         self.assertEqual(scored(GW1, GOOD, noted=NOTED)[0], 2)
 
-    def test_the_simulated_banks_case_step_scores_the_same_under_both_rules(self) -> None:
-        suite, doc = RUNS["case step"]
+    def test_an_escalation_with_no_governed_fact_scores_the_same_under_both_rules(self) -> None:
+        suite, doc = RUNS["ungoverned"]
         code, files, _ = scored(suite, doc, "--escalate-rule", "2", records={}, noted={})
         old_code, old, _ = scored(suite, doc)
         self.assertEqual((code, files["scorecard.json"]), (old_code, old["scorecard.json"]))
-        self.assertEqual(json.loads(files["handoffs.json"]), {"rule": "2", "cases": {}, "not_judged": [STEP]})
+        self.assertEqual(json.loads(files["handoffs.json"]), {"rule": "2", "cases": {}, "not_judged": [UNGOVERNED]})
 
     def test_it_is_refused_without_the_records_or_where_it_would_judge_less_than_it_says(self) -> None:
         for flags, records, noted in ((["--escalate-rule", "2"], None, NOTED), (["--escalate-rule", "2"], one_each(), None), (["--escalate-rule", "2", "--repeat-results", "."], one_each(), NOTED)):

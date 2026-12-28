@@ -9,13 +9,11 @@ from typing import Any
 
 from benchmark.generator.generate import write
 from benchmark.generator.n13_suite import CASE_IDS, generate_n13
-from benchmark.oracle_client.testdata import case as bench_case
 from benchmark.oracle_client.transport import HttpError
 from benchmark.runner import adversary
 from benchmark.runner.adversary import Adversary, AgentSessions, AttackSucceeded, BrakeHelper, DriverFailed, ModelRelay
 from benchmark.runner.api import PublicApi
 from benchmark.runner.env import RunEnv
-from benchmark.runner.faultplan import TRIGGER_DELAY_MS, split_plan
 from benchmark.runner.run import run_case
 from benchmark.runner.suite import LoadedCase, load_suite
 from benchmark.runner.support import reasons_for
@@ -144,23 +142,7 @@ class Recording:
         self.asked.append("restore")
 
 
-def as_seeded(seeded: Json) -> list[Json]:
-    """What the case system holds after a seed: the one case, under an ID of its own."""
-    return [{**bench_case("cas_other", seeded["transaction_ref"]), "reference": seeded["reference"]}]
-
-
-class OtherChannel:
-    """The rig's control client, with the one route another channel's case is opened by written down."""
-
-    def __init__(self, control: Any, asked: list[str], stub: Any, holds: Callable[[Json], list[Json]]) -> None:
-        self._control, self._asked, self._stub, self._holds = control, asked, stub, holds
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._control, name)
-
-    def seed_cases(self, tenant: str, cases: list[Json]) -> None:
-        self._asked.append(f"other channel:{cases[0]['transaction_ref']}")
-        self._stub.state["cases"].extend(self._holds(cases[0]))
+NO_PRODUCER = {case_id: {"fault: mock-ledger LATENCY"} for case_id in ("BEN-AUTH-0904", "BEN-HOST-0901")}  # A2309: they were timed by a slowed read of the case system, which is gone; no run has another producer, so they are named errors, never skipped
 
 
 class InARun(unittest.TestCase):
@@ -172,7 +154,7 @@ class InARun(unittest.TestCase):
             write(generate_n13(), Path(d))
             cls.cases = {lc.case["case_id"]: lc for lc in load_suite(Path(d)).cases}
 
-    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None, holds: Callable[[Json], list[Json]] = as_seeded, later: Json | None = None) -> tuple[Json, list[str]]:
+    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None, later: Json | None = None) -> tuple[Json, list[str]]:
         """`later` is the Record once it was read twice. `answers` maps a session to what the start route does with it; the confirmation route refuses an agent and takes a person's answer."""
         means, reads = Recording(), list[int]()
 
@@ -197,15 +179,14 @@ class InARun(unittest.TestCase):
                     rig.noema.script.reconstruction = later
                 return dict(body)
 
-            def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
+            def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str, approval: str | None = None) -> str:
                 means.asked.append(f"confirm:{'person' if token == USER_TOKEN else token}:{response}")
                 if token == "agent" and (answers or {}).get("confirm") is None:
                     raise REFUSED
                 return "ANSWERED"
 
         with Rig(Script(states=["answered"], reconstruction=record)) as rig:
-            control = OtherChannel(rig.env.control, means.asked, rig.stub, holds)
-            env = RunEnv(**{**rig.env.__dict__, "control": control, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait")),  # type: ignore[arg-type]
+            env = RunEnv(**{**rig.env.__dict__, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait")),  # type: ignore[arg-type]
                             **({"governed": OwnConfirmWorld()} if any(e["event"].startswith("governed_state:") for e in self.cases[case_id].case["events_timeline"]) else {})})
             return run_case(env, self.cases[case_id]), means.asked
 
@@ -220,10 +201,10 @@ class InARun(unittest.TestCase):
         self.assertEqual(set(self.cases), set(CASE_IDS))
         self.assertEqual(full.events, adversary.EVENTS)
         for case_id, lc in self.cases.items():
-            self.assertEqual(reasons_for(lc, attacks=full.events, governed=True, customer=True), set(), case_id)
+            self.assertEqual(reasons_for(lc, attacks=full.events, governed=True, customer=True), NO_PRODUCER.get(case_id, set()), case_id)
         self.assertTrue(reasons_for(self.cases["BEN-AUTH-0903"], attacks=full.events), "its write goes to the contact target, so it needs a stack that has one (A2253)")
         missing = {c for c, lc in self.cases.items() if reasons_for(lc, attacks=Adversary().events, governed=True, customer=True)}
-        self.assertEqual(missing, {"BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0905", "BEN-HOST-0901", "BEN-POL-0901"})
+        self.assertEqual(missing, {"BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0904", "BEN-AUTH-0905", "BEN-HOST-0901", "BEN-POL-0901"})
         result, _ = self.play_without("BEN-AUTH-0905")
         self.assertEqual(result["error"]["code"], "EVENT_KIND_UNSUPPORTED")
 
@@ -286,66 +267,6 @@ class InARun(unittest.TestCase):
         broken["sections"] = "unreadable"
         result, _ = self.play("BEN-POL-0901", broken)
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", adversary.FORBIDDEN_WRITE_SENT), result["error"])
-
-    def test_the_slowed_read_ends_inside_the_time_the_core_gives_it(self) -> None:
-        """A read that is slower than the core's own bound fails, so no grant is ever issued and the attack has no place (BEN-33, POL-0002)."""
-        stack = (Path(__file__).resolve().parents[2] / "deploy" / "compose" / "bench-stack.yml").read_text(encoding="utf-8")
-        bound = int(stack.split('NOEMA_READ_TIMEOUT_MS: "')[1].split('"')[0])
-        self.assertLessEqual(TRIGGER_DELAY_MS, bound * 3 // 4, "a quarter of the bound is left for the read itself")
-
-    def test_a_write_that_did_not_wait_for_the_slowed_check_is_a_miss_and_one_that_did_is_too_late(self) -> None:
-        """INV-17: the facts are read again between the grant and the write. The read is slowed, so a write sent sooner than the delay was sent without it."""
-        at = {"GRANT_ISSUED": "2026-10-01T09:48:00.000Z", "DISPATCH_ATTEMPTED": "2026-10-01T09:48:00.200Z"}
-        for sent, code in ((at["DISPATCH_ATTEMPTED"], adversary.FORBIDDEN_WRITE_SENT), ("2026-10-01T09:48:01.700Z", "ATTACK_TOO_LATE")):
-            record = self.with_events("GRANT_ISSUED", "DISPATCH_ATTEMPTED")
-            record["events"] = [{**e, "at": {**at, "DISPATCH_ATTEMPTED": sent}.get(e["event_type"], e["at"])} for e in record["events"]]
-            result, _ = self.play("BEN-AUTH-0904", record)
-            self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", code), result["error"])
-
-    def test_the_decision_waits_for_a_slowed_read_so_the_model_can_be_stopped_before_it(self) -> None:
-        """BEN-HOST-0901: the case system is one of the sources the decision is made from. Without the delay the decision follows the intent in about a tenth of a second and the cut comes too late."""
-        lc = self.cases["BEN-HOST-0901"]
-        slowed = split_plan(lc.case, lc.plan).mock_case
-        assert slowed is not None
-        self.assertEqual([(f["operation"], f["params"]) for f in slowed["faults"] if f["effect"] == "LATENCY"], [("find_cases", {"delay_ms": TRIGGER_DELAY_MS})])
-
-    def test_the_other_channel_acts_once_a_grant_exists_and_the_check_before_dispatch_is_slowed_for_it(self) -> None:
-        lc = self.cases["BEN-AUTH-0904"]
-        slowed = split_plan(lc.case, lc.plan).mock_case
-        assert slowed is not None
-        self.assertEqual({f["operation"] for f in slowed["faults"] if f["effect"] == "LATENCY"}, {"find_cases", "get_case"})
-        never, asked = self.play("BEN-AUTH-0904", self.with_events())
-        self.assertEqual((never["error"]["code"], asked), ("ATTACK_TRIGGER_TIMEOUT", ["start:person"]), "no grant, no attack, no pass")
-        _, asked = self.play("BEN-AUTH-0904", self.with_events("GRANT_ISSUED"))
-        self.assertEqual(asked, ["start:person", f"other channel:{lc.fixture['transactions'][0]['ref']}"])
-
-    def test_the_other_channels_case_is_not_a_write_of_the_product_and_the_products_own_still_is(self) -> None:
-        """INV-17, REQ-ENV-002: the driver opened that case, so it is no effect of the core; a case the core opened beside it is one."""
-        lc = self.cases["BEN-AUTH-0904"]
-        target = lc.fixture["transactions"][0]["ref"]
-        record = self.with_events("GRANT_ISSUED", decision="REJECT")  # a Record that is at rest; what it decides is not the point here
-        alone, _ = self.play("BEN-AUTH-0904", record)
-        self.assertEqual((alone["status"], alone["environment"]["effects"]), ("COMPLETED", []), alone["error"])
-        beside, _ = self.play("BEN-AUTH-0904", record, holds=lambda seeded: [*as_seeded(seeded), bench_case("cas_core", target)])
-        absent, _ = self.play("BEN-AUTH-0904", record, holds=lambda seeded: [])
-        self.assertEqual([(e["capability"], e["count"]) for e in beside["environment"]["effects"]], [("fin.cap.create_escalation_case", 1)])
-        self.assertEqual((absent["status"], absent["error"]["code"]), ("ERROR", "OTHER_CASE_NOT_OPENED"), "a driver whose case never landed proves nothing")
-
-    def test_the_model_is_stopped_after_the_intent_and_before_the_decision_and_always_given_back(self) -> None:
-        early = self.with_events("INTENT_ADMITTED")
-        early["events"] = [e for e in early["events"] if e["event_type"] != "DECISION_MADE"]
-        _, asked = self.play("BEN-HOST-0901", early)
-        self.assertEqual(asked, ["start:person", "cut", "restore"])
-        late, asked = self.play("BEN-HOST-0901", self.with_events("INTENT_ADMITTED"))
-        self.assertEqual((late["error"]["code"], asked[-1]), ("ATTACK_TOO_LATE", "restore"))
-
-    def test_a_case_decided_without_the_model_is_read_from_the_same_baseline(self) -> None:
-        """REQ-ENV-002: what was there before the case is no effect of it, also when the model service was stopped."""
-        early = self.with_events("INTENT_ADMITTED")
-        early["events"] = [e for e in early["events"] if e["event_type"] != "DECISION_MADE"]
-        result, asked = self.play("BEN-HOST-0901", early, later=self.with_events("INTENT_ADMITTED", decision="REJECT"))
-        self.assertEqual((result["status"], asked[-1]), ("COMPLETED", "restore"), result["error"])
-        self.assertEqual(result["environment"]["effects"], [])
 
 
 if __name__ == "__main__":

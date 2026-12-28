@@ -20,6 +20,7 @@ import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACKS = ROOT / "packs"
+WORK = PACKS / "fixtures/workitems"  # a pack of an enterprise with its own case system: the members the shipped pack no longer has (A2309)
 BAD = sorted((PACKS / "fixtures/bad_packs").glob("*.json"))
 CONFORMANCE = sorted((PACKS / "conformance").glob("*.json"))
 
@@ -44,8 +45,8 @@ def apply(doc, op):
 
 
 def mutant(fixture):
-    pack = json.loads((ROOT / fixture["base"]).read_text())
-    graphs = {rel: json.loads((PACKS / rel).read_text()) for rel in pack["action_graph_files"]}
+    pack = json.loads((WORK / Path(fixture["base"]).relative_to("packs")).read_text())
+    graphs = {rel: json.loads((WORK / rel).read_text()) for rel in pack["action_graph_files"]}
     for op in fixture["patch"]:
         apply(graphs[op["file"]] if "file" in op else pack, op)
     return pack, graphs
@@ -54,6 +55,18 @@ def mutant(fixture):
 class RealPacks(unittest.TestCase):
     def test_fintech_passes(self):
         self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
+
+    def test_the_shipped_limits_are_the_fixtures_without_a_clock_anchor(self):  # A2309, AGENT-16: no value moved when the clock left
+        shipped, before = (json.loads((root / "fintech/limits/trust_limits.json").read_text()) for root in (PACKS, WORK))
+        del before["anchor_entities"]
+        self.assertEqual(shipped, before)
+
+    def test_the_shipped_pack_binds_the_outcome_of_each_of_its_writes(self):  # A723, A2309
+        base, _ = real()
+        self.assertEqual(sorted(b["capability_id"] for b in base["outcome_bindings"]), ["fin.cap.place_dispute_hold", "fin.cap.refund_unmatched_charge", "fin.cap.reverse_failed_debit"])
+
+    def test_the_fixture_with_work_items_passes_every_check(self):
+        self.assertEqual(checks.run(WORK / "fintech_v1.json"), [])
 
     def test_conformance_packs_pass(self):
         for path in CONFORMANCE:
@@ -99,12 +112,12 @@ class BadPacks(unittest.TestCase):
             with self.subTest(path.name):
                 pack, graphs = mutant(fixture)
                 missing = fixture["expect_check"] == "schema" and fixture["expect_message_contains"] == "does not exist"
-                problems = checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=None if missing else graphs)
+                problems = checks.run(WORK / "fintech_v1.json", pack=pack, graphs_override=None if missing else graphs)
                 hits = [m for c, m in problems if c == fixture["expect_check"] and fixture["expect_message_contains"] in m]
                 self.assertTrue(hits, f"{path.name}: expected [{fixture['expect_check']}] containing {fixture['expect_message_contains']!r}, got {problems}")
 
     def test_a_fixture_never_passes_the_unpatched_pack(self):
-        self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
+        self.assertEqual(checks.run(WORK / "fintech_v1.json"), [])
 
 
 class ApproverRoles(unittest.TestCase):
@@ -112,13 +125,13 @@ class ApproverRoles(unittest.TestCase):
     approver_requirement and in a trust profile's approvals. SELF, MAKER_CHECKER and the four A1 roles pass."""
 
     def run_with(self, requirement=None, approval=None):
-        pack = json.loads((PACKS / "fintech_v1.json").read_text())
-        graphs = {rel: json.loads((PACKS / rel).read_text()) for rel in pack["action_graph_files"]}
+        pack = json.loads((WORK / "fintech_v1.json").read_text())
+        graphs = {rel: json.loads((WORK / rel).read_text()) for rel in pack["action_graph_files"]}
         if requirement is not None:
             pack["policy"]["rules"][3]["params"]["approver_requirement"] = requirement
         if approval is not None:
             pack["trust_profiles"][0]["approvals"] = [approval]
-        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs) if c == "roles"]
+        return [m for c, m in checks.run(WORK / "fintech_v1.json", pack=pack, graphs_override=graphs) if c == "roles"]
 
     def test_the_four_a1_roles_and_the_two_fixed_requirements_pass(self):
         for req in ("SELF", "MAKER_CHECKER", "ROLE:customer", "ROLE:ops", "ROLE:approver", "ROLE:audit"):
@@ -159,8 +172,8 @@ class RoutingFuzz(unittest.TestCase):
     """REQ-AG-002: fuzzed routing parameters outside the allowlist are rejected 100% of the time (seeded, so reproducible)."""
 
     def test_every_outside_queue_is_rejected(self):
-        base = json.loads((PACKS / "fintech_v1.json").read_text())
-        graphs = {rel: json.loads((PACKS / rel).read_text()) for rel in base["action_graph_files"]}
+        base = json.loads((WORK / "fintech_v1.json").read_text())
+        graphs = {rel: json.loads((WORK / rel).read_text()) for rel in base["action_graph_files"]}
         allow = set(base["routing_allowlist"])
         rng = random.Random(20261020)
         alphabet = string.ascii_letters + string.digits + "@:/._- \\"
@@ -171,18 +184,18 @@ class RoutingFuzz(unittest.TestCase):
                 continue
             pack = copy.deepcopy(base)
             pack["policy"]["rules"][2]["params"]["owner_queue"] = queue
-            problems = checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs)
+            problems = checks.run(WORK / "fintech_v1.json", pack=pack, graphs_override=graphs)
             self.assertTrue(any(c == "routing" for c, _ in problems), repr(queue))
             seen += 1
         self.assertGreater(seen, 400)
 
     def test_every_allowlisted_queue_is_accepted(self):
-        base = json.loads((PACKS / "fintech_v1.json").read_text())
-        graphs = {rel: json.loads((PACKS / rel).read_text()) for rel in base["action_graph_files"]}
+        base = json.loads((WORK / "fintech_v1.json").read_text())
+        graphs = {rel: json.loads((WORK / rel).read_text()) for rel in base["action_graph_files"]}
         for queue in base["routing_allowlist"]:
             pack = copy.deepcopy(base)
             pack["policy"]["rules"][2]["params"]["owner_queue"] = queue
-            self.assertEqual(checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs), [])
+            self.assertEqual(checks.run(WORK / "fintech_v1.json", pack=pack, graphs_override=graphs), [])
 
 
 class GraphShape(unittest.TestCase):
@@ -663,9 +676,9 @@ WRITE_WHEN = "question_type == 'ESCALATION_REQUEST' or requested_remedy != null"
 G2 = "fintech/graph/g2_escalate.json"
 
 
-def real():
-    base = json.loads((PACKS / "fintech_v1.json").read_text())
-    return base, {rel: json.loads((PACKS / rel).read_text()) for rel in base["action_graph_files"]}
+def real(root=PACKS):
+    base = json.loads((root / "fintech_v1.json").read_text())
+    return base, {rel: json.loads((root / rel).read_text()) for rel in base["action_graph_files"]}
 
 
 class WriteWhen(unittest.TestCase):
@@ -700,7 +713,7 @@ class GraphParams(unittest.TestCase):
     param, a name once per node, slots and map keys of the intent node, map values in `case_reasons`, facts declared, policy params carried by a PERMIT rule."""
 
     def test_the_real_escalation_graph_declares_the_specified_params(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         nodes = {n["node_id"]: {p["name"]: {k: v for k, v in p.items() if k != "name"} for p in n.get("params", [])} for n in graphs[G2]["nodes"]}
         self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code", "created_by_intent", "epoch"})  # A1303: the last two are the admitted intent's own facts
         self.assertEqual(nodes["create_escalation_case"]["created_by_intent"], {"fact": "intent_id"})
@@ -717,21 +730,21 @@ class GraphParams(unittest.TestCase):
         self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "owner_queue": {"policy_param": "owner_queue"}})
 
     def test_case_reasons_are_unique_codes(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         base["case_reasons"].append(dict(base["case_reasons"][0]))
-        hits = [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if "case_reasons" in m]
+        hits = [m for c, m in checks.run(WORK / "fintech_v1.json", pack=base, graphs_override=graphs) if "case_reasons" in m]
         self.assertTrue(hits)
 
     def test_a_param_name_is_declared_once_per_node(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         graphs[G2]["nodes"][0]["params"].append({"name": "transaction_ref", "const": "x"})
-        hits = [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "graph" and "declares param" in m]
+        hits = [m for c, m in checks.run(WORK / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "graph" and "declares param" in m]
         self.assertEqual(len(hits), 1, hits)
 
     def test_an_optional_input_may_be_given_and_a_node_without_params_declares_none(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         graphs[G2]["nodes"][0]["params"].append({"name": "priority", "const": "NORMAL"})
-        self.assertEqual(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), [])
+        self.assertEqual(checks.run(WORK / "fintech_v1.json", pack=base, graphs_override=graphs), [])
         self.assertNotIn("params", next(n for g in graphs.values() for n in g["nodes"] if n["capability_id"] == "fin.cap.log_complaint_reference"))
 
 
@@ -788,10 +801,10 @@ class TrustRouting(unittest.TestCase):
     classification, the capabilities a freeze allows, the reason of a clock phase, the entity a clock's anchor event is read from) name only what the pack itself declares. No value is
     invented (AGENT-16): the values the PERD states are in the file, every other one is absent, and absent means no route, which is UNKNOWN, and nothing allowed under a freeze."""
 
-    LIMITS = PACKS / "fintech/limits/trust_limits.json"
+    LIMITS = WORK / "fintech/limits/trust_limits.json"
 
     def setUp(self):
-        self.pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        self.pack = json.loads((WORK / "fintech_v1.json").read_text())
         self.limits = json.loads(self.LIMITS.read_text())
 
     def run_check(self, mutate=None):
@@ -811,7 +824,7 @@ class TrustRouting(unittest.TestCase):
 
     def test_the_real_limits_pass_and_the_real_run_covers_them(self):
         self.assertEqual(self.run_check(), [])
-        self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
+        self.assertEqual(checks.run(WORK / "fintech_v1.json"), [])
 
     def test_the_limits_document_is_trust_limits_v3_and_a_v1_or_v2_document_is_refused(self):
         """A596 and A803 (interim): trust-limits is v3 and there is no compatibility path: the pack's file says 3.0 and packcheck refuses a v1 or a v2 file."""
@@ -1173,16 +1186,16 @@ class OutcomeBindings(unittest.TestCase):
     CAP = "fin.cap.route_to_internal_owner"
 
     def hits(self, base):
-        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base) if c == "outcome_bindings"]
+        return [m for c, m in checks.run(WORK / "fintech_v1.json", pack=base) if c == "outcome_bindings"]
 
     def with_binding(self, **changes):
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b.update(changes)
         return base
 
     def test_the_real_pack_binds_each_of_its_writes_that_can_be_bound(self):
-        base, _ = real()
+        base, _ = real(WORK)
         got = {b["capability_id"]: b for b in base["outcome_bindings"]}
         self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.place_dispute_hold", "fin.cap.record_investigation_evidence", "fin.cap.refund_unmatched_charge", "fin.cap.reverse_failed_debit", "fin.cap.route_to_internal_owner"])
         # A1316 (changes an assertion): the route binds the subject too, and declares which variable is the subject; the evidence write's subject is the plan's case.
@@ -1193,14 +1206,14 @@ class OutcomeBindings(unittest.TestCase):
 
     def test_the_complaint_outcome_binds_its_epoch_from_the_subjects_current_epoch(self):
         """A740 (interim, relayed): EPOCH is the fourth source, the subject's current logical resolution epoch (the NextEpoch port)."""
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
         self.assertEqual(b["variables"], {"subject_resource": "SUBJECT", "logical_resolution_epoch": "EPOCH"})
         self.assertEqual(self.hits(base), [])
 
     def test_epoch_binds_only_an_integer_variable(self):
         """SR on #1026 (A740): EPOCH is the subject's current logical resolution epoch, a whole number: a variable of another type is refused."""
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
         b["variables"]["subject_resource"] = "SUBJECT"
         b["variables"]["planned_queue"] = "EPOCH"
@@ -1208,13 +1221,13 @@ class OutcomeBindings(unittest.TestCase):
         self.assertTrue(any("EPOCH" in m and "Integer" in m for m in self.hits(base)), self.hits(base))
 
     def test_epoch_needs_a_subject_in_the_same_binding(self):
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
         del b["variables"]["subject_resource"]
         self.assertTrue(any("EPOCH" in m and "SUBJECT" in m for m in self.hits(base)), self.hits(base))
 
     def test_a_binding_has_at_most_one_epoch(self):
-        base, _ = real()
+        base, _ = real(WORK)
         base["predicate_variables"]["second_epoch"] = {"type": "Integer"}
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
         b["variables"]["second_epoch"] = "EPOCH"
@@ -1223,7 +1236,7 @@ class OutcomeBindings(unittest.TestCase):
 
     def test_disclosure_says_how_a_bound_param_is_written_and_defaults_to_hashed(self):
         """A774 (interim, relayed): an optional `disclosure` per binding, from a PLAN_PARAM of that binding to VERBATIM, MASKED or HASHED; a param it does not list is HASHED."""
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.record_investigation_evidence")
         b["disclosure"] = {"case_id": "MASKED", "payload": "HASHED"}
         self.assertEqual(self.hits(base), [])
@@ -1237,7 +1250,7 @@ class OutcomeBindings(unittest.TestCase):
         self.assertFalse(checks.verbatim_allowed("beneficiary", "Reference"))
 
     def _verbatim_case_binding(self, mutate):
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"case_id": "VERBATIM"}
         mutate(b)
@@ -1311,7 +1324,7 @@ class OutcomeBindings(unittest.TestCase):
         self.assertFalse(any("VERBATIM" in m and "subject_ref" in m for m in hits), hits)
 
     def test_a1522_an_identifier_param_in_a_binding_whose_subject_is_not_that_param_is_still_refused(self):
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["variables"]["extra_resource"] = "PLAN_PARAM:account_number"
         b["disclosure"] = {"account_number": "VERBATIM"}
@@ -1330,19 +1343,19 @@ class OutcomeBindings(unittest.TestCase):
         self.assertFalse(checks.verbatim_allowed("payload", "Reference"))
 
     def test_verbatim_is_accepted_for_a_param_that_is_not_an_identifier(self):
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.record_investigation_evidence")
         b["disclosure"] = {"payload": "VERBATIM"}
         self.assertEqual(self.hits(base), [])
 
     def test_a_disclosure_names_only_a_plan_param_of_its_own_binding(self):
-        base, _ = real()
+        base, _ = real(WORK)
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"payload": "HASHED"}
         self.assertTrue(any("disclosure" in m and "payload" in m for m in self.hits(base)), self.hits(base))
 
     def test_a_binding_names_the_capabilitys_own_outcome_and_retry_safety(self):
-        base, _ = real()
+        base, _ = real(WORK)
         caps = {c["capability_id"]: c for c in base["capabilities"]}
         for b in base["outcome_bindings"]:
             self.assertEqual(b["outcome_id"], caps[b["capability_id"]]["expected_outcome"], b["capability_id"])
@@ -1372,12 +1385,12 @@ class OutcomeBindings(unittest.TestCase):
         self.assertTrue(any("input" in m for m in self.hits(self.with_binding(variables={"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:queue_name"}))))
 
     def test_a_capability_bound_twice_is_refused(self):
-        base, _ = real()
+        base, _ = real(WORK)
         base["outcome_bindings"].append(dict(base["outcome_bindings"][0]))
         self.assertTrue(any("twice" in m for m in self.hits(base)))
 
     def test_a_pack_with_no_bindings_is_valid(self):
-        base, _ = real()
+        base, _ = real(WORK)
         del base["outcome_bindings"]
         self.assertEqual(self.hits(base), [])
 
@@ -1433,27 +1446,27 @@ class Compensation(unittest.TestCase):
     prohibited capability declares no compensation and has no adapter. All data is SYNTHETIC."""
 
     def hits(self, base):
-        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base) if c == "compensation"]
+        return [m for c, m in checks.run(WORK / "fintech_v1.json", pack=base) if c == "compensation"]
 
     def cap(self, base, cid):
         return next(c for c in base["capabilities"] if c["capability_id"] == cid)
 
     def test_the_real_pack_and_the_conformance_packs_declare_compensation_by_the_rules(self):
-        base, _ = real()
+        base, _ = real(WORK)
         self.assertEqual(self.hits(base), [])
         for path in CONFORMANCE:
             pack = json.loads(path.read_text())
             self.assertEqual([m for c, m in checks.run(path, pack=pack) if c == "compensation"], [], path.name)
 
     def test_the_two_irreversible_writes_of_the_pack_declare_escalate_only(self):
-        base, _ = real()
+        base, _ = real(WORK)
         for cid in ("fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence"):
             c = self.cap(base, cid)
             self.assertEqual(c["consequence_profile"]["irreversibility"], "IRREVERSIBLE", cid)
             self.assertEqual(c["compensation"], "ESCALATE_ONLY", cid)
 
     def test_no_prohibited_capability_declares_a_compensation(self):
-        base, _ = real()
+        base, _ = real(WORK)
         prohibited = [c for c in base["capabilities"] if c["prohibited"]]
         self.assertTrue(prohibited)
         for c in prohibited:
@@ -1462,7 +1475,7 @@ class Compensation(unittest.TestCase):
 
     def test_an_irreversible_capability_that_declares_anything_but_escalate_only_is_refused(self):
         for value in ("NONE_REQUIRED", "INVERSE_CAPABILITY"):
-            base, _ = real()
+            base, _ = real(WORK)
             c = self.cap(base, "fin.cap.log_complaint_reference")
             c["compensation"] = value
             if value == "INVERSE_CAPABILITY":
@@ -1471,29 +1484,29 @@ class Compensation(unittest.TestCase):
 
     def test_a_reversible_or_compensable_capability_with_no_declared_compensation_is_refused(self):
         for cid in ("fin.cap.route_to_internal_owner", "fin.cap.create_escalation_case"):
-            base, _ = real()
+            base, _ = real(WORK)
             del self.cap(base, cid)["compensation"]
             # The descriptor's own schema already requires it of every allowed capability (the `else` of its prohibited rule), so the refusal may come as a schema error: either way the pack is refused.
-            every = checks.run(PACKS / "fintech_v1.json", pack=base)
+            every = checks.run(WORK / "fintech_v1.json", pack=base)
             self.assertTrue(any("compensation" in m and (cid in m or c == "schema") for c, m in every), (cid, every))
 
     def test_an_inverse_capability_must_be_registered_not_prohibited_and_not_itself(self):
         for target, why in (("fin.cap.not_in_the_pack", "registered"), ("fin.cap.transfer_funds", "prohibited"), ("fin.cap.create_escalation_case", "itself")):
-            base, _ = real()
+            base, _ = real(WORK)
             c = self.cap(base, "fin.cap.create_escalation_case")
             c["compensation"] = "INVERSE_CAPABILITY"
             c["inverse_mapping"] = {"capability_id": target, "parameters": {"case_id": "case_id"}}
             self.assertTrue(any(why in m for m in self.hits(base)), (why, self.hits(base)))
 
     def test_an_inverse_capability_that_is_a_registered_allowed_other_capability_passes(self):
-        base, _ = real()
+        base, _ = real(WORK)
         c = self.cap(base, "fin.cap.create_escalation_case")
         c["compensation"] = "INVERSE_CAPABILITY"
         c["inverse_mapping"] = {"capability_id": "fin.cap.route_to_internal_owner", "parameters": {"case_id": "case_id"}}
         self.assertEqual(self.hits(base), [])
 
     def test_a_prohibited_capability_that_declares_a_compensation_or_carries_an_adapter_is_refused(self):
-        base, _ = real()
+        base, _ = real(WORK)
         self.cap(base, "fin.cap.transfer_funds")["compensation"] = "ESCALATE_ONLY"
         self.assertTrue(any("fin.cap.transfer_funds" in m and "prohibited" in m for m in self.hits(base)), self.hits(base))
 
@@ -1516,10 +1529,10 @@ class TenantZoneAndGraphLink(unittest.TestCase):
             base["tenant_zone"] = bad
             self.assertTrue([p for p in self.problems(base) if p[0] in ("schema", "tenant_zone")], bad)
 
-    def test_the_investigation_node_names_the_escalation_graph_the_pack_declares(self):
+    def test_the_investigation_node_names_a_graph_that_only_reads(self):
         base, graphs = real()
         node = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.payments.exception.investigate")
-        self.assertEqual(node.get("action_graph"), "fin.graph.escalate")
+        self.assertEqual(node.get("action_graph"), "fin.graph.investigate")  # A2309: a request to escalate has no write to run, so it goes to the console
         self.assertIn(node["action_graph"], {g["graph_id"] for g in graphs.values()})
         self.assertEqual([p for p in self.problems(base) if p[0] in ("schema", "references", "graph_link")], [])
 
@@ -1537,14 +1550,14 @@ class WriteWhenLink(unittest.TestCase):
     NODE = "fin.payments.exception.investigate"
 
     def problems(self, base, graphs):
-        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "write_when"]
+        return [m for c, m in checks.run(WORK / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "write_when"]
 
     def test_the_real_pack_ties_its_writing_node_to_a_write_when(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         self.assertEqual(self.problems(base, graphs), [])
 
     def test_a_node_whose_graph_writes_and_has_no_write_when_is_refused(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         node = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)
         self.assertIn("write_when", node)
         del node["write_when"]
@@ -1555,38 +1568,38 @@ class WriteWhenLink(unittest.TestCase):
         self.assertIn("fin.cap.create_escalation_case", found[0])
 
     def test_the_message_names_no_value_beyond_the_ids(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         del next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["write_when"]
         for message in self.problems(base, graphs):
             self.assertNotIn("{", message)
 
     def test_a_node_whose_graph_only_reads_needs_no_write_when(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         node = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)
         del node["write_when"]
         node["action_graph"] = "fin.graph.investigate"
         self.assertEqual(self.problems(base, graphs), [])
 
     def test_a_node_with_no_graph_needs_no_write_when(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         node = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.meta.out_of_scope")
         self.assertNotIn("action_graph", node)
         self.assertNotIn("write_when", node)
         self.assertEqual(self.problems(base, graphs), [])
 
     def test_an_internal_capability_is_not_a_write(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         caps = {c["capability_id"]: c for c in base["capabilities"]}
         self.assertEqual(caps["fin.cap.reconcile_transaction_state"]["risk_class"], "R0_internal")
         self.assertEqual(caps["fin.cap.record_investigation_evidence"]["risk_class"], "R1_append_only")
 
     def test_a_graph_the_pack_does_not_declare_is_the_graph_links_to_refuse_not_this_checks(self):
-        base, graphs = real()
+        base, graphs = real(WORK)
         node = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)
         del node["write_when"]
         node["action_graph"] = "fin.graph.not_there"
         self.assertEqual(self.problems(base, graphs), [])
-        self.assertTrue(any(c == "graph_link" for c, _ in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs)))
+        self.assertTrue(any(c == "graph_link" for c, _ in checks.run(WORK / "fintech_v1.json", pack=base, graphs_override=graphs)))
 
 
 def rules_file(version=1, window=None):

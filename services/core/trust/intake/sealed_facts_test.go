@@ -49,7 +49,7 @@ func TestTheReconciliationsSealedFactsReachThePlanRequestAndTheFreshBinding(t *t
 
 func TestT10KeepsTheReconciliationsSealedFactsAndCopiesThem(t *testing.T) {
 	given := map[string]string{"pending_text": "sealed@example.test"}
-	f := &fake{rec: Reconciliation{Classification: reconcile.ExecutionOutcomeUnknown, EscalateReason: tUnknownRsn, SealedFacts: given}}
+	f := &fake{rec: Reconciliation{Classification: reconcile.ExecutionOutcomeUnknown, EscalateReason: tPackCode, SealedFacts: given}}
 	ev := newEv(t, f)
 	run(t, ev, decide.T10Reconciliation)
 	if ev.sealedFacts["pending_text"] != "sealed@example.test" {

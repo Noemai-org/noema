@@ -32,14 +32,18 @@ START, AT = "2026-10-01T09:40:00+01:00", "2026-10-01T09:40:07+01:00"
 
 
 def stale_confirmation() -> LoadedCase:
-    """The generated US-18 case."""
+    """The generated US-18 case, begun on the stand-in's own state: the loader's landing of a delayed reversal is what these tests prove, and a governed world sets the state with `governed_state:` events instead (A2309)."""
     suite = generated()
     ids = {e["case_id"] for e in suite.manifest["cases"] if "US-18" in e["covers"]}
-    return next(lc for lc in suite.cases if lc.case["case_id"] in ids)
+    lc = next(lc for lc in suite.cases if lc.case["case_id"] in ids)
+    case = copy.deepcopy(lc.case)
+    case["events_timeline"] = [e for e in case["events_timeline"] if not e["event"].startswith("governed_state:")]
+    return LoadedCase(case, lc.fixture, lc.plan, lc.entry)
 
 
 def world() -> tuple[Json, str]:
     fixture = copy.deepcopy(stale_confirmation().fixture)
+    fixture["transactions"][0].update(ledger="POSTED", switch="APPROVED", destination="NOT_CREDITED", settlement="PENDING")  # a posted debit, whichever the generated case begins with
     fixture["beneficiaries"][0]["name"] = "Emeka <&> Ọkáfọ̀\u2028"  # characters the service's encoder escapes, and ones it does not
     return fixture, fixture["transactions"][0]["ref"]
 
@@ -65,6 +69,10 @@ class TheWorldAfter(unittest.TestCase):
             self.assertFalse(can_land(other, ref), change)
             with self.assertRaises(ValueError):
                 landed(other, ref, START, AT)
+        failed = copy.deepcopy(fixture)  # a debit that failed: the bank may put it right by a reversal of its own while a request about it waits (US-18 on a governed write, A2274)
+        failed["transactions"][0].update(ledger="NOT_POSTED", switch="DECLINED", destination="NOT_CREDITED")
+        self.assertTrue(can_land(failed, ref))
+        self.assertIn("REVERSAL", [e["entry_type"] for e in landed(failed, ref, START, AT)["ledger_entries"][ref.split(":")[-1]]["entries"]])
         self.assertFalse(can_land(None, ref))
         self.assertFalse(can_land(fixture, "fin.transaction:TX0"))
         self.assertFalse(can_land({**fixture, "transactions": fixture["transactions"] * 2}, ref))

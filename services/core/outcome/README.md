@@ -70,7 +70,7 @@ Outcome independently decides whether an action achieved what it claimed. After 
 | callbacks | empty boundary | [services/core/outcome/callbacks/README.md](callbacks/README.md) |
 | Execution | produces the receipt | [services/core/execution/README.md](../execution/README.md) |
 | Trust | consumes recovery requests | [services/core/trust/README.md](../trust/README.md) |
-| adapters/outcome_e2e | end-to-end tests against the real mock-case | [services/core/adapters/outcome_e2e](../adapters/outcome_e2e) |
+| adapters/outcome_e2e | end-to-end tests against the real mock-ledger | [services/core/adapters/outcome_e2e](../adapters/outcome_e2e) |
 | orchestrator verifier port | calls the verifier | [services/core/orchestrator/portadapters/verifier](../orchestrator/portadapters/verifier) |
 | Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../.github/workflows/core.yml) |
 | Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../.github/workflows/arch-lint.yml) |

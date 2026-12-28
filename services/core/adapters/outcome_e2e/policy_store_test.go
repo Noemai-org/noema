@@ -7,17 +7,18 @@ package outcomee2e_test
 
 import (
 	"context"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/policystore"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // storeBinder answers the active-version question from the publication store, as the tenant's Execution login. The composite production binder is
@@ -47,9 +48,6 @@ func (s *stack) publisher(t *testing.T) *pgxpool.Pool {
 	if byTrust {
 		return s.pools["trust_rw"]
 	}
-	if s.pools["operator"] == nil {
-		s.pools["operator"] = testpg.EmitterLogin(t, s.admin, s.dsn, tenant, "admin")
-	}
 	return s.pools["operator"]
 }
 
@@ -75,13 +73,12 @@ func (s *stack) useStoreBinder(t *testing.T) {
 }
 
 func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAnyWrite(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	s.useStoreBinder(t)
 	if err := s.publish(t, "1.0"); err != nil {
 		t.Fatal(err)
 	}
-	g1, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g1, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +89,7 @@ func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAny
 	if err := s.publish(t, "2.0"); err != nil {
 		t.Fatal(err)
 	}
-	g2, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g2, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +101,7 @@ func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAny
 		t.Fatalf("the voided grant was spent %d times", n)
 	}
 	// the version that is now active executes
-	g3, err := s.trust.issueCreateAt(bg(t), "2.0")
+	g3, err := s.trust.issueWriteAt(bg(t), "2.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +111,7 @@ func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAny
 }
 
 func TestADowngradeCannotBePublishedToMakeAnOldGrantValidAgain(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	s.useStoreBinder(t)
 	for _, v := range []string{"1.0", "2.0"} {
 		if err := s.publish(t, v); err != nil {
@@ -125,7 +121,7 @@ func TestADowngradeCannotBePublishedToMakeAnOldGrantValidAgain(t *testing.T) {
 	if err := s.publish(t, "1.0"); err == nil {
 		t.Fatal("the downgrade to 1.0 was published")
 	}
-	g, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +131,9 @@ func TestADowngradeCannotBePublishedToMakeAnOldGrantValidAgain(t *testing.T) {
 }
 
 func TestAPolicyWithNoActiveVersionVoidsTheGrant(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	s.useStoreBinder(t)
-	g, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}

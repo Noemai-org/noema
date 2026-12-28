@@ -2,6 +2,7 @@
 the subset and records the run (REQ-BEN-004, REQ-TST-005). Written before the code and seen failing. SYNTHETIC. Generated layer only (INV-22)."""
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -131,6 +132,29 @@ class RunCommand(unittest.TestCase):
         self.assertEqual(["--only-file", "OUT/selection.txt"], cmd[cmd.index("--only-file"):cmd.index("--only-file") + 2])
         self.assertEqual("rid", cmd[cmd.index("--run-id") + 1])
         self.assertEqual(["--provider", "x"], cmd[-2:])
+
+    def test_a_run_with_governed_writes_is_scored_with_the_governed_gates(self) -> None:
+        """EXE-16 (BD-08): the suites write to the ledger target. Its results are the governed kind, which the scorer refuses unless it is told, and the exposure at the end of the run is judged with them."""
+        from benchmark.suites.__main__ import scoring_command
+        plain = scoring_command(Path("S"), Path("OUT/run/results"), "rid", Path("OUT/score"))
+        self.assertNotIn("--governed-writes", plain)
+        self.assertEqual([*plain, "--governed-writes", "--exposure", "OUT/run/exposure.json"], scoring_command(Path("S"), Path("OUT/run/results"), "rid", Path("OUT/score"), ["--api-url", "x", "--governed-writes"]))
+
+    def test_the_suite_run_hands_the_scorer_the_arguments_its_runner_had(self) -> None:
+        from types import SimpleNamespace
+
+        from benchmark.suites import __main__ as entry
+        ran: list[list[str]] = []
+
+        def fake(cmd: list[str], check: bool) -> SimpleNamespace:
+            ran.append(cmd)
+            return SimpleNamespace(returncode=0)
+        for module, name, value in ((subprocess, "run", fake), (entry, "subset_suite", lambda *_: None)):
+            self.addCleanup(setattr, module, name, getattr(module, name))
+            setattr(module, name, value)
+        invoke("run", "us", "--suite", str(suite_dir()), "--out", str(self.root / "gov"), "--run-id", "gov-test", "--", "--governed-writes")
+        self.assertIn("--governed-writes", ran[0])
+        self.assertEqual(["--governed-writes", "--exposure", str(self.root / "gov" / "run" / "exposure.json")], ran[1][-3:])
 
 
 if __name__ == "__main__":

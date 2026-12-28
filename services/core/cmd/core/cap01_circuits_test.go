@@ -299,7 +299,7 @@ func TestCAP01AnOpenedWriteCircuitIsRecordedOnceAsCoreExecution(t *testing.T) {
 	t.Parallel()
 	w := newCapRecordWorld(t)
 	l := capLimits(t)
-	capability := firstPackID("cap.create_escalation_case")
+	capability := firstPackID("cap.reverse_failed_debit")
 	app := &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil), Signers: map[string]chain.Signer{executionWriter: w.signers[executionWriter]}}
 	set, err := newCircuitSet(w.clk, l, circuitRecorder{login: func(t string) (*pgxpool.Pool, bool) { return w.logins["execution_rw"], t == capTenant }, app: app, writer: executionWriter, timeout: 30 * time.Second})
 	if err != nil {

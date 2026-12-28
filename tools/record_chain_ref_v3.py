@@ -136,6 +136,9 @@ def record_event_fixtures() -> tuple[dict[str, dict], dict[str, dict], dict[str,
     valid["security_event_kill_switch_clear_refused"] = one("admin", event_type="SECURITY_EVENT", kind="KILL_SWITCH_CLEAR_REFUSED", object_ref="ten_demo")
     # A664 (REQ-CTX-005, REQ-CTX-007): a truncated enterprise field is recorded by the Evidence Layer's login (core-evidence); the event names the item and carries no field content (AGENT-13).
     valid["security_event_field_truncated"] = one("core-evidence", event_type="SECURITY_EVENT", kind="FIELD_TRUNCATED", object_ref="evi_0001")
+    # REC-07 (REQ-AUD-007): the Record event of a correction of an anchor. A person on the control plane makes it (as a kill-switch clear is); object_ref is the correction's own name, cor_ and the 32
+    # hex of its key (correction-<32 hex>.json); the reason stays in the signed correction document, so the body is the empty object (AGENT-09, AGENT-13).
+    valid["security_event_anchor_corrected"] = one("admin", event_type="SECURITY_EVENT", kind="ANCHOR_CORRECTED", object_ref="cor_" + "0123456789abcdef" * 2, actor="admin:usr_synth_014")
     valid["security_event_confirmation_refused"] = one("core-edge", event_type="SECURITY_EVENT", kind="CONFIRMATION_REFUSED", object_ref="cnf_0001",
                                                        actor="customer:usr_synth_014")
     for reason in VOID_REASONS:
@@ -159,6 +162,9 @@ def record_event_fixtures() -> tuple[dict[str, dict], dict[str, dict], dict[str,
     bad("reason_on_other_event", "not", lambda d: d.update(reason="EXPIRED"))
     bad("security_event_without_kind", "required", lambda d: d.update(event_type="SECURITY_EVENT"))
     bad("kind_on_other_event", "not", lambda d: d.update(kind="CHAIN_BREAK"))
+    bad("anchor_corrected_as_an_event_type", "enum", lambda d: d.update(event_type="ANCHOR_CORRECTED"))
+    bad("anchor_corrected_kind_on_other_event", "not", lambda d: d.update(kind="ANCHOR_CORRECTED"))
+    bad("anchor_corrected_object_ref_is_a_path", "pattern", lambda d: d.update(event_type="SECURITY_EVENT", kind="ANCHOR_CORRECTED", object_ref="anchors/v1/ten_demo/correction.json"))
     bad("unknown_event_type", "enum", lambda d: d.update(event_type="NOT_AN_EVENT"))
     bad("schema_version_is_v2", "pattern", lambda d: d.update(schema_version="2.0"))
     bad("schema_version_is_v1", "pattern", lambda d: d.update(schema_version="1.0"))

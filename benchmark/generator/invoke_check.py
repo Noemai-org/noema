@@ -20,14 +20,15 @@ def pack_capabilities(pack: Path) -> set[str]:
 
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+FROZEN = frozenset({"fintech_g1_compile.json"})  # the recorded compile fixture of the pack as it was (A2309): a record, never a pack a scenario runs on
 
 
 def load_packs(root: Path = ROOT / "packs") -> dict[str, set[str]]:
     """Capability ids by `pack_id@pack_version`, from every pack file under `packs/` and `packs/benchmark/` (data, never imported: SoT section 51).
-    The registry lists a prohibited capability too (`prohibited: true`), so it counts as present. Two files with one key are merged only when one is a subset of
-    the other (the compile fixture of `fin` is); otherwise the registry is ambiguous and loading refuses."""
+    The registry lists a prohibited capability too (`prohibited: true`), so it counts as present. A frozen fixture is not read. Two files with one key are merged only when one is a subset of
+    the other; otherwise the registry is ambiguous and loading refuses."""
     out: dict[str, set[str]] = {}
-    for path in sorted([*root.glob("*.json"), *(root / "benchmark").glob("*.json")]):
+    for path in sorted(p for p in [*root.glob("*.json"), *(root / "benchmark").glob("*.json")] if p.name not in FROZEN):
         doc = json.loads(path.read_text(encoding="utf-8"))
         if not (isinstance(doc, dict) and "pack_id" in doc and "pack_version" in doc and "capabilities" in doc):
             continue

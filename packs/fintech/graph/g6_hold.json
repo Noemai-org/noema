@@ -19,7 +19,7 @@
       "on_unknown": "VERIFY_BY_IDEMPOTENCY_KEY",
       "on_failure": "ESCALATE",
       "recovery_ref": "VERIFY_BY_IDEMPOTENCY_KEY",
-      "escalation_ref": "CASE",
+      "escalation_ref": "HANDOFF",
       "params": [
         {
           "name": "original_ref",

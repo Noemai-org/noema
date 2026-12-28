@@ -1,0 +1,40 @@
+{
+  "graph_id": "fin.graph.refund",
+  "graph_version": "1.0.0",
+  "applies_when": "subject_resource.status == 'RESOLVED'",
+  "roots": [
+    "refund_unmatched_charge"
+  ],
+  "nodes": [
+    {
+      "node_id": "refund_unmatched_charge",
+      "kind": "WRITE",
+      "capability_id": "fin.cap.refund_unmatched_charge",
+      "preconditions": [
+        "subject_resource.status == 'RESOLVED'"
+      ],
+      "postconditions": [
+        "count(correction where correction.corrects == subject_resource and correction.kind == 'REFUND') == 1"
+      ],
+      "on_unknown": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "on_failure": "ESCALATE",
+      "recovery_ref": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "escalation_ref": "CASE",
+      "params": [
+        {
+          "name": "original_ref",
+          "slot": "subject_resource"
+        },
+        {
+          "name": "amount_minor",
+          "fact": "original_magnitude"
+        },
+        {
+          "name": "reason_code",
+          "const": "UNMATCHED_CHARGE_REFUND_REQUEST"
+        }
+      ]
+    }
+  ],
+  "edges": []
+}
