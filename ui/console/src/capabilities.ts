@@ -16,8 +16,9 @@ const CHANGES = ["RAISE", "LOWER", "SIDEWAYS", "UNCHANGED"] as const;
 const APPLIED_CHANGES = ["RAISE", "LOWER", "SIDEWAYS"] as const;
 const PREVIEW_CODES = ["NOT_PERMITTED", "STEP_UP_REQUIRED", "STALE_VERSION", "KILL_SWITCH_ON", "GOVERNED_EVIDENCE_REQUIRED", "SEGMENT_UNSUPPORTED", "UNCHANGED", "INVALID_CONFIG"] as const;
 const RESULT_CODES = ["NOT_PERMITTED", "CROSS_TENANT", "STEP_UP_REQUIRED", "STALE_VERSION", "KILL_SWITCH_ON", "GOVERNED_EVIDENCE_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "UNCHANGED", "INVALID_CONFIG", "SEGMENT_UNSUPPORTED"] as const;
-const START_CODES = [...PREVIEW_CODES, "UNAVAILABLE"] as const;
+const START_CODES = [...PREVIEW_CODES, "UNAVAILABLE", "NOT_WAITING", "REQUEST_EXPIRED", "NOT_SET_UP"] as const;
 const HANDOFF_CODES = ["NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG", "HANDOFF_IN_SHADOW", "HANDOFF_NOT_OPENABLE", "NOT_FOUND"] as const;
+const APPROVAL_CODES = ["NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "NOT_WAITING", "NOT_ELIGIBLE", "ANSWERED_BEFORE", "REQUEST_EXPIRED", "NOT_SET_UP", "EVIDENCE_REQUIRED", "NOT_FOUND"] as const;
 const BRAKE_CODES = ["NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG"] as const;
 
 const STAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/u;
@@ -159,10 +160,17 @@ export function parsePreview(v: unknown): Preview | undefined {
 export type ModeResult = { kind: "mode"; applied: { version: number; change: string; effective: Mode } | null; refused: Refusal | null };
 export type BrakeResult = { kind: "brake"; action: "brake.engage" | "brake.clear"; applied: boolean; text: string; refused: Refusal | null };
 export type HandoffResult = { kind: "handoff"; result: "APPLIED" | "UNCHANGED" | "REFUSED"; text: string; refused: Refusal | null };
-export type ActionResult = ModeResult | BrakeResult | HandoffResult;
+export type ApprovalResult = { kind: "approval"; result: "APPLIED" | "REFUSED"; text: string; refused: Refusal | null };
+export type ActionResult = ModeResult | BrakeResult | HandoffResult | ApprovalResult;
 
 /** The result of a confirmation: console-mode-change-result.v1 for a mode change, console-action-result.v1 for a stop or a release. Anything else is undefined. */
 export function parseResult(v: unknown): ActionResult | undefined {
+  if (isObject(v) && v["kind"] === "approval.answer") { // an approver's answer (slice 4): recorded by the core, or refused in words
+    if (!closed(v, ["schema_version", "kind", "result", "text", "refused"]) || v["schema_version"] !== "1.0" || !oneOf(v["result"], ["APPLIED", "REFUSED"] as const) || !text(v["text"], 200)) return undefined;
+    const r = refusal(v["refused"], APPROVAL_CODES);
+    if (r === undefined || (v["result"] === "REFUSED") !== (r !== null)) return undefined;
+    return { kind: "approval", result: v["result"], text: v["text"], refused: r };
+  }
   if (isObject(v) && v["kind"] === "handoff.open") { // the opening of a handoff (A2024): applied, unchanged (it was opened before; nothing was written), or refused with a reason in words
     if (!closed(v, ["schema_version", "kind", "result", "text", "refused"]) || v["schema_version"] !== "1.0" || !oneOf(v["result"], ["APPLIED", "UNCHANGED", "REFUSED"] as const) || !text(v["text"], 200)) return undefined;
     const r = refusal(v["refused"], HANDOFF_CODES);

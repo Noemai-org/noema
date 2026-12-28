@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/coreclient"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -38,6 +39,19 @@ type fakeSignIn struct {
 type begun struct {
 	id, hash string
 	fresh    bool
+	binding  *oidc.ApprovalBinding // set for an approver's answer
+}
+
+func (f *fakeSignIn) BeginApproval(hash string, b oidc.ApprovalBinding) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.beginEr != nil {
+		return "", "", f.beginEr
+	}
+	f.next++
+	id := "act_" + strings.Repeat(string(rune('a'+f.next)), 20)
+	f.begun = append(f.begun, begun{id, hash, true, &b})
+	return id, "https://idp.example.invalid/authorize?nonce=" + hash, nil
 }
 
 func (f *fakeSignIn) BeginAction(hash string, fresh bool) (string, string, error) {
@@ -48,7 +62,7 @@ func (f *fakeSignIn) BeginAction(hash string, fresh bool) (string, string, error
 	}
 	f.next++
 	id := "act_" + strings.Repeat(string(rune('a'+f.next)), 20)
-	f.begun = append(f.begun, begun{id, hash, fresh})
+	f.begun = append(f.begun, begun{id, hash, fresh, nil})
 	return id, "https://idp.example.invalid/authorize?nonce=" + hash, nil
 }
 
@@ -132,7 +146,7 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	clk := clock.NewManual(t0)
 	w := &world{clk: clk, si: &fakeSignIn{}, ops: &fakeOps{}}
-	w.si.done = oidc.Completed{Token: "iii.ddd.ttt", OperatorToken: "aaa.bbb.ccc", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
+	w.si.done = oidc.Completed{Token: "iii.ddd.ttt", OperatorToken: "aaa.bbb.ccc", Approval: "app.rov.al", Session: "ses.sio.nok", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
 	w.ops.preview = opsview.ModePreview{Seen: 3, Before: "SHADOW", BeforeEffective: "SHADOW", Change: "RAISE", After: "ASSISTED", AfterEffective: "ASSISTED", CappedBy: []string{}, FreshLoginRequired: true}
 	w.ops.mode = opsclient.ModeAnswer{Applied: true, Version: 4, Change: "RAISE", EffectiveMode: "ASSISTED", CappedBy: []string{}}
 	w.ops.brake = opsclient.BrakeAnswer{Applied: true}
@@ -536,6 +550,153 @@ func TestAnOpeningWithAStaleLoginNoAmrOrAWrongFactorIsStoppedHereAndNothingIsSen
 		if !c.ok && len(w.ops.openCall) != 0 {
 			t.Errorf("%s: sent to the control plane", name)
 		}
+	}
+}
+
+// UI-08 slice 4 (REQ-TRU-009, REQ-SEC-001; INV-12, INV-25; A1905, A2022): an approver's answer rides the same mechanism as every other action: a fresh three-part sign-in whose nonce is the hash of THIS
+// request, THIS answer and THIS packet, the person's own token, one confirmation, never sent twice. What receives it is the core's confirmation route (the Core), not the ops process.
+type fakeCore struct {
+	mu    sync.Mutex
+	calls []coreCall
+	ans   coreclient.Answer
+	err   error
+}
+
+type coreCall struct{ session, token, request, response string }
+
+func (f *fakeCore) Answer(_ context.Context, sess, tok, req, resp string) (coreclient.Answer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, coreCall{sess, tok, req, resp})
+	return f.ans, f.err
+}
+
+const (
+	packetHash  = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	bindingHash = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+func answerIt(resp string) actions.Start {
+	return actions.Start{Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: resp, PacketHash: packetHash, BindingHash: bindingHash, DecisionID: "dec_01A"}
+}
+
+func withCore(t *testing.T, w *world, core *fakeCore) *actions.Manager {
+	t.Helper()
+	m, err := actions.New(actions.Config{Clock: w.clk, SignIn: w.si, Ops: w.ops, Core: core, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}, MaxPending: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestAnAnswerIsBoundToItsHashAndAsksForAFreshLoginAndGoesToTheCoreOnce(t *testing.T) {
+	w := newWorld(t)
+	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m := withCore(t, w, core)
+	s, err := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if err != nil || s.RefusedCode != "" || !s.Fresh || len(w.si.begun) != 1 || !w.si.begun[0].fresh {
+		t.Fatalf("%+v %v %+v", s, err, w.si.begun)
+	}
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := m.Confirm(t.Context(), "sess1")
+	if err != nil || out.Kind != operatoraction.ApprovalAnswer || out.Approval == nil || !out.Approval.Recorded || out.Mode != nil || out.Handoff != nil || out.Brake != nil {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if len(core.calls) != 1 || core.calls[0] != (coreCall{"ses.sio.nok", "app.rov.al", "cfr_01A", "ACCEPT"}) || len(w.ops.openCall)+len(w.ops.modeCall) != 0 {
+		t.Fatalf("sent %+v (ops: %d)", core.calls, len(w.ops.openCall)+len(w.ops.modeCall))
+	}
+	// the nonce the provider was given is the hash of exactly this answer: another answer, request or packet is another hash
+	hashOf := func(req, resp, packet string, id string) string {
+		a, err := operatoraction.New(operatoraction.ApprovalAnswer, tenant, id, operatoraction.ApprovalAnswerParams(req, resp, packet))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Hash()
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 1 {
+		t.Errorf("a second confirmation: %v, %d calls", err, len(core.calls))
+	}
+	if b := w.si.begun[0].binding; b == nil || *b != (oidc.ApprovalBinding{PacketHash: packetHash, BindingHash: bindingHash, DecisionID: "dec_01A"}) { // A2305: the provider is told what the approver saw
+		t.Errorf("the provider was told %+v", b)
+	}
+	if got := w.si.begun[0].hash; got == "" || !strings.HasPrefix(got, "sha256:") || got == hashOf("cfr_01A", "DECLINE", packetHash, "ota_AAAAAAAAAAAAAAAAAAAAAA") {
+		t.Errorf("the nonce is %q", got)
+	}
+}
+
+func TestAnAnswerWithNoCoreSetUpIsRefusedBeforeAnySignInIsAsked(t *testing.T) {
+	w := newWorld(t) // no Core
+	s, err := w.m.Start(t.Context(), "usr_opsone", "sess1", answerIt("DECLINE"))
+	if err != nil || s.RefusedCode != "NOT_SET_UP" || s.CookieValue != "" || len(w.si.begun) != 0 || w.m.Len() != 0 {
+		t.Errorf("%+v %v begun %d", s, err, len(w.si.begun))
+	}
+	for name, in := range map[string]actions.Start{
+		"a request that is not one": {Kind: operatoraction.ApprovalAnswer, RequestID: "x", Response: "ACCEPT", PacketHash: packetHash},
+		"an answer that is not one": {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "MAYBE", PacketHash: packetHash},
+		"no packet":                 {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT", BindingHash: bindingHash, DecisionID: "dec_01A"},
+		"no binding hash":           {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT", PacketHash: packetHash, DecisionID: "dec_01A"},
+		"no decision":               {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT", PacketHash: packetHash, BindingHash: bindingHash},
+	} {
+		m := withCore(t, newWorld(t), &fakeCore{})
+		if _, err := m.Start(t.Context(), "usr_opsone", "sess1", in); err == nil {
+			t.Errorf("%s: started", name)
+		}
+	}
+}
+
+func TestAnAnswerTheCoreDidNotClearlyAcceptIsNeverSentAgain(t *testing.T) {
+	w := newWorld(t)
+	core := &fakeCore{err: errors.New("timeout")}
+	m := withCore(t, w, core)
+	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNotConfirmed) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 1 {
+		t.Errorf("a second confirmation: %v, %d calls", err, len(core.calls))
+	}
+	// another person's sign-in cannot answer for this session's approver
+	w2 := newWorld(t)
+	core2 := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m2 := withCore(t, w2, core2)
+	s2, _ := m2.Start(t.Context(), "usr_other01", "sess2", answerIt("ACCEPT"))
+	if _, err := m2.Callback(t.Context(), s2.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) || len(core2.calls) != 0 {
+		t.Errorf("another person: %v, %d calls", err, len(core2.calls))
+	}
+}
+
+// A2305: if the sign-in client ever gave back no approver token for an answer, the manager ends the action and sends nothing; the ID token is never sent in its place.
+func TestAnAnswerWhoseSignInGaveNoApproverTokenEndsAndSendsNothing(t *testing.T) {
+	w := newWorld(t)
+	w.si.done.Approval = ""
+	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m := withCore(t, w, core)
+	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 0 {
+		t.Errorf("%v, %d calls", err, len(core.calls))
+	}
+}
+
+// A2305, INV-12: the same for the session token: with none, the core's edge would refuse the answer as unauthenticated, so the manager ends the action and sends nothing (never the ID token in its place).
+func TestAnAnswerWhoseSignInGaveNoSessionTokenEndsAndSendsNothing(t *testing.T) {
+	w := newWorld(t)
+	w.si.done.Session = ""
+	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m := withCore(t, w, core)
+	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 0 {
+		t.Errorf("%v, %d calls", err, len(core.calls))
 	}
 }
 

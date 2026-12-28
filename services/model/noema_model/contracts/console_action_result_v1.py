@@ -14,6 +14,7 @@ class ConsoleActionResultV1Kind(StrEnum):
     BRAKE_ENGAGE = 'brake.engage'
     BRAKE_CLEAR = 'brake.clear'
     HANDOFF_OPEN = 'handoff.open'
+    APPROVAL_ANSWER = 'approval.answer'
 
 
 class ConsoleActionResultV1RefusedCode(StrEnum):
@@ -26,6 +27,12 @@ class ConsoleActionResultV1RefusedCode(StrEnum):
     INVALID_CONFIG = 'INVALID_CONFIG'
     HANDOFF_IN_SHADOW = 'HANDOFF_IN_SHADOW'
     HANDOFF_NOT_OPENABLE = 'HANDOFF_NOT_OPENABLE'
+    NOT_WAITING = 'NOT_WAITING'
+    NOT_ELIGIBLE = 'NOT_ELIGIBLE'
+    ANSWERED_BEFORE = 'ANSWERED_BEFORE'
+    REQUEST_EXPIRED = 'REQUEST_EXPIRED'
+    NOT_SET_UP = 'NOT_SET_UP'
+    EVIDENCE_REQUIRED = 'EVIDENCE_REQUIRED'
     NOT_FOUND = 'NOT_FOUND'
 
 

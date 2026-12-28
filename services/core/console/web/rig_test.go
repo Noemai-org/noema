@@ -135,6 +135,7 @@ type rigOpts struct {
 	actions bool
 	ops     *fakeOps
 	reads   *fakeReads
+	core    actions.Core // the core's confirmation route (UI-08 slice 4); nil sets none up
 	mutate  func(*web.Config)
 }
 
@@ -188,7 +189,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 	if o.actions {
-		mgr, err := actions.New(actions.Config{Clock: clk, SignIn: cl, Ops: o.ops, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}, MaxPending: 20})
+		mgr, err := actions.New(actions.Config{Clock: clk, SignIn: cl, Ops: o.ops, Core: o.core, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}, MaxPending: 20})
 		if err != nil {
 			t.Fatal(err)
 		}

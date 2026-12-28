@@ -83,6 +83,12 @@ type Config struct {
 
 	// The System health screen (UI-08 console slice 6): optional. Without it the route is the one 404 (AGENT-16: nothing is guessed).
 	Health HealthSource
+	// The approvals and the actions (UI-08 slice 4). Approvals, ActionItems and Labels are given together or none: without them the routes of both screens are the one 404 (AGENT-16: nothing is guessed). ActionScanMax is the
+	// most rows one request of the actions list reads while it looks for a full page (the enterprise's value; no default).
+	Approvals     ApprovalSource
+	ActionItems   ActionItemSource
+	Labels        PacketLabels
+	ActionScanMax int
 
 	// The write side (UI-08 slice 2). All four are given together or none: without them the capabilities and action routes are the one 404 (AGENT-16: nothing is guessed).
 	Actions              *actions.Manager
@@ -127,6 +133,9 @@ func New(c Config) (http.Handler, error) {
 	}
 	if c.Handoffs == nil || c.Reasons == nil || c.PageSize <= 0 || c.PageSizeMax < c.PageSize {
 		return nil, errors.New("web: the handoff source, the reason words and both page sizes are required")
+	}
+	if wired := []bool{c.Approvals != nil, c.ActionItems != nil, c.Labels != nil, c.ActionScanMax > 0}; slices.Contains(wired, true) && slices.Contains(wired, false) {
+		return nil, errors.New("web: the approvals source, the actions source, the packet labels and the scan bound are all given or none")
 	}
 	if wired := []bool{c.Actions != nil, c.Ops != nil, c.Settings != nil, c.HistoryPerCapability > 0}; slices.Contains(wired, true) && slices.Contains(wired, false) {
 		return nil, errors.New("web: the actions, the ops client, the settings source and the history bound are all given or none")
@@ -183,6 +192,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handoffs(w, r)
 	case r.Method == http.MethodGet && h.c.Health != nil && r.URL.Path == "/console/v1/health":
 		h.health(w, r)
+	case r.Method == http.MethodGet && h.approvalsOn() && r.URL.Path == "/console/v1/approvals":
+		h.approvals(w, r)
+	case r.Method == http.MethodGet && h.approvalsOn() && packetPathRe.MatchString(r.URL.Path):
+		h.packet(w, r, packetPathRe.FindStringSubmatch(r.URL.Path)[1])
+	case r.Method == http.MethodGet && h.actionItemsOn() && r.URL.Path == "/console/v1/actions":
+		h.actionItemList(w, r)
+	case r.Method == http.MethodGet && h.actionItemsOn() && actionPathRe.MatchString(r.URL.Path):
+		h.actionItemOne(w, r, actionPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.writeSide() && r.URL.Path == "/console/v1/capabilities":
 		h.capabilities(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && previewPath.MatchString(r.URL.Path):

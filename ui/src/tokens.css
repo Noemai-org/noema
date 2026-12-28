@@ -92,5 +92,24 @@ details > summary { min-height: var(--noema-touch-target); display: flex; align-
 .console-chip-bad { color: var(--noema-color-danger); }
 .console-chip-none { color: var(--noema-color-text); }
 .console-definition { font-size: var(--noema-type-label); margin-top: var(--noema-space-small); }
-.console-lost { color: var(--noema-color-warning); }
+/* UI-08 slice 4: the approvals and cases screens. Colour carries meaning only and never alone: every state is also a word, and an unknown outcome has its own mark. */
+.console-filter { display: flex; flex-wrap: wrap; gap: var(--noema-space-small); margin: var(--noema-space-medium) 0; }
+.console-filter button { min-height: var(--noema-touch-target); padding: 0 var(--noema-space-medium); }
+.console-filter button[aria-pressed="true"] { border: 2px solid var(--noema-color-action); font-weight: 600; }
 .console-table-wrap { overflow-x: auto; }
+.console-sub { font-size: var(--noema-type-label); }
+.console-lost { color: var(--noema-color-warning); font-size: var(--noema-type-label); }
+.console-state { font-weight: 600; }
+.console-state-waiting { color: var(--noema-color-action); }
+.console-state-unknown { color: var(--noema-color-warning); }
+.console-state-opened { color: var(--noema-color-ok); }
+.console-search { display: flex; flex-wrap: wrap; gap: var(--noema-space-small) var(--noema-space-medium); align-items: flex-end; margin: var(--noema-space-medium) 0; }
+.console-search label { display: flex; flex-direction: column; font-size: var(--noema-type-label); }
+.console-search input, .console-search select { min-height: var(--noema-touch-target); font: inherit; max-width: 100%; }
+.console-stages { list-style: none; margin: 0; padding: 0; }
+.console-stage { border-left: 4px solid var(--noema-color-border); padding: var(--noema-space-small) var(--noema-space-medium); margin: var(--noema-space-small) 0; }
+.console-stage p { margin: 0; }
+.console-stage-done { border-left-color: var(--noema-color-ok); }
+.console-stage-failed { border-left-color: var(--noema-color-danger); }
+.console-stage-unknown { border-left-color: var(--noema-color-warning); }
+@media (max-width: 480px) { .console-table th, .console-table td { display: block; border: 0; } .console-table thead { position: absolute; left: -9999px; } .console-table td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; } }

@@ -269,3 +269,43 @@ func TestOpeningAHandoffIsAKindOfThisFormWithExactlyItsReference(t *testing.T) {
 		t.Error("the console's handle on the action changed the hash the token is bound to")
 	}
 }
+
+// UI-08 slice 4 (REQ-TRU-017, REQ-SEC-001; INV-12, INV-25; A1905, A2022): the approver's answer is a kind of action too. A sign-in for it is for this tenant, this request, this answer and this exact
+// packet, once: change any of the four and the hash is another. The ops process never accepts this kind (its routes name their own kinds); the form only lets the console bind a sign-in to it.
+func TestAnApprovalAnswerIsBoundToTheRequestTheAnswerAndThePacket(t *testing.T) {
+	id := "ota_AAAAAAAAAAAAAAAAAAAAAA"
+	hash := "sha256:" + strings.Repeat("a", 64)
+	a, err := operatoraction.New(operatoraction.ApprovalAnswer, "ten_aa", id, operatoraction.ApprovalAnswerParams("cfr_01A", "ACCEPT", hash))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Permission() != "approval.answer" {
+		t.Errorf("the permission is %q", a.Permission())
+	}
+	for name, p := range map[string]map[string]any{
+		"another request": operatoraction.ApprovalAnswerParams("cfr_01B", "ACCEPT", hash),
+		"another answer":  operatoraction.ApprovalAnswerParams("cfr_01A", "DECLINE", hash),
+		"another packet":  operatoraction.ApprovalAnswerParams("cfr_01A", "ACCEPT", "sha256:"+strings.Repeat("b", 64)),
+	} {
+		b, err := operatoraction.New(operatoraction.ApprovalAnswer, "ten_aa", id, p)
+		if err != nil || b.Hash() == a.Hash() {
+			t.Errorf("%s: the hash is the same (err %v)", name, err)
+		}
+	}
+	if c, _ := operatoraction.New(operatoraction.ApprovalAnswer, "ten_bb", id, operatoraction.ApprovalAnswerParams("cfr_01A", "ACCEPT", hash)); c.Hash() == a.Hash() {
+		t.Error("another tenant, the same hash")
+	}
+	for name, p := range map[string]map[string]any{
+		"no packet":        {"request_id": "cfr_01A", "response": "ACCEPT"},
+		"an extra member":  {"request_id": "cfr_01A", "response": "ACCEPT", "packet_hash": hash, "approver": "usr_x"},
+		"a bad request":    operatoraction.ApprovalAnswerParams("cfr", "ACCEPT", hash),
+		"a bad answer":     operatoraction.ApprovalAnswerParams("cfr_01A", "MAYBE", hash),
+		"a lower-case one": operatoraction.ApprovalAnswerParams("cfr_01A", "accept", hash),
+		"a bad hash":       operatoraction.ApprovalAnswerParams("cfr_01A", "ACCEPT", "sha256:xyz"),
+		"an upper hash":    operatoraction.ApprovalAnswerParams("cfr_01A", "ACCEPT", "sha256:"+strings.Repeat("A", 64)),
+	} {
+		if _, err := operatoraction.New(operatoraction.ApprovalAnswer, "ten_aa", id, p); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

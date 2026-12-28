@@ -19,7 +19,7 @@ class ConsoleApprovalsListV1ItemsItemCapability(ContractModel):
 
 
 class ConsoleApprovalsListV1ItemsItemState(StrEnum):
-    """Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, or unknown (A1901 approvals). Source: console-approvals-list.v1.json#/properties/items/items/properties/state"""
+    """Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, sent but not achieved, or unknown (A1901 appr... Source: console-approvals-list.v1.json#/properties/items/items/properties/state"""
 
     AWAITING_DECISION = 'AWAITING_DECISION'
     DECLINED = 'DECLINED'
@@ -29,6 +29,7 @@ class ConsoleApprovalsListV1ItemsItemState(StrEnum):
     APPROVED_VERIFIED = 'APPROVED_VERIFIED'
     APPROVED_REFUSED_CHANGED = 'APPROVED_REFUSED_CHANGED'
     APPROVED_OUTCOME_UNKNOWN = 'APPROVED_OUTCOME_UNKNOWN'
+    APPROVED_NOT_ACHIEVED = 'APPROVED_NOT_ACHIEVED'
 
 
 class ConsoleApprovalsListV1SchemaVersion(StrEnum):

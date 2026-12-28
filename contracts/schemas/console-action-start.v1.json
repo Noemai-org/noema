@@ -50,7 +50,10 @@
                 "SEGMENT_UNSUPPORTED",
                 "UNCHANGED",
                 "INVALID_CONFIG",
-                "UNAVAILABLE"
+                "UNAVAILABLE",
+              "NOT_WAITING",
+              "REQUEST_EXPIRED",
+              "NOT_SET_UP"
               ]
             },
             "text": {

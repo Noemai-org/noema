@@ -18,7 +18,7 @@ const sharedList = "orchestrator/handoff/list"
 
 var allowed = []string{
 	"cmd/console",
-	"console/access", "console/actions", "console/app", "console/oidc", "console/opsclient", "console/read", "console/secretfile", "console/session", "console/settings", "console/web", "console/words",
+	"console/access", "console/actions", "console/app", "console/coreclient", "console/derive", "console/oidc", "console/opsclient", "console/read", "console/secretfile", "console/session", "console/settings", "console/web", "console/words",
 	"internal/contracts", "platform/clock", "platform/ids", "platform/operatoraction", "platform/opsview", "platform/packload",
 	// UI-08 slice 3: the handoff builder's read-only list (EXE-18), which reads the Record through the functions of migration 0094 and writes nothing. TestTheOneSharedHandoffPackageOnlyReads holds it to that.
 	sharedList,
@@ -93,7 +93,7 @@ func TestNoSourceOfTheConsoleSigns(t *testing.T) {
 // UI-08 slice 2 (REQ-SEC-004, INV-03, INV-25, AGENT-22; A2021): the console's way to write is ONE package, the client of the ops process. No other package of the console links the database driver or the
 // network client of the ops process's address; only console/read links the driver, and it is read-only (the database matrix). The package that hashes an action links the standard library alone.
 func TestOnlyTheReadPackageLinksTheDatabaseAndOnlyTheOpsClientCallsTheOpsProcess(t *testing.T) {
-	for _, pkg := range []string{"actions", "web", "access", "oidc", "session", "settings", "opsclient", "secretfile"} {
+	for _, pkg := range []string{"actions", "web", "access", "oidc", "session", "settings", "opsclient", "secretfile", "coreclient", "derive"} {
 		out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", "../../console/"+pkg).CombinedOutput()
 		if err != nil {
 			t.Fatalf("go list %s: %v\n%s", pkg, err, out)
@@ -119,8 +119,8 @@ func TestOnlyTheReadPackageLinksTheDatabaseAndOnlyTheOpsClientCallsTheOpsProcess
 		t.Fatalf("grep: %v %s", err, g)
 	}
 	for _, f := range strings.Fields(string(g)) {
-		if !strings.Contains(f, "console/opsclient/") && !strings.Contains(f, "console/oidc/") && !strings.Contains(f, "console/app/") {
-			t.Errorf("%s builds an HTTP client or a TLS configuration: only the ops client, the identity provider's client and the composition do", f)
+		if !strings.Contains(f, "console/opsclient/") && !strings.Contains(f, "console/coreclient/") && !strings.Contains(f, "console/oidc/") && !strings.Contains(f, "console/app/") {
+			t.Errorf("%s builds an HTTP client or a TLS configuration: only the ops client, the core's confirmation client, the identity provider's client and the composition do", f)
 		}
 	}
 }
@@ -151,6 +151,26 @@ func TestTheOneSharedHandoffPackageOnlyReads(t *testing.T) {
 			parts := strings.SplitN(line, ":", 3) // file:line:text
 			if len(parts) == 3 && !strings.HasPrefix(strings.TrimSpace(parts[2]), "//") {
 				t.Errorf("%s writes or opens: %s", sharedList, line)
+			}
+		}
+	}
+}
+
+// A1904 (UI-08 slice 4): the console, its analytics and every figure it reads are downstream of the powers. Trust, Execution, Outcome and the Record never import any package of the console, so nothing
+// the console reads or counts can reach a decision, a grant or a verdict.
+func TestNoPowerImportsTheConsole(t *testing.T) {
+	for _, tree := range []string{"../../trust/...", "../../execution/...", "../../outcome/...", "../../record/..."} {
+		out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", tree).CombinedOutput()
+		if err != nil {
+			t.Fatalf("go list %s: %v\n%s", tree, err, out)
+		}
+		deps := strings.Fields(string(out))
+		if len(deps) < 20 {
+			t.Fatalf("%s: only %d packages: the closure was not read", tree, len(deps))
+		}
+		for _, d := range deps {
+			if rel, mine := strings.CutPrefix(d, module); mine && (strings.HasPrefix(rel, "console") || strings.HasPrefix(rel, "cmd/console") || strings.Contains(rel, "analytics")) {
+				t.Errorf("%s links %s: a power may never read the console or its analytics (A1904)", tree, d)
 			}
 		}
 	}

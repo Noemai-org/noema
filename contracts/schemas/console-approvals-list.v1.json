@@ -73,7 +73,7 @@
             "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
           },
           "state": {
-            "description": "Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, or unknown (A1901 approvals).",
+            "description": "Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, sent but not achieved, or unknown (A1901 approvals).",
             "type": "string",
             "enum": [
               "AWAITING_DECISION",
@@ -83,7 +83,8 @@
               "APPROVED_SENT",
               "APPROVED_VERIFIED",
               "APPROVED_REFUSED_CHANGED",
-              "APPROVED_OUTCOME_UNKNOWN"
+              "APPROVED_OUTCOME_UNKNOWN",
+              "APPROVED_NOT_ACHIEVED"
             ]
           },
           "state_text": {

@@ -43,6 +43,9 @@ const (
 	ConsoleActionStartV1RefusedCodeUNCHANGED                ConsoleActionStartV1RefusedCode = "UNCHANGED"
 	ConsoleActionStartV1RefusedCodeINVALIDCONFIG            ConsoleActionStartV1RefusedCode = "INVALID_CONFIG"
 	ConsoleActionStartV1RefusedCodeUNAVAILABLE              ConsoleActionStartV1RefusedCode = "UNAVAILABLE"
+	ConsoleActionStartV1RefusedCodeNOTWAITING               ConsoleActionStartV1RefusedCode = "NOT_WAITING"
+	ConsoleActionStartV1RefusedCodeREQUESTEXPIRED           ConsoleActionStartV1RefusedCode = "REQUEST_EXPIRED"
+	ConsoleActionStartV1RefusedCodeNOTSETUP                 ConsoleActionStartV1RefusedCode = "NOT_SET_UP"
 )
 
 func (e *ConsoleActionStartV1RefusedCode) UnmarshalJSON(b []byte) error {
@@ -51,7 +54,7 @@ func (e *ConsoleActionStartV1RefusedCode) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleActionStartV1RefusedCode: %w", err)
 	}
 	switch v := ConsoleActionStartV1RefusedCode(s); v {
-	case ConsoleActionStartV1RefusedCodeNOTPERMITTED, ConsoleActionStartV1RefusedCodeSTEPUPREQUIRED, ConsoleActionStartV1RefusedCodeSTALEVERSION, ConsoleActionStartV1RefusedCodeKILLSWITCHON, ConsoleActionStartV1RefusedCodeGOVERNEDEVIDENCEREQUIRED, ConsoleActionStartV1RefusedCodeSEGMENTUNSUPPORTED, ConsoleActionStartV1RefusedCodeUNCHANGED, ConsoleActionStartV1RefusedCodeINVALIDCONFIG, ConsoleActionStartV1RefusedCodeUNAVAILABLE:
+	case ConsoleActionStartV1RefusedCodeNOTPERMITTED, ConsoleActionStartV1RefusedCodeSTEPUPREQUIRED, ConsoleActionStartV1RefusedCodeSTALEVERSION, ConsoleActionStartV1RefusedCodeKILLSWITCHON, ConsoleActionStartV1RefusedCodeGOVERNEDEVIDENCEREQUIRED, ConsoleActionStartV1RefusedCodeSEGMENTUNSUPPORTED, ConsoleActionStartV1RefusedCodeUNCHANGED, ConsoleActionStartV1RefusedCodeINVALIDCONFIG, ConsoleActionStartV1RefusedCodeUNAVAILABLE, ConsoleActionStartV1RefusedCodeNOTWAITING, ConsoleActionStartV1RefusedCodeREQUESTEXPIRED, ConsoleActionStartV1RefusedCodeNOTSETUP:
 		*e = v
 		return nil
 	}

@@ -310,7 +310,7 @@ func TestEveryUnknownRouteAndMethodIsOneNotFound(t *testing.T) {
 	for _, c := range []struct{ m, p string }{
 		{"POST", "/console/v1/session"}, {"PUT", "/console/v1/session"}, {"DELETE", "/console/v1/session"}, {"GET", "/console/v1/session/end"}, {"POST", "/console/v1/login"},
 		{"GET", "/console/v1/handoffs"}, {"GET", "/console/v1/capabilities"}, {"POST", "/console/v1/actions"}, {"GET", "/console/v1/events"}, {"GET", "/console/v1/dashboard"},
-		{"GET", "/console/v1/cases/case_x"}, {"GET", "/console/"}, {"GET", "/console"}, {"GET", "/console/v2/session"}, {"GET", "/console/v1/session/"}, {"GET", "/console/v1/SESSION"},
+		{"GET", "/console/v1/actions/case_x"}, {"GET", "/console/"}, {"GET", "/console"}, {"GET", "/console/v2/session"}, {"GET", "/console/v1/session/"}, {"GET", "/console/v1/SESSION"},
 		{"GET", "/.env"}, {"GET", "/../etc/passwd"}, {"GET", "/%2e%2e/%2e%2e/etc/passwd"}, {"GET", "//console/v1/session"}, {"GET", "/app.js/"}, {"GET", "/app.js%00"}, {"GET", "/index.html/x"},
 		{"GET", "/static/../app.js"}, {"PATCH", "/"}, {"OPTIONS", "/console/v1/session"}, {"TRACE", "/"},
 	} {

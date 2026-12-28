@@ -34,6 +34,8 @@ const (
 	BrakeEngage Kind = "brake.engage"
 	BrakeClear  Kind = "brake.clear"
 	HandoffOpen Kind = "handoff.open"
+	// ApprovalAnswer is an approver's answer to one confirmation request, bound to the exact packet shown (UI-08 slice 4). The ops process accepts no such kind: it is the core's confirmation route that receives the answer.
+	ApprovalAnswer Kind = "approval.answer"
 )
 
 const maxSafeInt = 9007199254740991
@@ -43,6 +45,8 @@ var (
 	oneTimeRe    = regexp.MustCompile(`\Aota_[A-Za-z0-9_-]{22,64}\z`)
 	capabilityRe = regexp.MustCompile(`\A[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+\z`)
 	handoffRe    = regexp.MustCompile(`\Ahof_[0-9A-Za-z]{2,32}\z`)
+	requestRe    = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
+	packetHashRe = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
 	segmentRe    = regexp.MustCompile(`\A([a-z][a-z0-9_]{0,31})?\z`)
 	writeModes   = map[string]bool{"OFF": true, "SHADOW": true, "ASSISTED": true, "GOVERNED": true}
 	timeRe       = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
@@ -79,6 +83,11 @@ func HandoffOpenParams(handoffRef string) map[string]any {
 	return map[string]any{"handoff_ref": handoffRef}
 }
 
+// ApprovalAnswerParams are the parameters of an approver's answer: the confirmation request (`cfr_`), the answer (`ACCEPT` or `DECLINE`) and the hash of the packet the approver was shown. The tenant is the action's own.
+func ApprovalAnswerParams(requestID, response, packetHash string) map[string]any {
+	return map[string]any{"request_id": requestID, "response": response, "packet_hash": packetHash}
+}
+
 // NewOneTimeID reads 128 bits from r and returns the one-time ID: `ota_` and 22 base64url characters. A short read is an error and gives no ID.
 func NewOneTimeID(r io.Reader) (string, error) {
 	b := make([]byte, 16)
@@ -104,6 +113,8 @@ func New(kind Kind, tenantID, oneTimeID string, params map[string]any) (Action, 
 		err = checkBrake(params)
 	case HandoffOpen:
 		err = checkHandoff(params)
+	case ApprovalAnswer:
+		err = checkApproval(params)
 	default:
 		err = errors.New("operatoraction: the kind is not one of this form")
 	}
@@ -178,6 +189,19 @@ func checkHandoff(p map[string]any) error {
 	ref, ok := str(p, "handoff_ref")
 	if !ok || !handoffRe.MatchString(ref) {
 		return errors.New("operatoraction: the handoff is not a handoff reference")
+	}
+	return nil
+}
+
+func checkApproval(p map[string]any) error {
+	if err := exact(p, []string{"request_id", "response", "packet_hash"}); err != nil {
+		return err
+	}
+	id, ok1 := str(p, "request_id")
+	resp, ok2 := str(p, "response")
+	hash, ok3 := str(p, "packet_hash")
+	if !ok1 || !ok2 || !ok3 || !requestRe.MatchString(id) || (resp != "ACCEPT" && resp != "DECLINE") || !packetHashRe.MatchString(hash) {
+		return errors.New("operatoraction: a parameter of the answer is not of its type or shape")
 	}
 	return nil
 }

@@ -20,7 +20,10 @@ const bound = int64(1 << 16)
 func sum(b string) string { s := sha256.Sum256([]byte(b)); return hex.EncodeToString(s[:]) }
 
 // pack writes the smallest pack the loader accepts (manifest version 1: the pack, its evidence mapping, its reconciliation rules and its injection patterns), with the given pack document.
-func pack(t *testing.T, packBody string) (dir, manifest string) {
+func pack(t *testing.T, packBody string) (dir, manifest string) { return packWith(t, packBody, "") }
+
+// packWith is pack with the pack's packet labels file when labels is not empty.
+func packWith(t *testing.T, packBody, labels string) (dir, manifest string) {
 	t.Helper()
 	dir = t.TempDir()
 	files := map[string]string{
@@ -28,7 +31,10 @@ func pack(t *testing.T, packBody string) (dir, manifest string) {
 		"demo/recon_rules/rules.v1.json":          `{"ruleset_id":"demo.rules","version":1}`,
 		"demo/context/injection_patterns.v1.json": `{"pack_id":"demo.ctx.injection_patterns","version":1,"label":"SYNTHETIC","note":"n","patterns":[]}`,
 	}
-	kinds := map[string]string{"demo_v1.json": "pack", "demo/evidence_mapping/mapping.v1.json": "evidence_mapping", "demo/recon_rules/rules.v1.json": "recon_rules", "demo/context/injection_patterns.v1.json": "injection_patterns"}
+	if labels != "" {
+		files["demo/labels/packet_labels.json"] = labels
+	}
+	kinds := map[string]string{"demo/labels/packet_labels.json": "packet_labels", "demo_v1.json": "pack", "demo/evidence_mapping/mapping.v1.json": "evidence_mapping", "demo/recon_rules/rules.v1.json": "recon_rules", "demo/context/injection_patterns.v1.json": "injection_patterns"}
 	var list []map[string]string
 	for rel, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
@@ -54,7 +60,7 @@ func pack(t *testing.T, packBody string) (dir, manifest string) {
 
 const catalogue = `{"pack_id":"demo","pack_version":"1.0.0","reason_catalogue":[
  {"code":"demo.reason.stale","meaning":"The evidence was too old to act on.","produced_by":"POLICY_RULE"},
- {"code":"demo.reason.digits","meaning":"Case 1234567 was unclear.","produced_by":"POLICY_RULE"},
+ {"code":"demo.reason.digits","meaning":"Action 1234567 was unclear.","produced_by":"POLICY_RULE"},
  {"code":"demo.reason.empty","meaning":"","produced_by":"POLICY_RULE"},
  {"code":"demo.reason.long","meaning":"` + "xxxxxxxxxx" + `","produced_by":"POLICY_RULE"}]}`
 
@@ -120,5 +126,38 @@ func TestADuplicateCodeIsRefusedNotChosen(t *testing.T) {
 	dir, m := pack(t, dup)
 	if _, err := words.Load(dir, m, bound); err == nil {
 		t.Error("a catalogue that says one code twice was loaded")
+	}
+}
+
+// REQ-UI-003, AGENT-13, INV-14 (UI-08 slice 4): the labels the approver is shown for a code of an approval packet are the pack's own packet labels, loaded through the same verified manifest. A code with no
+// label, a label with a run of five digits, an empty one or one over 80 characters has none, and a code is never given back as its own label.
+func TestThePacketLabelsAreThePacksOwnAndNothingIsInvented(t *testing.T) {
+	labels := `{"schema_version":"1.0","pack_id":"demo","label":"SYNTHETIC","capability":{"demo.cap.one":"Correct a thing","demo.cap.digits":"Thing 123456","demo.cap.empty":"","demo.cap.long":"` + strings.Repeat("x", 81) + `"},"reason":{"demo.reason.stale":"The evidence was too old"},"slot_status":{"RESERVED":"Reserved"}}`
+	dir, manifest := packWith(t, catalogue, labels)
+	w, err := words.Load(dir, manifest, bound)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, code := range map[string]string{"capability": "demo.cap.one", "reason": "demo.reason.stale", "slot_status": "RESERVED"} {
+		if got, ok := w.Label(kind, code); !ok || got == code || got == "" {
+			t.Errorf("%s/%s: %q %v", kind, code, got, ok)
+		}
+	}
+	for _, c := range [][2]string{{"capability", "demo.cap.digits"}, {"capability", "demo.cap.empty"}, {"capability", "demo.cap.long"}, {"capability", "demo.cap.none"}, {"risk_signal", "new_payee"}, {"nope", "RESERVED"}} {
+		if got, ok := w.Label(c[0], c[1]); ok || got != "" {
+			t.Errorf("%s/%s has a label %q", c[0], c[1], got)
+		}
+	}
+	var none *words.Words
+	if _, ok := none.Label("capability", "demo.cap.one"); ok {
+		t.Error("no words, a label")
+	}
+	dir2, manifest2 := pack(t, catalogue) // a pack that lists no packet labels gives none
+	w2, err := words.Load(dir2, manifest2, bound)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w2.Label("capability", "demo.cap.one"); ok {
+		t.Error("a pack with no packet labels file gave a label")
 	}
 }
