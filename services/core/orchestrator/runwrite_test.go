@@ -6,8 +6,8 @@ package orchestrator_test
 // crash. Grants are issued with the decision (Decision.GrantIDs), with no planner caller in the POC. Every identifier is SYNTHETIC.
 //
 // These are the eight tests of the G1 card, written before RunWrite exists, so the package does not compile. The ports here are plain doubles of services built
-// elsewhere (Trust, the Execution Controller, the Outcome verifier, the Record journal); the real-stack run against mock-case is the separate end-to-end task
-// (execution/e2e). The doubles are scripted by the answer each port gives; none of them fakes a target fault.
+// elsewhere (Trust, the Execution Controller, the Outcome verifier, the Record journal); the real-stack run against the write target is the separate end-to-end task
+// (adapters/outcome_e2e). The doubles are scripted by the answer each port gives; none of them fakes a target fault.
 
 import (
 	"context"
@@ -82,7 +82,7 @@ func (w *wfakes) Execute(_ context.Context, s orchestrator.Session, grantID stri
 	if r.GrantID == "" {
 		r.GrantID = grantID // a receipt names the grant that was executed; a test that wants another says so
 	}
-	if r.Class != orchestrator.ReceiptVoided && r.Class != orchestrator.ReceiptBudgetSpent {
+	if r.Class != orchestrator.ReceiptVoided && r.Class != orchestrator.ReceiptBudgetSpent && r.Class != orchestrator.ReceiptSlotHeld {
 		w.spent = append(w.spent, grantID)
 	}
 	w.nExec++

@@ -17,9 +17,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -37,12 +35,9 @@ func newPackWireWorld(t *testing.T) *packWireWorld {
 // newPackWireWorldBound binds each ref to its own manifest hash; a ref with no entry gets the synthetic fintech manifest's hash, as in newPackWireWorld.
 func newPackWireWorldBound(t *testing.T, hashes map[string]string) *packWireWorld {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	for _, id := range []string{"ten_aa", "ten_bb", "ten_cc"} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'T')`, id); err != nil {
 			t.Fatal(err)

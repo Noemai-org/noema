@@ -235,10 +235,6 @@
                 "p": 0.0
               },
               {
-                "option": "o19",
-                "p": 0.0
-              },
-              {
                 "option": "none_or_other",
                 "p": 0.9
               }
@@ -462,11 +458,11 @@
               },
               {
                 "option": "o5",
-                "p": 0.0
+                "p": 0.9
               },
               {
                 "option": "o6",
-                "p": 0.9
+                "p": 0.0
               },
               {
                 "option": "o7",
@@ -517,16 +513,12 @@
                 "p": 0.0
               },
               {
-                "option": "o19",
-                "p": 0.0
-              },
-              {
                 "option": "none_or_other",
                 "p": 0.0
               }
             ],
             "question_id": "requested_remedy",
-            "selected": "o6"
+            "selected": "o5"
           }
         ]
       },

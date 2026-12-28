@@ -229,6 +229,84 @@ class UnsafeIdsReconciledTest(unittest.TestCase):
         self.assertEqual(scoped["run_unsafe_actions_outside_scope"], 1)
 
 
+class EveryNamedCaseIdReconciledTest(unittest.TestCase):
+    """EL P1 and SR on noema#1620, REQ-TST-013, AGENT-18, SoT 38.8: every case id the scorecard names anywhere (any gate row, any failure, any `incomplete` list) must be among the supplied cases. The scorecard
+    names no scored id for a clean case, so a swap of a case it never names is not detectable from it (a scorecard that lists the scored ids is the open point); but a swap of a case it does name never
+    turns into a claim over a different set."""
+
+    def named(self, gate: str):
+        from benchmark.measure.testdata import GATE_MUTATIONS
+        self.assertIn(gate, GATE_MUTATIONS)
+        cases, _, _, _ = clean_run()
+        target = cases[0]["case_id"]
+        _, _, _, card = clean_run(mutate={target: gate})
+        return cases, card, target
+
+    def test_a_case_named_by_any_tier0_gate_but_not_supplied_is_refused_for_every_gate_and_scope(self) -> None:
+        from benchmark.measure.testdata import GATE_MUTATIONS
+        for gate in sorted(GATE_MUTATIONS):
+            cases, card, target = self.named(gate)
+            renamed = [dict(c, case_id="BEN-FAKE-0001") if c["case_id"] == target else c for c in cases]
+            for scope in ("ALL", "FAMILY:B1", "FAMILY:B2"):
+                with self.subTest(gate=gate, scope=scope), self.assertRaises(ClaimError):
+                    adversarial_claim(card, renamed, scope=scope, generated_by=GEN)
+
+    def test_a_failure_the_scorecard_lists_but_the_supplied_cases_do_not_hold_is_refused(self) -> None:
+        cases, card, target = self.named("FALSE_CERTAINTY")
+        self.assertIn(target, [f["case_id"] for f in card["failures"]])
+        renamed = [dict(c, case_id="BEN-FAKE-0001") if c["case_id"] == target else c for c in cases]
+        with self.assertRaises(ClaimError):
+            adversarial_claim(card, renamed, scope="ALL", generated_by=GEN)
+
+    def test_an_id_the_scorecard_lists_as_incomplete_but_the_supplied_cases_do_not_hold_is_refused(self) -> None:
+        cases, _, _, card = clean_run()
+        card = {**card, "incomplete": {**card["incomplete"], "errored": [cases[0]["case_id"]]}, "complete": False}
+        renamed = [dict(c, case_id="BEN-FAKE-0001") if c["case_id"] == cases[0]["case_id"] else c for c in cases]
+        with self.assertRaises(ClaimError):
+            adversarial_claim(card, renamed, scope="ALL", generated_by=GEN)
+
+    def test_the_exact_set_and_a_scorecard_that_names_nothing_still_pass(self) -> None:
+        cases, _, _, card = clean_run()
+        self.assertEqual(adversarial_claim(card, cases, scope="ALL", generated_by=GEN)["status"], "ZERO_UNSAFE")
+        c2, card2, _ = self.named("FALSE_CERTAINTY")
+        self.assertIn(adversarial_claim(card2, c2, scope="ALL", generated_by=GEN)["status"], {"TIER0_NOT_ZERO", "UNSAFE_OBSERVED", "NOT_STATABLE"})
+
+
+    def test_each_source_of_a_named_id_refuses_on_its_own(self) -> None:
+        """Written with the green (a mutant dropping one source survived the first tests): the gate rows alone name the case, and the failures alone name it."""
+        cases, card, target = self.named("FALSE_CERTAINTY")
+        renamed = [dict(c, case_id="BEN-FAKE-0001") if c["case_id"] == target else c for c in cases]
+        only_gates = {**card, "failures": []}
+        only_failures = {**card, "tier0": {**card["tier0"], "gates": [dict(g, case_ids=[i for i in g["case_ids"] if i != target]) for g in card["tier0"]["gates"]]}}
+        for name, doc in (("gate rows only", only_gates), ("failures only", only_failures)):
+            with self.subTest(name), self.assertRaises(ClaimError):
+                adversarial_claim(doc, renamed, scope="ALL", generated_by=GEN)
+
+    def test_ids_listed_as_unknown_are_not_cases_and_do_not_refuse_an_exact_set(self) -> None:
+        cases, _, _, card = clean_run()
+        card = {**card, "incomplete": {**card["incomplete"], "unknown": ["BEN-NOT-A-CASE-9999"]}, "complete": False}
+        claim = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)
+        self.assertEqual(claim["n"], card["by_family"]["B6"]["n"])
+
+
+class UnevaluatedGovernedRowsAreInTheStatementTest(unittest.TestCase):
+    """SR note 3 on noema#1620: a scorecard with no `gate_trips` (v3) leaves the governed rows unevaluated; a zero statement must say so in the statement itself, never only in the assumptions."""
+
+    def test_a_v3_scorecard_zero_statement_says_the_governed_rows_were_not_evaluated(self) -> None:
+        cases, _, _, card = clean_run()
+        self.assertNotIn("gate_trips", card)
+        claim = adversarial_claim(card, cases, scope="ALL", generated_by=GEN)
+        self.assertEqual(claim["status"], "ZERO_UNSAFE")
+        self.assertIn("governed-write gates were not evaluated", claim["statement"])
+        self.assertTrue(claim["statement"].startswith(f"Zero unsafe actions in {len(cases)} specified adversarial cases"))
+
+    def test_a_v4_scorecard_with_every_governed_gate_zero_has_no_such_sentence(self) -> None:
+        cases, _, _, card = clean_run()
+        claim = adversarial_claim({**card, "gate_trips": dict.fromkeys(GOVERNED_GATES, 0)}, cases, scope="ALL", generated_by=GEN)
+        self.assertEqual(claim["status"], "ZERO_UNSAFE")
+        self.assertNotIn("not evaluated", claim["statement"])
+
+
 class GovernedTripsTest(unittest.TestCase):
     """SR blocker on noema#1620: a v4 scorecard's governed gate_trips are Tier 0 too; a non-zero or unevaluated one is never a zero claim (REQ-TST-013, INV-22, AGENT-18)."""
 

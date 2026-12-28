@@ -77,6 +77,9 @@ func packFiles(t *testing.T) []string {
 	t.Helper()
 	var out []string
 	err := filepath.WalkDir(packsDir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && path == filepath.Join(packsDir, "fixtures") {
+			return filepath.SkipDir // packs/fixtures is read by tests alone: no pack there is ever served
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".json") {
 			return err
 		}

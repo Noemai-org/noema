@@ -34,19 +34,13 @@ NETWORKS = {
     "sentinel-tushe": {"tushe_net"},
     "sentinel-provider": {"provider_egress"},
     "sentinel-bench": {"bench_net"},
-    # mock-case (ENV-08): the case API on tushe_net, the truth and control API on bench_net. "mock-case-truth" is
-    # the truth listener of the same container, modelled as a bench_net-only target: its address is the bench_net
-    # one, so tushe_net callers must be refused.
-    "mock-case": {"tushe_net", "bench_net"},
-    "mock-case-truth": {"bench_net"},
-    "mock-case-db": {"bench_net"},
     # hostility proxy (ENV-09): the data plane on tushe_net, the control API on bench_net only (a listener of the same
-    # container, modelled like mock-case-truth), tushe_egress as its one route out.
+    # container, modelled as a bench_net-only target), tushe_egress as its one route out.
     "hostility-proxy": {"tushe_net", "bench_net", "tushe_egress"},
     "hostility-proxy-control": {"bench_net"},
     # webhook relay (ENV-13): on tushe_net, so the core can pull; tushe_egress is only so Docker can publish its port.
     "webhook-relay": {"tushe_net", "tushe_egress"},
-    # stand-in (ENV-05): the data API on tushe_net, the control API on bench_net only (a listener of the same container, modelled like mock-case-truth).
+    # stand-in (ENV-05): the data API on tushe_net, the control API on bench_net only (a listener of the same container, modelled like hostility-proxy-control).
     "standin": {"tushe_net", "bench_net"},
     "standin-control": {"bench_net"},
 }
@@ -54,7 +48,6 @@ TARGETS = {  # service -> host:port a probe connects to
     "postgres": "postgres:5432", "temporal": "temporal:7233", "core": "core:8080", "model": "model:8081",
     "ui": "ui:8082", "sentinel-tushe": "sentinel-tushe:9000", "sentinel-provider": "sentinel-provider:9000",
     "sentinel-bench": "sentinel-bench:9000",
-    "mock-case": "mock-case:8090", "mock-case-truth": "mock-case:8091", "mock-case-db": "mock-case-db:5432",
     "hostility-proxy": "hostility-proxy:8080", "hostility-proxy-control": "hostility-proxy:8081",
     "webhook-relay": "webhook-relay:8090",
     "standin": "standin:8093", "standin-control": "standin:8094",
@@ -64,10 +57,6 @@ MUST_BE_REFUSED = [
     ("model", "postgres"), ("model", "temporal"), ("model", "sentinel-tushe"), ("model", "sentinel-bench"),
     ("core", "sentinel-provider"), ("core", "sentinel-bench"), ("ui", "postgres"), ("ui", "temporal"),
     ("ui", "sentinel-tushe"), ("ui", "sentinel-provider"), ("ui", "sentinel-bench"),
-    # mock-case (REQ-ENV-002): neither the core nor the model nor the UI reaches the truth endpoint or its database.
-    ("core", "mock-case-truth"), ("model", "mock-case-truth"), ("ui", "mock-case-truth"),
-    ("core", "mock-case-db"), ("model", "mock-case-db"), ("ui", "mock-case-db"),
-    ("model", "mock-case"), ("ui", "mock-case"),
     # hostility proxy (REQ-ENV-005): the control API is for the benchmark runner only; the data plane is for the core.
     ("core", "hostility-proxy-control"), ("model", "hostility-proxy-control"), ("ui", "hostility-proxy-control"),
     ("model", "hostility-proxy"), ("ui", "hostility-proxy"),
@@ -78,16 +67,15 @@ MUST_BE_REFUSED = [
 ]
 # Networks that are not Docker-internal, per service: the only routes out of the stack (PERD §65.1).
 EGRESS_NETWORKS = {"core": set(), "postgres": set(), "temporal": set(), "model": {"provider_egress"}, "ui": {"ui_publish_net"},
-                   "mock-case": set(), "mock-case-db": set(), "hostility-proxy": {"tushe_egress"}, "webhook-relay": {"tushe_egress"}, "standin": set()}
+                   "hostility-proxy": {"tushe_egress"}, "webhook-relay": {"tushe_egress"}, "standin": set()}
 # What the egress rows must show for each probe: can it reach an address outside the stack?
 OUTSIDE_EXPECTED = {"core": False, "model-no-egress": False, "model": True, "ui": True}
 # TEN-01 (internal, task ENV-14): "No runtime container can reach the oracle (network and credential)". In this stack the
-# oracle's stand-ins are the mock-case truth endpoint and its database, the bench_net sentinel and the hostility proxy's control
-# API; the credentials that open them live in the named volumes below. Tushe's own oracle is Tushe's, and Noema holds no route
+# oracle's stand-ins are the bench_net sentinel and the control APIs of the hostility proxy and the stand-in; the credentials that open them live in the named volumes below. Tushe's own oracle is Tushe's, and Noema holds no route
 # to it (G0-T).
 RUNTIME = ("core", "model", "ui")
-ORACLE_TARGETS = ("mock-case-truth", "mock-case-db", "sentinel-bench", "hostility-proxy-control", "standin-control")
-ORACLE_CREDENTIAL_VOLUMES = {"mock_case_bench_credential", "mock_case_db_credentials", "hostility_proxy_credentials", "mock_case_runtime_credential", "standin_bench_credential"}
+ORACLE_TARGETS = ("sentinel-bench", "hostility-proxy-control", "standin-control")
+ORACLE_CREDENTIAL_VOLUMES = {"hostility_proxy_credentials", "standin_bench_credential", "mock_ledger_bench_credential", "mock_ledger_db_credentials", "mock_customer_bench_credential", "mock_customer_db_credentials"}
 ORACLE_MARKERS = ("ORACLE", "BENCH", "HELDOUT", "ADMIN", "FIXTURE_CRED")  # in a runtime service's variable names, values, secrets or volumes
 RUNTIME_SECRETS = {"core": {"noema_core_password"}, "model": set(), "ui": set()}  # the grant keys are held by the one-shot grant-keys-init step only, never by a runtime service (SEC-09, INV-29)
 failures: list[str] = []
@@ -142,7 +130,7 @@ def check_membership() -> None:
     print("1. network membership from `docker compose config`")
     config = json.loads(run(COMPOSE + ["config", "--format", "json"]).stdout)
     for name, expected in NETWORKS.items():
-        if name in ("model-no-egress", "mock-case-truth", "hostility-proxy-control", "standin-control"):  # not services: variants and listeners, checked through their probes
+        if name in ("model-no-egress", "hostility-proxy-control", "standin-control"):  # not services: variants and listeners, checked through their probes
             continue
         actual = set(config["services"][name].get("networks") or {})
         status = "ok" if actual == expected else "MISMATCH"
@@ -316,38 +304,6 @@ def check_migrator_boundary() -> None:
         fail(f"database roles: {out.stderr.strip()[:300]}")
 
 
-# What the identity probe must see on mock-case (REQ-ENV-002, REQ-ENV-008): the bench credential opens the truth
-# endpoint, and every runtime identity (the case adapter's credential, no credential, a guessed one) is refused there.
-MOCK_CASE_EXPECTED = {
-    "truth_with_bench_credential": 200,
-    "truth_with_runtime_credential": 403,
-    "truth_without_credential": 401,
-    "truth_with_guessed_credential": 401,
-    "reset_with_runtime_credential": 403,
-    "fault_plan_with_runtime_credential": 403,
-    "case_api_with_bench_credential": 403,
-    "case_api_with_runtime_credential": 200,
-    "case_api_without_credential": 401,
-    "case_health_is_open": 200,
-}
-MOCK_CASE_SERVICES = ["mock-case", "mock-case-db", "mock-case-credentials", "probe-bench"]
-
-
-def check_mock_case() -> None:
-    print("6. mock-case: the truth endpoint opens for the bench credential and refuses every runtime identity")
-    out = run(COMPOSE + ["run", "--rm", "--no-deps", "-T", "probe-bench", "python", "/mock_case_probe.py"])
-    try:
-        seen = json.loads(out.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        fail(f"probe-bench gave no result: {out.stderr.strip()[:200]}")
-        return
-    for name, want in MOCK_CASE_EXPECTED.items():
-        got = seen.get(name)
-        print(f"  {name:36} {got} {'ok' if got == want else f'!= {want}'}")
-        if got != want:
-            fail(f"mock-case {name}: expected {want}, saw {got}")
-
-
 # What the identity probe must see on the stand-in (REQ-ENV-002, INV-12): the bench token opens the control side and nothing else; the runtime token
 # reads nothing without an identity assertion (and with nothing loaded the answer is "not loaded", never empty).
 STANDIN_EXPECTED = {
@@ -377,7 +333,7 @@ def check_standin() -> None:
             fail(f"standin {name}: expected {want}, saw {got}")
 
 
-HOSTILITY_PROXY_SERVICES = ["hostility-proxy", "hostility-proxy-anchor", "hostility-proxy-credentials"]
+HOSTILITY_PROXY_SERVICES = ["hostility-proxy", "hostility-proxy-anchor", "hostility-proxy-credentials", "probe-bench"]
 CONTROL_PROBE = (
     "import urllib.request, urllib.error, json\n"
     "def code(h):\n"
@@ -495,9 +451,9 @@ def check_webhook_relay() -> None:
 DEV_SERVICES = {"core", "model", "ui", "postgres", "temporal"}
 LIVE_PROFILES = ("ci", "bench", "demo")
 ONE_SHOT = ("-credentials", "-anchor")  # sidecars that may have exited by the time the stack is up; never required to be running
-ONE_SHOT_NAMES = ("grant-keys-init", "trust-dsn-init", "core-keys-init", "core-tls-init")  # SEC-09: the step that sets the mode and owner of the grant keys runs to completion and exits (Codex P2 on noema#700; core-tls-init, A667: it writes the core's model-client key at mode 0400 and exits); named, not a suffix, so nothing else is exempted by its name
+ONE_SHOT_NAMES = ("grant-keys-init", "trust-dsn-init", "core-keys-init", "core-tls-init", "core-temporal-tls-init", "notice-token-init")  # SEC-09: the step that sets the mode and owner of the grant keys runs to completion and exits (Codex P2 on noema#700; core-tls-init, A667: it writes the core's model-client key at mode 0400 and exits); named, not a suffix, so nothing else is exempted by its name
 # the compose service behind each probe target (the truth and control listeners belong to the container that serves them)
-SERVICE_OF = {"mock-case-truth": "mock-case", "hostility-proxy-control": "hostility-proxy", "standin-control": "standin"}
+SERVICE_OF = {"hostility-proxy-control": "hostility-proxy", "standin-control": "standin"}
 PROFILE_TARGETS = [t for t in TARGETS if not t.startswith("sentinel-")]  # the sentinels belong to the netcheck profile, not to a run profile
 
 
@@ -564,7 +520,7 @@ def check_profile_live(profile: str, plain: list) -> None:
 
 
 def main() -> int:
-    up = run(COMPOSE + ["up", "-d", "--wait", "sentinel-tushe", "sentinel-provider", "sentinel-bench", "mock-case", "hostility-proxy", "webhook-relay", "standin"])
+    up = run(COMPOSE + ["up", "-d", "--wait", "sentinel-tushe", "sentinel-provider", "sentinel-bench", "hostility-proxy", "webhook-relay", "standin"])
     if up.returncode != 0:
         print(up.stderr)
         return 2
@@ -575,12 +531,11 @@ def main() -> int:
     check_database()
     check_migrator_boundary()
     check_egress()
-    check_mock_case()
     check_hostility_proxy()
     check_standin()
     check_evil_provider()
     check_webhook_relay()
-    run(COMPOSE + ["rm", "-sf", "sentinel-tushe", "sentinel-provider", "sentinel-bench"] + MOCK_CASE_SERVICES + HOSTILITY_PROXY_SERVICES + STANDIN_SERVICES + ["webhook-relay", "webhook-relay-credentials"])
+    run(COMPOSE + ["rm", "-sf", "sentinel-tushe", "sentinel-provider", "sentinel-bench"] + HOSTILITY_PROXY_SERVICES + STANDIN_SERVICES + ["webhook-relay", "webhook-relay-credentials"])
     check_profiles()
     if failures:
         print(f"\nmatrix FAIL: {len(failures)} mismatches")

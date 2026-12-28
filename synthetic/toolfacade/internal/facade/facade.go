@@ -9,7 +9,7 @@
 // capability is answered as an unknown tool, the same way, and the call is logged. No tool takes an identity: identity comes from the session only.
 //
 // Slice 1 reaches no system. A pack tool is listed, authenticated, checked for identity arguments and logged, then answered 501 TOOL_NOT_WIRED; the
-// reads behind the stand-in and the writes behind mock-case are the next slice. The facade holds no client of any system.
+// reads behind the stand-in and the writes to the ledger target are the next slice. The facade holds no client of any system.
 package facade
 
 import (

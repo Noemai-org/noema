@@ -1,23 +1,23 @@
 package intakesources_test
 
-// The readers behind the real Policies adapter of trust/intakeadapters, the shipped fintech pack, the real engine and a real PostgreSQL, each tenant read as its own Trust login.
+// The readers behind the real Policies adapter of trust/intakeadapters, the frozen pack of packs/fixtures/workitems, the real engine and a real PostgreSQL, each tenant read as its own Trust login.
 // Proves REQ-TRU-004, REQ-TRU-005, REQ-TRU-007, A306, INV-09, INV-16, INV-19: a write capability whose rules read only facts of the stored intent is evaluated; one whose rules read
 // a case row, an epoch or a case reference is an error (UNKNOWN at the intake), never a REJECT or a PERMIT built on an empty set.
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"github.com/Noemai-org/noema/services/core/trust/policy"
 )
 
-const packPath = "../../../../../../packs/fintech_v1.json"
+const packPath = packDir + "/fintech_v1.json"
 
 func readPack() ([]byte, error) { return os.ReadFile(packPath) }
 
@@ -42,8 +42,8 @@ func packDocumentHash(t *testing.T) string {
 
 func publish(t *testing.T, w *world, tenant, version string, at time.Time) {
 	t.Helper()
-	if _, err := w.trust[tenant].Exec(context.Background(), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
-		VALUES ($1, 'fin.pol', $2, policy_version_key($2), 'adm_synth01', $3, $4)`, tenant, version, at, packDocumentHash(t)); err != nil {
+	hash := packDocumentHash(t)
+	if err := testpg.PublishPolicyAt(t, w.admin, tenant, "fin.pol", version, &hash, at); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 }
