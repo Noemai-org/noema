@@ -194,6 +194,16 @@ Every review comment on noema#1931, answered once. This PR is a conflict record 
 | The conflict (A2043 against the BEN-42 row) stays open until a choice of (a) or (b) | SR2, 27 Dec (condition 2, external gate) | **open** | owner: Founder or Architect; no channel code is built meanwhile |
 | Leave Draft with green CI at the final head | SR2 (condition 3) | open | the head is Draft; CI at the final head is linked in the PR comment |
 
+# Session 2026-12-28 · BEN-42 · Founder order, attack pass (BO1)
+
+No finding is open that this PR can fix: the only open item is the A2043 decision (owner: Founder or Architect). SR2's last read (28 Dec, head `6d93a0950`) has no code finding, and Codex's 28 Dec review asks for exactly what the PR already says: keep BEN-42 uncovered and out of any done or coverage count.
+
+Attacked before marking it Ready (what was tried, point 5 of the order):
+- Do the cited line numbers and paths still hold on this head? Checked: `handoff.py:218` is `def evaluate`, `test_handoff.py:293` is `test_a_write_that_only_the_target_shows_fails`, `benchmark/scoring/test_escalate_rule.py` exists.
+- Does any sentence let the PR be read as BEN-42 done? Searched the file for "covered", "done" and "pass": every use says uncovered, not done, or names what is missing. The PR body's first block says "records a conflict" and the title of the section says conflict record.
+- Could a reader count this PR as test evidence? The PR changes no code and adds no test, so it cannot raise a coverage count; the body and this file both say so.
+- What would defeat it? A later PR that cites this one as BEN-42 evidence. The conflict block names the decision required and the safer reading applied meanwhile (no channel code, rule 2 unchanged).
+
 ## Pre-work for the next agent
 - Exact next step: when the Founder or Architect picks (a) or (b), build the scorer read from the synthetic channel target's own log in a separate PR; until then nothing here changes.
 - Do not touch: `benchmark/governed/handoff.py` rule 1 (`any_write`) or its pinned scorecards.
