@@ -94,8 +94,19 @@ class Ben39P11(unittest.TestCase):
         body["payloads"][0].update({"event_type": "POLICY_EVALUATED", "payload": payload})
         self.assertNotEqual(errors(body), [], "a POLICY_EVALUATED entry must not validate under v5")
         text = V5.read_text()
-        self.assertNotIn("POLICY_EVALUATED", text)
         self.assertNotIn("PolicyEvaluatedPayload", text)
+
+    def test_a_timeline_entry_alone_of_policy_evaluated_is_refused(self):
+        """The Founder's probe of 28 Dec 2026 (REQ-UI-001, INV-02): changing only the timeline entry's event_type to POLICY_EVALUATED, with no payload entry, validates with 0 errors
+        unless the timeline itself refuses the type. The same holds for a payload entry's event_type alone."""
+        body = json.loads((ROOT / "contracts" / "fixtures" / "valid" / "reconstruction.v5" / "grant_voided_with_payload.json").read_text())
+        self.assertEqual(errors(body), [])
+        probe = copy.deepcopy(body)
+        probe["timeline"][0]["event_type"] = "POLICY_EVALUATED"
+        self.assertNotEqual(errors(probe), [], "a POLICY_EVALUATED timeline entry validated with 0 errors")
+        probe = copy.deepcopy(body)
+        probe["payloads"][0]["event_type"] = "POLICY_EVALUATED"
+        self.assertNotEqual(errors(probe), [], "a POLICY_EVALUATED payload entry validated with 0 errors")
 
 
 class TheMigrationTextsDescribeThisChange(unittest.TestCase):
