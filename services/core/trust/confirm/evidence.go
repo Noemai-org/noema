@@ -22,6 +22,7 @@ type EvidencePolicy struct {
 	MaxAge        time.Duration // the longest time between the login and the ACCEPT; a login exactly this old is allowed
 	AllowedAMR    []string      // every factor the token names must be listed: it must exclude any factor an agent can complete in the person's open browser
 	PossessionAMR []string      // at least one factor the token names must be listed: a possession factor on a separate channel (a subset of AllowedAMR)
+	Channel       string        // the declared id of the approval channel; CheckEvidence does not judge it, the Record keeps it with the approval
 }
 
 // VerifiedApproval is what Trust read from a token it verified. Nothing else may build one.

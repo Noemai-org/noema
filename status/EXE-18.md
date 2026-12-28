@@ -201,6 +201,30 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: `services/core/orchestrator/portadapters/modegate/README.md`.
 - Do not touch: `record-event` stays at its version; no event type is added.
 
+
+# Session 2026-12-25 11:00 WAT · EXE-18 (A2125: the names of the pack's effect table)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2125: the naming defect at `cmd/core/compose_governed.go:143` | Trust asks by the core's twelve names; the pack's table has the four names A1067 replaced; the four rows were never found | the gate maps the core's name to the pack's row when it is built |
+
+## Session summary
+- What changed: `cmd/core/compose_governed.go` (`rowsByCoreName`, `declared`), `trust/lattice` (`Names`).
+- Why: a matter that is already corrected read as "not enough evidence", so the answer was WAIT. It is now REJECT with the pack's own reason. The three pending classes still answer WAIT, for their own state.
+- **It is logic, so SR reads it (A2125):** it changes which row a compared string finds.
+- Risks, and how they are contained: no class that was refused is allowed now; the test says so for each of the four. The pack's file, its hash and every stored name stay as they are.
+- Tests added (REQ-TRU-013, REQ-RES-001; INV-14, INV-32): `cmd/core/compose_governed_names_test.go`.
+- Regression cases added: the same file.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads it, after noema#1794.
+- Open questions (owner): none.
+- Files to read first: `trust/reconcile/legacy_names_test.go`.
+- Do not touch: the names in `packs/fintech/limits/effect_lattice.json`.
+
 # Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
 
 ## Session summary
@@ -381,6 +405,7 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): none new.
 - Files to read first: `adapters/outcome_e2e/casepath_test.go`.
 - Do not touch: the removed `bridge` case adapters.
+
 # Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
 
 ## Session summary
@@ -423,6 +448,24 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
 - Do not touch: the three values of docs#444.
 
+# Session 2026-12-26 14:45 WAT · EXE-18, the mode of a handoff in a tenant with several packs (HO)
+
+## Session summary
+- What changed: a handoff about no capability asks the mode gate of every pack of the tenant's set (`modegate.HandoffGate`). A named capability is still asked of its own pack.
+- Why: a hostile read of `main` after release A. A2121 opens such a handoff when "one of the tenant's capabilities at least" is live. Each pack's Recorder asked only its own registry, which caps another pack's capability to OFF. In a tenant bound to `fin@1` and `acct@1` with only `fin` live, a matter that `acct` escalated was recorded as SHADOW: nobody could open it, it was not in the waiting count and it raised no alert. The same answer hid the live tenant from the alert on a capability that is OFF or READ.
+- Risks, and how they are contained: the gate answers only which mode an ESCALATE names. No grant, cap or write rests on it (`TrustGate.Authorize` is unchanged), and it never answers above ASSISTED.
+- Tests added (REQ-TRU-017, REQ-TRU-010): `cmd/core/handoff_mode_packs_test.go` (the two real packs, a real PostgreSQL, the composition's parts), `modegate/tenantmode_test.go`.
+- Regression cases added: `cmd/core/handoff_mode_packs_test.go`. Red `c925dcb89`: `asked by acct@1, a capability of fin@1 is live: SHADOW; want ASSISTED`.
+- Hand mutants: 5, all caught (the named capability asked of every pack; a tenant with no set answered SHADOW; an unreadable pack skipped; only the last pack counted; the composition without the set).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read after release C merges, then the Founder's merge.
+- Open questions (owner): none.
+- Files to read first: `modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
+- Do not touch: nothing held.
+
 # Session 2026-12-26 21:30 WAT · EXE-18, release C on `main` (HO)
 
 ## Session summary
@@ -437,3 +480,19 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): the minimum tier of the case commands (Founder).
 - Files to read first: `services/core/trust/modes/hold.go`.
 - Do not touch: migrations 0217 and 0218 once merged.
+
+# Session 2026-12-26 22:55 WAT · EXE-18, a pack Trust cannot decode refuses the handoff about nothing (HO; Codex's review of noema#1887)
+
+## Session summary
+- What changed (PR links): noema#1887. A pack of a version Trust does not decode used to be left out when a handoff about no capability asks every pack of the tenant. It now stays in the list, and the handoff is refused for that tenant (`modegate.ErrPackUnread`), whatever the other packs answer. A named capability is still answered by its own pack, and other tenants are not touched.
+- Why: Codex's P1. A malformed pack, and a minor of version 3 the core does not know, already stop the start (`errPackRouteLoad`). A `pack.v2` was the gap. No pack in the repository is one, so no tenant changes today.
+- Tests added (REQ-TRU-017, INV-12): `TestAHandoffAboutNothingIsRefusedWhenOnePackOfTheTenantCannotBeDecoded`, over PostgreSQL with the two real packs and one that cannot be decoded. Red: `50065e25728ee4c6b2a9e7e8073439546a1ebade`.
+- Hand mutants: 6, all caught.
+- Risks: a tenant given a `pack.v2` gets no handoff about nothing until the pack is replaced. That is the refusal asked for.
+- Debt entries, conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read once release C (noema#1794) has merged and the base is `main`.
+- Open questions (owner): none.
+- Files to read first: `orchestrator/portadapters/modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
+- Do not touch: nothing in particular.

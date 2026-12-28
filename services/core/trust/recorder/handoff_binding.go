@@ -73,13 +73,10 @@ func (m HandoffMatter) members() (map[string]any, error) {
 	return out, nil
 }
 
-// checkHandoff holds what an ESCALATE says of its handoff before anything is written: only an ESCALATE names HandoffStepOf, in the shape of a decision ID, and the matter is masked and in form.
+// checkHandoff holds what an ESCALATE says of its handoff before anything is written: the matter is masked and in form.
 func checkHandoff(r Request) error {
 	if _, err := r.HandoffMatter.members(); err != nil {
 		return err
-	}
-	if r.HandoffStepOf != "" && (r.Decision.Outcome() != decide.Escalate || r.DispositionDecisionID != "" || !decisionRe.MatchString(r.HandoffStepOf)) {
-		return fmt.Errorf("%w: only an ESCALATE reached on a step of a handoff names that handoff's decision", ErrRequest)
 	}
 	return nil
 }
@@ -89,15 +86,9 @@ func checkHandoff(r Request) error {
 //   - always, the mode in force, for the capability it is about or, when it names none, for the tenant: only a matter decided in ASSISTED or GOVERNED can be opened;
 //   - for a capability that is OFF or READ, the mode in force for the tenant too: nobody can open such a handoff, and the console raises it when the tenant is live (A2121);
 //   - the setting in force, when there is one, so that a later change moves nothing already decided.
-//
-// An ESCALATE reached on a step of a handoff is no handoff: it names the disposition it follows, which Write has checked is an ESCALATE of the same tenant and intent, and carries nothing else.
 func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload map[string]any) (*HandoffUnopenable, error) {
 	var unopenable *HandoffUnopenable
 	if r.Decision.Outcome() != decide.Escalate {
-		return unopenable, nil
-	}
-	if r.HandoffStepOf != "" {
-		payload["disposition_decision_id"] = r.HandoffStepOf
 		return unopenable, nil
 	}
 	matter, err := r.HandoffMatter.members()

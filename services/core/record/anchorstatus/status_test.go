@@ -201,3 +201,77 @@ func TestTheToleranceIsRequiredWithNoDefault(t *testing.T) {
 		}
 	}
 }
+
+// A2240 (REQ-AUD-007; design A2090): a malformed anchor is an ERROR. The tenant is not CURRENT, and the status says why in its own reason, so it is not read as a mismatch.
+func TestAMalformedOnlyFindingIsNotCurrentAndSaysMalformed(t *testing.T) {
+	rec := good()
+	rec.AnchorOutcome, rec.Findings, rec.Malformed = "FINDINGS", 1, 1
+	st := read(t, &fakeSource{rec: rec, has: true}, tolerance)
+	if st.State != anchorstatus.Unknown || st.Reason != anchorstatus.ReasonAnchorMalformed || st.LastResult != anchorstatus.ResultAnchorMalformed {
+		t.Fatalf("status = %+v, want UNKNOWN ANCHOR_MALFORMED", st)
+	}
+}
+
+// A2240: a malformed object next to a mismatch or a truncation is a finding that stops the tenant: it keeps the findings reading, STALE.
+func TestAMalformedAnchorNextToAnotherFindingStaysAFinding(t *testing.T) {
+	rec := good()
+	rec.AnchorOutcome, rec.Findings, rec.Malformed = "FINDINGS", 2, 1
+	st := read(t, &fakeSource{rec: rec, has: true}, tolerance)
+	if st.State != anchorstatus.Stale || st.Reason != anchorstatus.ReasonAnchorFindings || st.LastResult != anchorstatus.ResultAnchorFinding {
+		t.Fatalf("status = %+v, want STALE ANCHOR_FINDINGS", st)
+	}
+	rec.Malformed = 0
+	rec.Findings = 1
+	if st := read(t, &fakeSource{rec: rec, has: true}, tolerance); st.Reason != anchorstatus.ReasonAnchorFindings {
+		t.Fatalf("a finding that is not malformed: %+v", st)
+	}
+}
+
+// A2240: a malformed count that is not a part of the findings is not believed (the table refuses it, and the reader does not take it for malformed-only).
+func TestAMalformedCountLargerThanTheFindingsIsNotTakenForMalformedOnly(t *testing.T) {
+	rec := good()
+	rec.AnchorOutcome, rec.Findings, rec.Malformed = "FINDINGS", 1, 2
+	if st := read(t, &fakeSource{rec: rec, has: true}, tolerance); st.Reason != anchorstatus.ReasonAnchorFindings {
+		t.Fatalf("status = %+v, want the plain findings reading", st)
+	}
+}
+
+// A2240 (design A2090: outside checkpoints are required before acting alone): only CURRENT allows acting alone. Every other state, the malformed one included, stops acting alone and needs
+// confirmation for every consequential write, and reads go on in every state.
+func TestOnlyCurrentAllowsActingAloneAndEveryOtherStateNeedsConfirmationAndKeepsReads(t *testing.T) {
+	malformed := good()
+	malformed.AnchorOutcome, malformed.Findings, malformed.Malformed = "FINDINGS", 1, 1
+	broken := good()
+	broken.ChainOutcome = "BREAK"
+	cases := map[string]struct {
+		src   *fakeSource
+		alone bool
+	}{
+		"current":       {&fakeSource{rec: good(), has: true}, true},
+		"malformed":     {&fakeSource{rec: malformed, has: true}, false},
+		"chain break":   {&fakeSource{rec: broken, has: true}, false},
+		"no result":     {&fakeSource{}, false},
+		"stale anchor":  {&fakeSource{rec: func() anchorstatus.Record { r := good(); r.NewestAt = at(-5 * time.Hour); return r }(), has: true}, false},
+		"source failed": {&fakeSource{err: errors.New("down")}, false},
+	}
+	for name, c := range cases {
+		st, _ := anchorstatus.Reader{Source: c.src, Clock: clock.NewManual(now), Tolerance: tolerance}.Read(ctxT(t), "ten_aa")
+		p := anchorstatus.PostureOf(st)
+		if p.ActAlone != c.alone || p.ConsequentialWriteNeedsConfirmation == c.alone || !p.ReadsContinue {
+			t.Errorf("%s: status %+v gives posture %+v, want ActAlone %v, confirmation %v, reads continue", name, st, p, c.alone, !c.alone)
+		}
+	}
+	if p := anchorstatus.PostureOf(anchorstatus.Status{State: anchorstatus.State("SOMETHING_NEW")}); p.ActAlone || !p.ConsequentialWriteNeedsConfirmation {
+		t.Fatalf("an unknown state allowed acting alone: %+v", p)
+	}
+	if p := anchorstatus.PostureOf(anchorstatus.Status{}); p.ActAlone {
+		t.Fatalf("the zero status allowed acting alone: %+v", p)
+	}
+}
+
+func ctxT(t *testing.T) context.Context {
+	t.Helper()
+	c, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	return c
+}

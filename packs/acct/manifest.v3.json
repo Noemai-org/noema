@@ -11,7 +11,7 @@
     {
       "kind": "pack",
       "path": "acct_v1.json",
-      "sha256": "e9e1eed5c49ec048260c20809369cc6d83850315f5a73757cf54cfbd7875df5f"
+      "sha256": "f13aff51829ff123725f4d0ce507421b5f2beb99f660be352f3b5bc7aaf51ea3"
     },
     {
       "kind": "evidence_mapping",
@@ -31,7 +31,7 @@
     {
       "kind": "explanation_vocabulary",
       "path": "acct/explanation/vocabulary.json",
-      "sha256": "732d9947804fde224e943a088f320b0d383bf30ffa3f0327c676f1c9cca2106b"
+      "sha256": "93c3f26871dd8a0c474968a3335a43ed81b222b2097c0b2f0395ab1df13811f4"
     },
     {
       "kind": "action_graph",

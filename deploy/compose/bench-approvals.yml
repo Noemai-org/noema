@@ -1,0 +1,13 @@
+# A second person's approval on the governed stack (A2274; US-18, TRU-07, TRU-15; REQ-TRU-009): SYNTHETIC, bench only. Added by benchmark/g2_run.sh to the pass that has the governed targets (bench-gw1.yml), and by nothing else.
+# Without these settings the core accepts no approver's answer. The life (300 s) and the leeway (60 s) are approved for the synthetic benchmark alone (OD-P-339); the core refuses the two together in any profile but bench and test,
+# so it is told its profile here. A real tenant has no default (AGENT-16). The issuer is the bench's own synthetic one, with the key the core already mounts for sessions; the token's audience is another, so no session is an approval.
+services:
+  core:
+    environment:
+      NOEMA_PROFILE: bench
+      NOEMA_APPROVAL_ISSUER: noema-poc-idp
+      NOEMA_APPROVAL_KID: "${BENCH_KID:-bench-k1}"
+      NOEMA_APPROVAL_KEY_FILE: /run/idp/public.pem
+      NOEMA_APPROVAL_MAX_LIFETIME_MS: "300000" # SYNTHETIC, bench only
+      NOEMA_APPROVAL_SKEW_MS: "60000" # SYNTHETIC, bench only
+      NOEMA_APPROVAL_EVIDENCE_PATH: fintech/limits/approval_evidence.json
