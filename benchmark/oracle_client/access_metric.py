@@ -1,6 +1,6 @@
 """`noema_oracle_access_total`, owned by the side that guards the ground truth (OBS-04; A2154 item 1; SoT 38.3 and 49; REQ-OBS-001; INV-22).
 
-The bench listener of mock-case refuses every identity but the runner's and logs each refusal; `counters.RefusalLog` reads that log. This counter covers the whole run, from the moment it is made to the moment
+The ledger target's bench listener refuses every identity but the runner's and logs each refusal; `counters.RefusalLog` reads that log. This counter covers the whole run, from the moment it is made to the moment
 it is read, so an access between two cases counts too. It is a count and carries nothing of the request that was refused. The core has no path to the ground truth and neither names nor counts this gate.
 
 A run whose log cannot be read has no sample: a zero that nothing counted is not shown. A count that was read once is never lowered. The alert rules are data, `rules/noema-oracle-access.rules.yml`."""

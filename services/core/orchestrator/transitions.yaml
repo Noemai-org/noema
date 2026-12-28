@@ -24,7 +24,7 @@ transitions:
   - {from: EVALUATING, to: WAITING, on: "DECISION_MADE WAIT"}
   - {from: EVALUATING, to: PLANNED, on: "GRANT_ISSUED"}
   - {from: EVALUATING, to: EXPLAINING, on: "verdicts ready, or an ALLOW read, or a REJECT whose reason the pack declares explainable (A1655)"}
-  - {from: EVALUATING, to: ESCALATING, on: "DECISION_MADE ESCALATE"}
+  - {from: EVALUATING, to: ESCALATING, on: "DECISION_MADE ESCALATE, or the last repeat of a failed evaluation of an ended wait failed too (A2160)"}
   - {from: EVALUATING, to: REJECTED, on: "DECISION_MADE REJECT"}
   - {from: EVALUATING, to: BLOCKED_UNKNOWN, on: "DECISION_MADE UNKNOWN"}
   - {from: AWAITING_CONFIRMATION, to: EVALUATING, on: "ACCEPT"}

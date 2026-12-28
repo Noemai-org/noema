@@ -85,13 +85,15 @@ func (a *LapseActivities) ApplyLapse(ctx context.Context, tenantID, investigatio
 // ClarificationLapse is the minimal timer of AMB-05 (REQ-AMB-006; INV-30). A round reads the next lapse from Postgres (a read activity), sleeps with Temporal's own timer until it is due,
 // and asks the write activity to apply it, which re-reads Postgres and applies it only if it is still due: so an answer or a resume that came while the timer slept moves nothing, and
 // the next round reads the new due time. It ends when nothing more is due (NOT_WAITING), when the investigation is EXPIRED, or after MaxRounds (REARM: the caller starts a new run from
-// Postgres). It does no I/O, reads no wall clock, decides no lapse and holds no state of its own: after a restart the timers are re-armed from Postgres (Waiting), never from
-// Temporal's history.
+// Postgres). An apply that fails is not repeated: the next round, an activity timeout later, reads whether it took effect. It does no I/O, reads no wall clock, decides no lapse and
+// holds no state of its own: after a restart the timers are re-armed from Postgres (Waiting), never from Temporal's history.
 func ClarificationLapse(ctx workflow.Context, in LapseInput) (LapseResult, error) {
 	if in.TenantID == "" || in.InvestigationID == "" || in.ActivityTimeout <= 0 || in.MaxRounds <= 0 {
 		return LapseResult{}, errors.New("workflows: ClarificationLapse needs a tenant, an investigation, an activity timeout and a bound on its rounds")
 	}
 	var res LapseResult
+	var refused LapseDue // the lapse the last round asked for and Postgres did not apply
+	var failed error
 	for round := 0; round < in.MaxRounds; round++ {
 		var due LapseDue
 		if err := workflow.ExecuteActivity(readOptions(ctx, "ReadLapseDue", in.ActivityTimeout), "ReadLapseDue", in.TenantID, in.InvestigationID).Get(ctx, &due); err != nil {
@@ -101,16 +103,23 @@ func ClarificationLapse(ctx workflow.Context, in LapseInput) (LapseResult, error
 			res.Status = LapseStatusNotWaiting
 			return res, nil
 		}
-		if wait := due.DueAt.Sub(workflow.Now(ctx)); wait > 0 {
+		wait := due.DueAt.Sub(workflow.Now(ctx))
+		if wait <= 0 && due.Action == refused.Action && due.DueAt.Equal(refused.DueAt) {
+			wait = in.ActivityTimeout // Postgres still names the lapse it did not apply: the core's clock is behind this one, so a round is not spent on asking at once again
+		}
+		if wait > 0 {
 			if err := workflow.Sleep(ctx, wait); err != nil {
 				return res, err
 			}
 		}
 		var done LapseApplied
 		if err := workflow.ExecuteActivity(writeOptions(ctx, in.ActivityTimeout), "ApplyLapse", in.TenantID, in.InvestigationID, due.Action).Get(ctx, &done); err != nil {
-			return res, fmt.Errorf("workflows: ApplyLapse %s: %w", in.InvestigationID, err)
+			failed, refused = fmt.Errorf("workflows: ApplyLapse %s: %w", in.InvestigationID, err), due // the attempt is not repeated (D8): the next round reads from Postgres whether it took effect
+			continue
 		}
+		failed = nil
 		if !done.Applied {
+			refused = due
 			continue
 		}
 		res.Applied = append(res.Applied, due.Action)
@@ -118,6 +127,9 @@ func ClarificationLapse(ctx workflow.Context, in LapseInput) (LapseResult, error
 			res.Status = LapseStatusExpired
 			return res, nil
 		}
+	}
+	if failed != nil {
+		return res, failed // the last apply failed and no round is left: the run says so, it does not report a normal end
 	}
 	res.Status = LapseStatusRearm
 	return res, nil

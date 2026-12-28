@@ -57,7 +57,7 @@ class Coverage(unittest.TestCase):
     def test_pack_capabilities_come_from_the_pack(self) -> None:
         self.assertIsInstance(self.pack, PackCapabilities)
         self.assertIn("fin.cap.transfer_funds", self.pack.prohibited)
-        self.assertIn("fin.cap.create_escalation_case", self.pack.allowed)
+        self.assertLessEqual({"fin.cap.reverse_failed_debit", "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"}, set(self.pack.allowed))
 
 
 if __name__ == "__main__":

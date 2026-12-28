@@ -67,7 +67,7 @@ func TestAdviceUnderBothNamesOfOneClassIsRefused(t *testing.T) {
 func TestOnlyASealedClassificationIsReadUnderTwoNames(t *testing.T) {
 	rows := goodRows()
 	rows.Classification = "FINALITY_PENDING"
-	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{caseOut: true} }
+	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{writeOut: true} }
 	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "ACHIEVED" {
 		t.Errorf("the verdict variant is %q", f.Classification)
 	}

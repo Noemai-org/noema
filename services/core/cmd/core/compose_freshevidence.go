@@ -1,30 +1,15 @@
 package main
 
-// A1258: the steps of the escalation graph are each decided on a fresh read, and a step that fails to read its facts names the class of the failure (a fixed vocabulary, never text).
+// A1258: a step that fails to read its facts names the class of the failure (a fixed vocabulary, never text).
 
 import (
 	"context"
 	"errors"
 
-	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnableport"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
-
-// freshEvidence reads the transaction and the case lists again through the Evidence adapter of the session's tenant and seals a new snapshot for the intent (the same code path as the first
-// read, so no new source and no change to the evidence plan).
-type freshEvidence struct{ evidence orchestrator.Evidence }
-
-var errNoFreshEvidence = errors.New("cmd/core: no Evidence adapter to read afresh with")
-
-func (f freshEvidence) Refresh(ctx context.Context, s intake.Session, intentRef string) error {
-	if f.evidence == nil {
-		return errNoFreshEvidence
-	}
-	_, err := f.evidence.Read(ctx, orchestrator.Session{TenantID: s.TenantID, PrincipalID: s.PrincipalID, Role: s.Role}, intentRef)
-	return err
-}
 
 // classedRunnable names the class of a failure of the Runnable port, from a fixed vocabulary. An unknown failure stays unnamed.
 type classedRunnable struct{ inner intake.Runnable }
