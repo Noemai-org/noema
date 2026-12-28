@@ -5,6 +5,8 @@ package intentstore_test
 // part fails, no part stands. All data is SYNTHETIC.
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -95,5 +97,40 @@ func TestSaveStillWritesNoAnswerEvent(t *testing.T) {
 		if e.EventType == "CLARIFICATION_ANSWERED" {
 			t.Fatalf("Save wrote %+v: the answer event belongs to SaveAnswering alone", e)
 		}
+	}
+}
+
+// AMB-03 (US-11, REQ-AMB-006, REQ-AUD-001; EC-T06, EC-E16): an answer from another session records the resume first, in the answer's own transaction; a failure leaves none of it.
+func TestAMB03AnAnswerFromAnotherSessionRecordsTheResumeInItsOwnTransaction(t *testing.T) {
+	w := newWorld(t)
+	s := w.store(tenantA)
+	if _, err := s.Save(ctx(t), actor, admitted(tenantA, "int_01J9X3", 1, corr1)); err != nil {
+		t.Fatal(err)
+	}
+	a, ans := admitted(tenantA, "int_01J9X3", 2, corr1), intentstore.Answered{ClarificationID: clr, Resumed: true}
+	w.fail.set(true)
+	if _, err := s.SaveAnswering(ctx(t), actor, a, ans); err == nil {
+		t.Fatal("saved although the Record refused the event")
+	}
+	w.fail.set(false)
+	if w.count("record_event") != 1 || w.count("admitted_intent") != 1 {
+		t.Fatalf("%d events, %d rows after a refused append; want version 1 alone", w.count("record_event"), w.count("admitted_intent"))
+	}
+	if _, err := s.SaveAnswering(ctx(t), actor, a, ans); err != nil {
+		t.Fatal(err)
+	}
+	evs := record(t, w)
+	if len(evs) != 4 || evs[1].EventType != "INVESTIGATION_RESUMED" || evs[2].EventType != "CLARIFICATION_ANSWERED" || evs[3].EventType != "INTENT_ADMITTED" {
+		t.Fatalf("the Record holds %+v; want the resume, the answer, then the admission", evs)
+	}
+	if r := evs[1]; r.ObjectRef != "int_01J9X3" || r.Actor != actor || r.Corr != corr1 || len(r.Payload) != 2 || r.Payload["prior_intent_id"] != "int_01J9X3" || fmt.Sprint(r.Payload["prior_version"]) != "1" {
+		t.Errorf("resume event %+v", r)
+	}
+	// The same version once more: the row is refused, so no event of the second answer stands, and it is told as an answer that came too late.
+	if _, err := s.SaveAnswering(ctx(t), actor, a, ans); !errors.Is(err, intentstore.ErrMoved) || w.count("record_event") != 4 {
+		t.Errorf("%v, %d events; want ErrMoved and the four", err, w.count("record_event"))
+	}
+	if _, err := s.SaveAnswering(ctx(t), actor, admitted(tenantA, "int_01J9X9", 1, corr1), ans); err == nil || w.count("record_event") != 4 {
+		t.Errorf("a first version was resumed: %v", err)
 	}
 }

@@ -1,0 +1,15 @@
+{
+  "label": "SYNTHETIC: what the sources answered for the EC-X15 world. `unsettled`: a posted entry, a timed-out switch, an unknown settlement. `failed`: an entry that failed everywhere, the original write named as the pack's lattice declares it, with {{version}}, {{amount}}, {{unit}}, {{capability}} and {{target}} filled by the test.",
+  "unsettled": [
+    {"source": "core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "POSTED"}], "version_token": "1", "complete": true}},
+    {"source": "switch", "payload": {"semantic_status": "TIMED_OUT"}},
+    {"source": "settlement", "payload": {"settlement_state": "UNKNOWN"}}
+  ],
+  "failed": [
+    {"source": "core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "NOT_POSTED", "amount_minor": "{{amount}}", "currency": "{{unit}}", "finality": "IRREVOCABLE",
+      "original_key": "idem_mem01x15", "original_correlation": "corr_mem01orig", "original_capability": "{{capability}}", "original_target": "{{target}}"}], "version_token": "{{version}}", "complete": true}},
+    {"source": "switch", "payload": {"semantic_status": "REJECTED"}},
+    {"source": "destination", "payload": {"credit_state": "NOT_CREDITED"}},
+    {"source": "settlement", "payload": {"settlement_state": "FAILED"}}
+  ]
+}

@@ -25,7 +25,7 @@ func (s *srcFake) PolicyFacts(_ context.Context, _ intake.PolicyQuery, n FactNee
 
 func rfPack(t *testing.T) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

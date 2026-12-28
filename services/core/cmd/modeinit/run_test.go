@@ -68,7 +68,7 @@ func newWorld(t *testing.T, synthetic bool) *world {
 		}
 		l[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin")
 	}
-	st := &modestore.Store{RealStanding: true, Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
+	st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second}
 	return &world{t: t, admin: admin, store: st, idp: newIDP(t, clk.Now())}
 }
 
@@ -190,6 +190,21 @@ func TestARunThatCannotSetTheConsoleSetsNoMode(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM capability_mode_config`); n != 0 {
 		t.Errorf("%d modes", n)
+	}
+}
+
+type brokenLogins struct{}
+
+func (brokenLogins) For(string) (modestore.Beginner, error) { return nil, errors.New("SECRET-VALUE") }
+
+func TestASetUpThatFailsNamesNothingOfTheCause(t *testing.T) { // fail closed, AGENT-13; kept from noema#1728 (A2185)
+	w := newWorld(t, true)
+	broken := *w.store
+	broken.Logins = brokenLogins{}
+	open := func(context.Context, settings) (*modestore.Store, func(), error) { return &broken, func() {}, nil }
+	code, out, errOut := w.runWith(`[`+seedA+`]`, goodArgs(), open)
+	if code != exitFailure || out != "" || !strings.Contains(errOut, "no mode was set") || strings.Contains(errOut, "SECRET-VALUE") {
+		t.Errorf("exit %d out %q err %q", code, out, errOut)
 	}
 }
 

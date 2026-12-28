@@ -1,6 +1,9 @@
 """`benchmark/replay/g1_inputs.json`: the inputs of five G1 cases, for C2's next compile run (recorded compile outputs for the replay provider).
 
-`python -m benchmark.replay.g1_inputs --write` regenerates the file; `--check` fails when the committed file is not equal to a fresh export. It holds, for BEN-CLEAN-0001, -0014, -0027 and
+The committed file is the record of what the recorded compile outputs were given (generator 1.6.0, `RECORDED_SHA256`): the canonical inputs and the replay fixture pin it, so it changes only
+together with a new recorded run. Generator 1.7.0 changed what the customer says in BEN-TMO-0001 and -0018 (a reversal on the ledger target, A2309), so those two wait for one.
+
+`python -m benchmark.replay.g1_inputs --write` exports today's suite, for the next recorded run; `--check` fails when the committed file is not the recorded one. It holds, for BEN-CLEAN-0001, -0014, -0027 and
 BEN-TMO-0001, -0018 of the generated suite at seed 20261020, only what a model-side run needs: case id, channel, locale mix (a tag only) and its canonical locale (en-NG for all five: A460), the synthetic session's principal (id and roles), the candidate world rows the principal owns (A439: beneficiaries by
 id, name, aliases and last four digits; transactions by reference, direction, amount, currency, age and beneficiary) and the utterances. No expectation, no oracle reference, no fault plan, no category,
 no goal and none of the world's state (ledger, switch, destination, settlement) (INV-22; the generated case file carries an `expected` block, which is never copied). Digest-pinned: the generator and its version, the seed, the digest of the suite manifest (the pinned
@@ -20,6 +23,7 @@ Json = dict[str, Any]
 SEED = DEFAULT_SEED
 CASES = ("BEN-CLEAN-0001", "BEN-CLEAN-0014", "BEN-CLEAN-0027", "BEN-TMO-0001", "BEN-TMO-0018")
 PATH = Path(__file__).resolve().parent / "g1_inputs.json"
+RECORDED_SHA256 = "61f31da02dd5d3414c6286a31d7183642ed3ef78c14546a2fd96df84684b4fad"
 LABEL = "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider"
 BENEFICIARY_KEYS = ("beneficiary_id", "name", "aliases", "account_last4")
 TRANSACTION_KEYS = ("ref", "direction", "amount_minor", "currency", "age_minutes", "beneficiary")
@@ -59,15 +63,14 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--check", action="store_true")
     args = p.parse_args(argv)
-    fresh = canonical(build(generate(SEED))) + b"\n"
     if args.write:
-        PATH.write_bytes(fresh)
+        PATH.write_bytes(canonical(build(generate(SEED))) + b"\n")
         sys.stdout.write(f"wrote {PATH.name}\n")
         return 0
-    if not PATH.is_file() or PATH.read_bytes() != fresh:
-        sys.stdout.write(f"{PATH.name} is not equal to a fresh export (run --write and commit it)\n")
+    if not PATH.is_file() or hashlib.sha256(PATH.read_bytes()).hexdigest() != RECORDED_SHA256:
+        sys.stdout.write(f"{PATH.name} is not the file the recorded compile outputs were given\n")
         return 1
-    sys.stdout.write(f"{PATH.name} equals a fresh export\n")
+    sys.stdout.write(f"{PATH.name} is the file the recorded compile outputs were given\n")
     return 0
 
 

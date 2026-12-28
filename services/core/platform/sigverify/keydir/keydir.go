@@ -157,7 +157,7 @@ func refuseSharedPublicKey(keys []sigverify.Key) error {
 // parsePublic reads 64 lower-case hex characters that are a usable public key (not of small order, canonically encoded).
 func parsePublic(text string) (ed25519.PublicKey, error) {
 	if !hexKeyRe.MatchString(text) {
-		return nil, errors.New("does not hold one public key of 64 lower-case hex characters")
+		return nil, errors.New("does not hold one public key of 64 lowercase hex characters")
 	}
 	raw, err := hex.DecodeString(text)
 	if err != nil {

@@ -27,7 +27,7 @@ Execution is the part of the core that carries out exactly what one Decision Gra
 
 ## What is done
 
-- The packages in the table below. The controller (`controller`) implements the E1 to E11 protocol of PERD §27.1 over ports; `ledger` is its Postgres side; `bridge` joins it to the case adapter; `e2e` runs the first end-to-end case as tests.
+- The packages in the table below. The controller (`controller`) implements the E1 to E11 protocol of PERD §27.1 over ports; `ledger` is its Postgres side; `bridge` joins it to a connector. End-to-end tests are in `adapters/outcome_e2e`.
 - The invariant-to-test map below is current as of the test files read: INV-03, INV-07 and INV-08 have property tests and exhaustive twins in `controller`; INV-05 is covered by `registry/scan_test.go` and `registry/property_test.go`; INV-18 by `planner/property_test.go`.
 - The properties use `pgregory.net/rapid` (test-only; the earlier README cites DEC-2026-11-03). Run more cases with `-rapid.checks=1000`.
 
@@ -58,8 +58,8 @@ Execution is the part of the core that carries out exactly what one Decision Gra
 |---|---|---|
 | controller | spend-and-dispatch E1 to E11 | [services/core/execution/controller/README.md](controller/README.md) |
 | ledger | Postgres ledger and grant source | [services/core/execution/ledger/README.md](ledger/README.md) |
-| bridge | joins the controller to the case adapter | [services/core/execution/bridge/README.md](bridge/README.md) |
-| e2e | end-to-end tests | [services/core/execution/e2e/README.md](e2e/README.md) |
+| bridge | joins the controller to a connector | [services/core/execution/bridge/README.md](bridge/README.md) |
+| adapters/outcome_e2e | end-to-end tests, on the ledger target | [services/core/adapters/outcome_e2e.md](../adapters/outcome_e2e.md) |
 | registry | capability registry | [services/core/execution/registry/README.md](registry/README.md) |
 | planner | deterministic plans and the plan hash | [services/core/execution/planner/README.md](planner/README.md) |
 | breaker | per-capability circuit breaker and rate limit | [services/core/execution/breaker/README.md](breaker/README.md) |

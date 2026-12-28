@@ -14,7 +14,7 @@ import (
 const secondPackProfileSource = "acct.src.profile_system"
 
 func TestTheSecondPacksProfileSourceGivesItsVersionTokenOnlyFromACompleteRead(t *testing.T) {
-	p, err := loadPackParts(realSet(t), "acct@1", testPackLimits, nil)
+	p, err := loadPackParts(realSet(t), "acct@1", testPackLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
