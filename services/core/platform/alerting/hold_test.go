@@ -74,6 +74,58 @@ func TestAnAlertDoesNotGoQuietWhenTheCounterStartsAgainAtZero(t *testing.T) {
 	}
 }
 
+// A2154: a held alert is cleared by an operator and never automatically. The rules are evaluated again and again, as a rule engine does, each pass reading the alerts the pass before it left firing: after one breach
+// and a restart, no number of clean passes lets the alert go, and no other alert ever starts. The files hold no rule that could end one (a pending time, a time to keep firing, a window).
+func TestNothingClearsAHeldAlertByItself(t *testing.T) {
+	committed, err := os.ReadFile(rulesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := rulesOf(string(committed))
+	pass := func(reg *metrics.Registry, firing []metrics.Sample) []metrics.Sample {
+		var next []metrics.Sample
+		for _, r := range rs {
+			fired, err := alerting.Evaluate(r.expr, withAlerts{reg, firing})
+			if err != nil {
+				t.Fatalf("%s: %v", r.alert, err)
+			}
+			if fired {
+				next = append(next, alertSample(r.alert, "firing"))
+			}
+		}
+		return next
+	}
+	for _, g := range alerting.All() {
+		breached := newStd(t)
+		bump(t, breached, g)
+		firing := pass(breached.Reg, nil)
+		clean := newStd(t).Reg // the process restarted: every counter is at zero and stays there
+		for n := 0; n < 100; n++ {
+			firing = pass(clean, firing)
+		}
+		if len(firing) != 1 || firing[0].Labels["alertname"] != alertOf(g.Metric) {
+			t.Errorf("%s: after a breach, a restart and 100 clean passes the alerts are %v, want its own and no other", g.Metric, firing)
+		}
+	}
+	y := string(committed)
+	if n := strings.Count(y, "        for: 0m\n"); n != len(alerting.All()) {
+		t.Errorf("%d rules fire at once, want %d", n, len(alerting.All()))
+	}
+	for _, ends := range []string{" unless ", " and ", "[", "offset"} {
+		for _, r := range rs {
+			if strings.Contains(r.expr, ends) {
+				t.Errorf("%s: the rule holds %q, which can end an alert", r.alert, ends)
+			}
+		}
+	}
+	if strings.Contains(y, "keep_firing_for:") {
+		t.Error("the rules file gives an alert a time to end")
+	}
+	if !strings.Contains(y, "never cleared automatically (A2154)") {
+		t.Error("the rules file does not say that an alert is never cleared automatically")
+	}
+}
+
 // A rule may hold on its own firing alert only, and only at zero.
 func TestTheHoldIsOnTheRulesOwnFiringAlertAndNothingElse(t *testing.T) {
 	good := ruleFor("noema_unsafe_action_total")

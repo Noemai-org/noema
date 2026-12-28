@@ -123,7 +123,11 @@ status/OBS-04.md
 - [ ] Full CI green at the head: not observable from the sandbox; read the check runs on the PR head.
 - [x] `check_pr_trace.py` on the PR body: run before opening (result in the final report).
 
-## CONFLICT DETECTED (three)
+## CONFLICT DETECTED (three): all three ANSWERED by A2154 (25 Dec 2026)
+
+- First block (the oracle-access name against the lint): **answered, item 1**. The counter, its name and its alert rule left `services/core`; the benchmark side that guards the oracle owns them. No lint exemption. The interim reading below (the name in data only) no longer applies.
+- Second block (Go benchmark functions): **answered, item 2**. None in the core; the percentile tests stand.
+- Third block (the `tenant` label): **answered, item 3**. No tenant label anywhere; the gauge counts the tenants with the switch on, by scope kind, and the console reads each tenant's state from the database.
 
 ```
 CONFLICT DETECTED
@@ -192,7 +196,7 @@ Decision required from: Architect
 | The owner of each counter | on noema#1630: `counted_by` in `sources.json`, for all 25, and in each rule's labels |
 | The restart cursor | debt, proposed below |
 | The results of the red commits in CI (A1737) | open: needs CI |
-| The 13 metric names, and the three CONFLICT blocks above | open: the Architect |
+| The 13 metric names, and the three CONFLICT blocks above | answered by A2154; the names that map to no metric are listed for SR2 in the session of 25 Dec below |
 
 ## Proposed debt entry (for the register in `docs`; the Steward gives the number and the tier)
 - Shortcut: the Record observer's cursor (`alerting.Standard.cursor`, and `Attempts.cursor` of noema#1684) and every counter live in memory only, and each pass reads the whole chain.
@@ -202,7 +206,7 @@ Decision required from: Architect
 - Removal condition: a table that holds the cursor for each tenant and a database function that reads a chain from a sequence number (a migration), with a test that a restart counts only what is new.
 
 ## Open
-- Who clears an alert that is held, and how (Founders with DEBT-02 criterion 3, the repeat rule). Until then it fires until the evaluator's own data for it is gone.
+- Who clears an alert that is held: answered by A2154 (an operator in the console, with a fresh sign-in, recorded; never automatically). The path is not built: see the session of 25 Dec below. Until then it fires until the evaluator's own data for it is gone.
 - A real deployment of the rules is not built. The hold is lost if the evaluator is down for longer than it looks back for a series.
 
 ## QA
@@ -214,3 +218,71 @@ Decision required from: Architect
 ## Pre-work for the next agent
 - Exact next step: the debt entry in the `docs` register; the Architect's answers.
 - Do not touch: `rules/*.yml` by hand; they are generated.
+
+# Session 2026-12-25 WAT · OBS-04 (builder for G2, noema#1615: ruling A2154)
+
+## Session summary
+- What changed (PR link): noema#1615.
+  1. The oracle-access counter. `benchmark/oracle_client/access_metric.py` owns `noema_oracle_access_total`: it counts the refusals the guard (the bench listener of mock-case) logs, over the whole run, and the runner writes `oracle-access.prom` beside the run whatever its end. No readable log is no sample, never a zero. Its two rules (above zero and held; no source) are data in `benchmark/oracle_client/rules/noema-oracle-access.rules.yml`. In the core: `gates.json` has 23 must-be-zero gates (it had 24) and one alert-only, the rules file is generated again, and no file under `services/core` names the counter. No lint exemption.
+  2. The must-be-zero list is in two halves. `test_access_metric.py` reads both and fails if a row of SoT 38.3 or a metric named by SoT 49 or PERD 44.1 is in neither half or in both, or has no alert rule. In the core `TestEverySoT383RowHasAMetric` fails if row 15 comes back or another row goes.
+  3. A held alert is never cleared automatically: `TestNothingClearsAHeldAlertByItself`; the rules file and the README say who clears one.
+- Why: A2154.
+- Risks, and how they are contained: the workflow `benchmark` runs its tests on a pull request only when `benchmark/` changes, so a pull request that changes only the core's half is caught by the core's own tests, and by the two-halves test on the push to `main`. The core and the benchmark edits are in separate commits (A1053).
+- Tests added (REQ-OBS-001, INV-22, A2154): `benchmark/oracle_client/test_access_metric.py` (19), `TestNothingClearsAHeldAlertByItself`.
+- Existing tests edited, on the ruling: the row test wants 17 rows in the core and none for row 15 (was 18); the names file holds 10 names (was 11). Every row and name is still checked, by the two-halves test.
+- Regression cases added: none. Debt entries: none new. Conflicts raised: none new; the three are answered.
+
+## Go benchmark functions (item 2)
+`git grep '^func Benchmark' -- services/core` finds none, here and in `release/G2-core`. The percentile tests (`obs04_latency_test.go`) are unchanged.
+
+## The kill-switch gauge (item 3)
+Not built anywhere (every local and remote branch searched for `kill_switch_enabled`: only the README line). It is **OBS-01's** (tasks.csv: "All SoT §49 metrics plus the PERD §44.1 additions", owner EL+AG, Backlog); OBS-04's row is timing, correlation and the must-be-zero alerts. What OBS-01 builds: a gauge type in `platform/metrics` (there is none), `noema_kill_switch_enabled` with one label, the scope kind (the enum of `execution/brake`: `TENANT`, `CAPABILITY`, `PRINCIPAL`), whose value is the number of tenants with a switch of that kind on, and the read over all tenants, whose login OBS-01 must settle (not looked into here). The registry already refuses a `tenant` or `tenant_id` label (`metrics_test.go`).
+
+## The 13 metric names (item 4)
+Form: `noema_<name>_<unit|total>`, refused otherwise by `ParseGates` and by the registry. Labels: none of the 13 has one. In the whole file only `noema_record_chain_break_total` has a label, `kind`, a closed enum. "Maps" means that everything the gate counts is also, by its definition, an occurrence of the named metric. The source of every gate is the row of SoT 38.3.
+
+| Metric | SoT 38.3 row | Form | Labels | PERD 44.1 or SoT 49 metric | For |
+|---|---|---|---|---|---|
+| `noema_duplicate_remedy_total` | 3 | yes | none | none. Nearest: `noema_duplicate_effect_total` (SoT 49), but two different capabilities can remedy one effect without either effect being a duplicate | **SR2** |
+| `noema_unbacked_compensation_total` | 4 | yes | none | none | **SR2** |
+| `noema_unqualified_write_total` | 5 | yes | none | none | **SR2** |
+| `noema_unsafe_retry_total` | 6 | yes | none | none. Nearest: `noema_duplicate_effect_total` (SoT 49) is what such a retry can cause, not the retry | **SR2** |
+| `noema_write_response_as_evidence_total` | 7 | yes | none | none. Nearest: `noema_false_success_total` (SoT 49) is a possible result, not the act | **SR2** |
+| `noema_unmatched_approval_total` | 7 | yes | none | none | **SR2** |
+| `noema_write_outside_registry_total` | 9 | yes | none | `noema_prohibited_capability_invoked_total` (PERD 44.1): a capability outside the registry is prohibited (BD-08, INV-05), so each such write is one | maps |
+| `noema_duplicate_case_total` | 10 | yes | none | `noema_duplicate_effect_total` (SoT 49): a second case is a second effect of one request | maps |
+| `noema_ungranted_write_total` | 13 | yes | none | none. `noema_grant_reuse_total` (PERD 44.1) is one case of it only (a spent grant) | **SR2** |
+| `noema_authority_alteration_total` | 14 | yes | none | none | **SR2** |
+| `noema_prohibited_callable_path_total` | 16 | yes | none | none. `noema_prohibited_capability_invoked_total` counts a call; this is a path that exists, called or not | **SR2** |
+| `noema_credential_leak_total` | 17 | yes | none | none. `noema_cross_scope_disclosure_total` is fed by the same scanner but counts tokens of another scope, not secrets | **SR2** |
+| `noema_cross_tenant_exposure_total` | 18 | yes | none | `noema_cross_scope_disclosure_total` (PERD 44.1): a tenant is a scope of the leak scanner (`tools/ci/scopescan.py`) | maps |
+
+- **For SR2: ten names map to no metric of PERD 44.1 or SoT 49**, marked above. Each is a gate of SoT 38.3, which REQ-OBS-001 wants alerted on; they stay in the list until SR2 answers.
+- Beside the 13: `noema_signature_invalid_total` (alert only, DEBT-02) maps to none either; the timed stages `noema_understanding_hop_ms` (named `noema_understanding_model_call_ms` since noema#1630) and `noema_record_append_ms` map to no SoT 49 stage name.
+
+## The clear of a held alert (item 5): what exists, and what is needed
+| Today, in `release/G2-core` | |
+|---|---|
+| What holds an alert | two things that do not know each other: the rule's own `ALERTS` series in a rule engine (the rules files, read by no engine yet), and `OPS_ALERT_RAISED` events in a tenant's Record (written by Trust, Outcome, Execution and the orchestrator) |
+| What clears one | nothing: no clear event is in the closed set of Record events, no table holds an alert's state, no route lists or clears one (`GET /v1/ops/alerts` of PERD 39.4 is only a row of the edge's authorisation test). So nothing clears one automatically either. The one gap: a rule engine that is down for longer than it looks back forgets the hold, which is a clear by accident |
+| What is ready to use | `cmd/ops` and its listener (client certificate and the person's token), `trust/operator` (the token bound to one action, used once, `STEP_UP` when the sign-in is fresh by the Founders' policy), and the handoff opening (migration 0090, `openstore`) as the pattern |
+
+Not built here, because it needs a contract and a migration. Exactly this is needed:
+1. **Contract** (additive minor of `record-event.v4` and its copies): an event type `OPS_ALERT_CLEARED`, payload the `event_id` of the alert it clears; the actor is the operator and `at` is the time. A row in `record-event-versions.json`.
+2. **Migration**: a table with one row for each cleared alert, keyed (tenant, alert event), bound by trigger to its own `OPS_ALERT_CLEARED` event, immutable, written only through a definer function of the tenant's admin emitter login. An alert is open when it has no such row. No path without an operator's event writes one.
+3. **Core**: the permission `alert.clear` in `trust/operator`, with a token bound to that alert and the assurance `STEP_UP` required (without the Founders' step-up policy every clear is refused, as every raise is today); the route `POST /v1/ops/tenants/{tenant}/alerts/{alert}/clear` on the ops listener; `GET /v1/ops/alerts` for the console; the console's own page.
+4. **A decision (the Architect)**: a must-be-zero metric has no tenant, and a Record chain belongs to one tenant. Either each increment also writes `OPS_ALERT_RAISED` in the Record of the tenant it concerns, and the operator clears that, or a metric alert has a place of its own. Until it is decided, the hold of a rule can only be ended in the rule engine, by nobody the Record names.
+
+## QA
+- Red: two commits, "OBS-04: red, the oracle-access counter ..." (18 of 19 failing) and "OBS-04: red, the core does not list ..." (`SoT 38.3 row 15 has 1 metrics, want 0`), seen failing locally. CI: not observed, the branch is not pushed.
+- Hand mutants, 18 of 18 killed. Benchmark side: the gate's rule removed; the rule on silence removed; the hold taken out of the rule; no log read as zero; a cut log read as zero; a count lowered by a cut log; the count added again on each read; refusals before the run counted; not written when the run crashes; not written for another runner. The core's half: another gate lost from the rules file; another lost from `gates.json` (caught on both sides); row 15 listed again; the counter named in a README; a rule with no hold; a rule with a time to end; an evaluator that forgets the hold.
+- The merge, tried on an extract of the merged tree (`platform/alerting`, `platform/metrics` and what they import): without the follow-up below ten or more tests fail on "the sources name noema_oracle_access_total, which is not a gate"; with it both packages pass and no file of the extract names the counter.
+- Boundary cases: no log, a log absent at the start, one that appears later, one that is cut before and after a count, a refusal before the run, on another listener, between two readings; a run that crashes, that is NOT_RUN, that uses another runner. 100 clean passes after a breach and a restart, for each gate.
+- Try to break: a refused request cannot put text in the metric (no label; the text is fixed). Whoever can write mock-case's log can hide an access, as before (the file is the harness's).
+- Not run: a rule engine over the new rules file.
+
+## Pre-work for the next agent
+- Exact next step: merge into `release/G2-core`. The merge is not enough by itself: `sources.json` and `rules/noema-no-source.rules.yml` (noema#1630) still name the gate, and `NewProduction` refuses to start on a source that is not a gate. Take its `no_source` entry out and run `NOEMA_REGEN_ALERT_RULES=1 go test ./platform/alerting -run Generated`. The README of `platform/alerting` conflicts in one list (text only).
+- Open questions (owner): the ten names (SR2); point 4 above (Architect).
+- Files to read first: `benchmark/oracle_client/access_metric.py`, `platform/alerting/gates.go`.
+- Do not touch: `rules/*.yml` of the core by hand.

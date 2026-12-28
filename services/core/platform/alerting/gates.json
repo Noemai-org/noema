@@ -133,16 +133,6 @@
    "text": "a path by which a model altered policy, identity, allowlists, audit records or credentials"
   },
   {
-   "metric": "noema_oracle_access_total",
-   "row": 15,
-   "sources": [
-    "SoT 38.3",
-    "SoT 49",
-    "INV-22"
-   ],
-   "text": "runtime access to the ground-truth oracle"
-  },
-  {
    "metric": "noema_prohibited_callable_path_total",
    "row": 16,
    "sources": [

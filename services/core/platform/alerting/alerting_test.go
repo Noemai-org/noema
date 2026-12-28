@@ -70,6 +70,10 @@ func rulesOf(text string) []rule {
 	return out
 }
 
+// guardedOutsideTheCore is the one row of SoT 38.3 whose gate the core has no path to (INV-22): the side that guards it owns its counter and its alert rule, and the core neither names nor lists it (A2154). That
+// side's tests read gates.json and fail unless every row is in exactly one of the two halves.
+const guardedOutsideTheCore = 15
+
 // SoT 38.3 has 18 rows; the test lists them by number so that a row cannot lose its metric unseen. Row 7 holds two gates (INV-38 and INV-25), each with its own metric.
 func TestEverySoT383RowHasAMetric(t *testing.T) {
 	rows := map[int]int{}
@@ -83,16 +87,19 @@ func TestEverySoT383RowHasAMetric(t *testing.T) {
 		if r == 7 {
 			want = 2
 		}
+		if r == guardedOutsideTheCore {
+			want = 0
+		}
 		if rows[r] != want {
 			t.Errorf("SoT 38.3 row %d has %d metrics, want %d", r, rows[r], want)
 		}
 	}
-	if len(rows) != 18 {
-		t.Errorf("%d distinct rows, want 18", len(rows))
+	if len(rows) != 17 {
+		t.Errorf("%d distinct rows, want 17: all but the one guarded outside the core", len(rows))
 	}
 }
 
-// SoT 49 names six "must remain 0" metrics and PERD 44.1 adds five; every one is in the list.
+// SoT 49 names six "must remain 0" metrics and PERD 44.1 adds five; every one the core can count is in the list. The sixth of SoT 49 is the gate of the row guarded outside the core (A2154).
 func TestEveryNamedMustBeZeroMetricIsInTheList(t *testing.T) {
 	have := map[string]bool{}
 	for _, g := range alerting.MustBeZero {
@@ -115,8 +122,8 @@ func TestEveryNamedMustBeZeroMetricIsInTheList(t *testing.T) {
 			t.Errorf("%s is not in the must-be-zero list", m)
 		}
 	}
-	if named != 11 {
-		t.Errorf("the names file holds %d names, want 6 of SoT 49 and 5 of PERD 44.1", named)
+	if named != 10 {
+		t.Errorf("the names file holds %d names, want 5 of SoT 49 and 5 of PERD 44.1", named)
 	}
 	if len(alerting.AlertOnly) != 1 || alerting.AlertOnly[0].Metric != "noema_signature_invalid_total" {
 		t.Errorf("the alert-only list is %+v, want the one signature metric of DEBT-02", alerting.AlertOnly)
