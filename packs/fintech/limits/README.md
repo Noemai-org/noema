@@ -1,6 +1,6 @@
 # packs/fintech/limits
 
-Date: 2026-12-06 · Status: five small data files, in use and pinned
+Date: 2026-12-06 · Status: small data files, in use and pinned
 
 ## What this is for
 These files hold the numbers and routing tables that the core reads as pack data instead of hard-coding them: how long a clarification may stay open, how many dispatches are allowed, how many digits may stay unmasked, how the Record anchor publisher retries, and how Trust routes reconciliation results and clock phases. A limit is a policy value, so a Founder reviews it (AGENT-16) and an agent never changes one. All files are labelled SYNTHETIC. Terms are in the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md).
@@ -16,7 +16,8 @@ These files hold the numbers and routing tables that the core reads as pack data
 ## What is done
 - `trust_limits.json` (schema `trust-limits.v3`): ambiguity floor, clock-at-risk fraction, confirmation TTL ceiling, the three clarification times, and the escalation reasons per classification. It declares no freeze allow-list: that may name only steps of the pack's own handoff, and this pack has none (INV-20, A2119). Loaded by `services/core/platform/trustlimits`.
 - `execution_limits.json` (circuit breaker, dispatch budget), `masking_limits.json` (longest unmasked digit run), `session_limits.json` (clock skew), `anchor_limits.json` (anchor publisher interval and retries; read by `services/core/record/anchor`).
-- All five are pinned with kind `limits` in [`../manifest.v3.json`](../manifest.v3.json); the loader returns the verified bytes by pinned path and refuses a file nobody pinned.
+- `approval_evidence.json` (how fresh an approver's login is and which factors count, TRU-15) and `tripwires.json` (when the automatic brake engages, EXE-13): proposed SYNTHETIC values; a Founder decides them.
+- All are pinned with kind `limits` in [`../manifest.v3.json`](../manifest.v3.json); the loader returns the verified bytes by pinned path and refuses a file nobody pinned.
 
 ## What is not done
 - Open entries in `status/PCK-08.md`: an escalation reason for classifications other than the two mapped, and which clock phases escalate (OD-A544-1, OD-A544-2). Absent means no route, which is UNKNOWN. Whether they are since decided is not recorded in the files read.

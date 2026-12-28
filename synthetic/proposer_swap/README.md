@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: committed shared files for one cross-language test (
 
 ## What this is for
 
-Two halves of the proposer swap test meet in this folder: the model service writes what two different proposers hand over for the same canned decision, and the core reads those files, decides, and runs the real `EscalateCase` workflow on mock-case. This validates the decision path only; it does not validate the unbuilt intake or the complete architecture. Anyone changing `services/model` proposer output or `services/core/trust/decide` must know these files exist.
+Two halves of the proposer swap test meet in this folder: the model service writes what two different proposers hand over for the same canned decision, and the core reads those files, decides, and runs the real Execution controller on mock-ledger. This validates the decision path only; it does not validate the unbuilt intake or the complete architecture. Anyone changing `services/model` proposer output or `services/core/trust/decide` must know these files exist.
 
 ## Tasks and requirements
 
@@ -15,7 +15,7 @@ Two halves of the proposer swap test meet in this folder: the model service writ
 
 - `proposals/<scenario>.<A|B>.json`: six files (`escalate`, `prohibited`, `invalid`, each for proposer A and B). A is a canned-proposal stub, B is the OpenAI Responses adapter replaying a canned response; neither made a network call. `proposals/` is data-only, so it has no README.
 - `decisions.json`: the decision the real `trust/decide` constructors (`Admit`, `FailAtGate`) make for each scenario, identical under both proposers.
-- Readers and writers: `services/model/tests/test_proposer_swap.py`, `services/core/trust/decide/proposer_swap_test.go` and `ten02_test.go`, `services/core/execution/e2e/proposer_swap_test.go`. Each side fails if its committed input is stale.
+- Readers and writers: `services/model/tests/test_proposer_swap.py`, `services/core/trust/decide/proposer_swap_test.go` and `ten02_test.go`, `services/core/adapters/outcome_e2e/proposer_swap_test.go`. Each side fails if its committed input is stale.
 
 ## What is not done
 
@@ -37,15 +37,15 @@ Two halves of the proposer swap test meet in this folder: the model service writ
 |---|---|---|
 | services/model/tests | writes the proposals | [services/model/tests/test_proposer_swap.py](../../services/model/tests/test_proposer_swap.py) |
 | services/core/trust/decide | reads proposals, checks decisions | [services/core/trust/decide/proposer_swap_test.go](../../services/core/trust/decide/proposer_swap_test.go) |
-| services/core/execution/e2e | runs the workflow on mock-case | [services/core/execution/e2e/proposer_swap_test.go](../../services/core/execution/e2e/proposer_swap_test.go) |
-| synthetic/mock_case | target of the end-to-end half | [synthetic/mock_case](../mock_case) |
+| services/core/adapters/outcome_e2e | runs the write on mock-ledger | [services/core/adapters/outcome_e2e/proposer_swap_test.go](../../services/core/adapters/outcome_e2e/proposer_swap_test.go) |
+| synthetic/mock_ledger | target of the end-to-end half | [synthetic/mock_ledger](../mock_ledger) |
 | contracts intent object | schema of the Intent Object | [contracts/schemas/intent-object.v1.json](../../contracts/schemas/intent-object.v1.json) |
 | core workflow | CI that runs the Go halves | [.github/workflows/core.yml](../../.github/workflows/core.yml) |
 | model workflow | CI that runs the Python half | [.github/workflows/model.yml](../../.github/workflows/model.yml) |
 
 ## How to run its tests
 
-Python half: `tests/test_proposer_swap.py` in `services/model` (the model workflow `.github/workflows/model.yml` runs that suite). Go halves: `go test ./trust/decide` and `./execution/e2e` in `services/core` (run by `.github/workflows/core.yml`). I did not confirm exact flags.
+Python half: `tests/test_proposer_swap.py` in `services/model` (the model workflow `.github/workflows/model.yml` runs that suite). Go halves: `go test ./trust/decide` and `./adapters/outcome_e2e` in `services/core` (run by `.github/workflows/core.yml`). I did not confirm exact flags.
 
 ## Sources and gaps
 
@@ -60,6 +60,6 @@ SYNTHETIC. Files shared by the two halves of the proposer swap test (`status/ENV
 - `proposals/<scenario>.<A|B>.json`: what two proposers hand over for the same canned decision. A is a canned-proposal stub; B is the OpenAI Responses adapter replaying a canned provider response. Neither made a network call. Each file has the provenance (`proposer`: provider, model version, tokens), the pipeline outcome and the Intent Object (SoT §43.1, PERD §20.1, `contracts/schemas/intent-object.v1.json`), or `null` where the schema gate rejected it. Scenarios: `escalate` (valid), `prohibited` (a refund remedy, PROHIBITED), `invalid` (answer the gate rejects).
 - `decisions.json`: the decision the real `trust/decide` constructors (`Admit`, `FailAtGate`) make for each scenario, identical under both proposers.
 
-**How the halves meet.** The core cannot import across `trust` and `execution`, so: the model service's tests write the proposals; `services/core/trust/decide/proposer_swap_test.go` reads them, decides, and fails if `decisions.json` is stale; `services/core/execution/e2e/proposer_swap_test.go` reads both and runs the real `EscalateCase` workflow on mock-case, comparing outcomes and Record events. Each side fails if its committed input is stale.
+**How the halves meet.** The core cannot import across `trust` and `execution`, so: the model service's tests write the proposals; `services/core/trust/decide/proposer_swap_test.go` reads them, decides, and fails if `decisions.json` is stale; `services/core/adapters/outcome_e2e/proposer_swap_test.go` reads both and runs the real Execution controller on mock-ledger, comparing outcomes and Record events. Each side fails if its committed input is stale.
 
 **Regenerate.** Proposals: `python -m tests.support_swap --write` in `services/model`. Decisions: `NOEMA_WRITE_SWAP_DECISIONS=1 go test ./trust/decide -run TestSwapBothProposers` in `services/core`. Commit the result; never edit by hand.
