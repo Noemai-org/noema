@@ -2,8 +2,12 @@
 """The two decisions behind the per-profile runtime probes (matrix.py, check 9), offline. SYNTHETIC inputs. They must pass on a
 correct running profile and fail on each way it can be wrong. What a profile must START is profiles.py's (SEC-11, noema#114). Run: python3 deploy/compose/netcheck/test_profiles.py"""
 import importlib.util
+import json
+import inspect
 import pathlib
+import re
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("matrix", pathlib.Path(__file__).resolve().parent / "matrix.py")
 matrix = importlib.util.module_from_spec(spec)
@@ -14,6 +18,16 @@ profiles = importlib.util.module_from_spec(spec_p)
 spec_p.loader.exec_module(profiles)
 
 BASE = "FROM python:3.13-slim\nENV UVICORN_SSL_CERT_REQS=2\nENTRYPOINT [\"python\"]\n"
+
+
+class TheTenantsZone(unittest.TestCase):  # GOV-08, REQ-DATA-002; EL's finding on noema#1845
+    def test_the_pack_the_explainer_and_the_tenants_have_one_zone(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[3]
+        stack = (root / "deploy" / "compose" / "bench-stack.yml").read_text(encoding="utf-8")
+        zones = {name: re.findall(rf'^ +{name}: "([^"]+)"', stack, re.M) for name in ("NOEMA_EXPLAINER_ZONE", "NOEMA_TENANT_TIMEZONE")}
+        zones["the pack's tenant_zone"] = [json.loads((root / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))["tenant_zone"]]
+        for name, found in zones.items():
+            self.assertEqual(found, [profiles.TENANT_TIMEZONE], name)
 
 
 class ModelDockerfileRule(unittest.TestCase):  # Codex P2 on noema#670: Docker takes both ENV forms, so the rule reads both
@@ -149,6 +163,23 @@ class LiveExpectation(unittest.TestCase):
             for target in matrix.ORACLE_TARGETS:
                 if target in matrix.TARGETS and not target.startswith("sentinel-"):
                     self.assertEqual(matrix.live_expectation(source, target, everything), "refused", (source, target))
+
+
+class EachFileIsGivenOnce(unittest.TestCase):  # BEN-12: two merges each added the mode overlay, and Compose refused the doubled list on some runs only
+    def test_no_optional_stack_gives_compose_the_same_file_twice(self) -> None:
+        seen = []
+
+        def record(cmd, **_):
+            seen.append([cmd[i + 1] for i, a in enumerate(cmd) if a == "-f"])
+            return mock.Mock(returncode=0, stdout="{}", stderr="")
+
+        flags = [name for name in inspect.signature(profiles.resolved).parameters if name.startswith("with_")]
+        self.assertIn("with_modes", flags)
+        with mock.patch.object(profiles.subprocess, "run", record):
+            for flag in flags:
+                profiles.resolved("bench", **{flag: True})
+        for flag, files in zip(flags, seen, strict=True):
+            self.assertEqual(sorted(set(files)), sorted(files), flag)
 
 
 if __name__ == "__main__":
