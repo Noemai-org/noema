@@ -1,3 +1,18 @@
+# Wave manifest 2026-12-28 (HO; CI is read on the new heads only, A2319)
+
+Merge order for the Founder, after #1947 (the core-frozen-diff exemptions, A2309): #1942, then #1905, #1943, #1944, then #1945. Check each stacked PR's base is still open first (A941); #1942 is retargeted to main (release/G2-packs is in main).
+
+| PR | Base | Head | Still needs |
+|---|---|---|---|
+| #1947 | main | 77e09a821 | the Founder's merge; it is what turns core-frozen-diff green on the others |
+| #1942 | main | 593301040 | #1947 on main (core-frozen-diff); the smoke job (below); the Founder's reading |
+| #1905 | #1942's branch | 84104da76 | #1942 merged, then retarget |
+| #1943 | main | 51035835f | #1942 merged first (it carries #1942's commits); the Founder retargeted it to main |
+| #1944 | #1942's branch | e7288bd49 | #1942 merged; the Founder's approval of its workflow commit (given); a first CI run of the stacks (workflow_dispatch) |
+| #1945 | #1944's branch | e93e296da | #1944 merged; the same for its workflow commit |
+
+What is lost to the removal, plainly: (1) BEN-AUTH-0904 and BEN-HOST-0901 were timed by a slowed read of the case system; with it gone no producer places them, so they are named errors, never skipped. (2) The policy-publication cases (US-08, US-20) need a read delayed between a grant and its write; the same. (3) G2's A2158 matter-reason read of a case's own record is removed with the log-reference capability. (4) The smoke job of a PR has no recording of any generated scenario (every write moved to the ledger target, so the recordings are of other versions): it selects none and fails, as it must (a run of nothing is never a pass) until a new recorded run is made, the Founders' decision and a paid call, not requested here. (5) `.github/workflows/bench-smoke-pr.yml` still addresses mock-case; moving it is a workflow edit that needs the Founder's approval.
+
 # EXE-16 · N4 capability binding and generic revalidation
 
 State: In progress (started Fri 4 Dec 2026 on the Founder's order; merge is held until G1 passes, A849).
