@@ -87,3 +87,29 @@ CI at `c2bbff9b7`: 35 success, 1 skipped, 0 failed (read 28 Dec).
 ## Pre-work for the next agent
 - Exact next step: after merge, dispatch `chaos` nightly and record the run id and the subset time; then the Founder sets `chaos` required.
 - Do not touch: the bound of 15, the crash-point assertions.
+
+# Session 2026-12-28 · TST-06 (Founder order: attack your own work, mark ready)
+
+## Session summary
+- What changed ([#1913](https://github.com/Noemai-org/noema/pull/1913)): one test, `test_each_guard_line_that_turns_the_job_red_is_pinned` in `tools/ci/test_chaos_workflow.py`. No workflow edit.
+- Why: the attack pass found that the older tests pinned the workflow's structure but not the lines that turn the job red.
+- Risks, and how they are contained: a test-only push; the workflow and the crash points are untouched.
+- Tests added (REQ-TST-009, REQ-TST-008): the guard-line pin above.
+- Regression cases added: the pin is the regression case for the survivors below.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Attack pass (what I tried, against `chaos.yml` at `f5b19fd6c`)
+| Hand mutant (one line of `.github/workflows/chaos.yml`) | Before the new test | After it |
+|---|---|---|
+| M1: the `--- SKIP` guard on the crash log replaced by `true` | SURVIVED (`test_chaos_workflow` and `test_chaos_families`: OK) | caught |
+| M2: the `--- FAIL` guard on the crash log replaced by `true` | SURVIVED | caught |
+| M3: "the planted fault did not apply" `exit 1` softened to `exit 0` | SURVIVED | caught |
+| M4: "the base commit is not in the checkout" `exit 1` softened to `exit 0` | SURVIVED | caught |
+Each mutant was applied to a copy and reverted; `git diff` shows only the test file.
+- Not tried: a runner that dies mid-job (the `cancel-superseded` and `always()` structure cover it; nothing here proves it); a seeded repeat that skips only one subtest (the guard is on the whole log, so one skip fails the step).
+- Still true: this test reads text. The planted-fault run (red `5d60a8331`, green `c2bbff9b7`) is what proves the job fails on a real fault.
+
+## Pre-work for the next agent
+- Exact next step: after merge, dispatch `chaos` nightly and record its run id and the subset time; the Founder sets `chaos` required.
+- Do not touch: the bound of 15, the crash-point assertions.

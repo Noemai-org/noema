@@ -67,6 +67,20 @@ class ChaosWorkflow(unittest.TestCase):
         self.assertIn('echo "CHAOS_RUN_ID=$CHAOS_RUN_ID"', TEXT)
         self.assertIn("chaos-nightly-*.txt", TEXT)
 
+    def test_each_guard_line_that_turns_the_job_red_is_pinned(self) -> None:  # BO1 attack pass, 28 Dec: hand mutants M1 to M4 of these lines survived the older tests
+        lines = TEXT.splitlines()
+        for marker in (
+            "--- SKIP' \"$RUNNER_TEMP/crash.txt\"",
+            "--- FAIL' \"$RUNNER_TEMP/crash.txt\"",
+            "the planted fault did not apply",
+            "the base commit is not in the checkout",
+            "--- SKIP' \"$RUNNER_TEMP/trust.txt\"",
+        ):
+            hits = [line for line in lines if marker in line]
+            self.assertTrue(hits, f"no line carries the guard {marker!r}")
+            for line in hits:
+                self.assertIn("exit 1", line, f"the guard {marker!r} no longer ends the step with exit 1")
+
     def test_it_reads_no_secret_and_holds_no_token(self) -> None:
         self.assertNotRegex(TEXT, r"secrets\.|github\.token|GH_TOKEN|GITHUB_TOKEN|vars\.|id-token")
         self.assertEqual(DOC["permissions"], {"contents": "read"})
