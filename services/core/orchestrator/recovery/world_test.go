@@ -211,7 +211,7 @@ func (w *world) SessionOf(_ context.Context, s orchestrator.Session, id string) 
 
 // Idle is the reader port over the store: every investigation of the tenant that is not in a state without exits. The double ignores the idle age (the database's
 // clock decides it in production) and records what it was asked.
-func (w *world) Idle(_ context.Context, tenant string, idleMS int64, limit int) ([]recovery.Candidate, error) {
+func (w *world) Idle(_ context.Context, tenant string, idleMS int64, limit int, _ recovery.Place) ([]recovery.Candidate, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.readerCalls = append(w.readerCalls, readerCall{tenant, idleMS, limit})

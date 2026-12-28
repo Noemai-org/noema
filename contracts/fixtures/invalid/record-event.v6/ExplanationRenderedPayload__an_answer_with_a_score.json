@@ -1,0 +1,45 @@
+{
+  "claims": [
+    {
+      "text": "The change was made.",
+      "disclosed_refs": [],
+      "bound_fact_status": "KNOWN",
+      "fact_ids": [
+        "outcome.verdict"
+      ],
+      "fact_id": "outcome.verdict"
+    }
+  ],
+  "validator_result": "PASSED",
+  "template_id": "en/synth.done/DONE",
+  "template_version": "sha256:abababababababababababababababababababababababababababababababab",
+  "answer": {
+    "schema_version": "1.0",
+    "found": [
+      "The item was changed."
+    ],
+    "not_known": [
+      {
+        "what": "When the other system will show it.",
+        "why": "It has not answered yet."
+      }
+    ],
+    "done": {
+      "summary": "We checked the item again.",
+      "verified": true
+    },
+    "advice": {
+      "do": [
+        "Keep this message."
+      ],
+      "do_not": [
+        "Do not ask for it again."
+      ]
+    },
+    "next": {
+      "what": "We will look again.",
+      "when": "by 17:00 today"
+    },
+    "score": 1
+  }
+}

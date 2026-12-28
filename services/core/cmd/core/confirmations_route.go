@@ -44,6 +44,8 @@ type ConfirmationAnswerInput struct {
 	// ApprovalJTI and Assurance are set only for an ACCEPT that passed the approval-evidence gate (TRU-15): the token's once-only id, which the store keeps unique (A832), and the assurance
 	// the evidence earned. Both are empty when no gate is composed and for a DECLINE.
 	ApprovalJTI, Assurance string
+	// Approval is how the approver authenticated, when and through which channel, for the Record (TRU-15); nil whenever ApprovalJTI is empty.
+	Approval *confirm.ApprovalFacts
 	// StandingLabel is the label of the synthetic standing source when it showed the approver in force (A1787); empty for a real source. The store records it in CONFIRMATION_RECEIVED.
 	StandingLabel string
 }
@@ -309,6 +311,7 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 				return
 			}
 			in.ApprovalJTI, in.Assurance = ap.JTI, confirm.AssuranceStepUp
+			in.Approval = &confirm.ApprovalFacts{Method: ap.AMR, AuthenticatedAt: ap.AuthTime, Channel: c.Evidence.policyFor(p.Tenant, req.Binding.CapabilityID).Channel, BindingHash: ap.BindingHash}
 		}
 		// TRU-23 (REQ-TRU-017 (b)): the approver's authority is shown in force now, at the time of the answer, in case it was revoked while the request waited. It is asked after eligibility and the
 		// evidence, so a caller who may not answer causes no lookup, and before the store, so nothing is recorded for a revoked approver. An answer is judged here every time it arrives, a replay

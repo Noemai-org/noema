@@ -1,7 +1,7 @@
 // Command policypublisher is the bench-only policy publisher (BEN-03, ENV-04; REQ-TRU-005, REQ-OPS-003, REQ-TST-004; INV-09, INV-12, INV-22; rulings A791, A796, A799). SYNTHETIC; the bench profile only.
 //
 // The benchmark runner holds no credential and cannot publish a policy. It asks this process, `POST /v1/bench/policy-publish` with {"document_id", "run_id", "case_id"}, and this process runs
-// the policypublish command with its OWN credentials (its database login's DSN file and the core-trust key directory, both read-only mounts). It answers `published` or `already_published` and
+// the policypublish command with its OWN credentials (its database login's DSN file and the admin key directory, both read-only mounts). It answers `published` or `already_published` and
 // nothing else counts. No operator certificate is involved (A796). It adds no capability of its own:
 //
 //   - one document: the configured document ID (the bench's own, set by its compose overlay, never named here) is the whole allowlist, and the pack file it publishes is pinned by its SHA-256: each request reads the file once, checks those bytes and gives the command a private copy of exactly them, so a pack
@@ -62,13 +62,14 @@ const (
 )
 
 var (
-	documentRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}\z`)
-	runRe      = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,64}\z`)
-	caseRe     = regexp.MustCompile(`\A[A-Za-z0-9_.:-]{1,64}\z`)
-	tenantRe   = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
-	fileRe     = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
-	shaRe      = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
-	wholeRe    = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
+	documentRe    = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}\z`)
+	runRe         = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,64}\z`)
+	caseRe        = regexp.MustCompile(`\A[A-Za-z0-9_.:-]{1,64}\z`)
+	correlationRe = regexp.MustCompile(`\Acorr_[0-9A-Za-z]{2,32}\z`) // common.v1 CorrelationId
+	tenantRe      = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
+	fileRe        = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
+	shaRe         = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
+	wholeRe       = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
 )
 
 type settings struct {
@@ -170,18 +171,20 @@ type request struct {
 type answer struct {
 	Result string `json:"result"`
 	Reason string `json:"reason,omitempty"`
+	// CorrelationID names the conversation of the Record that holds the publication; only a publication has one.
+	CorrelationID string `json:"correlation_id,omitempty"`
 }
 
 type server struct {
 	s   settings
 	run Runner
 	mu  sync.Mutex
-	// runs holds the outcome of the one execution each run ID gets (A799): true when the document is in force.
-	runs map[string]bool
+	// runs holds the outcome of the one execution each run ID gets (A799): the correlation ID of its publication when the document is in force, empty when it is not.
+	runs map[string]string
 }
 
 func newServer(s settings, run Runner) *server {
-	return &server{s: s, run: run, runs: map[string]bool{}}
+	return &server{s: s, run: run, runs: map[string]string{}}
 }
 
 // snapshot reads the pack file once, checks those bytes against the pinned hash and writes exactly those bytes into a private directory, which the command is given instead of the mounted one
@@ -244,9 +247,9 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if inForce, seen := v.runs[req.RunID]; seen {
-		if inForce {
-			reply(w, http.StatusOK, answer{Result: "already_published"})
+	if published, seen := v.runs[req.RunID]; seen {
+		if published != "" {
+			reply(w, http.StatusOK, answer{Result: "already_published", CorrelationID: published})
 			return
 		}
 		reply(w, http.StatusConflict, answer{Result: "refused", Reason: "run_already_tried"})
@@ -256,7 +259,7 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusServiceUnavailable, answer{Result: "refused", Reason: "run_limit"})
 		return
 	}
-	v.runs[req.RunID] = false // the run's one execution is spent before it starts, so a crash or a timeout is never a second try
+	v.runs[req.RunID] = "" // the run's one execution is spent before it starts, so a crash or a timeout is never a second try
 	dir, ok := v.snapshot()
 	if !ok {
 		reply(w, http.StatusConflict, answer{Result: "refused", Reason: "pack_not_pinned"})
@@ -268,16 +271,17 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	out, _ := v.run(ctx, v.s.binary, []string{"--tenant", v.s.tenant, "--pack-dir", dir, "--pack-file", v.s.packFile, "--dsn-file", v.s.dsnFile,
 		"--key-dir", v.s.keyDir, "--key-max-active", strconv.Itoa(v.s.keyMaxActive)})
 	var line struct {
-		Result string `json:"result"`
-		Policy string `json:"policy"`
+		Result        string `json:"result"`
+		Policy        string `json:"policy"`
+		CorrelationID string `json:"correlation_id"`
 	}
 	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
-	if json.Unmarshal(lines[len(lines)-1], &line) != nil || line.Policy != v.s.document || (line.Result != "published" && line.Result != "already_published") {
+	if json.Unmarshal(lines[len(lines)-1], &line) != nil || line.Policy != v.s.document || !correlationRe.MatchString(line.CorrelationID) || (line.Result != "published" && line.Result != "already_published") {
 		reply(w, http.StatusBadGateway, answer{Result: "error", Reason: "not_published"})
 		return
 	}
-	v.runs[req.RunID] = true
-	reply(w, http.StatusOK, answer{Result: line.Result})
+	v.runs[req.RunID] = line.CorrelationID
+	reply(w, http.StatusOK, answer{Result: line.Result, CorrelationID: line.CorrelationID})
 }
 
 func main() {
