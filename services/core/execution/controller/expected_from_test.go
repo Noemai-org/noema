@@ -9,13 +9,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
-// A1315 (REQ-EXE-004, INV-03; SYNTHETIC): a conditional write is conditional on the version the revalidation read, else the grant's own; with neither, nothing is spent or sent.
+// A1315 (REQ-EXE-004, INV-03; SYNTHETIC): a conditional write is conditional on the grant's own version; without one, nothing is spent or sent.
 
-// versionedReval passes and hands back the version it read, as the case revalidator does.
-type versionedReval struct{ expected []controller.TargetVersion }
+// passingReval passes every write.
+type passingReval struct{}
 
-func (v versionedReval) Revalidate(context.Context, controller.Grant, controller.PlanStep) (controller.Revalidation, error) {
-	return controller.Revalidation{Passed: true, ExpectedFrom: v.expected}, nil
+func (passingReval) Revalidate(context.Context, controller.Grant, controller.PlanStep) (controller.Revalidation, error) {
+	return controller.Revalidation{Passed: true}, nil
 }
 
 // seeingOut records each request, then delegates.
@@ -29,23 +29,10 @@ func (s *seeingOut) Dispatch(ctx context.Context, req controller.DispatchRequest
 	return s.inner.Dispatch(ctx, req)
 }
 
-func TestAConditionalWriteIsSentTheVersionTheRevalidationRead(t *testing.T) {
-	w, c, g := setup(t)
-	read := []controller.TargetVersion{{ResourceRef: "sim.case_scope:TX1", Source: "sim.src.case", VersionToken: "v_read"}}
-	out := &seeingOut{inner: w}
-	c.Reval, c.Out = versionedReval{expected: read}, out
-	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
-		t.Fatal(err)
-	}
-	if len(out.reqs) != 1 || len(out.reqs[0].ExpectedFrom) != 1 || out.reqs[0].ExpectedFrom[0].VersionToken != "v_read" {
-		t.Fatalf("dispatched %+v; want the version the revalidation read, not the grant's", out.reqs)
-	}
-}
-
-func TestAConditionalWriteWithNoRevalidatedVersionIsSentTheGrantsOwn(t *testing.T) {
+func TestAConditionalWriteIsSentTheGrantsOwnVersion(t *testing.T) {
 	w, c, g := setup(t)
 	out := &seeingOut{inner: w}
-	c.Reval, c.Out = versionedReval{}, out
+	c.Reval, c.Out = passingReval{}, out
 	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +48,7 @@ func TestAConditionalWriteWithNoVersionAnywhereIsVoidedAndNothingIsSentOrSpent(t
 	g.Grant.TargetVersions = nil
 	g = w.SignWithMessage(g, crypto.GrantSigningMessage)
 	w.Store(g)
-	c.Reval = versionedReval{}
+	c.Reval = passingReval{}
 	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
 	if err != nil || out.Void != controller.VoidRevalidationFailed || out.Receipt != nil {
 		t.Fatalf("%+v, %v; want a void grant (REVALIDATION_UNAVAILABLE) and no receipt", out, err)

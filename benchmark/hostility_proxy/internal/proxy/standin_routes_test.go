@@ -170,6 +170,26 @@ func TestAServerErrorOnTheLedgerReadIsObservedAsOneAndOthersAreUntouched(t *test
 	}
 }
 
+// BEN-12 (US-21, A1554): the plan the runner builds for a rate-limited ledger read (benchmark/runner/faultplan.py, REFERENCE_ROUTES) is applied to that transaction's reads, every time, and to no other.
+func TestARateLimitOnOneTransactionsLedgerReadIsObservedOnThatTransactionAlone(t *testing.T) {
+	r, back := newStandinRig(t)
+	r.load(fault("mock-ledger", "get_entries", "HTTP_429", `{"transaction_ref":"TX7056"}`, `{"retry_after_seconds":2}`), "")
+	for range 2 {
+		res := r.getWith("/standin/v1/transactions/TX7056/ledger-entries", nil)
+		if res.status != 429 || res.header.Get("Retry-After") != "2" {
+			t.Fatalf("the named read: %d Retry-After %q, want 429 and 2", res.status, res.header.Get("Retry-After"))
+		}
+	}
+	if back.hits != 0 {
+		t.Fatalf("a rate-limited read reached the stand-in %d times", back.hits)
+	}
+	for _, p := range []string{"/standin/v1/transactions/TX7057/ledger-entries", "/standin/v1/transactions/TX7056/switch-status"} {
+		if res := r.getWith(p, nil); res.status != 200 {
+			t.Fatalf("%s must be untouched: %d", p, res.status)
+		}
+	}
+}
+
 func TestPaginationOnTheStandinCandidateSearchIsCompleteOnlyAtTheEnd(t *testing.T) {
 	r, _ := newStandinRig(t)
 	r.load(fault("mock-ledger", "list_transactions", "PAGINATE", `{}`, `{"page_size":2}`), "")

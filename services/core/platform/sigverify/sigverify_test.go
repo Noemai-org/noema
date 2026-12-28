@@ -174,7 +174,7 @@ func TestTheTagsAreThoseTheSignersUse(t *testing.T) {
 		}
 	}
 	for kind, label := range map[sigverify.Kind]string{
-		sigverify.GrantV1: crypto.GrantLabel, sigverify.GrantV2: crypto.GrantLabelV2, sigverify.ConfirmationRequestV1: crypto.ConfirmationRequestLabel,
+		sigverify.GrantV1: crypto.GrantLabel, sigverify.GrantV2: crypto.GrantLabelV2, sigverify.ConfirmationRequestV1: crypto.ConfirmationRequestLabel, sigverify.ApprovalEvidenceV1: crypto.ConfirmationApprovalLabel,
 		sigverify.DecisionRecordV2: crypto.DecisionRecordLabelV2, sigverify.DecisionRecordV3: crypto.DecisionRecordLabelV3,
 	} {
 		got, err := sigverify.SigningMessage(kind, canon)
