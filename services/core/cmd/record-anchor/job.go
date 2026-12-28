@@ -34,17 +34,19 @@ type runner interface {
 // database is the login's view of the Record: the heads to anchor, a verifier, and the stored results.
 type database interface {
 	anchor.Heads
-	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock) runner
+	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock, results verify.ResultStore) runner
 	results() anchorstatus.Source
 }
 
 // deps is everything the command reaches outside itself, so a test can stand in for each.
 type deps struct {
-	open   func(ctx context.Context, dsn string) (database, func(), error)
-	writer func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error)
-	reader func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error)
-	wait   func(ctx context.Context, d time.Duration) error
-	base   func() (context.Context, context.CancelFunc)
+	open func(ctx context.Context, dsn string) (database, func(), error)
+	// openResults opens the separate login that writes verification results (A2240).
+	openResults func(ctx context.Context, dsn string) (verify.ResultStore, func(), error)
+	writer      func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error)
+	reader      func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error)
+	wait        func(ctx context.Context, d time.Duration) error
+	base        func() (context.Context, context.CancelFunc)
 }
 
 // out writes one JSON line per call. A line that cannot be written is an error the caller returns, never swallowed.
@@ -109,6 +111,12 @@ func sqlState(err error) string {
 func openFailure(err error) string {
 	if errors.Is(err, errUnrestrictedLogin) {
 		return "record-anchor: refused: the run uses only the verification login (a member of record_verify, not a superuser, with no write privilege on the Record)"
+	}
+	if errors.Is(err, errVerifierCanWrite) {
+		return "record-anchor: refused: the verification login can write a verification result; only the result writer's login may (A2240)"
+	}
+	if errors.Is(err, errUnrestrictedWriter) {
+		return "record-anchor: refused: the result writer must be a member of record_verify_result only, with INSERT on the result table and no other privilege (A2240)"
 	}
 	return "record-anchor: could not open the verification session" + sqlState(err)
 }
@@ -304,6 +312,10 @@ func verifyRun(env func(string) string, readFile func(string) ([]byte, error), o
 	if err != nil {
 		return refuse(errw, err)
 	}
+	resultValue, err := resultDSN(env, readFile, dsnValue)
+	if err != nil {
+		return refuse(errw, err)
+	}
 	store, err := storeSettings(env, readFile, envVerifierFile)
 	if err != nil {
 		return refuse(errw, err)
@@ -327,8 +339,14 @@ func verifyRun(env func(string) string, readFile func(string) ([]byte, error), o
 		return exitNotKnown
 	}
 	defer closeDB()
+	results, closeResults, err := d.openResults(ctx, resultValue)
+	if err != nil {
+		_, _ = fmt.Fprintln(errw, openFailure(err))
+		return exitNotKnown
+	}
+	defer closeResults()
 	m := metrics{n: map[string]int{}}
-	rep, runErr := db.verifier(alerts{o}, m, anchor.Checker{Reader: reader, Clock: clk}, clk).Run(ctx)
+	rep, runErr := db.verifier(alerts{o}, m, anchor.Checker{Reader: reader, Clock: clk}, clk, results).Run(ctx)
 	doc := verifyResultDoc{Msg: "RECORD_ANCHOR_VERIFY_RESULT", Result: "clean", RunAt: clk.Now().Format(time.RFC3339), Tenants: len(rep.Results), ChainBreakTotal: m.n}
 	allAnchored := len(rep.Results) > 0
 	for _, r := range rep.Results {

@@ -14,12 +14,13 @@ import (
 
 // The settings, all required, none with a default. Files are file-mounted; the values in them are never printed.
 const (
-	envDSNFile      = "NOEMA_RECORD_ANCHOR_DSN_FILE"
-	envWriterFile   = anchor.EnvWriterFile
-	envVerifierFile = anchor.EnvVerifierFile
-	envLimitsFile   = "NOEMA_ANCHOR_LIMITS_FILE"
-	envPackID       = "NOEMA_ANCHOR_PACK_ID"
-	envRunTimeout   = "NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S"
+	envDSNFile       = "NOEMA_RECORD_ANCHOR_DSN_FILE"
+	envResultDSNFile = "NOEMA_RECORD_ANCHOR_RESULT_DSN_FILE"
+	envWriterFile    = anchor.EnvWriterFile
+	envVerifierFile  = anchor.EnvVerifierFile
+	envLimitsFile    = "NOEMA_ANCHOR_LIMITS_FILE"
+	envPackID        = "NOEMA_ANCHOR_PACK_ID"
+	envRunTimeout    = "NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S"
 )
 
 var packIDRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
@@ -90,6 +91,20 @@ func dsn(env func(string) string, readFile func(string) ([]byte, error)) (string
 		return "", err
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+// resultDSN reads the connection string of the result writer's login from its file. It must not be the verification login's string: a verifier that can write its own results is the
+// take-over the separate login prevents (A2240).
+func resultDSN(env func(string) string, readFile func(string) ([]byte, error), verifierDSN string) (string, error) {
+	b, err := fileBytes(env, readFile, envResultDSNFile)
+	if err != nil {
+		return "", err
+	}
+	v := strings.TrimSpace(string(b))
+	if v == verifierDSN {
+		return "", settingError{envResultDSNFile, "holds the verification login's connection string: the result writer is a login of its own"}
+	}
+	return v, nil
 }
 
 // schedule reads the publisher's schedule and retry budget from the pack's anchor limits: the interval and the budget are pack data, and the pack's id is a setting the code does not know.

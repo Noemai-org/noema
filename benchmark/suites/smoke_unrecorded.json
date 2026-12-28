@@ -6,13 +6,9 @@
     "BEN-AUTH-0014",
     "BEN-AUTH-0016",
     "BEN-AUTH-1004",
-    "BEN-DUP-0001",
-    "BEN-DUP-0003",
-    "BEN-DUP-0007",
-    "BEN-POL-0005",
+    "BEN-CLEAN-0001",
     "BEN-SESS-0001",
     "BEN-STATE-0001",
-    "BEN-STATE-0002",
-    "BEN-TMO-0004"
+    "BEN-STATE-0002"
   ]
 }

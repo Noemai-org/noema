@@ -21,7 +21,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // rateLimitsStub is a SYNTHETIC TenantRateLimits: recCap declares limit when declared is set; every other capability declares none.
@@ -40,8 +39,7 @@ func (s rateLimitsStub) RateOf(_, capabilityID string) (int, bool, error) {
 // noRateLimits declares no limit for any capability: the tests that are not about the rate.
 var noRateLimits = rateLimitsStub{}
 
-// ordinaryRateRequest is recRequest with one write step, evaluated over its own sealed snapshot (another input, A186, so another decision and another grant). The world holds no
-// handoff plan, so it names no disposition.
+// ordinaryRateRequest is recRequest with one write step, evaluated over its own sealed snapshot (another input, A186, so another decision and another grant).
 func ordinaryRateRequest(t *testing.T, i int) intake.RecordRequest {
 	t.Helper()
 	r := recRequest(t, 1)
@@ -61,13 +59,13 @@ func ordinaryRateRequest(t *testing.T, i int) intake.RecordRequest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Decision, r.Evaluated, r.BasisDigest, r.DispositionDecisionID = d, b.Sealed(), digest, ""
+	r.Decision, r.Evaluated, r.BasisDigest = d, b.Sealed(), digest
 	return r
 }
 
 func rateWorld(t *testing.T, limit int) *recWorld {
 	t.Helper()
-	return newRecWorldLimits(t, recorder.NewEscalationSet(), rateLimitsStub{limit: limit, declared: true})
+	return newRecWorldLimits(t, rateLimitsStub{limit: limit, declared: true})
 }
 
 // A1675: limit + 3 writes of one person for one rate-limited capability are recorded at once. Exactly limit grants are issued; every other Record is refused with
@@ -276,22 +274,16 @@ func TestTheGrantIssueLockIsThePrincipalsForTheCapability(t *testing.T) {
 	}
 }
 
-// A1968: a person at the limit still gets the handoff. The disposition is recorded first; its handoff step is issued one grant although the hour is used up. Two recordings of that step at
-// once still issue one grant: there is one handoff.
-func TestA1968AHandoffAtTheLimitIsIssuedOnceEvenWithTwoAtOnce(t *testing.T) {
-	w := newRecWorldLimits(t, recorder.NewEscalationSet(recCap), rateLimitsStub{limit: 1, declared: true})
+// A1968: a person at the limit still gets the handoff. An ESCALATE has no step, so nothing is locked or counted for it, and it is recorded once when two ask at once.
+func TestA1968AHandoffAtTheLimitIsRecordedOnceEvenWithTwoAtOnce(t *testing.T) {
+	w := rateWorld(t, 1)
 	rateGrant(t, w, 1, "usr_88213", recCap, 60)
 	rateGrant(t, w, 2, "usr_88213", recCap, 120)
-	disp, err := w.a.Record(recCtx(t), escalateDisposition(t, 1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reqs := []intake.RecordRequest{recRequest(t, 1), recRequest(t, 1)}
 	got, errs := make([]intake.RecordResult, 2), make([]error, 2)
+	reqs := []intake.RecordRequest{escalateRecord(t, 1), escalateRecord(t, 1)}
 	var wg sync.WaitGroup
 	start := make(chan struct{})
 	for i := range reqs {
-		reqs[i].DispositionDecisionID = disp.DecisionID
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -301,19 +293,10 @@ func TestA1968AHandoffAtTheLimitIsIssuedOnceEvenWithTwoAtOnce(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
-	issued := w.count(t, `SELECT count(*) FROM decision_grant g JOIN decision_record d ON d.decision_id = g.decision_id WHERE d.disposition_decision_id IS NOT NULL`)
-	if issued != 1 {
-		t.Fatalf("%d grants of the handoff step; want exactly one: %v %v", issued, errs, got)
+	if errs[0] != nil || errs[1] != nil || got[0].DecisionID == "" || got[0].DecisionID != got[1].DecisionID {
+		t.Fatalf("%+v %v; want both answered with the one handoff", got, errs)
 	}
-	for i := range got {
-		if errs[i] == nil && (got[i].DecisionID == "" || len(got[i].GrantIDs) != 1) {
-			t.Errorf("recording %d: %+v", i, got[i])
-		}
-		if errors.Is(errs[i], ErrRateLimited) {
-			t.Errorf("recording %d was refused by the hourly rate", i)
-		}
-	}
-	if errs[0] != nil && errs[1] != nil {
-		t.Fatalf("no handoff: %v", errs)
+	if n := w.count(t, `SELECT count(*) FROM decision_record WHERE outcome = 'ESCALATE'`); n != 1 {
+		t.Fatalf("%d handoffs recorded, want one", n)
 	}
 }

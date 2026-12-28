@@ -1,11 +1,6 @@
 package outcomee2e_test
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
-	"os"
 	"strings"
 	"testing"
 
@@ -13,52 +8,18 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
-// misdirected is a target that acknowledges a create and does not hold what it acknowledged: two real, SYNTHETIC mock-case systems behind one address. The create goes to the second and
-// everything else to the first, as when a front end writes to one region and reads from another. The acknowledgement and the empty reads are the systems' own answers; nothing is mocked
-// (AGENT-12) and no fault-plan effect is added (D-4 stays the benchmark's).
-func misdirected(t *testing.T) (front, second mockCase) {
-	t.Helper()
-	first, second := startMockCase(t), startMockCase(t)
-	token, err := os.ReadFile(second.TokenFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, errA := url.Parse(first.URL)
-	b, errB := url.Parse(second.URL)
-	if errA != nil || errB != nil {
-		t.Fatal(errA, errB)
-	}
-	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
-		if r.In.Method == http.MethodPost && r.In.URL.Path == "/v1/cases" {
-			r.SetURL(b)
-			r.Out.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
-			return
-		}
-		r.SetURL(a)
-	}}
-	srv := httptest.NewServer(proxy)
-	t.Cleanup(srv.Close)
-	front = first
-	front.URL = srv.URL
-	return front, second
-}
-
-// US-16, REQ-VER-001, REQ-RCV-001, REQ-RCV-002, INV-04, AGENT-08, AGENT-21; PERD 30.2, A1964 (RCV-02): the handoff's create is acknowledged, and after the settle window the target the core reads holds
+// US-16, REQ-VER-001, REQ-RCV-001, REQ-RCV-002, INV-04, AGENT-08, AGENT-21; PERD 30.2, A1964 (RCV-02): the write is acknowledged, and after the settle window the target the core reads holds
 // nothing. The receipt says ACKNOWLEDGED and the verdict still says NOT_ACHIEVED with POSTCONDITION_UNVERIFIED; one recovery is asked for, one operator alert names the verdict, and neither a second
 // verification nor a second delivery of the spent grant sends the write again.
-func TestUS16AnAcknowledgedCreateThatHoldsNothingIsNeverASuccessAndNeverResent(t *testing.T) {
-	front, second := misdirected(t)
-	s := newStack(t, front)
-	other := newBench(t, second)
+func TestUS16AnAcknowledgedWriteThatHoldsNothingIsNeverASuccessAndNeverResent(t *testing.T) {
+	s := newStack(t)
+	s.tg.arm(t, "lying_ack", txRecord) // the target's own fault: it says APPLIED and writes nothing
 	rc := s.dispatch(t)
 	if rc.State != controller.StateAcknowledged {
 		t.Fatalf("receipt %+v, want ACKNOWLEDGED: the target said yes", rc)
 	}
-	if received, committed := creates(other.commands(t), theKey()); received != 1 || committed != 1 {
-		t.Fatalf("the acknowledging system received %d creates and committed %d, want 1 and 1", received, committed)
-	}
-	if n := len(s.bench.cases(t)); n != 0 {
-		t.Fatalf("the system the core reads holds %d handoffs, want none", n)
+	if received, committed := s.tg.writes(t); received != 1 || committed != 0 {
+		t.Fatalf("the target received %d writes and holds %d effects, want 1 and 0", received, committed)
 	}
 	res, err := s.verify(t, rc.ReceiptID)
 	if err != nil {
@@ -78,8 +39,8 @@ func TestUS16AnAcknowledgedCreateThatHoldsNothingIsNeverASuccessAndNeverResent(t
 		t.Fatalf("operator alerts that name the verdict = %d, want 1", n)
 	}
 	s.redeliver(t, rc, res.VerdictID)
-	if received, _ := creates(other.commands(t), theKey()); received != 1 {
-		t.Fatalf("creates received in the end = %d: the write was sent again (REQ-RCV-002)", received)
+	if received, _ := s.tg.writes(t); received != 1 {
+		t.Fatalf("writes received in the end = %d: the write was sent again (REQ-RCV-002)", received)
 	}
 	if n := s.count(t, `SELECT count(*) FROM outcome_verdict WHERE verdict = 'ACHIEVED'`); n != 0 {
 		t.Fatalf("%d verdicts say ACHIEVED for a write with no effect", n)

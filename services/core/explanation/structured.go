@@ -44,10 +44,10 @@ func (e *Explainer) facts(ctx context.Context, s Subject, decisionID string) (co
 }
 
 // structured gives the answer in parts, or the code that says why there is none. Nothing is made up for a part that is missing, and a part that cannot be used is never dropped from an answer: the
-// explanation is then recorded with its claims and no structured answer.
-func (e *Explainer) structured(f contracts.ExplanationFactsV3, summary Rendered, verdicts []contracts.EnumsV1Verdict, forbidden []string) (*Answer, string) {
+// explanation is then recorded with its claims and no structured answer. statesFact says that a part of the answer is filled from a fact.
+func (e *Explainer) structured(f contracts.ExplanationFactsV3, summary Rendered, verdicts []contracts.EnumsV1Verdict, forbidden []string) (out *Answer, statesFact bool, noAnswer string) {
 	if e.c.Answers == nil {
-		return nil, ""
+		return nil, false, ""
 	}
 	p := AnswerParts{Summary: summary, Verdicts: verdicts}
 	var next *Rendered
@@ -61,17 +61,18 @@ func (e *Explainer) structured(f contracts.ExplanationFactsV3, summary Rendered,
 			continue
 		}
 		if err != nil || r.TemplateVersion != summary.TemplateVersion || len(Validate(e.c.Templates, r, f, forbidden)) > 0 {
-			return nil, NoAnswerPart
+			return nil, false, NoAnswerPart
 		}
 		*to = &r
+		statesFact = statesFact || len(r.FactIDs) > 0
 	}
 	if next == nil {
-		return nil, NoAnswerNextStep
+		return nil, false, NoAnswerNextStep
 	}
 	p.Next = *next
 	a, err := e.c.Answers.Build(p)
 	if err != nil {
-		return nil, NoAnswerContract
+		return nil, false, NoAnswerContract
 	}
-	return &a, ""
+	return &a, statesFact, ""
 }

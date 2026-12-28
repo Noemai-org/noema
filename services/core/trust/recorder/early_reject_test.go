@@ -96,11 +96,62 @@ func TestAnEarlyRejectNeedsItsTurnAndPrincipal(t *testing.T) {
 	}
 }
 
-// Only a REJECT and an ESCALATE are early decisions: an UNKNOWN (T3, writes disabled) with a turn is still refused.
+// unknownWith is an early UNKNOWN that is not the kill switch's: a step that failed.
+func unknownWith(t *testing.T, turn string) recorder.Request {
+	t.Helper()
+	b, err := decide.NewBasisBuilder("syn.pack@1.0.0", epoch.Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := b.Attach(decide.InternalError(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := request(t, d, b)
+	r.TurnID, r.TurnPrincipalID = turn, principalA
+	return r
+}
+
+// An UNKNOWN with a turn is still refused. A2161 (Interim) makes one exception, which this test held as its example before: an UNKNOWN whose one reason is the kill switch (T3).
 func TestAnEarlyUnknownWithATurnIsStillRefused(t *testing.T) {
 	w := newWorld(t)
-	_, err := w.write(t, gateRequest(t, decide.T3WritesEnabled, turnA, principalA), true)
-	if !errors.Is(err, recorder.ErrNoEvaluatedBasis) && !errors.Is(err, recorder.ErrRequest) {
-		t.Fatalf("got %v, want a refusal", err)
+	for _, turn := range []string{turnA, ""} {
+		_, err := w.write(t, unknownWith(t, turn), true)
+		if !errors.Is(err, recorder.ErrNoEvaluatedBasis) && !errors.Is(err, recorder.ErrRequest) {
+			t.Fatalf("got %v, want a refusal", err)
+		}
+	}
+	w.nothingWritten(t, "an UNKNOWN that is not the kill switch's")
+}
+
+// A2161 (Interim; REQ-OPS-002, REQ-AUD-001; INV-03): the DECISION_MADE of an UNKNOWN that the kill switch made names it. There is no TRUST_REFUSED, which is for a REJECT, and no grant; the same turn again is the same decision.
+func TestA2161TheKillSwitchsUnknownIsOneDecisionThatNamesItAndNoRefusal(t *testing.T) {
+	w := newWorld(t)
+	w.setSwitch(t, "ten_aa", true) // what T3 read
+	var id string
+	for range 2 {
+		res, err := w.write(t, gateRequest(t, decide.T3WritesEnabled, turnA, principalA), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id != "" && id != string(res.Record.DecisionId) || res.Record.Outcome != contracts.EnumsV1DecisionOutcomeUNKNOWN || len(res.Grants)+len(res.GrantsV2) != 0 {
+			t.Errorf("decision %s after %q, outcome %s, %d grants", res.Record.DecisionId, id, res.Record.Outcome, len(res.Grants))
+		}
+		id = string(res.Record.DecisionId)
+	}
+	if got := w.events(t); len(got) != 1 || got[0] != "DECISION_MADE:"+id {
+		t.Fatalf("events %v, want one DECISION_MADE", got)
+	}
+	p := payloadOf(t, w.eventsOf(t, "DECISION_MADE")[0])
+	if codes, ok := p["reason_codes"].([]any); !ok || len(codes) != 1 || codes[0] != "WRITES_DISABLED" || p["decision_outcome"] != "UNKNOWN" {
+		t.Errorf("DECISION_MADE holds %v, want UNKNOWN for WRITES_DISABLED alone", p)
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_grant`); n != 0 {
+		t.Errorf("%d grants", n)
+	}
+	for name, r := range map[string]recorder.Request{"no turn": gateRequest(t, decide.T3WritesEnabled, "", ""), "no principal": gateRequest(t, decide.T3WritesEnabled, turnB, "")} {
+		if _, err := w.write(t, r, true); err == nil {
+			t.Errorf("%s: stored", name)
+		}
 	}
 }

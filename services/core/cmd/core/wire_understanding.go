@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
-	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/resumestate"
@@ -135,12 +134,11 @@ func (p UnderstandingParts) PackAdmission() func(tenantID, declared string) erro
 // buildUnderstanding builds the half from the settings, the clock and the orchestrator's Recorder, whose per-tenant stores it reuses (the same login, the same signing ring). Every part is
 // required: a missing one is an error that names it. Nothing is dialled here.
 func buildUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions) (UnderstandingParts, error) {
-	return buildUnderstandingWith(env, clk, recorder, admissions, nil)
+	return buildUnderstandingWith(env, clk, recorder, admissions)
 }
 
-// buildUnderstandingWith is buildUnderstanding with the epoch setup (wire_epoch.go): nil leaves the Interpreter's Subject and Epochs both unset, a setup sets both from the gate's own
-// pack view, and a setup with a part missing stops the build.
-func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, epoch *epochport.Setup, wraps ...compilerWrap) (UnderstandingParts, error) {
+// buildUnderstandingWith is buildUnderstanding with what wraps the compiler. The subject of an intent is read by the gate's own pack view; its epoch is always 1 (A2309, wire_understanding_compose.go).
+func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, wraps ...compilerWrap) (UnderstandingParts, error) {
 	switch {
 	case recorder == nil || len(recorder.stores) == 0:
 		return UnderstandingParts{}, errors.New("cmd/core: the Interpreter stores through the orchestrator's logins and needs the orchestrator's Recorder (" + EnvOrchestratorDSNDir + ")")
@@ -198,14 +196,6 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("pack view", err)
 	}
-	packSetup, err := epochport.ForPack(epoch, pack.Pack)
-	if err != nil {
-		return UnderstandingParts{}, refused("terminal statuses", err)
-	}
-	subject, epochs, err := epochParts(view, packSetup)
-	if err != nil {
-		return UnderstandingParts{}, refused("epoch port", err)
-	}
 	gate, err := understanding.NewGate(int(gateBytes), view)
 	if err != nil {
 		return UnderstandingParts{}, refused("schema gate", err)
@@ -255,8 +245,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			Gate:     gate,
 			Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
-			Subject:  subject,
-			Epochs:   epochs,
+			Subject:  understanding.SubjectOf(view),
 
 			KeySlotThresholdBP: speech,
 			ContradictionFlag:  contradiction,
@@ -284,7 +273,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	}
 	id, version := view.Ref()
 	packRef := id + "@" + version
-	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
+	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: understanding.SubjectOf(view), RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
 	registry.legacyI, registry.owner = instances, owner
 	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions, Priors: tenantPriors(resolvers), Reresolved: contradictsPriorTurn})
 	if err != nil {
@@ -296,7 +285,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		return UnderstandingParts{}, refused("held list", err)
 	}
 	bind := func(sets map[string]packset.Set) error {
-		return registry.bind(sets, lim, epoch, func(tenant string, p packParts) (tenantPack, error) {
+		return registry.bind(sets, lim, func(tenant string, p packParts) (tenantPack, error) {
 			store, ok := recorder.stores[tenant]
 			pool, isPool := store.Pool.(*pgxpool.Pool)
 			if !ok || !isPool || pool == nil || store.Appender == nil {
@@ -315,7 +304,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 				ContradictionFlag:  contradiction,
 				Compiler:           wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps), Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
-				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
+				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject,
 			}
 			cfg.Failovers = &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}
 			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched

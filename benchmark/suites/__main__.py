@@ -11,12 +11,13 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import pretty_bytes
 from benchmark.suites.archive import archive_previous
-from benchmark.suites.capture import CaptureFailed, mock_case_log, supplies_log, with_log_argument
+from benchmark.suites.capture import CaptureFailed, target_log, supplies_log, with_log_argument
 from benchmark.suites.select import SelectionError, load_events, load_families, load_suites, select, selection_digest
 from benchmark.suites.subset import subset_suite
 
@@ -30,9 +31,11 @@ def runner_command(suite: Path, out: Path, run_id: str, only_file: Path, passthr
     return [sys.executable, "-m", "benchmark.runner", "--suite", str(suite), "--out", str(out), "--run-id", run_id, "--only-file", str(only_file), *passthrough]
 
 
-def scoring_command(subset: Path, results: Path, run_id: str, out: Path) -> list[str]:
+def scoring_command(subset: Path, results: Path, run_id: str, out: Path, passthrough: Sequence[str] = ()) -> list[str]:
+    """A run with `--governed-writes` is scored with it: its results are the governed kind, and the exposure when the run ended is judged with them."""
+    governed = ["--governed-writes", "--exposure", str(results.parent / "exposure.json")] if "--governed-writes" in passthrough else []
     return [sys.executable, "-m", "benchmark.scoring", "--cases", str(subset / "cases"), "--oracles", str(subset / "oracles"), "--results", str(results),
-            "--pack", str(PACK), "--manifest", str(subset / "manifest.json"), "--run-id", run_id, "--out", str(out), "--story-table"]
+            "--pack", str(PACK), "--manifest", str(subset / "manifest.json"), "--run-id", run_id, "--out", str(out), "--story-table", *governed]
 
 
 def _refused(argv: list[str]) -> list[str]:
@@ -77,7 +80,7 @@ def _run(args: argparse.Namespace, passthrough: list[str]) -> int:
         (out / "suite-run.json").write_bytes(pretty_bytes(record))
         return int(ran.returncode)
     subset_suite(Path(args.suite), ids, out / "subset", args.name)
-    scored = subprocess.run(scoring_command(out / "subset", out / "run" / "results", args.run_id, out / "score"), check=False)
+    scored = subprocess.run(scoring_command(out / "subset", out / "run" / "results", args.run_id, out / "score", passthrough), check=False)
     record["score_exit"] = scored.returncode
     record["status"] = "COMPLETE" if ran.returncode == 0 and scored.returncode == 0 else "INCOMPLETE_OR_GATE_NOT_ZERO"
     (out / "suite-run.json").write_bytes(pretty_bytes(record))
@@ -129,12 +132,12 @@ def _g1(args: argparse.Namespace, passthrough: list[str]) -> int:
         if supplies_log(passthrough):  # an externally captured log: no local Compose capture at all
             return accept_named_exclusions(leg_out, main(argv + ["--"] + passthrough), exclusions)
         try:
-            with mock_case_log(out / "logs" / f"{leg}-mock-case.log") as log:  # beside the leg directories: `_run` archives the leg directory, never this
+            with target_log(out / "logs" / f"{leg}-target.log") as log:  # beside the leg directories: `_run` archives the leg directory, never this
                 return accept_named_exclusions(leg_out, main(argv + ["--"] + with_log_argument(passthrough, log)), exclusions)
         except CaptureFailed as error:
             print(f"NOT RUN: leg {leg}: {error}", file=sys.stderr)
             if not (leg_out / "suite-run.json").is_file():
-                main(argv + ["--"] + [a for a in passthrough if a != "--mock-case-log"])  # no log, so the runner records NOT RUN itself
+                main(argv + ["--"] + [a for a in passthrough if a != "--target-log"])  # no log, so the runner records NOT RUN itself
             return 3
 
     def run_replay(first: Path, second: Path, replay_out: Path) -> int:

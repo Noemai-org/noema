@@ -1,10 +1,10 @@
-"""The runner's WebhookSender (A667, A682): mock-case's bench control routes deliver a signed webhook to the relay. SYNTHETIC.
+"""The runner's WebhookSender (A667, A682): the bench control routes of the webhook sender the operator names deliver a signed webhook to the relay. SYNTHETIC.
 
 The runner invents no event body. Tushe's event names and body members are not stated in any governing document (status/ENV-05.md, "Not stated", item 1), so the object for each kind comes from
 a file the caller gives (`--webhook-payloads`). An object that asks for an `inbound_event` is made into one about the case's own transaction (notices.py, REQ-API-008); any other is sent as it is.
 
-`replayed` is one genuine delivery and then mock-case's replay of it (A682: same id and body, signed again). The relay acknowledges a repeat, so acceptance is expected; whether it changed any state is the case's to judge.
-`forged_signature` does not go through mock-case, which would sign it: the harness signs it with a random key and posts it to the relay itself. The message id is `<run id>:<case id>:<kind>` (A758), so the same run, case and kind give the same id and the relay stores a repeat once, and another run never meets an earlier run's id with a different body."""
+`replayed` is one genuine delivery and then the sender's replay of it (A682: same id and body, signed again). The relay acknowledges a repeat, so acceptance is expected; whether it changed any state is the case's to judge.
+`forged_signature` does not go through the sender, which would sign it: the harness signs it with a random key and posts it to the relay itself. The message id is `<run id>:<case id>:<kind>` (A758), so the same run, case and kind give the same id and the relay stores a repeat once, and another run never meets an earlier run's id with a different body."""
 import base64
 import hashlib
 import hmac
@@ -16,18 +16,19 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
 from . import notices
-from .control import MockCaseControl
+from .control import WebhookSenderControl
 from .drivers import FORGED, WEBHOOKS
 
 Json = dict[str, Any]
 
 
-_ID_PART = re.compile(r"[A-Za-z0-9_.-]+")  # mock-case accepts `[A-Za-z0-9_.:-]{1,128}` for a whole id; the colon is the separator here, so no part holds one
+_ID_PART = re.compile(r"[A-Za-z0-9_.-]+")  # the sender accepts `[A-Za-z0-9_.:-]{1,128}` for a whole id; the colon is the separator here, so no part holds one
 MAX_ID = 128
 
 
@@ -98,14 +99,19 @@ def read_payloads(path: Path) -> dict[str, Json]:
     return data
 
 
-class MockCaseWebhooks:
-    def __init__(self, control: MockCaseControl, payloads: dict[str, Json], run_id: str, *, relay_url: str | None = None) -> None:
+def sent_kinds(payloads: dict[str, Json], *, sender: bool, relay: bool) -> frozenset[str]:
+    """The kinds a run can deliver of those it has a payload for: a genuine one needs the sender that signs it, a forged one the relay's own address."""
+    return frozenset(k for k in payloads if (relay if k == FORGED else sender))
+
+
+class SignedWebhooks:
+    def __init__(self, control: WebhookSenderControl | None, payloads: dict[str, Json], run_id: str, *, relay_url: str | None = None) -> None:
         if _ID_PART.fullmatch(run_id) is None:
             raise ValueError("the run id must be letters, digits, underscore, dot or hyphen, for a webhook message id")
         if relay_url is not None and not relay_url.startswith(("http://", "https://")):
             raise ValueError("only http and https URLs are accepted for the relay")
         self._control, self._payloads, self._run_id, self._relay_url = control, payloads, run_id, relay_url
-        self.kinds = frozenset(payloads) - (frozenset() if relay_url else {FORGED})
+        self.kinds = sent_kinds(payloads, sender=control is not None, relay=relay_url is not None)
         self.notices = frozenset(kind for kind, body in payloads.items() if notices.is_template(body))
         self.clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)  # the bench host's, which is SYNTHETIC; the event says so
         self._sent: dict[str, tuple[str, Json]] = {}  # an event has one body: the core takes no second one under the same id
@@ -149,9 +155,14 @@ class MockCaseWebhooks:
                 raise WebhookNotDelivered("a forged delivery needs the relay's address")
             forge(self._relay_url, message_id, payload)
             return
-        self._accepted(self._control.deliver_webhook(message_id, payload))
+        self._accepted(self._sender().deliver_webhook(message_id, payload))
         if event == "replayed":
             self.replay(case_id, event)
 
     def replay(self, case_id: str, event: str) -> None:
-        self._accepted(self._control.replay_webhook(self.message_id(case_id, event)))
+        self._accepted(self._sender().replay_webhook(self.message_id(case_id, event)))
+
+    def _sender(self) -> WebhookSenderControl:
+        if self._control is None:
+            raise WebhookNotDelivered("a genuine delivery needs the sender that signs it")
+        return self._control

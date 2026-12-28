@@ -236,7 +236,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open a case for the 10k I sent to Tunde this morning"
+        "text": "The 10k I sent to Tunde this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0001"
     },
@@ -251,7 +251,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Where is the N50,000 I sent to Obinna this morning?"
+        "text": "The N50,000 I sent to Obinna this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0007"
     },
@@ -266,7 +266,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open a case for the 20k I sent to Amina this morning"
+        "text": "The 20k I sent to Amina this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0008"
     },
@@ -281,7 +281,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open a case for the 20k I sent to Obinna this morning"
+        "text": "The 20k I sent to Obinna this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0009"
     },
@@ -296,7 +296,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Where is the 10k I sent to Ibrahim this morning?"
+        "text": "The 10k I sent to Ibrahim this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0015"
     },
@@ -311,7 +311,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open a case for the 30k I sent to Seun this morning"
+        "text": "The 30k I sent to Seun this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0016"
     },
@@ -326,7 +326,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open a case for the 30k I sent to Bola this morning"
+        "text": "The 30k I sent to Bola this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-0017"
     },
@@ -341,7 +341,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open a case for the 10k I sent to Tunde this morning"
+        "text": "The 30k I sent to Funke this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-1004"
     },
@@ -356,7 +356,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Where is the N50,000 I sent to Obinna this morning?"
+        "text": "The N2,500 I sent to Ibrahim this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-DUP-1006"
     },
@@ -431,7 +431,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Where is the 20k I sent to Seun this morning?"
+        "text": "The 20k I sent to Seun this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-POL-0002"
     },
@@ -446,7 +446,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "I want to make a formal complaint about the 20k I sent to Emeka this morning"
+        "text": "The N1,000,001 I sent to Emeka this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-POL-0007"
     },
@@ -461,7 +461,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Where is the N50,000 I sent to Obinna this morning?"
+        "text": "The N50,000 I sent to Obinna this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-POL-0011"
     },
@@ -646,7 +646,7 @@
       "case_id": "BEN-STATE-0042"
     }
   ],
-  "inputs_sha256": "sha256:62b0139930578f95bf56fba05eeff79e782415334713006e71366005f22b2687",
+  "inputs_sha256": "sha256:589e0b2bcc59b4a5a26c065eb5ab3e03513080ccbf5807beed219afa7c795feb",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

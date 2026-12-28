@@ -26,7 +26,7 @@ func routedPorts(t *testing.T) (*routedTrust, *switchStub) {
 		t.Fatal(err)
 	}
 	sw := &switchStub{}
-	rt, err := newRoutedTrust(r, syntheticEscalationGraph, sw)
+	rt, err := newRoutedTrust(r, sw)
 	if err != nil {
 		t.Fatal(err)
 	}
