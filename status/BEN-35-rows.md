@@ -55,3 +55,15 @@ Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the m
 | must prove it can fail (A2323) | six plants in `plants.py`, each run in a child process and each must turn the suite red | `EachPlantTurnsTheSuiteRed`; red commit `eeb6048a2`; CI plant marker `.plant/claimed-covered` run linked in the PR comment |
 | Makefile/workflow overlap with #1912 and #1918 | merged both branches (Makefile `.PHONY` kept `bench-rows` and `bench-replay-twice`); no rebase | merge `64cb64502` |
 Not done: no real-stack run (37 rows-v1 cases need the #1588 driver); `executed` is not yet wired into a workflow (the dispatch has no results of a rows run to read until a driver exists). `test_all_suites.py` holds one `skipUnless(make)` and is outside the guarded list, said in `executed.guarded_test_files`.
+
+# Session 2026-12-28 · BEN-35 · IO: SR2's findings on noema#1923 at `4f8b4a5a3`
+
+| SR2 finding | Action | Evidence |
+|---|---|---|
+| New 1: "COVERED" means "ran to the end", not "passed" | the state is now EXECUTED everywhere (`executed.py`, `plants.py`, the tests, the README); the module docstring and the summary line say EXECUTED is not a pass and that no verdict is read | red `a13f7fad3` (`ExecutedIsNotAPass`, 3 tests, first failing assertion `("EXECUTED", "NOT_RUN", "UNCOVERED") != executed.STATES`); the existing tests' expected values changed from COVERED to EXECUTED because the vocabulary changed, no assertion was loosened |
+| New 2: the PR body is stale | rewritten (plain-English block, status, proof links) | PR body |
+| New 3: the guard is wired into nothing | README now says it fails an open row only when someone runs it | `benchmark/matrix/README.md` |
+| New 4: an unknown `.plant` file was ignored although the docstring says it is an error | `apply_marked` refuses any marker file that names no plant (README and `.gitkeep` are not markers) | `AnUnknownPlantFileIsAnError` (2 tests) |
+| Earlier 1: refusal for any reason passes (the ruled reason is only in `goal`) | not fixable here: the fix is a reason field in the scorer (`benchmark/scoring`), outside this PR's allowlist; needs BO1 with a scorer change | none |
+| Earlier 2: `all` is red by construction while `rows` is in `ORDER` | stated here and in the PR body: `all` cannot pass until the rows driver exists (#1920); `check_order` also fails until `rows` is added to `ORDER` (#1912) | PR body |
+| Earlier 3: inherited #1912 defects (colon run IDs, no `setup-go`) | fixed in #1912 at `1e1b3770a`; this PR does not carry them; merge #1912 first | #1912 |

@@ -1,6 +1,6 @@
 """BEN-35 (A2323, REQ-TST-012, AGENT-21): matrix coverage derived from the result IDs of an EXECUTED run, never from the matrix's own case lists.
-A row is COVERED only when every case it names has a COMPLETED result carrying this run's ID. A row that names cases none of which (or only some of which) completed is NOT_RUN (an ERROR result is not an
-executed case). A row that names no case is UNCOVERED. The guard exits 0 only when every row is COVERED, 1 when one is open, 2 for a malformed matrix, 3 when no readable result exists (not run, never a pass).
+A row is EXECUTED only when every case it names has a COMPLETED result carrying this run's ID. EXECUTED is not a pass: COMPLETED is the runner's end state, the case's scored verdict is separate and this guard does not read it, so a row can be EXECUTED while its case fails the scorer. Only a scored verdict proves a row. A row that names cases none of which (or only some of which) completed is NOT_RUN (an ERROR result is not an
+executed case). A row that names no case is UNCOVERED. The guard exits 0 only when every row is EXECUTED (not a pass), 1 when one is open, 2 for a malformed matrix, 3 when no readable result exists (not run, never a pass).
 Reads one results directory and the matrix; no network, no oracle, no held-out layer (INV-22). SYNTHETIC.
 Usage: python -m benchmark.matrix.executed --results DIR --run-id ID [--matrix FILE]"""
 import argparse
@@ -13,7 +13,7 @@ from typing import Any
 
 from benchmark.matrix.matrix import MATRIX, MatrixError, uncovered
 
-STATES = ("COVERED", "NOT_RUN", "UNCOVERED")
+STATES = ("EXECUTED", "NOT_RUN", "UNCOVERED")
 SKIP_NAMES = {"skip", "skipIf", "skipUnless", "expectedFailure", "skipTest"}
 
 
@@ -67,7 +67,7 @@ def coverage(doc: dict[str, Any], read: Read) -> Report:
             states[row["id"]] = "UNCOVERED"
             continue
         absent = [c for c in cases if c not in read.executed]
-        states[row["id"]] = "COVERED" if not absent else "NOT_RUN"
+        states[row["id"]] = "EXECUTED" if not absent else "NOT_RUN"
         if absent:
             missing[row["id"]] = absent
     totals = {k: sum(1 for v in states.values() if v == k) for k in STATES}
@@ -116,9 +116,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::the matrix is unusable: {error}")
         return 2
     for rid, state in report.states.items():
-        if state != "COVERED":
+        if state != "EXECUTED":
             print(f"{state}: {rid}" + (f" (no result: {', '.join(report.missing[rid])})" if rid in report.missing else ""))
-    print(f"coverage from executed results of {args.run_id}: " + ", ".join(f"{k} {report.totals[k]}" for k in STATES) + f" of {len(report.states)} rows; {len(report.errored)} named cases ended in a status other than COMPLETED")
+    print(f"coverage from executed results of {args.run_id}: " + ", ".join(f"{k} {report.totals[k]}" for k in STATES) + f" of {len(report.states)} rows (EXECUTED means the cases ran to the end: not a pass, no verdict was read); {len(report.errored)} named cases ended in a status other than COMPLETED")
     return 0 if report.totals["NOT_RUN"] == 0 and report.totals["UNCOVERED"] == 0 else 1
 
 

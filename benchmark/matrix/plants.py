@@ -17,8 +17,8 @@ def _claimed_covered(module: ModuleType) -> None:
         report = original(doc, read)
         for row in doc["rows"]:
             if row["cases"] and report.states[row["id"]] == "NOT_RUN":
-                report.states[row["id"]] = "COVERED"
-        report.totals = {k: sum(1 for v in report.states.values() if v == k) for k in ("COVERED", "NOT_RUN", "UNCOVERED")}
+                report.states[row["id"]] = "EXECUTED"
+        report.totals = {k: sum(1 for v in report.states.values() if v == k) for k in ("EXECUTED", "NOT_RUN", "UNCOVERED")}
         return report
     setattr(module, "coverage", coverage)
 
@@ -50,8 +50,8 @@ def _any_case_covers(module: ModuleType) -> None:
         report = original(doc, read)
         for row in doc["rows"]:
             if row["cases"] and any(c in read.executed for c in row["cases"]):
-                report.states[row["id"]] = "COVERED"
-        report.totals = {k: sum(1 for v in report.states.values() if v == k) for k in ("COVERED", "NOT_RUN", "UNCOVERED")}
+                report.states[row["id"]] = "EXECUTED"
+        report.totals = {k: sum(1 for v in report.states.values() if v == k) for k in ("EXECUTED", "NOT_RUN", "UNCOVERED")}
         return report
     setattr(module, "coverage", coverage)
 
@@ -85,7 +85,7 @@ def apply_marked(marker_dir: Path, module: ModuleType) -> list[str]:
     """Apply the plants the environment or `.plant/<name>` files name; an unknown name is an error, never ignored. Returns the names applied."""
     names = [n for n in (os.environ.get("NOEMA_MATRIX_PLANT", ""),) if n]
     if marker_dir.is_dir():
-        names += sorted(p.name for p in marker_dir.iterdir() if p.is_file() and p.name in PLANTS)
+        names += sorted(p.name for p in marker_dir.iterdir() if p.is_file() and not p.name.lower().startswith("readme") and p.name != ".gitkeep")
     for name in names:
         if name not in PLANTS:
             raise ValueError(f"no plant named {name!r}")
