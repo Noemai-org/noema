@@ -86,3 +86,9 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  # Fixture of the connection-test matrix: a caller on bench_net that holds no credential, so the matrix can prove that the control API answers there and refuses it.
+  probe-bench:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [netcheck]
+    networks: [bench_net]

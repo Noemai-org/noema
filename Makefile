@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -97,15 +97,6 @@ bench-reproduce: bench-venv
 	test -n "$(BENCH_OUT)" && rm -rf "$(BENCH_OUT)/reproduce"
 	$(BENCH_PY) -m benchmark.generator reproduce --seed $(BENCH_SEED) --out $(BENCH_OUT)/reproduce --summary $(BENCH_OUT)/reproduce-summary.txt
 
-# mock-case (ENV-08): the synthetic case system. Tests run against a real PostgreSQL; scripts/test.sh starts a
-# throwaway server unless MOCK_CASE_TEST_DATABASE_URL points at one.
-env-mock-case-test:
-	synthetic/mock_case/scripts/test.sh -race ./...
-	cd synthetic/mock_case && test -z "$$(gofmt -l .)" && go vet ./...
-
-env-mock-case-build:
-	docker build -t noema-mock-case:dev synthetic/mock_case
-
 # Hostility proxy (ENV-09): the Go standard library only, so its tests need no database.
 env-proxy-test:
 	cd benchmark/hostility_proxy && test -z "$$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...
@@ -154,7 +145,7 @@ bench-audit-token:
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
 
-# The oracle client and every translated fault plan against a real mock-case and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
+# The oracle client and every translated fault plan against a real mock-ledger and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
 bench-live: bench-venv
 	$(BENCH_PY) -m benchmark.oracle_client.live_check
 

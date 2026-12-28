@@ -188,6 +188,55 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Files to read first: `services/core/cmd/core/compose_steps.go`.
 - Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.
 
+# Session 2026-12-26 21:10 WAT · EXE-16, the minimum tier of a connector that serves no governed write (HO)
+
+## Audit
+| Item (A1071, OD-P-341, REQ-EXE-010) | On the base | Missing, and built here |
+|---|---|---|
+| The tier gate at bind and at E7 | `execution/controller/tiergate.go`, governed writes only | every step whose capability declares a minimum |
+| A place to declare the minimum | `governed_write.min_connector_tier` | `adapter_binding.min_connector_tier`, `pack.v3` 3.2 |
+| A value for the case commands | none | not built: the Founder's value (AGENT-16) |
+| A signed qualification of the case connector | none | not built, see the finding below |
+
+Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
+
+## Session summary
+- What changed: Execution reads the current signed qualification of the connector for every step that declares a minimum tier, governed or not, at bind and at E7. Missing, expired, unknown, lower or tier C: the grant is voided and nothing is sent. The pack loader and packcheck refuse a minimum beside a governed write, on a delivery, or on a financial or access consequence.
+- Why: OD-P-341. Release C may merge for synthetic targets only until the case connector is checked.
+- Risks, and how they are contained: the member is optional and no pack declares it, so no write changes today. An older reader refuses a 3.2 pack.
+- Tests added (REQ-EXE-010, REQ-EXE-011; INV-03, INV-16, INV-34): `tier_floor_test.go`, `min_tier_facts_test.go`, `min_tier_test.go`, `test_exe16_min_tier.py`, five contract fixtures.
+- Hand mutants: 16, all caught: the gate asked only of governed writes (bind, E7), slot facts recorded for a step with no slot, an approval demanded of a step that is no governed write, the gate's scope narrowed either way, the minimum ignored, each of the seven load rules removed, the plan source's pair accepted and its value dropped.
+- Boundary and fault cases: no record, expired at the instant, unknown tier, tier C with a minimum of C, a tier lost between bind and E7, a store that cannot be read, no reader, no connector, no command, an unknown minimum.
+- Try to break: the tier comes only from the signed record of the grant's tenant; a pack can ask for a minimum and never grant one; an approval does not lift tier C or the minimum.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Finding: the case connector cannot reach tier B as it is built
+`adapters/caseconnector/find.go` never answers that an effect is absent, so the kit would record `NO_AUTHORITATIVE_ABSENCE`, which forces tier C (A884), and tier C never dispatches. A minimum on the case commands would stop every case write today, whatever its value. The connector and its synthetic target must first be able to prove an absence, and be measured by the kit.
+
+## Pre-work for the next agent
+- Exact next step: give the case target an answer for a key that is final, let `FindEffect` use it, add a kit target for the case connector, and sign its three records. Then the pack values and the refusal of a connector-bound step with no minimum, in one change.
+- Open questions (owner): the minimum tier of the three case commands (Founder); the case system's in-flight horizon and deduplication window (Architect, already open).
+- Files to read first: `execution/controller/tiergate.go`, `adapters/caseconnector/find.go`, `benchmark/connector_kit/README.md`.
+- Do not touch: the frozen `oldpath_*_test.go`.
+
+# Session 2026-12-26 22:45 WAT · EXE-16, the qualification is read once more in the spend (HO; Codex's review of noema#1905)
+
+## Session summary
+- What changed (PR links): noema#1905. The spend asks the tier gate once more, inside the transaction that spends the grant, of the same connector and command as bind and E7 (`TierCheck`). It judges the newest signed record. Any answer but a dispatch voids the grant as `STATE_CHANGED` with the code `CONNECTOR_TIER_INSUFFICIENT`, and nothing is spent or sent. A read that fails, or no reader, is an error with nothing spent.
+- Why: Codex asked for proof that a downgrade racing the commitment cannot slip through. It could: a record lowered to tier C between E7 and the spend still let the write out, for governed writes on `main` too. The mode and the policy were already read again in the spend; the qualification was not.
+- Record: `EFFECT_SLOT_DISPATCHED` now carries what the spend's own read found.
+- Two minimums that conflict: `capability-descriptor.v3` and the core's loader refuse a pack that declares both `governed_write.min_connector_tier` and `adapter_binding.min_connector_tier` on one capability, whatever their values (`TestAnUnsoundMinimumTierNeverLoads`, "beside a governed write"). There is one source, so no precedence rule is needed.
+- Residual: a record that commits after the spend's snapshot is ordered after the spend, as a change of the mode, the policy or the kill switch is.
+- Tests added (REQ-EXE-001, REQ-EXE-010; INV-03, INV-17, INV-34): `cmd/core/qualification_race_test.go` (the composed race, five changes and two that must stop nothing), three in `execution/ledger/spend_policy_test.go`, `qualstore/reader_tx_test.go`, one in `tier_floor_test.go`. Red: `8da488351ba885287b735bb769dd1c90d6cc779a`.
+- Hand mutants: 17. 16 caught, two of them only after a test was added (the read made outside the transaction; an expired record reported as current). One did not compile.
+- Regression cases added: the same. Debt entries, conflicts raised: none. No threshold changes and no value is added.
+
+## Pre-work for the next agent
+- Exact next step: unchanged from the section above.
+- Open questions (owner): unchanged.
+- Files to read first: `execution/controller/tiergate.go`, `execution/ledger/spend.go`.
+- Do not touch: the frozen `oldpath_*_test.go`.
+
 # Session 2026-12-27 12:00 WAT · EXE-16, the case system leaves the POC (HO, A2309, A2310, A2312)
 
 ## Audit (AGENTS 3a, 3b)
@@ -228,6 +277,78 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Files to read first: `services/core/trust/intake/steps_governed.go`, `services/core/cmd/core/compose_steps.go`.
 - Do not touch: `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`, any recording.
 
+# Session 2026-12-27 15:30 WAT · EXE-16, every bench stack writes to the ledger (HO and a builder, A2309)
+
+## Audit (AGENTS 3a, 3b)
+| order item | What `main` and #1942 satisfy | What this PR does |
+|---|---|---|
+| The G1, stack-suite, evil-modes and GW1 stacks write to the ledger target, not mock-case (A2309) | #1942 moves the scenarios and the core's tests; the stacks still start mock-case | `deploy/compose/bench-ledger.yml` (one tenant), `tools/ci/ledger_stack.sh`, `gw1/targets-one-tenant.json`; the four workflows and `safeguards.yml` call them; suite scoring takes the governed flags |
+| Overlap (3b) | #1942, open GW1/G1 workflow PRs | stacked on #1942; the workflow edits are in their own commit `521f59f9a` for the Founder |
+
+## Session summary
+- Commits: red `27ddc6523` (29 failing tests), green `9fb145406`, workflows `521f59f9a` (CI, for the Founder), follow-ups `03122915d` and `c0a660cc0`.
+- Hand mutants: 18; three survived at first, tests were added, none survive.
+- Not run: any real stack (no container daemon in the build environment), `qualify_gw1` (the database refuses to start as root here). The workflows and the overlay are proven by tests and `docker compose config` only. CI is the first real run.
+- For the Founder: approve the workflow commit; bench-stack-suite and bench-evil-modes now use the SYNTHETIC operator values approved for G1 and GW1 (A2149, A2186), and no value was invented.
+- Open points: two live netcheck checks cover no write target until a CI job starts the ledger; the 20 webhook scenarios stay a named ERROR (no component signs webhooks); scenarios with a three-tenant variant stay ERROR in one-tenant stacks; the `g1-compile` recording predates the pack and is not re-recorded (a new recorded run is the Founder's).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the first CI run of the four stacks; retire mock-case (the next PR).
+
+# Session 2026-12-27 14:00 WAT · EXE-16, "case" becomes "action" in Noema's own words (HO, A2307, A2308)
+
+## Audit (AGENTS 3a, 3b)
+| order item | What `main` (and #1942) satisfy | What this PR does |
+|---|---|---|
+| The explainer tells no fact of a target's work item (A2307) | #1942 removes the pack's case capabilities; the explainer still read case facts | `explanation/answer`, `factsource`, `rowreader` lose the case reader and the case-capability slot; vocabulary v2 (`packs/schemas/explanation_vocabulary.v2.json`), packs move to 2.0. v1 is not edited (AGENT-15) |
+| Noema's own code names "action", not "case" (A2308) | not done | comments and names in the composition, outcome request, telemetry, priority routing, plan graphs, intake sources |
+| Pack words in core tests are data (INV-14) | the neutrality baseline listed them | `cmd/core` tests read pack words from `testdata`; the baseline shrinks |
+| Overlap (3b) | #1942 (this stacks on it), #1904 (IO, console names), docs#454 | none of the console files are touched |
+
+## Session summary
+- What changed: see the commits (RED `333287784`, GREEN `05927e2cd`, then `a57b48400`, `685a1be61`, `c7e003a3f`, merges of #1942's branch).
+- Why: A2307 and A2308: Noema has no case concept of its own; "case" stays only where it names an enterprise's own case system.
+- Risks: the explainer's pack vocabulary is a new version (2.0); packs on 1.x are refused by the loader of this code (the only packs are in this repository and move together).
+- Left as they are, on purpose: `case_id` as the wire field of the policy publisher (it carries a scenario id), the `CASE` column label of the export table, and existing contracts and migrations (never edited, AGENT-15). Console names are IO's (#1904).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when #1942 merges, retarget this PR to `main`.
+- Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
+
+# Session 2026-12-27 16:00 WAT · EXE-16, mock-case is retired (HO and a builder, A2309)
+
+## Audit (AGENTS 3a, 3b)
+| order item | Satisfied before this PR | What this PR does |
+|---|---|---|
+| Move every scenario and test that used mock-case to the ledger target, then retire mock-case in its own PR | scenarios and core tests moved in #1942; stacks in the bench-stacks PR | the safety tests of mock-case move into `synthetic/mock_ledger` first (`e4e8673b1`), then the synthetic case system, its workflow and its recordings go |
+| No safety test is deleted, only moved | n/a | the table in the PR body maps each retired test to the test that proves the property now |
+
+## Session summary
+- Commits: moved tests `e4e8673b1` (no red: the properties already held; nine hand mutants of the ledger were run against the moved files alone, none survived), red `d17822593` (nothing that runs may name the case system), retirement `acf73c691`, workflows `246e97f2f` (`mock-case.yml` deleted, `mock-race.yml` extended; CI, for the Founder), a wording fix `cfb9fdeec`.
+- `mock-race.yml` now also prints and checks TEN-03 and TEN-04 and runs on `main` when a mock changes; TEN-04's line says `seed=none` (it used to carry a number).
+- Not run: any real stack; see the bench-stacks PR.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after this merges, a hostile read from `main`.
+- Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
+
+# Session 2026-12-27 · EXE-16 (P2, the general write-connector check, #1905)
+
+## Session summary
+- What changed: #1905 is reworked (A2312): the tier gate no longer belongs to the case system. Every write goes through it at bind (E5), at E7 and inside the spend (`TierCheck.Judge`, `ledger.Quals`, `tierIn`). A step with no connector, command or named minimum is refused, never defaulted (AGENT-16). The case-system tier (part 2) is dropped. No contract changes.
+- Why: A2312 keeps the safety check only as a general qualification of any write connector before it can write.
+- Risks, and how they are contained: it asks for a qualification read in the spend's transaction, so a lost or lapsed qualification between E7 and the spend voids the grant (tested). The tripwire world's tests failed first (BINDING_MISMATCH); they now give their step a SYNTHETIC connector and a tier A qualification.
+- Tests added: tier gate for every step; spend refuses without a reader; unknown minimum is a work order (INV-03, INV-34, REQ-EXE-010).
+- Hand mutants: spend refusal removed, missing-reader refusal removed, tier comparison inverted, unbound check removed, controller refusal branch removed: all caught. One survived (unknown minimum in `Judge`); a test now kills it, and it had no red (the behaviour already held).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge #1942 into this branch when it moves; the Founder merges #1942 first.
+- Do not touch: the minimum tier of any capability (AGENT-16); no pack names one yet.
+
 # Session 2026-12-27 17:00 WAT · TRU-21 on EXE-16, SR2's defect on #1895 (HO, A2320)
 
 ## Session summary
@@ -237,6 +358,18 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Also tested: a spent dispatch budget with no setting (no red of its own; it covers the same fix).
 - Hand mutants: dropping the hand-over test, dropping the fail-closed check and dropping the over-rate branch were all caught.
 - Conflicts raised: none; PERD 23.3 lets T12 hand over, so no conflict between A2285 and A225/A2121 remains.
+
+# Session 2026-12-27 18:00 WAT · EXE-16, mock-case retirement: the old-test-to-new-test mapping (HO, Codex review on #1945)
+
+## Session summary
+- What changed: `status/EXE-16-retired-tests.csv`, one row for each of the 165 top-level test functions deleted from `synthetic/mock_case/` and `benchmark/hostility_proxy/internal/proxy/record_test.go` (columns: old_file, old_test, disposition, receivers, reason). 116 are MOVED (each names one or more receiving tests, `ML:` in `synthetic/mock_ledger`, `PX:` in `benchmark/hostility_proxy`); 49 are GONE, each with its reason (the case system's own route, payload, capability, scoping or webhook sender, A2309). The five lincheck tests moved as a package (`internal/lincheck`) and are not in the deleted list.
+- Check, run on this head: every receiver exists as a `func Test...` in its tree (48 ML, 20 PX, none missing), and every receiver reports PASS in a verbose run (`mock_ledger`: `sh scripts/test.sh -race -count=1 -v ./...` against a throwaway PostgreSQL; hostility proxy: `go test -count=1 -v ./...`). One receiver, `TestTheBenchListenerRefusesToStartWithoutASetting`, fails in this container (`a host that has no net: it started on 192.0.2.2`: this container has a network address the test expects absent) and passes in CI.
+- Not shown here: the receiving tests running inside a real ledger stack in CI (no Docker daemon here; the workflow run needs the Founder's approval of the workflow commits).
+- The mapping is by property and name, written by hand from the old and new test sources. It does not prove two assertions equal, and a reviewer who disagrees with a row says which.
+
+## Pre-work for the next agent
+- Exact next step: when CI runs on this head, read the `race (mock_ledger)` and hostility-proxy jobs and confirm every receiver passes there.
+- Files to read first: `status/EXE-16-retired-tests.csv`.
 
 # Session 2026-12-27 15:30 WAT · EXE-16, #1942: the per-test mapping Codex asked for (HO)
 

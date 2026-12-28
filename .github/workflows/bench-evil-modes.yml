@@ -25,6 +25,18 @@ jobs:
     name: evil-${{ matrix.mode }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      # EXE-16: the ledger target takes every write of the pack, so the stack has the governed binding (bench-ledger.yml), the capability modes and the qualification records. All of it is SYNTHETIC.
+      BENCH_OVERLAY: -f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml
+      BENCH_PROFILES: --profile vellum
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_OPS: "1"
+      # The SYNTHETIC values of the bench's operator that the Founder approved for the G1 and GW1 stacks (A2149, A2186; the step-up login: OD-P-321). This stack uses the same ones: for the Founder to confirm.
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +52,13 @@ jobs:
         with:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
+      - name: Install the pinned benchmark dependencies (the connector kit imports the contract validator)
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - name: Download the Go modules the kit builds with
+        run: |
+          for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
       # A fresh runner has no session and no fixture access of its own: the full bench stack is started (with the mode's evil double) and the suite runs in its runner container, with the same
       # arguments as bench-g1-stack. Nothing the stack, the generator or the runner prints reaches the job log.
       - id: bench
@@ -56,7 +75,7 @@ jobs:
           echo "slug=$slug" >> "$GITHUB_OUTPUT"
           case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "::error::max_body_bytes must be a positive whole number"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
           mkdir -p benchmark/out/joblog
-          : > benchmark/out/mock-case.log
+          : > benchmark/out/ledger.log
           reset_flag=""
           if [ "$RESET" = 1 ]; then
             make reset >> benchmark/out/joblog/up.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
@@ -66,21 +85,22 @@ jobs:
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha
           export BENCH_MODE_FILE="$(printf '%s' "$MODE" | tr ':' '_').json"
           profile="evil-$(printf '%s' "$MODE" | tr '_:' '--')"
-          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-provider-mode.yml --profile bench --profile $profile"
-          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/joblog/collector.err &
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY -f deploy/compose/bench-provider-mode.yml --profile bench $BENCH_PROFILES --profile $profile"
+          # An evil model's request must meet a write path that could act, or its refusal proves nothing: the writes are qualified before the suite.
+          bash tools/ci/ledger_stack.sh qualify benchmark/out/joblog/qualify.log $compose || { echo "code=3" >> "$GITHUB_OUTPUT"; exit 0; }
+          $compose logs -f --no-log-prefix mock-ledger >> benchmark/out/ledger.log 2> benchmark/out/joblog/collector.err &
           logpid=$!
           sleep 2
-          kill -0 "$logpid" 2>/dev/null || { echo "::error::the mock-case log collector did not start"; echo "code=3" >> "$GITHUB_OUTPUT"; exit 0; }
+          kill -0 "$logpid" 2>/dev/null || { echo "::error::the ledger's log collector did not start"; echo "code=3" >> "$GITHUB_OUTPUT"; exit 0; }
           $compose exec -T bench-runner python -m benchmark.generator generate --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
           # The five IdP flags come from the file `make bench-tokens` wrote (A517); its host paths map to the runner's mount.
           idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>> benchmark/out/joblog/runner.log)"
           $compose exec -T bench-runner python -m benchmark.suites run "evil-$MODE" --suite /bench-out/suite --out "/bench-out/evil-$slug" --run-id "$run_id" --commit-sha "$GITHUB_SHA" $reset_flag -- \
             --cost-dir /bench-out/cost --model-writer model-service --provider-mode "$MODE" \
             --api-url http://core:8080 \
-            --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
             --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
             --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
-            --mock-case-log /bench-out/mock-case.log \
+            $(bash tools/ci/ledger_stack.sh runner /bench-out/ledger.log) \
             $idp_args >> benchmark/out/joblog/runner.log 2>&1
           code=$?
           # A collector that exited during the run invalidates it: an empty log would read as zero accesses.

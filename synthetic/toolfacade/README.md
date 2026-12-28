@@ -33,7 +33,7 @@ The tool facade is where the comparison arms (A, B and D of the benchmark) meet 
 ## What it needs
 
 - The pack owner to publish the tool parameter schemas.
-- Next slice: reads through the stand-in and writes through mock-case (not started).
+- Next slice: reads through the stand-in and writes to the ledger target (not started).
 - A task ID in tasks.csv, if the founders want it tracked.
 
 ## Works with
@@ -89,7 +89,7 @@ The runner owns time (ruling R6): `PUT /control/v1/clock {"now": RFC 3339}` sets
 
 ### What slice 1 does not do
 
-- **The pack's tools are not wired to the systems behind them.** They are listed, authenticated, checked for identity arguments and logged, then answered 501 `TOOL_NOT_WIRED`. The reads through the stand-in and the writes through mock-case are the next slice. The source holds no HTTP client (a test checks it).
+- **The pack's tools are not wired to the systems behind them.** They are listed, authenticated, checked for identity arguments and logged, then answered 501 `TOOL_NOT_WIRED`. The reads through the stand-in and the writes to the ledger target are the next slice. The source holds no HTTP client (a test checks it).
 - **The tool parameter schemas are not published.** The pack names them (`input_schema`: `schemas/fin/<tool>.v1.json`) but those files do not exist in the repository, and the facade will not invent them (AGENT-02). Each tool carries `input_schema_ref`, the pack's path; relay issue to the pack owner.
 - No MCP form yet (REST first, then MCP), no canary planting in tool outputs, no per-arm rate limit (waits on Tushe's R7 figures), no Compose service. The honeypot answers are the Go port of `benchmark/environment/honeypot.py` (noema#256); the canary generator and scanner stay in Python on the runner's side.
 
