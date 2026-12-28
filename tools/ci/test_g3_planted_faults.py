@@ -66,6 +66,30 @@ class SecretScan(Tmp):  # step secret-scan-full-history
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("CLEAN: 2 of 2 commits", r.stdout)
 
+    def test_a_history_with_a_merge_commit_is_clean_not_not_run(self) -> None:
+        # SR2 on noema#1921, new finding 1: gitleaks does not count merge commits, so the guard must compare against `git rev-list --count --no-merges`; main is full of "Merge pull request" commits.
+        repo = self.repo()
+        sh(repo, "git", "checkout", "-q", "-b", "side")
+        commit(repo, "side.txt", "s\n")
+        sh(repo, "git", "checkout", "-q", "-")
+        commit(repo, "main.txt", "m\n")
+        self.assertEqual(sh(repo, "git", "merge", "-q", "--no-ff", "-m", "Merge side", "side").returncode, 0)
+        self.assertEqual(sh(repo, "git", "rev-list", "--count", "HEAD").stdout.strip(), "5")
+        r = self.guard(repo)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("CLEAN: 4 of 4 commits", r.stdout)
+
+    def test_a_secret_in_a_history_with_a_merge_commit_is_still_found(self) -> None:
+        repo = self.repo()
+        sh(repo, "git", "checkout", "-q", "-b", "side")
+        commit(repo, "leak.env", f"GITHUB_TOKEN={TOKEN}\n")
+        sh(repo, "git", "checkout", "-q", "-")
+        commit(repo, "main.txt", "m\n")
+        self.assertEqual(sh(repo, "git", "merge", "-q", "--no-ff", "-m", "Merge side", "side").returncode, 0)
+        r = self.guard(repo)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn(TOKEN, r.stdout + r.stderr)
+
     def test_a_secret_committed_then_deleted_is_found_red_and_never_printed(self) -> None:
         repo = self.repo()
         commit(repo, "leak.env", f"GITHUB_TOKEN={TOKEN}\n")
