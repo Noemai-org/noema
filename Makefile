@@ -77,7 +77,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-agent-ingress-up bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-agent-ingress-up bench-agent-mcp-up bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -339,6 +339,14 @@ bench-agent-ingress-up:
 bench-gw1-qualify:
 	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
 	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
+
+# BEN-39 M2 (A1743, A2114): the same, with the MCP facade (deploy/compose/bench-agent-mcp.yml). The Mode 2 TLS material is made fresh first (deploy/compose/mode2_tls_local.sh: one
+# run, at most 24 hours, each file then mounted into one container). The MCP revision has no default (the M1 [OPEN]): give NOEMA_MCP_PROTOCOL_VERSION, or the stack does not start.
+bench-agent-mcp-up:
+	@test -n "$(NOEMA_MCP_PROTOCOL_VERSION)" || { echo "bench-agent-mcp-up: NOEMA_MCP_PROTOCOL_VERSION is required (the MCP revision is the M1 [OPEN]; no default)" >&2; exit 2; }
+	sh deploy/compose/mode2_tls_local.sh
+	mkdir -p $(BENCH_OUT)/agent-keys
+	$(MAKE) bench-up BENCH_OVERLAY="$(BENCH_OVERLAY) -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-mcp.yml"
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down
