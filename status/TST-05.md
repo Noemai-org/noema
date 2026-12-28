@@ -182,3 +182,15 @@ Run links so far: red `crash-plant` run 52266726772 (recover-resend plant, faile
 Merge order: this PR merges after [#1913](https://github.com/Noemai-org/noema/pull/1913).
 
 Attacked before marking it Ready: a marker that names no patch (`crash-plant` ignores it, `grep -Fx`); both markers at once (each job takes only its own); a marker left in the tree (the guard fails; removed here in its own commit). Not done: the green of the two plant proofs at a head with the markers removed is read only after CI runs.
+
+## 2026-12-28 · Plant-proof status, stated plainly (BO1, coordinator's order)
+
+Rule: a green without its red does not count.
+
+| Plant | Red | Green | State |
+|---|---|---|---|
+| recover-resend | `crash-plant` run 52266726772 (job 161633444057, failed at `crash_test.go:382`) | `crash-plant` run 52276672122 at `cd05ca93c` | PROVEN: both run links read |
+| `verdict-wrong` | marker commit `2485dd838ae79b597d2cac4f0acb6908e0389829` (`.plant/verdict-wrong` alone with `.plant/chaos-allow`); `crash-plant` run 52350921327 and `checks` run 52350921727 were still queued when read | marker removed at `91a8ccfaf`; runs 52354248920 and 52354248959 queued | NOT PROVEN: no red read |
+| `chaos-allow` | same marker commit; no `chaos` run exists at `2485dd838` | none | NOT PROVEN: no red read, and no `chaos` job has run at that head |
+
+Nothing here claims the last two plants fail in CI. Whoever reads the runs adds the verdicts here.
