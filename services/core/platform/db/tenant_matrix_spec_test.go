@@ -89,7 +89,7 @@ var reviewedGrants = map[string]map[string]string{
 // reviewedTenantArgDefiners: SECURITY DEFINER functions that take a tenant argument, who can execute them, why a login of another tenant is refused, and the test that shows it.
 var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"bind_tenant_pack":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0054)"},
-	"console_shell_t":             {executors: "record_append", guard: "takes no tenant (o_tenant_id is a result): the tenant is console_login_tenant(), the mapping of the connecting login by session_user, and a login with none is refused inside (42501) (migration 0220)", test: "platform/db/console_read_test.go: TestEachLoginSeesOnlyItsOwnTenant"},
+	"console_shell_t":             {executors: "record_append", guard: "takes no tenant (o_tenant_id is a result): the tenant is console_login_tenant(), the mapping of the connecting login by session_user, and a login with none is refused inside (42501) (migration 0227)", test: "platform/db/console_read_test.go: TestEachLoginSeesOnlyItsOwnTenant"},
 	"handoff_one":                 {executors: "record_append", guard: "only its owner can execute it, inside functions that take the tenant from the login (migration 0205)"},
 	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0205)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
 	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0206)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
@@ -163,7 +163,7 @@ var reviewedPoolOpeners = map[string]string{
 	"internal/testpg/testpg.go":  "test support: the superuser of the throwaway server and the logins it creates",
 	"internal/testpg/scan.go":    "test support: the superuser of the throwaway server",
 	"cmd/record-anchor/pg.go":    "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables (preflight, OD-06); it also appends the stored verification result (migration 0199)",
-	"console/read/read.go":       "the console's own login (console_read, UI-08): read-only by setting, holds no table privilege and executes console_shell_t() and nothing else (migration 0220); the database maps the login to one tenant",
+	"console/read/read.go":       "the console's own login (console_read, UI-08): read-only by setting, holds no table privilege and executes console_shell_t() and nothing else (migration 0227); the database maps the login to one tenant",
 }
 
 func readTenantSQLInventory() map[string]sqlInventoryEntry {
