@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/signing"
@@ -244,5 +245,24 @@ func TestNoHMACKeyAuthorisesAVersion6RecordEvent(t *testing.T) {
 		if !errors.Is(err, sigverify.ErrAlgorithm) {
 			t.Errorf("%s: an HMAC key was not refused: %v", k, err)
 		}
+	}
+}
+
+// EL's P2 on noema#1691 (REQ-SEC-005, INV-29): Ring.Newest hands a Key to its caller, and a Key must not be able to sign a raw message. Only the ring's own tagged signing (Sign, SignJCS) and SignWith,
+// which check the tag's owner, may reach the private key; a holder of a Key has its ID and algorithm and nothing else.
+func TestAKeyTheRingHandsOutCannotSignARawMessage(t *testing.T) {
+	r := ringOf(t, "core-execution", 1)
+	k := r.Newest()
+	if _, isSigner := any(k).(signer.Signer); isSigner {
+		t.Fatal("a Key handed out by Ring.Newest is a signer.Signer: it signs any bytes under the private key, with no tag and no owner check")
+	}
+	if _, has := reflect.TypeOf(k).MethodByName("Sign"); has {
+		t.Fatal("Key has an exported Sign method over raw bytes")
+	}
+	if got := k.ID(); got != "core-execution.ed25519.1" {
+		t.Fatalf("Key.ID %q", got)
+	}
+	if _, err := r.Sign(signing.ReceiptTag, seamDoc); err != nil {
+		t.Fatalf("the ring no longer signs a receipt: %v", err)
 	}
 }
