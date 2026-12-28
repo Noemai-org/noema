@@ -33,3 +33,27 @@ Overlap (3b): no open PR touches `platform/db/debt01_closure_test.go`; the file 
 - Open questions (EL): does the PERD amendment (criterion 1) merge state satisfy; supersede record for #94/#90.
 - Files to read first: `services/core/migrations/0013_receipt_signature.sql`, `platform/db/sig_test.go`.
 - Do not touch: held-out/oracle, migrations 0013/0014.
+
+# Session 2026-12-28 · SEC-13 · BO1: review sweep of noema#1911 (Codex, SR2, SR)
+
+## Session summary
+- What changed (PR https://github.com/Noemai-org/noema/pull/1911): SR2's blocking condition 1 (four faults the pin missed: A, B, E, L). Red `ef9028de9` adds four planted faults to `debt01_mutants_test.go` (24 cases now); green `d0294b34e` changes the pin: of the triggers that fire on INSERT there must be exactly one, running `public.execution_receipt_verify()` itself (A and B); the verifier's text must hash to the text migration 0013 created (E; replaces the regex over `prosrc`); no table inherits from or is the parent of the receipt table (L). The claim in the test header, this file and the PR body is narrowed to what is checked.
+- Not proven here: no PostgreSQL 17.11 with pgsodium in this container, so neither commit ran locally beyond `go vet`; CI is the first run. The red run was queued at the time of writing (A770: "red not observed in CI: queue" comment posted on the PR).
+- Finding table:
+
+| Reviewer, date | Finding | State at the current head |
+|---|---|---|
+| SR2 26 Dec 1 | the pin stays green with the property false (procedure, BEGIN ATOMIC, quoted name, view, WHEN (false), RETURN NEW, column grant, role membership, EXECUTE grants) | fixed; SR2 confirmed cases 1 to 15 red as planted at `f41a9d4c0` |
+| SR2 26 Dec 2 and 17:51 3 | the claim is false as written | narrowed in this sweep (header, this file, PR body): the pin catches the 24 planted kinds only |
+| SR2 26 Dec 3 | `noema_migrator` can register a key | named in the closure note (above); fixed |
+| SR2 27 Dec new 1 | mutant case poisons the cluster | fixed at `baf1a176f` (probe roles, cleanup); SR2 confirmed |
+| SR2 17:51 condition 1: A, B, E, L | four faults still pass the pin | red `ef9028de9`, green `d0294b34e`; CI proof pending |
+| SR2 17:51 condition 2 | body links the green run at `baf1a176f` and drops failed/pending lines | done in the body |
+| SR2 17:51 condition 3 | case 16 no variant on `execution_rw` itself | OPEN, non-blocking: case 16 still plants on the probe role `debt01_probe_member`; the pin's check on the named role `execution_rw` is not exercised by a planted membership. Reason: a membership on `execution_rw` outlives the case in the shared cluster and poisons two other tests |
+| SR2 condition 4 | SR does the SEC-13 validation itself before EL closes DEBT-01 | SR's |
+| Codex 27 Dec 00:36 and 10:47 | all paths from the live catalog; closure pending until EL/SR reproduce effective grants on a real database and the rotation drill passes; CI on the exact head | DEBT-01 stays OPEN; the pin reads the catalog of the migrated test cluster, not a deployed database; the rotation drill has not run |
+| SR 27 Dec 20:44 | counting read NOT READY: Draft and substance | open by design |
+
+## Pre-work for the next agent
+- Exact next step: read CI at the head (the DB tests run in `core`); if a new case is red as planted, the red is the proof; if the clean-database test is red, read the violation text (the trigger row format or the verifier hash are the likely causes).
+- Do not touch: held-out and oracle material; migrations 0013 and 0014 (a migration that changes the verifier must change the hash pin in the same pull request).
