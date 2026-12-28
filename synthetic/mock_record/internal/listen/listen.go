@@ -1,6 +1,6 @@
 // Package listen opens the truth listener on one network only. mock_record sits on two Docker networks (PERD 65.1): tushe_net, where the runtime reaches it, and bench_net, where the oracle's truth client does.
 // A listener on every interface would be reachable from both. The service's own database is on bench_net only, so a truth address with no host is bound to the one local IPv4 address that shares a
-// subnet with the database (the pattern of mock_case). If that address cannot be found, or is not unique, nothing is opened: the service refuses to start. SYNTHETIC (A861, A862, INV-22).
+// subnet with the database. If that address cannot be found, or is not unique, nothing is opened: the service refuses to start. SYNTHETIC (A861, A862, INV-22).
 package listen
 
 import (

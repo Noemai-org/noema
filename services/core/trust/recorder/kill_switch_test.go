@@ -6,7 +6,7 @@ package recorder_test
 
 import (
 	"errors"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -112,7 +112,7 @@ func TestPUS06TheRefusalIsMadeBeforeTheFirstWriteInTheCallersTransaction(t *test
 		var n int
 		q := `SELECT count(*) FROM ` + table
 		if table == "decision_record" {
-			q = recordsQ // the world's seeded SYNTHETIC ESCALATE disposition is not a write of this test
+			q = recordsQ
 		}
 		if err := tx.QueryRow(ctx(t), q).Scan(&n); err != nil {
 			t.Fatal(err)
@@ -144,12 +144,13 @@ func TestPUS06ADecisionWithNoStepStillRecordsWhileTheSwitchIsOn(t *testing.T) {
 		t.Errorf("%d grants, want 0", n)
 	}
 	got := w.events(t)
-	if len(got) != 3 {
-		t.Fatalf("events %v, want three DECISION_MADE", got)
+	want := []string{"POLICY_EVALUATED:", "DECISION_MADE:", "POLICY_EVALUATED:", "DECISION_MADE:", "TRUST_REFUSED:", "POLICY_EVALUATED:", "DECISION_MADE:"}
+	if len(got) != len(want) {
+		t.Fatalf("events %v, want a POLICY_EVALUATED (TRU-08) and a DECISION_MADE for each of the three, and a TRUST_REFUSED (TRU-14) for the REJECT", got)
 	}
-	for _, e := range got {
-		if e[:13] != "DECISION_MADE" {
-			t.Errorf("event %s, want DECISION_MADE", e)
+	for i, e := range got {
+		if !strings.HasPrefix(e, want[i]) {
+			t.Errorf("event %d is %s, want %s", i, e, want[i])
 		}
 	}
 	if n := w.grantIssuedEvents(t, tenant); n != 0 {
@@ -163,7 +164,7 @@ func TestPUS06TheSwitchIsReadAtEveryWriteAndOffMeansNormal(t *testing.T) {
 	w := newWorld(t)
 	b := evaluated(t)
 	_ = b
-	mk := func(snapshot string) recorder.Request { // another sealed snapshot is another input (A186), of the intent the seeded disposition belongs to (A542)
+	mk := func(snapshot string) recorder.Request { // another sealed snapshot is another input (A186)
 		sb := evaluatedWith(t, snapshot, "3.1")
 		return request(t, decision(t, decide.Allow, sb), sb, step(t))
 	}
@@ -205,14 +206,8 @@ func TestPUS06AnotherTenantsSwitchDoesNotAffectThisTenant(t *testing.T) {
 	w.setSwitch(t, tenant, true)
 	w.setSwitch(t, otherTenant, false)
 	bb := newTenantTrust(t, w, otherTenant)
-	const otherDisposition = "dec_SEEDDISPB" // ten_bb's own SYNTHETIC ESCALATE disposition (the world seeds ten_aa's only)
-	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
-		VALUES ($1, $2, jsonb_set(jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), '{intent_id}', '"int_01J9X3"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
-		otherDisposition, otherTenant, testpg.DecisionDocJSON(otherDisposition, otherTenant, string(h(1)), testpg.FixturePolicyVersion, "corr_synth01"), string(h(1))); err != nil {
-		t.Fatal(err)
-	}
 	rb := request(t, decision(t, decide.Allow, b), b, step(t))
-	rb.TenantID, rb.DispositionDecisionID = otherTenant, otherDisposition
+	rb.TenantID = otherTenant
 	if res, err := w.writeVia(t, bb, rb); err != nil || len(res.Grants) != 1 {
 		t.Fatalf("ten_bb with only ten_aa's switch on: %+v %v", res, err)
 	}
@@ -222,7 +217,7 @@ func TestPUS06AnotherTenantsSwitchDoesNotAffectThisTenant(t *testing.T) {
 	// and ten_bb's switch on stops ten_bb, as ten_aa's stops ten_aa
 	w.setSwitch(t, otherTenant, true)
 	rb2 := request(t, decision(t, decide.Allow, b), b, step(t))
-	rb2.TenantID, rb2.IntentID, rb2.DispositionDecisionID = otherTenant, "int_01B", otherDisposition
+	rb2.TenantID, rb2.IntentID = otherTenant, "int_01B"
 	if _, err := w.writeVia(t, bb, rb2); !errors.Is(err, recorder.ErrWritesDisabled) {
 		t.Fatalf("ten_bb with its own switch on: %v", err)
 	}

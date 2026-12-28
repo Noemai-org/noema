@@ -361,7 +361,7 @@ func EvidenceVerifyLogin(t testing.TB, dsn string) *pgxpool.Pool {
 // group is the per-power group role, for example "execution_rw".
 func TenantLogin(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant string) *pgxpool.Pool {
 	t.Helper()
-	return login(t, admin, dsn, group, tenant, "")
+	return login(t, admin, dsn, group, tenant, "", "")
 }
 
 // EmitterLogin is TenantLogin for a login that the mapping binds to one emitter that is not a power (DEBT-07, docs#106 R16), for
@@ -369,10 +369,11 @@ func TenantLogin(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant string) *
 // power role: record_insert_t lets it write that emitter and the database lets it do nothing more.
 func EmitterLogin(t testing.TB, admin *pgxpool.Pool, dsn, tenant, emitter string) *pgxpool.Pool {
 	t.Helper()
-	return login(t, admin, dsn, "record_emitter", tenant, emitter)
+	return login(t, admin, dsn, "record_emitter", tenant, emitter, "")
 }
 
-func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string) *pgxpool.Pool {
+// login makes the login role and its mapping. variant tells apart two logins of one tenant and emitter in one database: each is a holder of its own.
+func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter, variant string) *pgxpool.Pool {
 	t.Helper()
 	power, ok := powerOf[group]
 	if !ok {
@@ -386,7 +387,7 @@ func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string
 	role := group + "__" + tenant + "_" + dbName
 	if emitter != "" {
 		sum := sha256.Sum256([]byte(emitter))
-		role = fmt.Sprintf("%s__%s_e%x_%s", group, tenant, sum[:3], dbName)
+		role = fmt.Sprintf("%s__%s_e%x%s_%s", group, tenant, sum[:3], variant, dbName)
 	}
 	quoted := pgx.Identifier{role}.Sanitize()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

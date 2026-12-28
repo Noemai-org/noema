@@ -80,6 +80,46 @@ func TestEveryAnswerOfTheConnectorIsItsOwnTransportClass(t *testing.T) {
 	}
 }
 
+// EC-E06 (REQ-EXE-002; INV-08): the target refused the same key with another payload. It is a refusal, and the controller must hear that it was a collision, because that is a security event.
+func TestATargetThatRefusesTheKeyWithAnotherPayloadIsReportedAsACollision(t *testing.T) {
+	for code, want := range map[string]bool{"IDEMPOTENCY_CONFLICT": true, "SUBJECT_HELD": false, "idempotency_conflict": false} {
+		a := &applier{answer: `{"schema_version":"1.0","operation":"apply","kind":"response","result":"REFUSED","code":"` + code + `"}`}
+		got := bridge.ConnectorDispatcher{Table: governedTable(t), Connector: a}.Dispatch(context.Background(), request())
+		if got.Class != controller.TransportRejected4xx || got.RawCode != code || got.KeyCollision != want {
+			t.Errorf("%s: got %+v; want a refusal with collision %t", code, got, want)
+		}
+	}
+}
+
+// REQ-CAP-002, INV-03, INV-12: a request that cannot be written whole never reaches the connector, and says why.
+func TestAWriteThatIsNotWholeIsNotSent(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*controller.DispatchRequest)
+		raw    string
+	}{
+		"no principal":      {func(r *controller.DispatchRequest) { r.PrincipalID = "" }, "NO_ADAPTER_FOR_CAPABILITY"},
+		"no key":            {func(r *controller.DispatchRequest) { r.IdempotencyKey = "" }, "NO_ADAPTER_FOR_CAPABILITY"},
+		"no tenant":         {func(r *controller.DispatchRequest) { r.TenantID = "" }, "NO_ADAPTER_FOR_CAPABILITY"},
+		"no descriptor":     {func(r *controller.DispatchRequest) { r.CapabilityID = "x.cap.other" }, "NO_ADAPTER_FOR_CAPABILITY"},
+		"unknown parameter": {func(r *controller.DispatchRequest) { r.Params["extra"] = "1" }, "UNKNOWN_PARAMETER"},
+		"not UTF-8":         {func(r *controller.DispatchRequest) { r.Params["thing"] = "a\xff" }, "PARAMETER_NOT_ENCODABLE"}, // the encoder would replace it, and the value sent would not be the one the grant's hash covers
+		"a list":            {func(r *controller.DispatchRequest) { r.Params["thing"] = []string{"a"} }, "PARAMETER_NOT_ENCODABLE"},
+		"an object":         {func(r *controller.DispatchRequest) { r.Params["thing"] = map[string]any{} }, "PARAMETER_NOT_ENCODABLE"},
+		"two versions": {func(r *controller.DispatchRequest) { // which one the write is conditional on would be a guess
+			r.ExpectedFrom = append(r.ExpectedFrom, controller.TargetVersion{ResourceRef: r.TargetRef, VersionToken: "v8"})
+		}, "TWO_EXPECTED_VERSIONS"},
+		"no version": {func(r *controller.DispatchRequest) { r.ExpectedFrom = nil }, "NO_EXPECTED_VERSION"}, // a governed write is conditional (REQ-EXE-004)
+	} {
+		a := &applier{answer: `{}`}
+		req := request()
+		c.change(&req)
+		got := bridge.ConnectorDispatcher{Table: governedTable(t), Connector: a}.Dispatch(context.Background(), req)
+		if got.Class != controller.TransportDefect || got.RawCode != c.raw || len(a.got) != 0 {
+			t.Errorf("%s: got %+v after %d writes, want the defect %s and none", name, got, len(a.got), c.raw)
+		}
+	}
+}
+
 func TestNothingIsSentWithoutADescriptorAParameterTheDescriptorKnowsOrASlot(t *testing.T) {
 	cases := map[string]func(*controller.DispatchRequest){
 		"unmapped capability": func(r *controller.DispatchRequest) { r.CapabilityID = "x.cap.other" },

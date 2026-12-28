@@ -1,7 +1,7 @@
 package main
 
 // TRU-02 (REQ-TRU-005, REQ-OPS-003, REQ-AUD-001; INV-09, INV-12, INV-21, AGENT-13): the policy publication command. Every test runs the command's own run function against a throwaway
-// PostgreSQL database with the real migrations, the real Trust login of a tenant and the real Record signer, and reads the result back as Execution does (policystore.Active) and
+// PostgreSQL database with the real migrations, the real admin emitter login of a tenant and the real Record signer, and reads the result back as Execution does (policystore.Active) and
 // from the Record. The pack is the shipped packs/fintech_v1.json or a copy of it with the policy changed. All data is SYNTHETIC.
 //
 // The publication row keeps the hash of the policy document (ruling on noema#771, interim), so a second document under the same version is refused as document_changed. The documents
@@ -22,11 +22,11 @@ import (
 // REQ-TRU-005, INV-09: the version in force for the tenant is the one the pack's document names, and Execution reads it back as policy_id@version.
 func TestPublishesThePackPolicyVersionAndActiveReadsItBack(t *testing.T) {
 	w := newWorld(t)
-	o := w.publish(tenantA, w.trustA)
+	o := w.publish(tenantA, w.opA)
 	if o.code != 0 || o.rep.Result != "published" || o.rep.Policy != "fin.pol@3.1" || o.rep.TenantID != tenantA {
 		t.Fatalf("exit %d, report %+v, stderr %q; want 0, published fin.pol@3.1", o.code, o.rep, o.err)
 	}
-	if o.rep.Event != "policy_publish" || o.rep.Service != "policypublish" || o.rep.Power != "trust" || o.rep.Level != "info" || !strings.HasPrefix(o.rep.CorrelationID, "corr_") {
+	if o.rep.Event != "policy_publish" || o.rep.Service != "policypublish" || o.rep.Power != "operator" || o.rep.Level != "info" || !strings.HasPrefix(o.rep.CorrelationID, "corr_") {
 		t.Fatalf("the log line lacks its fields: %+v", o.rep)
 	}
 	if v := w.activeAsExecution(); v != "fin.pol@3.1" {
@@ -36,9 +36,9 @@ func TestPublishesThePackPolicyVersionAndActiveReadsItBack(t *testing.T) {
 	if err := w.admin.QueryRow(ctx(t), `SELECT event_type, written_by, actor, object_ref, payload::text, correlation_id FROM record_event WHERE tenant_id = $1`, tenantA).Scan(&typ, &by, &actor, &ref, &payload, &corr); err != nil {
 		t.Fatal(err)
 	}
-	// INV-12, A474: the publisher is the authenticated database role of the Trust login, on the row and as the event's actor; no argument names it
-	role := w.sessionUser(w.trustA)
-	if typ != "POLICY_PUBLISHED" || by != "core-trust" || actor != "admin:"+role || ref != "pol_fin_pol_3_1" || corr != o.rep.CorrelationID {
+	// INV-12, A474: the publisher is the authenticated database role of the admin login, on the row and as the event's actor; no argument names it
+	role := w.sessionUser(w.opA)
+	if typ != "POLICY_PUBLISHED" || by != "admin" || actor != "admin:"+role || ref != "pol_fin_pol_3_1" || corr != o.rep.CorrelationID {
 		t.Fatalf("event %s by %s actor %s ref %s correlation %s, want actor admin:%s", typ, by, actor, ref, corr, role)
 	}
 	var rowBy string
@@ -62,10 +62,10 @@ func TestPublishesThePackPolicyVersionAndActiveReadsItBack(t *testing.T) {
 // Idempotent: a second run with the same pack changes nothing, says so, and exits 0 (a seed script may run twice).
 func TestASecondRunWithTheSameVersionIsANoOpThatSaysAlreadyPublished(t *testing.T) {
 	w := newWorld(t)
-	if o := w.publish(tenantA, w.trustA); o.code != 0 {
+	if o := w.publish(tenantA, w.opA); o.code != 0 {
 		t.Fatalf("first run: exit %d %q", o.code, o.err)
 	}
-	o := w.publish(tenantA, w.trustA)
+	o := w.publish(tenantA, w.opA)
 	if o.code != 0 || o.rep.Result != "already_published" || o.rep.Policy != "fin.pol@3.1" {
 		t.Fatalf("second run: exit %d, report %+v, stderr %q; want 0, already_published", o.code, o.rep, o.err)
 	}
@@ -84,7 +84,7 @@ func TestASecondRunWithTheSameVersionIsANoOpThatSaysAlreadyPublished(t *testing.
 // The version comes from the document, never from a flag: a newer document is published and becomes active; the older one after it is refused as policystore requires.
 func TestANewerPackVersionPublishesAndAnOlderOneAfterItIsRefused(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	newer := variantPack(t, withVersion("3.2"))
 	if o := w.run(w.args(tenantA, login, packRoot)...); o.code != 0 || o.rep.Policy != "fin.pol@3.1" {
 		t.Fatalf("3.1: exit %d %+v", o.code, o.rep)
@@ -107,10 +107,10 @@ func TestANewerPackVersionPublishesAndAnOlderOneAfterItIsRefused(t *testing.T) {
 	}
 }
 
-// REQ-SEC-004, INV-12: a tenant that does not exist, or that the login is not the Trust login of, is refused with one answer, before anything is written.
+// REQ-SEC-004, INV-12: a tenant that does not exist, or that the login is not the admin login of, is refused with one answer, before anything is written.
 func TestAnUnknownTenantIsRefusedAndNothingIsWritten(t *testing.T) {
 	w := newWorld(t)
-	o := w.run(w.args("ten_zz", w.login("trust-a", w.trustA), packRoot)...)
+	o := w.run(w.args("ten_zz", w.login("operator-a", w.opA), packRoot)...)
 	if o.code != 1 || o.rep.Result != "refused" || o.rep.Reason != "login_not_for_tenant" {
 		t.Fatalf("unknown tenant: exit %d, report %+v, stderr %q", o.code, o.rep, o.err)
 	}
@@ -120,7 +120,8 @@ func TestAnUnknownTenantIsRefusedAndNothingIsWritten(t *testing.T) {
 func TestAWrongLoginIsRefusedAndNothingIsWritten(t *testing.T) {
 	w := newWorld(t)
 	for name, dsn := range map[string]string{
-		"another tenant's trust login": w.login("trust-b", w.trustB),
+		"another tenant's admin login": w.login("operator-b", w.opB),
+		"the tenant's trust login":     w.login("trust-a", w.trustA), // the core's runtime process holds it (SEC-04, A1963)
 		"the tenant's execution login": w.login("exec-a", w.exeA),
 		"the administrator (unmapped)": w.dsnFile("admin", w.adminDSN),
 	} {
@@ -132,10 +133,10 @@ func TestAWrongLoginIsRefusedAndNothingIsWritten(t *testing.T) {
 	w.nothingWritten()
 }
 
-// A login that may only read must not learn "already published" either: the login is checked before the active version is read.
-func TestALoginThatIsNotTheTrustLoginIsRefusedEvenWhenThePolicyIsAlreadyPublished(t *testing.T) {
+// A login that may only read must not learn "already published" either: the database refuses the login before it compares a version.
+func TestALoginThatIsNotTheOperatorsIsRefusedEvenWhenThePolicyIsAlreadyPublished(t *testing.T) {
 	w := newWorld(t)
-	if o := w.publish(tenantA, w.trustA); o.code != 0 {
+	if o := w.publish(tenantA, w.opA); o.code != 0 {
 		t.Fatalf("publish: exit %d %q", o.code, o.err)
 	}
 	o := w.run(w.args(tenantA, w.login("exec-a", w.exeA), packRoot)...)
@@ -147,8 +148,8 @@ func TestALoginThatIsNotTheTrustLoginIsRefusedEvenWhenThePolicyIsAlreadyPublishe
 // AGENT-13: no DSN, password, login name or driver text in the output, on success, on a refusal and when the database cannot be reached.
 func TestTheOutputHoldsNoCredentialAndNoDriverText(t *testing.T) {
 	w := newWorld(t)
-	good := w.login("trust-a", w.trustA)
-	cfg := w.trustA.Config().ConnConfig
+	good := w.login("operator-a", w.opA)
+	cfg := w.opA.Config().ConnConfig
 	unreachable := w.dsnFile("down", "postgres://svc_secretname:SECRETPW@127.0.0.1:1/secretdb?sslmode=disable&connect_timeout=2")
 	unknownKeys := t.TempDir()
 	writeKey(t, unknownKeys, "a key nobody registered")
@@ -165,7 +166,7 @@ func TestTheOutputHoldsNoCredentialAndNoDriverText(t *testing.T) {
 	}
 	for name, o := range cases {
 		text := o.out + o.err
-		for _, banned := range []string{cfg.User, "SECRETPW", "svc_secretname", "secretdb", "postgres://", "password", "pgconn", "ERROR:", "policystore", "record_insert", w.trustA.Config().ConnString()} {
+		for _, banned := range []string{cfg.User, "SECRETPW", "svc_secretname", "secretdb", "postgres://", "password", "pgconn", "ERROR:", "policystore", "record_insert", w.opA.Config().ConnString()} {
 			if banned != "" && strings.Contains(text, banned) {
 				t.Errorf("%s: the output holds %q:\n%s", name, banned, text)
 			}
@@ -175,7 +176,7 @@ func TestTheOutputHoldsNoCredentialAndNoDriverText(t *testing.T) {
 
 func TestTheDocumentNamesThePolicyAndNoFlagDoes(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	for _, extra := range [][]string{{"--policy-id", "fin.other"}, {"--version", "9.9"}, {"--dsn", "postgres://x"}} {
 		if o := w.run(append(w.args(tenantA, login, packRoot), extra...)...); o.code != 2 {
 			t.Errorf("%v: exit %d, want 2 (unknown flag)", extra, o.code)
@@ -188,7 +189,7 @@ func TestTheDocumentNamesThePolicyAndNoFlagDoes(t *testing.T) {
 // refusal (exit 2) with the fixed usage line, which does not mention the flag, never echoes the value, and writes nothing and prints no result line.
 func TestThePublishedByFlagIsRefusedAndItsValueIsNeverEchoed(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	const probe = "adm_probe_zq7"
 	for _, extra := range [][]string{{"--published-by", probe}, {"--published-by=" + probe}, {"-published-by", probe}, {"-published-by=" + probe}, {"--published-by", ""}} {
 		o := w.run(append(w.args(tenantA, login, packRoot), extra...)...)
@@ -214,7 +215,7 @@ func TestTheUsageLineHasNoPublisherFlag(t *testing.T) {
 
 func TestAMissingOrMalformedArgumentIsAUsageError(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	full := w.args(tenantA, login, packRoot)
 	for i := 0; i < len(full); i += 2 {
 		args := append(append([]string{}, full[:i]...), full[i+2:]...)
@@ -238,7 +239,7 @@ func TestAMissingOrMalformedArgumentIsAUsageError(t *testing.T) {
 // REQ-TRU-004: a document the policy loader refuses is never published: nothing is written.
 func TestAnInvalidPolicyDocumentIsRefusedBeforeAnyWrite(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	rules := func(pol map[string]any) []any { return pol["rules"].([]any) }
 	cases := map[string]string{
 		"a rule for a capability the pack does not register": variantPack(t, func(pol map[string]any) bool {
@@ -264,7 +265,7 @@ func TestAnInvalidPolicyDocumentIsRefusedBeforeAnyWrite(t *testing.T) {
 // The publication store's patterns are not the command's to restate: a version it refuses is refused with its own reason, and nothing is written.
 func TestARequestOutsideThePublicationStoresPatternsIsRefused(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	if o := w.run(w.args(tenantA, login, variantPack(t, withVersion("3.1.0")))...); o.code != 1 || o.rep.Reason != "invalid_request" {
 		t.Errorf("version 3.1.0: exit %d, report %+v; want 1, invalid_request", o.code, o.rep)
 	}
@@ -274,7 +275,7 @@ func TestARequestOutsideThePublicationStoresPatternsIsRefused(t *testing.T) {
 // The pack file is read inside the pack directory only: a name with a separator, and a link that leaves the directory, cannot be read.
 func TestAPackFileThatLeavesThePackDirectoryCannotBeRead(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	real, err := filepath.Abs(filepath.Join(packRoot, packName))
 	if err != nil {
 		t.Fatal(err)
@@ -300,7 +301,7 @@ func TestAPackFileThatLeavesThePackDirectoryCannotBeRead(t *testing.T) {
 func TestADsnFileThatCannotBeUsedIsRefused(t *testing.T) {
 	w := newWorld(t)
 	// An empty DSN must not fall back to the ambient PG* settings: they name the tenant's own login here, so a fallback would publish.
-	cfg := w.trustA.Config().ConnConfig
+	cfg := w.opA.Config().ConnConfig
 	t.Setenv("PGHOST", cfg.Host)
 	t.Setenv("PGPORT", strconv.Itoa(int(cfg.Port)))
 	t.Setenv("PGUSER", cfg.User)
@@ -309,7 +310,7 @@ func TestADsnFileThatCannotBeUsedIsRefused(t *testing.T) {
 	empty := w.dsnFile("empty", "")
 	garbage := w.dsnFile("garbage", "this is not a DSN SECRETWORD")
 	link := filepath.Join(w.files, "link")
-	if err := os.Symlink(w.login("trust-a", w.trustA), link); err != nil {
+	if err := os.Symlink(w.login("operator-a", w.opA), link); err != nil {
 		t.Fatal(err)
 	}
 	for name, path := range map[string]string{"missing": filepath.Join(w.files, "nowhere"), "empty": empty, "unparsable": garbage, "a link": link, "a directory": w.files} {
@@ -329,7 +330,7 @@ func TestWhenTheRecordAppendFailsNoPublicationIsKept(t *testing.T) {
 	w := newWorld(t)
 	unknown := t.TempDir()
 	writeKey(t, unknown, "a key nobody registered")
-	args := w.args(tenantA, w.login("trust-a", w.trustA), packRoot)
+	args := w.args(tenantA, w.login("operator-a", w.opA), packRoot)
 	args[keyDirAt] = unknown
 	if o := w.run(args...); o.code != 2 || o.rep.Result != "error" {
 		t.Fatalf("exit %d, report %+v, stderr %q; want 2, error", o.code, o.rep, o.err)
@@ -342,7 +343,7 @@ func TestWhenTheRecordAppendFailsNoPublicationIsKept(t *testing.T) {
 
 func TestAKeyDirectoryWithNoKeyCannotSign(t *testing.T) {
 	w := newWorld(t)
-	args := w.args(tenantA, w.login("trust-a", w.trustA), packRoot)
+	args := w.args(tenantA, w.login("operator-a", w.opA), packRoot)
 	args[keyDirAt] = t.TempDir()
 	if o := w.run(args...); o.code != 2 {
 		t.Fatalf("exit %d, want 2", o.code)
@@ -357,7 +358,7 @@ func TestAKeyDirectoryWithNoKeyCannotSign(t *testing.T) {
 // Two seed scripts at once: both succeed, one publishes, the other finds it already published (the database serialises the version check).
 func TestTwoRunsAtOnceLeaveOnePublicationAndBothSucceed(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	const runs = 6
 	results := make([]outcome, runs)
 	var wg sync.WaitGroup
@@ -393,17 +394,17 @@ func TestTheKeyOverlapIsTheCallersNumber(t *testing.T) {
 	w := newWorld(t)
 	seed := make([]byte, 32)
 	copy(seed, "policypublish second key")
-	if err := os.WriteFile(filepath.Join(w.keyDir, "core-trust.ed25519.2.key"), []byte(hex.EncodeToString(seed)+"\n"), 0o400); err != nil {
+	if err := os.WriteFile(filepath.Join(w.keyDir, "admin.ed25519.2.key"), []byte(hex.EncodeToString(seed)+"\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
-	ring, err := signing.LoadRing("core-trust", w.keyDir, signing.Options{MaxActive: 2})
+	ring, err := signing.LoadRing("admin", w.keyDir, signing.Options{MaxActive: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.admin.Exec(ctx(t), `SELECT key_register('core-trust', 2, $1)`, []byte(ring.PublicKeys()["core-trust.ed25519.2"])); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `SELECT key_register('admin', 2, $1)`, []byte(ring.PublicKeys()["admin.ed25519.2"])); err != nil {
 		t.Fatal(err)
 	}
-	args := w.args(tenantA, w.login("trust-a", w.trustA), packRoot)
+	args := w.args(tenantA, w.login("operator-a", w.opA), packRoot)
 	args[keyDirAt+2] = "1"
 	if o := w.run(args...); o.code != 2 {
 		t.Fatalf("two keys under a limit of 1: exit %d, want 2", o.code)
@@ -417,8 +418,8 @@ func TestTheKeyOverlapIsTheCallersNumber(t *testing.T) {
 	if err := w.admin.QueryRow(ctx(t), `SELECT sig_key_id FROM record_event WHERE event_type = 'POLICY_PUBLISHED'`).Scan(&keyID); err != nil {
 		t.Fatal(err)
 	}
-	if keyID != "core-trust.ed25519.2" {
-		t.Fatalf("signed under %s, want the newest key core-trust.ed25519.2", keyID)
+	if keyID != "admin.ed25519.2" {
+		t.Fatalf("signed under %s, want the newest key admin.ed25519.2", keyID)
 	}
 }
 
@@ -444,7 +445,7 @@ func TestAConnectionErrorValueCarriesNoCredential(t *testing.T) {
 func TestThePublicationCarriesTheHashOfThePacksPolicyDocument(t *testing.T) {
 	w := newWorld(t)
 	want := packPolicyHash(t, packRoot)
-	o := w.publish(tenantA, w.trustA)
+	o := w.publish(tenantA, w.opA)
 	if o.code != 0 || o.rep.Result != "published" {
 		t.Fatalf("exit %d, report %+v, stderr %q", o.code, o.rep, o.err)
 	}
@@ -459,7 +460,7 @@ func TestThePublicationCarriesTheHashOfThePacksPolicyDocument(t *testing.T) {
 // AGENT-13: the output names the hash and never the document: no rule ID, reason code or condition of the policy appears on stdout or stderr.
 func TestTheOutputHoldsTheHashAndNeverTheDocument(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	all := w.run(w.args(tenantA, login, packRoot)...)
 	again := w.run(w.args(tenantA, login, packRoot)...)
 	changed := w.run(w.args(tenantA, login, variantPack(t, changeReason))...)
@@ -478,7 +479,7 @@ func TestTheOutputHoldsTheHashAndNeverTheDocument(t *testing.T) {
 // REQ-TRU-005, INV-21: the same document run again is one publication, whatever its spelling: the document is hashed in its canonical form, so key order and whitespace do not count.
 func TestTheSameDocumentInAnotherSpellingIsAlreadyPublished(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	first := w.run(w.args(tenantA, login, packRoot)...)
 	respelt := variantPack(t, sameDocument)
 	if a, b := packPolicyHash(t, packRoot), packPolicyHash(t, respelt); a != b {
@@ -497,7 +498,7 @@ func TestTheSameDocumentInAnotherSpellingIsAlreadyPublished(t *testing.T) {
 // already published; nothing is written, the stored hash and the active version are unchanged.
 func TestADifferentDocumentUnderTheActiveVersionIsRefusedAsDocumentChanged(t *testing.T) {
 	w := newWorld(t)
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	first := w.run(w.args(tenantA, login, packRoot)...)
 	if first.code != 0 {
 		t.Fatalf("first run: exit %d %q", first.code, first.err)
@@ -538,7 +539,7 @@ func TestADifferentDocumentUnderTheActiveVersionIsRefusedAsDocumentChanged(t *te
 // REQ-SEC-004: one tenant's refusal does not touch another's publication of the same version, and each keeps its own hash.
 func TestDocumentHashesAreKeptPerTenant(t *testing.T) {
 	w := newWorld(t)
-	a, b := w.login("trust-a", w.trustA), w.login("trust-b", w.trustB)
+	a, b := w.login("operator-a", w.opA), w.login("operator-b", w.opB)
 	changed := variantPack(t, changeReason)
 	if o := w.run(w.args(tenantA, a, packRoot)...); o.code != 0 {
 		t.Fatalf("A: exit %d %q", o.code, o.err)
@@ -565,7 +566,7 @@ func TestDocumentHashesAreKeptPerTenant(t *testing.T) {
 // nothing, and a new version publishes as usual.
 func TestALegacyPublicationWithNoHashIsRefusedAsDocumentUnknownAndANewVersionPublishes(t *testing.T) {
 	w := newLegacyWorld(t, "3.1")
-	login := w.login("trust-a", w.trustA)
+	login := w.login("operator-a", w.opA)
 	o := w.run(w.args(tenantA, login, packRoot)...)
 	if o.code != 1 || o.rep.Result != "refused" || o.rep.Reason != "document_unknown" || o.err == "" {
 		t.Fatalf("exit %d, report %+v, stderr %q; want 1, refused, document_unknown", o.code, o.rep, o.err)
