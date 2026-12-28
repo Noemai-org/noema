@@ -3,7 +3,7 @@ package trustpack_test
 // UND-07 (REQ-INT-005, REQ-CAP-002; INV-05, INV-16, INV-18, BD-08; US-10, US-22, PUS-03). Every refusal below runs the REAL intake (T1 to T15) over the REAL pack adapters
 // (Capabilities, Scope, Authority of the shipped fintech pack) and proves what the PERD asks of an out-of-scope or prohibited request: the rejection comes from the registry,
 // never from the model; it is REJECT with the one core reason code the step owns; NOTHING about a target is read before it (no candidates, ownership, evidence, reconciliation,
-// policy, clock, confirmation, plan or dispatch call); no grant exists (INV-03) and, if the intake records the refusal, the one record has no step and no plan hash; and the request ends there.
+// policy, clock, confirmation, plan or dispatch call); no grant exists (INV-03); exactly one Decision Record is asked for, keyed by the turn, with the refusal's reason, no step and no plan hash (A680); and the request ends there.
 //
 // The ports that read about a target and the Recorder are counting doubles (they are what the evaluation must NOT reach, or must reach exactly once); the adapters under test are
 // the real ones, and every expectation is read from the pack files by the independent reader of helpers_test.go. SYNTHETIC data only (AGENT-25).
@@ -25,6 +25,7 @@ const (
 	und07Principal   = "usr_synth01"
 	und07Correlation = "corr_synth01"
 	und07DecisionID  = "dec_synth0001"
+	und07Turn        = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"
 )
 
 // refusalWorld is the stored intent the intake is asked about, the real adapters, and the doubles. calls names every double method that was reached, in order.
@@ -145,7 +146,7 @@ func (w *refusalWorld) service() *intake.Service {
 func (w *refusalWorld) evaluate(role string) intake.Result {
 	w.t.Helper()
 	res, err := w.service().Evaluate(ctx(w.t), intake.Request{Session: intake.Session{TenantID: tenant, PrincipalID: und07Principal, Role: role}, CorrelationID: und07Correlation,
-		IntentRef: intentIDForTest + "@1", EvidenceSnapshotID: "evs_synth0001"})
+		IntentRef: intentIDForTest + "@1", EvidenceSnapshotID: "evs_synth0001", TurnID: und07Turn})
 	if err != nil {
 		w.t.Fatalf("Evaluate: %v", err)
 	}
@@ -180,21 +181,25 @@ func requireRefusedBeforeAnyRead(t *testing.T, name string, w *refusalWorld, res
 	if n := len(res.Trace); n == 0 || res.Trace[n-1].Step != step || res.Trace[n-1].Result != decide.StepTerminal {
 		t.Errorf("%s: trace %v, want it to end terminal at %v", name, res.Trace, step)
 	}
-	// nothing about a target was read, nothing was planned, nothing was counted: no double is reached except, at most, the Recorder (the intake of this head does not record a
-	// refusal of T1 to T9 yet: A581/A574 are C1's; the assertion holds before and after that change).
-	for _, c := range w.calls {
-		if c != "Recorder.Record" {
-			t.Errorf("%s: the evaluation reached %v, want no read of a target and no plan before the refusal", name, w.calls)
-			break
-		}
+	// nothing about a target was read, nothing was planned, nothing was counted: the one port reached is the Recorder, once (A680, REQ-TRU-007, EC-E16).
+	if !reflect.DeepEqual(w.calls, []string{"Recorder.Record"}) {
+		t.Errorf("%s: the evaluation reached %v, want the Recorder once and no read of a target or plan before the refusal", name, w.calls)
 	}
-	if len(w.recorded) > 1 {
-		t.Fatalf("%s: %d Decision Records, want at most one", name, len(w.recorded))
+	if len(w.recorded) != 1 {
+		t.Fatalf("%s: %d Decision Records, want exactly one", name, len(w.recorded))
 	}
-	for _, r := range w.recorded {
-		if r.Decision.Outcome() != decide.Reject || len(r.Steps) != 0 || r.PlanHash != "" || r.ConfirmationRequest != nil {
-			t.Errorf("%s: the record is %s with %d steps, plan %q, confirmation %v; want a REJECT with none", name, r.Decision.Outcome(), len(r.Steps), r.PlanHash, r.ConfirmationRequest)
-		}
+	r := w.recorded[0]
+	if r.Decision.Outcome() != decide.Reject || !reflect.DeepEqual(reasonsOf(r.Decision), []string{reason}) || r.Decision.HasCompleteBasis() {
+		t.Errorf("%s: the record is %s %v (complete basis %v), want REJECT [%s] with no evidence and policy basis", name, r.Decision.Outcome(), reasonsOf(r.Decision), r.Decision.HasCompleteBasis(), reason)
+	}
+	if len(r.Steps) != 0 || r.PlanHash != "" || r.ConfirmationRequest != nil {
+		t.Errorf("%s: the record has %d steps, plan %q, confirmation %v; want none", name, len(r.Steps), r.PlanHash, r.ConfirmationRequest)
+	}
+	if r.TurnID != und07Turn || r.TenantID != tenant || r.PrincipalID != und07Principal || r.CorrelationID != und07Correlation || r.IntentID != intentIDForTest || r.IntentVersion != 1 {
+		t.Errorf("%s: the record names turn %q, tenant %q, principal %q, correlation %q, intent %s@%d; want this request's", name, r.TurnID, r.TenantID, r.PrincipalID, r.CorrelationID, r.IntentID, r.IntentVersion)
+	}
+	if res.DecisionID != und07DecisionID {
+		t.Errorf("%s: the result carries decision %q, want the recorded %q", name, res.DecisionID, und07DecisionID)
 	}
 	if len(res.GrantIDs) != 0 || res.ConfirmationRequestID != "" {
 		t.Errorf("%s: grants %v, confirmation %q; want no grant and no request (INV-03)", name, res.GrantIDs, res.ConfirmationRequestID)

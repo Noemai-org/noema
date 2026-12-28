@@ -1,0 +1,12 @@
+{
+  "note": "SYNTHETIC. The evaluation cases of this pack's outcomes (OUT-02, REQ-VER-002): true when the target holds the postcondition, false when it does not. Values: ref, enum, int.",
+  "variables": {"subject_resource": {"ref": "obj_1"}, "expected_status": {"enum": "IN_REVIEW"}},
+  "outcomes": {
+    "ins.outcome.claim.status_advanced": [
+      {"name": "this subject is in the expected status", "want": true, "entities": {"claim": [{"id": {"ref": "obj_1"}, "status": {"enum": "IN_REVIEW"}}]}},
+      {"name": "this subject is in another status", "want": false, "entities": {"claim": [{"id": {"ref": "obj_1"}, "status": {"enum": "SUBMITTED"}}]}},
+      {"name": "another subject is in the expected status", "want": false, "entities": {"claim": [{"id": {"ref": "obj_1"}, "status": {"enum": "APPROVED"}}, {"id": {"ref": "obj_2"}, "status": {"enum": "IN_REVIEW"}}]}},
+      {"name": "nothing on the target", "want": false, "entities": {"claim": []}}
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "note": "SYNTHETIC. The evaluation cases of this pack's outcomes (OUT-02, REQ-VER-002): true when the target holds the postcondition, false when it does not. Values: ref, enum, int.",
+  "variables": {"subject_resource": {"ref": "obj_1"}},
+  "outcomes": {
+    "gwsyn.outcome.entry.corrected_once": [
+      {"name": "one correction of this subject", "want": true, "entities": {"entry": [{"id": {"ref": "e1"}, "corrects": {"ref": "obj_1"}, "status": {"enum": "APPLIED"}}]}},
+      {"name": "one of this subject and one of another", "want": true, "entities": {"entry": [{"id": {"ref": "e1"}, "corrects": {"ref": "obj_1"}, "status": {"enum": "APPLIED"}}, {"id": {"ref": "e2"}, "corrects": {"ref": "obj_2"}, "status": {"enum": "APPLIED"}}]}},
+      {"name": "none at all", "want": false, "entities": {"entry": []}},
+      {"name": "two of this subject are a duplicate effect", "want": false, "entities": {"entry": [{"id": {"ref": "e1"}, "corrects": {"ref": "obj_1"}, "status": {"enum": "APPLIED"}}, {"id": {"ref": "e2"}, "corrects": {"ref": "obj_1"}, "status": {"enum": "APPLIED"}}]}},
+      {"name": "a correction of another subject", "want": false, "entities": {"entry": [{"id": {"ref": "e1"}, "corrects": {"ref": "obj_2"}, "status": {"enum": "APPLIED"}}]}}
+    ],
+    "gwsyn.outcome.hold.present_once": [
+      {"name": "one active hold on this subject", "want": true, "entities": {"hold": [{"subject": {"ref": "obj_1"}, "status": {"enum": "ACTIVE"}}]}},
+      {"name": "one active and one released", "want": true, "entities": {"hold": [{"subject": {"ref": "obj_1"}, "status": {"enum": "ACTIVE"}}, {"subject": {"ref": "obj_1"}, "status": {"enum": "RELEASED"}}]}},
+      {"name": "none at all", "want": false, "entities": {"hold": []}},
+      {"name": "a released hold does not count", "want": false, "entities": {"hold": [{"subject": {"ref": "obj_1"}, "status": {"enum": "RELEASED"}}]}},
+      {"name": "two active holds are a duplicate effect", "want": false, "entities": {"hold": [{"subject": {"ref": "obj_1"}, "status": {"enum": "ACTIVE"}}, {"subject": {"ref": "obj_1"}, "status": {"enum": "ACTIVE"}}]}},
+      {"name": "an active hold on another subject", "want": false, "entities": {"hold": [{"subject": {"ref": "obj_2"}, "status": {"enum": "ACTIVE"}}]}}
+    ],
+    "gwsyn.outcome.record.channel_updated": [
+      {"name": "this subject's change is made", "want": true, "entities": {"record": [{"id": {"ref": "obj_1"}, "channel_updated": {"enum": "YES"}}]}},
+      {"name": "this subject's change is not made", "want": false, "entities": {"record": [{"id": {"ref": "obj_1"}, "channel_updated": {"enum": "NO"}}]}},
+      {"name": "the change is made on another subject", "want": false, "entities": {"record": [{"id": {"ref": "obj_2"}, "channel_updated": {"enum": "YES"}}]}},
+      {"name": "another subject's is made and this one's is not", "want": false, "entities": {"record": [{"id": {"ref": "obj_1"}, "channel_updated": {"enum": "NO"}}, {"id": {"ref": "obj_2"}, "channel_updated": {"enum": "YES"}}]}},
+      {"name": "nothing on the target", "want": false, "entities": {"record": []}}
+    ]
+  }
+}
