@@ -173,3 +173,29 @@ Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
 - Open questions (Founder): the longest age and the factors of a step-up login on the synthetic benchmark; whether A2186's token lifetime and leeway also hold for this job.
 - Files to read first: `status/EXE-18.md`, `deploy/compose/bench-modes.yml`.
 - Do not touch: the required settings of `bench-modes.yml`.
+
+# Session 2026-12-28 16:50 WAT · TST-02 · BO1 fork (Founder order of 28 Dec 2026)
+
+## Session summary
+- What changed ([#1572](https://github.com/Noemai-org/noema/pull/1572)): merged `main` (conflicts in `benchmark/runner/reconstruction.py`, its test and this file). `main` already carries the scrub of a contract error through release [#1830](https://github.com/Noemai-org/noema/pull/1830) (`_PLAIN_NAME`, the path-based location); the PR's own earlier versions of the two files are dropped, as SR asked on 28 Dec (keep only what `main` lacks). What `main` lacked: an enum-shaped value that holds a run of five digits. Red `82b31587f` (4 failures: three values in a contract error and the rejection note), green `c46c95238` (`_REASON_NAME` refuses a run of five digits).
+- Why: SR2's finding 1 on 28 Dec 2026 (a key or value could carry a long digit run into the public log; AGENT-13, AGENTS 7). Against `main`'s scrub a key with a digit run was already withheld (`<other key>`); the live gap was a quoted UPPER_SNAKE value such as `'ACCT_4111222233334444'`, printed whole as if it were an enum name.
+- Base: the base PR [#1566](https://github.com/Noemai-org/noema/pull/1566) is merged (A941); the PR is retargeted to `main`.
+- Tests added: `test_a_contract_error_never_echoes_an_upper_snake_value_that_holds_a_long_digit_run` (REQ-TST-005; AGENT-13): three values and `_rejection_note`.
+- Debt entries: none. Conflicts raised: none.
+
+## Review findings at head `c79650c08`
+| Finding | Source | Action |
+|---|---|---|
+| Location key with a long digit run passes `_SEGMENT` | SR2 | Moot after the merge (`main`'s `_PLAIN_NAME` has no digit: `acct_4111222233334444` is `<other key>`, tested by `test_a_contract_error_never_echoes_a_key_that_is_not_a_plain_name`); the value-side gap is fixed (red then green above) |
+| Conflicts with `main`'s reworked `_scrub`; keep only what main lacks | SR | Done: `main`'s files kept, one test and one regex change added |
+| Base merged: retarget to `main` | SR | Done |
+| Audit every error surface; Unicode, control characters, nesting | Codex | The only raise site that carries body text is the contract error (checked earlier by IO); both quote styles, cut values and keys are tested on `main`; log and trace surfaces outside this file are outside this PR's allowlist |
+| `smoke` red inherited from [#1566](https://github.com/Noemai-org/noema/pull/1566); A1737 re-runs | SR, SR2 | Moot (the base merged); the A1737 re-run belongs to the earlier owner |
+
+## Attack pass
+- A value `'X12345678901'`, `'ACCT_4111222233334444'`, `'PROVIDER_UNAVAILABLE_00000'`: now `<non-enum value>`. A legitimate enum name (`PROVIDER_UNAVAILABLE`, `SCHEMA_INVALID`) still prints (the existing tests). No contract enum value in `contracts/` holds a run of five digits (grep of the contract files).
+- A run of four digits in an enum name still prints; four digits are not an account number by AGENTS 7 (mask to the last four).
+- Hand mutant: `(?!.*[0-9]{5})` removed from `_REASON_NAME`: the new test fails (that was the red).
+
+## Pre-work for the next agent
+- Exact next step: merge this PR or release [#1830](https://github.com/Noemai-org/noema/pull/1830), never both; the new commits are two lines.
