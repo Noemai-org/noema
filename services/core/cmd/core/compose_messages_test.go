@@ -556,3 +556,29 @@ func TestAMB03TheRouteIsBuiltOnlyWithEveryPart(t *testing.T) {
 	a.mount()
 	a.refused("a tenant with no store", a.post(q.ClarificationId, "opt_1"), http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE", 1)
 }
+
+// INV-12, INV-21, A186 (EL, 25 Dec): a request id that already decided one question gives the answer to another question its own decision, never the first one's. The id of the first question's
+// decision is sent again as the request id of the answer to the second; the answer is applied as a new version and Trust decides afresh, so the decision on the Record is a new one.
+func TestAMB03TheRequestIDOfOneQuestionGivesAnotherQuestionItsOwnDecision(t *testing.T) {
+	a := newAnsWorld(t)
+	reused := fmt.Sprintf("%s%d", clzTurn, a.turn+1) // the request id that decides the first question
+	first := a.question(1)
+	second := a.question(1) // a second question over a new set; the first is now stale
+	var firstDecision string
+	if err := a.admin.QueryRow(clzCtx(t), `SELECT payload ->> 'decision_id' FROM record_event WHERE event_type = 'DECISION_MADE' ORDER BY seq ASC LIMIT 1`).Scan(&firstDecision); err != nil {
+		t.Fatal(err)
+	}
+	n := len(a.events())
+	rec := a.postAs(clzTenant, clzUser, reused, string(second.ClarificationId), "opt_1")
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
+	}
+	var now string
+	if err := a.admin.QueryRow(clzCtx(t), `SELECT payload ->> 'decision_id' FROM record_event WHERE event_type = 'DECISION_MADE' ORDER BY seq DESC LIMIT 1`).Scan(&now); err != nil {
+		t.Fatal(err)
+	}
+	if ev := a.since(n); !strings.Contains(ev, "DECISION_MADE") || now == firstDecision || a.latest().Version != 2 {
+		t.Errorf("events %s, decision %s (the first question's was %s), version %d; want the answer applied and a decision of its own", ev, now, firstDecision, a.latest().Version)
+	}
+	_ = first
+}
