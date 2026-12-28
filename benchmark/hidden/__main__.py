@@ -96,7 +96,7 @@ def _canary_build(args: argparse.Namespace) -> None:
 
 def _go_test(root: Path, pkg: str, name: str) -> tuple[int, str]:
     import subprocess
-    p = subprocess.run(["go", "test", "-count=1", "-timeout", "20m", "./" + str(Path(pkg).relative_to("services/core")), "-run", f"^{name}$", "-v", "-rapid.checks=100", "-rapid.nofailfile"], cwd=root / "services/core", capture_output=True, text=True)
+    p = subprocess.run(canary_build.go_test_command(pkg, name), cwd=root / "services/core", capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -105,6 +105,7 @@ def _canary_verify(args: argparse.Namespace) -> None:
     for key, state in sorted(rows.items()):
         print(f"{state} {key}")
     verdict = canary_build.verdict(rows)
+    print(canary_build.summary(rows))
     print("CANARY_" + verdict)
     raise SystemExit({"TRIPS": 0, "DID_NOT_TRIP": 3}.get(verdict, 5))
 

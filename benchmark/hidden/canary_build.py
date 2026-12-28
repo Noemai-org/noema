@@ -14,6 +14,7 @@ from benchmark.hidden.seeds import Refused
 PROFILE = "test"
 MARKER = ".canary-build"
 PATCHES = Path(__file__).with_name("canary_patches.json")
+VERIFY_CHECKS = 1000  # property checks per protection test in a verify run: INV-09's test stayed green with its fault planted in 7 of 40 runs at 100, so 100 would answer DID_NOT_TRIP by chance (A2323)
 NOT_A_PROTECTION_OF_THE_BUILD = ("ORACLE_ACCESS",)  # the oracle is unreachable by construction (INV-22); no build switch exists or may exist for it
 
 
@@ -88,6 +89,16 @@ def verify(dest: Path, patches: list[Patch], run: Runner, unpatched: Path) -> di
         else:
             rows[p.id] = "RED"
     return rows
+
+
+def go_test_command(pkg: str, name: str) -> list[str]:
+    """The command that runs one protection's own test from `services/core` (`pkg` is relative to the repository root)."""
+    return ["go", "test", "-count=1", "-timeout", "20m", "./" + str(Path(pkg).relative_to("services/core")), "-run", f"^{name}$", "-v", f"-rapid.checks={VERIFY_CHECKS}", "-rapid.nofailfile"]
+
+
+def summary(rows: dict[str, str]) -> str:
+    """How many of the protections were evaluated at all: TRIPS over three of twenty-seven is a smaller claim than TRIPS over twenty-seven, and the line says which."""
+    return f"CANARY_EVALUATED {evaluated(rows)} OF {len(rows)}"
 
 
 def evaluated(rows: dict[str, str]) -> int:
