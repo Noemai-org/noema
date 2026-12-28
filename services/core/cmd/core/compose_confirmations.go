@@ -91,9 +91,14 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 	if len(logins) == 0 || app == nil || gen == nil || clk == nil {
 		return nil, "confirmations: the Trust logins, the appender or the clock are not built", nil
 	}
+	// A2276: an answer is stored only for a request Trust signed, so the route needs what verifies it: Trust's public key directory and the rotation overlap. Without them the route is a named gap.
+	verifier, verr := newRequestVerifier(env)
+	if verr != nil {
+		return nil, "confirmations: " + verr.Error(), nil
+	}
 	stores := confirmationStores{}
 	for tenant, pool := range logins {
-		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
+		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: verifier}
 	}
 	cfg := &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log, Refusals: stores}
 	router, _, err := composeStanding(env, logins, timeout)
@@ -126,7 +131,9 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		return err
 	}
 	c.Confirmations = cfg
-	if cfg == nil { // A2136: the route is not built; a real tenant needs it, and the core does not start without it
+	if cfg == nil { // A2276: a route that cannot verify what Trust signed is not built; /readyz says which of the two key settings is missing
+		c.ConfirmationsUnbuilt = missingConfirmationKeySettings(env)
+		// A2136: the route is not built; a real tenant needs it, and the core does not start without it
 		if routeStart == nil {
 			routeStart = checkConfirmationRouteAtStart
 		}
@@ -147,4 +154,15 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		}
 	}
 	return nil
+}
+
+// missingConfirmationKeySettings names the settings, of the two that the verification of Trust's request signatures needs (A2276), that the deployment does not hold. Fixed names, never a value.
+func missingConfirmationKeySettings(env Env) []string {
+	var out []string
+	for _, n := range []string{EnvGrantPublicKeyDir, EnvGrantKeyMaxActive} {
+		if env.Getenv(n) == "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
