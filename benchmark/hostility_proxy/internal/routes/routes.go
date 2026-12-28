@@ -70,7 +70,7 @@ var (
 	nameRE = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	upRE   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	attrRE = regexp.MustCompile(`^(path:[a-z][a-z0-9_]*|query:[A-Za-z][A-Za-z0-9_.-]*|header:[A-Za-z][A-Za-z0-9-]*)$`)
-	// The targets of PERD §34.1 that a request can address; mock-case is served by mock-case itself, not proxied.
+	// The targets of PERD §34.1 that a request can address; mock-case, which the published fault plan still names, is not one of them: no such system exists.
 	targets = map[string]bool{"mock-ledger": true, "mock-switch": true, "mock-destination": true, "mock-customer": true, "mock-policy": true, "mock-record": true, "fineract": true}
 )
 
