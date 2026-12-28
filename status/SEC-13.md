@@ -67,3 +67,10 @@ Overlap (3b): no open PR touches `platform/db/debt01_closure_test.go`; the file 
 | Non-blocking 2: PR body links the green run | PR body updated with the CI state read at the new head | PR body |
 | Non-blocking 4: SR does the SEC-13 validation | not fixable by IO: SR's act | none |
 | Codex: independent reproduction on the real database and the rotation drill (SEC-09) | not fixable by IO: needs EL/SR to reproduce and the drill to run; DEBT-01 stays open | none |
+
+# Session 2026-12-28 17:05 WAT · SEC-13 · BO1 fork (Founder order of 28 Dec 2026)
+
+- What changed ([#1911](https://github.com/Noemai-org/noema/pull/1911)): this section only. Ruling 7 (migration numbers): this PR adds no migration file (its files are two Go tests and this status file), so it holds no number to renumber.
+- The PR is marked Ready under the Founder's order of 28 Dec 2026, which overrides the "Draft until green" line of AGENTS section 11 for this wave. DEBT-01 stays open: the pin reads the catalog of the migrated test cluster, not a deployed database, and the rotation drill has not run.
+- Attack pass (this session): read the PR's file list (`debt01_closure_test.go`, `debt01_mutants_test.go`, this file; nothing under `migrations/`); checked that the claim in the test header names what is not read (dynamic SQL that never names the table, an extension, the migration login). Not run here: the database tests (no PostgreSQL 17.11 with pgsodium as a non-root user); CI is their first run. The 24 planted kinds of the mutants test are the attacks on the pin itself.
+- Still open, with owners: SR's SEC-13 validation (SR); EL or SR reproducing the effective grants on a real database (EL); the rotation drill (SEC-09).
