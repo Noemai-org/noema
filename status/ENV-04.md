@@ -677,3 +677,15 @@ Replayed `jti`, a revoked approver, a stale packet, the wrong tenant, and no gra
 ## Pre-work for the next agent
 - Exact next step: the wiring task that calls the verifier from Trust and adds the once-only `jti` column; this PR changes nothing there.
 - Do not touch: `trust/approval`.
+
+# Session 2026-12-28 · ENV-04 · IL (A941)
+
+## Session summary
+- What changed: this note only (no code). PR #1608 was retargeted from the branch of #1556 to `main` after #1556 merged (A941). The `core-frozen-diff` run at head `a24c10e12` read `BASE_REF=feat/TRU-15-approval-token` and a merge ref built against that old base, so its scope step listed 1803 files that this PR does not touch. Against `main` the test merge differs in 3 files (`cmd/synthetic-idp/approvalclaims.go`, `approvalclaims_test.go`, this file).
+- Why this push: `core-frozen-diff` has no `edited` trigger, so a retarget does not re-run it; a push does. This note is that push.
+- Risks: none; the diff stays inside the allowlist.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read `core-frozen-diff` at the new head; it must pass with `BASE_REF=main`. If an `edited` trigger is wanted on that workflow, it is a `.github/` change that needs a Founder go-ahead and SR.
+- Do not touch: the other agents' commits on this branch.
