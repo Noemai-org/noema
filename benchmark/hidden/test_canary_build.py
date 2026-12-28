@@ -364,7 +364,7 @@ class TheCanaryRunsTheWidenedInvariants(unittest.TestCase):  # Founder order of 
                 self.assertIsNotNone(p)
                 assert p is not None
                 self.assertTrue(p.gates and set(p.gates) <= set(spec.GATES) and "ORACLE_ACCESS" not in p.gates)
-                self.assertRegex(p.test, rf"/inv{inv}_property_test\.go::TestINV{inv}[A-Z]|::TestINV{inv}[A-Z]", p.id)
+                self.assertRegex(p.test, rf"::TestINV{inv}[A-Z]", p.id)
 
     def test_the_patches_of_one_file_do_not_overlap(self) -> None:  # build refuses an overlap; seen here before CI
         patches = cb.load_patches()
