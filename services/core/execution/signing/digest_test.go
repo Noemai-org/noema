@@ -70,3 +70,17 @@ func TestADigestTagSignatureVerifiesOnlyUnderItsOwnTag(t *testing.T) {
 		t.Fatal("a verdict digest tag was signed by an identity that does not own verdicts")
 	}
 }
+
+// Fold of #1691, #1692, #1777 and #1847 (attack by hand mutant): a receipt in the digest form is core-execution's alone, as the full form is. Dropping ReceiptDigestTag from the owner table let any
+// identity's ring sign a digest receipt and no test noticed (REQ-SEC-005, INV-29).
+func TestADigestReceiptIsSignedByTheExecutionIdentityAlone(t *testing.T) {
+	doc := map[string]any{"schema_version": "1.0", "tenant_id": "ten_aa", "receipt_id": "rcp_1"}
+	for _, id := range []string{"core-trust", "core-outcome", "core-record"} {
+		if _, err := ringOf(t, id, 1).Sign(context.Background(), signing.ReceiptDigestTag, doc); err == nil {
+			t.Fatalf("%s signed a receipt in the digest form", id)
+		}
+	}
+	if _, err := ringOf(t, "core-execution", 1).Sign(context.Background(), signing.ReceiptDigestTag, doc); err != nil {
+		t.Fatalf("core-execution cannot sign its own digest receipt: %v", err)
+	}
+}
