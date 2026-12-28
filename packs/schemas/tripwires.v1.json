@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/schemas/tripwires.v1.json",
+  "title": "tripwires",
+  "description": "The pack's tripwire rules, as pack data (EXE-13; REQ-EXE-008, REQ-OPS-002; AGENT-16; A833, A835, A1529). Each rule says: when the count of a signal over a window reaches a threshold, engage a brake scope. The pack, not the code, holds every rule, threshold, window and scope; owner is always the Founder and `values_version` rises with every approved change; an agent never changes a value (REQ-AGT-005). The signal list is closed: it is the signals the core can read from a verified session (A1721). A pack rule never engages the whole tenant: the scope is a capability and nothing wider (A1529). A rule on a capability scope, which is wider than one principal, must name `distinct_principals`, the least number of different principals the signal must come from (A833). The tripwire only engages; it never clears a brake. Pack data, not a contract (SoT section 51). The shipped pack carries no such file until the Founders supply values; when present it is pinned in the manifest as kind `limits`. SYNTHETIC until adopted.",
+  "type": "object",
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "maxLength": 80},
+        "signal": {"description": "A signal whose events name a verified principal (A1530, A1591, A1721): today the stale-version void only. A rule on a signal no verified session carries is refused; the chain-verification failure needs no rule (the Record verifier halts the tenant unconditionally, A1529).", "enum": ["STALE_VERSION_REJECTIONS"]},
+        "threshold": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "window_ms": {"type": "integer", "minimum": 1, "maximum": 31536000000},
+        "scope": {
+          "type": "object",
+          "properties": {"kind": {"const": "CAPABILITY"}, "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "maxLength": 80}},
+          "required": ["kind", "key"],
+          "additionalProperties": false
+        },
+        "distinct_principals": {"type": "integer", "minimum": 1, "maximum": 1000000}
+      },
+      "required": ["id", "signal", "threshold", "window_ms", "scope"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"scope": {"properties": {"kind": {"const": "CAPABILITY"}}, "required": ["kind"]}}, "required": ["scope"]},
+          "then": {"required": ["distinct_principals"]}
+        }
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "pack_id": {"description": "The pack the document belongs to; packcheck and the core loader each require it to equal the id of the pack being loaded (no pack id is written here, INV-14).", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+    "label": {"enum": ["SYNTHETIC", "VALIDATED"]},
+    "owner": {"const": "Founder"},
+    "values_version": {"type": "integer", "minimum": 1},
+    "source": {"type": "string", "minLength": 1, "maxLength": 400},
+    "rules": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/rule"}}
+  },
+  "required": ["schema_version", "pack_id", "label", "owner", "values_version", "source", "rules"],
+  "additionalProperties": false
+}

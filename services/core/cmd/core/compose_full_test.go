@@ -8,6 +8,7 @@ package main
 import (
 	"bufio"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,10 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -126,6 +131,10 @@ func fullEnv(t *testing.T) envMap {
 			// set above
 		case k == "NOEMA_TEMPORAL_TLS_CA_FILE":
 			e[k] = mt.ca
+		case k == EnvTemporalTLSCert:
+			e[k] = mt.cert
+		case k == EnvTemporalTLSKey:
+			e[k] = mt.key
 		case k == EnvCurrenciesFile:
 			e[k] = filepath.Join(root, "contracts", "currencies.json")
 		case strings.HasSuffix(k, "_FILE") && strings.HasPrefix(v, "/run/"):
@@ -137,7 +146,48 @@ func fullEnv(t *testing.T) envMap {
 			e[k] = f
 		}
 	}
+	governedTargetsOf(t, e)
 	return e
+}
+
+// governedTargetsOf gives the governed connector's settings, as the overlay of the bench that has a target gives them (deploy/compose/bench-gw1.yml): the target of record is the only system the core
+// acts on (A2309), so without them there is no write path. Nothing answers at the address: the composition dials no target.
+func governedTargetsOf(t *testing.T, e envMap) {
+	t.Helper()
+	command := ""
+	for _, d := range packDescriptors(t) {
+		if d.GovernedWrite != nil && d.AdapterBinding != nil {
+			command = d.AdapterBinding.Command
+		}
+	}
+	raw, _, _ := rcvBindingFile(t, command)
+	var binding struct {
+		Kinds map[string]string `json:"kinds"`
+	}
+	if err := json.Unmarshal(raw, &binding); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o400); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	token := func(use string) string {
+		return write(use, []byte(fmt.Sprintf("%x\n", sha256.Sum256([]byte("SYNTHETIC "+use)))))
+	}
+	read, writes := token("read_token"), token("write_token")
+	targets := map[string]map[string]string{}
+	for _, name := range binding.Kinds {
+		targets[name] = map[string]string{"base_url": "http://127.0.0.1:9", "read_token_file": read, "write_token_file": writes}
+	}
+	doc, err := json.Marshal(targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e[effectsource.EnvBindingFile], e[effectsource.EnvTargetsFile], e[effectsource.EnvTenant] = write("binding.json", raw), write("targets.json", doc), fullTenant
 }
 
 func keyNameOf(setting string) string {
@@ -162,9 +212,12 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
+	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer; the real start-up check runs against a real database in compose_standing_test.go
 	var log []string
+	var packs *packRegistry
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) { // the tenant's pack bindings are read from Postgres: a synthetic set, bound with a locale, stands for that read (A1195)
+		packs = in.Understanding.Packs
 		w, err := wire(in)
 		if err != nil {
 			return w, err
@@ -182,12 +235,49 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting (the error names it, never its value): %v", err)
 	}
+	if packs.owner.own == nil {
+		t.Error("nothing can say whose a named resource is: the composed Ownership is not given to the Interpreters (AMB-01)")
+	}
+	if p.Surfaces.Recovery == nil {
+		rec := httptest.NewRecorder()
+		p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+		t.Fatalf("recovery is not built; /readyz is %d:\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
+	}
 	<-p.Surfaces.Recovery.Done() // the pass has ended, whatever the machine's load: the answer below is the same on a quiet machine and a loaded one (no sleep, no retry)
 	rec := httptest.NewRecorder()
 	p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/readyz is %d, the G1 work list (each gap is one line, in the order /readyz names them):\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
 	}
+	if router, ok := composedReads(p.Components.Ports.Evidence); !ok || !isGenericRead(router[fullTenant].(*readseal.Adapter).Transactions) { // EVD-07: /readyz 200 is of a core whose evidence is read through the generic reader
+		t.Fatalf("the composed core does not read the tenant's transactions through the generic reader (%T)", p.Components.Ports.Evidence)
+	}
+	if targets, known := freshTargetsOf(p.Components.Ports.Evidence); !known || len(targets[fullTenant]) == 0 { // RES-04, INV-20: /readyz cannot see it either; without a reader the check before each write knows no compensation and no freeze
+		t.Fatalf("the check before a write has no reader of the tenant's targets (%T)", p.Components.Ports.Evidence)
+	}
+	if h := p.Components.heldSlots; h == nil || h.views[fullTenant] == nil || len(h.families) == 0 { // EXE-05, INV-37: /readyz cannot see it either; without the view Trust allows a write whose slot is held
+		t.Fatalf("the composed Trust has no view of the tenant's effect slots (%+v)", h)
+	}
+	if p.Components.OutcomeWatch.Arrivals.Verifiers[fullTenant] == nil { // /readyz cannot see it: without the orchestrator's recorder the round verifies nothing and every handoff stays ESCALATING (A1869)
+		t.Fatal("the composed watch does not verify the tenant's handoffs")
+	}
+}
+
+// composedReads is the process's own Evidence, behind the gate (UND-07) and with or without the held reads in front of it (A1396).
+func composedReads(e orchestrator.Evidence) (tenantEvidence, bool) {
+	if gate, ok := e.(evidenceGate); ok {
+		e = gate.base
+	}
+	if held, ok := e.(routedEvidence); ok {
+		e = held.base
+	}
+	router, ok := e.(tenantEvidence)
+	return router, ok && router[fullTenant] != nil
+}
+
+func isGenericRead(r readseal.Transactions) bool {
+	g, ok := r.(*portread.TransactionReader)
+	return ok && g.Source != nil
 }
 
 // An error from the Execution side's build still hands back a closer that can be called: newProcess calls it on the way out, and a nil one panicked the process instead of naming the setting.

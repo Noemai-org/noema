@@ -1,0 +1,7 @@
+{
+  "rule_id": "synth.stale_burst",
+  "signal": "STALE_VERSION_REJECTIONS",
+  "scope_kind": "PRINCIPAL",
+  "scope_ref": "usr_synth01",
+  "rules_hash": "sha256:abababababababababababababababababababababababababababababababab"
+}

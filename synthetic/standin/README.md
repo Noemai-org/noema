@@ -90,7 +90,7 @@ All answers carry `data_source: "stand-in"`, `synthetic: true` and the header `X
 |---|---|---|
 | `GET /standin/v1/principal` | Identity | the caller's own accounts and beneficiaries |
 | `GET /standin/v1/beneficiaries` | Beneficiary | the caller's own beneficiaries |
-| `GET /standin/v1/transactions` | Candidate search | the caller's own candidates, newest first, with `complete`; filters `account`, `from`, `to` (RFC 3339), `amount_min`, `amount_max` (integers in minor units), `counterparty` (every word of it is a word of the stored counterparty, case folded; A1248) |
+| `GET /standin/v1/transactions` | Candidate search | the caller's own candidates, newest first, with `complete`; filters `account`, `from`, `to` (RFC 3339), `amount_min`, `amount_max` (integers in minor units), `counterparty` (every word of it is a word of the stored counterparty, case folded; A1248). `counterparty_account_last4` is on a transaction only when the load states it: the last four digits of the other party's account, from the payee id of the fixture (AMB-03) |
 | `GET /standin/v1/transactions/{ref}/ledger-entries` | Ledger | `fin.ledger_entry` list, or `unavailable: true` |
 | `GET /standin/v1/transactions/{ref}/switch-status` | Switch | `fin.switch_record`, raw code beside semantic status, `is_terminal` |
 | `GET /standin/v1/transactions/{ref}/destination-status` | Destination | `fin.destination_status` |
@@ -113,7 +113,7 @@ The service refuses (401) an assertion that is missing, malformed, signed with a
 
 - One stand-in serves one tenant (`STANDIN_TENANT_ID`, a deployment setting, not part of the load). Every read answers with `tenant_id`, and the adapter refuses an answer for another tenant. The assertion now binds the tenant, so principal ids no longer have to be unique across tenants.
 - The assertion proves that the holder of the principal key named the principal and tenant; it does not authenticate an end user by itself. The trusted adapter must mint it from the authenticated session (INV-12), and the key must be held only by that adapter. Tushe binds a principal differently; the adapter mapping absorbs that when the interface is frozen.
-- Field names are the PERD 34.4 [REC] shapes, our reading, not Tushe's. Cases stay in mock-case.
+- Field names are the PERD 34.4 [REC] shapes, our reading, not Tushe's.
 - State is in memory: a restart empties it and the loader loads again. Evidence records the `digest`.
 - Slice 2: Compose wiring (`deploy/compose/services/standin.yml`, profiles `ci`, `bench` and `netcheck`, never `dev` or `demo`) and the connection-test matrix rows. The hostility proxy's routes to it are in `benchmark/hostility_proxy/config/routes.standin.json` (ENV-05, 6 Nov 2026; guarded against this table by a proxy test). Still to come: a cross-language drift guard for the golden file.
 

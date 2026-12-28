@@ -17,8 +17,10 @@ Netcheck proves the network rules of PERD §65.1: each service reaches exactly t
 
 ## What is done
 
-- `profiles.py` (static check of every profile, `--self-test` with a mutation table), `matrix.py` (live matrix, roles, egress, TEN-01 line), `probe.py`, `mock_case_probe.py`, `standin_probe.py`.
+- `profiles.py` (static check of every profile, `--self-test` with a mutation table), `matrix.py` (live matrix, roles, egress, TEN-01 line), `probe.py`, `standin_probe.py`.
 - `channel_egress.py` (TRU-25): the `channel_egress` network has the core only, is closed, and its host list fails closed. `test_channel_egress.py` is loaded by `test_profiles.py`, so `make net-matrix` runs it.
+- `notices.py`: the rule of the notices overlay (BEN-12), its mutants and `test_notices.py`, which needs no Docker.
+- `memory_recorder.py`: the same for the memory writer's overlay (MEM-01), with `test_memory_recorder.py`.
 - Tests: `test_profiles.py` (20 test functions), `test_ten01.py` (7).
 
 ## What is not done
