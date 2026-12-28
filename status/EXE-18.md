@@ -381,6 +381,7 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): none new.
 - Files to read first: `adapters/outcome_e2e/casepath_test.go`.
 - Do not touch: the removed `bridge` case adapters.
+
 # Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
 
 ## Session summary

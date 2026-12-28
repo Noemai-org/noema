@@ -81,6 +81,7 @@ func psPools(t *testing.T) map[string]*pgxpool.Pool {
 // A1046: the write path composes the plan source itself when none was given, from the verified pack and the Execution logins; a source that was
 // given is kept.
 func TestTheWritePathComposesThePlanSourceFromAV2PackAndKeepsOneThatWasGiven(t *testing.T) {
+	t.Parallel()
 	withBounds := func(in writePathIn) writePathIn {
 		base := in.Env
 		in.Env = Env{Getenv: func(n string) string {
@@ -122,6 +123,7 @@ func (c *countingDispatcher) Dispatch(context.Context, controller.DispatchReques
 // A1047, REQ-EXE-011: with a v2 pack the dispatcher the write path was given is gated by the binding table of the pack's descriptors: a capability with an adapter binding is passed on, any other
 // makes no call. With a v1 pack (no descriptors at v3) the given dispatcher is used as it is.
 func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T) {
+	t.Parallel()
 	next := &countingDispatcher{}
 	st := sideStub{}
 	in := wpEnv(wpIn(t, "ten_aa"))
@@ -152,6 +154,7 @@ func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T
 // A1401 (GW1; A1325, REQ-CAP-006): the plan source recomputes the plan the grant names with the planner Trust used, magnitudes included: a bounded capability's amount is an integer in the
 // recomputed plan, as in the decision's, or the two plan hashes differ. SYNTHETIC pack.
 func TestThePlanSourceOfARealPackKnowsTheMagnitudesTrustPlannedWith(t *testing.T) {
+	t.Parallel()
 	dir := psrcCopy(t)
 	p, err := packload.Load(dir, psrcManifest, 1<<20)
 	if err != nil {

@@ -23,6 +23,18 @@ import (
 // CREATEROLE, no CREATEDB, no BYPASSRLS). It returns the superuser pool (for seeding what only the operator's superuser may write, such as a tenant row) and the migration login's pool.
 func nonSuperMigrated(t *testing.T) (admin, mig *pgxpool.Pool, dsn string) {
 	t.Helper()
+	admin, mig, dsn = nonSuperLogin(t)
+	c, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if _, err := db.Migrate(c, mig, migrations.FS); err != nil {
+		t.Fatalf("migrate as the non-superuser migration login: %v", err)
+	}
+	return admin, mig, dsn
+}
+
+// nonSuperLogin makes the same empty database and the same login as nonSuperMigrated, and applies nothing.
+func nonSuperLogin(t *testing.T) (admin, mig *pgxpool.Pool, dsn string) {
+	t.Helper()
 	admin, dsn = testpg.NewDatabase(t)
 	u, err := url.Parse(dsn)
 	if err != nil {
@@ -52,11 +64,6 @@ func nonSuperMigrated(t *testing.T) (admin, mig *pgxpool.Pool, dsn string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(mig.Close)
-	c, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	if _, err := db.Migrate(c, mig, migrations.FS); err != nil {
-		t.Fatalf("migrate as the non-superuser migration login: %v", err)
-	}
 	return admin, mig, dsn
 }
 

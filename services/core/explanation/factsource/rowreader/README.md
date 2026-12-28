@@ -1,6 +1,6 @@
 # services/core/explanation/factsource/rowreader
 
-Date: 2026-12-06 · Status: built and tested; not composed into `cmd/core`
+Date: 2026-12-24 · Status: built and tested; not composed into `cmd/core`
 
 ## What this is for
 
@@ -14,8 +14,10 @@ This is the part of the explainer's facts source that reads the database. `Reade
 ## What is done
 
 - A case reference needs an ACKNOWLEDGED receipt with its acknowledgement and an ACHIEVED verdict. The outcome comes from the verdict's own definition; the classification from the sealed snapshot.
+- A handoff that Trust decided on the state itself (T10) names no snapshot (A663). Its state is that of the snapshot its own evaluation sealed (`early_class.go`); a handoff made earlier has no state and is not explained.
 - Which row explains (A727): a verdict row of the decision's own grant wins (the latest verdict of a receipt; two differing verdicts at one instant refuse the whole read). With no verdict, only an ALLOW record with no grant of its own and a configured no-write outcome (`Config.NoWriteOutcome`) is explained from the record. A decision with its own grant and no verdict is `ErrNoVerdict`; a record outcome outside the seven is `ErrMismatch`.
 - It does not re-check signatures (INV-29). Payment facts and locale come from seams the composition fills; the locale must be one of `Config.Locales`, the set the pack allows (`explanation-facts.v3`). Tests: `read_db_test.go` (database), `source_test.go`, `main_test.go`.
+- A refusal made before any evidence was read (UND-07, 24 Dec 2026): the decision names no snapshot, so it has no classification. It is explained only by a text the pack wrote for that one reason: `<node>/REJECT_<REASON>` for a node with no outcome (`Config.Declines`), or `<no-write outcome>/REJECT_<REASON>`. Example: a request the pack does not cover. The text gets no fact and no movement is read. Any other decision with no snapshot is still refused.
 
 ## What is not done
 
@@ -46,3 +48,7 @@ The tenant's Trust login pool; the pack's no-write outcome ID; EL composition.
 ## Sources and gaps
 
 Read: `doc.go`, file list, grep of importers, old explanation README. This folder had no README before. Not recorded: the table list read by `read.go` in detail.
+
+## The refusal of a late confirmation (TRU-07, A1967)
+
+A REJECT for `NOT_AUTHORIZED` that rests on a confirmation request refuses an ACCEPT whose facts changed. It is explained by the pack's template `<no-write outcome>/REJECT_CONFIRMATION_BINDING_MISMATCH_<CLASSIFICATION>`, where the classification is the one the refusal was decided on: the new state. The pack writes one sentence for each state. A state with no sentence is not explained: the run ends REJECTED with no text, and the reason codes are in the Record and in the orchestrator's `Result.ReasonCodes`. Any later refusal that also names a request and gives `NOT_AUTHORIZED` for another cause must first store what tells them apart.

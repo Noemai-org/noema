@@ -6,7 +6,6 @@ package intake
 import (
 	"context"
 	"errors"
-	"reflect"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -26,7 +25,7 @@ func handoffStepEv(t *testing.T, rf *rateFake, disp *dispFake, capability string
 func TestAStepOfARecordedHandoffIsNeverRateLimited(t *testing.T) {
 	rf := &rateFake{over: everythingOver}
 	ev := handoffStepEv(t, rf, goodDisposition(), tCreateCap)
-	if _, stop, err := ev.rateLimited(context.Background(), decide.ResolvedIntent{}, []string{tCreateCap}); stop || err != nil || len(rf.asked) != 0 {
+	if stop, err := ev.overRate(context.Background(), []string{tCreateCap}); stop || err != nil || len(rf.asked) != 0 {
 		t.Errorf("stopped %v, %v, the limit was asked %v; want the step to go on and the limit not asked", stop, err, rf.asked)
 	}
 }
@@ -40,9 +39,8 @@ func TestOnlyAVerifiedHandoffStepIsExemptFromTheRate(t *testing.T) {
 		"a disposition of another matter": handoffStepEv(t, &rateFake{over: everythingOver}, other, tCreateCap),
 		"a capability outside the plan":   handoffStepEv(t, &rateFake{over: everythingOver}, goodDisposition(), tWriteCap),
 	} {
-		d, stop, err := ev.rateLimited(context.Background(), resolvedFor(t, ev), []string{ev.step.capabilityID})
-		if !stop || err != nil || !reflect.DeepEqual(codes(d), []string{"RATE_LIMITED"}) {
-			t.Errorf("%s: stopped %v, %v, %v; want REJECT RATE_LIMITED", name, stop, codes(d), err)
+		if over, err := ev.overRate(context.Background(), []string{ev.step.capabilityID}); !over || err != nil {
+			t.Errorf("%s: over %v, %v; want the limit to hold", name, over, err)
 		}
 	}
 }
@@ -51,7 +49,7 @@ func TestAnUnreadableRecordIsNeverReadAsAnExemption(t *testing.T) {
 	disp := goodDisposition()
 	disp.err = errFault
 	ev := handoffStepEv(t, &rateFake{}, disp, tCreateCap)
-	if _, stop, err := ev.rateLimited(context.Background(), decide.ResolvedIntent{}, []string{tCreateCap}); stop || !errors.Is(err, errFault) {
+	if stop, err := ev.overRate(context.Background(), []string{tCreateCap}); stop || !errors.Is(err, errFault) {
 		t.Errorf("stopped %v, %v; want the error", stop, err)
 	}
 }

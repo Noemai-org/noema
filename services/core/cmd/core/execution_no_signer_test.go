@@ -2,7 +2,7 @@ package main
 
 // SEC-20 (REQ-SEC-005, REQ-EXE-001; INV-03, INV-29; SoT §47.4, F-5). "A test shows that the Execution wiring has no handle to Trust's private key." Execution and the worker's Controller are built from
 // types that can verify with Trust's public keys and cannot sign with them: the verifier's method set is Authorise alone, and no type reachable from the Execution wiring's parts, the worker's
-// dependencies or the Controller is a grants.Signer, offers a method called Sign, or holds a private key. The test walks the types with reflection, so a field added later that carries a signer fails here.
+// step parts or the Controller is a grants.Signer, offers a method called Sign, or holds a private key. The test walks the types with reflection, so a field added later that carries a signer fails here.
 
 import (
 	"crypto/ed25519"
@@ -23,12 +23,17 @@ func signerLike(t reflect.Type) string {
 	case t.Implements(reflect.TypeOf((*grants.Signer)(nil)).Elem()):
 		return "is a grants.Signer"
 	}
+	// A signature is made over something, so a signer's Sign takes an argument; big.Int's Sign() returns a number's sign and signs nothing.
 	if t.Kind() != reflect.Interface {
-		if _, ok := reflect.PointerTo(t).MethodByName("Sign"); ok {
+		if m, ok := reflect.PointerTo(t).MethodByName("Sign"); ok && m.Type.NumIn() > 1 {
 			return "has a method Sign"
 		}
 	}
-	if _, ok := t.MethodByName("Sign"); ok {
+	receiver := 1
+	if t.Kind() == reflect.Interface {
+		receiver = 0
+	}
+	if m, ok := t.MethodByName("Sign"); ok && m.Type.NumIn() > receiver {
 		return "has a method Sign"
 	}
 	return ""
@@ -60,9 +65,8 @@ func TestTheExecutionWiringHoldsNoHandleToTrustsPrivateKey(t *testing.T) {
 	roots := map[string]reflect.Type{
 		"executionSeams": reflect.TypeOf(executionSeams{}),
 		"executionSide":  reflect.TypeOf(executionSide{}),
-		"stepParts":      reflect.TypeOf(stepParts{}),
+		"stepParts":      reflect.TypeOf(stepParts{}), // what the worker's activities are made of
 		"stepExecutor":   reflect.TypeOf(tenantGrantExecutor{}),
-		"workerPorts":    reflect.TypeOf(workerPorts{}),
 		"Controller":     reflect.TypeOf(controller.Controller{}),
 	}
 	names := make([]string, 0, len(roots))

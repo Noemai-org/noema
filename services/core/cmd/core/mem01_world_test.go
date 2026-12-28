@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/connector"
@@ -26,12 +28,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -86,6 +86,13 @@ func (memSealedEvidence) Read(context.Context, orchestrator.Session, string) (or
 	return orchestrator.EvidenceRef{SnapshotID: memSnapshot}, nil
 }
 
+// memDoubtfulReader reads the target of a write for the check before it (RES-04) and never settles its state: its source answers with an error. The case step goes out in that doubt (A2048).
+// With no reader at all nothing goes out (EL on noema#1665).
+func memDoubtfulReader() *readseal.Adapter {
+	return &readseal.Adapter{TenantID: memTenant, TransactionSlot: "subject_resource", ResourceKind: packResourceKind, Intents: struct{ readseal.Intents }{}, Transactions: &portread.TransactionReader{},
+		Reconciler: struct{ readseal.Reconciler }{}, Sealer: struct{ readseal.Sealer }{}, Tx: struct{ readseal.TxSource }{}, Timeout: time.Second}
+}
+
 func memNoErr(t *testing.T, what string, err error) {
 	t.Helper()
 	if err != nil {
@@ -100,8 +107,7 @@ func memEnv(t *testing.T, trustKeys string, tg g2pTarget) Env {
 		EnvTrustDBTimeout: "10000", EnvTrustReconcileTimeout: "10000", EnvPayloadMaxBytes: "1048576", EnvPlanTextMaxBytes: "256", EnvTrustEscalationGraph: firstPackID("graph.escalate"),
 		"NOEMA_TRUST_GRANT_LIFETIME_MS": "600000", "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000", "NOEMA_TRUST_TX_TIMEOUT_MS": "10000", EnvTrustKeyDir: trustKeys, EnvTrustKeyMaxActive: "1",
 		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
-		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
-		EnvEvidenceSourceCase:       packCaseSource(t), // a case binding and a status word belong to a named system (A707, A1037)
+		casesource.EnvURL: tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
 	}
 	return Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
@@ -112,32 +118,28 @@ func newMemWorld(t *testing.T) *memWorld {
 	ctx := g2pCtx(t)
 	w := &memWorld{target: g2pStartTarget(t), pools: map[string]*pgxpool.Pool{},
 		session: orchestrator.Session{TenantID: memTenant, PrincipalID: memPrincipal, Role: string(session.RoleEndUser), AuthnRef: memSession, PrincipalType: "end_user", AssertedBy: "enterprise_idp"}}
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	w.admin = admin
-	_, err := db.Migrate(ctx, admin, migrations.FS)
-	memNoErr(t, "migrate", err)
-	_, err = admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant MEM-01')`, memTenant)
+	_, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant MEM-01')`, memTenant)
 	memNoErr(t, "tenant", err)
 	for _, role := range []string{"execution_rw", "trust_rw", "outcome_rw", "orchestrator_rw", "evidence_rw", "record_read"} {
 		w.pools[role] = testpg.TenantLogin(t, admin, dsn, role, memTenant)
 	}
 	clk := &g2pClock{now: memStart}
 
+	adminLogin := testpg.EmitterLogin(t, admin, dsn, memTenant, "admin")
+	governedModes(t, adminLogin, packCapabilities(t)...)
 	trustKeys, trustRing := memTrustRing(t, admin)
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)
 	signers := recordsig.All(t, admin, "mem01", map[string]chain.Signer{executionWriter: execRing, trustRecordIdentity: trustRing})
+	consoleHandoffs(t, adminLogin, &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, memTenant, memCorr)
 	in := twIn(t)
-	in.Unopenable = &unopenableHandoffs{log: redactedLog(nil)}                              // EXE-18, A2121: the Recorder refuses to wire without the counter of handoffs nobody can open
+	in.Unopenable = &unopenableHandoffs{log: redactedLog(nil)}                              // EXE-18: the Recorder counts the handoffs nobody can open
 	packs := packFromVerified(func(Env) (packload.Pack, error) { return in.Verified, nil }) // the production pack source over the one verified load, with its limits files
 	in.Pack, err = packs(Env{})
 	memNoErr(t, "pack", err)
 	w.seed(t, in.Pack.PackBytes(), signers, clk)
-	// TRU-21 (A2285): a capability with no mode setting is inactive, and Trust grants no step of it (NO_CONFIG). The tenant's own setting makes the write the scenario asks for a governed one.
-	tenantAdmin := testpg.EmitterLogin(t, admin, dsn, memTenant, "admin")
-	setHandoff(t, tenantAdmin, &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, memTenant, memCorr, 0, toConsole) // GOVERNED needs the tenant's own setting of where its handoffs go (A2043)
-	_, err = tenantAdmin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_mem01', now())`, memCapability())
-	memNoErr(t, "the capability's mode setting", err)
 
 	env := memEnv(t, trustKeys, w.target)
 	records := memRecordReads{w.pools["record_read"]}
@@ -174,7 +176,9 @@ func newMemWorld(t *testing.T) *memWorld {
 	}
 	_, qv := rcvQualKeys(t)
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{memTenant: w.pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{memTenant: w.pools["outcome_rw"]}}
-	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: comps, Verifier: (&verifierLoaded{}).load,
+	doubt := comps
+	doubt.Ports.Evidence = tenantEvidence{memTenant: memDoubtfulReader()}
+	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: doubt, Verifier: (&verifierLoaded{}).load,
 		QualKeys: func(string, int) (connector.SignatureVerifier, error) { return qv, nil }, Pack: packs, Seams: completeWriteSeams(seams, parts)})
 	memNoErr(t, "write path", err)
 	if wp.side == nil || len(wp.side.Controllers) != 1 {
@@ -183,7 +187,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	var planned plannedSteps
 	w.acts, planned, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
 	w.steps = planned.trust
-	if err != nil || w.acts == nil || w.steps == nil {
+	if err != nil || w.acts == nil || w.steps == nil || planned.create == "" {
 		t.Fatalf("worker activities %v, steps %v: %v", w.acts, w.steps, err)
 	}
 	return w
@@ -222,8 +226,7 @@ func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Sign
 	memNoErr(t, "policy", json.Unmarshal(doc.Policy, &pol))
 	hash, err := policy.DocumentHash(doc.Policy)
 	memNoErr(t, "policy hash", err)
-	_, err = w.pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
-		VALUES ($1, $2, $3, policy_version_key($3), 'adm_mem01', $4, $5)`, memTenant, pol.ID, pol.Version, clk.Now().Add(-time.Hour), hash)
+	err = testpg.PublishPolicyAt(t, w.admin, memTenant, pol.ID, pol.Version, &hash, clk.Now().Add(-time.Hour))
 	memNoErr(t, "publish the policy", err)
 
 	view, err := understanding.NewPackView(pack)

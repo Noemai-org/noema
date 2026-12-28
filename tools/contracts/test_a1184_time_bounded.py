@@ -23,6 +23,15 @@ class TimeBounded(unittest.TestCase):
         self.assertEqual(load("candidates-request.v3")["properties"]["filters"].get("minProperties", 0), 0)
         self.assertEqual(load("candidates-request.v2")["properties"]["filters"]["minProperties"], 1)
 
+    def test_a_kind_says_how_its_reference_is_written_as_parts_and_never_as_a_pattern(self) -> None:
+        """AMB-01 (US-07, INV-14): the core matches the parts, so a pack cannot bring an expression that is slow or matches everything."""
+        entry = load("pack.v3")["properties"]["resource_kinds"]["additionalProperties"]
+        self.assertIn("reference_format", entry["properties"])
+        fmt = entry["properties"]["reference_format"]
+        self.assertEqual(sorted(fmt["properties"]), ["max_digits", "min_digits", "prefix"])
+        self.assertEqual(sorted(fmt["required"]), ["max_digits", "min_digits", "prefix"])
+        self.assertFalse(fmt["additionalProperties"])
+
 
 if __name__ == "__main__":
     unittest.main()
