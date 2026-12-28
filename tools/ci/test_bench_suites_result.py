@@ -17,6 +17,10 @@ def result(out: Path, suite: str, code: int, run_id: str = "r1") -> subprocess.C
     return subprocess.run([sys.executable, "-I", str(SCRIPT), "--out", str(out), "--suite", suite, "--code", str(code), "--run-id", run_id], cwd=ROOT, capture_output=True, text=True, check=False)
 
 
+def twice_result(out: Path, suite: str, code: int, run_id: str = "r1") -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, "-I", str(SCRIPT), "--out", str(out), "--suite", suite, "--code", str(code), "--run-id", run_id, "--twice"], cwd=ROOT, capture_output=True, text=True, check=False)
+
+
 def all_record(out: Path, statuses: list[str]) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "all-run.json").write_text(json.dumps({"run_id": "r1", "suites": [{"suite": f"s{i}", "run_id": f"s{i}-r1", "status": st} for i, st in enumerate(statuses)]}), encoding="utf-8")
@@ -136,6 +140,39 @@ class OneSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.record(Path(d), "evil-decide_confident_wrong:intent")
             self.assertEqual(result(Path(d), "evil-decide_confident_wrong:intent", 0).returncode, 0)
+
+
+class TwiceRecord(unittest.TestCase):
+    """SR2 on noema#1918, new finding 1: with --twice the Result step reads the pair's own record, benchmark/out/replay-twice/replay-twice.json, never <suite>/suite-run.json."""
+
+    def pair(self, out: Path, **fields: object) -> None:
+        d = out / "replay-twice"
+        d.mkdir(parents=True)
+        (d / "replay-twice.json").write_text(json.dumps({"suite": "us", "is_evidence": True, "exit_code": 0, "selected": 12, "run_ids": ["r1-a", "r1-b"], **fields}), encoding="utf-8")
+
+    def test_a_good_pair_passes_without_any_suite_run_record(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            self.pair(Path(d))
+            r = twice_result(Path(d), "us", 0)
+            self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_pair_that_is_not_evidence_fails_even_with_exit_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            self.pair(Path(d), is_evidence=False)
+            self.assertEqual(twice_result(Path(d), "us", 0).returncode, 1)
+
+    def test_another_pairs_run_ids_an_empty_selection_or_no_record_fail(self) -> None:
+        for fields in ({"run_ids": ["other-a", "other-b"]}, {"selected": 0}, {"selected": None}, {"run_ids": ["r1-a"]}):
+            with tempfile.TemporaryDirectory() as d:
+                self.pair(Path(d), **fields)
+                self.assertEqual(twice_result(Path(d), "us", 0).returncode, 1, fields)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(twice_result(Path(d), "us", 0).returncode, 1)
+
+    def test_a_nonzero_exit_fails_even_when_the_record_says_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            self.pair(Path(d))
+            self.assertEqual(twice_result(Path(d), "us", 1).returncode, 1)
 
 
 if __name__ == "__main__":

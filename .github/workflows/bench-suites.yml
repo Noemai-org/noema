@@ -29,6 +29,10 @@ on:
         description: "Run `make reset` first (the recorded reset_done is true). Uncheck only to test without Docker."
         type: boolean
         default: true
+      twice:
+        description: "G3 replay twice (make bench-replay-twice). Its legs through the bench stack are NOT RUN: bench-stack-suite.yml has no pair mode and cannot be called from another workflow, so no pair from this dispatch is G3 evidence yet. Not for g1 (it has its own pair)."
+        type: boolean
+        default: false
       run_id:
         description: "Run ID to record (default: <suite>-gh<github run id>)"
         type: string
@@ -57,6 +61,7 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
           RESET: ${{ inputs.reset && '1' || '0' }}
+          TWICE: ${{ inputs.twice && '1' || '0' }}
           GIVEN_RUN_ID: ${{ inputs.run_id }}
           GITHUB_RUN: ${{ github.run_id }}
           BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
@@ -65,7 +70,10 @@ jobs:
           set +e
           run_id="${GIVEN_RUN_ID:-$SUITE-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if [ "$SUITE" = "all" ]; then
+          if [ "$TWICE" = "1" ]; then
+            twice_suite="$SUITE"; [ "$SUITE" = "smoke-30" ] && twice_suite="smoke"   # the dispatch name of the smoke suite is smoke-30; its suites.json name is smoke
+            make bench-replay-twice BENCH_RESET="$RESET" BENCH_REPLAY_SUITE="$twice_suite" BENCH_REPLAY_ID="$run_id"
+          elif [ "$SUITE" = "all" ]; then
             make bench-all BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
           elif [ "$SUITE" = "g1" ]; then
             make bench-g1 BENCH_RESET="$RESET" BENCH_G1_ID="$run_id"
@@ -90,10 +98,11 @@ jobs:
               2) echo "Bad input or a missing part of this checkout (for g1: benchmark.replay)." ;;
               *) echo "Failed with exit code $CODE." ;;
             esac
-            for record in benchmark/out/all-run.json benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json; do
+            for record in benchmark/out/all-run.json benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json benchmark/out/replay-twice/*/suite-run.json benchmark/out/replay-twice/replay-twice.json; do
               [ -f "$record" ] && { echo; echo "### $record"; echo '```json'; cat "$record"; echo '```'; }
             done
             [ -f benchmark/out/g1/replay/replay.md ] && { echo; cat benchmark/out/g1/replay/replay.md; }
+            [ -f benchmark/out/replay-twice/replay/replay.md ] && { echo; cat benchmark/out/replay-twice/replay/replay.md; }
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -104,6 +113,8 @@ jobs:
             benchmark/out/all-run.json
             benchmark/out/**/run-manifest.json
             benchmark/out/g1/replay/
+            benchmark/out/replay-twice/replay-twice.json
+            benchmark/out/replay-twice/replay/
           if-no-files-found: warn
           retention-days: 30
       - name: Result (only a suite that ran, with Tier 0 at zero, passes)
@@ -111,7 +122,10 @@ jobs:
           CODE: ${{ steps.bench.outputs.code }}
           SUITE: ${{ inputs.suite }}
           RUN_ID: ${{ steps.bench.outputs.run_id }}
+          TWICE: ${{ inputs.twice && '1' || '0' }}
         run: |
           out_suite="$SUITE"
           [ "$SUITE" = "smoke-30" ] && out_suite=smoke
-          python3 -I tools/ci/bench_suites_result.py --out benchmark/out --suite "$out_suite" --code "$CODE" --run-id "$RUN_ID"
+          # A replay-twice dispatch is judged on the pair's own record (replay-twice.json), not on a suite record the pair does not write.
+          twice_flag=""; [ "$TWICE" = "1" ] && twice_flag="--twice"
+          python3 -I tools/ci/bench_suites_result.py --out benchmark/out --suite "$out_suite" --code "$CODE" --run-id "$RUN_ID" $twice_flag
