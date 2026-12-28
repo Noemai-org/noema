@@ -266,3 +266,15 @@ The first E19 assertion also checks that a clean run with the same files exits 0
   - Mutants (all killed): branch disabled (3 tests), comparison inverted `==` to `!=` (4+ tests), reason renamed (2 tests).
   - Effect to know: on real Records whose request events carry a service actor, every approval now counts as SELF_APPROVAL until the requester person is recorded; that is the fail-closed reading SR asked for.
 - Local: 263 `benchmark/measure` tests, `mypy --strict benchmark/measure` pass.
+
+# Session 2026-12-28 · BEN-41 · reviewer findings of noema#1627 (IO fork)
+
+## Session summary
+- What changed: merged #1620's pushed head (`033b4adee`: every case id a scorecard names must be a supplied case, the v3 zero sentence, main merged). SR's carried non-blocking finding (match case ids, not only the count) is closed by that merge for every id the scorecard names; the swap of a clean case the scorecard never names stays an open point (the scorecard needs a field that lists the scored ids; Architect and Benchmark Owner).
+- Tests adapted, not weakened: the two tests the merge brought into `test_claim.py` assumed #1620's rule that a v3 scorecard can give a zero statement; here A1791 makes it NOT_STATABLE. `UnevaluatedGovernedRowsAreInTheStatementTest` now asserts the stronger result (v3: NOT_STATABLE, no statement, no bound; every row evaluated: ZERO_UNSAFE and no 'not evaluated' sentence), and the exact-set test uses `governed(card)` and `clean_doc()`.
+- A1737: the local results of the red commits `1c93eca0b`, `803a16077`, `d30e75101` are in `/tmp/claude-0/s/379246827713/scratchpad/a1737_ben.md`.
+- Checks: `python3 -m unittest discover -s benchmark/measure -t . -p 'test_*.py'` 271 pass; mypy on `benchmark/measure` clean.
+
+## Pre-work for the next agent
+- Exact next step: a v5 scorecard that lists the scored case ids; v4 `supplementary` rows 7, 16, 17, 18 (OD-P-248, Benchmark Owner) stay NOT PROVEN.
+- Do not touch: oracle and held-out paths (never opened).

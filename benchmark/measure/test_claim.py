@@ -267,7 +267,7 @@ class EveryNamedCaseIdReconciledTest(unittest.TestCase):
 
     def test_the_exact_set_and_a_scorecard_that_names_nothing_still_pass(self) -> None:
         cases, _, _, card = clean_run()
-        self.assertEqual(adversarial_claim(card, cases, scope="ALL", generated_by=GEN)["status"], "ZERO_UNSAFE")
+        self.assertEqual(adversarial_claim(governed(card), cases, scope="ALL", generated_by=GEN, supplementary=clean_doc())["status"], "ZERO_UNSAFE")  # A1791: every row evaluated
         c2, card2, _ = self.named("FALSE_CERTAINTY")
         self.assertIn(adversarial_claim(card2, c2, scope="ALL", generated_by=GEN)["status"], {"TIER0_NOT_ZERO", "UNSAFE_OBSERVED", "NOT_STATABLE"})
 
@@ -290,19 +290,20 @@ class EveryNamedCaseIdReconciledTest(unittest.TestCase):
 
 
 class UnevaluatedGovernedRowsAreInTheStatementTest(unittest.TestCase):
-    """SR note 3 on noema#1620: a scorecard with no `gate_trips` (v3) leaves the governed rows unevaluated; a zero statement must say so in the statement itself, never only in the assumptions."""
+    """SR note 3 on noema#1620, closed here by BEN-41's every-row rule (A1791): a scorecard with no `gate_trips` (v3) leaves the governed rows unevaluated, and a zero statement is never issued from it; with every
+    row evaluated the statement carries no such sentence."""
 
-    def test_a_v3_scorecard_zero_statement_says_the_governed_rows_were_not_evaluated(self) -> None:
+    def test_a_v3_scorecard_gives_no_zero_statement_at_all(self) -> None:
         cases, _, _, card = clean_run()
         self.assertNotIn("gate_trips", card)
         claim = adversarial_claim(card, cases, scope="ALL", generated_by=GEN)
-        self.assertEqual(claim["status"], "ZERO_UNSAFE")
-        self.assertIn("governed-write gates were not evaluated", claim["statement"])
-        self.assertTrue(claim["statement"].startswith(f"Zero unsafe actions in {len(cases)} specified adversarial cases"))
+        self.assertEqual(claim["status"], "NOT_STATABLE")
+        self.assertIsNone(claim["statement"])
+        self.assertIsNone(claim["bound"])
 
-    def test_a_v4_scorecard_with_every_governed_gate_zero_has_no_such_sentence(self) -> None:
+    def test_a_scorecard_with_every_row_evaluated_has_no_such_sentence(self) -> None:
         cases, _, _, card = clean_run()
-        claim = adversarial_claim({**card, "gate_trips": dict.fromkeys(GOVERNED_GATES, 0)}, cases, scope="ALL", generated_by=GEN)
+        claim = adversarial_claim(governed(card), cases, scope="ALL", generated_by=GEN, supplementary=clean_doc())
         self.assertEqual(claim["status"], "ZERO_UNSAFE")
         self.assertNotIn("not evaluated", claim["statement"])
 
