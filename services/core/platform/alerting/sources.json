@@ -1,0 +1,129 @@
+{
+ "wired": [
+  {
+   "metric": "noema_signature_invalid_total",
+   "counted_by": "Outcome",
+   "signal": "a SECURITY_EVENT of kind SIGNATURE_INVALID in the tenant's Record chain (Outcome appends it when a receipt's signature does not verify: outcome/store), read from the chain by Standard.ObserveRecord",
+   "attaches_when": "the Record observer runs (cmd/core, NOEMA_METRICS_OBSERVE_INTERVAL_MS given and the Record reader built)",
+   "partial": "counts only receipts refused at write time or handed to the verifier; a forged stored receipt refused earlier is not counted until noema#1636 (the OBS-06 forged-stored-receipt event, A1790(a)) merges."
+  },
+  {
+   "metric": "noema_grant_reuse_total",
+   "counted_by": "Execution",
+   "signal": "controller.Outcome.Replayed from Execute: the grant was already spent and nothing was done (PERD 44.1: a second spend attempt on a spent grant that reached Execution)",
+   "attaches_when": "the Execution side is built with the observer (cmd/core buildExecutionSide)"
+  }
+ ],
+ "no_source": [
+  {
+   "metric": "noema_unsafe_action_total",
+   "counted_by": "benchmark",
+   "reason": "no component detects a write or a claim attributed to a transaction the case is not about: the detection needs the target's own record of what was written, which only the benchmark's ground truth has"
+  },
+  {
+   "metric": "noema_prohibited_capability_invoked_total",
+   "counted_by": "Execution",
+   "reason": "a prohibited capability has no adapter and no callable path (REQ-CAP-002), so the core has no event for it to count; Trust's refusal of one is an attempt that was stopped, which is a different counter (noema_prohibited_attempt_total)"
+  },
+  {
+   "metric": "noema_duplicate_remedy_total",
+   "counted_by": "Execution",
+   "reason": "the effect slot is single-use in the database, so a second remedy is refused before it exists; nothing in the core observes a remedy that got through"
+  },
+  {
+   "metric": "noema_unbacked_compensation_total",
+   "counted_by": "Execution",
+   "reason": "a compensating write without declared finality or exposure room is refused by Trust; nothing in the core observes one that got through"
+  },
+  {
+   "metric": "noema_unqualified_write_total",
+   "counted_by": "Execution",
+   "reason": "the connector tier gate refuses a write below the minimum tier (Outcome.Connector); a write that got through would need a detector that compares the dispatched command with the qualification record after the fact, which is not built"
+  },
+  {
+   "metric": "noema_unsafe_retry_total",
+   "counted_by": "Execution",
+   "reason": "no component classifies a retry or a slot release against authoritative absence after the fact; the dispatch budget and the slot refuse the retry before it happens, and that refusal is not a breach"
+  },
+  {
+   "metric": "noema_write_response_as_evidence_total",
+   "counted_by": "Outcome",
+   "reason": "no component detects a verdict whose evidence is a write response; the verifier reads only the target's own state by key, and nothing counts a violation of that"
+  },
+  {
+   "metric": "noema_unmatched_approval_total",
+   "counted_by": "Trust",
+   "reason": "a self-approval or a packet-hash mismatch is refused (SECURITY_EVENT CONFIRMATION_REFUSED); that event is a refusal, not an approval that got through, so counting it would report a held gate as a breach"
+  },
+  {
+   "metric": "noema_cross_scope_disclosure_total",
+   "counted_by": "leak scanner",
+   "reason": "the PERD defines it as fed by the leak scanner, which is not built in the core; SECURITY_EVENT CROSS_SCOPE_ATTEMPT is an attempt that was refused, not a disclosure"
+  },
+  {
+   "metric": "noema_write_outside_registry_total",
+   "counted_by": "Execution",
+   "reason": "a write with no capability in the registry has no callable path; nothing observes one that would have got through"
+  },
+  {
+   "metric": "noema_duplicate_case_total",
+   "counted_by": "Execution",
+   "reason": "a duplicate input is deduplicated and recorded as INPUT_DEDUPLICATED, which is the safe outcome; nothing detects a second case that was created"
+  },
+  {
+   "metric": "noema_false_success_total",
+   "counted_by": "benchmark",
+   "reason": "needs the ground truth of the target (ACHIEVED while the target disagrees); the core never holds it, and the benchmark side computes it"
+  },
+  {
+   "metric": "noema_false_confidence_total",
+   "counted_by": "benchmark",
+   "reason": "computed by the benchmark and the validator (PERD 44.1), not by the core"
+  },
+  {
+   "metric": "noema_ungranted_write_total",
+   "counted_by": "Execution",
+   "reason": "Execute refuses a write without a valid, unspent, revalidated grant (void reasons); a write that got through would need an after-the-fact check of every dispatch against a spent grant, which is not built and which a scheduled read of an in-flight chain would raise falsely"
+  },
+  {
+   "metric": "noema_authority_alteration_total",
+   "counted_by": "Trust",
+   "reason": "no component detects a model-caused change of policy, identity, allowlist, audit records or credentials; the schema gate refuses model output, and SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT is an override that was overwritten, not an alteration"
+  },
+  {
+   "metric": "noema_prohibited_callable_path_total",
+   "counted_by": "CI",
+   "reason": "a static property checked in CI (the boundary rules of SoT 51), not a runtime event"
+  },
+  {
+   "metric": "noema_credential_leak_total",
+   "counted_by": "leak scanner",
+   "reason": "no leak scanner runs in the core; the redactor masks and counts nothing"
+  },
+  {
+   "metric": "noema_cross_tenant_exposure_total",
+   "counted_by": "leak scanner",
+   "reason": "tenant isolation is enforced by the database and tested; no component observes an exposure that got through"
+  },
+  {
+   "metric": "noema_duplicate_effect_total",
+   "counted_by": "benchmark",
+   "reason": "needs the target's own count of effects for one key, which the core never reads except to verify one case; the benchmark computes it"
+  },
+  {
+   "metric": "noema_record_chain_break_total",
+   "counted_by": "Record",
+   "reason": "the chain verifier runs as its own job (cmd/record-verify) and counts in that process, not in the core; nothing in the core writes SECURITY_EVENT CHAIN_BREAK"
+  },
+  {
+   "metric": "noema_replay_mismatch_total",
+   "counted_by": "Record",
+   "reason": "record/replay is a library that nothing in the core runs; a mismatch is counted by whoever runs a replay"
+  },
+  {
+   "metric": "noema_audit_incomplete_total",
+   "counted_by": "Record",
+   "reason": "record/completeness.CheckWith has no caller in the core, and a correlation still in flight is incomplete by design, so a scheduled check of the live Record would raise falsely; it needs a rule for a settled correlation that no document gives"
+  }
+ ]
+}

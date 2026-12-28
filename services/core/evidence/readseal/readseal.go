@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -25,7 +26,7 @@ type Intents interface {
 	Get(ctx context.Context, intentID string, version int) (intentstore.Admitted, error)
 }
 
-// Transactions reads one transaction through the read ports and records the evidence; portread.Reader is the real one.
+// Transactions reads one transaction through the read ports and records the evidence; portread.TransactionReader is the real one.
 type Transactions interface {
 	ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
@@ -41,6 +42,8 @@ type Classified struct {
 	// WaitUntil is the Unix second the answer waits until when every disagreement is still inside its convergence window (reconcile.Result.Wait.Until, REQ-RES-005): the classification
 	// is then the fallback and the answer is neither a verdict nor a freeze. Zero means the answer does not wait.
 	WaitUntil int64
+	// Freeze is the rule set and the result of a classification that freezes the target (REQ-RES-002), for the freeze row; nil for any other.
+	Freeze *reconcile.FreezeBasis
 }
 
 // Reconciler classifies the evidence items just read. It has no default: an adapter without one is not wired.
@@ -136,12 +139,12 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, err
 	}
-	items, err := a.Transactions.ReadTransaction(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+	items, err := a.Transactions.ReadTransaction(ctx, scopeOf(s), admitted.CorrelationID, txRef)
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
 	if a.Cases != nil { // the case lists are read after the transaction, as the same session, and sealed with it (A1250)
-		caseItems, err := a.Cases.ReadCases(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+		caseItems, err := a.Cases.ReadCases(ctx, scopeOf(s), admitted.CorrelationID, txRef)
 		if err != nil {
 			return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the case lists: %w", err)
 		}
@@ -252,4 +255,9 @@ var _ Transactions = EntityReads{}
 // ReadTransaction reads every entity of the subject as the session and records one item for each.
 func (e EntityReads) ReadTransaction(ctx context.Context, s sourceread.Scope, correlationID, subjectID string) ([]layer.Item, error) {
 	return e.Reader.ReadTransaction(ctx, entityread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, correlationID, subjectID)
+}
+
+// scopeOf is whose read this is: the session's tenant and principal (INV-12).
+func scopeOf(s orchestrator.Session) sourceread.Scope {
+	return sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}
 }

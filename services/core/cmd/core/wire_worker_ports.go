@@ -86,6 +86,3 @@ func (i routeGrantIssuer) IssueRouteGrant(ctx context.Context, req workflows.Rou
 	}
 	return res.GrantIDs[0], nil
 }
-
-// fatalReporter is optionally implemented by a Connection: Fatal delivers the error of a worker that died on its own (the SDK's OnFatalError). The handle then turns not ready.
-type fatalReporter interface{ Fatal() <-chan error }

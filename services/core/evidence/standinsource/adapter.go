@@ -32,6 +32,8 @@ type Parts struct {
 	SealTimeout  time.Duration // the deadline of the seal transaction
 	// Versions is optional (A1425): the target's own version token for the primary payload. Nil leaves the payload as it was.
 	Versions sourceread.Versions
+	// Circuits is optional (CAP-01, A1580): the circuits that guard the three roles' reads, each by the read capability its role names. Nil consults no circuit.
+	Circuits portread.Circuits
 }
 
 // Adapter builds the tenant's Evidence adapter. A missing part, a timeout that is not positive or a source the pack does not give is an error, and nothing is built.
@@ -54,6 +56,7 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 		Source: synthetic_tushe.TransactionSource{Primary: s.Client, Switch: s.Client, Destination: s.Client, PrimaryID: sources.Primary.ID, SwitchID: sources.Switch.ID,
 			DestinationID: sources.Destination.ID, FinalityID: sources.Finality.ID},
 		Sources: sources, Rec: p.Rec, Clock: p.Clock, ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true, SubjectKind: p.Roles.ResourceKind, Versions: p.Versions,
+		Circuits: p.Circuits,
 	}
 	lists := &portread.Reader{
 		Rec: p.Rec, Clock: p.Clock, ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
