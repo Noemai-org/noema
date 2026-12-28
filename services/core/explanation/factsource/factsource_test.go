@@ -2,8 +2,8 @@ package factsource_test
 
 // EXP-01 / noema#586, ruling A155 (Founder approval of 17 Nov, relayed): the real FactsSource builds the `{fact:<kind>}` values of the slot inventory (explanation/facts-inventory.md)
 // from what the Record and the Evidence Layer hold. This package is its pure core: typed source rows in, masked, bounded facts out, with no read of the Record or a clock. A value that
-// cannot be made safely is an UNKNOWN with a why-code, never a guess or a partial value (INV-13, INV-19). Kinds: item.amount, account, item.time (no recipient kind: A711, A676), case.ref,
-// case.team, case.clock. REQ-EXP-001, REQ-EXP-002, REQ-SEC-003, REQ-AUD-003; AGENT-13, AGENT-17. Every value below is SYNTHETIC.
+// cannot be made safely is an UNKNOWN with a why-code, never a guess or a partial value (INV-13, INV-19). Kinds: item.amount, account, item.time (no recipient kind: A711, A676).
+// REQ-EXP-001, REQ-EXP-002, REQ-SEC-003, REQ-AUD-003; AGENT-13, AGENT-17. Every value below is SYNTHETIC.
 
 import (
 	"regexp"
@@ -20,7 +20,7 @@ var (
 	lagos = time.FixedZone("WAT", 3600)
 	asOf  = time.Date(2026, 11, 12, 9, 50, 0, 0, time.UTC)
 	cfg   = factsource.Config{Units: map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}}, Formats: formats(), Kinds: kinds(),
-		Zone: lagos, OwnerQueues: map[string]string{"MOVEMENTS_OPERATIONS": "Movements Operations"}}
+		Zone: lagos}
 	fiveD = regexp.MustCompile(`[0-9]{5}`)
 )
 
@@ -30,7 +30,7 @@ func formats() factsource.Formats {
 }
 
 func kinds() factsource.Kinds {
-	return factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}
+	return factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time"}
 }
 
 func movement() factsource.Movement {
@@ -170,47 +170,6 @@ func TestTheTimeUsesTheConfiguredZoneAndNeverADefault(t *testing.T) {
 	}
 }
 
-// The case reference: the target's own reference without its year and masked to at most four digits (inventory; A194's mask), the owning team's display name from pack data, and
-// the committed time only when the SLA event carries one (A206): never a literal.
-func TestTheCaseFacts(t *testing.T) {
-	facts, unknowns := factsource.Case(cfg, factsource.CaseRow{ExternalAck: "CMP-2026-00001", OwnerQueue: "MOVEMENTS_OPERATIONS", CommittedBy: time.Date(2026, 11, 13, 14, 30, 0, 0, time.UTC), Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-	if len(unknowns) != 0 {
-		t.Fatalf("unknowns %+v", unknowns)
-	}
-	m := byKind(facts)
-	if m["case.ref"].ValueMasked != "CMP-*0001" || m["case.team"].ValueMasked != "Movements Operations" || m["case.clock"].ValueMasked != "15:30 on 13 Nov" {
-		t.Errorf("%q %q %q", m["case.ref"].ValueMasked, m["case.team"].ValueMasked, m["case.clock"].ValueMasked)
-	}
-	for _, f := range facts {
-		if fiveD.MatchString(f.ValueMasked) {
-			t.Errorf("%s: %q has a digit run", f.Kind, f.ValueMasked)
-		}
-	}
-	// no committed time (A206): no clock fact and an unknown, never a made-up time; an unknown queue has no team name; no reference, no fact
-	bad, us := factsource.Case(cfg, factsource.CaseRow{ExternalAck: "", OwnerQueue: "OTHER_QUEUE", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-	if len(bad) != 0 || !hasUnknown(us, "case.ref") || !hasUnknown(us, "case.team") || !hasUnknown(us, "case.clock") {
-		t.Errorf("%+v / %+v", bad, us)
-	}
-}
-
-// A reference whose digits cannot be masked into the contract (more than four digits in all after the year is removed, in any script) is masked by the one definition; the same
-// definition refuses nothing here, it hides. A reference that is only digits still carries a mask mark.
-func TestACaseReferenceNeverShowsMoreThanFourDigits(t *testing.T) {
-	for _, ack := range []string{"CMP-2026-00001", "CMP-123456789", "٠١٢٣٤٥٦٧٨٩", "REF 12 34 56 78 90", "C-2026-99-0001-0002"} {
-		facts, _ := factsource.Case(cfg, factsource.CaseRow{ExternalAck: ack, OwnerQueue: "MOVEMENTS_OPERATIONS", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-		v := byKind(facts)["case.ref"].ValueMasked
-		digits := 0
-		for _, r := range v {
-			if r >= '0' && r <= '9' || (r >= '٠' && r <= '٩') {
-				digits++
-			}
-		}
-		if v == "" || digits > 4 || len(v) > 64 {
-			t.Errorf("%q gave %q (%d digits)", ack, v, digits)
-		}
-	}
-}
-
 // Codex P2 on #650: the source label goes into the end-user-facing `source_label`, so it is held to the same safe-output rules as a value: non-empty, short, plain characters, and
 // unchanged by the one digit definition. An unsafe label makes every fact of that call an unknown (LABEL_NOT_SAFE); nothing is built with it.
 func TestAnUnsafeSourceLabelBuildsNothing(t *testing.T) {
@@ -233,12 +192,8 @@ func TestAnUnsafeSourceLabelBuildsNothing(t *testing.T) {
 				t.Errorf("%s: why code %q", name, u.WhyCode)
 			}
 		}
-		cf, cu := factsource.Case(cfg, factsource.CaseRow{ExternalAck: "CMP-2026-00001", OwnerQueue: "MOVEMENTS_OPERATIONS", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, label)
-		if len(cf) != 0 || len(cu) != 3 {
-			t.Errorf("%s (case): %d facts and %d unknowns, want 0 and 3", name, len(cf), len(cu))
-		}
 	}
-	for _, label := range []string{"source", "case system", "SYNTHETIC source", "case-system.v2", strings.Repeat("a", 64)} {
+	for _, label := range []string{"source", "core system", "SYNTHETIC source", "core-system.v2", strings.Repeat("a", 64)} {
 		if facts, _ := factsource.MovementFacts(cfg, movement(), asOf, label); len(facts) != 3 || facts[0].SourceLabel != label {
 			t.Errorf("%q: %d facts", label, len(facts))
 		}
@@ -280,11 +235,7 @@ func TestATimeFromAnotherYearTellsTheYear(t *testing.T) {
 	if got := byKind(facts)["item.time"].ValueMasked; got != "10:42 on 12 Nov 2025" {
 		t.Errorf("%q", got)
 	}
-	cf, _ := factsource.Case(cfg, factsource.CaseRow{ExternalAck: "CMP-1", OwnerQueue: "MOVEMENTS_OPERATIONS", CommittedBy: time.Date(2027, 1, 3, 14, 30, 0, 0, time.UTC), Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-	if got := byKind(cf)["case.clock"].ValueMasked; got != "15:30 on 3 Jan 2027" {
-		t.Errorf("%q", got)
-	}
-	for _, f := range append(facts, cf...) {
+	for _, f := range facts {
 		if fiveD.MatchString(f.ValueMasked) || payloadguard.Mask(f.ValueMasked) != f.ValueMasked {
 			t.Errorf("%s: %q is not safe", f.Kind, f.ValueMasked)
 		}
@@ -293,11 +244,10 @@ func TestATimeFromAnotherYearTellsTheYear(t *testing.T) {
 
 func TestAZeroAsOfBuildsNothing(t *testing.T) {
 	facts, unknowns := factsource.MovementFacts(cfg, movement(), time.Time{}, "source")
-	cf, cu := factsource.Case(cfg, factsource.CaseRow{ExternalAck: "CMP-1", OwnerQueue: "MOVEMENTS_OPERATIONS", Status: contracts.EnumsV1FactStatusKNOWN}, time.Time{}, "case system")
-	if len(facts) != 0 || len(unknowns) != 3 || len(cf) != 0 || len(cu) != 3 {
-		t.Fatalf("%d/%d and %d/%d", len(facts), len(unknowns), len(cf), len(cu))
+	if len(facts) != 0 || len(unknowns) != 3 {
+		t.Fatalf("%d/%d", len(facts), len(unknowns))
 	}
-	for _, u := range append(unknowns, cu...) {
+	for _, u := range unknowns {
 		if u.WhyCode != "AS_OF_MISSING" {
 			t.Errorf("why code %q", u.WhyCode)
 		}
@@ -322,15 +272,5 @@ func TestAsOfStatusAndBoundOfTheItems(t *testing.T) {
 				t.Errorf("status %s: unknown item %+v is KNOWN or has no id", st, u)
 			}
 		}
-	}
-	long := cfg
-	long.OwnerQueues = map[string]string{"Q": strings.Repeat("T", 200), "R": strings.Repeat("T", 201)}
-	ok, _ := factsource.Case(long, factsource.CaseRow{ExternalAck: "CMP-1", OwnerQueue: "Q", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-	tooLong, us := factsource.Case(long, factsource.CaseRow{ExternalAck: "CMP-1", OwnerQueue: "R", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-	if _, has := byKind(ok)["case.team"]; !has {
-		t.Error("a 200-character team name was refused")
-	}
-	if _, has := byKind(tooLong)["case.team"]; has || !hasUnknown(us, "case.team") {
-		t.Error("a 201-character team name was shown")
 	}
 }

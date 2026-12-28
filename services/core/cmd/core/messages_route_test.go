@@ -114,3 +114,38 @@ func TestOnlyACustomerSessionMayAnswer(t *testing.T) {
 		t.Errorf("no session: status %d, calls %d", rec.Code, len(a.calls))
 	}
 }
+
+// AMB-03 (REQ-AMB-005, REQ-API-001; INV-12): an option_id goes to the option handler as the session's, with the request's own turn; a message with both answers or neither goes nowhere.
+func TestAMB03AnOptionAnswerGoesToItsOwnHandler(t *testing.T) {
+	const body = `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123",`
+	for name, c := range map[string]struct {
+		body  string
+		err   error
+		calls int
+		want  int
+		code  string
+	}{
+		"an option":           {body + `"option_id":"opt_a"}`, nil, 1, http.StatusAccepted, ""},
+		"both answers":        {body + `"option_id":"opt_a","text":"x"}`, nil, 0, http.StatusBadRequest, "INPUT_INVALID"},
+		"options that lapsed": {body + `"option_id":"opt_a"}`, slotanswer.ErrStaleCandidateSet, 1, http.StatusConflict, "STALE_CANDIDATE_SET"},
+		"a question for text": {body + `"option_id":"opt_a"}`, slotanswer.ErrNotOptionQuestion, 1, http.StatusNotFound, "NOT_FOUND_OR_NOT_AUTHORIZED"},
+		"a missing fact":      {body + `"option_id":"opt_a"}`, slotanswer.ErrAnswerFacts, 1, http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE"},
+	} {
+		iss := edgetest.NewIssuer(t)
+		clk := clock.NewManual(apiEpoch)
+		e := sessionEnv(t, iss)
+		e[edge.EnvTenants] = confTenant
+		slot, opts := &msgAnswerer{}, &msgAnswerer{err: c.err}
+		h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{messagesRoute(messagesRouteConfig{Answers: slot, Options: opts, Clock: clk, Timeout: time.Second})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := confPost(h, confToken(iss, session.RoleEndUser, "usr_77"), msgPath, c.body)
+		if rec.Code != c.want || !strings.Contains(rec.Body.String(), c.code) || len(opts.calls) != c.calls || len(slot.calls) != 0 || opts.noDL {
+			t.Errorf("%s: status %d body %s, calls %d and %d", name, rec.Code, rec.Body.String(), len(opts.calls), len(slot.calls))
+		}
+		if len(opts.calls) == 1 && (opts.calls[0].s.TenantID != confTenant || opts.calls[0].s.PrincipalID != "usr_77" || opts.calls[0].text != "opt_a") {
+			t.Errorf("%s: call %+v", name, opts.calls[0])
+		}
+	}
+}

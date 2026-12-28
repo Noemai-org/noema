@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/schemas/packet_labels.v3.json",
+  "title": "pack.packet_labels",
+  "description": "Version 3 of the approval packet's pack labels (A1967, A1597; TRU-07; REQ-TRU-009, REQ-TRU-015, REQ-UI-001, REQ-TRU-017; INV-14). Migration from version 2 (AGENT-15): the one change is the optional member `confirmed`, the texts of a write that is not governed and that a rule of the pack asks a person about: `on_approve`, `on_decline`, the `reason_code` the packet shows and the `connector_tier` of the write. Who must confirm is the rule's, so it is not repeated here. Without an entry the core has no packet to show for that write, so it refuses an approval of it and writes nothing. A version 2 file stays valid; a pack moves by setting `schema_version` to 3.0, and adds `confirmed` when it has such a write. packcheck requires that each capability is declared, is not prohibited and has no entry in `governed`, that the reason code has a label in `reason` and that the tier has one in `connector_tier`. Every other member is as in version 2. SYNTHETIC.",
+  "type": "object",
+  "$defs": {
+    "label": {
+      "description": "A plain-language label: one to eighty characters, the same maximum as a label of approval-packet-view.v1 (A947, A955), no run of five digits (AGENT-13).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "3.0"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*$",
+      "description": "The id of the pack the labels belong to; packcheck requires the pack file's own pack_id."
+    },
+    "label": {
+      "const": "SYNTHETIC"
+    },
+    "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+      "description": "The locale of the labels (for example en-NG)."
+    },
+    "capability": {
+      "description": "A capability ID of the pack to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "reason": {
+      "description": "A reason code of the pack's catalogue to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "slot_status": {
+      "description": "An effect slot status (the SlotState list of enums.v2) to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z_]{1,40}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "connector_tier": {
+      "description": "A connector tier (A, B or C) to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[ABC]$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "risk_signal": {
+      "description": "A risk signal name the pack declares to its label. The pack's declaration of its risk signals is this list (no other member declares them). The names and the wording are INTERIM (A947): they stay so until a decision record adopts them (PERD P.2), and a change to them is a pack-data change that a Founder reviews (AGENT-16).",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{1,40}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "actor_kind": {
+      "description": "An actor kind (the ActorKind list of enums.v2) to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z_]{1,40}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "next_step": {
+      "type": "object",
+      "properties": {
+        "on_approve": {
+          "description": "What follows an approval, in plain words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+        },
+        "on_decline": {
+          "description": "What follows a decline or an expiry, in plain words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+        }
+      },
+      "required": [
+        "on_approve",
+        "on_decline"
+      ],
+      "additionalProperties": false
+    },
+    "governed": {
+      "description": "A governed-write capability ID of the pack to the three texts its approval packet carries (A1336): what follows an approval, what follows a decline or an expiry, and the label of the line that derives the value.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "on_approve": {
+            "description": "What follows an approval, in plain words.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+          },
+          "on_decline": {
+            "description": "What follows a decline or an expiry, in plain words.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+          },
+          "derivation_label": {
+            "$ref": "#/$defs/label"
+          },
+          "reason_code": {
+            "description": "The reason code of the pack's catalogue that the packet shows as why the action is eligible for an approval.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+          },
+          "approver_requirement": {
+            "description": "Who may approve the action: SELF, MAKER_CHECKER or ROLE:<role> (the contract's approver requirement). A governed write the pack declares above its approval threshold asks this of the approver (A1337).",
+            "type": "string",
+            "pattern": "^(SELF|MAKER_CHECKER|ROLE:[a-z][a-z0-9_]*)$"
+          }
+        },
+        "required": [
+          "on_approve",
+          "on_decline",
+          "derivation_label",
+          "reason_code",
+          "approver_requirement"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "confirmed": {
+      "description": "A capability ID of the pack, one that is not governed, to the four members of its approval packet (A1967). Optional: a pack with no such write leaves it out.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "on_approve": {
+            "description": "What follows the confirmation, in plain words.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+          },
+          "on_decline": {
+            "description": "What follows a decline or an expiry, in plain words.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+          },
+          "reason_code": {
+            "description": "The reason code of the pack's catalogue that the packet shows as why a person is asked.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+          },
+          "connector_tier": {
+            "description": "The tier of the connector that carries the write: a key of this file's `connector_tier`.",
+            "type": "string",
+            "pattern": "^[ABC]$"
+          }
+        },
+        "required": [
+          "on_approve",
+          "on_decline",
+          "reason_code",
+          "connector_tier"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "pack_id",
+    "label",
+    "locale",
+    "capability",
+    "reason",
+    "slot_status",
+    "connector_tier",
+    "risk_signal",
+    "actor_kind",
+    "next_step",
+    "governed"
+  ],
+  "additionalProperties": false
+}

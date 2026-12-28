@@ -44,7 +44,7 @@ func main() {
 	}
 	faults := server.NewFaults(st)
 	var truth net.Listener
-	if cfg.BenchBindVia != "" { // as mock_case: beside a host that is on bench_net only (A934, A959)
+	if cfg.BenchBindVia != "" { // beside a host that is on bench_net only (A934, A959)
 		truth, err = listen.Via(cfg.BenchBindVia, cfg.BenchPort)
 	} else {
 		truth, err = listen.Bench(cfg.BenchAddr, cfg.DSN)

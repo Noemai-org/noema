@@ -7,6 +7,7 @@
 # fixed words, and there is no `set -x`); it writes nothing to the repository (`contents: read`); the seed reaches a step only through the environment, never an argument.
 # NOT WIRED YET: the scoring of the real run and of the canary (a build with its protections off, bench profile only) needs a canary build that does not exist (status/G3-hidden.md, CONFLICT block). Until it does, the run
 # ends as DOES_NOT_COUNT and the job FAILS: the safer reading is that a run without a canary never counts (A2331). Nothing here weakens a gate; the stack steps are added when the canary build exists.
+# What green means: the job passes only when the run COUNTS (a canary on the same scenarios failed clearly) AND no Tier 0 gate tripped (verdict code 0). A run that counts with a Tier 0 gate not zero is uploaded as evidence and the job is red (code 3).
 # Only the default branch may run it: a dispatch can name any branch, and that branch's own code would run with the seed in its environment. The job's `if` refuses every other ref before the Environment's approval is asked.
 name: g3-hidden
 on:
@@ -81,7 +82,7 @@ jobs:
           echo "code=$?" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Upload the totals, and nothing else
-        if: steps.verdict.outputs.code == '0' || steps.verdict.outputs.code == '1'
+        if: steps.verdict.outputs.code == '0' || steps.verdict.outputs.code == '1' || steps.verdict.outputs.code == '3'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: g3-hidden-totals-${{ github.run_id }}

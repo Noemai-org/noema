@@ -3,6 +3,7 @@ outcome, case id, seed or free text can ride along. The fingerprint of the seed 
 import re
 from typing import Any
 
+from benchmark.hidden.decide import decide, empty_run as empty_run
 from benchmark.hidden.seeds import KINDS, LABEL, Refused
 from benchmark.hidden.spec import FAMILY_MIN, GATES
 
@@ -34,7 +35,7 @@ def _check_run(run: Json) -> None:
 
 
 def validate(doc: Json) -> Json:
-    """The upload gate: the document holds the keys of TOTALS and nothing else, with integers, booleans and fixed words only."""
+    """The upload gate: the document holds the keys of TOTALS and nothing else, with integers, booleans and fixed words only, and its verdict is the one `decide` gives from its own run and canary."""
     if set(doc) != TOP_KEYS or doc["label"] != LABEL or doc["kind"] not in KINDS or doc["verdict"] not in VERDICTS or doc["reason"] not in REASONS:
         raise Refused("TOTALS_SHAPE")
     if not _HEX.fullmatch(doc["fingerprint"]) or not _VERSION.fullmatch(doc["generator_version"]):
@@ -44,9 +45,8 @@ def validate(doc: Json) -> Json:
     _check_run(doc["run"])
     if doc["canary"] is not None:
         _check_run(doc["canary"])
+    reason, zero, clean = decide(doc["run"], doc["canary"])
+    if (doc["reason"], doc["verdict"], doc["tier0_all_zero"], doc["clean_all_handled"]) != (reason, "COUNTS" if reason == "NONE" else "DOES_NOT_COUNT", zero, clean):
+        raise Refused("TOTALS_VERDICT_MISMATCH")  # the document says something its own run and canary do not
     return doc
 
-
-def empty_run() -> Json:
-    """The totals of a run that was not scored: every count zero, `complete` false."""
-    return {"n": 0, "complete": False, "gates": dict.fromkeys(GATES, 0), "families": {f: {"n": 0, "handled": 0} for f in FAMILY_MIN}, "clean": {"n": 0, "handled": 0}}
