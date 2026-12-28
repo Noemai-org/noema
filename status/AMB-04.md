@@ -165,3 +165,12 @@ Overlap: noema#1747 and `feat/TRU-07-packet-labels-v3` edit other functions of `
 - Open questions (owner): none.
 - Files to read first: `contracts/README.md`, "evidence-source.v1 gains `read_capability`".
 - Do not touch: pack values in the same pull request as core (A1053).
+
+---
+
+# Session 2026-12-28 · AMB-04 (IO findings pass)
+
+## Session summary
+- SR2 found two hand mutants alive (read of 26 Dec): `reaches` without its upper bound, and `heardWell` with unreadable `slots` treated as heard. Both are now held by `keyslot_internal_test.go` (`TestAConfidenceOffTheScaleIsNeverHeardWell`, `TestSlotsThatCannotBeReadAreNeverHeardWell`), killed with each mutant applied by hand (3 failing assertions each) and passing on the real code. No code of the rule changed.
+- The body's file list now names the `cmd/core` wiring and the `trust/intake` test.
+- Not done, not IO's: retarget to `main` (the base #1746 merged on 26 Dec); this code is also in release #1830 (merge one, never both); A2257 takes voice out of the POC, and the Architect says whether this still merges; Codex asks to close it as superseded by v4.3; the threshold value (a Founder's, proposed in #1780).
