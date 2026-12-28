@@ -133,7 +133,7 @@ func TestACommittedSpendWhoseUnlockFailsReturnsTheCommittedResultAndLogsOneFixed
 
 	revokeUnlock(t, w)
 	g := w.issue(t, 2)
-	cmd := controller.SpendCommand{Grant: g, IdempotencyKey: "idem-2", LogicalAction: "ESCALATE_CASE"}
+	cmd := controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-2", LogicalAction: "ESCALATE_CASE"}
 	res, err := led.Spend(ctx(t), cmd)
 	if err != nil {
 		t.Fatalf("Spend error = %v; the spend committed and only the unlock failed, so the committed result is returned and no error", err)
@@ -154,7 +154,7 @@ func TestACommittedSpendWhoseUnlockFailsReturnsTheCommittedResultAndLogsOneFixed
 	}
 
 	// The tenant's next spend is not held up by the failed release.
-	next, nerr := led.Spend(ctx(t), controller.SpendCommand{Grant: w.issue(t, 3, func(g *controller.Grant) { g.TargetRef = "TX3" }), IdempotencyKey: "idem-3", LogicalAction: "ESCALATE_CASE"})
+	next, nerr := led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: w.issue(t, 3, func(g *controller.Grant) { g.TargetRef = "TX3" }), IdempotencyKey: "idem-3", LogicalAction: "ESCALATE_CASE"})
 	if nerr != nil || !next.Spent {
 		t.Fatalf("the next spend of the tenant = %+v, %v; want spent", next, nerr)
 	}
