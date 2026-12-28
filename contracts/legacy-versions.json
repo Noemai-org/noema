@@ -102,6 +102,10 @@
    "superseded_by": "contracts/schemas/decision-record.v3.json",
    "reason": "Superseded by decision-record.v3.json; no new schema, record or code may depend on it (A1383)."
   },
+  "contracts/schemas/decision-record.v3.json": {
+   "superseded_by": "contracts/schemas/decision-record.v4.json",
+   "reason": "Superseded by decision-record.v4.json, which reads enums.v6 (EVALUATION_FAILED); v3 is not edited and still reads enums.v5 (ruling of 28 Dec 2026, AGENT-15). No new schema, record or code may depend on it (A1383)."
+  },
   "contracts/schemas/enums.v1.json": {
    "superseded_by": "contracts/schemas/enums.v3.json",
    "reason": "Superseded by enums.v3.json; no new schema, record or code may depend on it (A1383). The four classification values renamed in enums.v3 (A1067) stay in stored Record events and context-snapshot.v1 and stay readable; 126 core and model source files still reference the generated types of enums.v1 (grep, 17 Dec 2026)."
@@ -365,11 +369,6 @@
   ],
   "contracts/schemas/decision-grant.v2.json": [
    "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v2.json"
-  ],
-  "contracts/schemas/decision-record.v3.json": [
-   "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v1.json",
    "contracts/schemas/enums.v2.json"
   ],
   "contracts/schemas/errors.v4.json": [

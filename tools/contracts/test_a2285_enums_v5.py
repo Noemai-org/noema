@@ -95,8 +95,8 @@ class TheDecisionRecord(unittest.TestCase):
     def test_only_the_reason_codes_read_the_new_list(self):  # nothing else of the record changes
         for name, _ in RECORD_FIXTURES.values():
             text = json.dumps(SCHEMAS[f"{name}.json"])
-            self.assertEqual(text.count("enums.v6.json"), 1)  # A2315: the record's list moved on to v6, which holds v5's code and one more
-            self.assertNotIn(CORE_REF, text)
+            self.assertEqual(text.count("enums.v5.json"), 1)
+            self.assertIn(CORE_REF, text)
 
 
 class TheRefusalEvent(unittest.TestCase):

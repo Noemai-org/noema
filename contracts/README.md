@@ -234,7 +234,7 @@ The model service's compile answer, `{intent_object, canonical_input}`, has no s
 Date: 2026-12-27.
 
 - **What changed.** A new `enums.v6.json` is `enums.v5.json` with `EVALUATION_FAILED` added at the end of `CoreReasonCode` (24 codes become 25 with v5's one). It is the one reason of the ESCALATE that Trust records for an action whose evaluation kept failing. `enums.v1` to `enums.v5` are not edited (AGENT-15; a first version of this change edited v1 to v4 in place and was withdrawn).
-- **Who reads it.** `decision-record.v2` (minor 2.1) and `decision-record.v3` (3.1) read the list of v6. No Record event payload does: no rule is applied to a failed evaluation, so no POLICY_EVALUATED is written for it.
+- **Who reads it.** A new `decision-record.v4` (v3 with major 4) reads the list of v6; `decision-record.v2` and `v3` are not edited and still read v5 (ruling of 28 Dec 2026, AGENT-15; the first form of this change edited them in place). No Record event payload does: no rule is applied to a failed evaluation, so no POLICY_EVALUATED is written for it.
 - **Migration note.** See the note in `INVENTORY.md`. Nothing that validated before stops validating, and no database migration is needed. A reader built before this change refuses a decision that carries the code.
 - **Pack text.** None is needed: a pack says nothing about a core code. A person's sentence for the new reason is the pack owner's to add, in a pull request of its own.
 - **Tests.** `tools/contracts/test_a2315_enums_v6.py`; `TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList` (25 codes); the pin tests of v1 to v5 keep their digests with no exception.
