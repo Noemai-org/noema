@@ -140,3 +140,28 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 ## Addendum 2026-12-27 · the writer of the run result
 - `benchmark/matrix/write_result.py` builds the version 1 result from the job's environment (`GITHUB_RUN_ID`, `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_SHA`): run ID, `run_url` of that run, head. A missing variable is refused. Red `490650fdb`, green below. `test_write_result.py` proves its output passes `report.check_provenance` and a writer that omits `run_url` is refused (planted).
 - No workflow calls it yet: no job produces outcomes for the matrix, so no story reads PASS. A job that runs the proofs must call it and pass `--head-sha` to the report.
+
+# Session 2026-12-28 · BEN-35 · BO1: review sweep of noema#1909 (Codex, SR2, SR)
+
+## Session summary
+- What changed (PR https://github.com/Noemai-org/noema/pull/1909): `report.build` now refuses a run result that names a case no suite has or a test no story row names (SR2's non-blocking condition 2); `write_result.py` takes the head from `RESULT_HEAD_SHA` and refuses a `pull_request` event without it, because `GITHUB_SHA` is the merge commit there (SR2's new finding at `14cb54700`).
+- Red first, pushed alone: `8fae47b79` (`test_report_unknown_names.py`, 4 failures: the two refusals, the pull request head refusal, the pull request head choice). Green: the next commit on the branch; `main` merged after it (clean, no rebase).
+- Finding table (every review on the PR):
+
+| Reviewer, date | Finding | State at the current head |
+|---|---|---|
+| Codex 26 Dec (2 reviews) | run checks on the exact head; loader rejects malformed data; every case and test path resolves; keep the uncovered count visible; do not conflate named with passed | fixed earlier: `test_stories` refuses malformed rows and unresolved paths (`path::Function` must be defined); the summary prints the uncovered count; PASS needs a run result; CI links are in the PR body |
+| Codex 27 Dec (`30a3d08e9`) | refuse a stale or unlinked run ID | fixed: `report.check_provenance` (red `967ce8739`, green `bdf4e56d9`) |
+| SR2 26 Dec (`c08d1cffd`), findings 1 to 5 | stories do not assert; cases cannot run; the check accepts any proof; stale v4.3 status; stale body | fixed at `30a3d08e9`; SR2 confirmed 1 to 4 fixed at `30a3d08e9` |
+| SR2 27 Dec 09:54, condition 1 (body links) | green and red run links | done in the body of this sweep |
+| SR2 27 Dec 09:54, condition 2 (unknown name) | `report.build` refuses a result naming a case or test the map does not know | fixed in this sweep (`test_report_unknown_names.py`) |
+| SR2 27 Dec 09:54, condition 3 and 17:51 condition 3 | a job that writes the result | OPEN: owner BO1, after the dispatch workflows reach `main` (a new workflow cannot run from a branch); until then no story reads PASS and G3 does not count the map |
+| SR2 27 Dec 17:51, new finding (`GITHUB_SHA` on a pull request) | the writer must use the pull request head | fixed in this sweep (`RESULT_HEAD_SHA`; refused without it on `pull_request`) |
+| SR 27 Dec 20:45 | counting read NOT READY: Draft | open by design: the PR stays Draft until a green head is read; A2250 (hostile set NOT PROVEN) stands |
+
+- Tests added (REQ-TST-012): `benchmark/matrix/test_report_unknown_names.py` (6 tests). Local: `benchmark.matrix` tests 54 OK, `mypy --strict benchmark/matrix` clean.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the job that runs the drivable proofs calls `write_result` with `RESULT_HEAD_SHA` set to the pull request head and passes the same head to `report --head-sha`.
+- Do not touch: `benchmark-heldout`, oracle paths.
