@@ -331,3 +331,27 @@ class Output(unittest.TestCase):  # AGENT-13: a run's output is a log
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def unaccounted(patched: list[str], named: list[str]) -> list[str]:
+    """Invariants in neither list, or in both, or listed twice."""
+    every = [f"{i:02d}" for i in range(1, 39)]
+    seen = patched + named
+    return sorted({i for i in every if seen.count(i) != 1} | {i for i in seen if i not in every})
+
+
+class EveryInvariantIsPatchedOrNamed(unittest.TestCase):  # SR2 on noema#1949 (non-blocking 4); A2326, A2331
+    """A protection must not drop out of the canary silently: each of INV-01..INV-38 has a patch or is named in canary_uncovered.json as NOT_EVALUATED, never both."""
+
+    def test_each_invariant_is_in_exactly_one_list(self) -> None:
+        here = Path(__file__).parent
+        patched = [p["inv"] for p in json.loads((here / "canary_patches.json").read_text())["patches"]]
+        named = json.loads((here / "canary_uncovered.json").read_text())["invariants"]
+        self.assertEqual(unaccounted(patched, named), [])
+
+    def test_a_dropped_a_doubled_and_an_unknown_invariant_are_caught(self) -> None:  # A2323: the check can fail
+        patched, named = ["03", "05"], [f"{i:02d}" for i in range(1, 39) if f"{i:02d}" not in ("03", "05")]
+        self.assertEqual(unaccounted(patched, named), [])
+        self.assertEqual(unaccounted(patched[:1], named), ["05"])
+        self.assertEqual(unaccounted(patched, named + ["03"]), ["03"])
+        self.assertEqual(unaccounted(patched, named + ["39"]), ["39"])
