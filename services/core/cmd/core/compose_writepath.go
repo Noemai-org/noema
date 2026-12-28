@@ -43,6 +43,7 @@ type writePathIn struct {
 	Pack       PackSource     // the one source of the verified pack (A548)
 	Seams      writePathSeams
 	Log        *slog.Logger // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
+	Obs        *obsMetrics  // optional (OBS-06): the Execution side's timing, grant-reuse source and Record append observer
 }
 
 // writePath is the composed write path: the Execution side and the gaps of what is not built.
@@ -63,7 +64,7 @@ func completeWriteSeams(s writePathSeams, parts *executionParts) writePathSeams 
 type placeholderJournal struct{ orchestrator.Journal }
 
 func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
-	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log}
+	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}
 	if in.Clock != nil {
 		s.Clock = in.Clock
 	}
@@ -109,7 +110,17 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 			s.Plans = plans
 		}
 	}
+	if s.Circuits, err = circuitLimitsOf(packs); err != nil { // CAP-01, A1580: the write circuits, from the served packs' descriptors and execution-limits files
+		return nil, err
+	}
+	reportCircuitLimits(in.Log, circuitSideWrites, packs, s.Circuits)
 	if s.Dispatcher, err = writePathDispatcherOf(s.Dispatcher, packs); err != nil {
+		return nil, err
+	}
+	if s.Tripwires, err = composeTripwireRules(ctx, in); err != nil { // EXE-13
+		return nil, err
+	}
+	if s.Revalidator, err = writePathRevalidatorOf(s.Revalidator, in.Components.Ports.Evidence, packs); err != nil { // RES-04: the compensation read, in front of E7's own reads
 		return nil, err
 	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
@@ -120,7 +131,7 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	return &writePath{side: side, gaps: gaps}, nil
 }
 
-// grantKeysCeiling is the most of Trust's keys that may be active at once: one, or two during a rotation (REQ-SEC-005).
+// grantKeysCeiling is the most of Trust's public keys Execution accepts at once: one, or two during a rotation. The worker's own loader held this bound; the worker now runs on the write path's Controllers.
 const grantKeysCeiling = 2
 
 // writePathKeys loads Trust's public keys through the loader when both settings are given; an absent one is a gap, and a present one that is invalid is the error (A469, A486). It reads the

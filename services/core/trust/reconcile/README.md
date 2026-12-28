@@ -6,6 +6,8 @@ Date: 2026-12-06 · Status: built: pure reconciliation and freeze rows; mapping 
 
 Reconciliation answers one question: given a sealed set of evidence, what is the state of this transaction? It is a pure function of the evidence, a versioned rule set from the pack and the clock. Incompatible facts are never averaged; a contradiction is a classification of its own and freezes the target for most capabilities. The Trust intake (T10), the Evidence layer and the grant issuer use it.
 
+A required fact whose own status is CONTRADICTORY stops a settled answer, whatever the KNOWN facts beside it say (A1974, `contradicted.go`): the answer is the fallback, INSUFFICIENT_EVIDENCE, and it cites that fact. It does not freeze the target, because one fact names no pair. An answer that already says the state is open stays as it is.
+
 ## Tasks and requirements
 
 - RES-01 – Reconciliation engine (pure function) with rules R1 and R2 from pack data – tasks.csv says Done
@@ -18,8 +20,9 @@ Reconciliation answers one question: given a sealed set of evidence, what is the
 ## What is done
 
 - `Reconcile(ruleSet, evidence, now)` in `reconcile.go`; `ParseRuleSet` in `ruleset.go`.
-- `FreezeGate`, `Permission` and `PermitTarget` (`freeze.go`): a grant needs a Permission, so a frozen target cannot get a grant for a capability the pack does not allow under a freeze.
+- `FreezeGate`, `Permission` and `PermitTarget` (`freeze.go`): a grant needs a Permission, so a frozen target cannot get a grant for a capability the pack does not allow under a freeze. `WriteFreeze` derives the freeze of a target: a confirmed compensation freezes it and allows no capability, whatever the pack lists (A1965).
 - Freeze rows and lifts (`freeze_row.go`): `NewFreezeSet`, `NewReversalFreeze`, `NewFreezeCleared`, `EffectiveFrozen`, `ReadFreeze`.
+- Pending values that may still end (`pending.go`, RES-05): a `pending_markers` entry of the pack may carry `wait_seconds`. When no rule speaks, nothing disagrees, every required item answered and an item shows the marked value, the result waits until the item's effective time plus those seconds, through the same `Wait`. Example: a value dated 09:00 with 600 seconds waits until 09:10:00, and from 09:10:00 the answer is the fallback with no wait. With no `wait_seconds`, or 0, nothing waits. The value of an UNKNOWN item is in `Evidence.Shown`, which no rule reads.
 - Tests: permutation, window, freeze row, enum and permit-caller tests.
 
 ## What is not done

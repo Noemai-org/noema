@@ -56,8 +56,8 @@ func TestEachStepEventIsWrittenWithTheDecisionBeforeItByCoreTrust(t *testing.T) 
 			}
 		}
 	}
-	if got := strings.Join(order, ","); !strings.HasSuffix(got, "CANDIDATES_RESOLVED,STATE_RECONCILED,DECISION_MADE") {
-		t.Errorf("events %s, want CANDIDATES_RESOLVED, STATE_RECONCILED, DECISION_MADE in that order", got)
+	if got := strings.Join(order, ","); !strings.HasSuffix(got, "CANDIDATES_RESOLVED,STATE_RECONCILED,POLICY_EVALUATED,DECISION_MADE") {
+		t.Errorf("events %s, want CANDIDATES_RESOLVED, STATE_RECONCILED, POLICY_EVALUATED, DECISION_MADE in that order", got)
 	}
 }
 

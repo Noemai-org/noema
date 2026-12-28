@@ -27,7 +27,7 @@ func startedWithFatal(t *testing.T) (*RunningWorker, *fatalState) {
 	dial := func(_ context.Context, _ *WorkerConfig) (Connection, error) {
 		return &runFatalConn{fakeConn: fakeConn{log: &log}, f: f}, nil
 	}
-	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, &workflows.EscalateActivities{})
+	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, timerOf(&workflows.LapseActivities{}))
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestTheHandleDeliversTheSDKFatalErrorOnceAndReadinessFlips(t *testing.T) {
 func TestAConnectionWithoutFatalNeverReportsOneButIsNotSilentlyReady(t *testing.T) {
 	var log []string
 	dial := func(_ context.Context, _ *WorkerConfig) (Connection, error) { return &fakeConn{log: &log}, nil }
-	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, &workflows.EscalateActivities{})
+	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, timerOf(&workflows.LapseActivities{}))
 	if err != nil {
 		t.Fatal(err)
 	}

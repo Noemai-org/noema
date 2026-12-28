@@ -25,7 +25,7 @@ Some benchmark cases publish a new policy version in the middle of a run, to pro
 ## Blockers and constraints
 
 - **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
-- **Not a pack**: nothing here is listed by `packs/fintech/manifest.v3.json`, loaded by the core or shipped in an image. Packs are data and the core names no file of this folder (INV-14); `test_policy_3_2.py` checks both.
+- **Not a pack**: nothing here is listed by `packs/fintech/manifest.v3.json` or shipped in an image. The policy-publisher overlay of the bench stack gives the core this one file by a setting (`NOEMA_POLICY_PACK_FILES`, TRU-08), so that Trust can evaluate version 3.2 once it is published; until then the core only holds it. Packs are data and the core names no file of this folder (INV-14); `test_policy_3_2.py` checks both.
 - `/benchmark/` is a protected path in `.github/CODEOWNERS`. A change to the production policy means this document is re-derived in the same change.
 - Agents never change a threshold, TTL or provider default (REQ-AGT-005).
 
@@ -54,6 +54,8 @@ From the repository root: `python3 -m unittest benchmark.policies.test_policy_3_
 ## Changelog
 
 - **3.2 (29 Nov 2026, A796):** only the version changed from 3.1; the same rules (eight since A1255), the same conditions, effects and reason codes. The cases that publish it (`pol_publish_before_decision`, `pol_publish_after_grant`, `pol_outage_during_publish`, event `policy_publish:fin.pol.v3.2`) prove "void and revalidate", not a behaviour change: publishing a version voids every unspent grant of an earlier one (INV-26) and the execution re-reads. An explanation of such a case says nothing about an "old" or "stricter" policy.
+
+- **24 Dec 2026:** the document is again a full copy of the pack but for the version. Its rules had followed the pack and its lists of capabilities and intent nodes had not, so `cmd/policypublish` refused it and no case ever met a policy that changed. A test now holds the rules to the document's own lists. The pinned SHA-256 moved with it (`deploy/compose/bench-policy-publisher.yml`, `netcheck/profiles.py`).
 
 ## Keeping it equal
 
