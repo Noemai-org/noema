@@ -96,7 +96,7 @@ func TestADecisionWithNoStepStillRecordsWhileAScopeIsEngaged(t *testing.T) { // 
 func TestTheScopeIsReadInTheCallersTransactionAtWriteTime(t *testing.T) { // the read is not cached: an engage between two writes is seen by the second
 	w := newWorld(t)
 	b := evaluated(t)
-	r := request(t, decision(t, decide.Allow, b), b, step(t)) // its disposition is bound to this intent and hash, so the second write is the same request, not another intent (A317 to A328)
+	r := request(t, decision(t, decide.Allow, b), b, step(t))
 	if _, err := w.write(t, r, true); err != nil {
 		t.Fatal(err)
 	}

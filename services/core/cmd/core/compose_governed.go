@@ -12,6 +12,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/lattice"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // compose_governed.go is the adapter of the governed-write gate (GW1, A1320; REQ-TRU-014, INV-31, INV-32, INV-20, AGENT-16): it holds a pack's effect-state lattice and governed limits, both read from
@@ -36,6 +37,7 @@ type SlotHolds interface {
 type governedGate struct {
 	pack     *trustpack.Pack
 	table    lattice.Table
+	rows     map[string]string // the core's name of a classification -> its name in the pack's table (A1067, A2125)
 	limits   finality.GovernedLimits
 	compens  map[string]bool // capabilities declared COMPENSATING
 	exposure ExposureReader
@@ -84,11 +86,40 @@ func newGovernedGate(p *trustpack.Pack, meter ExposureReader) (*governedGate, er
 	if tables != 1 || sets != 1 || r.Reject == "" || r.NotEstablished == "" || r.EnvelopeFull == "" {
 		return nil, ErrGovernedGate
 	}
+	rows, ok := rowsByCoreName(table)
+	if !ok {
+		return nil, ErrGovernedGate
+	}
 	families, err := slotFamilies(p.PackBytes())
 	if err != nil {
 		return nil, ErrGovernedGate
 	}
-	return &governedGate{pack: p, table: table, limits: limits, compens: compens, exposure: meter, families: families}, nil
+	return &governedGate{pack: p, table: table, rows: rows, limits: limits, compens: compens, exposure: meter, families: families}, nil
+}
+
+// declared is what the pack says of a classification, and of the finality its original states.
+func (g *governedGate) declared(classification, stated string) lattice.Declaration {
+	if row, ok := g.rows[classification]; ok {
+		classification = row
+	}
+	return g.table.LookupStated(classification, stated)
+}
+
+// rowsByCoreName is the name each row has in the pack's table, by the core's name of it. A1067 renamed four classifications and left them as they are in pack data. A row the core has no name for is never asked for.
+// Two rows of one name are refused.
+func rowsByCoreName(t lattice.Table) (map[string]string, bool) {
+	rows := map[string]string{}
+	for _, row := range t.Names() {
+		c, known := reconcile.ParseClassification(row)
+		if !known {
+			continue
+		}
+		if _, twice := rows[string(c)]; twice {
+			return nil, false
+		}
+		rows[string(c)] = row
+	}
+	return rows, true
 }
 
 // Evaluate answers the question. The remedy's magnitude is the plan step's, in the unit of the pack's limits; any other unit, no magnitude or a classification the table does not know
@@ -140,7 +171,7 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		say("meter_unreadable")
 		return intake.GovernedAnswer{}, ErrGovernedGate
 	}
-	declaration := g.table.LookupStated(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
+	declaration := g.declared(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
 	res := finality.Decide(finality.Input{
 		Declaration: declaration,
 		Remedy:      remedy,

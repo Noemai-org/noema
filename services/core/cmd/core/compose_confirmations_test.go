@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,10 +33,13 @@ func ccPools(t *testing.T, tenants ...string) map[string]*pgxpool.Pool {
 // REQ-TRU-009, INV-11, INV-12, AGENT-16 (A341, A724): the confirmation route's store is built over each tenant's own Trust login, with a required bound, and a tenant with no login finds nothing.
 func TestTheConfirmationRouteIsBuiltOverTheTenantsTrustLoginsWithARequiredBound(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
-	env := osEnv(envMap{EnvConfirmationTimeout: "1000"})
+	env := osEnv(envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"})
 	cfg, gap, err := buildConfirmations(env, clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
 	if err != nil || cfg == nil || gap != "" {
 		t.Fatalf("config %v, gap %q, err %v; want it built", cfg, gap, err)
+	}
+	if st, ok := cfg.Requests.(confirmationStores); !ok || st["ten_aa"].Verifier == nil { // A2276: the route's store verifies the request signature
+		t.Errorf("the route's store holds no verifier: %T", cfg.Requests)
 	}
 	if _, found, err := cfg.Requests.Lookup(context.Background(), "ten_zz", "cfr_ABC12"); found || err != nil {
 		t.Errorf("a tenant with no login: found %v, err %v; want not found and no error", found, err)
@@ -80,7 +84,7 @@ func TestTheConfirmationRouteIsBuiltWhenTrustIsFullyBuilt(t *testing.T) {
 // has no kind, never a person's.
 func TestTheProductionConfirmationStoreSaysTheRequestersKind(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
-	cfg, _, err := buildConfirmations(osEnv(envMap{EnvConfirmationTimeout: "1000"}), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
+	cfg, _, err := buildConfirmations(osEnv(envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"}), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
 	if err != nil || cfg == nil {
 		t.Fatalf("%v %v", cfg, err)
 	}
@@ -93,5 +97,54 @@ func TestTheProductionConfirmationStoreSaysTheRequestersKind(t *testing.T) {
 	}
 	if _, ok := cfg.Requests.(confirmationIntents); !ok {
 		t.Fatal("the continuation can no longer read the request's intent")
+	}
+}
+
+// A2276: an answer is stored only for a request Trust signed, so without Trust's public key directory and the rotation overlap there is no route: a named gap, never a route that refuses every answer.
+func TestTheConfirmationRouteIsAGapWithoutTrustsPublicKeyDirectoryAndTheOverlap(t *testing.T) {
+	clk := clock.NewManual(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
+	for name, e := range map[string]envMap{
+		"no directory": {EnvConfirmationTimeout: "1000", EnvGrantKeyMaxActive: "2"},
+		"no overlap":   {EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public"},
+	} {
+		cfg, gap, err := buildConfirmations(osEnv(e), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
+		if err != nil || cfg != nil || gap == "" || !strings.Contains(gap, "confirmations:") {
+			t.Errorf("%s: config %v, gap %q, err %v; want no route and a named gap", name, cfg, gap, err)
+		}
+	}
+}
+
+// SR condition 6 (A2276; REQ-SEC-005, INV-29): a deployment without Trust's public key directory or the rotation overlap has no confirmation route, and /readyz says which setting is missing, in fixed
+// text and with no value, after "confirmation route", as it does for the Outcome watch. With both settings the list is empty.
+func TestReadyzNamesTheKeySettingsTheConfirmationRouteIsMissing(t *testing.T) {
+	clk := clock.NewManual(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC))
+	for name, tc := range map[string]struct {
+		env  envMap
+		want []string
+	}{
+		"neither":      {envMap{EnvConfirmationTimeout: "1000"}, []string{EnvGrantPublicKeyDir, EnvGrantKeyMaxActive}},
+		"no directory": {envMap{EnvConfirmationTimeout: "1000", EnvGrantKeyMaxActive: "2"}, []string{EnvGrantPublicKeyDir}},
+		"no overlap":   {envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public"}, []string{EnvGrantKeyMaxActive}},
+		"both":         {envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"}, nil},
+	} {
+		var c Components
+		if err := buildConfirmationRoute(context.Background(), osEnv(tc.env), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), nil, nil, &c); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Join(c.ConfirmationsUnbuilt, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: unbuilt %v, want %v", name, c.ConfirmationsUnbuilt, tc.want)
+		}
+		if c.Confirmations != nil {
+			t.Errorf("%s: the route was built over a composition with no appender", name)
+		}
+		_, reason := composeReadiness(c, nil)()
+		for _, n := range tc.want {
+			if !strings.Contains(reason, "confirmation route: "+n+" missing") {
+				t.Errorf("%s: /readyz says %q, want it to name %s", name, reason, n)
+			}
+		}
+		if len(tc.want) == 0 && strings.Contains(reason, "confirmation route: ") {
+			t.Errorf("%s: /readyz names a missing setting: %q", name, reason)
+		}
 	}
 }

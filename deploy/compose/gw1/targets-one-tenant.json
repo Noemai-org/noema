@@ -1,0 +1,12 @@
+{
+  "ledger": {
+    "base_url": "http://mock-ledger:8096",
+    "read_token_file": "/run/gw1/ledger/read/token",
+    "write_token_file": "/run/gw1/ledger/write/token"
+  },
+  "customer": {
+    "base_url": "http://mock-customer:8099",
+    "read_token_file": "/run/gw1/customer/read/token",
+    "write_token_file": "/run/gw1/customer/write/token"
+  }
+}

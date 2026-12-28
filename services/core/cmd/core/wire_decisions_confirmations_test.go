@@ -22,9 +22,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
-func cpPolicy(t *testing.T, ttl time.Duration) packConfirmationPolicy {
+func cpPolicy(t *testing.T, pack *trustpack.Pack, ttl time.Duration) packConfirmationPolicy {
 	t.Helper()
-	p, err := newPackConfirmationPolicy(tiPack(t), ttl)
+	p, err := newPackConfirmationPolicy(pack, ttl)
 	if err != nil {
 		t.Fatalf("policy: %v", err)
 	}
@@ -33,14 +33,28 @@ func cpPolicy(t *testing.T, ttl time.Duration) packConfirmationPolicy {
 
 // REQ-TRU-009: a capability with a CONFIRM rule asks for the rule's approver and lives at most the ceiling; a capability with none is not asked.
 func TestTheConfirmationPolicyAsksForThePacksApproverAndLivesAtMostTheCeiling(t *testing.T) {
-	pol := cpPolicy(t, 7*time.Minute)
-	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
+	pol := cpPolicy(t, workItemsIn(t).Pack, 7*time.Minute)
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: tstComplaint})
 	if err != nil || !got.Required || got.Requirement != "SELF" || got.ExpiresIn != 7*time.Minute {
 		t.Fatalf("terms %+v, %v; want required SELF, 7m", got, err)
 	}
 	for _, c := range []string{firstPackID("cap.lookup_transaction"), ""} {
 		if got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: c}); err != nil || got.Required {
 			t.Errorf("capability %q: terms %+v, %v; want not required", c, got, err)
+		}
+	}
+}
+
+// No rule of the shipped pack asks for a confirmation (A2309 took its one confirmed write away), so its own policy asks for none, for any capability. The person a governed write needs is asked by the governed gate.
+func TestTheShippedPackAsksForNoConfirmationByRule(t *testing.T) {
+	pol := cpPolicy(t, tiPack(t), 7*time.Minute)
+	descs, ok := tiPack(t).DescriptorsV3()
+	if !ok || len(descs) == 0 {
+		t.Fatal("the shipped pack has no descriptors")
+	}
+	for _, d := range descs {
+		if got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: string(d.CapabilityId)}); err != nil || got.Required {
+			t.Errorf("%s: terms %+v, %v; want not required", d.CapabilityId, got, err)
 		}
 	}
 }
@@ -161,7 +175,7 @@ func TestTheConfirmationTermsCarryThePacksStepUpKinds(t *testing.T) {
 	if err != nil || !got.Required || !slices.Equal(got.StepUpKinds, []string{confirm.ActorKindAgent}) {
 		t.Fatalf("terms %+v, %v; want STEP_UP for AGENT", got, err)
 	}
-	realTerms, err := cpPolicy(t, time.Minute).Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
+	realTerms, err := cpPolicy(t, tiPack(t), time.Minute).Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
 	if err != nil || len(realTerms.StepUpKinds) != 0 {
 		t.Fatalf("the real pack: terms %+v, %v; want no step-up kind (A1557: no default)", realTerms, err)
 	}
