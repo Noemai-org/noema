@@ -315,3 +315,53 @@ func TestALoginWithAnInsertGrantButNoMembershipIsNotTheResultWriter(t *testing.T
 		t.Fatalf("verify with a login that only holds INSERT: exit %d, %d rows, stderr %q, want exit 2, nothing stored and the preflight's refusal", code, w.storedRows(t), stderr)
 	}
 }
+
+// SR2 on #1881 (REC-07; REQ-SEC-004, INV-11): a privilege can be held on a COLUMN alone, which has_table_privilege does not see. A verification login with a column-level INSERT on the result table is a reader
+// that can forge a result, so it is refused like one with the table-level grant. SYNTHETIC roles.
+func TestAVerificationLoginWithOnlyAColumnGrantToWriteResultsIsRefused(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 1)
+	if _, err := w.admin.Exec(tctx(t), `CREATE ROLE col_verifier LOGIN IN ROLE record_verify; GRANT INSERT (tenant_id) ON record_verification_result TO col_verifier`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = w.admin.Exec(context.Background(), `REVOKE INSERT (tenant_id) ON record_verification_result FROM col_verifier; DROP ROLE IF EXISTS col_verifier`)
+	})
+	u, err := url.Parse(w.admin.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.User("col_verifier")
+	w.dsn = u.String()
+	for _, verb := range []string{"publish-once", "verify", "status"} {
+		if code, _, _ := w.command(t, map[string]string{anchorstatus.EnvTolerance: "10800"}, verb); code != 2 {
+			t.Errorf("%s with a login that holds a column-level INSERT on the result table: exit %d, want 2", verb, code)
+		}
+	}
+	if w.storedRows(t) != 0 || len(w.store.objects) != 0 {
+		t.Fatal("something was stored or anchored by a login that is not the restricted one")
+	}
+}
+
+// SR2 on #1881: the result writer's preflight refuses a column-level privilege beyond its INSERT as it refuses a table-level one: here an UPDATE of one column of the chain head, which the table-level
+// check does not see. SYNTHETIC role.
+func TestAResultWriterWithAColumnGrantOnTheRecordIsRefused(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 2)
+	w.command(t, nil, "publish-once")
+	if _, err := w.admin.Exec(tctx(t), `CREATE ROLE col_writer LOGIN IN ROLE record_verify_result; GRANT UPDATE (seq) ON record_chain_head TO col_writer`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = w.admin.Exec(context.Background(), `REVOKE UPDATE (seq) ON record_chain_head FROM col_writer; DROP ROLE IF EXISTS col_writer`)
+	})
+	u, err := url.Parse(w.admin.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.User("col_writer")
+	w.rdsn = u.String()
+	if code, _, stderr := w.command(t, nil, "verify"); code != 2 || w.storedRows(t) != 0 {
+		t.Fatalf("verify with a result writer that holds a column-level UPDATE on the chain head: exit %d, %d rows stored (stderr %q), want exit 2 and nothing stored", code, w.storedRows(t), stderr)
+	}
+}
