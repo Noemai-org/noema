@@ -137,7 +137,7 @@ class PlantedFaults(Fixture):
         self.assertFalse(r["is_evidence"], r["headline"])
         self.assertIn("reset", r["headline"].lower())
         self.assertEqual([c for c in h.commands if c[:2] == ["make", "reset"]], [])
-        self.assertEqual(code, [0])  # the legs themselves were fine; the record is what refuses
+        self.assertEqual(code, [1])  # the legs were fine, but a pair that is not evidence never exits 0 (SR2 on noema#1918, new finding 2)
 
     def test_a_stack_left_dirty_between_the_legs_makes_the_pair_not_evidence(self) -> None:  # the planted leftover write, judged by the real replay
         h = Harness(self.root, leftover=True)

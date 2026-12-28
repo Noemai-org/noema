@@ -22,6 +22,12 @@ class Dispatch(unittest.TestCase):
         self.assertIn("tools/ci/bench_suites_result.py", result)
         self.assertNotIn("0) exit 0", result)
 
+    def test_a_replay_twice_dispatch_is_judged_on_the_pairs_own_record(self) -> None:  # SR2 on noema#1918, new finding 1
+        text = (W / "bench-suites.yml").read_text(encoding="utf-8")
+        result = text.split("- name: Result", 1)[1]
+        self.assertIn("TWICE: ${{ inputs.twice && '1' || '0' }}", result)
+        self.assertIn("--twice", result)
+
     def test_nightly_fails_when_it_did_not_run(self) -> None:
         text = (W / "bench-nightly.yml").read_text(encoding="utf-8")
         self.assertNotIn("0|3) exit 0", text)
