@@ -11,7 +11,7 @@ import (
 )
 
 func TestTheClocksInputIsBuiltWithoutARoutingOfQueues(t *testing.T) {
-	in := tiInWithLists(t)
+	in := workItemsIn(t)
 	in.Verified.PriorityRouting = nil
 	got, err := buildTrustInputs(in)
 	if err != nil || got.Clocks == nil {
@@ -26,7 +26,7 @@ func TestEveryClockOfTheBoundPackIsLabelledSynthetic(t *testing.T) { // AGENT-25
 			Label string `json:"label"`
 		} `json:"clocks"`
 	}
-	if err := json.Unmarshal(tiInWithLists(t).Verified.Pack, &pack); err != nil || len(pack.Clocks) == 0 {
+	if err := json.Unmarshal(workItemsIn(t).Verified.Pack, &pack); err != nil || len(pack.Clocks) == 0 {
 		t.Fatalf("%d clocks, %v: the test proves nothing", len(pack.Clocks), err)
 	}
 	for _, c := range pack.Clocks {

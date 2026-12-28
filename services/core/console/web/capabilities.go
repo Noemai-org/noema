@@ -63,11 +63,9 @@ func refusalText(code string) string {
 	return refusalWords["NOT_PERMITTED"]
 }
 
-var digitRuns = regexp.MustCompile(`[0-9]{5}`)
-
 // plain is a text that is safe for the page: 1 to 200 characters and no run of five digits (AGENT-13). Anything else is the fallback.
 func plain(s, fallback string) string {
-	if s == "" || utf8.RuneCountInString(s) > 200 || digitRuns.MatchString(s) || !utf8.ValidString(s) {
+	if s == "" || utf8.RuneCountInString(s) > 200 || digitRun.MatchString(s) || !utf8.ValidString(s) {
 		return fallback
 	}
 	return s

@@ -14,7 +14,7 @@ import (
 // A1957, INV-04, INV-07: the verdicts are those of the decision's own writes, from the one read the facts came from; a write with no verdict yet is an outcome that is not known.
 func TestRES03TheVerdictsAreTheDecisionsOwnAndAWriteWithNoneIsUnknown(t *testing.T) {
 	sub := explanation.Subject{TenantID: tenantA, PrincipalID: principal}
-	other, open := caseExec(), caseExec()
+	other, open := writeExec(), writeExec()
 	other.GrantID, other.ReceiptID, other.CapabilityID, other.OwnGrant, other.Verdict = "grt_0002", "rcp_0002", "syn.cap.other", false, "UNKNOWN"
 	open.GrantID, open.ReceiptID, open.CapabilityID, open.Verdict, open.OutcomeID = "grt_0003", "rcp_0003", "syn.cap.other", "", ""
 	for name, c := range map[string]struct {
@@ -29,7 +29,7 @@ func TestRES03TheVerdictsAreTheDecisionsOwnAndAWriteWithNoneIsUnknown(t *testing
 		rows.Executions = append(rows.Executions, c.more...)
 		w := newWorld(t, rows)
 		f, vs, err := w.s.FactsAndVerdicts(context.Background(), sub, decision)
-		if err != nil || !reflect.DeepEqual(vs, c.want) || w.r.calls != 1 || string(f.OutcomeId) != caseOut {
+		if err != nil || !reflect.DeepEqual(vs, c.want) || w.r.calls != 1 || string(f.OutcomeId) != writeOut {
 			t.Errorf("%s: %v, %v, %d reads; want %v from one read", name, vs, err, w.r.calls, c.want)
 		}
 	}

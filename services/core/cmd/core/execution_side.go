@@ -186,7 +186,8 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		if err != nil {
 			return side, fmt.Errorf("cmd/core: the mode gate of tenant %s: %w", t, err)
 		}
-		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, Modes: modeGate}
+		quals := &qualstore.Reader{Pool: pool, Verifier: s.QualKeys} // REQ-EXE-010: read at bind, at E7 and once more in the spend
+		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, Modes: modeGate, Quals: quals}
 		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
 		slots[t] = store
 		var binder controller.Binder = store
@@ -206,7 +207,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
 			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate, Circuits: gate,
-			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
+			Quals: quals, Metrics: side.Metrics}
 		ctls[t] = ctl
 		var observed executorport.Controller = reportingController{inner: ctl, log: s.Log}
 		if observed, err = s.Obs.controller(observed); err != nil { // OBS-06: the timing and the grant-reuse source; a nil Obs returns the controller as it was

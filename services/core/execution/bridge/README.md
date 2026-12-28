@@ -20,14 +20,12 @@ The controller talks to the outside world only through ports. This package imple
 - `ConnectorDispatcher` and `ConnectorRevalidator` (`connector_dispatch.go`, `connector_revalidate.go`, `scoped_connector.go`; EXE-16). A governed write goes through a connector that takes the reservation; any other write through a `Scope`, which makes the connector of one planned write.
 - A capability the pack does not bind, or a parameter its `param_map` does not know, makes no call and is a defect (REQ-CAP-002). The revalidation of such a capability is an error, so E7 voids its grant.
 - A declared read is judged from the connector's answer; a read that nobody makes is listed by the connector (`Unread`), never passed in silence. Two versions of one target are refused, because which of them the write is conditional on would be a guess.
-- `Site` (`site.go`, A707 interim) hands both ports out over one client; `execution/casesource` builds the production one.
-- The per-capability case switch (`dispatch.go`, `revalidate.go`) is retired (24 Dec 2026). A frozen copy is the reference of the parity proof in `adapters/caseconnector`. `neutrality_ratchet_test.go` asserts that no capability id is left in execution code.
-- Tests run the case path as `execution/casesource` builds it, over a recording stand-in for the client; the client's behaviour under faults is in its own contract tests and `execution/e2e`.
+- The per-capability case switch (`dispatch.go`, `revalidate.go`) is retired (24 Dec 2026). `neutrality_ratchet_test.go` asserts that no capability id is left in execution code.
+- The connectors run under faults, against the real target, in `adapters/outcome_e2e`. The case system's connector, its site and its source left with the case system on 26 Dec 2026 (A2309).
 
 ## What is not done
 
 - The earlier README says the revalidation is the first line only and the target's conditional create is the guard.
-- The complaint capability has no `adapter_binding` in the pack and gets none (HO's ruling, 24 Dec 2026), so it is refused; the connector's command for it is reached by tests only.
 
 ## Blockers and constraints
 
@@ -39,7 +37,7 @@ The controller talks to the outside world only through ports. This package imple
 
 ## What it needs
 
-- A connector of the target system (`adapters/caseconnector` for the case system).
+- A connector of the target system (under `adapters/`).
 - Pack capability descriptors.
 
 ## Works with
@@ -47,12 +45,11 @@ The controller talks to the outside world only through ports. This package imple
 | Folder or component | Relationship | Link |
 |---|---|---|
 | execution/controller | owns the ports | [services/core/execution/controller/README.md](../controller/README.md) |
-| adapters/caseconnector | the case system's connector | [services/core/adapters/caseconnector](../../adapters/caseconnector/README.md) |
-| execution/casesource | builds the case site | [services/core/execution/casesource/README.md](../casesource/README.md) |
-| execution/e2e | exercises it end to end | [services/core/execution/e2e/README.md](../e2e/README.md) |
+| adapters/native | a connector of a target that speaks the contract itself | [services/core/adapters/native](../../adapters/native) |
+| adapters/outcome_e2e | exercises it end to end | [services/core/adapters/outcome_e2e.md](../../adapters/outcome_e2e.md) |
 | execution/registry | capability descriptors | [services/core/execution/registry/README.md](../registry/README.md) |
 | cmd/core | builds the site | [services/core/cmd/core](../../cmd/core) |
-| mock-case | the reference target | [synthetic/mock_case](../../../../synthetic/mock_case) |
+| mock-ledger | the reference target | [synthetic/mock_ledger](../../../../synthetic/mock_ledger) |
 | Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
 | Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
 | CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |

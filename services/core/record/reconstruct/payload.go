@@ -26,8 +26,9 @@ type shape struct {
 	nullable bool
 	items    *shape
 	unique   bool
-	minItems int // the contract's minItems of a list, 0 for none
-	maxItems int // the contract's maxItems of a list, 0 for none
+	minItems int  // the contract's minItems of a list, 0 for none
+	maxItems int  // the contract's maxItems of a list, 0 for none
+	empty    bool // the contract's maxItems of a list is 0: only the empty list fits
 	members  map[string]shape
 	required []string
 	res      []*regexp.Regexp // the compiled pats, filled once when the table is built
@@ -43,8 +44,8 @@ type conditional struct {
 	zero        string
 }
 
-// payloadForm is one definition an event type is served from. A type with two forms (a verification read) names, in `when`, the member whose presence selects the form; the form with no
-// `when` is the one served otherwise.
+// payloadForm is one definition an event type is served from. A type with several forms (a verification read, a refusal, an explanation) names, in `when`, the member whose presence
+// selects the form; the form with no `when` is last and is the one served otherwise.
 type payloadForm struct {
 	def      string
 	when     string
@@ -235,7 +236,7 @@ func guardPasses(s string) bool { return guardAdmits(map[string]any{"v": s}) }
 
 func (sh shape) serveList(v any) (any, bool) {
 	list, ok := v.([]any)
-	if !ok || sh.items == nil || len(list) < sh.minItems || (sh.maxItems > 0 && len(list) > sh.maxItems) {
+	if !ok || sh.items == nil || len(list) < sh.minItems || (sh.empty && len(list) > 0) || (sh.maxItems > 0 && len(list) > sh.maxItems) {
 		return nil, false
 	}
 	out := make([]any, 0, len(list))

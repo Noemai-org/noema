@@ -26,7 +26,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -123,8 +122,6 @@ type asset struct {
 }
 
 type cookieAttrs struct{ sessionMaxAge, loginMaxAge int }
-
-var digitRun = regexp.MustCompile(`[0-9]{5}`)
 
 // New builds the handler or refuses a configuration with a value missing. It reads the bundle once: a bundle without its page, script and style does not start.
 func New(c Config) (http.Handler, error) {
@@ -308,6 +305,7 @@ func (h *handler) current(w http.ResponseWriter, r *http.Request) (session.Sessi
 	return session.Session{}, "", false
 }
 
+// validLabel admits a label with no run of five digits, however they are grouped or in which script (digitRun: the shared rule, AGENT-13).
 func validLabel(s string) bool {
 	if s == "" || utf8.RuneCountInString(s) > 80 || digitRun.MatchString(s) || !utf8.ValidString(s) {
 		return false

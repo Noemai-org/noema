@@ -121,6 +121,13 @@ func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, 
 		return NewClarification{}, ErrBadClarifyFacts
 	}
 	f.CandidateSetID, f.CandidateSetVersion = e.candidateSetID, version
+	for _, o := range q.Options {
+		ref := e.candidateRefs[o.CandidateID]
+		if ref == "" {
+			return NewClarification{}, ErrBadClarifyFacts // A2318: the Record could not say what this option showed, so the question is not asked
+		}
+		f.OfferedRefs = append(f.OfferedRefs, ref)
+	}
 	return f, nil
 }
 

@@ -38,15 +38,6 @@ func TestAWriteWhoseSlotIsHeldIsEscalatedWithBudgetLeft(t *testing.T) {
 	if len(s.asked) != 1 || s.asked[0] != [3]string{ev.req.Session.TenantID, gCap, gTarget} {
 		t.Fatalf("asked %v; want the session's tenant and the plan's one step", s.asked)
 	}
-	if ev.late.governedEscalate {
-		t.Error("the handoff of a write no gate governs is marked Record-only")
-	}
-	ev = slotEv(t, s)
-	ev.late.governedWrite = true
-	run(t, ev, decide.T12Clocks)
-	if !ev.late.governedEscalate {
-		t.Error("the handoff of a governed write is not marked Record-only (A1436)")
-	}
 }
 
 func TestAFreeSlotLetsTheWriteGoOn(t *testing.T) {

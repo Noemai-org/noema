@@ -33,6 +33,14 @@ test("the number waiting is a count or null and nothing else", () => {
   assert.equal(parseSession(without), undefined);
 });
 
+test("a tenant that is not SYNTHETIC reads as not synthetic and never the reverse (SR/EL on noema#1774: a missing class is REAL)", () => {
+  assert.equal(parseSession({ ...good(), tenant: { name: "Real tenant", synthetic: false } })?.tenant.synthetic, false);
+  for (const synthetic of [undefined, null, "SYNTHETIC", "REAL", 1, 0]) {
+    const tenant = synthetic === undefined ? { name: "Tenant" } : { name: "Tenant", synthetic };
+    assert.equal(parseSession({ ...good(), tenant }), undefined, `synthetic=${String(synthetic)} is no session, so the badge is never guessed`);
+  }
+});
+
 test("anything else is no session", () => {
   const bad = [
     null, undefined, "x", 7, [], {},

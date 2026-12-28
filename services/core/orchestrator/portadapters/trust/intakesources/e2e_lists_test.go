@@ -1,6 +1,6 @@
 package intakesources_test
 
-// The list readers behind the REAL Policies and Clocks adapters of trust/intakeadapters, the shipped fintech pack, the real engine, the real evidence mapping and a real PostgreSQL with a
+// The list readers behind the REAL Policies and Clocks adapters of trust/intakeadapters, the frozen pack of packs/fixtures/workitems, the real engine, the real evidence mapping and a real PostgreSQL with a
 // sealed snapshot, each tenant read as its own login. Proves REQ-TRU-004, REQ-TRU-005, REQ-TRU-006, A345 S1 and S3, A438, INV-16, INV-19: a rule that reads the case rows is evaluated
 // over the sealed snapshot's case list (a complete list that has the case rejects, a complete list that has none permits) and is an error, never a permit built on an empty list, when
 // the list cannot be known; the complaint clock is anchored on the sealed complaint list, and NOT_STARTED only from a complete empty one.

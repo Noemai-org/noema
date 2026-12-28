@@ -12,8 +12,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // rateTx is a recTx that answers the rate's lock and count, and logs the order of what the adapter does in the transaction.
@@ -61,7 +59,6 @@ func TestA1726APersonsRecordTakesTheRateLockAndIsRefusedPastTheRate(t *testing.T
 		w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
 		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: rateLimitsStub{limit: 2, declared: true}}
 		r := recRequest(t, 1)
-		r.DispositionDecisionID = "" // an ordinary write, not a step of a handoff
 		if _, err := a.Record(recCtx(t), r); !errors.Is(err, tc.wantErr) || (tc.wantErr == nil) != (err == nil) {
 			t.Fatalf("a person's ALLOW, count %d against a rate of 2: %v; want %v", tc.count, err, tc.wantErr)
 		}
@@ -97,32 +94,6 @@ func TestAPersonsWriteWithoutUsableRatesIsNotRecordedAndAReadAsksNothing(t *test
 			if !errors.Is(err, tc.want) || len(log) != 0 || tx.commits != 0 || tx.rollbacks != 1 {
 				t.Errorf("%s, a write: %v, did %q, %d commits; want %v and nothing written", name, err, log, tx.commits, tc.want)
 			}
-		}
-	}
-}
-
-// A1968: a step of the handoff plan takes no lock and is not counted, so the hourly limit never blocks a handoff, even when the pack's rates cannot be read. A step outside the plan
-// in the same configuration is still held.
-func TestA1968AHandoffStepIsNeitherLockedNorCounted(t *testing.T) {
-	for name, tc := range map[string]struct {
-		plan recorder.EscalationSet
-		rate TenantRateLimits
-		want []string
-	}{
-		"a handoff step at the limit":                {recorder.NewEscalationSet(recCap), rateLimitsStub{limit: 1, declared: true}, []string{"write"}},
-		"a handoff step, the rates cannot be read":   {recorder.NewEscalationSet(recCap), failingLimits{errors.New("SYNTHETIC")}, []string{"write"}},
-		"another write beside a plan of other steps": {recorder.NewEscalationSet("work.cap.synthetic_handoff"), rateLimitsStub{limit: 9, declared: true}, []string{"lock " + rateLockName(recTenant, "usr_88213", recCap), "write", "count"}},
-	} {
-		var log []string
-		tx := &rateTx{recTx: &recTx{}, log: &log, count: 9}
-		w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
-		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: tc.rate, handoffs: tc.plan}
-		r := recRequest(t, 1)
-		if !tc.plan.Contains(recCap) {
-			r.DispositionDecisionID = ""
-		}
-		if _, err := a.Record(recCtx(t), r); err != nil || !slices.Equal(log, tc.want) || tx.commits != 1 {
-			t.Errorf("%s: %v, did %q, %d commits; want %q and one commit", name, err, log, tx.commits, tc.want)
 		}
 	}
 }

@@ -77,6 +77,7 @@ func (wpDispatcher) Dispatch(context.Context, controller.DispatchRequest) contro
 // With every seam given, the write ports are complete, and each tenant's Controller carries the pack's step param policy (A774), the grant keys and the dispatcher it was given.
 func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePacksPolicy(t *testing.T) {
 	in := wpEnv(wpIn(t, "ten_aa", "ten_bb"))
+	in.Pack = workItemsSource(t) // the shipped pack binds no plan param of a write
 	st := sideStub{}
 	in.Seams = writePathSeams{Dispatcher: st, Revalidator: st, Intents: st, Plans: st, Verifier: st}
 	in.Components.Ports.Trust = nil
@@ -91,7 +92,7 @@ func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePack
 		t.Fatalf("controllers %d; want one for each tenant", len(w.side.Controllers))
 	}
 	for tenant, ctl := range w.side.Controllers {
-		got, err := ctl.StepParams.Bound("fin.cap.route_to_internal_owner")
+		got, err := ctl.StepParams.Bound(tstRoute)
 		if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingVerbatim || got["owner_queue"] != controller.HandlingVerbatim {
 			t.Errorf("%s: step params %v, %v; want the pack's two bound params, verbatim (A1316)", tenant, got, err)
 		}
