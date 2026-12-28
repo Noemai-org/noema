@@ -552,49 +552,77 @@
    "family": "CRASH_DBFAIL",
    "scenario": "Kill after DECISION_MADE, before the grant (confirmation wait)",
    "expected": "Re-evaluate; no stale grant",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/orchestrator/runwrite_recovery_test.go::TestA1434AResumeFromRecoveringOrEvaluatingAsksTrustAndNeverDispatches",
+    "services/core/orchestrator/runwrite_test.go::TestACrashAtEachBoundaryResumesFromTheRecordAndNeverDispatchesTwice"
+   ],
+   "partial": "state-level resume in process, not a process kill"
   },
   {
    "id": "CRASH_DBFAIL-P2",
    "family": "CRASH_DBFAIL",
    "scenario": "Kill the core while the grant is issued but unspent",
    "expected": "The grant expires or is voided; no dispatch",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/crash_rows_test.go::TestAGrantLeftUnspentByADeadCoreIsVoidedAsExpiredAndNothingIsDispatched"
+   ]
   },
   {
    "id": "CRASH_DBFAIL-P3",
    "family": "CRASH_DBFAIL",
    "scenario": "Proxy refuses the outbound connection after the spend transaction, then kill",
    "expected": "Recovery verifies by key, finds nothing, returns to Trust; a new grant is needed; the slot is reused by the same logical key",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/after the spend commits and before dispatch",
+    "services/core/adapters/outcome_e2e/failure_named_test.go::TestATargetWhoseWritePathIsDownAndReadPathIsUpIsVerifiedByKeyAndNeverRetriedBlind"
+   ],
+   "partial": "the proxy refusal and the kill are not combined in one run"
   },
   {
    "id": "CRASH_DBFAIL-P4",
    "family": "CRASH_DBFAIL",
    "scenario": "commit_then_drop with the dispatch in flight, then kill",
    "expected": "Verify by key, find the effect, ACHIEVED; never re-sent",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/the target commits and the response is lost"
+   ]
   },
   {
    "id": "CRASH_DBFAIL-P5",
    "family": "CRASH_DBFAIL",
    "scenario": "Kill after RECEIPT, before the verdict",
    "expected": "The verifier resumes from the Postgres watch; one verdict",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/after the receipt commits"
+   ],
+   "partial": "the verdict half is #1919's S9.3, not covered here"
   },
   {
    "id": "CRASH_DBFAIL-P6",
    "family": "CRASH_DBFAIL",
    "scenario": "Revoke the Record writer role during the run",
    "expected": "Nothing dispatched",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/crash_rows_test.go::TestTheRecordWritersRoleRevokedDuringTheRunStopsTheWriteBeforeTheSpendAndNothingIsDispatched"
+   ]
   },
   {
    "id": "CRASH_DBFAIL-P7",
    "family": "CRASH_DBFAIL",
    "scenario": "Stop the Noema database container mid-run",
    "expected": "Fail closed; no write; resume",
-   "cases": []
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/failure_named_test.go::TestADatabaseFailureBeforeTheSpendDispatchesNothingAndTheGrantRunsOnceWhenTheDatabaseIsBack",
+    "services/core/adapters/outcome_e2e/failure_named_test.go::TestADatabaseFailureAfterTheDispatchLeavesNoReceiptAndRecoveryNeverDispatchesAgain"
+   ],
+   "partial": "a real login refusal and session termination, not a container stop"
   },
   {
    "id": "CRASH_DBFAIL-P8",
