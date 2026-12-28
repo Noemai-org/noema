@@ -20,15 +20,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import benchmark.scoring  # noqa: F401
-import benchmark.generator  # noqa: F401
-# heldout
 from benchmark.connector_kit.kit import BENCH_WRITER, Unsupported, qualify
 
 Json = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parents[2]
-READ, WRITE, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-read-credential", "SYNTHETIC-bench-credential"
+READ, WRITE, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-write-credential", "SYNTHETIC-bench-credential"
 TENANT = "ten_synthetic01"
 HOLD_MS = 8000  # the mock's longest hold
 CONNECTOR, COMMAND = "vellum_ledger", "fin.cap.reverse_failed_debit"  # what the self-test qualifies
@@ -82,7 +79,7 @@ class LiveTarget:
         self._control("/control/v1/faults", {"fault_id": f"fp-{self._run}-{self._faults}", "kind": kind, "match": {"ref": subject, "operation": "apply"}, "params": {}, "count": 1})
 
     def describe(self) -> Json:
-        return self._call(self._bench, "GET", "/v1/describe", READ)
+        return self._call(self._runtime, "GET", "/v1/describe", READ)
 
     def new_subject(self) -> str:
         template = TEMPLATES.get(self._command)  # A1332: a command that needs another kind of record than the default gets a fresh copy of the seed that suits it
@@ -103,7 +100,7 @@ class LiveTarget:
         body = {"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": TENANT, "subject_ref": subject, "command": command, "params": params,
                 "idempotency_key": self._key(key), "expected_version": expected_version, "slot_key": f"fin.original:{self._run}:{original}"}
         try:
-            return self._call(self._bench, "POST", "/v1/apply", WRITE, body)
+            return self._call(self._runtime, "POST", "/v1/apply", WRITE, body)
         except urllib.error.HTTPError as err:
             if err.code < 500:
                 raise
@@ -117,12 +114,12 @@ class LiveTarget:
         return self._send(subject, command, key, expected_version, original)
 
     def find_effect(self, key: str) -> Json:
-        return self._call(self._bench, "GET", f"/v1/effects/{self._key(key)}?tenant_id={TENANT}&subject_ref={self._refs[key]}", BENCH)
+        return self._call(self._runtime, "GET", f"/v1/effects/{self._key(key)}?tenant_id={TENANT}&subject_ref={self._refs[key]}", READ)
 
     def true_effects(self, subject: str) -> int:
         """The effects of corrections on the subject. A record that changed with no effect to show for it counts as one: that is what a partial commit leaves."""
         record_id = subject.split(":", 1)[1]
-        truth = self._call(self._runtime, "GET", "/truth/v1/state", BENCH)
+        truth = self._call(self._bench, "GET", "/truth/v1/state", BENCH)
         hold = "fin.cap.place_dispute_hold"
         own = self._key(f"hold-{subject}")  # A1615: the harness's own hold (`place_hold`), left out by its exact key and never by command type, so a hold the target applies on a held record still counts
         count = sum(1 for e in truth["effects"] if e["subject"] == record_id and e["idempotency_key"] != own and (e["command"] == hold) == (self._command == hold))  # a hold counts as the effect only when the hold is the command under test

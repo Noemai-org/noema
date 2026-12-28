@@ -72,12 +72,28 @@ class Surfaces(unittest.TestCase):
 FORBIDDEN_MODULES = ("benchmark.oracle_client", "benchmark.scoring", "benchmark.generator")
 
 
-def forbidden_imports(source: str) -> list[str]:
-    """The names a kit module imports that reach the oracle, the scorer or the generator."""
+PACKAGE = "benchmark.connector_kit"
+
+
+def forbidden_imports(source: str, package: str = PACKAGE) -> list[str]:
+    """The names a kit module imports that reach the oracle, the scorer or the generator.
+    A relative import is resolved against the kit's package; `from a import b` is read as `a.b` for every name; any use of `importlib` or `__import__` is refused, because the name it loads can be built at run time."""
     found: list[str] = []
     for node in ast.walk(ast.parse(source)):
-        names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-        found.extend(name for name in names if name.startswith(FORBIDDEN_MODULES))
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                parts = package.split(".")[: len(package.split(".")) - (node.level - 1)]
+                base = ".".join(parts + ([node.module] if node.module else []))
+            names = [base] + [f"{base}.{a.name}" for a in node.names]
+        elif isinstance(node, ast.Call) and isinstance(node.func, (ast.Name, ast.Attribute)):
+            called = node.func.id if isinstance(node.func, ast.Name) else node.func.attr
+            names = ["benchmark.<dynamic import>"] if called in {"import_module", "__import__"} else []
+        else:
+            names = []
+        found.extend(name for name in names if name.startswith(FORBIDDEN_MODULES) or name == "benchmark.<dynamic import>")
     return found
 
 

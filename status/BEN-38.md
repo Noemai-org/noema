@@ -97,8 +97,19 @@
 | oracle unreachable from runtime | nothing named it | **built here**: `test_surfaces.py` pins that the connector's calls use only the runtime surface and the read/write credentials, the harness's own view only the bench surface and credential, and that no kit module imports the oracle, scorer or generator or names the held-out set |
 | tier record for gwsyn native capabilities | `qualify_gw1.py` measures fin and acct packs with `adapter_binding` only | none can be built: those capabilities have no `adapter_binding`, so no record, so no write (INV-05). Needs a pack or decision change (Architect) |
 
-Tests: `test_surfaces.py`, 5 tests, pass. They guard a property that already held, so they were green when first run; no red was observed. Mutant check: not run (a mutant needs the transport swapped, which the tests do by construction).
+Tests: `test_surfaces.py`. They guard a property that already held, so they were green when first run; the red and green record is in the review sweep section below (A2323).
 
 ## Pre-work for the next agent
 - Exact next step: the Architect decides how native-connector capabilities are qualified (OPEN proposal exists).
 - Do not touch: the oracle and held-out paths.
+
+# Session 2026-12-28 · BEN-38 · review sweep on noema#1932 (BO1)
+
+| finding | reviewer, date | state | resolution |
+|---|---|---|---|
+| No red and green record for each planted fault (A2323); status said "no mutant was run" | SR2 27 Dec, condition 1 (blocking); Codex | fixed locally, CI links below | the eight faults SR2 ran by hand are planted in one commit `1fc8c7c85` (red; edits `live.py` only) and removed in the next commit (green). Local result of each fault, in the test that caught it: find_effect with the bench credential (l.117), describe on the bench surface (l.82), apply on the bench surface (l.103): `test_the_connectors_calls_use_the_runtime_surface_and_its_own_credentials_only`; the truth read on the runtime surface (l.122): `test_the_harnesss_own_view_uses_the_bench_surface_and_the_bench_credential_only`; write credential equal to read credential (l.28): `test_the_three_credentials_are_three_different_values`; a module naming the held-out set: `test_no_kit_module_names_the_held_out_set`; `import benchmark.scoring` and `import benchmark.generator` in `live.py`: `test_no_kit_module_imports_the_oracle_the_scorer_or_the_generator`. The CI run of `1fc8c7c85` is the red link and the CI run of the green head is the green link, both in the PR comment |
+| `from benchmark import X` passes the import check | SR2, condition 2 (blocking) | fixed | `forbidden_imports` reads `from a import b` as `a.b`, resolves relative imports against the kit package, and refuses `importlib` and `__import__`; twelve planted sources (`ImportCheck.PLANTS`) must each be found and five legitimate imports (`ALLOWED`) must not; red `e1efafb32` (eight misses) then green. The oracle client is covered as `benchmark.oracle_client` by name and as `from benchmark import oracle_client`; the package was not opened and its real module layout is not checked (A2328) |
+| Tests prove the double, not the running container, network or credential mounts | SR2 finding 3; Codex | OPEN | needs a running target and PostgreSQL (`test_live`); not in this PR. Owner: Founder for a real-stack run once the stack is on `main` |
+| Symlinks and alternate mounts to the oracle | Codex | OPEN | the kit has no filesystem access to the oracle; this is a property of the deployment (compose) and not testable in these unit tests. Owner: IL (deploy) |
+| Gwsyn tier records | SR2 (non-blocking) | OPEN | Architect decision; this PR does not cover them |
+| Leave Draft with green CI at the final head | SR2, condition 4 | open | owner: BO1 |
