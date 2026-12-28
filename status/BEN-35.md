@@ -195,3 +195,15 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 ## Pre-work for the next agent
 - Exact next step: the job that runs the drivable proofs calls `write_result` with `RESULT_HEAD_SHA` set to the pull request head; then the report's `coverage.jobs` names it.
 - Do not touch: the `NOT COVERAGE` wording while `jobs` is empty.
+
+## Findings table at the current head, read 2026-12-28 18:2xZ ([#1909](https://github.com/Noemai-org/noema/pull/1909))
+Source: every review, inline comment and issue comment on the PR (Codex x4 reviews, SR2, IO, BO1). No inline comments exist. Check runs at `5452953ac`: 4 skipped, 21 or more queued, none completed (runner queue saturated; no green claim).
+| Finding | Source | State |
+|---|---|---|
+| Map still says no story is covered by a run; keep it an audit | Codex | fixed at `5452953ac`: `coverage` field says NOT COVERAGE |
+| Unknown case or test accepted; writer takes merge SHA | SR2 1 | fixed earlier (`1ee2aca1e`) |
+| S18 drift | SR2 2 | fixed `261b9dd5d` |
+| No job calls write_result | SR2 3 | fixed as a statement at `5452953ac`; wiring a job is open, owner BO1 |
+| Body lacks red/green run links | SR2 4 | fixed in the body (run 52310745432) |
+| Regression result and approvals for this SHA | Codex | open: CI queued; Founder approval
+No finding I had not already held. Replies posted as one issue comment naming each.
