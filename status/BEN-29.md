@@ -98,3 +98,14 @@ Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` wa
 - Exact next step: the first real dispatch of bench-suites.yml `all` is the evidence for the two items above.
 - Files to read first: `benchmark/suites/all_suites.py`, `benchmark/suites/test_all_suites_isolation.py`.
 - Do not touch: `benchmark-heldout`.
+
+# Session 2026-12-28 · BEN-29 · IO: SR2's blocking findings on noema#1912 at `b657c83ef`
+
+| SR2 finding | Action | Evidence |
+|---|---|---|
+| 1 run ID with `:` makes two evil modes unrunnable under `all` | `all_suites.run` builds `f"{slug(s)}-{run_id}"`; `test_all_suites.RunIds` feeds every run ID `run` makes, for every suite in ORDER, to the real `tools/ci/bench_stack_run.sh --check` | red `00642a0ff` (`RunIds.test_the_run_ids_run_makes_are_accepted_by_the_real_stack_script`: exit 2 "run_id may hold only letters, digits, dot, dash and underscore" for `evil-decide_confident_wrong:intent-...`); the existing assertion in `test_every_suite_runs_in_order_with_its_own_run_id` now expects `slug(s)-t1` (it still pins one distinct ID per suite; the old literal encoded the defect) |
+| 2 no `setup-go`; job length and suite bound fixed | `bench-suites.yml`: `setup-go` as in `bench-evil-modes.yml`; `job_minutes` and `suite_timeout_seconds` are required inputs with no default (no limit is approved in the repository); `timeout-minutes: ${{ fromJSON(inputs.job_minutes) }}`; the bound reaches `make bench-all` as `BENCH_SUITE_TIMEOUT_SECONDS` and `--suite-timeout-seconds` | `test_bench_dispatch_workflows.test_bench_suites_has_go_and_a_job_length_and_a_suite_bound_that_a_person_gives`; a hand mutant (a default on `job_minutes`) fails it |
+| 3 a dispatch from this branch, green and with a planted fault | not fixable by IO: a dispatch needs a person to give `max_body_bytes`, `job_minutes` and `suite_timeout_seconds` (values no one has approved in the repository) and a real stack | none |
+| 4 say which route each evil mode exercises (A2325, non-blocking) | not fixable by IO: A2325 and a per-mode route are not defined in the repository; needs BO1 or a ruling | none |
+
+Not run locally: a dispatch, the bench stack, `make reset`.

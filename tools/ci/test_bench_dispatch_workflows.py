@@ -1,5 +1,6 @@
 """BEN-29 (A2323): the dispatch workflows must be able to run a scenario and must fail when nothing ran. Text guards on the workflow files (the runs themselves are the dispatches).
 Usage: python3 -I tools/ci/test_bench_dispatch_workflows.py"""
+import re
 import unittest
 from pathlib import Path
 
@@ -26,9 +27,9 @@ class Dispatch(unittest.TestCase):
         self.assertIn("inputs.job_minutes", timeout_line)
         inputs = text.split("  workflow_dispatch:\n    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
         for name in ("job_minutes", "suite_timeout_seconds"):
-            block = inputs.split(f"      {name}:\n", 1)[1].split("\n      ", 1)[0] if f"      {name}:\n" in inputs else ""
+            block = re.split(r"\n      \w+:\n", inputs.split(f"      {name}:\n", 1)[1], maxsplit=1)[0] if f"      {name}:\n" in inputs else ""
             self.assertIn("required: true", block, name)
-            self.assertNotIn("default:", block, name)
+            self.assertNotRegex(block, r"(?m)^\s+default:", name)
         self.assertIn("BENCH_SUITE_TIMEOUT_SECONDS: ${{ inputs.suite_timeout_seconds }}", text)
         make = (W.parent.parent / "Makefile").read_text(encoding="utf-8")
         self.assertIn("--suite-timeout-seconds", make.split("bench-all: bench-venv", 1)[1].split("\n\n", 1)[0])
