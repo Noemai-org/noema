@@ -128,6 +128,13 @@ class Gw1Suite(unittest.TestCase):
         first = [i for i, line in enumerate(lines) if any(line.strip().startswith(f"{name}:") for name in APPROVED)][::len(APPROVED)]
         self.assertEqual([True, True, True], [all(word in lines[i - 1] for word in ("SYNTHETIC", "A2186", "OD-P-321")) for i in first], "each job says that they are SYNTHETIC and who approved them")
 
+    def test_the_agent_positive_job_has_the_approved_operator_values_too(self) -> None:  # A2149, A2186, OD-P-321; SR2's finding on noema#1592: the loop above covers only the two stack jobs
+        doc = workflow()
+        job = doc["jobs"]["agent-positive"]
+        got = environment(doc, "agent-positive", {}, {**TODAY, "mode": "agent-positive"})
+        self.assertEqual(TOKEN, {name: got[name] for name in TOKEN}, "the agent-positive job gives the five settings of the operator's token, and they are the approved ones")
+        self.assertNotIn("OPERATOR_TIMEOUT_S", job["env"], "only gw1-v2 opens a handoff, so the agent-positive job gives no timeout")
+
     def test_no_other_file_gives_an_operator_a_value(self) -> None:
         """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the two bench workflows and nowhere else."""
         given = re.compile(r"NOEMA_OPS_OPERATOR_(?:(?:MAX_LIFETIME|SKEW|STEPUP_MAX_AGE)_SECONDS\"?(?:\s*[:=]\s*[\"']?\d|:?[-=]\d)|STEPUP_(?:ALLOWED|POSSESSION)_AMR\"?(?:\s*[:=]\s*[\"']?\w|:?[-=]\w))")
