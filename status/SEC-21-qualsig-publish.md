@@ -73,3 +73,10 @@ Docker (none in this sandbox): the compose ordering, the volume ownership (`core
 ## Index rows to add
 
 - `services/core/cmd/ops/README.md`: done here. `docs/architecture.md`: `cmd/ops publish-qualification-keys` → REQ-SEC-005, REQ-OPS-006 → INV-29; bench one-shot `qualification-keys-publish`.
+
+# Session 2026-12-28 · SEC-21 · IO: the publish-only failure names its cause (SR2 on noema#1854)
+
+## Session summary
+- What changed (PR noema#1854): `ops publish-qualification-keys` no longer drops the cause of a failure. `publishCause` (`cmd/ops/qualpublish_mode.go`) gives a wrapped file-system error as its operation and reason (`open: no such file or directory`), never its path, and any other error of the ring, the publication or the probe as it is (those are already written without a path or a key). The setting is still named.
+- Tests: `TestPublishOnlyFailureNamesItsCauseAndNeverAPathOrAKey` (`qualpublish_cause_test.go`; REQ-SEC-005, INV-29, AGENT-13): red at the commit before this one (not observed in CI: queue, A770; first failing assertion: `the error does not name its cause "no such file or directory"`), green here. `go vet`, `gofmt -l` and `go test ./cmd/ops` pass locally.
+- Not changed: A1737 re-run results for the earlier reds were posted by IO on 26 Dec (PR comment).
