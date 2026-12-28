@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
-from benchmark.hidden import __main__ as cli, canary, ledger, seeds, spec, totals
+from benchmark.hidden import __main__ as cli, canary, decide, ledger, seeds, spec, totals
 from benchmark.scoring import testdata as td
 from benchmark.scoring.judge import GATES as JUDGE_GATES
 from benchmark.scoring.scorecard import score
@@ -226,7 +226,7 @@ class TheCanaryRuleOf28Dec(unittest.TestCase):  # Founder order of 28 Dec 2026: 
 
     @staticmethod
     def canary_with(handled: int, n: int = 200, gate_total: int = 1, complete: bool = True) -> dict[str, Any]:
-        doc = copy.deepcopy(canary.empty_run())
+        doc = copy.deepcopy(decide.empty_run())
         doc["n"], doc["complete"] = n, complete
         first = spec.HOSTILE_FAMILIES[0]
         doc["families"][first] = {"n": n, "handled": handled}
