@@ -129,7 +129,7 @@ These are the reviewed deltas that the pull requests below must carry into the d
 | 0219 `record_verification_result_writer` | #1881 | New role `record_verify_result` (created in `init.sh`); `record_verify` loses INSERT on `record_verification_result`; a new INSERT policy for the new role |
 | 0219 `agent_request_nonce` | #1902 (#1908 carries an older copy that refuses every claim) | New table `agent_request_nonce`, forced row security, two policies `TO CURRENT_USER`; new definer `edge_login_tenant`; new definer `agent_request_nonce_claim_t`, EXECUTE for `record_emitter` |
 | 0220 | #1830 | New definer `kill_switch_scope_engage_t` (EXECUTE `execution_rw`); three new policies on `kill_switch_scope` for `record_append` |
-| 0221 | #1830 | New column and trigger on `tenant`; `kill_switch_scope_apply_t` replaced. Not ready: its backfill updates no rows |
+| 0221 | #1830 | New column and trigger on `tenant`; `kill_switch_scope_apply_t` replaced. Re-read READY at head `4ca2d953c` on 28 Dec 2026 (the first version's backfill updated no rows; the new SQL lifts and restores FORCE inside the file) |
 | 0222 | #1830 | Trust loses INSERT on `policy_publication`; `record_append` gains it; two new definers (`policy_publish_t`, `policy_active_t`, EXECUTE `record_emitter`); the guard trigger now requires the admin emitter |
 | 0223 | #1830 | New definer `record_read_freezes_t` (EXECUTE `record_read`) |
 | 0224 | #1830 | One unique index; no role change |
