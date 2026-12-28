@@ -13,11 +13,7 @@ import (
 
 func psV2Facts(t *testing.T) planStepFactsReader {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := packStepFacts(psV2Pack(t), raw)
+	r, err := packStepFacts(psV2Pack(t), workItemsPackBytes(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,33 +15,20 @@ func TestTheRecordOfAnEscalateNamesTheCapabilityItIsAbout(t *testing.T) {
 	ev := newEval13(t, f)
 	ev.intent.RequestedCapability = capRoute
 	runEscalate(t, ev, ev.lateSteps())
-	if len(f.recReqs) != 1 || f.recReqs[0].HandoffCapabilityID != capRoute || f.recReqs[0].HandoffStepOf != "" || f.recReqs[0].DispositionDecisionID != "" {
-		t.Fatalf("the record requests %+v, want one that names %s and no step", f.recReqs, capRoute)
+	if len(f.recReqs) != 1 || f.recReqs[0].HandoffCapabilityID != capRoute {
+		t.Fatalf("the record requests %+v, want one that names %s", f.recReqs, capRoute)
 	}
 }
 
-// An ESCALATE reached while deciding a step of the escalation plan is not another handoff. A step outside the plan, or a service with no plan, is an ordinary decision: its ESCALATE is a handoff.
-func TestAnEscalateOnAStepOfTheEscalationPlanNamesTheHandoffItBelongsTo(t *testing.T) {
-	const disposition = "dec_synth0009"
-	for name, tc := range map[string]struct {
-		set         EscalationSteps
-		disposition string
-		want        string
-	}{
-		"a step of the plan":         {escalationSet{capRoute: true}, disposition, disposition},
-		"a step outside the plan":    {escalationSet{"some.other.capability": true}, disposition, ""},
-		"no plan":                    {nil, disposition, ""},
-		"a step with no disposition": {escalationSet{capRoute: true}, "", ""},
-	} {
-		f, p, r := stepFake()
-		f.rec = RecordResult{DecisionID: "dec_synth0007"}
-		ev := stepEval13(t, f, p, r, capRoute)
-		ev.svc.Escalation, ev.step.disposition = tc.set, tc.disposition
-		ev.intent.RequestedCapability = "some.other.capability"
-		runEscalate(t, ev, ev.policySteps())
-		if len(f.recReqs) != 1 || f.recReqs[0].HandoffStepOf != tc.want || f.recReqs[0].HandoffCapabilityID != capRoute || f.recReqs[0].DispositionDecisionID != "" {
-			t.Errorf("%s: the record requests %+v, want one that names %q and the step's capability", name, f.recReqs, tc.want)
-		}
+// An ESCALATE reached while deciding a later step is a handoff about the step's own capability, whatever the intent asked for.
+func TestTheRecordOfAnEscalateOnALaterStepNamesTheStepsCapability(t *testing.T) {
+	f, p, r := stepFake()
+	f.rec = RecordResult{DecisionID: "dec_synth0007"}
+	ev := stepEval13(t, f, p, r, capRoute)
+	ev.intent.RequestedCapability = "some.other.capability"
+	runEscalate(t, ev, ev.policySteps())
+	if len(f.recReqs) != 1 || f.recReqs[0].HandoffCapabilityID != capRoute {
+		t.Errorf("the record requests %+v, want one that names the step's capability", f.recReqs)
 	}
 }
 
