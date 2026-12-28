@@ -48,7 +48,7 @@ var reviewedGrants = map[string]map[string]string{
 	"effect_slot_finding":        {"execution_rw": "S", "outcome_rw": "S"},
 	"evidence_item":              {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI", "evidence_verify": "S"},
 	"evidence_payload":           {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI"},
-	"execution_receipt":          {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "noema_migrator": "SIUDTRG"},
+	"execution_receipt":          {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "S", "noema_migrator": "SIUDTRG"},
 	"exposure_entry":             {"trust_rw": "S"},
 	"exposure_envelope":          {},
 	"exposure_excess":            {"trust_rw": "S"},

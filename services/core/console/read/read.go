@@ -7,7 +7,7 @@
 //
 // May import: the standard library and the pgx driver.
 //
-// Must never: take a tenant from an argument or a request; write; call a function other than console_shell_t(), console_capability_settings_t() and console_capability_pending_t(); put a driver message in an error.
+// Must never: take a tenant from an argument or a request; write; call a function other than the console's own reads (console_shell_t(), console_capability_settings_t(), console_capability_pending_t(), the four console_health_*_t() and the two handoff reads); put a driver message in an error.
 package read
 
 import (
