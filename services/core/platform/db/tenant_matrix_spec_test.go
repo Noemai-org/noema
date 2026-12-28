@@ -83,7 +83,7 @@ var reviewedGrants = map[string]map[string]string{
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
-	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0232)
+	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0235)
 	"wait_time":                  {"orchestrator_rw": "SI"},
 	"wait_trigger":               {"orchestrator_rw": "SI"},
 }

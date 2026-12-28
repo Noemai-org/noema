@@ -111,3 +111,17 @@ Exact next step: wire the control facts in the browser harness (a pack for `ops`
 
 ## Pre-work for the next agent
 - Seed is test-only; keep it under `internal/testpg/`.
+
+# Session 2026-12-28 · UI-08 CONSOLE-5 · a receipt never checked, and the number (IO)
+
+## Session summary
+- What changed:
+  - **Blocking defect (SR, SR2; AGENT-21, INV-04), fixed.** `console_analytics_actions_t` built its receipt count and "all achieved" from `outcome_verdict` alone, so a receipt no check ever reached was ignored and an action with one achieved receipt and one unchecked receipt counted as verified; `console_exposure_t` did the same for the verified amount (an inner join to the verdicts). Both now start from `execution_receipt` (the receipts of the action come through `decision_grant` and `decision_record`) and LEFT JOIN the latest verdict: a missing verdict is NOT achieved (`COALESCE(verdict, '') = 'ACHIEVED'`). `metrics/actions.go` was right (COMPLETED and Receipts > 0 and AllAchieved); its input was wrong, so it is unchanged. The migration is unmerged, edited in place; C1 reads it again.
+  - **The number.** The migration is `0235_console_dashboard_analytics.sql` (it was 0225, then 0232). `docs/design/console-metrics.v1.json` cites no console migration (its evidence paths are 0001, 0007, 0032, 0058, 0209 and Go files), so no evidence path moved.
+- Tests added: `TestAnActionWithAReceiptNeverCheckedIsNotVerifiedAndItsAmountIsNotAchieved` (a real database: a second receipt of the same grant with no verdict; the action reads Receipts 2 and not all achieved, the achieved USD amount falls, the dashboard's verified resolutions fall from 2 to 1). Red `7f9d837d0` (three assertions fail), seen failing locally, not in CI (A1737). Hand mutants killed: the receipts join made inner again (actions), the verdict join made inner again (exposure), the COALESCE removed.
+- Risks: the receipts of an action are read through the grant and the decision record (columns already granted to the function's owner for the login's own tenant by this migration); no new table, grant, policy or function.
+- Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- C1 reads `0235_console_dashboard_analytics.sql` again (edited in place after its first read, A685). SR reads the two functions again.
+- #1904 and #1907 both touch console files; the files they share are listed in the report of the same date (the later merge resolves them).

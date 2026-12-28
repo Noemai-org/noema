@@ -1,4 +1,4 @@
--- 0232: what the console's dashboard and analytics read (UI-08 CONSOLE-5; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-AUD-003; INV-04, INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904, A2028;
+-- 0235: what the console's dashboard and analytics read (UI-08 CONSOLE-5; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-AUD-003; INV-04, INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904, A2028;
 -- docs/design/operator-console.md sections 4, 8 and 12; docs/design/console-metrics.md).
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). PLACEHOLDER NUMBER: above main's highest at the time of writing (0216); the later pull request
 -- to merge renumbers (A34, A2008), and `Migrate` accepts a gap.
@@ -127,9 +127,14 @@ BEGIN
   RETURN QUERY
   WITH a AS (SELECT * FROM public.console_action_attrs()),
   lv AS (
-    SELECT DISTINCT ON (v.receipt_id) v.correlation_id AS corr, v.receipt_id, v.verdict FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
+    SELECT DISTINCT ON (v.receipt_id) v.receipt_id, v.verdict FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
+  ), rc AS (
+    -- every receipt of an action, whether or not a check ever reached it: a receipt with no verdict is NOT achieved (AGENT-21, INV-04)
+    SELECT r.receipt_id, d.json ->> 'correlation_id' AS corr
+      FROM public.execution_receipt r JOIN public.decision_grant g ON g.tenant_id = r.tenant_id AND g.grant_id = r.grant_id
+      JOIN public.decision_record d ON d.tenant_id = g.tenant_id AND d.decision_id = g.decision_id WHERE r.tenant_id = v_tenant
   ), vs AS (
-    SELECT lv.corr, count(*)::integer AS n, bool_and(lv.verdict = 'ACHIEVED') AS all_ach, bool_or(lv.verdict = 'UNKNOWN') AS unk FROM lv GROUP BY lv.corr
+    SELECT rc.corr, count(*)::integer AS n, bool_and(COALESCE(lv.verdict, '') = 'ACHIEVED') AS all_ach, bool_or(lv.verdict = 'UNKNOWN') AS unk FROM rc LEFT JOIN lv ON lv.receipt_id = rc.receipt_id GROUP BY rc.corr
   ), fa AS (
     SELECT v.correlation_id AS corr, min(v.verified_at) AS at FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant AND v.verdict = 'ACHIEVED' GROUP BY v.correlation_id
   ), dec AS (
@@ -270,8 +275,8 @@ BEGIN
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.receipt_id, v.verdict, v.verified_at FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), ach AS (
-    SELECT g.decision_id, min(lv.verified_at) AS at, count(*) AS n, bool_and(lv.verdict = 'ACHIEVED') AS all_ach
-      FROM public.decision_grant g JOIN public.execution_receipt r ON r.tenant_id = g.tenant_id AND r.grant_id = g.grant_id JOIN lv ON lv.receipt_id = r.receipt_id
+    SELECT g.decision_id, min(lv.verified_at) AS at, count(*) AS n, bool_and(COALESCE(lv.verdict, '') = 'ACHIEVED') AS all_ach
+      FROM public.decision_grant g JOIN public.execution_receipt r ON r.tenant_id = g.tenant_id AND r.grant_id = g.grant_id LEFT JOIN lv ON lv.receipt_id = r.receipt_id
      WHERE g.tenant_id = v_tenant GROUP BY g.decision_id
   )
   SELECT x.unit, x.magnitude, (rel.decision_id IS NOT NULL), CASE WHEN ach.all_ach THEN ach.at END, a.capability, a.channel, a.pack_version, a.mode

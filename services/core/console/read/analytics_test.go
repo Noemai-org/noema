@@ -381,7 +381,7 @@ func TestAnActionWithAReceiptNeverCheckedIsNotVerifiedAndItsAmountIsNotAchieved(
 	}
 	before := facts()
 	if a := action(before, "inv_c1"); a.Receipts != 1 || a.AllAchieved == nil || !*a.AllAchieved {
-		t.Fatalf("the seeded action inv_c1 is the one-receipt, achieved case: %+v", a)
+		t.Fatalf("the seeded action inv_c1 is an action of one receipt, achieved: %+v", a)
 	}
 	nBefore, totalBefore := achievedUSD(before)
 	// the same grant is used again: a second receipt that no check ever reached
