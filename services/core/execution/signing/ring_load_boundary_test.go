@@ -87,6 +87,8 @@ func TestTheLoadRingWalkResolvesAnAliasADotImportAndAFunctionValue(t *testing.T)
 	}
 }
 
+const signingImportPath = "github.com/Noemai-org/noema/services/core/execution/signing"
+
 // loadRingCallers returns the non-test files under root, outside cmd/ and execution/signing, that call signing.LoadRing.
 func loadRingCallers(t *testing.T, root string) []string {
 	t.Helper()
@@ -110,16 +112,42 @@ func loadRingCallers(t *testing.T, root string) []string {
 		if dir == "cmd" || strings.HasPrefix(dir, "cmd/") || dir == "execution/signing" || strings.HasPrefix(dir, "execution/signing/") {
 			return nil
 		}
+		local, dot := "", false
+		for _, spec := range f.Imports {
+			if strings.Trim(spec.Path.Value, "\"`") != signingImportPath {
+				continue
+			}
+			switch {
+			case spec.Name == nil:
+				local = "signing"
+			case spec.Name.Name == ".":
+				dot = true
+			case spec.Name.Name != "_":
+				local = spec.Name.Name
+			}
+		}
+		if local == "" && !dot {
+			return nil
+		}
+		selectors := map[*ast.Ident]bool{}
+		found := false
 		ast.Inspect(f, func(n ast.Node) bool {
-			if call, ok := n.(*ast.CallExpr); ok {
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "LoadRing" {
-					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "signing" {
-						callers = append(callers, filepath.ToSlash(p))
-					}
+			switch v := n.(type) {
+			case *ast.SelectorExpr:
+				selectors[v.Sel] = true
+				if x, ok := v.X.(*ast.Ident); ok && v.Sel.Name == "LoadRing" && local != "" && x.Name == local {
+					found = true
+				}
+			case *ast.Ident:
+				if dot && v.Name == "LoadRing" && !selectors[v] {
+					found = true
 				}
 			}
 			return true
 		})
+		if found {
+			callers = append(callers, filepath.ToSlash(p))
+		}
 		return nil
 	})
 	if err != nil {
