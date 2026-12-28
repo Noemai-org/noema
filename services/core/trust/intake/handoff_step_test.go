@@ -288,3 +288,24 @@ func TestAHandoffFactThatIsNotInTheContractsFormIsLeftOut(t *testing.T) {
 		t.Errorf("evidence %q, want the step's own snapshot when the decision read none", got[HandoffEvidenceFact])
 	}
 }
+
+// The kill switch still stops a handoff (EL's P1 on noema#1715; AGENT-11, REQ-TST-001; INV-03): a declared handoff step is a write of its evaluation at T3, so writes disabled for the tenant stops
+// it with WRITES_DISABLED before any other gate, exactly as it stops every other write. With the switch on, the same step goes on.
+func TestTheKillSwitchStopsADeclaredHandoffStepAtT3(t *testing.T) {
+	for name, enabled := range map[string]bool{"writes disabled": false, "writes enabled": true} {
+		p := newA1257Ports()
+		p.enabled = enabled
+		ev := handOff(newEv(t, p.fake), dispositionOf(tIntentID))
+		ev.svc.Ports.Writes, ev.svc.Ports.Capabilities = p, p
+		d, trace := run(t, ev, decide.T3WritesEnabled)
+		if enabled {
+			wentOn(t, name, trace, decide.T3WritesEnabled)
+			if p.enabledAsked != 1 {
+				t.Errorf("%s: the kill switch was asked %d times, want once", name, p.enabledAsked)
+			}
+			continue
+		}
+		stopped(t, name, d, trace, decide.T3WritesEnabled, decide.Unknown, []string{"WRITES_DISABLED"},
+			decide.Authority{Technical: decide.NotEvaluated, Policy: decide.NotEvaluated, Business: decide.NotEvaluated})
+	}
+}
