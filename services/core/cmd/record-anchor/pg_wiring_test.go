@@ -10,12 +10,21 @@ import (
 )
 
 func TestTheCommandsVerifierReadsTheRecordsEvidenceOfACorrection(t *testing.T) {
-	r := pgDatabase{}.verifier(nil, nil, nil, nil, nil)
+	r := pgDatabase{}.verifier(nil, nil, nil, nil, nil, nil)
 	v, ok := r.(*verify.Verifier)
 	if !ok {
 		t.Fatalf("the runner is %T, want *verify.Verifier", r)
 	}
 	if _, ok := v.Corrections.(verify.RecordEvidence); !ok {
 		t.Fatalf("Corrections is %T, want verify.RecordEvidence: with no port no correction is ever honoured", v.Corrections)
+	}
+}
+
+// SR on #1882: the keys pinned outside the database reach the verifier; the command never reads the root of trust from the database it defends.
+func TestThePinnedKeysReachTheVerifier(t *testing.T) {
+	pin := []verify.PinnedKey{{KeyID: "core-record.ed25519.1", Identity: "core-record", Public: make([]byte, 32)}}
+	v, ok := pgDatabase{}.verifier(nil, nil, nil, nil, nil, pin).(*verify.Verifier)
+	if !ok || len(v.PinnedCorrectionKeys) != 1 || v.PinnedCorrectionKeys[0].KeyID != "core-record.ed25519.1" {
+		t.Fatalf("the verifier holds %+v, want the pinned key it was given", v)
 	}
 }

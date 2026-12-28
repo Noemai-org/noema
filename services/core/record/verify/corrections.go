@@ -15,6 +15,14 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
+// PinnedKey is a correction key pinned outside the database (REC-07; SR on #1882): the key ID, the identity it belongs to and its public half, supplied by the verifier's own configuration. A stub in this
+// commit: nothing reads it yet.
+type PinnedKey struct {
+	KeyID    string
+	Identity string
+	Public   ed25519.PublicKey
+}
+
 // recordKeyIdentity is the identity whose key signs a correction: the Record key (PERD 41.1, the identity core-record).
 const recordKeyIdentity = "core-record"
 

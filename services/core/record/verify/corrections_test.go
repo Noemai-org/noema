@@ -99,6 +99,7 @@ func (w *world) withCorrections(store *memStore) *recordEvidence {
 	w.withAnchors(store)
 	e := &recordEvidence{holds: true}
 	w.v.Corrections = e
+	w.v.PinnedCorrectionKeys = []verify.PinnedKey{genuinePin()} // a deployment pins the Record key outside the database
 	return e
 }
 
