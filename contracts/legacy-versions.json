@@ -204,7 +204,7 @@
   },
   "contracts/schemas/reconstruction.v4.json": {
    "superseded_by": "contracts/schemas/reconstruction.v5.json",
-   "reason": "Superseded by reconstruction.v5.json (BEN-39 P11, A1681): the core serves major 5 for a correlation of either mode, and the evidence panel reads v5; no new schema, record or code may depend on it (A1383). The benchmark runner still validates a served body against v3 or v4 (benchmark/runner/reconstruction.py). Stored and served bodies stay readable."
+   "reason": "Superseded by reconstruction.v5.json (BEN-39 P11, A1681): v5 is the reconstruction of a correlation of either mode, added beside v4 (nothing serves it until the view that builds it merges, noema#1594); no new schema, record or code may depend on v4 (A1383). The benchmark runner still validates a served body against v3 or v4 (benchmark/runner/reconstruction.py). Stored and served bodies stay readable."
   },
   "contracts/schemas/record-event.v1.json": {
    "superseded_by": "contracts/schemas/record-event.v5.json",

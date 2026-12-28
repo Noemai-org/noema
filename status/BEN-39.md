@@ -356,3 +356,12 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Merge of main (G2-core, noema#1830), 28 Dec 2026 (BO2, A2199 standing authority)
 - Main edited `reconstruction.v4.json` (REC-19: the TRUST_REFUSED and EXPLANATION_RENDERED payloads are served as a choice; TransactionClassification takes enums.v3 as well). v5 is v4 with only the Mode 2 changes, so it takes the same two changes: made by a three-way merge of the old v4 (moved to v5's references), this PR's v5 and the new v4 (moved), no conflict; `test_v5_is_v4_with_only_the_mode2_changes` passes unchanged. The v4 pin in `test_v4_is_not_edited` names the bytes main now holds (this PR does not edit v4).
 - CI on `c89eb10eb` failed `contracts` (fixtures): the three `text_fact_with_*` invalid fixtures are now rejected by `pattern` at `sections/11/items/0/facts/text` and not by a `oneOf` branch, because v4's change put the pattern on the property. They are still rejected, for a more specific reason; their expectation moves from `oneOf` to `pattern`. Checked by running the validator on each file (keyword `pattern`, path `.../facts/text`).
+
+# Session 2026-12-28 · BEN-39 · review sweep on noema#1952 (IO sub-agent)
+
+| finding | reviewer, head | state | resolution |
+|---|---|---|---|
+| The migration note, `LEGACY.md` and the `legacy-versions.json` reason say the core serves major 5 and the panel reads v5, and name tests this change does not carry (AGENT-15: the note must be true at merge) | SR, `f7203bcee`, condition 2 | fixed | red `18ce73c33` (`TheMigrationTextsDescribeThisChange`: 2 failures, first `README migration note says 'serves major 5' but build.go still serves major 1`), then the texts say what this PR is: a contract beside v4, nothing serves it until noema#1594 |
+| Confirm A1681 is on docs `main` | SR, item 3 | confirmed | `docs/decisions/DEC-2026-12-21-rulings-a1674-a1688.md` on docs `main` |
+| Fixtures sampled by name; no test that the v5 shape is what the core serves | SR, items 4 and 5 | OPEN | the view and its golden tests stay in noema#1594 (owner BO2) |
+| The new text test lifts itself when `build.go` serves major 5 (`SchemaVersion` starts with 5), so #1594 must restate the note when it moves the view | note | OPEN | owner BO2 |
