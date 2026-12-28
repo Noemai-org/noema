@@ -34,7 +34,7 @@ func postconditionUnverified(rows []chain.Row, key intake.DispatchKey) bool {
 			}
 		case eventVerdict:
 			if r.AboutHandoff() {
-				continue // it says that a person has the case, and nothing of a write
+				continue // it says that a person has the request, and nothing of a write
 			}
 			own := r.CorrelationID == key.CorrelationID
 			if receipt, counts, read := unverifiedReceipt(r); counts && (own || read) {

@@ -51,7 +51,8 @@ class BenchStackSuiteWorkflow(unittest.TestCase):
         self.assertIn("-f deploy/compose/bench-model.yml", TEXT)
         self.assertIn('NOEMA_MODEL_PROVIDER_PROFILE: "replay"', (ROOT / "deploy" / "compose" / "bench-model.yml").read_text())
         compose_files = set(re.findall(r"-f (\S+\.yml)", TEXT))
-        self.assertEqual(compose_files, {"deploy/compose/docker-compose.yml", "deploy/compose/bench-model.yml", "deploy/compose/bench-stack.yml"})
+        self.assertEqual(compose_files, {"deploy/compose/docker-compose.yml", "deploy/compose/bench-model.yml", "deploy/compose/bench-stack.yml",
+                                         "deploy/compose/bench-ops.yml", "deploy/compose/bench-ledger.yml", "deploy/compose/bench-gw1-ops.yml"})  # EXE-16: the writes go to the ledger target
         for word in ("OPENAI", "ANTHROPIC", "GEMINI", "API_KEY", "bench-live", "live-compile", "profile=live", "re-record", "record-live", "BENCH_INTRON"):
             self.assertNotIn(word, TEXT, word)
         self.assertNotIn("bench-model-up", TEXT)

@@ -32,7 +32,7 @@ The benchmark runner drives each generated case through the public API and recor
    ```
 
    `BENCH_TOKEN_TTL` is passed as a Go duration, so `900s` is the required representation of 900 seconds. The issuer keeps token files in the private directory (mode 0700); private signing material remains separate and protected.
-5. Run the manifest's case IDs through the existing `benchmark.runner` on the bench network with the approved API, mock-case, stand-in and proxy credentials. Preserve its output directory; the UI tests consume `correlations.json` and `results/<case_id>.json`. The runner's required fixture loader and evidence sources must be present; a NOT_RUN/ERROR result is not a passing journey.
+5. Run the manifest's case IDs through the existing `benchmark.runner` on the bench network with the approved API, mock-ledger, stand-in and proxy credentials. Preserve its output directory; the UI tests consume `correlations.json` and `results/<case_id>.json`. The runner's required fixture loader and evidence sources must be present; a NOT_RUN/ERROR result is not a passing journey.
 
 ## A715-approved UI safeguards
 
@@ -60,7 +60,7 @@ Optional `NOEMA_UI_E2E_MANIFEST` overrides the committed BEN-23 manifest path. T
 
 ## Known backend/runner gates
 
-The runner supports `session_resume:same_channel` as well as `session_start`, `clock_advance`, `confirm` and `kill_switch`; J8 has a runner driver. #1029 and #1024 are merged: the runner has a sender through mock-case's bench control route, and the bench profile supplies the relay and shared SYNTHETIC signing secret. For J5 and J6 the caller must configure the relay and pass the committed SYNTHETIC `--webhook-payloads` file and bench credential as documented in `benchmark/runner/README.md`; an absent sender, missing kind or refused delivery is an error, not a pass. No Tushe payload schema is assumed. J3–J6 also depend on production write/Record paths; verify those paths at the current main head before interpreting the journeys as acceptance. J6 is intentionally thin (one case) until after G1. These tests do not fake any of those capabilities.
+The runner supports `session_resume:same_channel` as well as `session_start`, `clock_advance`, `confirm` and `kill_switch`; J8 has a runner driver. #1029 and #1024 are merged: the runner had a sender through the case system, retired on 27 December 2026 (A2307 to A2310), so no component signs a webhook now; the bench profile supplies the relay and its SYNTHETIC signing secret. For J5 and J6 the caller must configure the relay and pass the committed SYNTHETIC `--webhook-payloads` file and bench credential as documented in `benchmark/runner/README.md`; an absent sender, missing kind or refused delivery is an error, not a pass. No Tushe payload schema is assumed. J3–J6 also depend on production write/Record paths; verify those paths at the current main head before interpreting the journeys as acceptance. J6 is intentionally thin (one case) until after G1. These tests do not fake any of those capabilities.
 
 This suite is customer-surface evidence, not a substitute for the benchmark's Record/oracle assertions or G1 evidence. No Android/WebView acceptance is claimed.
 

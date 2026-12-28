@@ -146,10 +146,10 @@ func (w *dbWorld) grant(t *testing.T, tenant, decisionID, grantID, capability, c
 	w.exec(t, `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) VALUES ($1, $2, 'n_' || $1, 'idk_v1_' || $1, 1, now())`, grantID, tenant)
 }
 
-func (w *dbWorld) receipt(t *testing.T, tenant, grantID, receiptID, state, ack string) {
+func (w *dbWorld) receipt(t *testing.T, tenant, grantID, receiptID, state string) {
 	t.Helper()
-	sigfixture.InsertReceipt(t, w.admin, w.key, sigfixture.Receipt{ID: receiptID, Tenant: tenant, Grant: grantID, IdempotencyKey: "idk_v1_" + grantID, LogicalAction: "CREATE_CASE", State: state,
-		Raw: "OK", Ack: ack, Correlation: corr, Attempt: 1, Dispatched: sealedAt})
+	sigfixture.InsertReceipt(t, w.admin, w.key, sigfixture.Receipt{ID: receiptID, Tenant: tenant, Grant: grantID, IdempotencyKey: "idk_v1_" + grantID, LogicalAction: "WRITE", State: state,
+		Raw: "OK", Ack: "ACK-0001", Correlation: corr, Attempt: 1, Dispatched: sealedAt})
 }
 
 func (w *dbWorld) verdict(t *testing.T, tenant, id, receiptID, outcome string, at time.Time) {
@@ -161,12 +161,12 @@ func (w *dbWorld) verdict(t *testing.T, tenant, id, receiptID, outcome string, a
 // plant is the whole write path of one decision: grant, receipt and one verdict.
 func (w *dbWorld) plant(t *testing.T) {
 	t.Helper()
-	w.grant(t, tenantA, decision, grantOne, caseCap, corr)
-	w.receipt(t, tenantA, grantOne, receiptOne, "ACKNOWLEDGED", ack)
-	w.verdict(t, tenantA, "ver_0001", receiptOne, caseOut, sealedAt.Add(time.Minute))
+	w.grant(t, tenantA, decision, grantOne, writeCap, corr)
+	w.receipt(t, tenantA, grantOne, receiptOne, "ACKNOWLEDGED")
+	w.verdict(t, tenantA, "ver_0001", receiptOne, writeOut, sealedAt.Add(time.Minute))
 }
 
-// The rows the database holds are what the reader returns: the decision's correlation and sealed classification, the subject of its intent, and the grant, receipt and verdict of the case.
+// The rows the database holds are what the reader returns: the decision's correlation and sealed classification, the subject of its intent, and the grant, receipt and verdict of its write.
 func TestDBTheReaderReturnsWhatTheRowsHold(t *testing.T) {
 	w := newDBWorld(t)
 	w.plant(t)
@@ -178,33 +178,32 @@ func TestDBTheReaderReturnsWhatTheRowsHold(t *testing.T) {
 		t.Fatalf("rows = %+v", got)
 	}
 	e := got.Executions[0]
-	if e.GrantID != grantOne || e.CapabilityID != caseCap || e.ReceiptID != receiptOne || e.State != "ACKNOWLEDGED" || e.ExternalAck == nil || *e.ExternalAck != ack || !e.OwnGrant ||
-		e.Verdict != "ACHIEVED" || e.OutcomeID != caseOut {
+	if e.GrantID != grantOne || e.CapabilityID != writeCap || e.ReceiptID != receiptOne || e.State != "ACKNOWLEDGED" || !e.OwnGrant ||
+		e.Verdict != "ACHIEVED" || e.OutcomeID != writeOut {
 		t.Fatalf("execution = %+v", e)
 	}
 }
 
-// A grant with no receipt, or a receipt with no verdict, is returned as such (the Source then makes no case reference): the rows are not invented.
+// A grant with no receipt, or a receipt with no verdict, is returned as such: the rows are not invented.
 func TestDBAGrantWithNoReceiptAndAReceiptWithNoVerdictAreReturnedAsTheyAre(t *testing.T) {
 	w := newDBWorld(t)
-	w.grant(t, tenantA, decision, grantOne, caseCap, corr)
+	w.grant(t, tenantA, decision, grantOne, writeCap, corr)
 	got, err := w.reader.Read(ctx(t), tenantA, decision)
 	if err != nil || len(got.Executions) != 1 || got.Executions[0].ReceiptID != "" || got.Executions[0].Verdict != "" {
 		t.Fatalf("grant only: %+v %v", got, err)
 	}
-	w.receipt(t, tenantA, grantOne, receiptOne, "OUTCOME_UNKNOWN", "")
+	w.receipt(t, tenantA, grantOne, receiptOne, "OUTCOME_UNKNOWN")
 	got, err = w.reader.Read(ctx(t), tenantA, decision)
-	if err != nil || len(got.Executions) != 1 || got.Executions[0].ReceiptID != receiptOne || got.Executions[0].State != "OUTCOME_UNKNOWN" || got.Executions[0].ExternalAck != nil || got.Executions[0].Verdict != "" {
+	if err != nil || len(got.Executions) != 1 || got.Executions[0].ReceiptID != receiptOne || got.Executions[0].State != "OUTCOME_UNKNOWN" || got.Executions[0].Verdict != "" {
 		t.Fatalf("receipt only: %+v %v", got, err)
 	}
 }
 
-// A grant of another decision of the same investigation is read, and is not the decision's own: the case receipt may belong to the create-case decision while the question is about its
-// disposition (J3), and the outcome is never taken from it.
+// A grant of another decision of the same investigation is read, and is not the decision's own: the outcome is never taken from it.
 func TestDBAnotherDecisionsGrantOfTheInvestigationIsNotTheDecisionsOwn(t *testing.T) {
 	w := newDBWorld(t)
 	w.decision(t, tenantA, "dec_other01", "evs_decother01")
-	w.grant(t, tenantA, "dec_other01", "grt_0002", caseCap, corr)
+	w.grant(t, tenantA, "dec_other01", "grt_0002", writeCap, corr)
 	got, err := w.reader.Read(ctx(t), tenantA, decision)
 	if err != nil || len(got.Executions) != 1 || got.Executions[0].GrantID != "grt_0002" || got.Executions[0].OwnGrant {
 		t.Fatalf("%+v %v", got, err)
@@ -215,12 +214,12 @@ func TestDBAnotherDecisionsGrantOfTheInvestigationIsNotTheDecisionsOwn(t *testin
 func TestDBTheLatestVerdictIsTheCurrentOneAndATieIsAmbiguous(t *testing.T) {
 	w := newDBWorld(t)
 	w.plant(t)
-	w.verdict(t, tenantA, "ver_0002", receiptOne, "syn.outcome.case_routed", sealedAt.Add(2*time.Minute))
+	w.verdict(t, tenantA, "ver_0002", receiptOne, "syn.outcome.amended", sealedAt.Add(2*time.Minute))
 	got, err := w.reader.Read(ctx(t), tenantA, decision)
-	if err != nil || got.Executions[0].OutcomeID != "syn.outcome.case_routed" {
+	if err != nil || got.Executions[0].OutcomeID != "syn.outcome.amended" {
 		t.Fatalf("latest: %+v %v", got, err)
 	}
-	w.verdict(t, tenantA, "ver_0003", receiptOne, "syn.outcome.case_other", sealedAt.Add(2*time.Minute))
+	w.verdict(t, tenantA, "ver_0003", receiptOne, "syn.outcome.other", sealedAt.Add(2*time.Minute))
 	if got, err := w.reader.Read(ctx(t), tenantA, decision); !errors.Is(err, rowreader.ErrAmbiguous) || len(got.Executions) != 0 {
 		t.Fatalf("tie: %+v %v", got, err)
 	}
@@ -253,8 +252,8 @@ func TestDBAnotherTenantsRowsOfTheSameCorrelationAreNeverRead(t *testing.T) {
 	w := newDBWorld(t)
 	w.plant(t)
 	w.intent(t, tenantB, "int_synth01", testpg.FixtureIntentHash, "syn.transaction:TX0002")
-	w.decision(t, tenantB, "dec_bcase01", "evs_bcase01")
-	w.grant(t, tenantB, "dec_bcase01", "grt_b001", "syn.cap.other", corr)
+	w.decision(t, tenantB, "dec_bwrite01", "evs_bwrite01")
+	w.grant(t, tenantB, "dec_bwrite01", "grt_b001", "syn.cap.other", corr)
 	got, err := w.reader.Read(ctx(t), tenantA, decision)
 	if err != nil || got.SubjectRef != string(txnRef) || !slices.Equal(got.Detected, []string{"pcm", "en-NG"}) || len(got.Executions) != 1 || got.Executions[0].GrantID != grantOne {
 		t.Fatalf("%+v %v", got, err)
@@ -371,16 +370,16 @@ func TestDBANoWriteDecisionIsExplainedFromItsRecordAndAWriteIsNot(t *testing.T) 
 	if err != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" || f.CorrelationId != corr {
 		t.Fatalf("no-write facts: %+v %v", f, err)
 	}
-	w.grant(t, tenantA, decision, grantOne, caseCap, corr)
+	w.grant(t, tenantA, decision, grantOne, writeCap, corr)
 	if f, err := w.source(t).Facts(ctx(t), sub, decision); !errors.Is(err, rowreader.ErrNoVerdict) || len(f.Facts) != 0 {
 		t.Fatalf("a grant and no verdict: %+v %v", f, err)
 	}
-	w.receipt(t, tenantA, grantOne, receiptOne, "ACKNOWLEDGED", ack)
+	w.receipt(t, tenantA, grantOne, receiptOne, "ACKNOWLEDGED")
 	if f, err := w.source(t).Facts(ctx(t), sub, decision); !errors.Is(err, rowreader.ErrNoVerdict) || len(f.Facts) != 0 {
 		t.Fatalf("a receipt and no verdict: %+v %v", f, err)
 	}
-	w.verdict(t, tenantA, "ver_0001", receiptOne, caseOut, sealedAt.Add(time.Minute))
-	if f, err := w.source(t).Facts(ctx(t), sub, decision); err != nil || string(f.OutcomeId) != caseOut {
+	w.verdict(t, tenantA, "ver_0001", receiptOne, writeOut, sealedAt.Add(time.Minute))
+	if f, err := w.source(t).Facts(ctx(t), sub, decision); err != nil || string(f.OutcomeId) != writeOut {
 		t.Fatalf("the verdict row: %+v %v", f, err)
 	}
 }

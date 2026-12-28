@@ -2,7 +2,7 @@ package main
 
 // RCV-02, ruling A1549 D-2 (PERD 30.2, 29.1; REQ-VER-001, REQ-VER-003, REQ-RCV-001, REQ-RCV-002; EC-E04; INV-04, INV-15, AGENT-08, AGENT-21), on the real stack of rcv06_rig_test.go: the target
 // answers the write with an acknowledgement and writes nothing (its own `lying_ack` fault, AGENT-12). The real controller, the real verifier, the real Record and Trust's real steps T1 to T15 take part
-// (rcv06_trust_test.go says which reads are doubles). This is a governed write, not the case creation of US-16: that needs a mock-case fault that does not exist yet (A1549 D-4). All data is SYNTHETIC.
+// (rcv06_trust_test.go says which reads are doubles). This is a governed write. All data is SYNTHETIC.
 
 import (
 	"fmt"
