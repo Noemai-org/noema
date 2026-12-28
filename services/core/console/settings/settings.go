@@ -71,7 +71,11 @@ const (
 	EnvOpsClientCertFile     = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
 	EnvOpsClientKeyFile      = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
 	EnvOpsTimeoutMS          = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
-	EnvActionPendingSeconds  = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
+	// UI-08 slice 3: the pack the page's reason words come from.
+	EnvPackDir              = "NOEMA_CONSOLE_PACK_DIR"
+	EnvPackManifest         = "NOEMA_CONSOLE_PACK_MANIFEST"
+	EnvPackMaxBytes         = "NOEMA_CONSOLE_PACK_MAX_BYTES"
+	EnvActionPendingSeconds = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
 	// The three-part fresh-login policy (A2138.2): the age is EnvFreshLoginMaxAgeSeconds; these are the factors the token must name. Both required, no default.
 	EnvFreshAllowedAMR    = "NOEMA_CONSOLE_FRESH_LOGIN_ALLOWED_AMR"
 	EnvFreshPossessionAMR = "NOEMA_CONSOLE_FRESH_LOGIN_POSSESSION_AMR"
@@ -103,6 +107,12 @@ type OIDC struct {
 	ActionRedirectURI                                                       string
 }
 
+// Pack is the pack whose reason catalogue gives the page its words, loaded through the manifest that pins every file.
+type Pack struct {
+	Dir, Manifest string
+	MaxBytes      int64
+}
+
 // Settings is every setting, once all are given and valid.
 type Settings struct {
 	TenantID     string
@@ -114,6 +124,7 @@ type Settings struct {
 	DSNFile      string
 	BundleDir    string
 	OIDC         OIDC
+	Pack         Pack
 
 	SessionAbsolute, SessionIdle, FreshLoginMaxAge, PendingLogin time.Duration
 	CredentialMaxLifetime, ClockSkew, IdPTimeout, DBTimeout      time.Duration
@@ -133,6 +144,8 @@ var (
 	wholeRe  = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
 	tenantRe = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 	claimRe  = regexp.MustCompile(`\A[A-Za-z0-9_.:/-]{1,64}\z`)
+	// manifestRe is a plain relative path, as the pack manifest's own paths are: components of letters, digits, underscore, dot and hyphen, the first of each a letter, digit or underscore.
+	manifestRe = regexp.MustCompile(`\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\z`)
 )
 
 const maxMilliseconds = 600000
@@ -144,7 +157,7 @@ func Names() []string {
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
 		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
 		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
-		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds, EnvFreshAllowedAMR, EnvFreshPossessionAMR}
+		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds, EnvPackDir, EnvPackManifest, EnvPackMaxBytes, EnvFreshAllowedAMR, EnvFreshPossessionAMR}
 }
 
 // loader collects the first invalid setting by name; it never keeps a value.
@@ -259,6 +272,11 @@ func Load(get func(string) string) (Settings, error) {
 	s.OpsURL, s.OpsCAFile, s.OpsClientCertFile, s.OpsClientKeyFile = l.opsURL(EnvOpsURL), get(EnvOpsCAFile), get(EnvOpsClientCertFile), get(EnvOpsClientKeyFile)
 	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
+
+	s.Pack = Pack{Dir: get(EnvPackDir), Manifest: get(EnvPackManifest), MaxBytes: int64(l.whole(EnvPackMaxBytes, 1<<30))}
+	if !manifestRe.MatchString(s.Pack.Manifest) {
+		l.bad(EnvPackManifest, "must be a plain relative path inside the pack directory")
+	}
 
 	s.FreshAllowedAMR, s.FreshPossessionAMR = l.factors(EnvFreshAllowedAMR), l.factors(EnvFreshPossessionAMR)
 	for _, f := range s.FreshPossessionAMR {

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/console-action-result.v1.json",
   "title": "Console action result (v1)",
-  "description": "UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 \u00a739, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carries no token, tenant, person or one-time ID (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The answer to one stop or one release of the kill switch (the tenant's own, with `capability` or `principal` scopes named in `scope`): applied, or refused with plain words. A stop needs no fresh login; a release does, and a certificate alone never releases (A2023). Nothing is closed, assigned or queued. When the ops process cannot be reached the page is told so with errors.v3, never with a guess.",
+  "description": "UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carries no token, tenant, person or one-time ID (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The answer to one stop or one release of the kill switch (the tenant's own, with `capability` or `principal` scopes named in `scope`): applied, or refused with plain words. A stop needs no fresh login; a release does, and a certificate alone never releases (A2023). Nothing is closed, assigned or queued. When the ops process cannot be reached the page is told so with errors.v3, never with a guess. Slice 3 (EXE-18, A1891, A2024; additive, no change to an existing value): the kind `handoff.open` is one more action of the same mechanism; its outcomes are APPLIED (this request opened the handoff), UNCHANGED (it had been opened before: nothing was written and the text says who opened it first and when) and REFUSED, with the codes HANDOFF_IN_SHADOW (a SHADOW handoff is never opened), HANDOFF_NOT_OPENABLE (decided in no mode in which a matter is handed off) and NOT_FOUND (another tenant's handoff and a missing one are one answer).",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -15,14 +15,16 @@
       "type": "string",
       "enum": [
         "brake.engage",
-        "brake.clear"
+        "brake.clear",
+        "handoff.open"
       ]
     },
     "result": {
       "type": "string",
       "enum": [
         "APPLIED",
-        "REFUSED"
+        "REFUSED",
+        "UNCHANGED"
       ]
     },
     "text": {
@@ -40,7 +42,10 @@
                 "STEP_UP_REQUIRED",
                 "TOKEN_REPLAYED",
                 "TOKEN_NOT_FOR_REQUEST",
-                "INVALID_CONFIG"
+                "INVALID_CONFIG",
+                "HANDOFF_IN_SHADOW",
+                "HANDOFF_NOT_OPENABLE",
+                "NOT_FOUND"
               ]
             },
             "text": {
@@ -70,7 +75,10 @@
   "if": {
     "properties": {
       "result": {
-        "const": "APPLIED"
+        "enum": [
+          "APPLIED",
+          "UNCHANGED"
+        ]
       }
     },
     "required": [

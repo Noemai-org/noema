@@ -77,6 +77,16 @@ func TestTheHashIsTheHashTrustRecomputes(t *testing.T) { // EXE-12, A2165: the t
 	}
 }
 
+func TestTheOpeningOfAHandoffHasTheHashTrustRecomputes(t *testing.T) { // EXE-18, A1891: the token the console asks for is the one the ops process's verifier accepts
+	want, err := operator.OpenActionHash(tenant, "hof_01A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustNew(t, operatoraction.HandoffOpen, newID(t), operatoraction.HandoffOpenParams("hof_01A")).Hash(); got != want {
+		t.Fatalf("handoff hash %s, trust computes %s", got, want)
+	}
+}
+
 func TestTheTenantTheKindAndEveryParameterChangeTheHashButTheOneTimeIDDoesNot(t *testing.T) { // REQ-TRU-017, INV-12, A2021
 	id := newID(t)
 	base := mustNew(t, operatoraction.ModeChange, id, mode())
@@ -228,4 +238,34 @@ func TestEachKindNamesItsOwnPermission(t *testing.T) { // A2022
 func TestAnActionNeedsNoSignerAndNoTrustCode(t *testing.T) { // the console links this package: stdlib only
 	// the import closure is read in the console's boundary test; here the package's own imports are listed by the compiler through this test's build.
 	_ = operatoraction.ModeChange
+}
+
+// UI-08 slice 3 (EXE-18; A1891, A2021): opening one handoff is a kind of this form. It takes exactly the handoff's reference, and its hash names the tenant and the handoff (trust/operator.OpenActionHash); the console's handle on the action is in no hash.
+func TestOpeningAHandoffIsAKindOfThisFormWithExactlyItsReference(t *testing.T) {
+	const id = "ota_AAAAAAAAAAAAAAAAAAAAAA"
+	a, err := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", id, operatoraction.HandoffOpenParams("hof_01A"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"action":"handoff.open","handoff_ref":"hof_01A","tenant_id":"ten_aa"}`
+	if string(a.Canonical()) != want || a.Permission() != "handoff.open" {
+		t.Errorf("%s (%s)", a.Canonical(), a.Permission())
+	}
+	for name, p := range map[string]map[string]any{
+		"no reference": {}, "another member": {"handoff_ref": "hof_01A", "x": "y"}, "not a handoff": {"handoff_ref": "inv_01A"}, "too short": {"handoff_ref": "hof_a"},
+		"not a string": {"handoff_ref": int64(1)}, "a path": {"handoff_ref": "hof_01A/../x"}, "a quote": {"handoff_ref": `hof_01A"`},
+	} {
+		if _, err := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", id, p); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	b, _ := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", id, operatoraction.HandoffOpenParams("hof_01B"))
+	c, _ := operatoraction.New(operatoraction.HandoffOpen, "ten_bb", id, operatoraction.HandoffOpenParams("hof_01A"))
+	d, _ := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", "ota_BBBBBBBBBBBBBBBBBBBBBB", operatoraction.HandoffOpenParams("hof_01A"))
+	if a.Hash() == b.Hash() || a.Hash() == c.Hash() {
+		t.Error("two actions share a hash")
+	}
+	if a.Hash() != d.Hash() {
+		t.Error("the console's handle on the action changed the hash the token is bound to")
+	}
 }

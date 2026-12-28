@@ -58,6 +58,19 @@
     "kill_switch": {
       "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
     },
+    "handoffs_waiting": {
+      "description": "How many handoffs wait to be opened, counted by the backend from the same source as the handoff list, so every page shows one number (A2050). Null when this role has no handoffs screen or the count could not be read: the page then says `not available` and never shows a zero it did not read.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "live": {
       "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/LiveIntervals"
     },
@@ -74,6 +87,7 @@
     "actions",
     "as_of",
     "kill_switch",
+    "handoffs_waiting",
     "live",
     "session_expires_at"
   ],

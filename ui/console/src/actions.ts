@@ -27,6 +27,7 @@ export const UNKNOWN_TEXT = "We could not confirm the result. Look at the curren
 
 /** The words for a confirmed result: the backend's own sentence for a refusal and for a stop or a release, and a plain sentence for a mode change that was made. */
 export function resultText(r: ActionResult): { text: string; refused: boolean } {
+  if (r.kind === "handoff") return { text: r.refused ? r.refused.text : r.text, refused: r.refused !== null };
   if (r.kind === "brake") return { text: r.refused ? r.refused.text : r.text, refused: r.refused !== null };
   if (r.refused) return { text: r.refused.text, refused: true };
   const a = r.applied;

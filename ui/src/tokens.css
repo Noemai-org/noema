@@ -36,6 +36,7 @@ button { min-height: var(--noema-touch-target); font: inherit; }
   --noema-color-border: #5b6b7a;
   --noema-color-danger: #8a1c1c;
   --noema-color-focus: #0b5cad;
+  --noema-color-ok: #1d5a2c;
 }
 .console-skip { position: absolute; left: var(--noema-space-small); top: -6rem; z-index: 3; padding: var(--noema-space-small); background: var(--noema-color-surface); color: var(--noema-color-action); }
 .console-skip:focus { top: var(--noema-space-small); }

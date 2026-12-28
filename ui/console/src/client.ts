@@ -72,6 +72,6 @@ async function postParsed<T>(f: typeof fetch, path: string, csrf: string, body: 
   }
 }
 
-export type ActionBody = { kind: "mode.change"; capability_id: string; mode: string } | { kind: "brake.engage" } | { kind: "brake.clear" };
+export type ActionBody = { kind: "mode.change"; capability_id: string; mode: string } | { kind: "brake.engage" } | { kind: "brake.clear" } | { kind: "handoff.open"; handoff_ref: string };
 export const startAction = (f: typeof fetch, csrf: string, body: ActionBody): Promise<Read<Start>> => postParsed(f, "/console/v1/actions", csrf, body, parseStart);
 export const confirmAction = (f: typeof fetch, csrf: string): Promise<Read<ActionResult>> => postParsed(f, "/console/v1/actions/confirm", csrf, {}, parseResult);

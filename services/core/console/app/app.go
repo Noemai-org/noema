@@ -34,6 +34,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/console/session"
 	"github.com/Noemai-org/noema/services/core/console/settings"
 	"github.com/Noemai-org/noema/services/core/console/web"
+	"github.com/Noemai-org/noema/services/core/console/words"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
@@ -149,6 +150,10 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		return nil, fmt.Errorf("%s must name a directory", settings.EnvBundleDir)
 	}
 	var bundle fs.FS = os.DirFS(s.BundleDir)
+	reasons, err := words.Load(s.Pack.Dir, s.Pack.Manifest, s.Pack.MaxBytes)
+	if err != nil {
+		return nil, fmt.Errorf("%s: the pack cannot be loaded through its manifest", settings.EnvPackManifest)
+	}
 
 	if idp == nil {
 		idp = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
@@ -199,7 +204,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	ru, _ := url.Parse(s.OIDC.RedirectURI)
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h, err := web.New(web.Config{
-		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Bundle: bundle,
+		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Reasons: reasons, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
 		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax,
 	})
