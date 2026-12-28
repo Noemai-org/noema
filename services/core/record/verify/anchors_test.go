@@ -111,20 +111,21 @@ func (w *world) anchorHead(t *testing.T, store *memStore, tenant string) anchor.
 
 func (w *world) withAnchors(store *memStore) {
 	w.v.Anchors = anchor.Checker{Reader: store, Clock: w.clk}
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 }
 
 type storedRow struct {
 	chain, anchor        string
 	events               int64
 	anchors, findings    int
+	malformed            int
 	newestSeq            *int64
 	newestAt, verifiedAt *time.Time
 }
 
 func (w *world) rows(t *testing.T, tenant string) []storedRow {
 	t.Helper()
-	rs, err := w.admin.Query(ctx(t), `SELECT chain_outcome, anchor_outcome, events_checked, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at, verified_at
+	rs, err := w.admin.Query(ctx(t), `SELECT chain_outcome, anchor_outcome, events_checked, anchors_checked, anchor_findings, anchor_malformed, newest_anchor_seq, newest_anchor_at, verified_at
 		FROM record_verification_result WHERE tenant_id = $1 ORDER BY id`, tenant)
 	if err != nil {
 		t.Fatalf("read the stored results: %v", err)
@@ -133,7 +134,7 @@ func (w *world) rows(t *testing.T, tenant string) []storedRow {
 	var out []storedRow
 	for rs.Next() {
 		var r storedRow
-		if err := rs.Scan(&r.chain, &r.anchor, &r.events, &r.anchors, &r.findings, &r.newestSeq, &r.newestAt, &r.verifiedAt); err != nil {
+		if err := rs.Scan(&r.chain, &r.anchor, &r.events, &r.anchors, &r.findings, &r.malformed, &r.newestSeq, &r.newestAt, &r.verifiedAt); err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, r)
@@ -339,7 +340,7 @@ func TestWithoutAnAnchorCheckerTheResultSaysNotCheckedAndNothingIsStoredWithoutA
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM record_verification_result`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d results stored (err %v) with no store configured", n, err)
 	}
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 	if _, err := w.v.Run(ctx(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +407,7 @@ func TestAResultThatCannotBeStoredIsAnErrorAndTheOtherTenantsAreStillStored(t *t
 	w := newWorld(t, "ten_aa", "ten_bb")
 	store := &memStore{}
 	w.withAnchors(store)
-	w.v.Results = failingStore{inner: verify.PGResultStore{DB: w.ver}, fail: "ten_aa"}
+	w.v.Results = failingStore{inner: verify.PGResultStore{DB: w.wr}, fail: "ten_aa"}
 	w.appendN(t, "ten_aa", 2)
 	w.appendN(t, "ten_bb", 2)
 	w.anchorHead(t, store, "ten_aa")
@@ -437,7 +438,7 @@ func TestABrokenChainIsReportedAsItsOwnBreakAndNotComparedWithAnchors(t *testing
 	w := newWorld(t, "ten_aa")
 	cc := &countingChecker{}
 	w.v.Anchors = cc
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 	w.appendN(t, "ten_aa", 3)
 	w.tamper(t, `UPDATE record_event SET hash = 'sha256:`+strings.Repeat("0", 64)+`' WHERE tenant_id = 'ten_aa' AND seq = 2`)
 	rep, err := w.v.Run(ctx(t))
@@ -476,7 +477,7 @@ func TestAnAnchorPublishedWhileTheVerifierWorksIsNotATruncationAndDoesNotHaltThe
 		w.anchorHead(t, inner, "ten_aa")
 	}
 	w.v.Anchors = anchor.Checker{Reader: racing, Clock: w.clk}
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 	w.clk.Advance(time.Hour)
 	rep, err := w.v.Run(ctx(t))
 	if err != nil || !rep.Clean() || rep.Results[0].Status != verify.StatusOK || rep.Results[0].Finding != nil {
@@ -488,5 +489,84 @@ func TestAnAnchorPublishedWhileTheVerifierWorksIsNotATruncationAndDoesNotHaltThe
 	var killed bool
 	if err := w.admin.QueryRow(ctx(t), `SELECT kill_switch FROM tenant WHERE tenant_id = 'ten_aa'`).Scan(&killed); err != nil || killed {
 		t.Fatalf("kill switch = %v, %v; the tenant must not be stopped", killed, err)
+	}
+}
+
+// A2240 (REQ-AUD-007, REQ-AUD-005; INV-11): a malformed anchor is stored as malformed, so the status can tell it from a mismatch. The tenant is not stopped, the operator is alerted once, and
+// every read still works: a second run, and the chain check itself, go on.
+func TestAMalformedAnchorIsStoredAsMalformedAndReadsContinue(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	store := &memStore{}
+	w.withAnchors(store)
+	w.appendN(t, "ten_aa", 2)
+	w.anchorHead(t, store, "ten_aa")
+	if _, err := store.Put(ctx(t), anchor.TenantPrefix("ten_aa")+"00000000000000000009-SCHEDULED.json", []byte("not an anchor")); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		rep, err := w.v.Run(ctx(t))
+		if err != nil || len(rep.Results) != 1 || rep.Results[0].Checked != 2 || rep.Results[0].Anchor.Malformed != 1 || rep.Results[0].Anchor.Findings != 1 {
+			t.Fatalf("run %d: %+v, %v: the chain must still be checked and the malformed object counted", i, rep, err)
+		}
+	}
+	rows := w.rows(t, "ten_aa")
+	if len(rows) != 2 || rows[1].anchor != "FINDINGS" || rows[1].findings != 1 || rows[1].malformed != 1 || rows[1].chain != "OK" {
+		t.Fatalf("stored rows = %+v, want FINDINGS with one finding, malformed", rows)
+	}
+	if w.killed(t, "ten_aa") {
+		t.Fatal("a malformed anchor stopped the tenant")
+	}
+	if len(w.alert.findings) != 2 || w.alert.findings[0].Kind != verify.BreakAnchorMalformed {
+		t.Fatalf("operator alerts = %+v, want one ANCHOR_MALFORMED alert per run", w.alert.findings)
+	}
+}
+
+// A2240: a true truncation still stops the tenant, and a malformed object next to it does not hide it: the stored row counts both, and the malformed count is less than the findings, so the
+// status cannot read it as malformed-only.
+func TestATruncationNextToAMalformedAnchorStillStopsTheTenantAndIsNotStoredAsMalformedOnly(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	store := &memStore{}
+	w.withAnchors(store)
+	w.appendN(t, "ten_aa", 4)
+	w.anchorHead(t, store, "ten_aa")
+	if _, err := store.Put(ctx(t), anchor.TenantPrefix("ten_aa")+"00000000000000000009-SCHEDULED.json", []byte("not an anchor")); err != nil {
+		t.Fatal(err)
+	}
+	w.tamper(t, `DELETE FROM record_event WHERE tenant_id = 'ten_aa' AND seq > 2;
+		UPDATE record_chain_head SET seq = 2, hash = (SELECT hash FROM record_event WHERE tenant_id = 'ten_aa' AND seq = 2) WHERE tenant_id = 'ten_aa'`)
+	rep, err := w.v.Run(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := rep.Results[0]; r.Status != verify.StatusBreak || r.Finding == nil || r.Finding.Kind != verify.BreakAnchorTruncated || !w.killed(t, "ten_aa") {
+		t.Fatalf("result = %+v (killed %v), want ANCHOR_TRUNCATED to stop the tenant", r, w.killed(t, "ten_aa"))
+	}
+	if got := w.rows(t, "ten_aa"); len(got) != 1 || got[0].findings != 2 || got[0].malformed != 1 {
+		t.Fatalf("stored rows = %+v, want 2 findings of which 1 malformed", got)
+	}
+}
+
+// A2240: the result rows are written through the writer's connection. The verifier's own connection (record_verify) can no longer insert one: a run that is handed it stores nothing and does
+// not report the tenant clean.
+func TestTheVerifiersOwnConnectionCannotStoreAResultAndTheWritersCan(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	store := &memStore{}
+	w.withAnchors(store)
+	w.appendN(t, "ten_aa", 2)
+	w.anchorHead(t, store, "ten_aa")
+	w.v.Results = verify.PGResultStore{DB: w.ver}
+	rep, err := w.v.Run(ctx(t))
+	if err == nil || rep.Clean() || rep.Results[0].Status == verify.StatusOK {
+		t.Fatalf("Run = %+v, %v: a result the verifier could not store must not read as clean", rep, err)
+	}
+	if got := w.rows(t, "ten_aa"); len(got) != 0 {
+		t.Fatalf("the verifier's connection stored %+v", got)
+	}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
+	if rep, err := w.v.Run(ctx(t)); err != nil || !rep.Clean() {
+		t.Fatalf("with the writer's connection: %+v, %v", rep, err)
+	}
+	if got := w.rows(t, "ten_aa"); len(got) != 1 || got[0].anchor != "OK" {
+		t.Fatalf("stored rows = %+v", got)
 	}
 }

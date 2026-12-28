@@ -85,7 +85,7 @@ func TestTheCompositionsAlarmsAreOutcomeStoresOnEachTenantsOwnLogin(t *testing.T
 // The production composition (completeVerifierSeam) wires the alarm: every tenant's request source of the port it builds carries an Outcome store on that tenant's outcome login that appends as core-outcome.
 func TestTheVerifierSeamWiresTheAlarmForEveryTenant(t *testing.T) {
 	in := wpEnv(wpIn(t, "ten_aa", "ten_bb"))
-	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack}
+	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack, Effects: shippedEffects(t)}
 	seams, gaps, err := completeVerifierSeam(vEnv(t, nil), vi, in.Seams)
 	if err != nil || len(gaps) != 0 {
 		t.Fatalf("gaps %v, err %v", gaps, err)

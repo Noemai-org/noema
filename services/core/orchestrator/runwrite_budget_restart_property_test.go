@@ -39,7 +39,7 @@ func TestNoCrashAndResumeEverDispatchAKeyOverTheBudgetOrAGrantTwice(tt *testing.
 		// The crash: the nth state change is never written. The run stops there; the stored projection is the last state that was.
 		w.failAt = rapid.IntRange(1, 4*rounds).Draw(t, "crash at change")
 		rec := &recordedExecutor{w: w, first: map[string]orchestrator.ReceiptClass{}}
-		_, _ = restartWrite(tt, w, rec).RunWrite(context.Background(), sess, turn)
+		_, _ = restartWrite(t, w, rec).RunWrite(context.Background(), sess, turn)
 
 		stored := orchestrator.State("")
 		if n := len(w.changes); n > 0 {
@@ -51,7 +51,7 @@ func TestNoCrashAndResumeEverDispatchAKeyOverTheBudgetOrAGrantTwice(tt *testing.
 		if crashed && resumable[stored] && ok {
 			w.failAt = 0
 			inv := orchestrator.Investigation{ID: turn.InvestigationID, State: stored, Version: int64(len(w.changes))}
-			_, _ = restartWrite(tt, w, rec).ResumeWrite(context.Background(), sess, turn, inv, inForce)
+			_, _ = restartWrite(t, w, rec).ResumeWrite(context.Background(), sess, turn, inv, inForce)
 		}
 
 		// (1) at most the adopted limit of dispatches for the key over both runs.
@@ -60,16 +60,8 @@ func TestNoCrashAndResumeEverDispatchAKeyOverTheBudgetOrAGrantTwice(tt *testing.
 		}
 		// (2) a grant the Record shows as spent is never handed to the Executor again, before or after the crash. (A grant voided or refused for the budget leaves no GRANT_SPENT;
 		// a resume from PLANNED may hand it over once more, ResumeWrite's documented arrow, and recordedExecutor answers as the Record would.)
-		spentBefore := map[string]bool{}
-		k := 0
-		for _, g := range w.executed {
-			if spentBefore[g] {
-				t.Fatalf("grant %s handed to the Executor after the Record showed it spent, across a crash in %s: executed %v, spent %v", g, stored, w.executed, w.spent)
-			}
-			if k < len(w.spent) && w.spent[k] == g {
-				spentBefore[g] = true
-				k++
-			}
+		if g := handedOverAfterItsSpend(w.executed, w.spent); g != "" {
+			t.Fatalf("grant %s handed to the Executor after the Record showed it spent, across a crash in %s: executed %v, spent %v", g, stored, w.executed, w.spent)
 		}
 		// (3) after a dispatch, the next execute follows a verify of that grant whose verdict is NOT_ACHIEVED or PARTIALLY_ACHIEVED.
 		verdictOf := map[string]contracts.EnumsV1Verdict{}
@@ -101,6 +93,41 @@ func TestNoCrashAndResumeEverDispatchAKeyOverTheBudgetOrAGrantTwice(tt *testing.
 	})
 }
 
+// handedOverAfterItsSpend is the first grant that was executed again after its spend, or empty. Both lists are in the order of the calls (wfakes.Execute writes the grant to one, then to the
+// other when it was dispatched), so a hand-over that spent nothing is passed over and the walk stays in step.
+func handedOverAfterItsSpend(executed, spent []string) string {
+	done := map[string]bool{}
+	k := 0
+	for _, g := range executed {
+		if done[g] {
+			return g
+		}
+		if k < len(spent) && spent[k] == g {
+			done[g] = true
+			k++
+		}
+	}
+	return ""
+}
+
+// EL on noema#1543: a grant that was voided between two spends must not hide a second execute after it (INV-03).
+func TestASecondExecuteIsFoundAfterAVoidedGrant(t *testing.T) {
+	for name, c := range map[string]struct {
+		executed, spent []string
+		want            string
+	}{
+		"each once, one voided between":           {[]string{"a", "voided", "c"}, []string{"a", "c"}, ""},
+		"the later grant twice, after the void":   {[]string{"a", "voided", "c", "c"}, []string{"a", "c", "c"}, "c"},
+		"the earlier grant twice, after the void": {[]string{"a", "voided", "a"}, []string{"a", "a"}, "a"},
+		"twice, and the second spent nothing":     {[]string{"a", "voided", "c", "c"}, []string{"a", "c"}, "c"},
+		"voided first":                            {[]string{"voided", "a", "a"}, []string{"a", "a"}, "a"},
+	} {
+		if got := handedOverAfterItsSpend(c.executed, c.spent); got != c.want {
+			t.Errorf("%s: %q; want %q", name, got, c.want)
+		}
+	}
+}
+
 // decisionInForce is the decision the store holds for the run when it crashed: the last ALLOW of a write Trust gave (the one a resume names). With none, nothing is resumed.
 func decisionInForce(w *wfakes) (orchestrator.Decision, bool) {
 	for i := w.nDecide - 1; i >= 0; i-- {
@@ -127,9 +154,9 @@ func (e *recordedExecutor) Execute(ctx context.Context, s orchestrator.Session, 
 	case orchestrator.ReceiptVoided:
 		e.w.calls = append(e.w.calls, "replay:"+grantID)
 		return orchestrator.Receipt{}, errReplay
-	case orchestrator.ReceiptBudgetSpent:
+	case orchestrator.ReceiptBudgetSpent, orchestrator.ReceiptSlotHeld:
 		e.w.calls = append(e.w.calls, "refused:"+grantID)
-		return orchestrator.Receipt{GrantID: grantID, Class: orchestrator.ReceiptBudgetSpent}, nil
+		return orchestrator.Receipt{GrantID: grantID, Class: e.first[grantID]}, nil
 	}
 	r, err := e.w.Execute(ctx, s, grantID)
 	if _, seen := e.first[grantID]; !seen {
@@ -138,7 +165,13 @@ func (e *recordedExecutor) Execute(ctx context.Context, s orchestrator.Session, 
 	return r, err
 }
 
-func restartWrite(t *testing.T, w *wfakes, e *recordedExecutor) *orchestrator.WriteRunner {
+// fataler is what a helper needs of *testing.T or *rapid.T: inside a property the failure belongs to the property, which then shrinks it.
+type fataler interface {
+	Helper()
+	Fatal(args ...any)
+}
+
+func restartWrite(t fataler, w *wfakes, e *recordedExecutor) *orchestrator.WriteRunner {
 	t.Helper()
 	tab, err := orchestrator.LoadTable()
 	if err != nil {
