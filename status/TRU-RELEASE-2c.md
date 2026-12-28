@@ -165,3 +165,11 @@ The red re-runs at their SHAs are posted as a comment on the PR.
 - Docs (not editable here): PERD §28.2 and `docs/engineering/state-registry.md` need `SHADOWED`; a decision for the public stage of a SHADOW case.
 - Console: the sign-in of `cmd/console` must use `edge.Protected` with `Options.Refusals` or wrap its Authenticator in `session.WithPrincipalRefusals` (A2135).
 - Do not touch: other agents' branches.
+
+# Session 2026-12-28 · TRU-RELEASE-2c · merge of #1797's head (944f9fcb5, with main a18216d30)
+
+## Session summary
+- What changed: merged `feat/TRU-RELEASE-2b-decision-members-oidc` (944f9fcb5) into this branch. Under the first-to-merge rule (Architect, Interim) everything main and #1797 define was taken from them: the record-event minor 4.14 definitions (main) and DecisionMadePayload at minor 4.15 (#1797). Kept from this branch: minor 4.16 (SecurityKind PRINCIPAL_REFUSED; still the next free minor, so no renumber), `capability-evidence-record.v2` (founder_waiver removed), the SHADOWED state with `Decision.Shadow` and `validShadow` (orchestrator/ports.go now carries both main's ReasonCodes, WaitUntil, Contradicted and this branch's Shadow), the colon refusal in `trust/approval/token.go` kept next to main's `jtiForm` check, hasWaiverValue next to CheckDeclaring in `trust/modes/evidence.go`. Tests adapted to the merged API (the evidence tests use the v2 record with Declaring, HandoffDeclared, HandoffDestination; `AssistedOpen: true` in the modesource store test).
+- Migrations: this branch's `0105_investigation_shadowed_end.sql` keeps its number (no file of main or another branch holds 0105; `Migrate` accepts the gap). No other migration changed.
+- Tests run: 1070 contract tests; codegen, shape-refusal checks; go vet ./...; with the pgsodium shim (not committed) trust/modes (and modestore), trust/approval, orchestrator, trust/recorder, trust/intake, internal/contracts, record/reconstruct, edge/..., modesource. gitleaks clean.
+- Open: the neutrality guard reports `contracts/schemas/capability-evidence-record.v2.json: workflow_term:case 4 > baseline 0` (the member `independent_case_count`, restated from the published v1, which holds the same 4 under its baseline). The exemption of PR #1954 covers a non-test Go or Python file only, not a contract file, so this is a decision for the Architect, not mine.

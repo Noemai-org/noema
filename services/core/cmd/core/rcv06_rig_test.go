@@ -4,8 +4,8 @@ package main
 // Real: a migrated PostgreSQL; the synthetic target's own binary over its own database; the Execution side as the composition builds it (buildExecutionSide: the Controller, the store, the
 // binder over the tenant's own execution login, the qualification reader); the governed route and connector (effectsource over the pack's binding file); the Outcome verifier and its request
 // source as buildVerifier assembles them; the governed Outcome wrapper with its finding store, slot settler and qualification horizons; the governed gate with the slot view plugged by
-// plugGovernedSlots and the exposure reader over the Trust login; the Record's dispatch count (trustpg) behind trustport.Dispatches. A stand-in plays Trust's intake (T1 to T10, T11's policy, T13 to
-// T15 and the signing): it asks the real gate with the real slot key and the real dispatch count, and issues a real signed decision-grant v2 as trust_rw would. The Interpreter, Evidence, Explainer
+// plugGovernedSlots and the exposure reader over the Trust login; the Record's dispatch count (trustpg) behind trustport.Dispatches; Trust's intake, T1 to T15, over doubles of the reads this rig
+// does not exercise (rcv06_trust_test.go), whose Recorder issues a real signed decision-grant v2 as trust_rw would. The Interpreter, Evidence, Explainer
 // and Admissions ports are doubles. All data is SYNTHETIC (AGENT-25); the faults are the target's own (AGENT-12).
 
 import (
@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
@@ -37,7 +38,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	journalport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/journal"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -50,11 +50,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"github.com/Noemai-org/noema/services/core/record/chain"
-	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -62,7 +61,7 @@ const (
 	rcvTenant   = "ten_rcvsix"
 	rcvUser     = "usr_rcvsix"
 	rcvCorr     = "corr_rcvsix"
-	rcvIntent   = "int_rcvsix"
+	rcvIntent   = "int_synth01@1"
 	rcvPolicy   = "pol_rcvsix"
 	rcvGrantKey = "trust.ed25519.1" // Trust's key ID: the rig signs grants the way Trust does (SEC-20)
 	rcvRecordID = "ENT-1001"        // a seeded subject of the synthetic target whose original write failed
@@ -74,7 +73,7 @@ var (
 )
 
 var (
-	rcvSession = orchestrator.Session{TenantID: rcvTenant, PrincipalID: rcvUser}
+	rcvSession = orchestrator.Session{TenantID: rcvTenant, PrincipalID: rcvUser, Role: string(session.RoleEndUser)}
 	rcvTurn    = orchestrator.Turn{InvestigationID: "inv_rcvsix", CorrelationID: rcvCorr, Text: "Put right the entry that failed", InputReceivedRef: "recev_rcvsix", RequestID: "7d1e0c2a-6b3f-4e8a-9c5d-0a1b2c3d4e5f"}
 )
 
@@ -108,8 +107,30 @@ type rcvWaiter struct{ c *rcvClock }
 
 func (w rcvWaiter) Wait(_ context.Context, d time.Duration) error { w.c.jump(d); return nil }
 
+// rcvWrite is the one governed write a rig makes: the pack file that declares it, which of that pack's governed capabilities it is, the target's record, the step's parameters and, for a write with a
+// magnitude, its amount in minor units. The capability is chosen by a property of its descriptor, never by its ID (INV-14).
+type rcvWrite struct {
+	packFile string
+	chosen   func(contracts.CapabilityDescriptorV3) bool
+	record   string
+	amount   int64 // zero: the write has no magnitude
+	params   func(subject string) map[string]any
+}
+
+// rcvRemedy is the write RCV-06's tests make: the pack's first compensating write, on a seeded failed original.
+func rcvRemedy() rcvWrite {
+	return rcvWrite{packFile: "fintech_v1.json", record: rcvRecordID, amount: rcvAmount,
+		chosen: func(d contracts.CapabilityDescriptorV3) bool { return d.GovernedWrite.Archetype == "COMPENSATING" },
+		params: func(string) map[string]any {
+			return map[string]any{"original_ref": rcvRecordID, "amount_minor": rcvAmount, "reason_code": "SYNTHETIC_RCV"}
+		}}
+}
+
 // rcvRig is the real stack behind a WriteRunner.
 type rcvRig struct {
+	write                 rcvWrite
+	remedy                bool // the write is compensating: the finality gate answers for it and its original write is watched
+	minTier               string
 	dsn                   string
 	t                     *testing.T
 	admin                 *pgxpool.Pool
@@ -120,6 +141,7 @@ type rcvRig struct {
 	ctl                   *controller.Controller
 	keys                  *sigtest.Ring
 	gate                  *governedGate
+	trust                 *intake.Service // Trust's real intake (rcv06_trust_test.go)
 	dispatches            trustport.Dispatches
 	run                   *orchestrator.WriteRunner
 	journal               journalport.Port
@@ -135,10 +157,11 @@ type rcvRig struct {
 	escStarts       int
 	decisions       []orchestrator.Decision
 	counts          []intake.DispatchCount
-	forceUngoverned bool   // test 3's control: the same ESCALATE without the governed flag
-	forceAllow      bool   // test 5: the stand-in issues an ALLOW whatever the gate says (a defect of Trust the runner must refuse)
-	beforeOnce      func() // armed once, called before the next verification (the fault's timing)
-	lastTok         string // the version token the stand-in last read
+	countKey        intake.DispatchKey // the key T12 last asked for
+	forceUngoverned bool               // test 3's control: the same ESCALATE without the governed flag
+	forceAllow      bool               // test 5: the stand-in issues an ALLOW whatever the gate says (a defect of Trust the runner must refuse)
+	beforeOnce      func()             // armed once, called before the next verification (the fault's timing)
+	lastTok         string             // the version token the stand-in last read
 	n               int
 }
 
@@ -176,15 +199,18 @@ func rcvBindingFile(t *testing.T, command string) ([]byte, string, string) {
 
 func newRCVRig(t *testing.T) *rcvRig {
 	t.Helper()
+	return newRCVRigFor(t, rcvRemedy())
+}
+
+// newRCVRigFor is the rig for one governed write of a pack.
+func newRCVRigFor(t *testing.T, w rcvWrite) *rcvRig {
+	t.Helper()
 	ctx := rcvCtx(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant RCV')`, rcvTenant); err != nil {
 		t.Fatal(err)
 	}
-	r := &rcvRig{t: t, admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}}
+	r := &rcvRig{write: w, t: t, admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}}
 	for _, role := range []string{"execution_rw", "trust_rw", "outcome_rw", "record_read"} {
 		r.pools[role] = testpg.TenantLogin(t, admin, dsn, role, rcvTenant)
 	}
@@ -192,7 +218,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	gen := ids.New(r.clk, nil)
 
 	// The pack: the governed capability, its binding and its outcome (the pack is data; the core names none of it).
-	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), w.packFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,18 +234,20 @@ func newRCVRig(t *testing.T) *rcvRig {
 	}
 	r.packVersion = packHead.PackID + "@" + packHead.Version
 	r.intentNode = packHead.IntentNodes[0].NodeID
-	ds := packDescriptors(t)
+	ds := packDescriptorsOf(t, w.packFile)
 	for i := range ds {
-		if ds[i].GovernedWrite != nil && ds[i].GovernedWrite.Archetype == "COMPENSATING" && r.cap == "" {
+		if ds[i].GovernedWrite != nil && r.cap == "" && w.chosen(ds[i]) {
 			b, err := binding.FromDescriptor(&ds[i])
 			if err != nil {
 				t.Fatal(err)
 			}
 			r.cap, r.connectorRef, r.command = b.CapabilityID, b.ConnectorRef, b.Operation
+			r.family, r.minTier = string(ds[i].GovernedWrite.SlotKey.Family), string(ds[i].GovernedWrite.MinConnectorTier)
+			r.remedy = ds[i].GovernedWrite.Archetype == "COMPENSATING"
 		}
 	}
 	bindingRaw, kind, targetName := rcvBindingFile(t, r.command)
-	r.subject = kind + ":" + rcvRecordID
+	r.subject = kind + ":" + w.record
 
 	// The admitted intent the decisions are made on, with its resolved subject, as the Interpreter and the intake store it (the decision documents name intent int_synth01).
 	doc := `{"intent_id":"int_synth01","tenant_id":"` + rcvTenant + `","correlation_id":"` + rcvCorr + `","version":1,"status":"VALIDATED","intent_node":"` + r.intentNode + `"}`
@@ -291,7 +319,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen})
+	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen, Alarms: outcomeAlarms(parts, r.clk, gen, outRec, 5*time.Second)})
 	if requests == nil {
 		t.Fatalf("requests: %v", gaps)
 	}
@@ -302,11 +330,19 @@ func newRCVRig(t *testing.T) *rcvRig {
 	// The governed gate over the pack, the exposure reader over the Trust login, and the slot view the composition plugs (A1437).
 	r.gate = govGateDeclaring(t, poolExposureReader{Pools: map[string]*pgxpool.Pool{rcvTenant: r.pools["trust_rw"]}, Timeout: 5 * time.Second})
 	r.gate.slots = nil
-	plugGovernedSlots(&intake.Service{Governed: r.gate}, side.Slots)
+	r.trust = r.intake()
+	plugGovernedSlots(r.trust, side.Slots)
+	held, err := newHeldSlots(rcvTrustPack(t, w.packFile), nil, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugHeldSlots(r.trust, held, side.Slots)
 	if r.gate.slots == nil {
 		t.Fatal("plugGovernedSlots plugged no slot view")
 	}
-	r.family = r.gate.families[r.cap]
+	if fam, ok := r.gate.families[r.cap]; r.remedy && (!ok || fam != r.family) {
+		t.Fatalf("the gate's slot family %q; the descriptor's %q", fam, r.family)
+	}
 	if _, err := admin.Exec(ctx, `SELECT provision_exposure_envelope($1, $2, $3)`, rcvTenant, r.gate.limits.Limits.Unit, int64(500000000)); err != nil {
 		t.Fatal(err)
 	}
@@ -319,8 +355,8 @@ func newRCVRig(t *testing.T) *rcvRig {
 	}
 
 	// The policy the grants are bound to is published, as the policy publisher would.
-	if _, err := r.pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_rcvsix', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
-		rcvTenant, rcvPolicy); err != nil {
+	policyHash := "sha256:" + strings.Repeat("4", 64)
+	if err := testpg.PublishPolicyAt(t, admin, rcvTenant, rcvPolicy, "1.0", &policyHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -396,7 +432,7 @@ func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s 
 	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT connector_qualification_provision($1)`, raw); err != nil {
 		t.Fatalf("provision: %v", err)
 	}
-	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindToMode).
+	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindGrantToMode).
 	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_rcv06', now())`, capability); err != nil {
 		t.Fatalf("seed the mode setting: %v", err)
 	}
@@ -451,7 +487,7 @@ type rcvGovernedParts struct {
 // remedy, the finding writer over the connector's find_effect, the slot settler and the qualification horizons.
 func governedOutcomeParts(t *testing.T, r *rcvRig, outRec *chain.Appender, execRing *signing.Ring, gen *ids.Generator, qv *qualsig.Verifier) rcvGovernedParts {
 	t.Helper()
-	pk := rcvTrustPack(t)
+	pk := rcvTrustPack(t, r.write.packFile)
 	caps, gap, err := governedCaps(Env{}, func(Env) (*trustpack.Pack, error) { return pk, nil })
 	if err != nil || gap {
 		t.Fatalf("caps %v %v", gap, err)
@@ -472,10 +508,18 @@ func governedOutcomeParts(t *testing.T, r *rcvRig, outRec *chain.Appender, execR
 	}}}
 }
 
-func rcvTrustPack(t *testing.T) *trustpack.Pack {
+// rcvTrustPack is the verified pack whose compiled file is packFile, loaded through its own manifest.
+func rcvTrustPack(t *testing.T, packFile string) *trustpack.Pack {
 	t.Helper()
-	g := govGate(t, fakeMeter{})
-	return g.pack
+	p, err := packload.Load(psrcPacks(), strings.TrimSuffix(packFile, "_v1.json")+"/manifest.v3.json", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := trustpack.LoadVerifiedWithLimits(p.Pack, p.ActionGraphs, p.Limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pk
 }
 
 // rcvIssue is the stand-in's grant: a real signed decision-grant v2 on the slot the gate asked, recorded with its ALLOW decision as trust_rw would.
@@ -500,7 +544,7 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 	if err != nil {
 		return "", "", fmt.Errorf("version token: %w", err)
 	}
-	params := map[string]any{"original_ref": rcvRecordID, "amount_minor": rcvAmount, "reason_code": "SYNTHETIC_RCV"}
+	params := r.write.params(r.subject)
 	ph, err := crypto.HashOf(params)
 	if err != nil {
 		return "", "", err
@@ -529,19 +573,19 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 		return "", "", fmt.Errorf("record grant: %w", err)
 	}
 	// TRU-21: the stand-in binds each grant to the capability's mode setting as the Writer does, so E6b finds the binding it asks for. Without a setting nothing dispatches (fail closed).
-	if err := r.bindToMode(ctx, tp, g.GrantID); err != nil {
+	if err := bindGrantToMode(ctx, tp, rcvTenant, g.GrantID, r.cap); err != nil {
 		return "", "", err
 	}
 	// The original write the remedy corrects, as the planner stores it with the decision (A1338).
 	facts, _ := json.Marshal(map[string]string{intake.OriginalKeyFact: "idem_rcvorig", intake.OriginalCorrelationFact: "corr_rcvorig", intake.OriginalCapabilityFact: r.cap,
-		intake.OriginalTargetRefFact: r.subject, intake.OriginalMagnitudeFact: fmt.Sprint(rcvAmount)})
+		intake.OriginalTargetRefFact: r.subject, intake.OriginalMagnitudeFact: fmt.Sprint(r.write.amount)})
 	if _, err := tp.Exec(ctx, `INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ($1, $2, $3::jsonb, '{}', $4::jsonb, 'RUNNING')`,
 		rcvTenant, g.DecisionID, `["`+r.cap+`"]`, string(facts)); err != nil {
 		return "", "", fmt.Errorf("record plan inputs: %w", err)
 	}
 	r.mu.Lock()
 	r.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: 1, CapabilityID: r.cap, Registered: true, AdapterExists: true, Params: params, TimeoutMS: 3000, Conditional: true,
-		GovernedWrite: true, ConnectorRef: r.connectorRef, ConnectorCommand: r.command, MinConnectorTier: "A", RevalidationReads: []string{"subject_resource.status"},
+		GovernedWrite: true, ConnectorRef: r.connectorRef, ConnectorCommand: r.command, MinConnectorTier: r.minTier, RevalidationReads: []string{"subject_resource.status"},
 		KeyFields: controller.KeyFields{SubjectRef: r.subject, LogicalAction: "REMEDY_ONCE", ReasonCode: "SYNTHETIC_RCV", PolicyScope: rcvPolicy, LogicalResolutionEpoch: "1"}}
 	r.grants = append(r.grants, g.GrantID)
 	r.mu.Unlock()
@@ -557,54 +601,6 @@ func (r *rcvRig) Plan(_ context.Context, g controller.Grant) (controller.PlanSte
 		return controller.PlanStep{}, fmt.Errorf("no plan for %s", g.GrantID)
 	}
 	return p, nil
-}
-
-// Decide plays Trust: the real dispatch count (T12), then the real governed gate with the real slot key (T11), then a real grant for an eligible write.
-func (r *rcvRig) Decide(ctx context.Context, _ orchestrator.Session, intent string, _ orchestrator.EvidenceRef) (orchestrator.Decision, error) {
-	c, err := r.dispatches.Count(ctx, intake.DispatchKey{TenantID: rcvTenant, CorrelationID: rcvCorr, CapabilityID: r.cap, TargetRef: r.subject})
-	if err != nil {
-		return orchestrator.Decision{}, err
-	}
-	r.mu.Lock()
-	r.counts = append(r.counts, c)
-	force := r.forceAllow
-	n := len(r.counts)
-	r.mu.Unlock()
-	esc := orchestrator.Decision{ID: fmt.Sprintf("dec_rcvesc%c", rune('a'+n)), Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: intent, Governed: !r.forceUngoverned}
-	if c.Used >= c.Limit { // A1436: T12's ESCALATE of a governed write is Record-only too
-		return r.decided(esc), nil
-	}
-	if !force {
-		unit := r.gate.limits.Limits.Unit
-		a, err := r.gate.Evaluate(ctx, intake.GovernedQuery{TenantID: rcvTenant, PrincipalID: rcvUser, IntentID: rcvIntent, CapabilityID: r.cap, Classification: "REJECTED_CONFIRMED",
-			Step:     intake.PlanStep{CapabilityID: r.cap, TargetRef: r.subject, Magnitude: &intake.PlanMagnitude{Value: rcvAmount, Unit: unit}},
-			Original: &intake.PlanMagnitude{Value: rcvAmount, Unit: unit, Ref: &intake.OriginalRef{Key: "idem_rcvorig", CorrelationID: "corr_rcvorig", Capability: r.cap, TargetRef: r.subject, Finality: "IRREVOCABLE"}}})
-		if err != nil {
-			return orchestrator.Decision{}, err
-		}
-		if !a.Governed || a.Disposition != finality.Eligible {
-			if a.Disposition == finality.Escalate {
-				return r.decided(esc), nil
-			}
-			return orchestrator.Decision{}, fmt.Errorf("the gate answered %+v", a)
-		}
-	}
-	ttl := time.Hour
-	if force {
-		ttl = 3 * time.Second // the stand-in's grant TTL for test 5's late grant, short so the test can wait it out in real time
-	}
-	g, dec, err := r.rcvIssue(ctx, ttl)
-	if err != nil {
-		return orchestrator.Decision{}, err
-	}
-	return r.decided(orchestrator.Decision{ID: dec, Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{g}, IntentRef: intent}), nil
-}
-
-func (r *rcvRig) decided(d orchestrator.Decision) orchestrator.Decision {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.decisions = append(r.decisions, d)
-	return d
 }
 
 func (r *rcvRig) Lookup(context.Context, orchestrator.Session, string) (orchestrator.Admission, error) {
@@ -706,9 +702,9 @@ func (r *rcvRig) outageBeforeVerify(id string) {
 	r.beforeOnce = func() { r.tg.arm(r.t, id, "target_db_unavailable", r.subject, map[string]int64{"duration_ms": 6000}) }
 }
 
-// bindToMode binds the grant the stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0081); newRCVRig made the setting.
-func (r *rcvRig) bindToMode(ctx context.Context, tp *pgxpool.Pool, grantID string) error {
-	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, rcvTenant, grantID, r.cap); err != nil {
+// bindGrantToMode binds the grant a stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0201); the rig made the setting.
+func bindGrantToMode(ctx context.Context, tp *pgxpool.Pool, tenant, grantID, capability string) error {
+	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, tenant, grantID, capability); err != nil {
 		return fmt.Errorf("bind the grant to its mode setting: %w", err)
 	}
 	return nil

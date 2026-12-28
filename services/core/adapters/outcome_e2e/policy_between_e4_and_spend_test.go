@@ -69,6 +69,45 @@ func TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothV
 	}
 }
 
+// The other side of the same line (US-20, REQ-EXE-001; INV-07): a policy published once the grant is spent does not call back a write that has left. The write finishes with its receipt, nothing
+// says it was prevented, and a second presentation of the grant sends nothing more.
+func TestAPolicyPublishedAfterTheSpendDoesNotUndoTheWriteAndNothingIsSentAgain(t *testing.T) {
+	for _, at := range []controller.Point{controller.PointAfterSpend, controller.PointAfterDispatch} {
+		s := newStack(t, startMockCase(t))
+		s.useStoreBinder(t)
+		if err := s.publish(t, "1.0"); err != nil {
+			t.Fatal(err)
+		}
+		g, err := s.trust.issueCreateAt(bg(t), "1.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.ctl.Boundary = func(p controller.Point) error {
+			if p == at {
+				return s.publish(t, "2.0")
+			}
+			return nil
+		}
+		out, err := s.ctl.Execute(bg(t), tenant, g)
+		if err != nil || out.Void != "" || out.Receipt == nil {
+			t.Fatalf("published at %v: outcome %+v, %v; want the write to finish with its receipt", at, out, err)
+		}
+		s.ctl.Boundary = nil
+		if again, err := s.ctl.Execute(bg(t), tenant, g); err != nil || again.Receipt != nil {
+			t.Errorf("published at %v: a second presentation gave %+v, %v; want nothing sent", at, again, err)
+		}
+		if n := s.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'DISPATCH_ATTEMPTED' AND object_ref = $1`, g); n != 1 {
+			t.Errorf("published at %v: DISPATCH_ATTEMPTED events = %d, want 1", at, n)
+		}
+		if n := s.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND object_ref = $1`, g); n != 0 {
+			t.Errorf("published at %v: GRANT_VOIDED events = %d, want 0 (the write was not prevented)", at, n)
+		}
+		if received, committed := s.totalCreates(t); received != 1 || committed != 1 {
+			t.Errorf("published at %v: the target received %d creates and committed %d, want 1 and 1", at, received, committed)
+		}
+	}
+}
+
 // US-08 and US-20 (A297): a decision made under v2 whose admission rule keeps v1 records BOTH versions, each against its own rule; the grant it issued is bound to the newest, and a v3 published
 // before the spend voids it (POLICY_SUPERSEDED) with the Record naming the grant's own version. The Decision Record is written by the real writer; the publication is the real store's.
 func TestADecisionRecordsBothPolicyVersionsPerRuleAndAV3PublicationVoidsTheGrant(t *testing.T) {

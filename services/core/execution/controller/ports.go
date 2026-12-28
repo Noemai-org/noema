@@ -125,6 +125,7 @@ type SpendResult struct {
 	Replay           bool   // the grant ID or its nonce was already spent
 	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
 	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
+	IntentSuperseded bool   // the investigation has a later intent than the grant's, read inside the transaction (INP-01, A404): nothing was written
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
 	Attempt          int64  // the attempt number of this dispatch for the key
 	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
@@ -134,6 +135,9 @@ type SpendResult struct {
 	// AgentCredentialRevoked: the list was VALID and the grant's delegation, or its one key, is absent, expired or out of scope (revocation is the absence of the entry). Nothing was written; the
 	// Controller voids the grant, as a brake hit does.
 	AgentCredentialRevoked bool
+	// ModeVoid: the capability's setting, read inside the transaction, is no longer the one the grant is bound to (REQ-TRU-017; INV-17). It is the reason the Controller voids the grant for; nothing was
+	// written. Empty when the setting stands.
+	ModeVoid VoidReason
 }
 
 // AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is
@@ -234,4 +238,12 @@ var ErrIDSource = errors.New("the receipt ID source is unavailable")
 // Clock is the platform clock interface.
 type Clock interface {
 	Now() time.Time
+}
+
+// StaleVersion is one stale-version void as the grant store tells it to an observer (EXE-13; A1530, A1590): whose it was, the capability and the verified principal of the grant, and the instant.
+type StaleVersion struct {
+	TenantID     string
+	CapabilityID string
+	Principal    string
+	At           time.Time
 }

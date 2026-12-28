@@ -14,6 +14,7 @@ import (
 	"errors"
 	"math/big"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -26,10 +27,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	handoffs "github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -53,10 +56,15 @@ var mPolicy = operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd
 
 type mFakePack struct{}
 
+func (mFakePack) Handoff() *packdoc.Handoff {
+	return &packdoc.Handoff{Console: true}
+}
+
 func (mFakePack) Registered(id string) bool              { return id == mCap }
 func (mFakePack) IsProhibited(string) bool               { return false }
 func (mFakePack) Governed(string) (string, string, bool) { return "", "", false }
 func (mFakePack) Ref() string                            { return "tst@1.0.0" }
+func (mFakePack) ManifestSHA256() string                 { return "sha256:" + strings.Repeat("a", 64) }
 
 type mLogins map[string]*pgxpool.Pool
 
@@ -106,11 +114,11 @@ func newModeWorld(t *testing.T, pol operator.Policy) *mWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := modesource.New(modesource.Config{Logins: w.logins, Pack: mFakePack{}, Evidence: mustEvidence(t), PolicyCap: modes.Governed, Clock: clk, Timeout: 5 * time.Second})
+	src, err := modesource.New(modesource.Config{Logins: w.logins, Packs: []modesource.Pack{mFakePack{}}, Evidence: mustEvidence(t), PolicyCap: modes.Governed, Clock: clk, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &modestore.Store{RealStanding: true, Logins: w.logins, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "ops-modes", nil)}, Sources: src, Clock: clk, Timeout: 5 * time.Second}
+	store := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.logins, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "ops-modes", nil)}, Sources: src, Clock: clk, Timeout: 5 * time.Second}
 	w.changer = newModeChanger(ver, store)
 	return w
 }
@@ -375,8 +383,29 @@ func TestGovernedOnARealTenantWithNoEvidenceIsRefusedAndThePriorModeStays(t *tes
 		t.Fatalf("%d events: a refusal wrote one", w.events(mTenantB))
 	}
 	ga := mReq(0, true, "GOVERNED")
+	_, err = w.change(mTenantA, w.token(mTenantA, ga, nil), ga)
+	refusedWith(t, err, modes.CodeHandoffDestination) // REQ-TRU-017 (A1855): nowhere to hand over to
+	w.setUpHandoffs(mTenantA)
 	if res, err := w.change(mTenantA, w.token(mTenantA, ga, nil), ga); err != nil || res.EffectiveMode != "GOVERNED" {
 		t.Fatalf("a synthetic tenant: %+v %v", res, err)
+	}
+}
+
+// setUpHandoffs gives the tenant the console-only setting its set-up gives it (cmd/modeinit; A2046).
+func (w *mWorld) setUpHandoffs(tenant string) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tx, err := w.logins[tenant].Begin(ctx)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a commit makes it a no-op
+	if _, made, err := (&handoffs.Store{Appender: w.changer.store.Appender}).Provision(ctx, tx, tenant, "operator:op_synthetic_1", mCorr); err != nil || !made {
+		w.t.Fatal(made, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		w.t.Fatal(err)
 	}
 }
 
@@ -406,10 +435,11 @@ func TestNothingIsOnUntilSomeoneSetsIt(t *testing.T) { // SoT §39 "a capability
 // Mutant: loading the pack activates a capability. Building the changer from the real pack, with the real sources, writes nothing.
 func TestLoadingThePackActivatesNothing(t *testing.T) { // SoT §39 "loading a pack never activates execution"; REQ-TRU-017
 	w := newModeWorld(t, mPolicy)
-	pack, err := loadPackFacts(&modeSettings{packDir: "../../../../packs", packManifest: "fintech/manifest.v3.json", packMaxBytes: 1 << 22})
-	if err != nil {
-		t.Fatalf("the pack is not loadable from here: %v", err)
+	packs, err := loadPackFacts(&modeSettings{packs: modesource.PackSettings{Dir: "../../../../packs", Manifest: "fintech/manifest.v3.json", MaxBytes: 1 << 22}})
+	if err != nil || len(packs) != 1 {
+		t.Fatalf("the pack is not loadable from here: %d %v", len(packs), err)
 	}
+	pack := packs[0]
 	if pack.Ref() == "" {
 		t.Fatal("no ref")
 	}

@@ -5,11 +5,23 @@ package ledger_test
 // and "spent first" wins. All data is SYNTHETIC.
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 func spendOf(g controller.Grant) controller.SpendCommand {
@@ -117,5 +129,230 @@ func TestAGrantWithNoPolicyVersionIsRefusedAtTheSpendAndNothingIsWritten(t *test
 		if n := w.countOf(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type IN ('GRANT_SPENT','DISPATCH_ATTEMPTED')`, tenant); n != 0 {
 			t.Errorf("%s: Record events of a spend = %d, want 0", name, n)
 		}
+	}
+}
+
+// INP-01 (A1973, A404; REQ-INT-004, REQ-EXE-001; INV-03, INV-07, INV-17): a person's follow-up and the spend of a grant made for what they said before are one order. The latest
+// intent of the grant's investigation is read inside the serialisable spend, so a grant is spent before the new version is on the Record, or never. Real: PostgreSQL, the Record chain, the spend; a version is
+// stored as the intent store does, its event first and both in one transaction (execution may not import that store). All data is SYNTHETIC.
+
+// spoken is what a version of the investigation's intent is stored as.
+type spoken struct {
+	version    int
+	supersedes any
+	hash, doc  string
+}
+
+func said(version int) spoken {
+	a := spoken{version: version}
+	if version > 1 {
+		a.supersedes = fmt.Sprintf("int_synthetic1@%d", version-1)
+	}
+	raw, _ := json.Marshal(map[string]any{"schema_version": "3.0", "intent_id": "int_synthetic1", "version": version, "supersedes": a.supersedes, "tenant_id": tenant, "correlation_id": corr, "status": "VALIDATED",
+		"intent_node": "synthetic.node"})
+	sum := sha256.Sum256(raw)
+	a.hash, a.doc = "sha256:"+hex.EncodeToString(sum[:]), string(raw)
+	return a
+}
+
+// speaker stores versions through the tenant's own orchestrator login.
+func (w *world) speaker(t *testing.T) func(spoken) error {
+	t.Helper()
+	pool := testpg.TenantLogin(t, w.admin, w.dsn, "orchestrator_rw", tenant)
+	app := &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil), Signers: w.led.Rec.Signers}
+	return func(a spoken) error {
+		return pgx.BeginFunc(ctx(t), pool, func(tx pgx.Tx) error {
+			if _, err := app.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: "core-workflows", Actor: "core-workflows", EventType: "INTENT_ADMITTED", ObjectRef: "int_synthetic1",
+				Payload: map[string]any{"intent_node": "synthetic.node", "intent_id": "int_synthetic1", "version": a.version, "intent_hash": a.hash}}); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, supersedes, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch)
+				VALUES ($1, 'int_synthetic1', $2, $3, 'synthetic.node', $4, $5, $6::jsonb, 1)`, tenant, a.version, a.supersedes, a.hash, corr, a.doc)
+			return err
+		})
+	}
+}
+
+func onIntent(n int, a spoken, version string) func(*controller.Grant) {
+	return func(g *controller.Grant) {
+		g.IntentHash, g.PolicyVersion, g.DecisionID, g.TargetRef = a.hash, policy+"@"+version, fmt.Sprintf("dec_synth%d", n), fmt.Sprintf("TX%d", n)
+	}
+}
+
+func TestINP01AGrantForAnEarlierVersionIsNotSpent(t *testing.T) {
+	w := newWorld(t)
+	w.publish(t, "1.0")
+	say := w.speaker(t)
+	if err := say(said(1)); err != nil {
+		t.Fatal(err)
+	}
+	old, current := w.issue(t, 1, onIntent(1, said(1), "1.0")), w.issue(t, 2, onIntent(2, said(2), "1.0"))
+	if err := say(said(2)); err != nil { // the follow-up, after E3 would have passed and before the spend
+		t.Fatal(err)
+	}
+	res, err := w.led.Spend(ctx(t), spendOf(old))
+	if err != nil || res.Spent || !res.IntentSuperseded {
+		t.Fatalf("result %+v, %v; want IntentSuperseded and nothing spent", res, err)
+	}
+	if n := w.countOf(t, `SELECT count(*) FROM grant_spend`) + w.countOf(t, `SELECT count(*) FROM idempotency_record`) + w.countOf(t, `SELECT count(*) FROM record_event WHERE event_type IN ('GRANT_SPENT','DISPATCH_ATTEMPTED')`); n != 0 {
+		t.Errorf("%d rows of a spend, want none", n)
+	}
+	if res, err := w.led.Spend(ctx(t), spendOf(current)); err != nil || !res.Spent {
+		t.Errorf("the grant of the latest version: %+v, %v; want it spent", res, err)
+	}
+}
+
+// The Controller voids such a grant with the reason E3 gives, and sends nothing.
+func TestINP01TheControllerVoidsAGrantWhoseIntentWasSupersededAfterE3(t *testing.T) {
+	w := newWorld(t)
+	say := w.speaker(t)
+	if err := say(said(1)); err != nil {
+		t.Fatal(err)
+	}
+	g := w.issue(t, 1, func(g *controller.Grant) { g.IntentHash = said(1).hash })
+	w.bind.onE6 = func() {
+		w.bind.onE6 = nil
+		if err := say(said(2)); err != nil {
+			t.Error(err)
+		}
+	}
+	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
+	if err != nil || out.Void != controller.VoidIntentSuperseded || w.target.count() != 0 {
+		t.Errorf("outcome %+v, %v, %d writes sent; want the grant void for a superseded intent and nothing sent", out, err, w.target.count())
+	}
+}
+
+// Two at once: whichever comes first on the Record, a spend is never after the version that replaced its intent.
+func TestINP01AFollowUpDuringASpendLetsExactlyOneWin(t *testing.T) {
+	w := newWorld(t)
+	w.publish(t, "1.0")
+	say := w.speaker(t)
+	if err := say(said(1)); err != nil {
+		t.Fatal(err)
+	}
+	const rounds = 12
+	for i := 1; i <= rounds; i++ {
+		g := w.issue(t, i, onIntent(i, said(i), "1.0"))
+		before := len(w.events(t))
+		var res controller.SpendResult
+		var spendErr, saveErr error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); res, spendErr = w.led.Spend(ctx(t), spendOf(g)) }()
+		go func() { defer wg.Done(); saveErr = say(said(i + 1)) }()
+		wg.Wait()
+		if spendErr != nil || saveErr != nil {
+			t.Fatalf("round %d: %v, %v", i, spendErr, saveErr)
+		}
+		ev := w.events(t)[before:]
+		spent, admitted := slices.Index(ev, "GRANT_SPENT"), slices.Index(ev, "INTENT_ADMITTED")
+		if res.Spent == res.IntentSuperseded || (res.Spent && (spent < 0 || spent > admitted)) || (!res.Spent && spent >= 0) {
+			t.Fatalf("round %d: %+v, events %v; want the spend before the new version, or no spend", i, res, ev)
+		}
+	}
+}
+
+// INV-03, AGENT-08: a grant whose investigation has no stored intent has nothing to be spent for. The spend refuses it on its own, whatever E3 said before, and writes nothing.
+func TestINP01AGrantWithNoStoredIntentIsNotSpent(t *testing.T) {
+	w := newWorld(t)
+	w.publish(t, "1.0")
+	g := w.issue(t, 1, onIntent(1, said(1), "1.0"))
+	if res, err := w.led.Spend(ctx(t), spendOf(g)); err == nil || res != (controller.SpendResult{}) {
+		t.Errorf("result %+v, %v; want an error and nothing spent", res, err)
+	}
+	if n := w.countOf(t, `SELECT count(*) FROM grant_spend`) + w.countOf(t, `SELECT count(*) FROM idempotency_record`) + w.countOf(t, `SELECT count(*) FROM record_event WHERE event_type IN ('GRANT_SPENT','DISPATCH_ATTEMPTED')`); n != 0 {
+		t.Errorf("%d rows of a spend, want none", n)
+	}
+}
+
+// TRU-21 (REQ-TRU-017, REQ-EXE-001; INV-03, INV-17): the same rule for the capability's setting. The spend reads it in its own transaction, so a change after E6b voids the grant and writes nothing.
+
+// modeAnswers answers the spend's question and notes the transaction it was asked in.
+type modeAnswers struct {
+	answer    controller.ModeAnswer
+	err       error
+	asked     []string
+	isolation string
+}
+
+func (m *modeAnswers) CheckIn(ctx context.Context, tx pgx.Tx, g controller.Grant) (controller.ModeAnswer, error) {
+	m.asked = append(m.asked, g.GrantID)
+	if err := tx.QueryRow(ctx, `SHOW transaction_isolation`).Scan(&m.isolation); err != nil {
+		return "", err
+	}
+	return m.answer, m.err
+}
+
+func (w *world) wantNothingSpent(t *testing.T, g controller.Grant) {
+	t.Helper()
+	for what, q := range map[string]string{
+		"spends":              `SELECT count(*) FROM grant_spend WHERE tenant_id = $1 AND grant_id = $2`,
+		"idempotency records": `SELECT count(*) FROM idempotency_record WHERE tenant_id = $1 AND last_grant_id = $2`,
+		"Record events":       `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND object_ref = $2 AND event_type IN ('GRANT_SPENT', 'DISPATCH_ATTEMPTED')`,
+		"grants not ISSUED":   `SELECT count(*) FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2 AND status <> 'ISSUED'`,
+	} {
+		if n := w.countOf(t, q, tenant, g.GrantID); n != 0 {
+			t.Errorf("%d %s, want 0", n, what)
+		}
+	}
+}
+
+func TestASpendUnderAModeThatChangedWritesNothingAndSaysWhy(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer controller.ModeAnswer
+		want   controller.VoidReason
+	}{
+		"another version":          {controller.ModeChanged, controller.VoidBindingMismatch},
+		"no longer in force":       {controller.ModeInactive, controller.VoidWritesDisabled},
+		"an answer nobody defined": {controller.ModeAnswer("MAYBE"), controller.VoidWritesDisabled},
+		"the empty answer":         {controller.ModeAnswer(""), controller.VoidWritesDisabled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			m := &modeAnswers{answer: tc.answer}
+			w.led.Modes = m
+			g := w.issue(t, 1)
+			res, err := w.led.Spend(ctx(t), spendOf(g))
+			if err != nil || res != (controller.SpendResult{ModeVoid: tc.want}) {
+				t.Errorf("%+v, %v; want only ModeVoid %s", res, err, tc.want)
+			}
+			if len(m.asked) != 1 || m.asked[0] != g.GrantID || m.isolation != "serializable" {
+				t.Errorf("asked %v in a %q transaction; want once, about this grant, in the serializable spend", m.asked, m.isolation)
+			}
+			w.wantNothingSpent(t, g)
+		})
+	}
+}
+
+func TestASpendWhoseModeCannotBeReadWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.led.Modes = &modeAnswers{answer: controller.ModeInForce, err: errors.New("synthetic: the read failed")}
+	g := w.issue(t, 1)
+	res, err := w.led.Spend(ctx(t), spendOf(g))
+	if err == nil || !strings.Contains(err.Error(), "the capability's mode could not be read") || res != (controller.SpendResult{}) {
+		t.Errorf("%+v, %v; want an error and no result", res, err)
+	}
+	w.wantNothingSpent(t, g)
+}
+
+func TestASpendUnderTheModeInForceSpends(t *testing.T) {
+	w := newWorld(t)
+	w.led.Modes = &modeAnswers{answer: controller.ModeInForce}
+	if res, err := w.led.Spend(ctx(t), spendOf(w.issue(t, 1))); err != nil || !res.Spent || res.ModeVoid != "" {
+		t.Errorf("%+v, %v; want the grant spent", res, err)
+	}
+}
+
+// The Controller voids the grant for the reason the spend gives, and the target is never called.
+func TestTheControllerVoidsAGrantWhoseModeTheSpendRefuses(t *testing.T) {
+	w := newWorld(t)
+	w.led.Modes = &modeAnswers{answer: controller.ModeInactive}
+	g := w.issue(t, 1)
+	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
+	if err != nil || out.Void != controller.VoidWritesDisabled || out.Receipt != nil || w.target.count() != 0 {
+		t.Errorf("%+v, %v, %d calls; want WRITES_DISABLED and no call", out, err, w.target.count())
+	}
+	if n := w.countOf(t, `SELECT count(*) FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2 AND status = 'VOID'`, tenant, g.GrantID); n != 1 {
+		t.Error("the grant is not VOID")
 	}
 }

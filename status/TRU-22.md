@@ -239,3 +239,90 @@ All 18 killed.
 
 ## 2026-12-24 · waiver wording (A1895, interim)
 Free text only, no behaviour change. This branch already refuses a record that carries `founder_waiver` (A1792 (d)); the refusal reason now reads "GOVERNED on a real tenant needs the committed capability evidence record; there is no waiver route", and comments, READMEs, the migration 0083 comment and `docs/runbooks/tenant-class.md` say the committed record is the only route. The refusal code and the set of refusals are unchanged. Dated sections above are history and are not rewritten. The `founder_waiver` contract property (`capability-evidence-record.v1`) is untouched: an AGENT-15 matter for the Architect.
+
+# Session 2026-12-25 15:30 WAT · TRU-22 (by HO, in release A, for EXE-18)
+
+## Session summary
+- What changed (noema#1787): `modeinit` takes the operator from a verified token (INV-12). It read the name from `--operator` and gave that name `mode.change` and a STEP_UP login itself. Now standard input holds one operator token for each setting; `trust/operator` verifies each before anything is opened, and `modestore.Seed` refuses an operator with no token and spends the one it has.
+- Why: EL's review of noema#1628, ruling A2209.
+- This replaces two statements above: "the provisioning command and a lowering are unaffected" by the step-up policy (item 2 of the open questions), and a seed that "has no token". A raise through `modeinit` now needs the same approved policy as the route.
+- Moved, not changed: the key reader of `cmd/ops` is `cmd/internal/operatorkeys`, so both commands trust the same keys.
+- The bench: `make bench-modes-seed` pipes tokens of the stack's synthetic operator. The five operator settings of `bench-modes.yml` have no default, so a stack with modes does not start without them. The step-up values are a Founder's (OD-P-321).
+- Risks, and how they are contained: a run fails closed (no token, no policy, or a token for another setting: nothing is opened). The command does not say which check of a token failed, only for which setting.
+- Tests added (INV-12, REQ-TRU-017, REQ-SEC-001, REQ-SEC-004): `cmd/modeinit/identity_test.go`, `modestore/token_test.go` (`TestASeedNeedsAnOperatorTokenAndSpendsIt`), `cmd/synthetic-operator-idp` (`TestItSignsTheSettingsOfAModesFileOneTokenEach`), `netcheck/test_modes_overlay.py`.
+- Red first: `3274006a4` (the command and the store), `fb25c91f2` (the issuer and the overlay).
+- Tests changed, none weakened: the runs of `cmd/modeinit` now carry good tokens; a second run of `TestTheRunSetsTheTenantUpForTheConsole` names a setting, because an empty file has nobody who signed it; `TestSeed...` of the store pass a token.
+
+| Mutant | Result |
+|---|---|
+| the permission is not checked | KILLED `identity_test.go:99` |
+| the first token's operator makes every setting | KILLED `identity_test.go:51` |
+| a verified login is made a step-up | KILLED `identity_test.go:133` |
+| a token too many is accepted | KILLED `identity_test.go:99` |
+| the token is held to another tenant | KILLED `assisted_test.go:23` |
+| a refused token is skipped and the rest are set | KILLED `identity_test.go:99` |
+| an empty file records the console | KILLED `run_test.go:199` |
+| a seed with no token is accepted | KILLED `token_test.go:213` |
+
+## Pre-work for the next agent
+- Exact next step: the Founder's step-up values for the synthetic benchmark, then the two workflows of release B give them.
+- Not done here (EL's lesser findings on noema#1628): a refused change leaves no Record event (design note section 9, item 5: no event kind is decided), and the evidence directory is trusted as mounted.
+- Do not touch: the verifier's rules in `trust/operator`.
+
+# Session 2026-12-26 11:50 WAT · TRU-22 (the overlay's guards run in CI)
+
+## Session summary
+- What changed: one step in `.github/workflows/compose-scripts.yml` runs `deploy/compose/netcheck/test_modes_overlay.py`.
+- Why: condition 2 of SR's read of noema#1787. The guards existed and no workflow ran them (DEBT-120, docs#444). The Founder approved the step on 26 Dec 2026.
+- Risks, and how they are contained: the step reads `docker compose config`. It starts no container, needs no secret and adds no permission. The job runs it when a pull request changes `deploy/compose/`.
+- Tests added: none. The five tests and their mutants came with noema#1787 (REQ-TRU-017, REQ-SEC-004, INV-12).
+- Regression cases added: none.
+- Debt entries: DEBT-120 closes when this merges.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after the merge, mark DEBT-120 closed in the `docs` repository.
+- Open questions (owner): none.
+- Files to read first: `deploy/compose/netcheck/test_modes_overlay.py`.
+- Do not touch: the mutants of that file.
+
+# Session 2026-12-26 · TRU-22 · a deployment refuses the benchmark's login (A2236)
+
+## Session summary
+- What changed: `cmd/internal/operatorkeys` makes the verifier for both commands and reads the run profile. Outside `bench` and `test` it refuses the factor `synthetic`, the synthetic stacks' three values as a set, and every token of a synthetic login. `trust/operator` takes a list of refused factors and never learns the profile. `cmd/modeinit` gives it `--profile`, `cmd/ops` gives it `NOEMA_PROFILE`, and `bench-modes.yml` says `bench`.
+- Why: the Founder approved OD-P-321's values for the synthetic stacks only (A2236).
+- Audit: `main` and the release refused nothing by profile; the only guard was a repository scan that keeps the values in the bench files. Missing, and built here: the refusal in the core.
+- A first red (`c5661fef7`) put the profile inside `trust/operator`; the core lint refused that, rightly (REQ-TST-006, no benchmark-only branch in decision code), and the second red (`1cc161a00`) replaces it.
+- Tests added: `trust/operator/refused_test.go`, `cmd/internal/operatorkeys/profile_test.go`, `cmd/modeinit/profile_test.go`, `cmd/ops/profile_test.go` (REQ-TRU-017, INV-12), and a netcheck case that no deployable profile names either.
+- Adversarial QA: 15 hand mutants, all caught. One test holds that no command makes the verifier without the profile. Near misses of `bench` (case, spaces, a newline, a list) are deployments. Two `--profile` arguments are refused. A lowering by a synthetic login is refused too, though it needs no step-up.
+- What it cannot stop: a person who configures a deployment with the profile `bench`. The netcheck case refuses that in this repository's own files.
+- Overlap (AGENTS 3b): #1792 reads the same overlay values and stacks on this. #1829 will replace the synthetic operator login and must keep the refusal.
+- Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read; it merges after #1787 and before #1792.
+- Do not touch: the three values; they are the Founder's (docs#444).
+
+# Session 2026-12-26 12:00 WAT · TRU-22 (the store itself needs a token; SR's note on noema#1787)
+
+## Audit before building
+
+| What is asked | On the base (noema#1787) | Built here |
+|---|---|---|
+| No setting changes without a verified operator (INV-12) | `Seed` refuses an operator with no token; `Set` accepts one and spends nothing. Its one caller, `cmd/ops`, verifies first | the check is one, for both |
+| The README of the bench modes names a Founder waiver | yes, and the code has none (A1792 (d), A1895) | the sentence is corrected |
+
+## Session summary
+- What changed: `Store.run` refuses an operator with no token id. Behaviour of the running commands does not change, because both verify a token first.
+- Why: the store must not depend on its caller for the rule (SR, 26 Dec 2026).
+- Tests added: `TestAChangeNeedsAnOperatorToken` (INV-12, REQ-TRU-017), red first.
+- After the merge of `main` (26 Dec): `TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource` came with `main` and changed a setting with no token; its operator now carries one. No assertion changes.
+- Tests changed: it replaces `TestAChangeWithNoTokenSpendsNone`, which asserted the opposite. The other tests' operators now carry a token each, a new one for each action.
+- Hand mutants: 4, all caught (the check is dropped; it covers a seed only; it covers a change only; a token is never spent).
+- Risks: none new; it refuses more than before. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Not done here: `modeinit` records the console as the place of a new tenant's handoffs before it spends a token. The token is verified first, the value is the only one there is, and a tenant that has a setting keeps it. `modeinit` also holds its two time limits in code; they need a setting and an owner for the values.
+- Open questions (owner): the two time limits (Founder).
+- Files to read first: `trust/modes/modestore/store.go`.
+- Do not touch: the order in which a token is spent.

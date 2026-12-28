@@ -18,6 +18,17 @@ RULED_STATES = {"SHADOWED"}
 RULED_ARROWS = {("EVALUATING", "SHADOWED")}
 
 
+# A1882 (docs/decisions/DEC-2026-12-24-rulings-a1850-a1876.md, with A1852 and A1869): no state reaches ESCALATED except ESCALATING. PERD v1.42 §28.2 says so, but it is a proposed version and the
+# vendored extract follows the last version in force, so the ruling governs until then (A448) and is applied here, arrow by arrow. When the extract is re-pointed to a PERD that carries the change,
+# test_every_ruled_arrow_is_still_in_the_vendored_text fails, and this set is deleted.
+RULED_TO_ESCALATING = {"REJECTED_AT_GATE", "AWAITING_CLARIFICATION", "BLOCKED_UNKNOWN", "EXPLAINING"}
+
+
+def in_force(arrows):
+    """The PERD's arrows with A1882 applied."""
+    return {(f, "ESCALATING" if t == "ESCALATED" and f in RULED_TO_ESCALATING else t) for f, t in arrows}
+
+
 def yaml_rows():
     rows = []
     for line in (HERE / "transitions.yaml").read_text().splitlines():
@@ -58,9 +69,17 @@ def perd_arrows():
 class Transitions(unittest.TestCase):
     def test_every_perd_arrow_has_a_row_and_every_row_is_a_perd_arrow(self):
         _, arrows = perd_arrows()
+        arrows = in_force(arrows)
         rows = {(f, t) for f, t, _ in yaml_rows()}
         self.assertEqual(sorted(arrows - rows), [], "PERD arrows with no row")
         self.assertEqual(sorted(rows - arrows), sorted(RULED_ARROWS), "rows that are not PERD arrows, which are exactly the ruled ones (A2137)")
+
+    def test_every_ruled_arrow_is_still_in_the_vendored_text(self):
+        _, arrows = perd_arrows()
+        self.assertEqual(sorted(f for f, t in arrows if t == "ESCALATED"), sorted(RULED_TO_ESCALATING | {"ESCALATING"}))
+
+    def test_only_escalating_reaches_escalated(self):
+        self.assertEqual([f for f, t, _ in yaml_rows() if t == "ESCALATED"], ["ESCALATING"])
 
     def test_the_perd_has_the_expected_number_of_arrows(self):
         _, arrows = perd_arrows()

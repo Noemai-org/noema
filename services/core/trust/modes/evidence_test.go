@@ -29,14 +29,14 @@ func syntheticRecord() *contracts.CapabilityEvidenceRecordV2 {
 }
 
 func realBasis() modes.GovernedBasis {
-	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A"}
+	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A", Declaring: 1, HandoffDeclared: true, HandoffDestination: true}
 }
 
 // movedBasis is a record with its D-25 values unset, for a pack and connector that have moved: it meets nothing (A2134 removed the waiver this shape used to stand for).
 func movedBasis() modes.GovernedBasis {
 	r := syntheticRecord()
 	r.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned{}
-	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B"}
+	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B", Declaring: 1, HandoffDeclared: true, HandoffDestination: true}
 }
 
 // REQ-TRU-017: a record that is committed, labelled VALIDATED, for this capability, pack, connector and tier, with every D-25 value set, is the evidence. On a real tenant only.

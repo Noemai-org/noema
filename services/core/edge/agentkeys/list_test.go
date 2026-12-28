@@ -233,3 +233,39 @@ func TestThePatternsAreTheContracts(t *testing.T) {
 		t.Errorf("patterns %v", agentkeys.Patterns())
 	}
 }
+
+// A2051 (A1835, A1985; AGENT-13, A154, A184): the list refuses any agent, key or delegation ID with more than payloadguard.Limit digits in a row, before anything
+// of it is used, with a named reason (SCHEMA_INVALID) and an error that never carries the ID. These IDs are written by the tenant, not minted by the core, so the
+// Record guard's exemption for core-minted ULID-shaped IDs must never let one through: the ten-digit cases are 26-character ULID shapes (SYNTHETIC).
+func TestA2051AnIDWithALongDigitRunIsRefused(t *testing.T) {
+	const ulidTen = "0123456789ABCDEFGHJKMNPQRS" // 26 characters, the core's ULID shape, ten digits in a row
+	cases := map[string]func(d doc, id string){
+		"an agent id":      func(d doc, id string) { keyAt(d, 0)["agent_id"] = "agt_" + id; keyAt(d, 1)["agent_id"] = "agt_" + id },
+		"a key id":         func(d doc, id string) { keyAt(d, 1)["kid"] = "agk_" + id },
+		"a delegation id":  func(d doc, id string) { dlgAt(d, 0)["delegation_id"] = "dlg_" + id },
+		"a delegation kid": func(d doc, id string) { keyAt(d, 0)["kid"] = "agk_" + id; dlgAt(d, 0)["kid"] = "agk_" + id },
+	}
+	for name, set := range cases {
+		for label, id := range map[string]string{"a ULID shape with ten digits in a row": ulidTen, "five digits in a row": "AB12345CD"} {
+			t.Run(name+", "+label, func(t *testing.T) {
+				d := good(t)
+				set(d, id)
+				_, err := agentkeys.Parse(bytesOf(t, d), tenant, bounds)
+				var inv *agentkeys.InvalidError
+				if !errors.As(err, &inv) || inv.Reason != agentkeys.ReasonSchemaInvalid {
+					t.Fatalf("err %v; want INVALID SCHEMA_INVALID", err)
+				}
+				if strings.Contains(err.Error(), id) {
+					t.Fatalf("the refusal %q repeats the ID", err.Error())
+				}
+			})
+		}
+	}
+	// The boundary: four digits in a row, and runs of four split by letters, are accepted.
+	d := good(t)
+	keyAt(d, 0)["agent_id"], keyAt(d, 1)["agent_id"] = "agt_AB1234CD", "agt_AB1234CD"
+	dlgAt(d, 0)["delegation_id"] = "dlg_1234A5678"
+	if _, err := agentkeys.Parse(bytesOf(t, d), tenant, bounds); err != nil {
+		t.Fatalf("runs of four refused: %v", err)
+	}
+}

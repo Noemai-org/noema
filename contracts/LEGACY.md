@@ -29,6 +29,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
 
+## Excused: `enums.v4.json` (TRU-21, A2285)
+
+`enums.v5` is v4 plus one core reason code, `CAPABILITY_MODE_NOT_SET`. Every list and value of v4 stays correct, and only the schemas that carry the reason of a Trust refusal read v5 (`decision-record.v2` and `v3`, and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6`). It becomes legacy when a ruling moves the other contracts to v5.
+
 ## Excused: `intent-object.v4.json` (BEN-39 P1c)
 
 `intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
@@ -44,6 +48,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 ## Excused: `approval-packet.v1.json` and `packet_labels.v1.json`
 
 Both are superseded by a version 2 and neither is marked legacy (A1449). The core still builds, stores and checks the approval packet as version 1 (`services/core/trust/approvalpacket`, `cmd/core/approval_packet_route.go`, migration 0053); `packet_labels.v1.json` is unread, and the ruling removed the mark. The reasons are in `legacy-versions.json`, `not_legacy`.
+
+## Excused: `packet_labels.v2.json`
+
+`packet_labels.v3.json` is version 2 plus only the optional member `confirmed`, the texts of a write that is not governed and that a rule asks a person about (TRU-07, A1967). Both packs still say 2.0, and packcheck checks each file against the version it says. Version 2 becomes legacy when the packs say 3.0.
 
 ## The legacy versions
 
@@ -62,6 +70,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `capability-evidence-record.v1.json` | `capability-evidence-record.v2.json` | A2134: v2 has no `founder_waiver`. trust/modes still reads v1 (a null waiver is read, any waiver value is refused with ErrWaiverField). |
 | contracts/schemas | `common.v1.json` | `common.v2.json` | Still referenced by 103 schemas, every current one included, and only 7 use common.v2: the marker means no new reference, not retirement (NEU-01 Q3). Two example descriptions in it name the fin pack; they change only in a later version. |
 | contracts/schemas | `confirmation-event.v1.json` | `confirmation-event.v2.json` |  |
+| contracts/schemas | `context-snapshot.v1.json` | `context-snapshot.v2.json` | The core writes only version 2 (NEU-10). Snapshots sealed before it stay version 1 in the Record, are never rewritten and are still read (`services/core/evidence/snapshot/document.go`). |
 | contracts/schemas | `decision-grant.v1.json` | `decision-grant.v2.json` |  |
 | contracts/schemas | `decision-record.v1.json`, `decision-record.v2.json` | `decision-record.v3.json` |  |
 | contracts/schemas | `enums.v1.json`, `enums.v2.json` | `enums.v3.json` | The four classification values renamed in enums.v3 (A1067) stay in stored Record events and context-snapshot.v1 and stay readable; 126 core and model source files still reference the generated types of enums.v1 (grep, 17 Dec 2026). |

@@ -34,8 +34,11 @@ func TestSeededCasesAreWhatTheCaseSystemHolds(t *testing.T) {
 			t.Errorf("case %d: %v", i, c)
 		}
 	}
-	// The runtime sees an existing case: the conditional create for the same subject and epoch is refused.
-	if got := e.createCase("idk_after_seed"); got.status != http.StatusPreconditionFailed {
+	// The runtime sees an existing case: the conditional create for the same subject and epoch is refused. The first epoch the core names is 1 (A520; PERD 28.2), so a seeded case is one of
+	// epoch 1: in epoch 0 no create of the core ever met it, and the core opened a second case beside it (BEN-DUP-0008, US-05).
+	first := caseBody()
+	first["epoch"] = 1
+	if got := e.runtime("POST", "/v1/cases", newKey("idk_after_seed"), first); got.status != http.StatusPreconditionFailed {
 		t.Fatalf("a create over a seeded case: %d %s", got.status, got.raw)
 	}
 	// Seeding is not a command of the runtime: the command log holds only the refused create.

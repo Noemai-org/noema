@@ -94,3 +94,65 @@ It needs: a producer for `POLICY_EVALUATED` that names the rule that decided (a 
 ## Pre-work for the next agent
 - Exact next step: the Architect's choice among the options above; then REC-14 slice 2 (the producer) and the projection, stacked on `integ/gw1`.
 - Do not touch: `pack.v2.json` (an issued version), `policy-rule.v2.json`.
+
+# Session 2026-12-23 20:40 WAT · PCK-06 · the core reads a pack whose rules carry `control_refs` (G2, A1845)
+
+## Audit against `done_when`, main `78a91b241`
+
+| `done_when` item | What main already satisfies | What is missing |
+|---|---|---|
+| A rule may carry `control_refs` | The contract (`policy-rule.v2.json:63`, `pack.v3`), its fixtures and tests | **The core refused such a pack.** `platform/packdoc` reduced rules to the version 1 view, which has no such member, and `trust/policy` refused an unknown field. The 18 Dec audit read the contract only. Built here. |
+| Reconstruction shows them | Rule IDs: #1667 (open) | The served contract has no member that ties a reference to its rule, and the core holds only the current version's policy document. See "Stopped" below. |
+| Export shows them | Nothing | A1754: no export until the Architect names one (OD-P-257). |
+| The label; no validation against a standard | The contract's text and tests | Nothing for the contract. |
+
+Overlap: no open pull request touches `trust/policy` or `platform/packdoc`. Cut from `main`.
+
+## Session summary
+- What changed: `platform/packdoc/control_refs.go` (new) holds the member to the contract; `trust/policy/load.go` accepts it and does not keep it; `packdoc.go` leaves it out of the view. The check is in `platform` because the lint keeps numbers out of decision code, and these two are bounds on a tag, not thresholds.
+- Why: no pack has the member today, so nothing was broken or hidden. The first pack to add one would have stopped the core from starting.
+- Risks, and how they are contained: a reference changes no decision, because the compiled rule does not keep it. It does change the policy document's hash, so a new tag needs a new publication, like any change of the document. A reference outside the bounds refuses the pack.
+- Tests added (REQ-AUD-003, REQ-TRU-004): `trust/policy/control_refs_test.go`, `platform/packdoc/control_refs_test.go` and `control_refs_contract_test.go` (the bounds are read from the schema file), `trust/intakeadapters/control_refs_test.go` (the shipped pack with tags on every rule).
+- Regression cases added: the red tests. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- 14 hand mutants, each caught: the empty, count, length, character-count, empty-string, line-break (two), repeat and null checks; the call removed in the loader and in the view; the view step removed; the view step made to drop other members; both bounds moved.
+- Boundary cases: 0, 1, 16 and 17 references; 120 and 121 characters of two bytes each; null; a member that is not a list; a reference on the policy or at the top of the pack; a version 1 pack, which still refuses the member.
+- Tenant, identity, replay and crash cases do not apply: this is a pure read of a document before the core starts.
+- Seen while testing, not changed: `policy.Parse` alone accepts a member name in another letter case, as Go's decoder does, for every member. The core's other pack reader refuses such a pack, so it cannot start with one.
+
+## Stopped: showing the references in the reconstruction
+Two things are missing, and both need the Architect (AGENT-02):
+1. **The served contract.** `reconstruction.v4.json` facts are single values or flat lists, so no fact can tie a reference to its rule. It needs a minor version (AGENT-15): `{rule_id, control_refs}` entries, the constant label, and a "not available" state.
+2. **A past version's document.** The database keeps the version and hash, not the document (DEBT-23), and the core loads the current pack only.
+- Smallest safe default: show references only when the core holds the recorded version and its hash equals the published one; otherwise say "not available". Never show another version's references. Until ruled, nothing is shown.
+- Also to rule: the reconstruction masks runs of five or more digits, so `ISO 27001` would show as `ISO *****`. The simplest answer is for `packcheck` to refuse such a reference; that narrows A896.
+- What would change the default: a ruling that the Record event carries the references itself. That amends A1752.
+
+## Pre-work for the next agent
+- Exact next step: the ruling above, then the contract minor on #1667.
+- Do not touch: `packs/` in this pull request (A1053).
+
+# Session 2026-12-24 WAT · PCK-06 · the reconstruction shows the references (evidence stream; A1958)
+
+Branch `feat/PCK-06-control-refs-shown`, stacked on noema#1667 (REC-14) with noema#1682 (this task's reader) merged in.
+
+| `done_when` item | Shown by | Missing |
+|---|---|---|
+| A rule may carry `control_refs` | noema#1682 | - |
+| The reconstruction shows them, labelled "reference, not a claim" | `record/reconstruct/control_refs.go`; `control_refs_test.go` (the match by policy, version and hash; another version, another hash, an unpublished document, another tenant's publication: nothing shown); `cmd/core/compose_policydocs_test.go` (the served route holds the loaded packs' documents) | no pack has a reference yet, so a real run shows none |
+| The export shows them | **narrowed by A1958**: the reconstruction only, no export change | - |
+| Nobody validates them against a standard | nothing does | - |
+
+- What changed: the files above, `cmd/core/compose_policydocs.go`, one field of `Components` and one handler field. No contract change: the items use the served fact types.
+- Red `466022a99`: `control_refs_test.go:61` (the POLICY facts lack `control_refs`), `compose_policydocs_test.go:21` and `:43`.
+- Why the hash: a pack changed after a decision could otherwise put a reference beside a rule that never carried it. The Record holds the published hash, so the pair is checked, not assumed.
+- `wire_readiness_test.go` names `PolicyDocuments` among the fields that are not components (it is optional data, like `EventLabels`).
+- Risks: a reader cannot tell "no reference" from "document not held"; the README says so. A long number in a reference is masked ("Standard 12345" shows as "Standard *2345").
+- Overlaps: `cmd/core/compose.go` (three small hunks; many open branches edit the file).
+- Mutants: 8 run by hand (hash, empty hash and version not compared; label dropped; another rule's reference; mask removed; hash left out; handler not given them); all killed by `control_refs_test.go` and `compose_policydocs_test.go`.
+- Debt entries: none. Conflicts raised: none (A1958 decides the export wording).
+
+## Pre-work for the next agent
+- Exact next step: after #1667 and #1682 merge, retarget this branch to `main`. Producer of `POLICY_EVALUATED` with rule IDs: noema#1658.
+- Do not touch: `packs/` in this pull request (A1053).

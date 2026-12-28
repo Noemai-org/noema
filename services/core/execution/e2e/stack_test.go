@@ -59,6 +59,7 @@ func (c *tickClock) Now() time.Time {
 // stores them as the trust_rw role would, and answers the controller's Binder reads from the plan it recorded. It is a
 // test fixture. It decides nothing about policy and no code outside tests uses it.
 type trustStandIn struct {
+	admin *pgxpool.Pool // stores the intent a grant is for
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // runs as trust_rw
 	keys  *sigtest.Ring
@@ -125,6 +126,9 @@ func (s *trustStandIn) issue(ctx context.Context, capability, target string, par
 	if err != nil {
 		return "", err
 	}
+	if err := testpg.AdmitIntent(ctx, s.admin, tenant, correlation, g.IntentHash); err != nil {
+		return "", fmt.Errorf("store intent: %w", err)
+	}
 	// A grant exists only for a recorded ALLOW decision of its tenant (migration 0012): record the decision first.
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`, g.DecisionID, tenant, testpg.DecisionDocJSON(g.DecisionID, tenant, g.IntentHash, g.PolicyVersion, g.CorrelationID)); err != nil {
 		return "", fmt.Errorf("store decision: %w", err)
@@ -143,7 +147,7 @@ func (s *trustStandIn) issue(ctx context.Context, capability, target string, par
 // IssueCreate issues the grant for create_escalation_case: no expected version (there is no case yet).
 func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 	params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
-	return s.issue(ctx, bridge.CapCreateEscalationCase, txRef, params,
+	return s.issue(ctx, capCreate, txRef, params,
 		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
@@ -151,7 +155,7 @@ func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 // write is conditional on is read at revalidation (A1315).
 func (s *trustStandIn) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
 	params := map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}
-	return s.issue(ctx, bridge.CapRouteToInternalOwner, txRef, params,
+	return s.issue(ctx, capRoute, txRef, params,
 		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, true)
 }
 
@@ -190,7 +194,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	trust := &trustStandIn{pool: trustPool, keys: keys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
+	trust := &trustStandIn{admin: admin, pool: trustPool, keys: keys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
 	// One SYNTHETIC key for every stack of the package, so that two runs of the same decision sign the same bytes (the proposer-swap test compares them).
 	ring, err := signingtest.RingAt(t.TempDir(), "e2e", 1)
 	if err != nil {
@@ -198,8 +202,9 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	}
 	signingtest.Register(t, admin, ring)
 	led.Rec.Signers = recordsig.All(t, admin, "e2e", map[string]chain.Signer{"core-execution": ring})
-	ctl := &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases, Records: cases},
-		Ledger: led, Out: bridge.CaseDispatcher{Case: cases, Records: cases}, IDs: gen}
+	out, reval := casePath(t, cases, clk)
+	ctl := &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: reval,
+		Ledger: led, Out: out, IDs: gen}
 	return &stack{admin: admin, dsn: dsn, exec: exec, led: led, ctl: ctl, trust: trust, cases: cases, clk: clk,
 		acts: &workflows.EscalateActivities{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: bridge.CaseReadBack{Case: cases}, Issuer: trust}}
 }

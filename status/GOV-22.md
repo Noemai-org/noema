@@ -13,3 +13,22 @@ Updated 2026-10-24.
 
 ## Messages
 See `status/OPS-07.md`.
+
+# Session 2026-12-25 · GOV-22 (Repo Steward) · re-point to docs 7c9db12 and the drift guard reads the newest enums
+
+## Session summary
+- What changed: the five vendored copies re-pointed to docs 7c9db12 by `tools/vendor/repoint_docs.py` (no hand edit); `tools/contracts/drift.py` compares the registry with the newest `enums.vN.json` present (N found by scanning, A2228); `AgentVerificationFact` listed in `NOT_A_REGISTRY_LIST` with its reason; `tools/contracts/test_drift.py` retargeted and four tests added.
+- Why: docs#430 renamed four transaction classifications in the docs original (A1067 names); `docs-drift` went red on main, and the contracts guard compared the registry with the frozen `enums.v1.json`, so re-pointing alone turned `contracts` red. Both land in one PR (A2228).
+- Risks, and how they are contained: the guard reads a newer file, so a registry change is now held to the newest version, not v1. v1 and v2 stay frozen: `check_governed` (v2 = v1 + section 11) and the SHA pins of `test_ben39_p1a` are unchanged. No enums file edited (AGENT-15).
+- Tests added: `NewestEnums` in `tools/contracts/test_drift.py` (REQ-AGT-001; A2228): found by scanning; the A1067 names pass; a changed v1 still fails; a registry value missing from the newest version still fails.
+- Red evidence: commit `efe292d0e`, run locally (not observed in CI, queue): `test_the_newest_version_is_found_by_scanning` (AttributeError, no `newest_enums_name`), `test_the_a1067_names_pass_against_the_newest_version` (first assertion: `Lists differ: ["TransactionClassification: registry ['CO...` != []), `test_a_registry_value_missing_from_the_newest_version_still_fails` (False is not true), and the existing `test_clean_tree_passes`.
+- Regression cases added: the four above.
+- Debt entries: none.
+- Conflicts raised: one disagreement the newest version has with the registry, reported not edited (A2228 item 4): `enums.v4.json` defines `AgentVerificationFact` (BEN-39, A1512), which has no registry row. It is listed in `NOT_A_REGISTRY_LIST` with a reason, the guard's documented route, as does `Mode`. The Architect may prefer a registry row in docs instead; that entry is then removed.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `tools/contracts/drift.py` and the AGENTS/CLAUDE header change (Tier 1); the Founder approves.
+- Open questions (Architect): `AgentVerificationFact`, registry row or allowlist entry.
+- Files to read first: `tools/contracts/drift.py`, `tools/contracts/test_drift.py`.
+- Do not touch: `contracts/schemas/enums.v*.json`.
+

@@ -23,7 +23,7 @@ var (
 	ErrRequestConflict = errors.New("trustpg2: the request or answer conflicts with what is stored")
 	// ErrAlreadyAnswered: the request already has an answer other than a replay of this one (A341: the first answer wins).
 	ErrAlreadyAnswered = errors.New("trustpg2: the request was already answered")
-	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0077). Nothing was recorded.
+	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0213). Nothing was recorded.
 	ErrApprovalReplayed = errors.New("trustpg2: the approval token was already used")
 	// ErrSelfApproval: the answerer is the request's requester and the requirement is not SELF (REQ-TRU-017 (a), INV-25). The store refuses it as a second line behind the route. Nothing was recorded.
 	ErrSelfApproval = errors.New("trustpg2: the requester cannot answer their own request")
@@ -73,6 +73,9 @@ type AnswerInput struct {
 	StandingLabel string
 	// ApprovalJTI is the once-only id of the approval token that earned an ACCEPT (TRU-15); empty when no token was used. The database keeps it unique per tenant.
 	ApprovalJTI string
+	// Approval is what the evidence of that token showed (TRU-15), for the Record; nil when no token was used. Only an ACCEPT with a token id carries it, and its binding hash must be the
+	// stored request's: anything else is refused and nothing is stored.
+	Approval *confirm.ApprovalFacts
 	// There is no time field: answered_at is the database's now() (A368 (ii)). The store records the roles as the session gave them and does not re-check eligibility: the route is the check.
 }
 
@@ -82,7 +85,8 @@ type (
 	ReceivedEvent struct {
 		TenantID, CorrelationID, RequestID, EventID, ApproverID, ApproverKind string
 		Accepted                                                              bool
-		StandingLabel                                                         string // A1787: set only when the synthetic standing source answered
+		Approval                                                              *confirm.ApprovalFacts // nil when the answer was admitted without approval evidence
+		StandingLabel                                                         string                 // A1787: set only when the synthetic standing source answered
 	}
 	// RefusedEvent is a refused answer attributable to a verified principal (A1789): SECURITY_EVENT CONFIRMATION_REFUSED.
 	RefusedEvent struct {
@@ -125,7 +129,7 @@ const (
 )
 
 // mapErr turns a refusal of the database's integrity checks into ErrRequestConflict, and the two typed refusals of an answer into their errors; any other error is wrapped as it is.
-// approvalJTIKey is the unique constraint of migration 0077.
+// approvalJTIKey is the unique constraint of migration 0213.
 const approvalJTIKey = "confirmation_answer_approval_jti_key"
 
 func mapErr(what string, err error) error {
@@ -319,6 +323,9 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if !kindRe.MatchString(a.ApproverKind) {
 		return "", ErrRequestForm
 	}
+	if (a.Approval == nil) != (a.ApprovalJTI == "") || (a.Approval != nil && (!a.Approval.Valid() || a.Response != confirm.Accept)) { // a token is stored with its evidence, or neither is
+		return "", ErrRequestForm
+	}
 	roles := make([]string, 0, len(a.Roles))
 	for _, role := range a.Roles {
 		if !safeRe.MatchString(role) {
@@ -335,13 +342,16 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var correlation, requirement, requester string
-	err = tx.QueryRow(ctx, `SELECT correlation_id, requirement, requester_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &requirement, &requester)
+	var correlation, binding, requirement, requester string
+	err = tx.QueryRow(ctx, `SELECT correlation_id, binding_hash, requirement, requester_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &binding, &requirement, &requester)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: no such request", ErrRequestConflict)
 	}
 	if err != nil {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
+	}
+	if a.Approval != nil && a.Approval.BindingHash != binding {
+		return "", fmt.Errorf("%w: the approval is for another action", ErrRequestConflict)
 	}
 	// REQ-TRU-017 (a), INV-25: a second line behind the route. Only a SELF request is answered by its requester; for any other requirement the requester, and a request that does not name one,
 	// answer nothing (the same rule as trust/confirm). The refusal is read in the answer's own transaction, so no answer can slip in between.
@@ -367,7 +377,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return stored, nil
 	}
 	if err := r.Events.Received(ctx, tx, ReceivedEvent{TenantID: a.TenantID, CorrelationID: correlation, RequestID: a.RequestID, EventID: event, ApproverID: a.ApproverID, ApproverKind: a.ApproverKind,
-		Accepted: a.Response == confirm.Accept, StandingLabel: a.StandingLabel}); err != nil {
+		Accepted: a.Response == confirm.Accept, Approval: a.Approval, StandingLabel: a.StandingLabel}); err != nil {
 		return "", fmt.Errorf("trustpg2: record CONFIRMATION_RECEIVED: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -1,0 +1,34 @@
+{
+  "label": "SYNTHETIC",
+  "note": "A third pack for EXE-05 (A1949): opaque names only, no real enterprise. It binds the four neutral kinds of action to capabilities, outcomes, entities and variables of its own names. It is read by the Outcome composition in tests and is not loadable by the pack loader.",
+  "pack_id": "third",
+  "archetype_bindings": [
+    {"capability_id": "third.cap.open", "archetype": "CREATE_WORK_ITEM"},
+    {"capability_id": "third.cap.pass_on", "archetype": "ROUTE_WORK_ITEM"},
+    {"capability_id": "third.cap.attach", "archetype": "APPEND_EVIDENCE"},
+    {"capability_id": "third.cap.note_ref", "archetype": "LOG_REFERENCE"}
+  ],
+  "evidence_descriptors": [
+    {"entity": "desk_item", "source": "third.src.desk", "fields": {"id": {"type": "Reference"}, "subject": {"type": "Reference"}, "status": {"type": "Enum", "values": ["OPEN", "ROUTED", "DONE"]}}},
+    {"entity": "enclosure", "source": "third.src.desk", "fields": {"case": {"type": "Reference"}, "payload_hash": {"type": "String"}}},
+    {"entity": "noted_ref", "source": "third.src.desk", "fields": {"subject": {"type": "Reference"}, "epoch": {"type": "Integer"}}}
+  ],
+  "predicate_variables": {
+    "thing": {"type": "Reference"},
+    "round": {"type": "Integer"},
+    "holder": {"type": "Reference"},
+    "sealed_hash": {"type": "String"}
+  },
+  "outcome_definitions": [
+    {"outcome_id": "third.outcome.opened", "intent_nodes": ["third.node"], "success_predicate": "exists(desk_item where desk_item.subject == thing)", "intermediate_states": [], "terminal_states": ["ACHIEVED", "NOT_ACHIEVED"], "settle_window_seconds": 30, "verification_sources": [{"source": "third.src.desk", "priority": 1}], "compensation": "none_required", "explanation_templates": []},
+    {"outcome_id": "third.outcome.passed_on", "intent_nodes": ["third.node"], "success_predicate": "exists(desk_item where desk_item.subject == thing and desk_item.status == 'ROUTED')", "intermediate_states": [], "terminal_states": ["ACHIEVED", "NOT_ACHIEVED"], "settle_window_seconds": 30, "verification_sources": [{"source": "third.src.desk", "priority": 1}], "compensation": "none_required", "explanation_templates": []},
+    {"outcome_id": "third.outcome.attached", "intent_nodes": ["third.node"], "success_predicate": "exists(enclosure where enclosure.case == holder and enclosure.payload_hash == sealed_hash)", "intermediate_states": [], "terminal_states": ["ACHIEVED", "NOT_ACHIEVED"], "settle_window_seconds": 30, "verification_sources": [{"source": "third.src.desk", "priority": 1}], "compensation": "none_required", "explanation_templates": []},
+    {"outcome_id": "third.outcome.noted", "intent_nodes": ["third.node"], "success_predicate": "count(noted_ref where noted_ref.subject == thing and noted_ref.epoch == round) == 1", "intermediate_states": [], "terminal_states": ["ACHIEVED", "NOT_ACHIEVED"], "settle_window_seconds": 30, "verification_sources": [{"source": "third.src.desk", "priority": 1}], "compensation": "none_required", "explanation_templates": []}
+  ],
+  "outcome_bindings": [
+    {"capability_id": "third.cap.open", "outcome_id": "third.outcome.opened", "subject_variable": "thing", "variables": {"thing": "SUBJECT"}, "retry_safety": "QUERYABLE_BY_KEY"},
+    {"capability_id": "third.cap.pass_on", "outcome_id": "third.outcome.passed_on", "subject_variable": "thing", "variables": {"thing": "SUBJECT"}, "retry_safety": "QUERYABLE_BY_KEY"},
+    {"capability_id": "third.cap.attach", "outcome_id": "third.outcome.attached", "subject_variable": "holder", "variables": {"holder": "PLAN_PARAM:target_ref", "sealed_hash": "PLAN_PARAM:content"}, "disclosure": {"target_ref": "VERBATIM", "content": "HASHED"}, "retry_safety": "QUERYABLE_BY_KEY"},
+    {"capability_id": "third.cap.note_ref", "outcome_id": "third.outcome.noted", "subject_variable": "thing", "variables": {"thing": "SUBJECT", "round": "EPOCH"}, "retry_safety": "QUERYABLE_BY_KEY"}
+  ]
+}
