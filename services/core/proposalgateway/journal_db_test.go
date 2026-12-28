@@ -29,8 +29,17 @@ type dbWorld struct {
 	t     *testing.T
 	admin *pgxpool.Pool
 	dsn   string
+	clk   *clock.Manual
 	j     *RecordJournal
+	// logins holds one emitter login per tenant and emitter: testpg creates a database role per login, and a second login with the same name is refused.
+	logins map[string]*pgxpool.Pool
 }
+
+// dbT0 is the Record's SYNTHETIC clock at the start of each test, and the time of each receipt (At) unless a test moves both.
+var dbT0 = time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
+
+// roomyLimits are SYNTHETIC limits no test of P6 reaches (AGENT-25): the journal refuses every receipt without limits (BEN-39 P7).
+var roomyLimits = Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour}
 
 func newDBWorld(t *testing.T) dbWorld {
 	t.Helper()
@@ -40,8 +49,8 @@ func newDBWorld(t *testing.T) dbWorld {
 	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	clk := clock.NewManual(time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC))
-	j := &RecordJournal{Append: map[string]*pgxpool.Pool{}, Read: map[string]*pgxpool.Pool{}, Timeout: 5 * time.Second,
+	clk := clock.NewManual(dbT0)
+	j := &RecordJournal{Append: map[string]*pgxpool.Pool{}, Read: map[string]*pgxpool.Pool{}, Timeout: 5 * time.Second, Limits: roomyLimits,
 		Appender: &chain.Appender{Clock: clk, IDs: platformids.New(clk, nil), Signers: recordsig.All(t, admin, "proposalgateway", nil)}}
 	for _, id := range []string{"ten_aa", "ten_bb"} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
@@ -50,11 +59,11 @@ func newDBWorld(t *testing.T) dbWorld {
 		j.Append[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-edge")
 		j.Read[id] = testpg.TenantLogin(t, admin, dsn, "record_read", id)
 	}
-	return dbWorld{t: t, admin: admin, dsn: dsn, j: j}
+	return dbWorld{t: t, admin: admin, dsn: dsn, clk: clk, j: j, logins: map[string]*pgxpool.Pool{}}
 }
 
 func received(tenant, principal, agent, requestID, prp, body, sig string) Received {
-	return Received{TenantID: tenant, CorrelationID: "corr_" + prp[4:], Actor: "end_user:" + principal, PrincipalID: principal,
+	return Received{TenantID: tenant, CorrelationID: "corr_" + prp[4:], Actor: "end_user:" + principal, PrincipalID: principal, At: dbT0,
 		Payload: contracts.RecordEventV6ProposalReceivedPayload{ProposalId: contracts.CommonV3ProposalId(prp), RequestId: contracts.CommonV3ClientRequestId(requestID),
 			AgentId: contracts.CommonV3AgentId(agent), Kid: "agk_SYNTH01", DelegationRef: "dlg_SYNTH01", CapabilityId: "work.cap.move_item", TargetRef: "work.item:IT-7",
 			BodySha256: contracts.CommonV3Hash(body), ParamsSha256: contracts.CommonV3Hash(body), SignatureSha256: contracts.CommonV3Hash(sig),
