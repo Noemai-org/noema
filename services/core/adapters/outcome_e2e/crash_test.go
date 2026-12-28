@@ -29,7 +29,7 @@ import (
 )
 
 // TST-05, slice 1 (REQ-TST-008, G3; ruling A30: option B, a Go test with real process death and no new CI job; DEC-2026-10-26 Amendment 1
-// lets a core test call mock-case's truth listener). The core is killed with SIGKILL at a named boundary of the controller, in a separate
+// lets a core test call the target's truth listener). The core is killed with SIGKILL at a named boundary of the controller, in a separate
 // process, so nothing is cleaned up and PostgreSQL rolls the open transaction back by itself. The parent then reads the database and the
 // target's own truth (the command log), runs the recovery path, and counts effects at every step: never more than one (INV-07, AGENT-08).
 //
@@ -137,7 +137,8 @@ func TestCrashChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	led.Modes = modes
+	quals := &qualstore.Reader{Pool: execPool, Verifier: verify}
+	led.Modes, led.Quals = modes, quals
 	if txPoint != nil {
 		want := *txPoint
 		led.Boundary = func(p ledger.Point) error {
@@ -155,7 +156,7 @@ func TestCrashChild(t *testing.T) {
 	}
 	trust.plans[grant] = trust.planStep(hash(3), 1, txRef, params)
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.ConnectorRevalidator{Connector: conn},
-		Ledger: led, Out: bridge.ConnectorDispatcher{Table: table, Connector: conn}, IDs: gen, Quals: &qualstore.Reader{Pool: execPool, Verifier: verify}, Modes: modes}
+		Ledger: led, Out: bridge.ConnectorDispatcher{Table: table, Connector: conn}, IDs: gen, Quals: quals, Modes: modes}
 	ctl.Boundary = func(p controller.Point) error {
 		if p == point {
 			_ = syscall.Kill(syscall.Getpid(), syscall.SIGKILL) // no deferred cleanup runs; the server rolls the open transaction back
@@ -169,7 +170,7 @@ func TestCrashChild(t *testing.T) {
 	os.Exit(childMiss) // the point was not reached
 }
 
-// killAt runs the child against the parent's database and mock-case and requires that it died by SIGKILL.
+// killAt runs the child against the parent's database and target and requires that it died by SIGKILL.
 func killAt(t *testing.T, st *stack, grant string, kp killPoint) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)

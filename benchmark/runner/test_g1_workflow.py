@@ -353,7 +353,7 @@ class G1StackWorkflow(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's log-capture step")
     def test_a_start_that_failed_before_the_run_step_still_leaves_both_collector_files_for_the_scan(self) -> None:
-        # The stack-check of 24 Nov (run 45423718092) failed at `make bench-up` (the core exited 1), so the run step never made benchmark/out/mock-case.log or mock-case-collector.err. The scan
+        # The stack-check of 24 Nov (run 45423718092) failed at `make bench-up` (the core exited 1), so the run step never made benchmark/out/ledger.log or ledger-collector.err. The scan
         # names both files and refuses a missing one (exit 2), which left the core's own log unscanned, not uploaded and not shown: the failure had no visible reason. The capture step runs on
         # every outcome and now leaves an empty file where the run step made none, so the service logs are scanned and, if clean, uploaded. The job still fails on the start step; an existing
         # file (a real collector's) is never touched.
@@ -369,12 +369,12 @@ class G1StackWorkflow(unittest.TestCase):
             env = {"PATH": f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}", "GITHUB_OUTPUT": str(root / "gh_out"), "MODE": "stack-check"}
             out = root / "benchmark" / "out"
             subprocess.run(["bash", "-c", script], cwd=root, check=False, capture_output=True, text=True, env=env)
-            for name in ("mock-case.log", "mock-case-collector.err"):
+            for name in ("ledger.log", "ledger-collector.err"):
                 self.assertTrue((out / name).is_file(), f"{name} is missing after a start that never reached the run step")
                 self.assertEqual((out / name).read_text(encoding="utf-8"), "")
-            (out / "mock-case.log").write_text("real collector line\n", encoding="utf-8")
+            (out / "ledger.log").write_text("real collector line\n", encoding="utf-8")
             subprocess.run(["bash", "-c", script], cwd=root, check=False, capture_output=True, text=True, env=env)
-            self.assertEqual((out / "mock-case.log").read_text(encoding="utf-8"), "real collector line\n", "an existing collector file is never touched")
+            self.assertEqual((out / "ledger.log").read_text(encoding="utf-8"), "real collector line\n", "an existing collector file is never touched")
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")
     def test_a_full_run_never_gets_empty_collector_files_and_its_scan_refuses_a_missing_one_with_exit_2(self) -> None:
@@ -396,7 +396,7 @@ class G1StackWorkflow(unittest.TestCase):
             env = {"PATH": f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}", "GITHUB_OUTPUT": str(root / "gh_out"), "MODE": "full"}
             out = root / "benchmark" / "out"
             subprocess.run(["bash", "-c", script], cwd=root, check=False, capture_output=True, text=True, env=env)
-            for name in ("mock-case.log", "mock-case-collector.err"):
+            for name in ("ledger.log", "ledger-collector.err"):
                 self.assertFalse((out / name).exists(), f"{name} must not be made in a full run")
             for d in ("run", "score", "evidence", "joblog"):
                 (out / d).mkdir(parents=True, exist_ok=True)
@@ -408,7 +408,7 @@ class G1StackWorkflow(unittest.TestCase):
                                capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
             self.assertIn("not found", r.stdout + r.stderr)
-            self.assertIn("mock-case.log", r.stdout + r.stderr)
+            self.assertIn("ledger.log", r.stdout + r.stderr)
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")
     def test_a_stack_check_or_a_failed_run_shows_the_tail_of_the_cores_log_only_after_a_clean_scan(self) -> None:
@@ -699,7 +699,7 @@ class G1StackWorkflow(unittest.TestCase):
         self.assertIn('--inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out', scan)
         self.assertIn("tee -a benchmark/out/leak-scan.txt", scan)
 
-    LAYOUT = ("run/results/a.json", "score/scorecard.json", "evidence/negative-probes.json", "service-logs/core.log", "joblog/runner.log", "mock-case.log", "mock-case-collector.err", "summary.md", "record-accessed.txt")
+    LAYOUT = ("run/results/a.json", "score/scorecard.json", "evidence/negative-probes.json", "service-logs/core.log", "joblog/runner.log", "ledger.log", "ledger-collector.err", "summary.md", "record-accessed.txt")
 
     def run_files_step(self, inventory_names: tuple[str, ...] | None, present: tuple[str, ...] = LAYOUT) -> tuple[subprocess.CompletedProcess[str], Path, str]:
         script = self.step_run("files")

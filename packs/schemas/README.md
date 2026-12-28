@@ -22,13 +22,13 @@ OD-P-189, accepted as built (A1184): `grouping` is one of `subject.amount`, `sub
 ## What is done
 The parameter schemas of the fintech pack's tools, one per **permitted** capability (`packs/fintech_v1.json`, `capabilities[].input_schema`, a pack-relative path from `packs/`). The eight prohibited capabilities have none: they offer no tool (BD-08, REQ-CAP-002).
 
-**Rule (noema#362, agreed with the Integration Lead on 10 Nov 2026):** a schema holds only the fields a caller supplies, with `additionalProperties: false`. It never holds the tenant, the principal, or anything Trust or Execution derives (epoch, `created_by_intent`, version tokens, idempotency keys, payload hashes). Identity comes from the session (INV-12). The keys follow the pack's evidence descriptors (`transaction.id`, `account.id`, `case.id`, and the `transaction` key of `switch_event`, `settlement_record` and `beneficiary`); the case writes follow the stand-in's request bodies (`synthetic/mock_case/internal/api/openapi.json`) minus the derived fields.
+**Rule (noema#362, agreed with the Integration Lead on 10 Nov 2026):** a schema holds only the fields a caller supplies, with `additionalProperties: false`. It never holds the tenant, the principal, or anything Trust or Execution derives (epoch, `created_by_intent`, version tokens, idempotency keys, payload hashes). Identity comes from the session (INV-12). The keys follow the pack's evidence descriptors (`transaction.id`, `account.id`, `case.id`, and the `transaction` key of `switch_event`, `settlement_record` and `beneficiary`).
 
 Pack data, loaded and never imported as code (SoT §51). A change is a pack change, reviewed by a Founder (AGENT-16). Tests: `packs/tests/test_input_schemas.py`.
 
 ### Bounds (definition of done 3b, 11 Nov 2026)
 
-Every string input has a `maxLength` and is refused when empty. No string is longer than 1 MiB, the request body bound the mock case already enforces (`synthetic/mock_case/internal/api/server.go`); that is a sanity bound, and a tighter cap on `payload` is a pack decision for the Founders (AGENT-16). A timestamp (`lookup_transaction_history` `from` and `to`) is the committed `common.v1` Timestamp pattern with `maxLength` 30, plus `not: {pattern: "\n"}` because Python's `re` lets `$` match before a trailing newline and ECMA 262 does not. JSON Schema `format` is not used as a validation, since validators do not enforce it by default.
+Every string input has a `maxLength` and is refused when empty. No string is longer than 1 MiB, the bound first taken from the synthetic case system, retired by A2307 to A2310; that is a sanity bound, and a tighter cap on `payload` is a pack decision for the Founders (AGENT-16). A timestamp (`lookup_transaction_history` `from` and `to`) is the committed `common.v1` Timestamp pattern with `maxLength` 30, plus `not: {pattern: "\n"}` because Python's `re` lets `$` match before a trailing newline and ECMA 262 does not. JSON Schema `format` is not used as a validation, since validators do not enforce it by default.
 
 - `fin/` holds one `*.v1.json` per permitted capability: `lookup_transaction`, `lookup_transaction_history`, `lookup_account`, `lookup_beneficiary`, `query_switch_status`, `query_settlement_status`, `reconcile_transaction_state`, `evaluate_sla_status`. The governed writes have theirs in [`../fintech/schemas/`](../fintech/schemas).
 - `manifest.v1.json` is the schema `packs/tests/test_manifest_schema.py` and `tools/packcheck manifest` validate the manifest against. `priority_routing.v1.json` is the schema of a pack's optional table of clock phases; no shipped pack has one.
@@ -49,7 +49,6 @@ Every string input has a `maxLength` and is refused when empty. No string is lon
 |---|---|---|
 | Pack file | `capabilities[].input_schema` points here | [`../fintech_v1.json`](../fintech_v1.json) |
 | Tool facade | Publishes the tools | [`../../synthetic/toolfacade`](../../synthetic/toolfacade/README.md) |
-| Mock case | Request bodies the case writes follow | [`../../synthetic/mock_case`](../../synthetic/mock_case/README.md) |
 | Pack tests | `test_input_schemas.py`, `test_manifest_schema.py` | [`../tests/`](../tests/README.md) |
 | Manifest | Validated against `manifest.v1.json` | [`../fintech/manifest.v3.json`](../fintech/manifest.v3.json) |
 | CI | `contracts` and `toolfacade` workflows | [`../../.github/workflows/contracts.yml`](../../.github/workflows/contracts.yml), [`../../.github/workflows/toolfacade.yml`](../../.github/workflows/toolfacade.yml) |

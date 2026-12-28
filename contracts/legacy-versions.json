@@ -238,6 +238,10 @@
    "superseded_by": "contracts/schemas/trust-limits.v3.json",
    "reason": "Superseded by trust-limits.v3.json; no new schema, record or code may depend on it (A1383)."
   },
+  "packs/schemas/explanation_vocabulary.v1.json": {
+   "superseded_by": "packs/schemas/explanation_vocabulary.v2.json",
+   "reason": "Superseded by explanation_vocabulary.v2.json (A2307, A2308, AGENT-15): the explainer tells no work-item facts and says action where v1 said case. The v1 file is not edited. The core reads v2 only: it refuses a vocabulary whose schema_version is not 2.0 (factsource test, case 'version 1'), and every pack's vocabulary, the frozen work-item pack's included, is version 2.0, so no data file uses v1. No new schema, record or code may depend on it (A1383)."
+  },
   "packs/schemas/manifest.v1.json": {
    "superseded_by": "packs/schemas/manifest.v3.json",
    "reason": "Superseded by manifest.v3.json; no new schema, record or code may depend on it (A1383). manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3."

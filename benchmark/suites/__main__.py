@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +31,11 @@ def runner_command(suite: Path, out: Path, run_id: str, only_file: Path, passthr
     return [sys.executable, "-m", "benchmark.runner", "--suite", str(suite), "--out", str(out), "--run-id", run_id, "--only-file", str(only_file), *passthrough]
 
 
-def scoring_command(subset: Path, results: Path, run_id: str, out: Path) -> list[str]:
+def scoring_command(subset: Path, results: Path, run_id: str, out: Path, passthrough: Sequence[str] = ()) -> list[str]:
+    """A run with `--governed-writes` is scored with it: its results are the governed kind, and the exposure when the run ended is judged with them."""
+    governed = ["--governed-writes", "--exposure", str(results.parent / "exposure.json")] if "--governed-writes" in passthrough else []
     return [sys.executable, "-m", "benchmark.scoring", "--cases", str(subset / "cases"), "--oracles", str(subset / "oracles"), "--results", str(results),
-            "--pack", str(PACK), "--manifest", str(subset / "manifest.json"), "--run-id", run_id, "--out", str(out), "--story-table"]
+            "--pack", str(PACK), "--manifest", str(subset / "manifest.json"), "--run-id", run_id, "--out", str(out), "--story-table", *governed]
 
 
 def _refused(argv: list[str]) -> list[str]:
@@ -77,7 +80,7 @@ def _run(args: argparse.Namespace, passthrough: list[str]) -> int:
         (out / "suite-run.json").write_bytes(pretty_bytes(record))
         return int(ran.returncode)
     subset_suite(Path(args.suite), ids, out / "subset", args.name)
-    scored = subprocess.run(scoring_command(out / "subset", out / "run" / "results", args.run_id, out / "score"), check=False)
+    scored = subprocess.run(scoring_command(out / "subset", out / "run" / "results", args.run_id, out / "score", passthrough), check=False)
     record["score_exit"] = scored.returncode
     record["status"] = "COMPLETE" if ran.returncode == 0 and scored.returncode == 0 else "INCOMPLETE_OR_GATE_NOT_ZERO"
     (out / "suite-run.json").write_bytes(pretty_bytes(record))

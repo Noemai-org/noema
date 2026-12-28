@@ -109,7 +109,7 @@ func needed(tpl explanation.Templates) []string {
 	return out
 }
 
-var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3", "case.ref": "f4"}
+var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3"}
 
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)

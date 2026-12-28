@@ -32,7 +32,6 @@ COMPONENT = {
     "compose-scripts.yml": "deploy/compose/postgres/init.sh",
     "core.yml": "services/core/trust/grants/issue.go",
     "hostility-proxy.yml": "benchmark/hostility_proxy/main.go",
-    "mock-case.yml": "synthetic/mock_case/main.go",
     "model.yml": "services/model/app/main.py",
     "standin.yml": "synthetic/standin/main.go",
     "toolfacade.yml": "synthetic/toolfacade/main.go",
