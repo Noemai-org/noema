@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/handoffconn"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -153,7 +154,7 @@ func TestARequestThatCannotBeSentSendsNothing(t *testing.T) {
 
 func TestTheSourceNeverTurnsNotKnownIntoAbsent(t *testing.T) {
 	ask := func(s *scripted, of func(context.Context, contracts.CommonV1TenantId, string) (string, error), entity, ref string) (string, []map[string]any, error) {
-		class, id, rows, err := handoffconn.Source{Registry: with(t, s), Entity: "handoff", ConnectorOf: of}.EffectRows(t.Context(), "ten_synthetic01", entity, ref, "idk_v1_a")
+		class, id, rows, err := handoffconn.Source{Registry: with(t, s), Entity: "handoff", ConnectorOf: of, Quals: qualsOf(provable), Clock: clock.NewManual(start)}.EffectRows(t.Context(), "ten_synthetic01", entity, ref, "idk_v1_a")
 		if id != "effect_ref" {
 			t.Errorf("the id field is %q", id)
 		}
@@ -199,5 +200,65 @@ func TestTheSourceNeverTurnsNotKnownIntoAbsent(t *testing.T) {
 	}
 	if _, _, err := ask(&scripted{}, nil, "handoff", ref); err == nil {
 		t.Error("a source that cannot look a connector up answered")
+	}
+}
+
+// quals is the reader of the signed qualification record the source asks (A1900): it names the record of one connector and command, or an error.
+type quals struct {
+	q    *connector.Qualification
+	err  error
+	asks []string
+}
+
+func (f *quals) Qualification(_ context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	f.asks = append(f.asks, tenantID+" "+connectorRef+" "+command)
+	return f.q, f.err
+}
+
+func qualsOf(q *connector.Qualification) *quals { return &quals{q: q} }
+
+// provable is a record that lists no missing absence guarantee and has not expired at `start`.
+var provable = &connector.Qualification{Tier: connector.TierC, ExpiresAt: start.Add(time.Hour), SafetyChecksPassed: true, VerifiedIndependently: true, AbsenceProvable: true}
+
+// A1900, AGENTS section 14 (SR2 on noema#1713; INV-07, INV-37; AGENT-07): a connector's own word is never proof of absence. The source answers ABSENT_AUTHORITATIVE only when the connector says absent AND
+// the signed record of that connector and command allows it now; with no record, a record that lists NO_AUTHORITATIVE_ABSENCE, an expired one, a record that cannot be read or no reader, it is NOT_YET_KNOWN.
+func TestAConnectorsOwnWordIsNeverProofOfAbsence(t *testing.T) {
+	const ref = "noema.handoff:hof_A1"
+	mine := func(context.Context, contracts.CommonV1TenantId, string) (string, error) { return "main-desk", nil }
+	expired := *provable
+	expired.ExpiresAt = start
+	notProvable := *provable
+	notProvable.AbsenceProvable = false
+	for name, c := range map[string]struct {
+		q     *quals
+		clock clock.Clock
+		want  string
+	}{
+		"a record that allows absence":            {qualsOf(provable), clock.NewManual(start), "ABSENT_AUTHORITATIVE"},
+		"a record that lists no proof of absence": {qualsOf(&notProvable), clock.NewManual(start), "NOT_YET_KNOWN"},
+		"an expired record":                       {qualsOf(&expired), clock.NewManual(start), "NOT_YET_KNOWN"},
+		"no record":                               {qualsOf(nil), clock.NewManual(start), "NOT_YET_KNOWN"},
+		"a record that cannot be read":            {&quals{q: provable, err: errors.New("no")}, clock.NewManual(start), "NOT_YET_KNOWN"},
+		"no reader":                               {nil, clock.NewManual(start), "NOT_YET_KNOWN"},
+		"no clock":                                {qualsOf(provable), nil, "NOT_YET_KNOWN"},
+	} {
+		s := &scripted{find: connectorsdk.AbsentAuthoritative(start)}
+		src := handoffconn.Source{Registry: with(t, s), Entity: "handoff", ConnectorOf: mine, Clock: c.clock}
+		if c.q != nil {
+			src.Quals = c.q
+		}
+		class, _, err := src.EffectRows(t.Context(), "ten_synthetic01", "handoff", ref, "idk_v1_a")
+		if err != nil || class != c.want {
+			t.Errorf("%s: %s %v, want %s", name, class, err, c.want)
+		}
+		if c.q != nil && len(c.q.asks) > 0 && c.q.asks[0] != "ten_synthetic01 main-desk deliver_handoff" {
+			t.Errorf("%s: the record asked for was %q", name, c.q.asks[0])
+		}
+	}
+	// A connector that says it found the effect is believed without the record: the effect was seen, and a found effect proves nothing about absence.
+	s := &scripted{find: connectorsdk.Found(effect)}
+	class, _, err := handoffconn.Source{Registry: with(t, s), Entity: "handoff", ConnectorOf: mine}.EffectRows(t.Context(), "ten_synthetic01", "handoff", ref, "idk_v1_a")
+	if err != nil || class != "FOUND" {
+		t.Errorf("a found effect with no reader: %s %v", class, err)
 	}
 }
