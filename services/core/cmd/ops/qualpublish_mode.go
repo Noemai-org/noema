@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strconv"
 )
 
@@ -46,8 +47,18 @@ func publishQualificationKeys(env Env, out io.Writer) error {
 		return errors.New("ops: the overlap is not a number")
 	}
 	if _, err := loadQualificationSigner(env.Getenv(EnvQualificationKeyDir), env.Getenv(EnvQualificationPublicKeyDir), maxActive); err != nil {
-		return fmt.Errorf("ops: %s: the qualification public keys cannot be published", EnvQualificationPublicKeyDir)
+		return fmt.Errorf("ops: %s: the qualification public keys cannot be published: %s", EnvQualificationPublicKeyDir, publishCause(err))
 	}
 	_, _ = fmt.Fprintln(out, "ops: the qualification public keys are published")
 	return nil
+}
+
+// publishCause is the cause of a failed publication, fit for the operator: where the error wraps a file-system error it is that error's operation and reason (`open: no such file or directory`), never
+// its path; any other error of the ring, the publication or the probe is already written without a path or a key and is given as it is (AGENT-13).
+func publishCause(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Op + ": " + pe.Err.Error()
+	}
+	return err.Error()
 }
