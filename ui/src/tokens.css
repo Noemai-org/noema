@@ -29,3 +29,31 @@ button { min-height: var(--noema-touch-target); font: inherit; }
   .demo-header h1 { font-size: var(--noema-type-body); }
   .synthetic-badge { padding: 0; }
 }
+
+/* UI-08: the operator console (docs/design/operator-console.md section 18). The same palette and scale; state colours carry a word with them, never alone. */
+:root {
+  --noema-color-surface-muted: #f3f5f7;
+  --noema-color-border: #5b6b7a;
+  --noema-color-danger: #8a1c1c;
+  --noema-color-focus: #0b5cad;
+}
+.console-skip { position: absolute; left: var(--noema-space-small); top: -6rem; z-index: 3; padding: var(--noema-space-small); background: var(--noema-color-surface); color: var(--noema-color-action); }
+.console-skip:focus { top: var(--noema-space-small); }
+.console-shell a:focus-visible, .console-plain a:focus-visible, .console-skip:focus-visible, button:focus-visible { outline: 3px solid var(--noema-color-focus); outline-offset: 2px; }
+.console-header { display: flex; flex-wrap: wrap; gap: var(--noema-space-medium); align-items: flex-start; justify-content: space-between; padding: var(--noema-space-medium); background: var(--noema-color-surface-muted); border-bottom: 1px solid var(--noema-color-border); }
+.console-header p { margin: 0; }
+.console-brand { display: flex; flex-wrap: wrap; gap: var(--noema-space-small); align-items: center; }
+.console-product { font-size: var(--noema-type-label); }
+.console-tenant { font-size: var(--noema-type-heading); font-weight: 600; }
+.console-switch { border: 1px solid var(--noema-color-border); border-radius: var(--noema-space-small); padding: var(--noema-space-small) var(--noema-space-medium); font-size: var(--noema-type-label); background: var(--noema-color-surface); }
+.console-switch-on { border-width: 3px; border-color: var(--noema-color-danger); color: var(--noema-color-danger); font-weight: 600; }
+.console-meta { display: flex; flex-wrap: wrap; gap: var(--noema-space-small) var(--noema-space-medium); align-items: center; font-size: var(--noema-type-label); }
+.console-live { flex-basis: 100%; min-height: 1.5em; color: var(--noema-color-warning); font-size: var(--noema-type-label); }
+.console-nav ul { display: flex; flex-wrap: wrap; gap: var(--noema-space-small); margin: 0; padding: var(--noema-space-small) var(--noema-space-medium); list-style: none; border-bottom: 1px solid var(--noema-color-border); }
+.console-nav a { display: inline-flex; align-items: center; min-height: var(--noema-touch-target); padding: 0 var(--noema-space-medium); color: var(--noema-color-action); border-bottom: 3px solid transparent; }
+.console-nav a[aria-current="page"] { border-bottom-color: var(--noema-color-action); font-weight: 600; }
+.console-shell main, .console-plain { box-sizing: border-box; max-width: 60rem; margin: 0 auto; padding: var(--noema-space-large) var(--noema-space-medium); }
+.console-empty { border: 1px dashed var(--noema-color-border); border-radius: var(--noema-space-small); padding: var(--noema-space-medium); }
+.console-empty h2 { margin-top: 0; font-size: var(--noema-type-body); }
+.console-button { display: inline-flex; align-items: center; min-height: var(--noema-touch-target); padding: 0 var(--noema-space-large); background: var(--noema-color-action); color: var(--noema-color-surface); border-radius: var(--noema-space-small); text-decoration: none; }
+.console-notice { padding: var(--noema-space-medium); }

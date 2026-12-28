@@ -1,0 +1,112 @@
+// UI-08 slice 1 (REQ-UI-003; design note 10 and 18): the console's shell. Every screen has the tenant's name, the SYNTHETIC badge, the kill switch's state, the time the backend read it and a clear
+// notice when live updates are lost. The page shows what the backend sent and nothing else; a screen that is not built says so and shows no figure. No write control exists in this release
+// except signing out: Stop and Release arrive with the writes (the next release).
+import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { endSession, loadSession } from "./client.js";
+import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
+
+type View =
+  | { kind: "loading" }
+  | { kind: "signedOut" }
+  | { kind: "ended" }
+  | { kind: "unavailable" }
+  | { kind: "ready"; session: Session; csrf: string; lost: boolean };
+
+const SIGN_IN = "/console/v1/login";
+
+function SignInLink() {
+  return h("a", { className: "console-button", href: SIGN_IN }, "Sign in");
+}
+
+function Plain({ title, children }: { title: string; children?: ReactNode }) {
+  return h("main", { id: "main", className: "console-plain" }, h("h1", null, title), children);
+}
+
+function Switch({ s }: { s: Session }) {
+  const on = s.killSwitch.on;
+  return h("div", { className: on ? "console-switch console-switch-on" : "console-switch" },
+    h("p", null, on ? "Emergency stop: ON. Nothing new is sent." : "Emergency stop: off"),
+    s.killSwitch.since ? h("p", null, `Turned on at ${clockTime(s.killSwitch.since)}`) : null,
+    h("p", null, s.killSwitch.scopedBrakes > 0 ? `Scoped brakes engaged: ${s.killSwitch.scopedBrakes}` : "No scoped brakes engaged"));
+}
+
+function Chrome({ s, lost, signOut, failed }: { s: Session; lost: boolean; signOut: () => void; failed: boolean }) {
+  return h("header", { className: "console-header" },
+    h("div", { className: "console-brand" },
+      h("p", { className: "console-product" }, "Noema console"),
+      h("p", { className: "console-tenant" }, s.tenant.name),
+      s.tenant.synthetic ? h("span", { className: "synthetic-badge" }, "SYNTHETIC") : null),
+    h(Switch, { s }),
+    h("div", { className: "console-meta" },
+      h("p", null, `As of ${clockTime(s.asOf)}`),
+      h("p", null, `Role: ${roleLabel(s.role)}`),
+      h("button", { type: "button", onClick: signOut }, "Sign out"),
+      failed ? h("p", { role: "alert" }, "Sign-out did not complete. Try again.") : null),
+    h("p", { role: "status", className: "console-live" }, lost ? `Live updates are lost. This page is as of ${clockTime(s.asOf)}.` : ""));
+}
+
+function Nav({ screens, current }: { screens: Screen[]; current: string }) {
+  return h("nav", { "aria-label": "Screens", className: "console-nav" },
+    h("ul", null, SCREEN_ORDER.filter((x) => screens.includes(x)).map((x) =>
+      h("li", { key: x }, h("a", { href: `/${x}`, "aria-current": current === `/${x}` ? "page" : undefined }, screenLabel(x))))));
+}
+
+function Body({ s, path }: { s: Session; path: string }) {
+  const screen = SCREEN_ORDER.find((x) => path === `/${x}`);
+  if (path === "/" || path === "/index.html") {
+    return h("main", { id: "main" }, h("h1", null, "Welcome"), h("p", null, "Choose a screen from the list."));
+  }
+  if (!screen || !s.screens.includes(screen)) {
+    return h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
+  }
+  const e = emptyState(screen);
+  return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
+}
+
+export function Console({ f = fetch, path = window.location.pathname }: { f?: typeof fetch; path?: string }) {
+  const [view, setView] = useState<View>({ kind: "loading" });
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const csrf = useRef("");
+  const first = useCallback(async () => {
+    setView({ kind: "loading" });
+    const r = await loadSession(f, false);
+    if (r.status === "ok") {
+      csrf.current = r.csrf;
+      setView({ kind: "ready", session: r.session, csrf: r.csrf, lost: false });
+    } else setView(r.status === "signedOut" ? { kind: "signedOut" } : { kind: "unavailable" });
+  }, [f]);
+  useEffect(() => { void first(); }, [first]);
+
+  const refresh = view.kind === "ready" ? view.session.refreshSeconds : 0;
+  useEffect(() => {
+    if (!refresh) return undefined;
+    const timer = setInterval(() => {
+      void loadSession(f, true).then((r) => {
+        if (r.status === "ok") { csrf.current = r.csrf; setView({ kind: "ready", session: r.session, csrf: r.csrf, lost: false }); }
+        else if (r.status === "signedOut") setView({ kind: "ended" });
+        else setView((v) => (v.kind === "ready" ? { ...v, lost: true } : v)); // keep the last verified state and say so
+      });
+    }, refresh * 1000);
+    return () => clearInterval(timer);
+  }, [refresh, f]);
+
+  const signOut = useCallback(() => {
+    void endSession(f, csrf.current).then((ok) => { if (ok) { setSignOutFailed(false); setView({ kind: "signedOut" }); } else setSignOutFailed(true); });
+  }, [f]);
+
+  switch (view.kind) {
+    case "loading": return h("main", { id: "main", className: "console-plain" }, h("p", null, "Loading the console"));
+    case "unavailable": return h(Plain, { title: "This is unavailable right now" }, h("p", null, "Try again in a moment."), h("button", { type: "button", onClick: () => void first() }, "Try again"));
+    case "ended": return h("div", { role: "alert" }, h(Plain, { title: "Your session has ended" }, h("p", null, "Sign in again to continue."), h(SignInLink, null)));
+    case "signedOut":
+      if (path === "/refused") {
+        return h(Plain, { title: "This is unavailable" }, h("p", null, "This account cannot use the console. If you think this is wrong, ask your administrator."), h(SignInLink, null));
+      }
+      return h(Plain, { title: "Noema console" }, h("p", null, "Sign in with your company account to use the console."), h(SignInLink, null));
+    case "ready":
+      return h("div", { className: "console-shell" },
+        h(Chrome, { s: view.session, lost: view.lost, signOut, failed: signOutFailed }),
+        h(Nav, { screens: view.session.screens, current: path }),
+        h(Body, { s: view.session, path }));
+  }
+}
