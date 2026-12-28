@@ -102,6 +102,7 @@
         "KILL_SWITCH_CLEARED",
         "KILL_SWITCH_CLEAR_REFUSED",
         "FIELD_TRUNCATED",
+        "ANCHOR_CORRECTED",
         "TRIPWIRE_RULES_REFUSED"
       ]
     },

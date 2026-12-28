@@ -14,8 +14,9 @@ REC-07, SEC-16; REQ-AUD-007, REQ-AUD-005, REQ-SEC-004. SoT: INV-11, INV-12, A189
 
 - `Reader{Source, Clock, Tolerance}.Read(ctx, tenant)` returns `Status{State, Reason, LastResult, LastAnchorAt, LastAnchorSeq, LastVerifiedAt}`. A time that is not known is nil (the console shows "No data"), never a zero time.
 - CURRENT needs: a stored result; the chain verified; the anchor check found anchors and none disagreed; a newest matching anchor; the verification and that anchor each no older than the tolerance (exactly the tolerance still counts); neither stamped after the reader's clock.
-- No result, no tolerance (`Tolerance <= 0`), an unreadable chain or store, anchors not checked, a stamp from the future or a failed source: UNKNOWN. A chain break, anchor findings, no anchor, or a result older than the tolerance: STALE. A source error returns UNKNOWN together with the error.
+- No result, no tolerance (`Tolerance <= 0`), an unreadable chain or store, anchors not checked, a stamp from the future or a failed source: UNKNOWN. A malformed anchor (every finding of the result is a malformed object, A2240) is an ERROR: UNKNOWN, reason and last result `ANCHOR_MALFORMED`. A chain break, anchor findings that include a mismatch or a truncation, no anchor, or a result older than the tolerance: STALE. A source error returns UNKNOWN together with the error.
 - `ToleranceFromEnv` reads `NOEMA_ANCHOR_CURRENCY_TOLERANCE_S`: required, whole seconds, no default.
+- `PostureOf(status)` (A2240; design A2090) says what a status allows: only CURRENT allows acting alone; every other state, a malformed anchor included, stops acting alone and needs a confirmation for every consequential write; reads go on in every state. It is a pure function; Trust's key-and-anchoring check (SEC-24) and the console are its consumers, and neither is on `main` yet.
 - `PGSource{DB}` reads the newest row (by insertion order) of `record_verification_result` through a login that holds SELECT on it: the verification login (every tenant) or a tenant's trust login (own rows only, by row security).
 
 ## What is not done
