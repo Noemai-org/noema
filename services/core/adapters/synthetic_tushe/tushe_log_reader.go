@@ -93,14 +93,14 @@ func (r *TusheReader) get(ctx context.Context, path string, query url.Values) (i
 	req.Header.Set("Accept", "application/json")
 	res, err := r.http.Do(req)
 	if err != nil {
-		return 0, nil, nil, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return 0, nil, nil, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	defer func() { _ = res.Body.Close() }() // read in full below; a failed close afterwards is not actionable
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if err != nil {
 		// A body that cannot be read to its end is a transport failure (a stall until the deadline, a reset, a short body under its Content-Length), never schema corruption
 		// (Codex P2 on noema#711): it is UNAVAILABLE with the same codes as a failure before the headers.
-		return 0, nil, nil, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return 0, nil, nil, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	if len(raw) > maxBody {
 		return 0, nil, nil, &adapters.ReadError{Failure: adapters.ReadMalformed, RawCode: strconv.Itoa(res.StatusCode) + ":TOO_LARGE_OR_CUT"}

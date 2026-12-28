@@ -1,13 +1,13 @@
 package main
 
 // EXE-18 (REQ-TRU-010, REQ-TRU-012; INV-03, INV-04; A2037; SYNTHETIC): a console handoff never counts against an hourly limit and is never blocked by one. Trust's real intake, recorder and rate adapter run over one
-// PostgreSQL, with the pack's own limit of the case write used up, which the plan of the matter may use: the matter is still decided ESCALATE, on the Record, in the console's list as waiting, and opened, and the opening changes no counter.
+// PostgreSQL, with the pack's own limit of the write of the matter used up: the matter is still decided ESCALATE, on the Record, in the console's list as waiting, and opened, and the opening changes no counter.
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,35 +25,15 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/policy"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
-	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
-// handoffTrust authorises the case write beside the write asked for, and its policy hands the matter off for reason. While wait is set its evidence is still converging, so Trust answers WAIT. With direct it is asked
-// for the case write itself, which its policy permits.
+// handoffTrust hands the matter of the write asked for off, for reason. While wait is set its evidence is still converging, so Trust answers WAIT. With direct it permits
+// the write.
 type handoffTrust struct {
 	*us18Trust
 	reason string
 	wait   bool
 	direct bool
-}
-
-func (handoffTrust) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
-	return []string{tstCreate}, nil
-}
-
-func (h *handoffTrust) Requested(ctx context.Context, a intake.AdmittedIntent) (intake.Capability, bool, error) {
-	if h.direct {
-		return intake.Capability{ID: tstCreate, Registered: true}, true, nil
-	}
-	return h.us18Trust.Requested(ctx, a)
-}
-
-func (h *handoffTrust) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
-	return []string{tstCreate}, nil
-}
-
-func (h *handoffTrust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: tstCreate, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
 }
 
 func (h *handoffTrust) Reconcile(ctx context.Context, tenant, snapshot string) (intake.Reconciliation, error) {
@@ -85,10 +65,13 @@ func newHandoffWorld(t *testing.T) (w *us18World, trust *handoffTrust, adm *pgxp
 	w = newUS18World(t, noConfirmation{})
 	trust = &handoffTrust{us18Trust: w.svc.Ports.Intents.(*us18Trust), reason: "zz.reason.handed_off"}
 	w.svc.Ports.Policies, w.svc.Ports.Capabilities, w.svc.Ports.Reconciler, w.svc.Ports.Planner = trust, trust, trust, trust
-	w.svc.Runnable, w.svc.Escalation = trust, trustrecorder.NewEscalationSet(tstCreate)
+	w.svc.Runnable = trust
 	adm = testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), confTenant, "admin")
-	if _, err := adm.Exec(deadline(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, $2, now())`, us18Pack.Capability, endOperator); err != nil {
-		t.Fatal(err)
+	for _, id := range governedWrites {
+		tierA(t, adm, id)
+		if _, err := adm.Exec(deadline(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, $2, now())`, id, endOperator); err != nil {
+			t.Fatal(err)
+		}
 	}
 	setHandoff(t, adm, w.app(), confTenant, us18Corr, 0, toConsole)
 	return w, trust, adm
@@ -99,8 +82,8 @@ func (w *us18World) app() *chain.Appender {
 	return &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil), Signers: recordsig.Local("us18", nil, "admin", "core-outcome", "core-workflows")}
 }
 
-// caseGrants plants n grants of the case write to the user, issued just now.
-func (w *us18World) caseGrants(n int) {
+// writeGrants plants n grants of the governed write to the user, issued just now.
+func (w *us18World) writeGrants(n int) {
 	w.t.Helper()
 	for i := range n {
 		if _, err := w.admin.Exec(deadline(w.t), fmt.Sprintf(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
@@ -110,7 +93,7 @@ func (w *us18World) caseGrants(n int) {
 		}
 		if _, err := w.admin.Exec(deadline(w.t), fmt.Sprintf(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 			VALUES ('grt_RATE%[1]d', '%[2]s', 'dec_RATE%[1]d', 'n_RATE%[1]d', jsonb_build_object('decision_id', 'dec_RATE%[1]d', 'tenant_id', '%[2]s', 'principal_id', '%[3]s', 'capability_id', '%[4]s') || `+testpg.GrantBoundSQL+`,
-			'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, i, confTenant, us18User, tstCreate)); err != nil {
+			'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, i, confTenant, us18User, us18Pack.Capability)); err != nil {
 			w.t.Fatal(err)
 		}
 	}
@@ -136,9 +119,9 @@ func (w *us18World) rowsOfEveryTable() map[string]int {
 
 func TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne(t *testing.T) {
 	w, _, adm := newHandoffWorld(t)
-	limit, declared := decPack(t).RatePerPrincipalPerHour(tstCreate)
+	limit, declared := decPack(t).RatePerPrincipalPerHour(us18Pack.Capability)
 	if !declared || limit < 1 {
-		t.Fatalf("the pack declares no hourly limit of the case write: %d, %v", limit, declared)
+		t.Fatalf("the pack declares no hourly limit of the write: %d, %v", limit, declared)
 	}
 	rates := func(limit int) *trustport.Rates {
 		t.Helper()
@@ -150,15 +133,15 @@ func TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne(t *testing.
 	}
 	over := func(limit int) bool {
 		t.Helper()
-		got, err := rates(limit).Exceeded(deadline(t), intake.RateQuery{TenantID: confTenant, PrincipalID: us18User, CapabilityID: tstCreate})
+		got, err := rates(limit).Exceeded(deadline(t), intake.RateQuery{TenantID: confTenant, PrincipalID: us18User, CapabilityID: us18Pack.Capability})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return got
 	}
-	w.caseGrants(limit)
+	w.writeGrants(limit)
 	if !over(limit) || over(limit+1) {
-		t.Fatalf("the rate of the case write is not exactly used up at %d", limit)
+		t.Fatalf("the rate of the write is not exactly used up at %d", limit)
 	}
 	w.svc.Rates = rates(limit)
 	w.seal("AA1", us18Pack.Before)
@@ -198,34 +181,32 @@ type everyLimit int
 
 func (l everyLimit) RatePerPrincipalPerHour(string) (int, bool) { return int(l), true }
 
-// REQ-TRU-012 (INV-03): the exemption is the handoff's, not the case write's. A person who asks for a case of their own is held to its hourly limit as before (RATE_LIMITED), and under the limit the recorder still
-// refuses a step of the escalation plan that follows no ESCALATE. Neither ends in a grant.
-func TestADirectAskForACaseIsHeldToItsHourlyLimitAndNeverGranted(t *testing.T) {
+// REQ-TRU-012 (INV-03): the exemption is the handoff's, not the write's. A person who asks for the write itself is held to its hourly limit: at the limit it is refused and nothing is granted, under it one grant is
+// issued, and that grant uses the hour up.
+func TestADirectAskForAWriteIsHeldToItsHourlyLimit(t *testing.T) {
 	w, trust, _ := newHandoffWorld(t)
 	trust.direct = true
-	w.seal("AA1", us18Pack.Before)
 	const planted = 2
-	w.caseGrants(planted)
-	for _, c := range []struct {
+	w.writeGrants(planted)
+	for i, c := range []struct {
 		limit   int
 		outcome decide.Outcome
-		reason  string
-	}{{planted + 1, decide.Unknown, "INTERNAL_ERROR"}, {planted, decide.Reject, "RATE_LIMITED"}} {
+		reasons []string
+		grants  int
+	}{{planted, decide.Reject, []string{"RATE_LIMITED"}, 0}, {planted + 1, decide.Allow, nil, 1}, {planted + 1, decide.Reject, []string{"RATE_LIMITED"}, 0}} {
 		r, err := trustport.NewRates(trustport.PoolsOf(map[string]*pgxpool.Pool{confTenant: w.trust}), everyLimit(c.limit), 10*time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}
 		w.svc.Rates = r
+		w.seal([]string{"AA1", "BB2", "CC3"}[i], us18Pack.Before) // each ask reads its own evidence: one input has one stored decision
 		res := w.evaluate(w.snap)
-		if got := reasonsOf(res.Decision); res.Decision.Outcome() != c.outcome || len(got) != 1 || got[0] != c.reason || len(res.GrantIDs) != 0 {
-			t.Errorf("%d cases in the hour, a limit of %d: %s %v, grants %v, %v; want %s %s and no grant", planted, c.limit, res.Decision.Outcome(), got, res.GrantIDs, res.FailedError, c.outcome, c.reason)
+		if got := reasonsOf(res.Decision); res.Decision.Outcome() != c.outcome || !slices.Equal(got, c.reasons) || len(res.GrantIDs) != c.grants {
+			t.Errorf("ask %d, a limit of %d: %s %v, grants %v, %v; want %s %v and %d grants", i, c.limit, res.Decision.Outcome(), got, res.GrantIDs, res.FailedError, c.outcome, c.reasons, c.grants)
 		}
-		if c.outcome == decide.Unknown && !errors.Is(res.FailedError, trustport.ErrRecordRequest) {
-			t.Errorf("under the limit it failed on %v, want the recorder's refusal", res.FailedError)
-		}
-		if n := w.count(`SELECT count(*) FROM decision_grant`); n != planted {
-			t.Errorf("%d grants, want the %d planted ones", n, planted)
-		}
+	}
+	if n := w.count(`SELECT count(*) FROM decision_grant`); n != planted+1 {
+		t.Errorf("%d grants, want the %d planted ones and one", n, planted)
 	}
 }
 

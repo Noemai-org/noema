@@ -110,3 +110,46 @@ This branch (`feat/EXE-05-logged-reference`, from `main`) replaces noema#1648 an
 - Open questions (owner): the two dead lines of `deploy/compose/bench-stack.yml` (IL); DEBT-78 (the Repo Steward).
 - Files to read first: `services/core/cmd/core/compose_archetypes.go`, `services/core/evidence/caseread/references.go`.
 - Do not touch: the grant-signing line of the rig in `rcv04_g2_partial_test.go` before noema#1625 merges.
+
+# Session 2026-12-24 WAT · EXE-05 · G2: the four write capabilities, end to end
+
+## Session summary
+- What changed: `services/core/cmd/core/exe05_four_writes_test.go` (new). Tests only.
+- Why: the done_when, "Each capability reaches ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure".
+- What it shows: on real PostgreSQL, the case target's own binary and the composed Verifier, each capability is found by its archetype in the pack. In a clean run each is ACHIEVED. With the target's own fault (an error before commit) each is NOT_ACHIEVED. A reference of another epoch neither counts nor stands in for ours, a second one is NOT_ACHIEVED, and a partial list is UNKNOWN.
+- Tests added (REQ-EXE-003, REQ-EXE-007, REQ-VER-001, INV-04, INV-19): `TestEachOfTheFourWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails`, `TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs`, `TestASecondReferenceIsNotAchievedAndAPartialListIsUnknown`.
+- Red: none of its own. It passes on the code below it by design; the reader's red is `6f8a76754`.
+- Not covered: Trust is a stand-in that signs the grants (g2pTrust), so this is not the customer path.
+
+# Session 2026-12-26 WAT · EXE-05 · G2: the governed writes of the wedge, verified on their targets (A2310)
+
+## Session summary
+- What changed: `services/core/cmd/core/exe05_wedge_writes_test.go` (new); RCV-06's rig (`rcv06_rig_test.go`, `rcv06_target_test.go`) now takes the write to make, and `packDescriptorsOf` the pack file. Tests only.
+- Why: A2310. G2's item is the four wedge writes verified on the ledger target. Before this, the pack's composition of each was tested (`gw1_composition_test.go`), but only the reversal was run and verified against a real target in `cmd/core`.
+- What it shows, on PostgreSQL 17 and each target's own binary and database, over the binding file the bench uses: reversing a failed debit, refunding an unmatched charge, placing a hold, and changing a contact (an email, and a phone). Each runs three times:
+  - clean: ACHIEVED, COMPLETED, and one more effect in the target's own truth;
+  - `lying_ack` (the target acknowledges and writes nothing): NOT_ACHIEVED, never COMPLETED, no effect;
+  - `crash_midway` (a 5xx): the receipt is OUTCOME_UNKNOWN, the verdict NOT_ACHIEVED, no effect.
+  In all fifteen the Record holds one GRANT_SPENT, DISPATCH_ATTEMPTED, RECEIPT and VERDICT, in that order, and its chain verifies.
+- Tests added (REQ-EXE-001, REQ-VER-001, REQ-REC-001; INV-03, INV-04, INV-07, INV-17): `TestEXE05A2310EachWedgeWriteIsVerifiedOnItsTarget`.
+- Red: none of its own; the core already behaves. Hand mutants, all five caught: the refund's effect read as a reversal; the hold's effect read with another status; the refund sent as a reversal; NOT_ACHIEVED returned as ACHIEVED; the contact's value and its hash swapped.
+- **Found and repaired:** a hold or a contact change that was NOT_ACHIEVED ended in PLANNED with an error and nobody told. The rig now asks the real Trust (`rcv06_trust_test.go`: intake, T1 to T15), which separates two cases:
+  - `lying_ack`: Trust already escalated, with one grant and the defect alert on the Record (PERD §30.2, A1549). The error came only from the rig's old stand-in for Trust, which signed a second grant. The rig is corrected.
+  - `crash_midway`: a real defect. Trust gave a second ALLOW, and Execution refused its grant because the effect slot was still held. Two changes repair it. T12 asks whether the slot of the plan's step is held, and escalates (`trust/intake/held_slot.go`). If a slot is taken after that question, the Executor port reports a refused grant (`SLOT_HELD`) and the runner asks Trust again.
+  Neither change touches the slot rule, a budget, a contract or a migration. In all ten failed runs there is one grant, one dispatch and no effect, and the run ends in ESCALATING.
+- **Conflict raised:** the PERD's retry after a verified absence cannot run today; see the block below. Until it is settled, that case goes to a person.
+- Red: `run: orchestrator: execute: executorport: the Controller did not dispatch the grant`, on `place_hold`, `update_contact_email` and `update_contact_phone`, all `crash_midway`.
+- Tests added (REQ-EXE-009, REQ-RCV-001; INV-03, INV-17, INV-37; AGENT-08; US-16): `TestAWriteWhoseSlotIsHeldIsEscalatedWithBudgetLeft`, `TestAFreeSlotLetsTheWriteGoOn`, `TestASlotThatCannotBeReadFailsClosed`, `TestAReadAsksNoSlot`, `TestSlotHeldAnswersWhatTheSpendWouldMeet`, `TestHeldSlotsAnswersForTheTenantsOwnSlotAndNeverGuesses`, `TestHeldSlotsReadsTheFamilyOfTheTenantsOwnPack`, `TestAGrantTheHeldSlotRefusedIsAReceiptClassAndNotAnError`, `TestNoOneGrantCanReleaseASlotAndTakeItAgain`.
+- Hand mutants of the repair: 11 run, 11 caught (the held answer ignored; a read error ignored; a read action asked; the Record-only flag dropped; another reason code; the port back to an error; the runner refusing the class; a tenant with no view called free; an APPLIED slot called free; the tenant's own pack ignored; the view not plugged in the whole core). One, the read action, survived at first; its test was made stricter.
+- To know: a second hold or contact change on the same target after a successful one also meets a held slot. It was already refused at the spend; it now goes to a person.
+- Not covered: the contact is on the customer target, not the ledger (the pack binds it there). Trust's decision steps are real, but the reads behind them (evidence, policy, plan, confirmation) and the recorder that issues the grant are doubles, so this is not the whole customer path. The engine-backed ledger is not run here.
+
+```
+CONFLICT DETECTED
+Affected IDs: INV-03, INV-17, INV-31, INV-37, US-16, REQ-EXE-009, REQ-RCV-001, EC-E02; rulings A921, A944, A986, A1005
+Statements in conflict: "NOT_ACHIEVED (target reachable, effect verifiably absent) | QUERYABLE_BY_KEY / NATIVE_IDEMPOTENT | < 2 dispatches | ALLOW retry: new grant, same key, attempt + 1" (PERD v1.40 §30.2) vs "the release also compares the grant's slot_epoch with the slot's epoch" (A944) together with "the spend refuses unless the reserved epoch equals the grant's slot_epoch" (A1005)
+Evidence: the slot is held after the first dispatch, so the retry must release it and take it again. effect_slot_release (migrations 0049, 0059) runs only in the transaction that spends the new grant, and only for a grant that names the held epoch N. effect_slot_reserve then takes epoch N + 1, and the spend (execution/ledger/spend.go, reserveSlot) refuses a grant whose epoch is not the reserved one. A grant is spent once, so no grant can be the retry's. Test: TestNoOneGrantCanReleaseASlotAndTakeItAgain (platform/db). Also not built: the call of the release in the spend, the finding of absence after NOT_ACHIEVED, and Trust's evidence_finding_ref.
+Proposed alternatives: (1) amend A1005: when the grant itself released epoch N in the same transaction, the spend accepts the reserved epoch N + 1. Blast radius: spend.go, the three unbuilt parts, their tests; no migration, and every other epoch is still refused. (2) amend A944: the release takes a grant that names epoch N + 1. Blast radius: a new migration for effect_slot_release, the slot tests, the three unbuilt parts. (3) no automatic retry of a write that holds a slot: a person decides. Blast radius: PERD §30.2 row 3 and EC-E02 for slot-governed writes; no code. Recommended: (1), the smallest change that keeps the slot's protection.
+Safer reading applied meanwhile (AGENT-20): (3). A write whose slot is held is never allowed again; Trust escalates. The slot rule is unchanged.
+Decision required from: founders
+```

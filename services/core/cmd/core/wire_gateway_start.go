@@ -139,7 +139,8 @@ type startJob struct {
 	session orchestrator.Session
 	turn    orchestrator.Turn
 	// do, when set, is the job's run in place of RunWrite (BEN-39 P6b: a proposal's RunProposal on the same one pool); turn.InvestigationID names it for the failure report.
-	do func(ctx context.Context) error
+	do     func(ctx context.Context) error
+	follow *followJob // set for a follow-up (INP-01)
 }
 
 // turnStarter is the Start of the gateway over one bounded pool. It holds no state that outlives the process: what has run is read from the investigation's own row.
@@ -148,6 +149,7 @@ type turnStarter struct {
 	stores startStores
 	runner turnRunner
 	failed func(investigationID string, err error)
+	follow *followUps // the follow-up path (INP-01), set once by the composition before the route is served
 
 	mu       sync.Mutex
 	closed   bool
@@ -198,6 +200,12 @@ func (s *turnStarter) run(base context.Context, j startJob) {
 		}
 		return
 	}
+	if j.follow != nil {
+		if err := s.runFollowUp(ctx, j); err != nil {
+			s.failed(j.turn.InvestigationID, err)
+		}
+		return
+	}
 	if _, err := s.runner.RunWrite(ctx, j.session, j.turn); err != nil {
 		s.failed(j.turn.InvestigationID, err)
 	}
@@ -234,6 +242,10 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	sess := orchestrator.Session{TenantID: t.TenantID, PrincipalID: t.PrincipalID, Role: string(session.RoleEndUser), AuthnRef: t.SessionID, PrincipalType: principalType, AssertedBy: t.AssertedBy}
 	// t.SessionID is the authenticated session's reference, put on the identity by the edge's session middleware (gatewayIdentity): the store writes it with the role as the investigation's
 	// recorded session (A441, INV-12). It is never read from the request body.
+	turn := orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID, PackRef: t.PackRef}
+	if t.ConversationRef == invID {
+		return s.startFollowUp(ctx, sess, t, turn) // the gateway recorded it in the conversation it names (INP-01)
+	}
 	sctx, cancel := context.WithTimeout(ctx, s.cfg.Start)
 	defer cancel()
 	inv, _, err := store.Start(sctx, sess, investigations.StartRequest{InvestigationID: invID, CorrelationID: t.CorrelationID, InputReceivedRef: t.Input.EventID})
@@ -243,27 +255,33 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	if inv.Version > 0 {
 		return nil // it has moved: it was run, or is being run, and a run is never made twice
 	}
-	job := startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID, PackRef: t.PackRef}}
-	return s.submit(job)
+	_, err = s.enqueue(startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: turn})
+	return err
 }
 
 // submit hands one job to the pool unless the same key is in flight in this process: nil when it is taken or already running, ErrStartBusy when the pool has no
 // room and ErrStartClosed after the shutdown began. It is Start's hand-over, for a caller that has made or found the investigation itself (BEN-39 P6b).
 func (s *turnStarter) submit(job startJob) error {
+	_, err := s.enqueue(job)
+	return err
+}
+
+// enqueue gives the job to the pool. taken is false, with no error, when the same input is already in this process.
+func (s *turnStarter) enqueue(job startJob) (taken bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return ErrStartClosed
+		return false, ErrStartClosed
 	}
 	if _, running := s.inflight[job.key]; running {
-		return nil
+		return false, nil
 	}
 	select {
 	case s.queue <- job:
 		s.inflight[job.key] = struct{}{}
-		return nil
+		return true, nil
 	default:
-		return ErrStartBusy
+		return false, ErrStartBusy
 	}
 }
 
@@ -299,9 +317,9 @@ func closeInReverse(closers ...func()) func() {
 // gatewayService is the Input Gateway with its Start, its pools and its readiness. Open is true from the end of buildGatewayService until Close.
 type gatewayService struct {
 	Gateway *inputgateway.Gateway
-	starter *turnStarter // the one bounded pool of investigation workers; Mode 2's runs use it too (BEN-39 P6b, wire_proposals_compose.go)
 	closeFn func()
 	open    atomic.Bool
+	starter *turnStarter // the one bounded pool of investigation workers, for the follow-up path (INP-01) and Mode 2's runs (BEN-39 P6b, wire_proposals_compose.go); nil without them
 }
 
 // Close stops reporting ready, then closes in reverse of opening: the gateway's per-tenant pools, then the workers (drained). Safe to call more than once.

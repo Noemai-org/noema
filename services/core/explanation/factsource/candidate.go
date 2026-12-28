@@ -94,11 +94,6 @@ func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref
 	return facts, unknowns, nil
 }
 
-// CaseFacts is the three case kinds as unknowns (A556): nothing here reads a case receipt, a plan or an SLA event, so nothing is invented.
-func (s *MovementSource) CaseFacts(asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
-	return Case(s.cfg, CaseRow{Status: contracts.EnumsV1FactStatusUNAVAILABLE}, asOf, label)
-}
-
 // movementOf maps the candidate to the masking core's row, carrying only what the three kinds show, each found by the role the pack gives its field (A1108). The account is the
 // suffix field's value and only when it is exactly four ASCII digits; a time that is not RFC 3339 with an offset is the zero time (an unknown); the amount and its unit go through as
 // given, and the core refuses what it cannot show. An amount the candidate does not give is below zero, which the core refuses too. No other field is carried.

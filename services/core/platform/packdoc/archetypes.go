@@ -15,8 +15,6 @@ const (
 )
 
 var (
-	// ErrArchetypeUnbound means the pack binds no capability to the archetype, so the pack has no such step.
-	ErrArchetypeUnbound = errors.New("packdoc: the pack binds no capability to the archetype")
 	// ErrArchetypeTwice means one capability or one archetype is bound twice, so nobody can tell which binding is the pack's word.
 	ErrArchetypeTwice = errors.New("packdoc: the pack binds a capability or an archetype twice")
 )
@@ -42,18 +40,4 @@ func Archetypes(raw []byte) (map[string]Archetype, error) {
 		out[string(id)] = kind
 	}
 	return out, nil
-}
-
-// CapabilityOf is the one capability the pack binds to the archetype. A pack that binds none is ErrArchetypeUnbound: nothing is guessed from a capability's name.
-func CapabilityOf(raw []byte, kind Archetype) (string, error) {
-	kinds, err := Archetypes(raw)
-	if err != nil {
-		return "", err
-	}
-	for id, k := range kinds {
-		if k == kind {
-			return id, nil
-		}
-	}
-	return "", ErrArchetypeUnbound
 }
