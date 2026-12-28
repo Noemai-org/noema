@@ -84,6 +84,26 @@ class CliTest(unittest.TestCase):
             self.assertIn(table["g2"]["status"], ("ALL_PASS", "NOT_PASSING"))
             self.assertIn("G2:", (root / "out" / "story-table.md").read_text())
 
+    def test_the_whole_suite_is_named_by_its_own_manifest_and_a_folder_of_another_suite_is_refused(self) -> None:
+        """SR on noema#1832: only a run of every case of the G2 suite can have a gate result, so the scorer is told which suite that is."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root)
+            code, printed = run_cli(root, root / "out", "--story-table", "--whole-suite", str(root / "manifest.json"))
+            self.assertEqual(2, code)
+            self.assertIn("is not the G2 suite", printed)
+            self.assertFalse((root / "out" / "story-table.json").exists())
+
+    def test_a_recorded_score_refuses_a_rehearsal_in_every_input_that_holds_results(self) -> None:
+        """BEN-12 (F-8, AGENT-21): the results, the replay's and each repeat's. A rate taken from a rehearsal's answers would be read as evidence."""
+        for flag in ("--results", "--replay-results", "--repeat-results"):
+            with self.subTest(flag), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write_tree(root)
+                before = ("--repeat-results", str(write_repeat(root, "real", "run_1"))) if flag == "--repeat-results" else ()
+                code, printed = run_cli(root, root / "out", *before, flag, str(write_repeat(root, "other", "Rehearsal-2")))
+                self.assertEqual((2, True, False), (code, "Rehearsal-2 is a SYNTHETIC REHEARSAL" in printed, (root / "out").exists()), printed)
+
     def test_four_repeat_runs_make_pass_k_available(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

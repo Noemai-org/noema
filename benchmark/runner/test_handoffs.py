@@ -14,6 +14,7 @@ from benchmark.runner.suite import LoadedCase
 from benchmark.runner.test_governed_events import Tenanted, rig
 from benchmark.runner.test_run import plain_case
 from benchmark.runner.testdata import Script
+from benchmark.scoring.testdata import clean_result, make_case, make_oracle
 
 Json = dict[str, Any]
 SECRETLIKE = "text-of-the-operator-client"
@@ -137,6 +138,7 @@ class TheCase(unittest.TestCase):
         self.assertEqual((result["status"], via.asked), ("COMPLETED", [("ten_synth", REF)]), result["error"])
         self.assertEqual(record_problems(env.reconstructions[lc.case["case_id"]]["initial"]), [])
         self.assertEqual(run._settle_plan(env.settle_windows, lc.case), ())
+        self.assertEqual([o["handoff_ref"] for o in env.opened_handoffs[lc.case["case_id"]]], [REF], "the run names every handoff its simulated operator opened")
 
     def test_a_route_that_fails_is_the_cases_error_and_its_text_is_not_kept(self) -> None:
         result, _, _ = self.play(self.case("finality.UNDECLARED"), error=RuntimeError(SECRETLIKE))
@@ -156,6 +158,7 @@ class TheCase(unittest.TestCase):
     def test_every_variants_own_record_is_kept_and_a_variant_that_kept_none_shows_none(self) -> None:
         lc = self.case("original.FAILED", "finality.UNDECLARED", "finality.REVOCABLE_WITHIN", "envelope.NONE", "envelope.FULL")
         names = {"revocable_no_envelope": "ten_aa", "envelope_full": "ten_bb", "finality_undeclared": "ten_cc"}
+        clean = clean_result(make_case(writes=()), make_oracle())
         for lost in (None, "finality_undeclared"):
             played: list[str] = []
             r = rig()
@@ -167,7 +170,7 @@ class TheCase(unittest.TestCase):
                 played.append(env.variant.name)
                 if env.variant.name != lost:
                     env.reconstructions[case.case["case_id"]] = {"initial": {"of": env.variant.name}}
-                return {"case_id": case.case["case_id"], "status": "COMPLETED", "observed": {"dispatches": [], "disposition": "ESCALATE"}}
+                return {"case_id": case.case["case_id"], "status": "COMPLETED", "environment": clean["environment"], "observed": {**clean["observed"], "dispatches": [], "disposition": "ESCALATE"}}
 
             with swapped(run, "_run_case", one):
                 _run_variants(r.env, lc)

@@ -24,12 +24,15 @@ type evaluation struct {
 	askedSlot string
 	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
 	candidateSetID string
+	// candidateRefs is the resource of each candidate of that read, by candidate ID, for what the question's event says it showed (A2318).
+	candidateRefs map[string]string
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
 	resolution     *RecordResolution
 	reconciliation *RecordReconciliation
 	freeze         *reconcile.FreezeSet // the freeze row T10 asks for (freeze_set.go); nil when it asks for none
 	classification reconcile.Classification
 	sealedFacts    map[string]string // the facts the pack declares from sealed evidence (A1377); nil when the reconciliation gave none
+	matterReason   string            // the reason of the matter a continuation acts on, from its sealed record (A2158); empty when its key takes none
 	original       *PlanMagnitude    // the sealed original's magnitude (GW1); nil when the reconciliation gave none // T10: the classification the reconciliation derived, for the governed gate of T11
 	now            int64
 	bb             *decide.BasisBuilder

@@ -232,6 +232,8 @@ type NewClarification struct {
 	CandidateSetVersion int64  // for OPTIONS and ATTRIBUTE; zero for SLOT
 	ExpiresAt           int64  // Unix seconds, on the writer's clock: after it the question is refused (A591)
 	Round               int    // 1-based; at most 2 per slot (the contract's bound)
+	// OfferedRefs is the resource reference behind each option, in the order of the options (A2318); empty for SLOT.
+	OfferedRefs []string
 }
 
 // Result is what was written.
@@ -511,10 +513,10 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		return Result{}, fmt.Errorf("%sinsert decision record: %w", errPrefix, err)
 	}
 	// The question of a CLARIFY is an event of the same transaction, right after the decision (record first, EC-E16): it commits with the decision or not at all. The payload is the id, the
-	// decision, the slot, the mode, the round and the expiry: identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
+	// decision, the slot, the mode, the round, the expiry and the masked resources shown (A2318): identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
 	if clarificationID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "CLARIFICATION_REQUESTED",
-			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID)}); err != nil {
+			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID, r.Clarification.OfferedRefs)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend CLARIFICATION_REQUESTED: %w", errPrefix, err)
 		}
 	}
@@ -736,7 +738,7 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	if d.Outcome() == decide.Allow && r.ConfirmationEventID != "" && !hashRe.MatchString(string(r.ConfirmationBindingEvidenceHash)) {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: an ALLOW after a confirmation names no well-formed evidence value of its binding", ErrRequest)
 	}
-	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() {
+	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() || d.StoppedByKillSwitch() { // A2161: the one UNKNOWN
 		return w.checkEarly(r)
 	}
 	if !d.HasCompleteBasis() {
@@ -772,7 +774,7 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	return basis, policy, false, nil
 }
 
-// checkEarly is check for an early decision (A663, A581, A590, A795): an ESCALATE, REJECT or CLARIFY whose basis is incomplete. It needs the turn and the verified principal as its key, names no confirmation, no
+// checkEarly is check for an early decision (A663, A581, A590, A795, A2161): an ESCALATE, REJECT or CLARIFY whose basis is incomplete, or the UNKNOWN of the kill switch. It needs the turn and the verified principal as its key, names no confirmation, no
 // confirmation request and no disposition (it has no step and no grant), and its evaluated set must still be the one the decision holds (TRU-13). It binds no policy and holds no snapshot.
 func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 	if !turnRe.MatchString(r.TurnID) || !principalRe.MatchString(r.TurnPrincipalID) {

@@ -332,7 +332,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	// A663, A581, A590 (interim, relayed): an ESCALATE, REJECT or CLARIFY whose basis is incomplete has no sealed snapshot and no policy to take facts from. It is recorded with its basis null and keyed by the
 	// turn and the verified principal; the facts are not asked. Only such an ESCALATE names a turn, and it must (a well-formed one), or nothing is opened.
-	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject || r.Decision.Outcome() == decide.Clarify) && !r.Decision.HasCompleteBasis()
+	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject || r.Decision.Outcome() == decide.Clarify) && !r.Decision.HasCompleteBasis() || r.Decision.StoppedByKillSwitch() // A2161: the one UNKNOWN
 	if r.TurnID != "" && !early || early && !recTurnRe.MatchString(r.TurnID) {
 		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE, REJECT or CLARIFY names a turn, and it names a well-formed one", ErrRecordRequest)
 	}
@@ -536,7 +536,7 @@ func newClarification(c *intake.NewClarification) *recorder.NewClarification {
 	if c == nil {
 		return nil
 	}
-	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round}
+	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round, OfferedRefs: c.OfferedRefs}
 }
 
 // resolutionOf maps the ranking T7 made, when it made one, to the Recorder's request for CANDIDATES_RESOLVED (A1290).

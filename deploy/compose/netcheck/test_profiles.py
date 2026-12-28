@@ -3,9 +3,11 @@
 correct running profile and fail on each way it can be wrong. What a profile must START is profiles.py's (SEC-11, noema#114). Run: python3 deploy/compose/netcheck/test_profiles.py"""
 import importlib.util
 import json
+import inspect
 import pathlib
 import re
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("matrix", pathlib.Path(__file__).resolve().parent / "matrix.py")
 matrix = importlib.util.module_from_spec(spec)
@@ -161,6 +163,23 @@ class LiveExpectation(unittest.TestCase):
             for target in matrix.ORACLE_TARGETS:
                 if target in matrix.TARGETS and not target.startswith("sentinel-"):
                     self.assertEqual(matrix.live_expectation(source, target, everything), "refused", (source, target))
+
+
+class EachFileIsGivenOnce(unittest.TestCase):  # BEN-12: two merges each added the mode overlay, and Compose refused the doubled list on some runs only
+    def test_no_optional_stack_gives_compose_the_same_file_twice(self) -> None:
+        seen = []
+
+        def record(cmd, **_):
+            seen.append([cmd[i + 1] for i, a in enumerate(cmd) if a == "-f"])
+            return mock.Mock(returncode=0, stdout="{}", stderr="")
+
+        flags = [name for name in inspect.signature(profiles.resolved).parameters if name.startswith("with_")]
+        self.assertIn("with_modes", flags)
+        with mock.patch.object(profiles.subprocess, "run", record):
+            for flag in flags:
+                profiles.resolved("bench", **{flag: True})
+        for flag, files in zip(flags, seen, strict=True):
+            self.assertEqual(sorted(set(files)), sorted(files), flag)
 
 
 if __name__ == "__main__":

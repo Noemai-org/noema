@@ -79,7 +79,7 @@ var projections = map[string]projection{
 	"INPUT_RECEIVED":               {secRequest, basisPrincipal, []string{"channel", "locale", "request_id"}, nil},
 	"INTENT_ADMITTED":              {secRequest, basisPrincipal, []string{"intent_node", "intent_id"}, nil},
 	"INTENT_REJECTED_AT_GATE":      {secRequest, basisRule, []string{"reason_codes"}, nil},
-	evClarify:                      {secAmbiguity, basisRule, []string{"clarification_id", "reason_codes"}, nil},
+	evClarify:                      {secAmbiguity, basisRule, []string{"clarification_id", "reason_codes", "offered_refs"}, nil},
 	"CLARIFICATION_ANSWERED":       {secAmbiguity, basisPrincipal, []string{"clarification_id"}, nil},
 	"CLARIFICATION_EXPIRED":        {secAmbiguity, basisRule, []string{"clarification_id"}, nil},
 	"CANDIDATES_RESOLVED":          {secResolution, basisRule, []string{"state", "resolved_target", "candidate_count", "top_bp", "second_bp", "margin_bp"}, nil},
@@ -150,9 +150,11 @@ const (
 )
 
 var (
-	factKeyRe   = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	packIDRe    = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
-	resourceRe  = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`)
+	factKeyRe  = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	packIDRe   = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
+	resourceRe = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`)
+	// maskedRefRe is resourceRe for a reference Trust stored masked (A2318): the id may hold the mark of a hidden digit.
+	maskedRefRe = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.*-]{1,64}$`)
 	upperCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 	// digestRe is a SHA-256 digest as the Record writes it (common.v1 Hash). It is masked like any other string when it holds a long run of digits, because reconstruction.v3 and v4 refuse such a fact (A278); the whole digest is in the Record and in the exported bundle (REQ-AUD-007).
 	digestRe    = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
@@ -271,13 +273,17 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return maskText(s), nil
 	case "rule_ids":
 		return ruleIDsFact(key, v)
-	case "disclosed_refs":
+	case "disclosed_refs", "offered_refs":
+		shape := resourceRe
+		if key == "offered_refs" { // the resources behind the options of a question (A2318), stored masked
+			shape = maskedRefRe
+		}
 		list, err := listFact(key, v)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range list {
-			if !resourceRe.MatchString(r) {
+			if !shape.MatchString(r) {
 				return nil, projErr("%s holds %q, which is not a resource reference", key, r)
 			}
 		}
