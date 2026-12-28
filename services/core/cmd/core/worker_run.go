@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 // worker_run.go: starting and stopping the core's Temporal worker (STM-04 slice 2; card status/STM-04.md; REQ-EXE-006, INV-30, AGENT-16). The connection is a seam, so the order of events is
@@ -125,10 +124,10 @@ func drainOnStop(ctx context.Context, rw *RunningWorker, bound time.Duration) (w
 	}
 }
 
-// startWorker dials, makes the worker for the configured task queue, registers exactly what `workflows` declares and starts it. Anything it cannot run (no configuration, no activities,
+// startWorker dials, makes the worker for the configured task queue, registers what it is given and starts it. Anything it cannot run (no configuration, nothing to register,
 // no dialer, a context with no deadline) is refused before a dial; a worker that does not start closes the connection it opened.
-func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Context, *WorkerConfig) (Connection, error), acts *workflows.EscalateActivities, more ...func(registry)) (*RunningWorker, error) {
-	if cfg == nil || acts == nil || dial == nil {
+func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Context, *WorkerConfig) (Connection, error), register ...func(registry)) (*RunningWorker, error) {
+	if cfg == nil || len(register) == 0 || dial == nil {
 		return nil, notStarted(errors.New("a part is missing"))
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -139,7 +138,7 @@ func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Conte
 		return nil, notStarted(fmt.Errorf("dial: %w", err))
 	}
 	w := conn.NewWorker(cfg.TaskQueue)
-	registerWorker(w, acts, more...)
+	registerWorker(w, register...)
 	if err := w.Start(); err != nil {
 		conn.Close()
 		return nil, notStarted(fmt.Errorf("start: %w", err))

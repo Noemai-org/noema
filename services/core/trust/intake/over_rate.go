@@ -34,15 +34,11 @@ func (e *evaluation) refuseOverRate(ctx context.Context, d decide.Decision, trac
 }
 
 // overRate is the question of T11 (REQ-TRU-012): has the principal used up the hourly rate of any capability the plan may use. The tenant and the principal are the authenticated session's
-// (INV-12). It asks only for a request that leads to a write (T3), and only when the Rates port is composed: a nil port limits nothing. ratedCapabilities
-// says which ones a limit applies to: never a step of a recorded handoff (A1968, A2037), and always a step that a person asks for by itself. An error from the port is an error, never "not over the rate".
+// (INV-12). It asks only for a request that leads to a write (T3), and only when the Rates port is composed: a nil port limits nothing. A
+// handoff is no capability, so no limit applies to one (A1968, A2037). An error from the port is an error, never "not over the rate".
 func (e *evaluation) overRate(ctx context.Context, ids []string) (bool, error) {
 	if e.svc.Rates == nil || !e.late.needsWrite {
 		return false, nil
-	}
-	ids, err := e.ratedCapabilities(ctx, ids)
-	if err != nil {
-		return false, err
 	}
 	for _, id := range ids {
 		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,

@@ -30,7 +30,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 const endTenant = "ten_aa"
@@ -230,7 +229,7 @@ func TestA1869TheEndMovesAVerifiedHandoffToEscalatedOnceWithTheExistingPayload(t
 	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
 	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
 	w.verify(t, 1)
-	req := workflows.EndRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"}
+	req := endRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"}
 	if moved, err := w.ends.EndEscalation(endCtx(t), req); err != nil || !moved {
 		t.Fatalf("moved %v, %v; want moved", moved, err)
 	}
@@ -269,7 +268,7 @@ func TestA1869WithoutAVerifiedHandoffTheInvestigationStaysEscalating(t *testing.
 			prepare(t, w)
 			w.sweep(t, 10)
 			w.rec.IDs = noIDs{} // any attempt to write would fail: an end without proof makes none
-			moved, err := w.ends.EndEscalation(endCtx(t), workflows.EndRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"})
+			moved, err := w.ends.EndEscalation(endCtx(t), endRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"})
 			if err != nil || moved {
 				t.Fatalf("moved %v, %v; want nothing moved and no error", moved, err)
 			}
@@ -381,13 +380,13 @@ func TestA1434AnEndOfAnotherCaseOrOfAnInvestigationNotEscalatingMovesNothing(t *
 	w := newEndWorld(t)
 	w.seed(t, "inv_esc0001", "corr_esc0001", "ESCALATING")
 	w.seed(t, "inv_esc0002", "corr_esc0002", "WAITING")
-	if _, err := w.ends.EndEscalation(endCtx(t), workflows.EndRequest{TenantID: endTenant, CorrelationID: "corr_esc0002", InvestigationID: "inv_esc0001"}); !errors.Is(err, ErrEscalationEnd) {
+	if _, err := w.ends.EndEscalation(endCtx(t), endRequest{TenantID: endTenant, CorrelationID: "corr_esc0002", InvestigationID: "inv_esc0001"}); !errors.Is(err, ErrEscalationEnd) {
 		t.Fatalf("another correlation's investigation: %v; want ErrEscalationEnd", err)
 	}
-	if _, err := w.ends.EndEscalation(endCtx(t), workflows.EndRequest{TenantID: "ten_zz", CorrelationID: "corr_esc0001", InvestigationID: "inv_esc0001"}); !errors.Is(err, ErrEscalationEnd) {
+	if _, err := w.ends.EndEscalation(endCtx(t), endRequest{TenantID: "ten_zz", CorrelationID: "corr_esc0001", InvestigationID: "inv_esc0001"}); !errors.Is(err, ErrEscalationEnd) {
 		t.Fatalf("a tenant with no store: %v; want ErrEscalationEnd", err)
 	}
-	if moved, err := w.ends.EndEscalation(endCtx(t), workflows.EndRequest{TenantID: endTenant, CorrelationID: "corr_esc0002", InvestigationID: "inv_esc0002"}); err != nil || moved {
+	if moved, err := w.ends.EndEscalation(endCtx(t), endRequest{TenantID: endTenant, CorrelationID: "corr_esc0002", InvestigationID: "inv_esc0002"}); err != nil || moved {
 		t.Fatalf("an investigation that is WAITING: moved %v, %v; want nothing moved", moved, err)
 	}
 	for inv, st := range map[string]string{"inv_esc0001": "ESCALATING", "inv_esc0002": "WAITING"} {

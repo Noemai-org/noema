@@ -104,7 +104,7 @@ func newFlow(t *testing.T, auth verifier.Authenticity, failAppend int32) *flow {
 func newFlowOn(t *testing.T, auth verifier.Authenticity, failAppend int32, pool func(*world, *testing.T) *pgxpool.Pool) *flow {
 	t.Helper()
 	w := newWorld(t)
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ import bench_modes  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
 FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to
-WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
+WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-smoke-pr.yml": ("smoke",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
 Json = dict[str, Any]
 
 
@@ -78,7 +78,7 @@ class TheRecordOfTheModes(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(ROOT / "tools/ci/bench_modes.py"), "--seeds", str(SEEDS), "--tenants", "ten_aa ten_bb"], input=text, capture_output=True, text=True, timeout=20)
         good = run("\n".join(map(json.dumps, lines())) + "\n")
         self.assertEqual((good.returncode, good.stderr), (0, ""))
-        self.assertEqual(good.stdout.count("fin.cap.create_escalation_case GOVERNED"), 2)
+        self.assertEqual(good.stdout.count("fin.cap.refund_unmatched_charge GOVERNED"), 2)
         self.assertEqual((run("").returncode, run("not json\n").returncode, run("[]\n").returncode), (1, 1, 1))
 
 

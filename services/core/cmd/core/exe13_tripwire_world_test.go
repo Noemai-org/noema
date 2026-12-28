@@ -237,8 +237,8 @@ func (w *twWorld) issue(t *testing.T, tenant, principal, capability string) stri
 		t.Fatal(err)
 	}
 	now := twClock{}.Now().UTC()
-	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_tw%04d", n), DecisionID: fmt.Sprintf("dec_tw%04d", n), PrincipalID: principal, IntentHash: g2pHash(1), CapabilityID: capability,
-		TargetRef: "syn.record:R" + fmt.Sprint(n), ParamsHash: ph, EvidenceSetHash: g2pHash(2), PlanHash: g2pHash(3), PlanStep: 1, PolicyVersion: twPolicy + "@1.0", PackVersion: "syn@1",
+	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_tw%04d", n), DecisionID: fmt.Sprintf("dec_tw%04d", n), PrincipalID: principal, IntentHash: rcvHash(1), CapabilityID: capability,
+		TargetRef: "syn.record:R" + fmt.Sprint(n), ParamsHash: ph, EvidenceSetHash: rcvHash(2), PlanHash: rcvHash(3), PlanStep: 1, PolicyVersion: twPolicy + "@1.0", PackVersion: "syn@1",
 		NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339), Nonce: fmt.Sprintf("n_tw%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: fmt.Sprintf("corr_tw%04d", n)}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {

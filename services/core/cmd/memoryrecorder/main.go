@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -198,10 +199,18 @@ func outcome(err error) (int, answer) {
 }
 
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "ask the running process whether it answers, and exit")
+	flag.Parse()
 	s, err := loadSettings(os.Getenv)
 	if err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
 		os.Exit(2)
+	}
+	if *healthcheck {
+		if probeHealth(s) != nil {
+			os.Exit(1)
+		}
+		return
 	}
 	ln, err := net.Listen("tcp", s.listen)
 	if err != nil {

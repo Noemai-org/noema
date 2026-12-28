@@ -1,3 +1,18 @@
+# Wave manifest 2026-12-28 (HO; CI is read on the new heads only, A2319)
+
+Merge order for the Founder, after #1947 (the core-frozen-diff exemptions, A2309): #1942, then #1905, #1943, #1944, then #1945. Check each stacked PR's base is still open first (A941); #1942 is retargeted to main (release/G2-packs is in main).
+
+| PR | Base | Head | Still needs |
+|---|---|---|---|
+| #1947 | main | 77e09a821 | the Founder's merge; it is what turns core-frozen-diff green on the others |
+| #1942 | main | 593301040 | #1947 on main (core-frozen-diff); the smoke job (below); the Founder's reading |
+| #1905 | #1942's branch | 84104da76 | #1942 merged, then retarget |
+| #1943 | main | 51035835f | #1942 merged first (it carries #1942's commits); the Founder retargeted it to main |
+| #1944 | #1942's branch | e7288bd49 | #1942 merged; the Founder's approval of its workflow commit (given); a first CI run of the stacks (workflow_dispatch) |
+| #1945 | #1944's branch | e93e296da | #1944 merged; the same for its workflow commit |
+
+What is lost to the removal, plainly: (1) BEN-AUTH-0904 and BEN-HOST-0901 were timed by a slowed read of the case system; with it gone no producer places them, so they are named errors, never skipped. (2) The policy-publication cases (US-08, US-20) need a read delayed between a grant and its write; the same. (3) G2's A2158 matter-reason read of a case's own record is removed with the log-reference capability. (4) The smoke job of a PR has no recording of any generated scenario (every write moved to the ledger target, so the recordings are of other versions): it selects none and fails, as it must (a run of nothing is never a pass) until a new recorded run is made, the Founders' decision and a paid call, not requested here. (5) `.github/workflows/bench-smoke-pr.yml` still addresses mock-case; moving it is a workflow edit that needs the Founder's approval.
+
 # EXE-16 · N4 capability binding and generic revalidation
 
 State: In progress (started Fri 4 Dec 2026 on the Founder's order; merge is held until G1 passes, A849).
@@ -172,3 +187,80 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Open questions (owner): none new.
 - Files to read first: `services/core/cmd/core/compose_steps.go`.
 - Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.
+
+# Session 2026-12-27 12:00 WAT · EXE-16, the case system leaves the POC (HO, A2309, A2310, A2312)
+
+## Audit (AGENTS 3a, 3b)
+| done_when / order item | What `main` satisfied | What this PR does |
+|---|---|---|
+| The four case-system capabilities (escalate, add evidence, route, log reference) and their connectors are out of the fintech pack (A2309) | none: the pack bound all four | pack, manifest pins and policy 3.1 pins move; `packs/fintech/` binds writes on the ledger target only |
+| Handoffs live only in the console and the Record (A2043) | release C: the console is the only destination | no step opens, routes or logs anything in another system; an ESCALATE starts nothing |
+| Every scenario and test that used the mock case system runs on the ledger target (mock-ledger, Fineract) | none | benchmark scenarios, `cmd/core` tests, the stacks and the generator move; 94 old test names are gone and 32 new ones state the stricter rule (see the cmd report) |
+| #1840, #1887, #1895 are carried (A2312) | open, stacked | folded in; they close after this PR merges (A2184) |
+| Overlap (3b) | #1831 (release/G2-packs), #1846, #1905 | stacked on #1831; #1905 is reworked on top of this PR |
+
+## Session summary
+- What changed: the pack, the core's escalation and later-step exemptions, the interpreter's epoch and clock, the explainer's case facts, the bench scenarios, generator and stacks, and the `cmd/core` tests.
+- Why: A2307 to A2310. Noema has no case concept and no case system in the POC; the unit is the action.
+- Risks, and how they are contained: a later step after a recorded handoff is now held by every gate (policy, rate, freeze, prohibited, writes off) and counts against the hourly rate. Epoch stays 1 (strictest dedupe). The clock engine and its tests stay; only the anchor, which came from the case system, is gone. Disposition changes of benchmark scenarios are listed in the PR and need the Founder's read: `dup_open_case_exists` ALLOW to REJECT, `state_reversal_and_complaint` CONFIRM to REJECT, version-conflict mutations ESCALATE to UNKNOWN.
+- Findings fixed: the governed write path never set `KeyCollision` (EC-E06 SECURITY event existed on the case path only); the native ledger connector classed a failed read MALFORMED with no bytes and lost the hash of a malformed 200 body (INV-19, REQ-CTX-002); a pack that lists no entity left Trust unbuilt and `/readyz` at 503 when served alone.
+- Findings not fixed (follow-ups): after a verified absence a governed slot stays held (no core caller of `effect_slot_release`), a new grant returns `SlotHeld`, and `orchestrator/portadapters/executor/port.go` has no case for it, so the run ends `ErrNotDispatched` with the investigation PLANNED; `Service.EvaluateStep`, `compose_compensation.go` doubt steps and `workflows/retry.go` have no case-system subject left; the interpreter's `Epochs` port without a subject reader is refused.
+- Tests added (REQ-TRU-010, REQ-EXE-003, REQ-CAP-002, REQ-ENV-008; INV-03, INV-04, INV-07, INV-17, INV-20): see the commits titled RED. Regression cases added: the same.
+- Debt entries: none new. Conflicts raised: none.
+
+## Merge with release G2 (A2237, 27 Dec)
+- G2 merges first, so this branch changed. Conflicts and how each was settled: record-event schemas, versions table and drift: G2's text wins, and only this branch's minor 4.15 (TRU-21, TRUST_REFUSED reason list, enums v5) is added after it; this branch's "POLICY_EVALUATED admits an empty rule_ids" is dropped for G2's POLICY_NO_RULE_MATCHED (A2303). Evidence mapping 8 and rule set 5 (A2313) are G2's; the manifest pins were re-run with `pin.py`.
+- `cmd/core` rig: G2's `rcvWrite` rig is kept; the fault proxy (`rcvOverWire`), the circuit gate, `rcvWriting`, `another`, `grantAs` and `wrapReval` of this branch's tests are options on it. A2313's partial-compensation test is ported to the ledger world. `Decision.Governed`, the escalation start counter and `byGate` are gone with the escalation workflow.
+- Tests that read the frozen work-item pack take their pin from it (`packpin.Mapping("fixtures/workitems/fintech")`), not from the shipped pack's.
+- Golden regenerated: `record/reconstruct/testdata/governed_body.v4.json` (the TRUST_REFUSED schema_version 4.11 to 4.15 and the hash chain after it; nothing else).
+- `TestRunWriteNeverSendsAgainAfterAWriteThatNeverCommitted` now expects what EXE-05 did to the run (a grant the held slot refused goes back to Trust; the stand-in allows again, so the run stops on the recovery budget): the property is unchanged, nothing is sent again.
+- Follow-up closed by G2: `executor/port.go` has a case for `SlotHeld`.
+
+## Adversarial QA (evidence in the PR)
+- Hand mutants: two on the stage-two removal, survivors 0 each; more on the explainer words change in the words PR.
+- Boundary and fault cases: the ledger faults of mock-ledger (apply_partial, crash_midway, commit_then_drop, lying_ack, rate_limited, unavailable, key_collision, outside_writer, verification_flaps) run through the moved tests.
+- Allowlist: `git diff --stat` against the base is read before ticking the box; gitleaks and the guards run at the head.
+- CI workflow edits are in their own commits, flagged for the Founder.
+
+## Pre-work for the next agent
+- Exact next step: the words PR (`refactor/EXE-16-action-not-case`), then #1905 as a general write-connector check, then retire mock-case (its own PR).
+- Open questions (owner): how an epoch advances and a clock anchor source (Founder, [OPEN] entries in the docs PR); the dispositions listed above (Founder); `tmo_200_no_case` scoring (BEN-42 owner).
+- Files to read first: `services/core/trust/intake/steps_governed.go`, `services/core/cmd/core/compose_steps.go`.
+- Do not touch: `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`, any recording.
+
+# Session 2026-12-27 17:00 WAT · TRU-21 on EXE-16, SR2's defect on #1895 (HO, A2320)
+
+## Session summary
+- Defect: a missing mode setting pre-empted T12's hand-over. With a breached clock (or a spent dispatch budget) and no setting, the answer was REJECT CAPABILITY_MODE_NOT_SET at T11, where ESCALATE at T12 was the answer; a REJECT raises nothing, so nobody was told (A225, A2121).
+- Red `275e37a20`: breached clock, no setting, must go on to T12 and escalate; it failed (T11 terminal, the setting asked about).
+- Fix: `trust/intake/steps_t10_t12.go` asks the setting only when T12 would not hand the matter over. A T12 that fails closed does not count as a hand-over (the refusal at T11 stays), so the existing refusals are unchanged. T12 is run early only when the limit or the setting needs its answer.
+- Also tested: a spent dispatch budget with no setting (no red of its own; it covers the same fix).
+- Hand mutants: dropping the hand-over test, dropping the fail-closed check and dropping the over-rate branch were all caught.
+- Conflicts raised: none; PERD 23.3 lets T12 hand over, so no conflict between A2285 and A225/A2121 remains.
+
+# Session 2026-12-27 15:30 WAT · EXE-16, #1942: the per-test mapping Codex asked for (HO)
+
+## Session summary
+- What changed: `status/EXE-16-no-case-system-tests.csv`, one row for every top-level core, benchmark and pack test function that #1942 removes or rewrites against its base (`release/G2-packs`): 1,100 rows. 586 REMOVED, 10 MOVED (the same name now sits in another file), 470 REWRITTEN, 34 REWRITTEN_FEWER_ASSERTIONS. Go `Test...` functions and Python `test_...` functions only; UI node tests are not in it (the two UI edits are described in the session of 27 Dec 15:00 above).
+- How it was made (so it can be re-run): `git diff -M` of the base against the head for test files, the functions parsed from both sides, names matched, a body compared after whitespace is removed. A REMOVED row names the commit that last touched its file (the evidence) and, as its receiver, the tests that same commit added in the same directory. A REWRITTEN row says how many assertion calls (`t.Fatal*`, `t.Error*`, `require.`, `assert`) its body had before and after.
+- What it does not prove: a receiver named for a REMOVED row is where to look, not a proof that it holds the same property; the assertion count is a counter, not a review. The 586 REMOVED rows are tests of the case system's own capabilities, connector, readers and workflows (removed with them, A2309), or of the exemption of a step after a handoff (replaced by the rule that no decision rests on a handoff). I have not read each of the 586.
+- The 34 REWRITTEN_FEWER_ASSERTIONS rows were read at the level of the removed assertion lines. Most remove a check of a case-system field (`creates_case`, `mock_case`, `CREATE_WORK_ITEM` binding, the create-escalation-case dispatch). Four are not that and need a reviewer's eye before anyone says no safety check was lost: `trust/intake/tru14_later_step_test.go` (a step of another prior decision must not get the first step's record), `trust/intake/held_slot_test.go` and `governed_budget_test.go` (the Record-only marking of a handoff, A1436), `trust/policy/policy_test.go` (the shipped policy becomes a table; its old default-deny, no-write-on-unresolved-subject and prohibited-capability checks must each be a row of the table). I did not confirm those four; this is a flag, not a finding.
+
+## Pre-work for the next agent
+- Exact next step: read the four named tests against the table of their new form, record the verdict here, and then answer Codex on #1942 with the file link.
+- Files to read first: `status/EXE-16-no-case-system-tests.csv`.
+- Do not touch: the old test names (they are the keys).
+
+# Session 2026-12-27 15:00 WAT · EXE-16, core-frozen-diff exemptions (HO)
+
+## Session summary
+- What changed: `tools/ci/core_frozen_exemptions.json` gains entries for #1942, #1943 and #1945 (the Founder approved them on 27 Dec 2026; A2309, with A2307 and A2308 for #1943); `tools/ci/test_core_frozen_diff.py` pins the committed list, so its expected set gains the same three.
+- Why: the checker reads exemptions from the base branch only (A1169), never from a pull request's own head. These three fail `core-frozen-diff` because they touch the core together with a pack or a connector (A1053). The core binary is not claimed byte-identical here; the scope rule is what fails.
+- Checked against each PR's file list (`gh api .../pulls/<n>/files`): #1942 removes the case connector (`adapters/caseconnector`) with the pack capabilities and the core composition and tests that load them; #1943 renames and adds vocabulary v2 across the core, the pack and `contracts/LEGACY.md` and `legacy-versions.json`; #1945 edits test files and test data under the core (`adapters`, `cmd/core`, `execution`, `orchestrator`, `outcome`, `platform`, `trust`).
+- Left out, on purpose: #1944 touches no `services/` or `contracts/` file and #1905's `core-frozen-diff` is green on its present base, so neither needs an entry. Each can be added in a later one-file pull request if it fails after it retargets to `main`.
+- Tests: `python3 -m unittest tools.ci.test_core_frozen_diff` (43 pass); the JSON loads.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after this merges, each of the three pull requests re-runs `core-frozen-diff` against its base; one that still fails after retargeting to `main` is read again, not exempted by guess.
+- Do not touch: entries of other pull requests.
