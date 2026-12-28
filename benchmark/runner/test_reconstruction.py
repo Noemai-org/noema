@@ -173,7 +173,7 @@ class Parse(unittest.TestCase):
         built = self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "free text with a number 12345"])
         with self.assertRaises(ReconstructionError) as caught:
             parse(built)
-        self.assertRegex(str(caught.exception), r"breaks its contract: sections/\d+/items/\d+/facts/reason_codes/\d+: ")
+        self.assertRegex(str(caught.exception), r"breaks its contract: sections/\d+/items/\d+/facts/reason_codes: ")
 
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:

@@ -136,3 +136,14 @@ Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
 - Open questions (owner): recordings for the 12 cases (Founders, a paid call).
 - Files to read first: `benchmark/suites/runnable.py`.
 - Do not touch: the cases, the scorer, `g1_inputs.json`.
+
+# Session 2026-12-28 · TST-02 · IO (noema#1572: EL's finding on the location of a contract error)
+
+## Session summary
+- What changed (PR noema#1572): `benchmark/runner/reconstruction.py` (`_scrub`) and its test. Red `a6f582e01`: `test_a_contract_error_never_echoes_a_free_text_key_of_the_location` (first failing assertion: `AssertionError: 'Jane' unexpectedly found in 'the reconstruction breaks its contract: sections/1/items/0/facts/x'y"Jane Example: ...'`; red not observed in CI: queue, A770). Green: the location is kept only when it is integer indices (at most four digits) and snake_case names; any other location is withheld whole, and so is a message that still holds ": " after the scrub.
+- Codex's request to audit every raise site of `reconstruction.py`: the only message that carries text from the body is the contract error (line 103, now scrubbed in its location and message); the other messages are fixed text, the event types of a validated enum, and `key` from the code.
+- Tests added: `test_a_contract_error_never_echoes_a_free_text_key_of_the_location` (words, colon, quote, digits), `test_a_contract_error_keeps_a_location_of_indices_and_snake_case_names` (REQ-TST-005; AGENT-13). Debt entries: none. Conflicts raised: none.
+- Not done: `smoke` red inherited from held #1566 (A1583); the A1737 re-runs of earlier reds belong to the earlier owner.
+
+## Pre-work for the next agent
+- Exact next step: #1566 merges first, then this PR retargets to `main` (A941).

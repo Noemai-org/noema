@@ -65,13 +65,27 @@ _QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)(?:'|\\?\Z)|\"((?:[^\"\\]|\\.)*)(?:\"|\
 _NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
 
 
+# The location of a contract error is built from the body's own keys (benchmark/contracts.py joins them with "/"), and `facts` takes any snake_case key, so a key can hold case text. Only integer
+# indices (at most four digits, so no account number passes for one) and snake_case names are kept; a location with anything else in it is withheld whole.
+_SEGMENT = r"(?:[a-z][a-z0-9_]*|\d{1,4})"
+_SAFE_WHERE = re.compile(rf"^(?:\(root\)|{_SEGMENT}(?:/{_SEGMENT})*)(?=: )")
+_WITHHELD = "<location withheld>: contract error, text withheld"
+
+
 def _scrub(problem: str) -> str:
-    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value. Keep the location and the message; print a quoted value only when it is an UPPER_SNAKE name, and no bare number."""
+    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value and builds its location from the body's keys. Keep a location of indices and snake_case names and the
+    message; print a quoted value only when it is an UPPER_SNAKE name, and no bare number. A location with any other key in it is withheld, and so is a message that still holds ": " after the
+    scrub (a key that holds ": " would move the split, so the message could not be told from the key)."""
     def quoted(m: re.Match[str]) -> str:
         text = m.group(1) if m.group(1) is not None else m.group(2)
         return m.group(0) if _REASON_NAME.match(text) else _NON_ENUM
-    where, sep, what = problem.partition(": ")  # the location path keeps its indices
-    return where + sep + _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, what))
+    found = _SAFE_WHERE.match(problem)
+    if found is None:
+        return _WITHHELD
+    what = _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, problem[found.end() + 2:]))
+    if ": " in what:
+        return found.group(0) + ": contract error, text withheld"
+    return found.group(0) + ": " + what
 
 
 def _rejection_note(request_items: list[Json]) -> str:
