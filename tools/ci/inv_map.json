@@ -172,7 +172,8 @@
    "deep": [
     "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs",
     "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce",
-    "services/core/execution/controller/inv17_approval_property_test.go::TestINV17ATierBWriteDispatchesOnlyWithTheRecordedApprovalAndOnlyOnce"
+    "services/core/execution/controller/inv17_approval_property_test.go::TestINV17ATierBWriteDispatchesOnlyWithTheRecordedApprovalAndOnlyOnce",
+    "services/core/execution/controller/inv17_single_use_property_test.go::TestINV17SingleUseASecondPresentationOfASpentGrantIsRefusedAndNeverDispatchedAgain"
    ],
    "mutants": [
     "m17-fact",
@@ -710,7 +711,7 @@
    "file": "services/core/execution/controller/controller.go",
    "find": "return Outcome{Replayed: true}, nil",
    "replace": "break",
-   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+   "test": "services/core/execution/controller/inv17_single_use_property_test.go::TestINV17SingleUseASecondPresentationOfASpentGrantIsRefusedAndNeverDispatchedAgain"
   },
   {
    "id": "m17-approval",

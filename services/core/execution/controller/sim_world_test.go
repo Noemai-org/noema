@@ -568,7 +568,7 @@ func (w *World) Dispatch(_ context.Context, req controller.DispatchRequest) cont
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	grantID := ""
-	if rec := w.idem[req.IdempotencyKey]; rec != nil && int(req.Attempt) <= len(rec.Attempts) {
+	if rec := w.idem[req.IdempotencyKey]; rec != nil && req.Attempt >= 1 && int(req.Attempt) <= len(rec.Attempts) { // an attempt below 1 names no grant: a dispatch without a spend is for the test to count, not for the double to crash on
 		grantID = rec.Attempts[req.Attempt-1].GrantID
 	}
 	recorded := false
