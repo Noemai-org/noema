@@ -28,7 +28,6 @@ import (
 )
 
 const tenant = "ten_bench1"
-const oneTime = "ota_AAAAAAAAAAAAAAAAAAAAAA"
 
 var fixedNow = time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC) // SYNTHETIC: every certificate here is valid around it, and both ends check at it
 
@@ -111,15 +110,15 @@ func modeReq() contracts.ModeChangeRequestV1 {
 	return contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "tst.cap.example_write", ExpectedVersion: 3, ReadEnabled: true, WriteMode: "SHADOW"}
 }
 
-func TestAModeChangeCarriesThePersonsTokenTheOneTimeIDAndTheRequestAndNothingMore(t *testing.T) { // A2021, INV-12
+func TestAModeChangeCarriesTheOperatorTokenAndTheRequestAndNothingMore(t *testing.T) { // A2021, INV-12, EXE-12
 	w := newWorld(t)
 	w.f.body = `{"mode_change":"applied","version":4,"change":"LOWER","effective_mode":"SHADOW","capped_by":["TIER"]}`
-	a, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", oneTime, modeReq())
+	a, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", modeReq())
 	if err != nil || !a.Applied || a.Version != 4 || a.Change != "LOWER" || a.EffectiveMode != "SHADOW" || len(a.CappedBy) != 1 {
 		t.Fatalf("%+v %v", a, err)
 	}
 	got := w.f.got()
-	if len(got) != 1 || got[0].method != "POST" || got[0].path != "/v1/ops/tenants/"+tenant+"/modes" || got[0].auth != "Bearer aaa.bbb.ccc" || got[0].id != oneTime || got[0].ctype != "application/json" || got[0].cn != "console-synthetic" {
+	if len(got) != 1 || got[0].method != "POST" || got[0].path != "/v1/ops/tenants/"+tenant+"/modes" || got[0].auth != "Bearer aaa.bbb.ccc" || got[0].id != "" || got[0].ctype != "application/json" || got[0].cn != "console-synthetic" {
 		t.Fatalf("%+v", got)
 	}
 	var body map[string]any
@@ -137,14 +136,14 @@ func TestEveryRefusalCodeOfTheOpsProcessIsReadAndAnUnknownOneIsNotTrusted(t *tes
 	for status, code := range map[int]string{403: "STEP_UP_REQUIRED", 409: "TOKEN_REPLAYED"} {
 		w := newWorld(t)
 		w.f.status, w.f.body = status, `{"error":"refused","code":"`+code+`","reason":"a sentence that is never shown"}`
-		a, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", oneTime, modeReq())
+		a, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", modeReq())
 		if err != nil || a.Applied || a.RefusedCode != code {
 			t.Errorf("%d: %+v %v", status, a, err)
 		}
 	}
 	w := newWorld(t)
 	w.f.status, w.f.body = 409, `{"error":"refused","code":"SOMETHING_NEW","reason":"x"}`
-	if _, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", oneTime, modeReq()); err == nil {
+	if _, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", modeReq()); err == nil {
 		t.Fatal("a code outside the closed set was read as an answer")
 	}
 	for _, c := range []struct {
@@ -153,7 +152,7 @@ func TestEveryRefusalCodeOfTheOpsProcessIsReadAndAnUnknownOneIsNotTrusted(t *tes
 	}{{401, `{"error":"not_authenticated"}`}, {500, `{"error":"internal"}`}, {200, `not json`}, {200, `{"mode_change":"applied"}`}, {200, `{}`}, {302, ``}} {
 		w := newWorld(t)
 		w.f.status, w.f.body = c.status, c.body
-		a, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", oneTime, modeReq())
+		a, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", modeReq())
 		if a.Applied || (c.status == 401 && (err != nil || a.RefusedCode != "NOT_PERMITTED")) || (c.status != 401 && err == nil) {
 			t.Errorf("%d %q: %+v %v", c.status, c.body, a, err)
 		}
@@ -163,7 +162,7 @@ func TestEveryRefusalCodeOfTheOpsProcessIsReadAndAnUnknownOneIsNotTrusted(t *tes
 func TestAWriteIsNeverRetriedAndARedirectIsNeverFollowed(t *testing.T) { // A2021: a second call would be a second action
 	w := newWorld(t)
 	w.f.status, w.f.body = 503, `{"error":"internal"}`
-	if _, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", oneTime, modeReq()); err == nil {
+	if _, err := w.client.ModeChange(t.Context(), "aaa.bbb.ccc", modeReq()); err == nil {
 		t.Fatal("a 503 was an answer")
 	}
 	if n := len(w.f.got()); n != 1 {
@@ -171,7 +170,7 @@ func TestAWriteIsNeverRetriedAndARedirectIsNeverFollowed(t *testing.T) { // A202
 	}
 	w = newWorld(t)
 	w.f.status = 307
-	if _, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", oneTime, operatoraction.BrakeEngage, "tenant", ""); err == nil || len(w.f.got()) != 1 {
+	if _, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", operatoraction.BrakeEngage, "tenant", ""); err == nil || len(w.f.got()) != 1 {
 		t.Fatalf("a redirect: %v, %d calls", err, len(w.f.got()))
 	}
 }
@@ -190,17 +189,21 @@ func TestTheBrakeRoutesAreTheTenantsAndTheScopesAndAReleaseIsTheClearRoute(t *te
 	} {
 		w := newWorld(t)
 		w.f.body = c.reply
-		a, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", oneTime, c.kind, c.scope, c.key)
+		a, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", c.kind, c.scope, c.key)
 		got := w.f.got()
-		if err != nil || !a.Applied || len(got) != 1 || got[0].path != "/v1/ops/tenants/"+tenant+c.path || got[0].auth != "Bearer aaa.bbb.ccc" || got[0].id != oneTime || got[0].body != "" {
+		want := "Bearer aaa.bbb.ccc" // a release carries the operator token; a stop is the certificate's and carries none (A2165)
+		if c.kind == operatoraction.BrakeEngage {
+			want = ""
+		}
+		if err != nil || !a.Applied || len(got) != 1 || got[0].path != "/v1/ops/tenants/"+tenant+c.path || got[0].auth != want || got[0].id != "" || got[0].body != "" {
 			t.Errorf("%s: %+v %v %+v", name, a, err, got)
 		}
 	}
 	w := newWorld(t)
-	if _, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", oneTime, operatoraction.ModeChange, "tenant", ""); err == nil || len(w.f.got()) != 0 {
+	if _, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", operatoraction.ModeChange, "tenant", ""); err == nil || len(w.f.got()) != 0 {
 		t.Fatal("a mode change was sent as a brake")
 	}
-	if _, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", oneTime, operatoraction.BrakeEngage, "capability", "../../x"); err == nil || len(w.f.got()) != 0 {
+	if _, err := w.client.Brake(t.Context(), "aaa.bbb.ccc", operatoraction.BrakeEngage, "capability", "../../x"); err == nil || len(w.f.got()) != 0 {
 		t.Fatal("a scope key that is not one was sent")
 	}
 }

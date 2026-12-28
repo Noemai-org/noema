@@ -79,11 +79,11 @@ type fakeOps struct {
 }
 
 type modeCall struct {
-	token, id string
-	req       contracts.ModeChangeRequestV1
+	token string
+	req   contracts.ModeChangeRequestV1
 }
 type brakeCall struct {
-	token, id, kind, scope, key string
+	token, kind, scope, key string
 }
 
 func (f *fakeOps) Preview(_ context.Context, r contracts.ModeChangeRequestV1) (opsview.ModePreview, error) {
@@ -94,19 +94,19 @@ func (f *fakeOps) Preview(_ context.Context, r contracts.ModeChangeRequestV1) (o
 func (f *fakeOps) Facts(context.Context) (opsview.FactsAnswer, error) {
 	return opsview.FactsAnswer{}, nil
 }
-func (f *fakeOps) ModeChange(_ context.Context, tok, id string, r contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error) {
+func (f *fakeOps) ModeChange(_ context.Context, tok string, r contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error) {
 	if f.slow != nil {
 		<-f.slow
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.modeCall = append(f.modeCall, modeCall{tok, id, r})
+	f.modeCall = append(f.modeCall, modeCall{tok, r})
 	return f.mode, f.err
 }
-func (f *fakeOps) Brake(_ context.Context, tok, id string, k operatoraction.Kind, sk, key string) (opsclient.BrakeAnswer, error) {
+func (f *fakeOps) Brake(_ context.Context, tok string, k operatoraction.Kind, sk, key string) (opsclient.BrakeAnswer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.brakeCal = append(f.brakeCal, brakeCall{tok, id, string(k), sk, key})
+	f.brakeCal = append(f.brakeCal, brakeCall{tok, string(k), sk, key})
 	return f.brake, f.err
 }
 
@@ -121,7 +121,7 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	clk := clock.NewManual(t0)
 	w := &world{clk: clk, si: &fakeSignIn{}, ops: &fakeOps{}}
-	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
+	w.si.done = oidc.Completed{Token: "iii.ddd.ttt", OperatorToken: "aaa.bbb.ccc", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
 	w.ops.preview = opsview.ModePreview{Seen: 3, Before: "SHADOW", BeforeEffective: "SHADOW", Change: "RAISE", After: "ASSISTED", AfterEffective: "ASSISTED", CappedBy: []string{}, FreshLoginRequired: true}
 	w.ops.mode = opsclient.ModeAnswer{Applied: true, Version: 4, Change: "RAISE", EffectiveMode: "ASSISTED", CappedBy: []string{}}
 	w.ops.brake = opsclient.BrakeAnswer{Applied: true}
@@ -179,7 +179,7 @@ func TestTheHashTheSignInCarriesIsTheHashOfTheActionThatIsSent(t *testing.T) { /
 	if len(got) != 1 || got[0].token != "aaa.bbb.ccc" || got[0].req.ExpectedVersion != 3 || got[0].req.WriteMode != "ASSISTED" || !got[0].req.ReadEnabled || string(got[0].req.CapabilityId) != "tst.cap.example_write" {
 		t.Fatalf("sent %+v", got)
 	}
-	a, err := operatoraction.New(operatoraction.ModeChange, tenant, got[0].id, operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "ASSISTED", "", ""))
+	a, err := operatoraction.New(operatoraction.ModeChange, tenant, "ota_AAAAAAAAAAAAAAAAAAAAAA", operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "ASSISTED", "", ""))
 	if err != nil || a.Hash() != w.si.begun[0].hash {
 		t.Fatalf("the nonce the provider was given (%s) is not the hash of what was sent (%v %v)", w.si.begun[0].hash, a.Hash(), err)
 	}
@@ -351,7 +351,7 @@ func TestAStopAndAReleaseGoToTheBrakeRouteWithTheirScope(t *testing.T) { // A202
 		if err != nil || out.Brake == nil || !out.Brake.Applied || out.Kind != in.Kind {
 			t.Fatalf("%s: %+v %v", name, out, err)
 		}
-		if got := w.ops.brakeCal; len(got) != 1 || got[0].kind != string(in.Kind) || got[0].scope != in.ScopeKind || got[0].key != in.ScopeKey || got[0].token != "aaa.bbb.ccc" {
+		if got := w.ops.brakeCal; len(got) != 1 || got[0].kind != string(in.Kind) || got[0].scope != in.ScopeKind || got[0].key != in.ScopeKey || got[0].token != wantToken(in.Kind) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
@@ -419,4 +419,12 @@ func TestTheManagerRefusesToBeBuiltWithoutTheFactorPolicy(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+// wantToken is the token the ops process is sent: the operator token of the action, and none for a stop, which is the certificate's (A2165).
+func wantToken(k operatoraction.Kind) string {
+	if k == operatoraction.BrakeEngage {
+		return ""
+	}
+	return "aaa.bbb.ccc"
 }

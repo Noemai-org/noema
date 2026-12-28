@@ -106,7 +106,7 @@ func newWorld(t *testing.T) *world {
 	crt, key, cert := selfSigned(t, dir)
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa", Lifetime: 4 * time.Minute})
 	t.Cleanup(idp.Close)
-	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}, Permissions: []string{"mode.change", "brake.clear"}})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})

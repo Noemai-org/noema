@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,9 +32,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opsmodes"
-	"github.com/Noemai-org/noema/services/core/console/access"
-	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
@@ -141,11 +141,59 @@ func (examplePack) Capabilities() []modesource.Capability {
 	return []modesource.Capability{{ID: exampleCap, Label: "Example write"}}
 }
 
-// legacyOff is the mode route's legacy token path, which this bench does not serve: a token of the old form is never accepted here.
-type legacyOff struct{ *opsmodes.Views }
+// modeRoute is the mode route of the ops process (cmd/ops modeChanger): Trust's operator.Verifier reads the token, the store decides and writes. The bench composes the same calls the process does.
+type modeRoute struct {
+	verifier *operator.Verifier
+	store    *modestore.Store
+}
 
-func (legacyOff) Change(context.Context, string, string, string, contracts.ModeChangeRequestV1) (opslistener.ModeChange, error) {
-	return opslistener.ModeChange{}, operator.ErrInvalid
+func (m *modeRoute) Change(ctx context.Context, correlationID, tenantID, bearerToken string, req contracts.ModeChangeRequestV1) (opslistener.ModeChange, error) {
+	v, err := m.verifier.Verify(bearerToken, tenantID, req)
+	if err != nil {
+		return opslistener.ModeChange{}, err
+	}
+	r, err := modes.RequestOf(req)
+	if err != nil {
+		return opslistener.ModeChange{}, &modes.Refusal{Code: modes.CodeInvalid, Reason: "the request is not a mode change"}
+	}
+	res, err := m.store.Set(ctx, correlationID, v.Operator, r)
+	if err != nil {
+		return opslistener.ModeChange{}, err
+	}
+	capped := make([]string, 0, len(res.CappedBy))
+	for _, c := range res.CappedBy {
+		capped = append(capped, string(c))
+	}
+	return opslistener.ModeChange{Version: res.Config.Version, Change: string(res.Direction), EffectiveMode: res.Effective.String(), CappedBy: capped}, nil
+}
+
+// brakeClears is the brake clearer of the ops process (cmd/ops brakeClearer): the token is verified against this tenant and this scope, and the control plane decides on the permission and the fresh sign-in.
+type brakeClears struct {
+	verifier *operator.Verifier
+	brakes   *controlplane.Switch
+}
+
+func (b *brakeClears) Clear(ctx context.Context, tenantID, correlationID, bearerToken string, scope brake.Scope) error {
+	v, err := b.verifier.VerifyBrakeClear(bearerToken, tenantID, string(scope.Kind), scope.Key)
+	if err != nil {
+		return err
+	}
+	caller := controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: strings.TrimPrefix(v.Operator.PrincipalID, "operator:"), Person: &controlplane.Person{TokenID: v.Operator.TokenID,
+		MayClear: slices.Contains(v.Operator.Permissions, operator.PermissionBrakeClear), FreshSignIn: v.Operator.Assurance == modes.AssuranceStepUp}}
+	if scope.Kind == brake.Tenant {
+		err = b.brakes.Clear(ctx, tenantID, correlationID, caller)
+	} else {
+		err = b.brakes.Disengage(ctx, tenantID, correlationID, scope, caller)
+	}
+	switch err {
+	case controlplane.ErrNotPermitted:
+		return &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not release what was stopped"}
+	case controlplane.ErrStepUpRequired:
+		return &modes.Refusal{Code: modes.CodeStepUpRequired, Reason: "a release needs a fresh sign-in"}
+	case controlplane.ErrTokenReplayed:
+		return &modes.Refusal{Code: modes.CodeTokenReplayed, Reason: "the operator token has been used"}
+	}
+	return err
 }
 
 // opsStack is the real ops process of the bench.
@@ -157,7 +205,7 @@ type opsStack struct {
 }
 
 // startOps serves the real ops listener over mutual TLS on the port the console's settings name. The tenant's admin emitter login is the real one (migration 0011), the Record is signed, and the
-// person's token is read by the very code cmd/ops composes (opsmodes, operator.Standard) with the group map the console reads.
+// person's operator token is read by Trust's operator.Verifier, as cmd/ops composes it.
 func (w *world) startOps(t *testing.T) *opsStack {
 	t.Helper()
 	clk := clock.System{}
@@ -171,16 +219,8 @@ func (w *world) startOps(t *testing.T) *opsStack {
 	}
 	store := &modestore.Store{Logins: msLogins{"ten_aa": admin}, Appender: app, Sources: src, Clock: clk, Timeout: 10 * time.Second, RealStanding: true, AssistedOpen: true}
 	views := &opsmodes.Views{Store: store, Clock: clk, Lister: examplePack{}}
-	v, err := oidc.NewVerifier(oidc.VerifierConfig{Issuer: w.idp.Issuer(), ClientID: w.idp.ClientID, Alg: "ES256", GroupsClaim: "groups", Keys: w.idp.KeysJSON(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, Clock: clk})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gf, _ := os.ReadFile(w.groups)
-	groups, err := access.Load(strings.NewReader(string(gf)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	std, err := operator.NewStandard(operator.StandardConfig{Reader: opsmodes.TokenReader{V: v}, Permissions: groups.Permissions, Policy: operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}, Clock: clk})
+	ver, err := operator.NewVerifier(operator.Config{Keys: map[string]*ecdsa.PublicKey{w.idp.OperatorKid: w.idp.OperatorPublic()}, Issuer: w.idp.Issuer(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second,
+		Policy: operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}, Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +228,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 		ServerCertFile: w.pki.serverCrt, ServerKeyFile: w.pki.serverKey, ClientCAFile: w.pki.opCA, ReadFile: os.ReadFile, ReadSecret: os.ReadFile, Clock: clk, Switch: sw, Brakes: sw,
 		Freezes: noFreezes{}, Qualifications: noQualifications{}, CorrelationIDs: func() (string, error) { return gen.ID("corr") }, HeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 16384, MaxCertValidity: 24 * time.Hour,
-		Modes: legacyOff{views}, Actions: std, ClearRefusals: sw, Views: views,
+		Modes: &modeRoute{verifier: ver, store: store}, BrakeClears: &brakeClears{verifier: ver, brakes: &controlplane.Switch{Logins: cpLogins{"ten_aa": admin}, Appender: app, Timeout: 10 * time.Second, Clock: clk}}, Views: views,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +412,7 @@ func (b *consoleBrowser) through(body, person string) (start map[string]any, cal
 const stopBody = `{"kind":"brake.engage"}`
 const releaseBody = `{"kind":"brake.clear"}`
 
-func TestAStopAndAReleaseGoThroughTheConsoleTheOpsProcessAndTheRecordWithThePersonsOwnToken(t *testing.T) { // A2021, A2023, REQ-EXE-008, REQ-AUD-001
+func TestAStopIsTheCertificatesAndAReleaseGoesThroughTheConsoleTheOpsProcessAndTheRecordWithThePersonsOwnToken(t *testing.T) { // A2165, A2023, REQ-EXE-008, REQ-AUD-001
 	w := newWorld(t)
 	w.start(t)
 	w.startOps(t)
@@ -384,11 +424,11 @@ func TestAStopAndAReleaseGoThroughTheConsoleTheOpsProcessAndTheRecordWithThePers
 	if !w.switchOn(t) {
 		t.Fatal("the switch is not on")
 	}
-	if a := w.actors(t, "KILL_SWITCH_CHANGED"); len(a) != 1 || a[0] != "operator:usr_opsone" {
-		t.Fatalf("the Record names %v", a)
+	if a := w.actors(t, "KILL_SWITCH_CHANGED"); len(a) != 1 || a[0] != "admin:console-synthetic" {
+		t.Fatalf("the Record of the stop names %v: a stop is the certificate's (A2165)", a)
 	}
-	if w.count(t, `SELECT count(*) FROM operator_token_spent WHERE tenant_id = 'ten_aa' AND spent_by = 'operator:usr_opsone'`) != 1 {
-		t.Fatal("the one-time ID was not spent with the stop")
+	if w.count(t, `SELECT count(*) FROM operator_token_spent WHERE tenant_id = 'ten_aa'`) != 0 {
+		t.Fatal("a stop spent a person's token")
 	}
 	_, s := get(t, b.c, b.base+"/console/v1/session")
 	if !strings.Contains(s, `"on":true`) {
@@ -404,12 +444,12 @@ func TestAStopAndAReleaseGoThroughTheConsoleTheOpsProcessAndTheRecordWithThePers
 	if a := w.actors(t, "SECURITY_EVENT"); len(a) != 1 || a[0] != "operator:usr_opsone" {
 		t.Fatalf("the Record of the release names %v", a)
 	}
-	if n := w.count(t, `SELECT count(*) FROM operator_token_spent WHERE tenant_id = 'ten_aa'`); n != 2 {
-		t.Fatalf("%d one-time IDs spent for two actions", n)
+	if n := w.count(t, `SELECT count(*) FROM operator_token_spent WHERE tenant_id = 'ten_aa' AND spent_by = 'operator:usr_opsone'`); n != 1 {
+		t.Fatalf("%d once-only IDs spent for one release", n)
 	}
 }
 
-func TestACertificateAloneStopsAndNeverReleasesAndAStaleSignInIsRefusedByTheOpsProcessItself(t *testing.T) { // A2023: whatever the console does
+func TestACertificateAloneStopsAndNeverReleasesAndAStaleSignInIsRefusedByTheOpsProcessItself(t *testing.T) { // A2165, A2023: whatever the console does
 	w := newWorld(t)
 	w.start(t)
 	s := w.startOps(t)
@@ -423,45 +463,46 @@ func TestACertificateAloneStopsAndNeverReleasesAndAStaleSignInIsRefusedByTheOpsP
 	if code != 403 || !strings.Contains(body, "PERSON_REQUIRED") || !w.switchOn(t) {
 		t.Fatalf("a release by the certificate alone: %d %s, on=%v", code, body, w.switchOn(t))
 	}
-	if w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'SECURITY_EVENT'`) != 1 {
-		t.Fatal("the refused release was not recorded")
-	}
 	// a token of a login the provider holds as old: the ops process reads the SIGNED login time and refuses, with the console not involved at all
 	w.idp.AddPerson("old-login", idptest2("usr_oldone", []string{"noema-ops"}, 30*time.Minute))
-	token, id := w.tokenFor(t, "brake.clear", "old-login")
-	code, body = s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id})
+	token := w.tokenFor(t, "brake.clear", "old-login")
+	code, body = s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + token})
 	if code != 403 || !strings.Contains(body, "STEP_UP_REQUIRED") || !w.switchOn(t) {
 		t.Fatalf("a stale sign-in: %d %s, on=%v", code, body, w.switchOn(t))
 	}
 	if w.count(t, `SELECT count(*) FROM operator_token_spent WHERE tenant_id = 'ten_aa'`) != 0 {
-		t.Fatal("a refused release spent a one-time ID")
+		t.Fatal("a refused release spent a once-only ID")
 	}
 }
 
-func TestAReplayedTokenIsRefusedAndWritesNothing(t *testing.T) { // A2021
+func TestAReplayedTokenIsRefusedAndWritesNothing(t *testing.T) { // A2021, A2165
 	w := newWorld(t)
 	w.start(t)
 	s := w.startOps(t)
-	token, id := w.tokenFor(t, "brake.engage", "ops-person")
-	h := map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id}
-	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", h); code != 200 {
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", nil); code != 200 {
+		t.Fatalf("the stop: %d %s", code, body)
+	}
+	token := w.tokenFor(t, "brake.clear", "ops-person")
+	h := map[string]string{"Authorization": "Bearer " + token}
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", h); code != 200 {
 		t.Fatalf("the first use: %d %s", code, body)
 	}
 	before := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa'`)
-	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", h)
+	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", h)
 	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") || w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa'`) != before {
 		t.Fatalf("the replay: %d %s", code, body)
 	}
-	// the same token for another action: not for this request
-	code, body = s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", h)
+	// the same kind of token for another scope: not for this request
+	fresh := w.tokenFor(t, "brake.clear", "ops-person")
+	code, body = s.direct("POST", "/v1/ops/tenants/ten_aa/brakes/capability/"+exampleCap+":clear", "", map[string]string{"Authorization": "Bearer " + fresh})
 	if code != 403 || !strings.Contains(body, "TOKEN_NOT_FOR_REQUEST") {
-		t.Fatalf("a token of one action on another route: %d %s", code, body)
+		t.Fatalf("a token of the tenant's release on a scope's route: %d %s", code, body)
 	}
-	// a person who may only stop cannot release, a person of no mapped group cannot stop
+	// a person whose token holds no permission to release cannot
 	w.idp.AddPerson("stranger2", idptest2("usr_strang", []string{"everyone"}, 5*time.Second))
-	tok, tid := w.tokenFor(t, "brake.engage", "stranger2")
-	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + tok, "Noema-Action-Id": tid}); code != 403 || !strings.Contains(body, "NOT_PERMITTED") {
-		t.Fatalf("an unmapped group: %d %s", code, body)
+	tok := w.tokenFor(t, "brake.clear", "stranger2")
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + tok}); code != 403 || !strings.Contains(body, "NOT_PERMITTED") {
+		t.Fatalf("a token without the permission: %d %s", code, body)
 	}
 }
 
@@ -541,29 +582,30 @@ func TestWhenTheOpsProcessIsDownTheStopIsNotConfirmedAndNothingIsSentAgain(t *te
 	}
 }
 
-// tokenFor asks the SYNTHETIC provider for the ID token of a person for one action of the tenant, the way a sign-in at the provider would give it, and returns it with the one-time ID.
-func (w *world) tokenFor(t *testing.T, kind, person string) (token, oneTime string) {
+// tokenFor asks the SYNTHETIC provider for the operator token of a person for one action of the tenant (a release of the tenant's own switch), the way a sign-in at the provider would give it.
+func (w *world) tokenFor(t *testing.T, kind, person string) string {
 	t.Helper()
-	id, err := newOneTimeID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash := hashOf(t, kind, id)
 	p, ok := w.idp.Person(person)
 	if !ok {
 		t.Fatalf("no person %s", person)
 	}
-	return w.idp.Sign(w.idp.Claims(p, hash)), id
+	return w.idp.OperatorTokenFor(p, hashOf(t, kind))
 }
 
 func idptest2(sub string, groups []string, ago time.Duration) idptest.Person {
-	return idptest.Person{Subject: sub, Groups: groups, Tenant: "ten_aa", AuthAgo: ago, AMR: []string{"pwd", "hwk"}}
+	p := idptest.Person{Subject: sub, Groups: groups, Tenant: "ten_aa", AuthAgo: ago, AMR: []string{"pwd", "hwk"}}
+	if slices.Contains(groups, "noema-ops") {
+		p.Permissions = []string{"mode.change", "brake.clear"} // what the provider signs into the operator token of an ops person
+	}
+	return p
 }
 
-func newOneTimeID() (string, error) { return operatoraction.NewOneTimeID(rand.Reader) }
-
-func hashOf(t *testing.T, kind, id string) string {
+func hashOf(t *testing.T, kind string) string {
 	t.Helper()
+	id, err := operatoraction.NewOneTimeID(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, err := operatoraction.New(operatoraction.Kind(kind), "ten_aa", id, operatoraction.BrakeParams("tenant", ""))
 	if err != nil {
 		t.Fatal(err)
@@ -571,17 +613,24 @@ func hashOf(t *testing.T, kind, id string) string {
 	return a.Hash()
 }
 
-// A2138.4: replay protection keys on the action's one-time ID, never on signature bytes: the same token in its other signature spelling is the same replay.
-func TestTheSameTokenInTheOtherSignatureSpellingIsTheSameReplay(t *testing.T) {
+// A2138.4: one token has one spelling. The verifier of the ops process refuses the other signature spelling of a token (high S), so a replay cannot be made by re-spelling a token, and replay protection
+// keys on the once-only ID: the token itself, used twice, is refused the second time.
+func TestTheSameTokenInTheOtherSignatureSpellingIsRefusedAndTheTokenIsSpentOnce(t *testing.T) {
 	w := newWorld(t)
 	w.start(t)
 	s := w.startOps(t)
-	token, id := w.tokenFor(t, "brake.engage", "ops-person")
-	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + w.idp.HighS(token), "Noema-Action-Id": id}); code != 200 {
-		t.Fatalf("a high-S token: %d %s", code, body)
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", nil); code != 200 {
+		t.Fatalf("the stop: %d %s", code, body)
 	}
-	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id})
+	token := w.tokenFor(t, "brake.clear", "ops-person")
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + w.idp.HighS(token)}); code != 401 || !w.switchOn(t) {
+		t.Fatalf("a high-S token: %d %s, on=%v", code, body, w.switchOn(t))
+	}
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + token}); code != 200 {
+		t.Fatalf("the token in its one spelling: %d %s", code, body)
+	}
+	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:clear", "", map[string]string{"Authorization": "Bearer " + token})
 	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
-		t.Fatalf("the low-S spelling of the same token: %d %s", code, body)
+		t.Fatalf("the same token again: %d %s", code, body)
 	}
 }

@@ -68,10 +68,6 @@ const (
 	CodeTokenReplayed      = "TOKEN_REPLAYED"
 )
 
-// ActionIDHeader carries the one-time ID of the action a person's token was bound to. Its presence is what makes a route read the token as a standard sign-in token (the new form); its absence
-// leaves the legacy operator token and the certificate-alone stop exactly as they were.
-const ActionIDHeader = "Noema-Action-Id"
-
 // Answer is the body of a refusal of a write route: `{"error":"refused","code":…,"reason":…}`; the console reads the code only.
 type Answer struct {
 	Error  string `json:"error"`

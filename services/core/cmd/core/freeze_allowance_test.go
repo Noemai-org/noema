@@ -28,6 +28,7 @@ func allowedOf(t *testing.T, v packload.Pack) []string {
 }
 
 func TestA2119ThePackLoadRefusesAFreezeAllowanceThatIsNoStepOfTheHandoff(t *testing.T) {
+	t.Parallel()
 	if got := allowedOf(t, tiVerified(t)); len(got) != 0 {
 		t.Errorf("the first pack allows %v on a frozen target; its handoff has no step", got)
 	}
@@ -62,6 +63,7 @@ func (f *frozenTrust) Reconcile(context.Context, string, string) (intake.Reconci
 }
 
 func TestA2119ACaseWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter(t *testing.T) {
+	t.Parallel()
 	v := tiVerified(t)
 	_, doc, err := trustLimitsOf(v)
 	if err != nil || doc.EscalationReasons == nil {
