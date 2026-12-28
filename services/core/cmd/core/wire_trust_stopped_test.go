@@ -66,6 +66,7 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{exposure.ErrReleasedReplay, `"error_sentinel":"EXPOSURE_RELEASED_REPLAY"`},
 		{exposure.ErrUnreadableRecord, `"error_sentinel":"EXPOSURE_UNREADABLE_RECORD"`},
 		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
+		{fmt.Errorf("%w: %w", trustrecorder.ErrModeRefused, errors.New("secret 1234567890")), `"error_sentinel":"MODE_REFUSED"`}, // TRU-21: the mode gate's refusal, as mode_gate.go wraps it (case 35, run 52000049286)
 		{fmt.Errorf("x: %w", trustport.ErrStepItemCount), `"error_sentinel":"STEP_VERSION_ITEM_COUNT"`},
 		{fmt.Errorf("x: %w", errors.Join(trustport.ErrStepVersion, trustport.ErrStepToken, errors.New("secret 1234567890"))), `"error_sentinel":"STEP_VERSION_TOKEN"`},
 		{fmt.Errorf("x: %w", errors.Join(trustport.ErrStepVersion, trustport.ErrStepToken, fmt.Errorf("%w: secret 1234567890", mapping.ErrIncomplete))), `"error_sentinel":"MAPPING_INCOMPLETE"`},

@@ -11,7 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/principalid"
 )
 
-// The two reasons a verified token is refused for its principal's identifier (A2135; the Record's SECURITY_EVENT PRINCIPAL_REFUSED, record-event.v4 minor 4.16). A colon is the actor separator: no actor
+// The two reasons a verified token is refused for its principal's identifier (A2135; the Record's SECURITY_EVENT PRINCIPAL_REFUSED, record-event.v4 minor 4.17). A colon is the actor separator: no actor
 // can carry it and no suspension can name it, so such a principal cannot sign in or act at all. PrincipalRefusalForm is any other identifier the Record cannot carry.
 const (
 	PrincipalRefusalColon = "PRINCIPAL_ID_COLON"

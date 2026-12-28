@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "fin",
+  "label": "SYNTHETIC",
+  "anchor_publisher": {
+    "interval_s": 3600,
+    "attempts": 5,
+    "attempt_timeout_s": 15,
+    "backoff_s": 2,
+    "max_backoff_s": 60
+  }
+}

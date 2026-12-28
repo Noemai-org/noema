@@ -50,10 +50,8 @@ func mcWorkerDeps(log *[]string, startErr error, withActivities bool) composeDep
 		return &mcConn{log: log, startErr: startErr}, nil
 	}}
 	if withActivities {
-		d.WorkerActivities = func() *workflows.EscalateActivities {
-			p := &ptProbe{}
-			return &workflows.EscalateActivities{Executor: p, Reader: p, Issuer: p}
-		}
+		p := &ptProbe{}
+		d.WorkerRegisters = []func(registry){timerOf(&workflows.LapseActivities{Reader: p, Applier: p})}
 	}
 	return d
 }
@@ -72,7 +70,7 @@ func TestMainStartsTheConfiguredWorkerOnTheConfiguredQueueAndStopsItOnce(t *test
 	}
 	rw.Stop()
 	rw.Stop()
-	if got, want := strings.Join(log, ","), "dial:noema,worker:noema-core,workflow:"+workflows.EscalateWorkflowName+",activities,start,stop,close"; got != want {
+	if got, want := strings.Join(log, ","), "dial:noema,worker:noema-core,workflow:"+workflows.LapseWorkflowName+",activities,start,stop,close"; got != want {
 		t.Fatalf("events %q, want %q", got, want)
 	}
 }
@@ -163,12 +161,12 @@ func TestAFullCompositionIsNotReadyWithoutAWorker(t *testing.T) {
 	}
 }
 
-// The production seams: the real Temporal dial is plugged in, there are no worker activities yet (noema#812), and no pack version is invented for Trust (A333: it comes from the
+// The production seams: the real Temporal dial is plugged in, no further worker registration is given (the composition adds the lapse timer itself), and no pack version is invented for Trust (A333: it comes from the
 // manifest-verified pack, noema#773).
 func TestTheProductionSeamsHoldWhatIsMergedAndInventNothing(t *testing.T) {
 	d := productionDeps()
-	if d.WorkerDial == nil || d.WorkerActivities == nil || d.WorkerActivities() != nil {
-		t.Errorf("worker seams: dial %v, activities source %v; want the dial and no activities yet", d.WorkerDial != nil, d.WorkerActivities != nil)
+	if d.WorkerDial == nil || len(d.WorkerRegisters) != 0 {
+		t.Errorf("worker seams: dial %v, %d registrations; want the dial and none", d.WorkerDial != nil, len(d.WorkerRegisters))
 	}
 	a, err := d.TrustAdapters(Env{}, nil, clock.NewManual(time.Unix(1_800_000_000, 0)))
 	var u *UnbuiltAdaptersError

@@ -85,3 +85,24 @@ Red commit `9b65ef9ab` (tests plus compiling stubs). Run locally with the sandbo
 - EL P2 (`ANCHOR_MALFORMED` does not halt): decision 3 above stands (a malformed object in a write-once store cannot be removed, so halting would stop the tenant for ever); owner Architect, still open. EL P2 (`record_verify` holds INSERT on the result table and the publisher uses the same login, so a compromised publisher can append a forged OK row): not changed here; a separate login for the verifier's writes is a migration and role change that needs the Architect's ruling. Flagged, not fixed.
 - Migration 0199 is a placeholder and takes the next free number at merge (A2220). Independent migration read: C1.
 - Tests: `record/verify`, `record/anchor`, `record/anchorstatus`, `cmd/record-anchor` pass locally with the shim.
+
+# Session 2026-12-26 · REC-07 (IO, agent R4: the Record event contract of a correction, own PR; #1882 is not edited)
+
+Branch `io/anchor-contract` from `origin/main`. Ruling (A2301 to A2306 message): the Record event of a correction is SECURITY_EVENT with kind ANCHOR_CORRECTED, in its own contract PR (AGENT-15, additive). All data SYNTHETIC.
+
+## Session summary
+- What changed: `ANCHOR_CORRECTED` added to `SecurityKind` of record-event v3, v4, v5, v6 (in place, additive: the rule of FIELD_TRUNCATED); `chain.securityKinds`; regenerated Go/Pydantic/TS; one valid fixture per version, three invalid v3 fixtures; shape refusals; `v1-public-surface.json` (reconstruction.v3/v4 list the kinds by reference); pins updated as for FIELD_TRUNCATED; `contracts/README.md` section with the migration note; INVENTORY row.
+- Red: commit `28da27891b1d874a6a057fd5edd9b859ce72913e` (tests only). First failing assertions: `test_security_kinds_v3.AnchorCorrectedKind` (kind absent from the four schemas, no fixture), `test_record_event_v3` (the exact list), Go `TestTheSecurityKindsAre...AnchorCorrected` (`types_test.go:157`, the writer's kinds lack ANCHOR_CORRECTED). Run locally; red not observed in CI (A1737).
+- Shape (smallest safe): no new member, no payload definition. tenant = tenant_id; correction = object_ref `cor_<32 hex>` (stem of the correction's key, derived from the wrong key and version ID); corrector = actor; time = at; body = {} (the reason stays in the signed document: no free text).
+- Open points (not decided): (1) emitter: `admin` + operator actor in the fixture; the Architect may want `core-record`; (2) `SECURITY_EVENT` stays 3.0 in record-event-versions.json (no per-kind payload slot), a typed payload is a later change; (3) #1882's adapter matches by object_ref alone.
+- Risks: the v3 file is edited in place (precedent: FIELD_TRUNCATED, A664), so its pinned hash moved in two tests; a consumer with a closed kind list must add the value.
+- Not run: CI; the Playwright console suite (no UI change).
+
+## What #1882 must change to emit it (not edited here)
+- `anchorcorrect.Recorder.RecordCorrection(ctx, actor, doc)`: append SECURITY_EVENT, `kind=ANCHOR_CORRECTED`, `object_ref = "cor_" + <32 hex of doc.Key(), i.e. correction-<hex>.json>`, `actor` = the operator principal, payload `{}`, emitter per open point (1). Written before the object is stored (PERD 32.4).
+- `verify.CorrectionEvidence.Holds(ctx, tenant, fc)`: a read on the Record for a SECURITY_EVENT of that tenant with `kind=ANCHOR_CORRECTED` and `object_ref = "cor_" + <32 hex of fc.Key>`.
+- Merge this PR first (or stack on it): `chain` refuses an unlisted kind.
+
+## Pre-work for the next agent
+- Exact next step: #1882 builds the Recorder adapter and the Holds read against this shape.
+- Do not touch: record-event.v1 and v2.

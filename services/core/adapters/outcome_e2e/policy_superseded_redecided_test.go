@@ -28,7 +28,7 @@ import (
 const (
 	docPolicy    = "fin.pol"
 	admittedRule = "fin.pol.tenant.admitted"
-	permitRule   = "fin.pol.default.permit_case_writes"
+	permitRule   = "fin.pol.governed.permit_reverse"
 )
 
 // policyWorld is the real writer's world with the pack's policy evaluated from the tenant's own publications.
@@ -39,7 +39,7 @@ type policyWorld struct {
 	admitted int64
 }
 
-// packAt is the shipped pack with its policy at a version and one AT_ADMISSION rule that permits the case write.
+// packAt is the shipped pack with its policy at a version and one AT_ADMISSION rule that permits the write.
 func packAt(t *testing.T, version string) ([]byte, string) {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
@@ -52,7 +52,7 @@ func packAt(t *testing.T, version string) ([]byte, string) {
 	}
 	p := m["policy"].(map[string]any)
 	p["version"] = version
-	p["rules"] = append(p["rules"].([]any), map[string]any{"rule_id": admittedRule, "class": "TENANT_SECURITY", "evaluation_time": "AT_ADMISSION", "applies_to": []any{capCreate},
+	p["rules"] = append(p["rules"].([]any), map[string]any{"rule_id": admittedRule, "class": "TENANT_SECURITY", "evaluation_time": "AT_ADMISSION", "applies_to": []any{capReverse},
 		"condition": "true", "effect": "PERMIT", "reason_code": "fin.reason.permitted"})
 	doc, err := json.Marshal(p)
 	if err != nil {
@@ -74,10 +74,9 @@ func (w *policyWorld) AdmittedAt(context.Context, string, string, int) (int64, e
 	return w.admitted, nil
 }
 
-// PolicyFacts gives what the rules ask for: a resolved subject and no open case.
+// PolicyFacts gives what the rules ask for: a debit that has not been corrected.
 func (w *policyWorld) PolicyFacts(_ context.Context, _ intake.PolicyQuery, need intakeadapters.FactNeed) (intakeadapters.FactSet, error) {
-	all := map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"), "logical_resolution_epoch": predicate.Int(1),
-		"case_id": predicate.Ref("case_1")}
+	all := map[string]predicate.Value{"transaction.failed_debit_state": predicate.Enum("NOT_POSTED")}
 	out := intakeadapters.FactSet{Variables: map[string]predicate.Value{}, Entities: map[string][]predicate.Row{}}
 	for _, name := range need.Variables {
 		out.Variables[name] = all[name]
@@ -120,8 +119,8 @@ func (w *policyWorld) publishDoc(t *testing.T, version string) {
 func (w *policyWorld) decide(t *testing.T, snapshot string) (decisionID, grantID string) {
 	t.Helper()
 	now := w.clk.Now().Unix()
-	got, err := w.policies.Evaluate(bg(t), intake.PolicyQuery{TenantID: tenant, IntentID: "int_realgrant", IntentVersion: 2, IntentNode: "fin.payments.exception.investigate",
-		CapabilityID: capCreate, SnapshotID: snapshot, Now: now})
+	got, err := w.policies.Evaluate(bg(t), intake.PolicyQuery{TenantID: tenant, IntentID: "int_realgrant", IntentVersion: 2, IntentNode: "fin.payments.failed_debit.reverse",
+		CapabilityID: capReverse, SnapshotID: snapshot, Now: now})
 	if err != nil || got.Effect != policy.Permit {
 		t.Fatalf("the policy answered %+v, %v; want PERMIT", got, err)
 	}
@@ -146,7 +145,7 @@ func (w *policyWorld) decide(t *testing.T, snapshot string) (decisionID, grantID
 	}
 	w.req.Decision, w.req.Evaluated, w.req.PolicyID = d, bb, docPolicy
 	res := w.write(t)
-	return string(res.Record.DecisionId), string(res.Grants[0].GrantId)
+	return string(res.Record.DecisionId), string(res.GrantsV2[0].GrantId)
 }
 
 // rulesOnTheRecord is each rule of the decision's POLICY_EVALUATED events beside the version its own event names.

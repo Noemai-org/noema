@@ -1,7 +1,7 @@
 package recorder_test
 
 // TRU-RELEASE-2b (A2026; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001, REQ-TRU-009; INV-03, INV-17, INV-21; SoT v1.18 §39): DECISION_MADE, a Record event, records the mode in force and whether the request
-// needed a write, as members of its payload (record-event.v4 minor 4.15) and never of the signed Decision Record. In SHADOW the Record carries the decision Trust would have made, with no grant,
+// needed a write, as members of its payload (record-event.v4 minor 4.16) and never of the signed Decision Record. In SHADOW the Record carries the decision Trust would have made, with no grant,
 // no exposure reservation, no confirmation request and no message. Real PostgreSQL and the real hash chain; the mode gate is the composition's port, answered by the test. All data is SYNTHETIC.
 
 import (
@@ -123,7 +123,7 @@ func TestAGovernedAllowRecordsItsModeAndThatAWriteWasNeeded(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, v := w.decisionMade(t)
-	if v != "4.15" || p["mode"] != "GOVERNED" || p["write_needed"] != true || p["decision_outcome"] != "ALLOW" {
+	if v != "4.16" || p["mode"] != "GOVERNED" || p["write_needed"] != true || p["decision_outcome"] != "ALLOW" {
 		t.Errorf("version %q payload %v", v, p)
 	}
 	conforms(t, p)
@@ -234,7 +234,7 @@ func TestAShadowDecisionIsRecordedWithNoGrantNoReservationAndNoBinding(t *testin
 		t.Errorf("%d decision records, want the one decision it would have made", n)
 	}
 	p, v := w.decisionMade(t)
-	if v != "4.15" || p["mode"] != "SHADOW" || p["write_needed"] != true || p["decision_outcome"] != "ALLOW" {
+	if v != "4.16" || p["mode"] != "SHADOW" || p["write_needed"] != true || p["decision_outcome"] != "ALLOW" {
 		t.Errorf("version %q payload %v", v, p)
 	}
 	conforms(t, p)
@@ -253,7 +253,7 @@ func TestTheSignedDecisionRecordCarriesNeitherMemberAndItsMembersAreTheSameInEve
 			t.Fatal(err)
 		}
 		var raw string
-		if err := w.admin.QueryRow(ctx(t), `SELECT json::text FROM decision_record WHERE decision_id NOT IN ('`+seededDisposition+`', '`+seededDispositionL+`')`).Scan(&raw); err != nil {
+		if err := w.admin.QueryRow(ctx(t), `SELECT json::text FROM decision_record`).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
 		var rec contracts.DecisionRecordV2

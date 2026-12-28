@@ -8,6 +8,7 @@ package main
 import (
 	"bufio"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -144,7 +146,48 @@ func fullEnv(t *testing.T) envMap {
 			e[k] = f
 		}
 	}
+	governedTargetsOf(t, e)
 	return e
+}
+
+// governedTargetsOf gives the governed connector's settings, as the overlay of the bench that has a target gives them (deploy/compose/bench-gw1.yml): the target of record is the only system the core
+// acts on (A2309), so without them there is no write path. Nothing answers at the address: the composition dials no target.
+func governedTargetsOf(t *testing.T, e envMap) {
+	t.Helper()
+	command := ""
+	for _, d := range packDescriptors(t) {
+		if d.GovernedWrite != nil && d.AdapterBinding != nil {
+			command = d.AdapterBinding.Command
+		}
+	}
+	raw, _, _ := rcvBindingFile(t, command)
+	var binding struct {
+		Kinds map[string]string `json:"kinds"`
+	}
+	if err := json.Unmarshal(raw, &binding); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o400); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	token := func(use string) string {
+		return write(use, []byte(fmt.Sprintf("%x\n", sha256.Sum256([]byte("SYNTHETIC "+use)))))
+	}
+	read, writes := token("read_token"), token("write_token")
+	targets := map[string]map[string]string{}
+	for _, name := range binding.Kinds {
+		targets[name] = map[string]string{"base_url": "http://127.0.0.1:9", "read_token_file": read, "write_token_file": writes}
+	}
+	doc, err := json.Marshal(targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e[effectsource.EnvBindingFile], e[effectsource.EnvTargetsFile], e[effectsource.EnvTenant] = write("binding.json", raw), write("targets.json", doc), fullTenant
 }
 
 func keyNameOf(setting string) string {
@@ -195,6 +238,11 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	}
 	if packs.owner.own == nil {
 		t.Error("nothing can say whose a named resource is: the composed Ownership is not given to the Interpreters (AMB-01)")
+	}
+	if p.Surfaces.Recovery == nil {
+		rec := httptest.NewRecorder()
+		p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+		t.Fatalf("recovery is not built; /readyz is %d:\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
 	}
 	<-p.Surfaces.Recovery.Done() // the pass has ended, whatever the machine's load: the answer below is the same on a quiet machine and a loaded one (no sleep, no retry)
 	rec := httptest.NewRecorder()

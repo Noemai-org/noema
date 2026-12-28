@@ -11,7 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// A2135 (REQ-SEC-001, REQ-AUD-001; record-event.v4 minor 4.16): the Record of a refused sign-in. A principal whose id holds a colon cannot be an actor, so its refusal names no actor: the event is the
+// A2135 (REQ-SEC-001, REQ-AUD-001; record-event.v4 minor 4.17): the Record of a refused sign-in. A principal whose id holds a colon cannot be an actor, so its refusal names no actor: the event is the
 // emitter's own (core-trust), its object is the session reference, and its payload is the reason and a digest of the id.
 
 // PrincipalRefusedInput is one refusal. It holds no principal id and no token.
@@ -48,7 +48,7 @@ func (r RecordEvents) PrincipalRefused(ctx context.Context, tx pgx.Tx, e Princip
 }
 
 // PrincipalRefusedVersion is the record-event.v4 minor that defines the kind (A2135).
-const PrincipalRefusedVersion = "4.16"
+const PrincipalRefusedVersion = "4.17"
 
 // NotePrincipalRefused records one refusal in the tenant's own chain, as the tenant's Trust login, in one transaction (the Record first, EC-E16): a failed append leaves nothing and returns the error. A
 // form that is not the contract's is ErrRequestForm and writes nothing. The caller (the edge, session.WithPrincipalRefusals) makes it once for each session; the store keeps no mark of its own.

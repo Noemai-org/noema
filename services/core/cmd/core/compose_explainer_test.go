@@ -170,8 +170,8 @@ func syntheticFacts(_ Env, _ []byte, _ string, zone *time.Location) (factsource.
 	return factsource.Config{
 		Units:   map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}},
 		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
-		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"},
-		Zone:    zone, OwnerQueues: map[string]string{}}, nil
+		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time"},
+		Zone:    zone}, nil
 }
 
 // A1195: the facts source is built for one bound locale, the one of every tenant that has an explainer login; none is a named gap and two are one too. There is no default.

@@ -17,7 +17,7 @@ func TestATrustRefusalIsServedInTheTimelineAndAsAPayloadAndIsNoSecondDecision(t 
 	if len(b.Events) != 2 || b.Events[1].EventType != "TRUST_REFUSED" {
 		t.Errorf("events %+v, want the decision and its refusal", b.Events)
 	}
-	if len(b.Payloads) != 2 || b.Payloads[0].EventType != "DECISION_MADE" || b.Payloads[1].EventType != "TRUST_REFUSED" || !reflect.DeepEqual(b.Payloads[1].Payload, stored) { // the decision (4.15) and its refusal
+	if len(b.Payloads) != 2 || b.Payloads[0].EventType != "DECISION_MADE" || b.Payloads[1].EventType != "TRUST_REFUSED" || !reflect.DeepEqual(b.Payloads[1].Payload, stored) { // the decision (4.16) and its refusal
 		t.Errorf("payloads %+v, want the decision's and %v", b.Payloads, stored)
 	}
 	if _, projected := projections["TRUST_REFUSED"]; projected { // the DECISION section holds the decision, once: a reader takes the last item of it for the outcome

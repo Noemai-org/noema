@@ -1,7 +1,7 @@
 // Package outage keeps what a signing outage refused and writes the one summary Record event after recovery (SEC-24; A2133, A2139, A2018; REQ-AUD-001, REQ-SEC-001, REQ-SEC-004; INV-07).
 //
 // An outage is a tenant's: it starts at the first piece of its work that signing refused, counts the work by class, and ends when every class that was refused has signed again. There is no
-// debounce and no threshold (AGENT-16). The counts live in the table signing_outage (migration 0150), because while a signing service is down the Record cannot be signed either, so the Record is
+// debounce and no threshold (AGENT-16). The counts live in the table signing_outage (migration 0237), because while a signing service is down the Record cannot be signed either, so the Record is
 // not where the refusals can be kept; the table survives a restart, and the summary is written from it. Settle appends SIGNING_OUTAGE_RECOVERED and records its event in the table in one
 // transaction, so an outage has one event whatever the number of sweepers, a failed append leaves the outage to be settled by the next call, and a crash at any step loses nothing.
 package outage

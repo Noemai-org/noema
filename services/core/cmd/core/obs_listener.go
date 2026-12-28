@@ -15,7 +15,7 @@ import (
 // internal evidence listener (a separate address and a separate CA, so the model service's certificate is no way to read the gate counters; INV-29). It has no default and no plain-HTTP form:
 // with none of its four settings given it is off (the registry still counts); with some given the process refuses to start, naming the missing ones and never a value.
 //
-// The exposition carries enum labels and counts only: no identifier, tenant, principal or case reference (the registry refuses any such label, AGENT-13).
+// The exposition carries enum labels and counts only: no identifier, tenant, principal or action reference (the registry refuses any such label, AGENT-13).
 const (
 	EnvMetricsAddr     = "NOEMA_METRICS_ADDR"
 	EnvMetricsCertFile = "NOEMA_METRICS_TLS_CERT_FILE"

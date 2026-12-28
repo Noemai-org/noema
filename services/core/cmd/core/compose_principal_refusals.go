@@ -9,7 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 )
 
-// compose_principal_refusals.go wires the Record's side of A2135 (REQ-SEC-001, REQ-AUD-001; record-event.v4 minor 4.16): the refusal of a sign-in for a principal whose id holds a colon is written, as
+// compose_principal_refusals.go wires the Record's side of A2135 (REQ-SEC-001, REQ-AUD-001; record-event.v4 minor 4.17): the refusal of a sign-in for a principal whose id holds a colon is written, as
 // SECURITY_EVENT PRINCIPAL_REFUSED, in the chain of the tenant the verified token names, through that tenant's own Trust login (the confirmation stores). A tenant with no store is an error and never
 // another tenant's chain (INV-12). The bound is the confirmation route's own timeout, a setting with no default.
 

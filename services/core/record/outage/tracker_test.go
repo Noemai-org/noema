@@ -54,7 +54,7 @@ func TestOneSummaryEventAfterRecoveryGivesStartEndAndWhatWasRefused(t *testing.T
 	if len(ev) != 1 {
 		t.Fatalf("%d summary events on the Record, want 1", len(ev))
 	}
-	if ev[0].SchemaVersion != "4.17" || ev[0].WrittenBy != emitter || ev[0].Actor != emitter {
+	if ev[0].SchemaVersion != "4.18" || ev[0].WrittenBy != emitter || ev[0].Actor != emitter {
 		t.Errorf("the event is %s written by %s for %s", ev[0].SchemaVersion, ev[0].WrittenBy, ev[0].Actor)
 	}
 	p := payloadOf(t, ev[0].Payload)

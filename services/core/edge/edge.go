@@ -25,7 +25,7 @@ type Options struct {
 	IDs      session.IDs
 	MaxBody  int64 // the largest request body read, in bytes
 	Routes   []Route
-	// Refusals records the refusal of a verified principal whose id holds a colon (A2135, record-event.v4 minor 4.16); with Clock it wraps Verifier. A nil sink records nothing, and the principal is refused all the same.
+	// Refusals records the refusal of a verified principal whose id holds a colon (A2135, record-event.v4 minor 4.17); with Clock it wraps Verifier. A nil sink records nothing, and the principal is refused all the same.
 	Refusals session.PrincipalRefusalSink
 	// Clock is read by the refusal record's once-for-each-session memory. Required with Refusals.
 	Clock clock.Clock
@@ -130,7 +130,7 @@ func mount(mux *http.ServeMux, r Route, authenticate, guard func(http.Handler) h
 // LoadOption changes the Options that Load and LoadWith build.
 type LoadOption func(*Options)
 
-// WithPrincipalRefusals gives the edge the Record's sink for the refusal of a principal whose id holds a colon (A2135, record-event.v4 minor 4.16), and the clock its once-for-each-session memory reads.
+// WithPrincipalRefusals gives the edge the Record's sink for the refusal of a principal whose id holds a colon (A2135, record-event.v4 minor 4.17), and the clock its once-for-each-session memory reads.
 func WithPrincipalRefusals(sink session.PrincipalRefusalSink, clk clock.Clock) LoadOption {
 	return func(o *Options) { o.Refusals, o.Clock = sink, clk }
 }

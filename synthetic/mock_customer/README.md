@@ -1,6 +1,6 @@
 # synthetic/mock_customer
 
-**Implements:** REQ-ENV-009 (task ENV-23, Vellum Bank reference build, A861), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-33, INV-37; the `mock_case` pattern (REQ-ENV-008).
+**Implements:** REQ-ENV-009 (task ENV-23, Vellum Bank reference build, A861), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-33, INV-37; REQ-ENV-008.
 **Status:** first slice, 5 Dec 2026. SYNTHETIC: every response carries `X-Mock-Customer-Synthetic: true`, the clock is a SYNTHETIC clock kept in the database, and every record is invented. Results from it are "deterministic synthetic verification".
 
 A separate Go module with its own Dockerfile, its own PostgreSQL database and its own read, write and bench credentials (file-mounted; they must all differ). It holds no Noema logic and is not a Noema deployable (DEC-2026-10-16 E5). One state serves reads and writes: every command is one transaction that locks the record row, with the idempotency key and the slot key as unique constraints and the effects table immutable (triggers).
@@ -17,7 +17,7 @@ Each record also says `status`, `contact_updated` and `current_channel_kind`, wh
 
 Commands: `acct.cap.update_contact_channel` (email or phone, to the one value per channel the enterprise has verified; otherwise `CONTACT_OWNERSHIP_UNVERIFIED`). Nothing else: no credential, factor or policy change.
 
-**Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles (mock_case's admin and app split) yet.
+**Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles yet.
 
 Tests: `make env-mock-customer-test` (real PostgreSQL, throwaway server via `scripts/test.sh`; race detector), and `synthetic/test_vellum_conformance.py` (runs the binaries and validates every live response against the contract schema).
 
@@ -27,7 +27,7 @@ At CON-11 `c333822c` (A886): an apply carries `subject_ref` and is refused `SUBJ
 
 ## Bench listener (A959)
 
-It never defaults. Set exactly one of `MOCK_CUSTOMER_BENCH_LISTEN` or `MOCK_CUSTOMER_BENCH_ADDR` (an address), or `MOCK_CUSTOMER_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_CUSTOMER_BENCH_PORT`, default 8100). The logic is copied from `synthetic/mock_case/internal/listen`.
+It never defaults. Set exactly one of `MOCK_CUSTOMER_BENCH_LISTEN` or `MOCK_CUSTOMER_BENCH_ADDR` (an address), or `MOCK_CUSTOMER_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_CUSTOMER_BENCH_PORT`, default 8100).
 
 ## Target-side faults (A960; bench listener and bench credential only)
 

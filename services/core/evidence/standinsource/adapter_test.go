@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -47,10 +46,8 @@ type fRec struct{}
 
 func (fRec) Record(context.Context, layer.Observation) (layer.Item, error) { return layer.Item{}, nil }
 
-type fCases struct{ caseread.Lists }
-
 func fullParts() Parts {
-	return Parts{Cases: fCases{}, MaxListBytes: 1 << 16, Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
+	return Parts{Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
 		ReadTimeout: 2 * time.Second, SealTimeout: 3 * time.Second}
 }
 
@@ -82,15 +79,6 @@ func TestTheAdapterIsWiredFromTheSourceThePackAndTheGivenParts(t *testing.T) { /
 		got.PrimaryID != want.Primary.ID || got.SwitchID != want.Switch.ID || got.DestinationID != want.Destination.ID || got.FinalityID != want.Finality.ID || want.Finality.ID == "" {
 		t.Errorf("the read ports are not the stand-in client under the pack's source ids: %+v", r.Source)
 	}
-	scoped, ok := a.Cases.(portread.PortScoped)
-	if !ok || scoped.Reader == nil {
-		t.Fatalf("Cases is %T; want portread.PortScoped over a *portread.Reader", a.Cases)
-	}
-	wantCases, _ := CaseSourcesFor(p.Pack, p.Roles)
-	if l := scoped.Reader; l.CaseSources != wantCases || l.MaxPayloadBytes != 1<<16 || l.Cases != p.Cases || l.CaseRecords != p.Cases || l.ReadBy != "TRUST" || l.ReadTimeout != 2*time.Second ||
-		l.Rec != p.Rec || l.Clock != p.Clock || !l.Synthetic || l.DataSource != "stand-in" || l.SubjectKind != "acme.thing" {
-		t.Errorf("the case lists are not wired: %+v", scoped.Reader)
-	}
 }
 
 func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing.T) { // A1000, AGENT-16
@@ -105,8 +93,6 @@ func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing
 		"no read timeout": func(p *Parts) { p.ReadTimeout = 0 },
 		"no seal timeout": func(p *Parts) { p.SealTimeout = -time.Second },
 		"no slot":         func(p *Parts) { p.Roles.TransactionSlot = "" },
-		"no case port":    func(p *Parts) { p.Cases = nil },
-		"no list limit":   func(p *Parts) { p.MaxListBytes = 0 }, // A1252: no default
 		"an unknown role": func(p *Parts) { p.Roles.Switch = "acme.src.absent" },
 	}
 	for name, mutate := range cases {
