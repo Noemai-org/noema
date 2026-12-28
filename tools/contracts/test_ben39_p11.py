@@ -31,6 +31,10 @@ def drop_policy_evaluated(node):
     """The one change besides Mode 2's (option (b) of the CONFLICT block on noema#1594, the Founder's ruling of 27 Dec 2026): v5 carries no POLICY_EVALUATED, whose reason codes are
     core reason codes the client bundle must never hold (REQ-UI-001, INV-02). Applied to v4's moved text so the pin test still proves that nothing else differs."""
     if isinstance(node, dict):
+        te = node.get("$defs", {}).get("TimelineEntry", {}).get("properties", {}).get("event_type")
+        if te is not None and "$ref" in te:
+            node["$defs"]["TimelineEntry"]["properties"]["event_type"] = {"allOf": [te, {"not": {"const": "POLICY_EVALUATED"}}],
+                "description": "Every event type of record-event.v6 except the one whose payload holds core reason codes (REQ-UI-001, INV-02): an entry of that type is refused."}
         for v in node.values():
             drop_policy_evaluated(v)
         if isinstance(node.get("enum"), list) and "POLICY_EVALUATED" in node["enum"]:

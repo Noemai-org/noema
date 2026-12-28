@@ -713,7 +713,17 @@
           "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
         },
         "event_type": {
-          "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/RecordEventType"
+          "allOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/RecordEventType"
+            },
+            {
+              "not": {
+                "const": "POLICY_EVALUATED"
+              }
+            }
+          ],
+          "description": "Every event type of record-event.v6 except the one whose payload holds core reason codes (REQ-UI-001, INV-02): an entry of that type is refused."
         },
         "text": {
           "type": "string",

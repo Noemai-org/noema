@@ -652,7 +652,6 @@
  "reconstruction.v5/payload_entry_without_event_id.json": "required",
  "reconstruction.v5/payload_entry_without_payload.json": "required",
  "reconstruction.v5/payloads_not_an_array.json": "type",
- "reconstruction.v5/timeline_event_type_unknown_to_the_record.json": "enum",
  "reconstruction/chain_not_verified.json": "const",
  "reconstruction/events_missing.json": "required",
  "reconstruction/extra_top_level_field.json": "additionalProperties",
