@@ -113,3 +113,34 @@ Overlaps (conflicts when merged, both ways): `cmd/core/compose.go` and `main_com
 - Open questions (owner): is a replay enough for the restart fault (Engineering Lead); a CA of its own for the server's internal ports (Architect).
 - Files to read first: `deploy/compose/tls_local.sh`, the `temporal` service in `deploy/compose/bench-stack.yml`, `services/core/cmd/core/worker_dial.go`.
 - Do not touch: the retry options.
+
+# Session 2026-12-25 · STM-04 · G2 · the tests that need a real Temporal server run in CI (A2164)
+
+## Session summary
+- What changed (PR links): branch `feat/STM-04-temporal-ci`, cut from `release/G2-core` (noema#1830), not yet a pull request. New: `.github/workflows/core-temporal.yml`, `tools/ci/temporal_gate.py`, `tools/ci/test_temporal_gate.py`. One step in `safeguards.yml` runs the new test; one comment in `compose_lapses_temporal_test.go` and two rows in `tools/ci/README.md` say what is true now.
+- Why: `TestAMB05TheTimerRunsOnARealTemporalServerAndSurvivesAWorkerThatDies` was skipped in every CI run. It is the only test of the core that is gated on a Temporal address (`NOEMA_TEST_TEMPORAL_ADDRESS`; searched over the repository).
+- How it works: the job starts the database `core.yml` builds and the Temporal image `docker-compose.yml` pins (read from that file, so there is no second pin), runs the gated tests with `go test -json`, and `temporal_gate.py check` refuses the log unless each of them passed. The tests are found in the sources, so a new one is run with no change to the job.
+- Risks, and how they are contained: the job reads no secret, uses no GitHub Environment, has `contents: read` only and a time limit on each job (30 minutes for the run, the value of `record-verify-nightly.yml`). The database takes any local connection without a password, as in `core.yml`: it is job-local, on 127.0.0.1, and holds SYNTHETIC data.
+- Tests added: `tools/ci/test_temporal_gate.py`, 18 tests (INV-30, REQ-EXE-006). Regression cases, debt, conflicts: none.
+
+## QA
+- Red first, seen locally, not in CI: `ModuleNotFoundError: No module named 'temporal_gate'`.
+- The job's own steps, taken from the workflow file and run here with other names and ports: PostgreSQL 17.11, the pinned Temporal image, and the test passed in 20.4 s (`temporal gate OK: ... passed on a real server`, exit 0). Without the address: `go test` says PASS, the gate says `skip`, exit 1. With the server stopped: exit 1.
+- One difference: the pgsodium image could not be built here (`apk` has no network in this sandbox), so a local image of the same PostgreSQL version stood in. `core.yml` builds that image from the same Dockerfile on every run.
+- Hand mutants, 18 of 18 killed: a skip, a failure, an absent test, another package's test, a broken log line or an empty list accepted; the constant not followed; a gate hidden in a helper; no gated test at all; two images, or one with no digest; in the workflow: the check dropped, no address, no time limit, `continue-on-error`, a second pin, a last job that is skipped or that accepts a cancelled run.
+- Known gap: a test that reads the address through a helper in another file is not found. A helper in the file that names the setting is refused.
+
+## Pre-work for the next agent
+- Exact next step: push, read the job `core-temporal` in CI; SR reads the workflow and the Founder approves it (A2164, A2172).
+- Not proven by this job: mutual TLS to Temporal; a worker restart in the middle of `EscalateCase` (the question of 23 December is still open: the timer's workflow is the one restarted here).
+- Files to read first: `.github/workflows/core-temporal.yml`, `tools/ci/temporal_gate.py`.
+- Do not touch: the image pin outside `docker-compose.yml`.
+
+# Session 2026-12-25 13:46 WAT · STM-04 · G2 · two gaps in the tests of the gate (SR2 on noema#1843)
+
+## Session summary
+- What changed: tests only, in `tools/ci/test_temporal_gate.py`. The `check` command must end 1 when it finds a problem, and the change filter must start the real run for a change under `services/core/`. Both hand mutants (return 0; the path dropped from the filter) survived before and are caught now.
+- Risks, debt entries, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: read the `core-temporal` check at this head.

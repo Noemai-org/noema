@@ -213,6 +213,8 @@ type NewClarification struct {
 	CandidateSetVersion int64
 	ExpiresAt           int64 // Unix seconds, on the Writer's clock
 	Round               int
+	// OfferedRefs is the resource reference behind each option of an OPTIONS or ATTRIBUTE question, in the order of the options (A2318; SoT 38.3); empty for SLOT.
+	OfferedRefs []string
 }
 
 // RecordRequest is what T15 hands to the Recorder, in the intake's own types. Decision is the ALLOW candidate with the basis of the builder in Evaluated, which the

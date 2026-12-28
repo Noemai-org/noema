@@ -14,7 +14,7 @@ import (
 
 // clarRanked is a candidate read whose ranking this decision records under clSet.
 func clarRanked() TargetCandidates {
-	return TargetCandidates{SetID: clSet, Ranked: twoCandidates(), Disambiguation: disambiguation(), ReferenceSlot: "counterparty",
+	return TargetCandidates{SetID: clSet, Ranked: twoCandidates(), Refs: twoRefs(), Disambiguation: disambiguation(), ReferenceSlot: "counterparty",
 		Resolution: &candidaterank.Resolution{State: candidaterank.Ambiguous, AboveFloor: 2}}
 }
 
