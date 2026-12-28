@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -145,6 +146,18 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		}
 	}
 	now := l.Clock.Now()
+	// The connector's qualification, as the mode above: E7 read it, and an operator may have lowered or withdrawn it since, or it may have expired (REQ-EXE-010; INV-03, INV-34). What is recorded with the
+	// effect slot is then what this read found.
+	verdict, facts, err := tierIn(ctx, tx, l.Quals, g.TenantID, cmd.Tier, now)
+	if err != nil {
+		return controller.SpendResult{}, fixed("the connector's qualification could not be read", err)
+	}
+	if verdict.Action != connector.ActionDispatch {
+		return controller.SpendResult{TierRefusal: verdict}, nil
+	}
+	if cmd.Facts != nil {
+		cmd.Facts = &facts
+	}
 	var attempt int64
 	err = tx.QueryRow(ctx, `INSERT INTO idempotency_record AS ir (tenant_id, idempotency_key, logical_action, params_hash, attempt, status, last_grant_id, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, 1, 'DISPATCHING', $5, $6, $6)
@@ -203,9 +216,25 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
 }
 
+// errNoQualificationReader is a spend that must check a connector's tier and has nothing to read it with.
+var errNoQualificationReader = newFixed("the grant store has no qualification reader")
+
+// tierIn asks the tier gate's question again in the spend's transaction.
+func tierIn(ctx context.Context, tx pgx.Tx, quals QualificationReader, tenantID string, t controller.TierCheck, now time.Time) (connector.Verdict, controller.DispatchFacts, error) {
+	if quals == nil {
+		return connector.Verdict{}, controller.DispatchFacts{}, errNoQualificationReader
+	}
+	q, err := quals.QualificationIn(ctx, tx, tenantID, t.ConnectorRef, t.Command)
+	if err != nil {
+		return connector.Verdict{}, controller.DispatchFacts{}, err
+	}
+	v, facts := t.Judge(q, now)
+	return v, facts, nil
+}
+
 // slotDispatched is the payload of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662), in the generated contract type. The slot, the grant, the capability and the decision are the grant's own;
 // rests_on_absence is true exactly when the reserved epoch is after the slot's first, which only a release on a recorded finding of absence opens (A921): the epoch is the one this spend reserved
-// (reserveSlot refuses any other). The mode, the tier, its currentness and the correction flag are what the tier gate read at E7 (controller.DispatchFacts), and are left out when the step is not a
+// (reserveSlot refuses any other). The mode, the tier, its currentness and the correction flag are what the tier gate read last, in this transaction (controller.DispatchFacts), and are left out when the step is not a
 // governed write, so a reader finds them missing and never assumes them.
 func slotDispatched(g controller.Grant, facts *controller.DispatchFacts) contracts.RecordEventV4EffectSlotDispatchedPayload {
 	rests := restsOnAbsence(g.SlotEpoch)
