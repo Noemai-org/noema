@@ -192,7 +192,8 @@ class Run(unittest.TestCase):
 
 class RunIds(unittest.TestCase):
     """SR2 on noema#1912, finding 1: a suite name may hold `:` (the two decide_confident_wrong modes), and the bench stack refuses a run ID that holds anything but letters, digits, dot, dash and underscore.
-    Every run ID `all` makes, for every suite in ORDER, must be one the real script accepts, and the plan it prints must carry the same suite and run ID."""
+    Every run ID `all` makes, for every suite in ORDER, must be one the stack entry point accepts (G3 bundle noema#1975: the entry point is now tools/ci/bench_stack_not_run.py; it accepts a valid input by saying NOT RUN, exit 3,
+    and refuses a bad run ID with exit 2), and what it prints must carry the same suite."""
 
     def test_every_run_id_all_makes_is_accepted_by_the_real_stack_script(self) -> None:
         env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
@@ -201,8 +202,9 @@ class RunIds(unittest.TestCase):
             run_id = f"{all_suites.slug(suite)}-all-gh52126204064"
             cmd = all_suites.command(suite, run_id)
             self.assertIn(f"BENCH_STACK_RUN_ID={run_id}", cmd)
-            got = subprocess.run(["bash", str(ROOT / "tools/ci/bench_stack_run.sh"), "--check", suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
-            self.assertEqual(got.returncode, 0, (suite, run_id, got.stdout, got.stderr))
+            got = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ci/bench_stack_not_run.py"), suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(got.returncode, 3, (suite, run_id, got.stdout, got.stderr))  # 3 = accepted, NOT RUN; 2 would be a refused run ID
+            self.assertIn(suite, got.stdout)
             seen.append(run_id)
         self.assertEqual(len(set(seen)), len(all_suites.ORDER))
 
@@ -218,8 +220,9 @@ class RunIds(unittest.TestCase):
             all_suites.run(Path(d), "all-gh52126204064", fake)
         self.assertEqual([s for s, _ in made], list(all_suites.ORDER))
         for suite, run_id in made:
-            got = subprocess.run(["bash", str(ROOT / "tools/ci/bench_stack_run.sh"), "--check", suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
-            self.assertEqual(got.returncode, 0, (suite, run_id, got.stdout, got.stderr))
+            got = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ci/bench_stack_not_run.py"), suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(got.returncode, 3, (suite, run_id, got.stdout, got.stderr))
+            self.assertIn(suite, got.stdout)
 
 
 if __name__ == "__main__":
