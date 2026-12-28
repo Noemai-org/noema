@@ -13,7 +13,7 @@ This folder was created (T1 of DEC-2026-10-20) to hold the fintech pack's outcom
 - The older README said PCK-01 "replaces" the single file; tasks.csv records PCK-01 as Done while the file is still in use (see Sources and gaps).
 
 ## What is done
-- Content for this concern exists inside [`../../fintech_v1.json`](../../fintech_v1.json): `outcome_definitions` (5: `fin.outcome.exception.status_explained`, `case_opened`, `case_routed`, `evidence_recorded`, `complaint_logged`) and `outcome_bindings` in `fintech_v1.json`.
+- Content for this concern exists inside [`../../fintech_v1.json`](../../fintech_v1.json): `outcome_definitions` (`fin.outcome.exception.status_explained` and one for each of the three governed writes) and `outcome_bindings` in `fintech_v1.json`.
 - Checked by: `services/core/outcome/predicate` type-checks every success predicate of the pack (docs/architecture.md); `packs/tests/test_pack_shapes.py` checks the shapes.
 
 ## What is not done

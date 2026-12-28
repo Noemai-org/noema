@@ -54,7 +54,7 @@ class Repo:
         out = self.tmp / "out/G1-EVIDENCE-PACKAGE.md"
         out.unlink(missing_ok=True)
         with contextlib.chdir(self.root), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            code = main([*args, "--graph", str(ROOT / "packs/fintech/graph/g2_escalate.json"), *extra])
+            code = main([*args, "--graph", str(ROOT / "packs/fintech/graph/g4_reverse.json"), *extra])
         return code, out.read_text(encoding="utf-8") if out.is_file() else ""
 
 

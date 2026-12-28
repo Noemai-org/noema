@@ -1,0 +1,12 @@
+{
+  "claims": [
+    {
+      "text": "We are checking.",
+      "disclosed_refs": [],
+      "bound_fact_status": null
+    }
+  ],
+  "validator_result": "PASSED",
+  "template_id": "en/synth.done/DONE",
+  "template_version": "sha256:abababababababababababababababababababababababababababababababab"
+}

@@ -1,0 +1,11 @@
+{
+  "mapping_id": "syn.map",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "ruleset": "syn.rules@2",
+  "note": "RES-05: rows for trust/reconcile/testdata/pending_wait.json. SYNTHETIC.",
+  "rows": [
+    {"entity": "act", "source": "syn.src.one", "fields": {"state": {"path": "said", "map": {"done": "DONE", "not": "NOT_DONE"}}}},
+    {"entity": "undo", "source": "syn.src.two", "fields": {"state": {"path": "said", "map": {"open": "PENDING", "done": "DONE"}}}}
+  ]
+}

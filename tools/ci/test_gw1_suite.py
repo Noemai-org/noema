@@ -128,13 +128,20 @@ class Gw1Suite(unittest.TestCase):
         first = [i for i, line in enumerate(lines) if any(line.strip().startswith(f"{name}:") for name in APPROVED)][::len(APPROVED)]
         self.assertEqual([True, True, True], [all(word in lines[i - 1] for word in ("SYNTHETIC", "A2186", "OD-P-321")) for i in first], "each job says that they are SYNTHETIC and who approved them")
 
+    def test_the_agent_positive_job_has_the_approved_operator_values_too(self) -> None:  # A2149, A2186, OD-P-321; SR2's finding on noema#1592: the loop above covers only the two stack jobs
+        doc = workflow()
+        job = doc["jobs"]["agent-positive"]
+        got = environment(doc, "agent-positive", {}, {**TODAY, "mode": "agent-positive"})
+        self.assertEqual(TOKEN, {name: got[name] for name in TOKEN}, "the agent-positive job gives the five settings of the operator's token, and they are the approved ones")
+        self.assertNotIn("OPERATOR_TIMEOUT_S", job["env"], "only gw1-v2 opens a handoff, so the agent-positive job gives no timeout")
+
     def test_no_other_file_gives_an_operator_a_value(self) -> None:
-        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the two bench workflows and nowhere else."""
+        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the bench workflows (A2233, A2267) and nowhere else."""
         given = re.compile(r"NOEMA_OPS_OPERATOR_(?:(?:MAX_LIFETIME|SKEW|STEPUP_MAX_AGE)_SECONDS\"?(?:\s*[:=]\s*[\"']?\d|:?[-=]\d)|STEPUP_(?:ALLOWED|POSSESSION)_AMR\"?(?:\s*[:=]\s*[\"']?\w|:?[-=]\w))")
         tests = re.compile(r"(^|/)test_[^/]*$|_test\.go$")
         files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
         found = [f for f in files if f and not tests.search(f) and (ROOT / f).is_file() and given.search((ROOT / f).read_text(errors="replace"))]
-        self.assertEqual([".github/workflows/bench-g1-stack.yml", ".github/workflows/bench-gw1-stack.yml"], sorted(found))
+        self.assertEqual([f".github/workflows/bench-{n}.yml" for n in ("evil-modes", "g1-stack", "g2-run", "gw1-stack", "smoke-pr", "stack-suite")], sorted(found))  # EXE-16: the stacks that write, and the two of main that still carry them
         for text in ('NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"', "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS=300", "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-60}", "NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS=300", 'NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: "synthetic"', "${NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR:-synthetic}"):
             self.assertRegex(text, given)
 

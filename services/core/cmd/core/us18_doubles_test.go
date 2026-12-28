@@ -75,7 +75,20 @@ func (us18Steps) StepFacts(_ context.Context, _ trustport.SealedSnapshot, s inta
 }
 
 // us18Trust answers the intake's ports that this story does not exercise: a resolved intent of the principal that asks for one confirmable write, permitted and in scope.
-type us18Trust struct{ intent intake.AdmittedIntent }
+// With a remedy the policy permits the write and asks for nobody, the original failed for certain and the plan moves the remedy's amount: only the governed gate can ask for a person.
+type us18Trust struct {
+	intent   intake.AdmittedIntent
+	remedy   *intake.PlanMagnitude
+	reversed func() bool
+}
+
+// write is the write the intent asks for: the story's own unless the intent names another.
+func (d *us18Trust) write() string {
+	if d.intent.RequestedCapability != "" {
+		return d.intent.RequestedCapability
+	}
+	return us18Pack.Capability
+}
 
 func (d *us18Trust) Get(_ context.Context, tenant, id string, version int) (intake.AdmittedIntent, error) {
 	if tenant != d.intent.TenantID || id != d.intent.IntentID || version != d.intent.Version {
@@ -90,13 +103,13 @@ func (d *us18Trust) NeedsWrite(context.Context, intake.AdmittedIntent) (bool, er
 }
 func (d *us18Trust) Enabled(context.Context, string) (bool, error) { return true, nil }
 func (d *us18Trust) Requested(context.Context, intake.AdmittedIntent) (intake.Capability, bool, error) {
-	return intake.Capability{ID: us18Pack.Capability, Registered: true}, true, nil
+	return intake.Capability{ID: d.write(), Registered: true}, true, nil
 }
 func (d *us18Trust) Check(_ context.Context, _, id, _ string) (intake.Capability, error) {
 	return intake.Capability{ID: id, Registered: true, RoleAllowed: true}, nil
 }
 func (d *us18Trust) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
-	return []string{us18Pack.Capability}, nil
+	return []string{d.write()}, nil
 }
 func (d *us18Trust) InScope(context.Context, string, string) (bool, error) { return true, nil }
 func (d *us18Trust) RoleAllowed(context.Context, string, string, string) (bool, error) {
@@ -109,10 +122,24 @@ func (d *us18Trust) OwnsTarget(context.Context, string, string, intake.AdmittedI
 	return true, nil
 }
 func (d *us18Trust) Reconcile(context.Context, string, string) (intake.Reconciliation, error) {
+	if d.reversed() { // the sealed state says the original was undone: T10 freezes the target for every write (A789, A1965)
+		return intake.Reconciliation{Classification: reconcile.CompensationConfirmed, FactStatus: "KNOWN", FreezeBasis: reconcile.NewFreezeBasis("syn.recon.rules@1",
+			reconcile.Result{Classification: reconcile.CompensationConfirmed, RuleID: "R1@1", Contributing: []string{"evr_BB2a"}})}, nil
+	}
+	if d.remedy != nil {
+		return intake.Reconciliation{Classification: reconcile.RejectedConfirmed, OriginalMagnitude: d.remedy}, nil
+	}
 	return intake.Reconciliation{Classification: reconcile.SuccessConfirmed}, nil
 }
 func (d *us18Trust) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
-	return intake.PolicyEvaluation{Effect: policy.Confirm, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: us18Pack.Policy + ".synthetic_confirm", PolicyID: us18Pack.Policy, Version: "3.1"}},
+	effect, reason := policy.Confirm, ""
+	if d.remedy != nil {
+		effect = policy.Permit
+		if d.reversed() { // the pack rejects a correction of what is already corrected
+			effect, reason = policy.Reject, "zz.reason.already_corrected"
+		}
+	}
+	return intake.PolicyEvaluation{Effect: effect, ReasonCode: reason, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: us18Pack.Policy + ".synthetic_confirm", PolicyID: us18Pack.Policy, Version: "3.1"}},
 		Versions: []decide.PolicyVersionRef{{PolicyID: us18Pack.Policy, Version: "3.1"}}}, nil
 }
 func (d *us18Trust) Applicable(context.Context, intake.ClockQuery) (intake.ClockSet, error) {
@@ -125,8 +152,9 @@ func (d *us18Trust) Count(context.Context, intake.DispatchKey) (intake.DispatchC
 	return intake.DispatchCount{Limit: orchestrator.PERDMaxDispatchesPerKey}, nil
 }
 func (d *us18Trust) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
-	return []string{us18Pack.Capability}, nil
+	return []string{d.write()}, nil
 }
 func (d *us18Trust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Pack.Capability, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
+	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: d.write(), TargetRef: us18Pack.Target, ParamsHash: us18Hash("params"), Magnitude: d.remedy}},
+		Path: &intake.PlanPath{GraphVersion: "1.0.0", IntentNode: us18Pack.IntentNode, Nodes: []string{"synthetic_write"}}}, nil
 }

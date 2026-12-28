@@ -51,6 +51,7 @@ func TestADocumentThatIsPresentButCannotBeReadIsAnError(t *testing.T) {
 		"a fractional age":                `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":1.5,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
 		"no allowed factor":               `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":[],"possession_amr":["hwk"]}`,
 		"a possession factor not allowed": `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["otp"],"possession_amr":["hwk"]}`,
+		"a channel that is not an id":     `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"],"channel":""}`,
 		"a wrong schema version":          `{"schema_version":"2.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
 	}
 	for name, doc := range bad {

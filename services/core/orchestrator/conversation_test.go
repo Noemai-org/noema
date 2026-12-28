@@ -256,7 +256,7 @@ func TestInterpretationOutcomesTakeTheTableArrows(t *testing.T) {
 	for name, c := range map[string]struct {
 		kind orchestrator.InterpretationKind
 		want orchestrator.State
-	}{"the schema gate failed": {orchestrator.GateFailed, "REJECTED_AT_GATE"}, "a clarification is needed": {orchestrator.NeedsClarification, "AWAITING_CLARIFICATION"}} {
+	}{"the schema gate failed": {orchestrator.GateFailed, "REJECTED_AT_GATE"}} { // a clarification is Trust's to decide (PERD 28.2, "via Trust"): unresolved_test.go
 		f := happy()
 		f.interp = orchestrator.Interpretation{Kind: c.kind, IntentRef: "int_AA11"}
 		res, err := runner(t, f).RunRead(context.Background(), sess, turn)
@@ -282,7 +282,7 @@ func TestEveryDecisionOutcomeTakesItsTableArrowAndOnlyAnAllowedReadExplains(t *t
 		contracts.EnumsV1DecisionOutcomeESCALATE: "ESCALATING", contracts.EnumsV1DecisionOutcomeREJECT: "REJECTED", contracts.EnumsV1DecisionOutcomeUNKNOWN: "BLOCKED_UNKNOWN",
 	} {
 		f := happy()
-		f.decision = orchestrator.Decision{ID: "dec_BB22", Outcome: outcome}
+		f.decision = orchestrator.Decision{ID: "dec_BB22", Outcome: outcome, IntentRef: f.interp.IntentRef}
 		res, err := runner(t, f).RunRead(context.Background(), sess, turn)
 		if err != nil || res.Investigation.State != want || res.Answer != "" {
 			t.Errorf("%s: %+v, %v; want %s and no answer", outcome, res.Investigation, err, want)

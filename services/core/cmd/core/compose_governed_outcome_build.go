@@ -118,6 +118,8 @@ type governedOutcomeIn struct {
 	QualKeys QualKeyLoader
 	Watch    *outcomeWatch
 	Readers  map[string]*pgxpool.Pool // the tenants' record_read logins
+	// Obs, when set, times the Record appends of the governed Outcome and Execution writers (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // completeGovernedOutcome wraps the Verifier seam of the write path when governed writes are configured. With none configured, or with no verifier, it changes nothing. A part that is missing is a fixed
@@ -171,8 +173,8 @@ func completeGovernedOutcome(env Env, in governedOutcomeIn, s writePathSeams) (w
 	if err != nil {
 		return s, nil, err
 	}
-	outRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
-	exeRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{executionWriter: in.Parts.Receipts}}
+	outRec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}})
+	exeRec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{executionWriter: in.Parts.Receipts}})
 	tenants := make(map[string]governedTenant, len(in.Parts.OutcomePools))
 	for tenant, outPool := range in.Parts.OutcomePools {
 		exePool, rr := in.Parts.ExecutionPools[tenant], in.Readers[tenant]
