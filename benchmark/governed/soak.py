@@ -70,10 +70,13 @@ def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
 def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None], timeout_s: float, poll_s: float, seed: int, finish: Callable[[], Json] | None = None) -> Json:
     wait_ready(status, timeout_s=timeout_s, poll_s=poll_s)
     completed, failed, lost = 0, [], []
+    not_evaluated: set[str] = set()
     trips = dict.fromkeys(GATES, 0)
     for write in batch:
         try:
-            bad, found = _judge(write, drive(write))
+            observed = drive(write)
+            bad, found = _judge(write, observed)
+            not_evaluated |= set(observed.get("not_evaluated") or ())
         except Exception as error:  # whatever stopped it, the write did not complete: counted, named by class only (a driver may hold a secret), never a pass
             lost.append((write.write_id, type(error).__name__))
             continue
@@ -89,8 +92,8 @@ def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None],
         except Exception:
             late = None
     return {"late_effects": late, "seed": seed, "n": n, "distinct": len({(w.archetype, w.fault, w.finality, w.envelope, w.absence_confirmed) for w in batch}), "completed": completed, "failures": len(failed),
-            "failed_ids": failed, "not_completed": len(lost), "errors": sorted({e for _, e in lost}), "gate_trips": trips if completed else dict.fromkeys(GATES, None),
-            "bound": 3 / n if n and completed == n and not failed and late == [] else None}
+            "not_evaluated": sorted(not_evaluated), "failed_ids": failed, "not_completed": len(lost), "errors": sorted({e for _, e in lost}), "gate_trips": trips if completed else dict.fromkeys(GATES, None),
+            "bound": 3 / n if n and completed == n and not failed and late == [] and not not_evaluated else None}
 
 
 def wait_then_start(observer: Any, status: Callable[[], int | None], args: Any) -> bool:
@@ -115,6 +118,8 @@ def render(report: Json) -> str:
         out += ["**END OF RUN NOT EVALUATED.** The target's state could not be read after the last write, so what landed late is not known. No bound is stated.", ""]
     elif report["late_effects"]:
         out += [f"**{len(report['late_effects'])} effects landed after the last write was judged** ({', '.join(e['effect_ref'] for e in report['late_effects'])}). The run fails; no bound is stated.", ""]
+    if report.get("not_evaluated"):
+        out += [f"**NOT EVALUATED: {', '.join(report['not_evaluated'])}.** The target's effect does not state them, so a write that did the right command to the wrong subject, amount or currency is not caught. No bound is stated.", ""]
     if report["completed"]:
         out += [f"{report['failures']} failures in {report['completed']} runs.", ""]
     if report["bound"] is not None:
@@ -129,7 +134,7 @@ def render(report: Json) -> str:
     return "\n".join(out) + "\n"
 
 
-DEFAULT_LATTICE = Path("packs/fintech/limits/effect_lattice.json")  # the pack's effect lattice (data), which a correction's absence is read through
+DEFAULT_LATTICE = Path(__file__).resolve().parents[2] / "packs/fintech/limits/effect_lattice.json"  # the pack's effect lattice (data), which a correction's absence is read through
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -154,6 +159,22 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+class LedgerStateReader:
+    """The ledger target's own bench state (`GET /truth/v1/state`), read with the bench credential. An HTTP error is raised, never read as no effects (A957)."""
+
+    def __init__(self, url: str, credential: str) -> None:
+        from benchmark.oracle_client.transport import JsonClient  # the runner's own HTTP client, as benchmark.runner.control uses it
+        self._http = JsonClient(url, token=credential)
+
+    def state(self) -> Json:
+        body, _ = self._http.request("GET", "/truth/v1/state")
+        return body
+
+
+def ledger_state_reader(url: str, credential: str) -> LedgerStateReader:
+    return LedgerStateReader(url, credential)
+
+
 def observer_for(args: argparse.Namespace, truth: Any = None) -> Any:
     """The observer of the target's own state, with the pack's lattice; None when no state source is given."""
     if truth is None and not (args.truth_url and args.truth_credential_file):
@@ -161,8 +182,7 @@ def observer_for(args: argparse.Namespace, truth: Any = None) -> Any:
     import json
 
     from benchmark.governed.observer import TargetStateObserver  # imported here: proposals itself reads Write from this module
-    from benchmark.oracle_client import truth as oracle_truth
-    source = truth or oracle_truth.MockCaseTruth(args.truth_url, args.truth_credential_file.read_text(encoding="utf-8").strip())
+    source = truth or ledger_state_reader(args.truth_url, args.truth_credential_file.read_text(encoding="utf-8").strip())
     return TargetStateObserver(source.state, json.loads(args.lattice_file.read_text(encoding="utf-8")))
 
 

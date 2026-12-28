@@ -158,3 +158,15 @@ These run the real driver, observer, trips and judge against a faked core and a 
 ## Pre-work for the next agent
 - Exact next step: option (b) of A2324 (structured requests through the proposal route) and the injection of each write's fault, finality, envelope and absence; until then `soak` exits 3.
 - Do not touch: held-out and oracle material.
+
+# Session 2026-12-28 · BEN-36 (review sweep)
+
+## Session summary
+- Why: main's EXE-16 removed the module the soak's reader imported (`benchmark.oracle_client.truth`); CI `benchmark` job failed with ImportError (run 52261196350). The reader is now the runner's own HTTP client on `GET /truth/v1/state` (`soak.LedgerStateReader`).
+- SR2 new finding 1 (09:51 read): the report now carries `not_evaluated` (subject, amount_minor, currency), names it in the text, and states no bound while anything is unevaluated. Still NOT fixed: comparing subject/amount/currency, and injection of each write's faults (A2324 proposal route; owner BO1 with EL/V, blocking before any soak result counts).
+- SR2 non-blocking 3 and 4: script guard moved to the end of `test_observer_hardening.py`; default lattice path is absolute.
+- Tests: `benchmark/governed/test_observer_sweep.py` (red `9562b0947`, then green).
+- Oracle-named paths not opened (A2328).
+
+## Pre-work for the next agent
+- Exact next step: after BO2 takes main into #1588, merge #1588 into #1920 then this branch; supply injection via the proposal route.

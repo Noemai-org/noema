@@ -22,9 +22,9 @@ class Piece:
 
 CORE = "services/core/cmd/core/"
 PIECES: tuple[Piece, ...] = (
-    Piece("dispatcher", "EXE-15, EL", ((CORE + "compose_execution_site.go", "site.Dispatcher()"), ("services/core/execution/bridge/connector_dispatch.go", "func ")), None,
-          "built from the case settings by completeCaseSeams; not yet shown dispatching a gwsyn write in a running stack"),
-    Piece("revalidator", "EXE-16, EL", ((CORE + "compose_execution_site.go", "site.Revalidator()"), ("services/core/execution/bridge/connector_revalidate.go", "func ")), None,
+    Piece("dispatcher", "EXE-15, EL", ((CORE + "compose_governed_route.go", "s.Dispatcher, s.Revalidator = route, route"), ("services/core/execution/bridge/connector_dispatch.go", "func ")), None,
+          "composed by the governed route over the connector; not yet shown dispatching a gwsyn write in a running stack"),
+    Piece("revalidator", "EXE-16, EL", ((CORE + "compose_governed_route.go", "s.Dispatcher, s.Revalidator = route, route"), ("services/core/execution/bridge/connector_revalidate.go", "func ")), None,
           "the same: composed, not yet shown revalidating a gwsyn write in a running stack"),
     Piece("plan source", "STM-01, C1+AG", ((CORE + "compose_plansource_build.go", "func composePlanSource"),), None,
           "composed when its pinned inputs are present; a stack that lacks one names the gap at start"),
