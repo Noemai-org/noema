@@ -18,16 +18,6 @@ from benchmark.generator.generate import DEFAULT_SEED, generate
 Json = dict[str, Any]
 
 
-class Seeder:
-    """What mock-case is asked to hold for a world that already has a case; the loads are compared on it too."""
-
-    def __init__(self) -> None:
-        self.asked: list[Json] = []
-
-    def seed_cases(self, tenant_id: str, cases: list[Json]) -> Any:
-        self.asked.append({"tenant_id": tenant_id, "cases": cases})
-
-
 @functools.cache
 def fixtures(seed: int) -> tuple[Json, ...]:
     suite = generate(seed)
@@ -49,15 +39,14 @@ class TwoLoads(unittest.TestCase):
         states: dict[str, dict[str, bytes]] = {}
         with StandInProcess(self.binary) as service:
             for fixture in worlds:
-                seeder = Seeder()
-                StandInFixtureLoader(service.control, service.credential("bench"), seeder=seeder, tenant_id=service.tenant_id, start=lambda: start).load(fixture)
-                states[fixture["fixture_id"]] = state_of(service, derive(fixture, start)) | {"mock-case seed": repr(seeder.asked).encode()}
+                StandInFixtureLoader(service.control, service.credential("bench"), tenant_id=service.tenant_id, start=lambda: start).load(fixture)
+                states[fixture["fixture_id"]] = state_of(service, derive(fixture, start))
         return states
 
     def test_two_loads_of_the_same_seeded_set_leave_the_same_state(self) -> None:
         worlds = list(fixtures(DEFAULT_SEED))
         self.assertGreater(len(worlds), 300)
-        self.assertTrue(any(w["cases"] for w in worlds) and any(not w["cases"] for w in worlds))
+        self.assertFalse(any(w["cases"] for w in worlds), "no world of the set holds a case of the enterprise: the POC has no case system (A2307)")
         first, second = self.loaded(worlds), self.loaded(worlds[::-1])
         self.assertEqual(set(first), {w["fixture_id"] for w in worlds})
         self.assertEqual(differences(first, second), [])

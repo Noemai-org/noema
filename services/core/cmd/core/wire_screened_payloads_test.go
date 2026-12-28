@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,11 +25,11 @@ func (p spPayloads) Read(context.Context, string, string) ([]byte, error) { retu
 type spScreen struct {
 	res   injection.Result
 	err   error
-	calls int
+	calls atomic.Int64 // two evaluations of one world may ask at once
 }
 
 func (s *spScreen) Screen(context.Context, injection.Subject, map[string]string) (injection.Result, error) {
-	s.calls++
+	s.calls.Add(1)
 	return s.res, s.err
 }
 
@@ -104,8 +105,8 @@ func TestTheComposedPayloadReaderScreensEveryPayloadItAdmits(t *testing.T) {
 	if err != nil || obj == nil {
 		t.Fatalf("a clean verified payload: %v", err)
 	}
-	if s.calls != 1 {
-		t.Fatalf("the screen ran %d times, not once", s.calls)
+	if s.calls.Load() != 1 {
+		t.Fatalf("the screen ran %d times, not once", s.calls.Load())
 	}
 }
 
@@ -131,7 +132,7 @@ func TestAPayloadWhoseHashIsNotTheItemsIsRefusedBeforeItIsScreenedOrMapped(t *te
 	if !errors.Is(err, payloadread.ErrHashMismatch) || obj != nil {
 		t.Fatalf("a payload that is not the sealed one: obj=%v err=%v", obj, err)
 	}
-	if s.calls != 0 {
+	if s.calls.Load() != 0 {
 		t.Fatal("the screen ran on a payload whose hash was not verified")
 	}
 }

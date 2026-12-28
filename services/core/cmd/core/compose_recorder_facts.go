@@ -13,6 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
 
 // compose_recorder_facts.go gives the Recorder its two seams (A788; REQ-TRU-009, REQ-RES-002; INV-16, INV-17, INV-19, INV-20): the Record login, which is the tenants' own Trust logins, and the
@@ -28,6 +29,18 @@ func (b trustBegin) Begin(ctx context.Context, tenantID string) (pgx.Tx, error) 
 		return nil, trustpg.ErrNoPool
 	}
 	return p.Begin(ctx)
+}
+
+// recordReadsOf gives each tenant's own Record read login to the freeze row; nil for a tenant that has none.
+func recordReadsOf(reads reconstruct.TenantDBs) func(tenantID string) chain.Queryer {
+	return func(tenantID string) chain.Queryer {
+		db, err := reads.For(tenantID)
+		if err != nil {
+			return nil
+		}
+		q, _ := db.(chain.Queryer)
+		return q
+	}
 }
 
 // buildRecordFacts builds the Begin, the facts of the Recorder and the core-trust ring they sign under, or none when a part is absent.
@@ -69,15 +82,8 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, ro
 	}
 	begin := trustBegin(in.Pools)
 	freeze := trustport.NewFreezeRow(trustport.FreezeRowConfig{
-		Begin: begin,
-		Reads: func(tenantID string) chain.Queryer {
-			db, err := in.RecordReads.For(tenantID)
-			if err != nil {
-				return nil
-			}
-			q, _ := db.(chain.Queryer)
-			return q
-		},
+		Begin:    begin,
+		Reads:    recordReadsOf(in.RecordReads),
 		Appender: &chain.Appender{Clock: in.Clock, IDs: ids.New(in.Clock, nil), Signers: map[string]chain.Signer{trustRecordIdentity: ring}},
 	})
 	steps, err := trustport.NewSealedSteps(trustport.SealedStepsConfig{Mapping: ti.Mapping, Payloads: payloads, Reconciler: inputs.Reconciler, Freeze: freeze})

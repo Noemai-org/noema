@@ -1086,3 +1086,51 @@ Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after
 - Open questions (owner): none.
 - Files to read first: `services/core/understanding/proposal/builder.go`, `services/core/cmd/core/wire_proposals_compose.go`, `services/core/orchestrator/portadapters/trustpack/pack.go` (OwnCapability).
 - Do not touch: other agents' branches.
+
+## Merge of main into the Mode 2 run branch (28 Dec 2026, BO2, A2199 standing authority)
+Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and waits work, PCK-06 and EXE-16 (the case system left the core). The conflicts and how each was settled:
+- `wire_decisions_confirmations.go`: both sides kept: the policy carries main's `confirmed` packet and this branch's `stepUp` kinds, and the terms carry both.
+- `wire_gateway_start.go`: main's `enqueue(job) (taken, err)` is the one hand-over; this branch's `submit(job) error` is a thin wrapper over it; a job carries `do` (Mode 2's run) or `follow` (INP-01), each handled in `run`. The duplicate `starter` field is one field.
+- `compose.go`, `compose_surfaces.go`, `compose_writepath.go`, `execution_side.go`: both sides' fields kept. The case system's escalation plumbing is gone with main; Mode 2's ingress and `modeTwoHandler` are placed after `rw.plug`.
+- The confirmation-route tests take main's signed-request fixtures (`requestSignature`, the verifier) and this branch's requester-kind fixtures (the admitted intent the request names, `kindStores`); the signature covers the same intent id the row carries.
+- **A change of behaviour that follows main's ruling, for SR to read:** main's EXE-16 removed the epoch reader (`packParts.Epochs`, `wire_epoch.go`; A2309). Mode 2's `proposalPacks.EpochOf` read it. It now answers the creation epoch (`intentstore.CreationEpoch`), which is what Mode 1's Interpreter gives a subject with no epoch port, so a later intent about a subject keeps the first one's key. The test that read epoch 3 and an unreadable epoch (A520) is replaced by one that asserts the creation epoch for a subject; the test of the unsubjected case is unchanged. No other test was removed or weakened.
+- `renamedPack` of main's `approval_packs_test.go` and this branch's helper had one name; this branch's is `renamedComposePack`.
+- Checks: `go vet ./...` clean; lint, the neutrality guard and the hard_code test pass; the guard tests of the composition pass. The database-backed tests of `cmd/core` and `proposalgateway` cannot run here (no `pgsodium`); CI is the evidence.
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1589: SR2's survivors and carried note; the base and `main` have moved)
+
+## Session summary
+- What changed (PR noema#1589): `understanding/proposal/builder.go` (a Party surface form that holds an invisible format character, `unicode.Cf`, is refused as PARAM_VALUE, as a control character already was; SR2's and SR's carried note on `builder.go:318`) and two tests of `submit` itself. Red `5618c1777`: `TestA2277ACounterpartyWithAnInvisibleFormatCharacterIsRefused` (first failing assertion: `builder_party_format_test.go:23: left-to-right isolate: err = <nil>, want PARAM_VALUE`; red not observed in CI: queue, A770). Known cost: a name that holds a zero-width non-joiner or joiner is refused too, which fails closed; a pack owner can ask to allow them.
+- SR2's surviving mutant (the closed check inside `submit` is not covered because `Start` checks `isClosed()` first): `TestSubmitRefusesAJobAfterTheShutdownBegan` and `TestSubmitTakesAKeyThatIsInFlightWithoutRunningItTwice` call `submit` itself. The mutant "closed check off" now fails the first (it sends on a closed queue and panics). No product change.
+- Not done, and why: merging `claude/ben-39-p6-routes` (#1588, which merged `main` at `42f76176a`) and `main` (#1830 is on it) into this branch conflicts in 11 files of `cmd/core` (`compose.go` 6 hunks, `wire_gateway_start.go`, `execution_side.go`, `compose_writepath.go`, `wire_decisions_confirmations.go`, tests): both sides restructured the same functions (`plugEscalationPlan` and `rw.plug`; `submit` and main's `enqueue` with a `taken` result; `StepUpKinds` and `Packet` in the confirmation terms). That is a conflict in meaning in Tier 1 wiring; the owner resolves it and SR reads the result (A1224). IO did not guess.
+- Tests added (REQ-INP-003, REQ-API-001): the three above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: BO2 merges `origin/claude/ben-39-p6-routes` and `origin/main` into this branch (no rebase) and resolves the 11 files; SR re-reads the non-test logic.
+- Do not touch: the Founders' limit values.
+- Also (CI on the merge of #1588's own fix): `obs06_wiring_test.go` names Mode 2's edge appender (`wire_proposals_mount.go`) in the list of appenders that are not observed, as on #1588. The guard still fails for any new unnamed appender.
+
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1592: SR2's finding on the agent-positive job's operator values)
+
+## Session summary
+- What changed (PR noema#1592): `tools/ci/test_gw1_suite.py` gains `test_the_agent_positive_job_has_the_approved_operator_values_too`, which reads the five operator settings of the `agent-positive` job through the same `environment(...)` helper and asserts they equal the approved SYNTHETIC values (A2149, A2186, OD-P-321) and that the job gives no `OPERATOR_TIMEOUT_S`. The commit message of `044aea0f8` said the value check covered the hostile job; with this test it now does (the message is not rewritten).
+- Evidence (the hand mutant is the red; A770): with `NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS` set to `"999"` at `bench-gw1-stack.yml:1165`, `test_the_operators_values_are_the_approved_ones_and_gw1_v1_has_no_timeout` still passes (it cannot see the third job) and the new test fails (`AssertionError: {'NOE...S': '300' ...} != {'NOE...S': '999' ...}`). The workflow was restored; no workflow file changed.
+- `origin/claude/ben-39-p6b-run` (#1589, moved by IO's push `de33bb1b6`) is merged in, with no conflict.
+- Not done and why: the agent-positive run on a base with #1590 and #1591 and the Founders' limit values (their values, AGENT-16); SR's read of the `.github` line; which of the two P-256 agent drivers stays (BO2's ruling).
+- Tests added (REQ-BEN-009): the one above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1589 merges first, then this PR retargets to `main` (A941).
+
+## Merge of main (G2-core #1830 and EXE-16 #1942), 28 Dec 2026 (BO2, A2199 standing authority)
+- `cmd/core/compose.go`: main removed the escalation plumbing (the case system left the core, EXE-16) and builds the worker with `buildComposedWorker` and `rw.plug`. This PR's Mode 2 composition stays and is placed on top of that: `buildAgentIngress` right after the components (without `plugEscalationPlan`, which no longer exists), `AgentKeys: agentKeysOf(ingress)` into `buildWritePath` beside main's `Obs`, and `proposalHandler` after `rw.plug`.
+- `compose_writepath.go` and `execution_side.go`: both sides' fields kept (`AgentKeys` with main's `Circuits` and `Obs`).
+- `wire_readiness_test.go`: main's field list plus `"Proposals"`.
+- Checked: `go vet ./...` clean; lint, neutrality guard, hard_code test, `make codegen-check` and the contracts tests pass. The database-backed tests of `cmd/core` cannot run here (no `pgsodium`; the two proposal tests that need a Record fail the same way on a clean main); CI is the evidence.
+
+## CI on the merge head `5723532cb` (28 Dec 2026, BO2)
+- `tests (0)` failed two guard tests of main (`obs06_wiring_test.go`), both caused by my merge, not by main:
+  - `TestTheCompositionHandsTheMetricsToEveryCallSite` (`compose_writepath.go` no longer contained `Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}`, nor `compose.go` `Log: c.AccessLog, Obs: d.Obs})`): I had appended `AgentKeys` after `Obs`. The field now comes before the guarded run of fields, so the guard text is unchanged.
+  - `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` (`wire_proposals_mount.go` builds a `chain.Appender` that is neither observed nor named): named in the test's own list of appenders that are not observed, with the reason beside the other ten, as that list is designed for. Mode 2's edge appender (agent key list and proposal Record events) is not timed (NOT TIMED, OBS-06); plumbing `Obs` through `buildAgentIngress` is a follow-up if the Founder wants the append observed. Not a weakening: the guard still fails for any new unnamed appender.
+- `core` is the aggregate of the shards and failed only because of `tests (0)`.

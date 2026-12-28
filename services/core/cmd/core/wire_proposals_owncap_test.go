@@ -64,7 +64,7 @@ func newOwnWorld(t *testing.T) ownWorld {
 
 func (w ownWorld) admission(t *testing.T, s composeStores) proposalgateway.Admission {
 	t.Helper()
-	return proposalAdmission(newPackRegistry(composeParts(t, string(w.raw), nil)), s, ownCapabilityFrom(w.pk, nil))
+	return proposalAdmission(newPackRegistry(composeParts(t, string(w.raw), false)), s, ownCapabilityFrom(w.pk, nil))
 }
 
 func ownProposal(t *testing.T, capability, target string, params map[string]string) string {

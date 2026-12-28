@@ -32,6 +32,7 @@ type Surfaces struct {
 	Recovery *recoverySurface
 	// Runner is the write runner the workers run, when it is built; Mode 2's runs take it too (BEN-39 P6b, wire_proposals_compose.go).
 	Runner *orchestrator.WriteRunner
+	Waits  *waitSurface // OUT-04
 	// Gaps is every extra line /readyz names after the plain component names, in a fixed order, as fixed text with no value.
 	Gaps []string
 }
@@ -51,7 +52,7 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if seams.Explainer != nil {
 		c.Ports.Explainer = explainerport.Port{Explainer: seams.Explainer}
 	}
-	handler, gaps, err := buildEventsSurface(env, clk, c.Records, c.EventLabels)
+	handler, gaps, err := buildEventsSurface(env, clk, c.Records, c.EventLabels, c.eventQuestions)
 	if err != nil {
 		return c, nil, closeAll, err
 	}
@@ -97,6 +98,21 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if cont != nil {
 		closers = append(closers, cont.Shutdown)
 	}
+	s.Gaps = append(s.Gaps, gaps...)
+
+	if c, gaps, err = buildAnswerContinuation(c, rec, runner); err != nil { // AMB-05: an answer continues its investigation
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	s.Gaps = append(s.Gaps, gaps...)
+	c, gaps = buildFollowUps(c, s.Gateway, runner) // INP-01: a plain message continues its conversation
+	s.Gaps = append(s.Gaps, gaps...)
+
+	if s.Waits, gaps, err = buildWaitSurface(ctx, env, clk, ids, c, rec, runner, logger); err != nil { // OUT-04: a notice or its time ends a wait
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	closers = append(closers, s.Waits.Stop)
 	s.Gaps = append(s.Gaps, gaps...)
 
 	s.Recovery, gaps, err = buildRecoverySurface(env, c, seams, rec, wp, c.ServedTenants, logger)

@@ -108,7 +108,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer p.Close()
-	srv := &http.Server{Addr: addr, Handler: p.Handler, ReadHeaderTimeout: headerTimeout}
+	srv := p.server(addr)
 	internal, err := newInternalServer(env, p.Components.EvidenceRead)
 	if err != nil {
 		logger.Error("configuration", "error", err.Error())
@@ -138,9 +138,30 @@ func main() {
 	hopFatal, stopHop := startFacadeHop(ctx, hop, logger)
 	defer stopHop()
 
+	metrics, err := newMetricsServer(env, p.Obs) // OBS-06: the gate and stage metrics on a listener of their own, over mutual TLS; off without its four settings
+	if err != nil {
+		logger.Error("configuration", "error", err.Error())
+		p.Close()
+		os.Exit(1)
+	}
+	metricsFatal := make(chan error, 1)
+	if metrics != nil {
+		go func() {
+			if err := metrics.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				metricsFatal <- errors.New("the metrics listener stopped")
+			}
+		}()
+		defer func() {
+			sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+			defer cancel()
+			_ = metrics.Shutdown(sctx)
+		}()
+		logger.Info("metrics listener", "addr", metrics.Addr)
+	}
+
 	logger.Info("core listening", "addr", addr)
 	// A worker or a recovery pass that dies on its own stops the server and the exit is non-zero, so Compose restarts the process (A442).
-	code := serve(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal, hopFatal)...), shutdownTimeout, logger)
+	code := serve(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal, hopFatal, metricsFatal)...), shutdownTimeout, logger)
 	p.Close()
 	if code != 0 {
 		os.Exit(code)
