@@ -1,6 +1,6 @@
 package trustport
 
-// EXE-18 (REQ-TRU-010): the adapter hands the Writer what an ESCALATE says of its handoff, for a complete and for an early basis, and refuses a step's mark on any other decision. SYNTHETIC.
+// EXE-18 (REQ-TRU-010): the adapter hands the Writer what an ESCALATE says of its handoff, for a complete and for an early basis. SYNTHETIC.
 
 import (
 	"context"
@@ -23,26 +23,17 @@ import (
 )
 
 func TestTheAdapterHandsOnWhatAnEscalateSaysOfItsHandoff(t *testing.T) {
-	for name, r := range map[string]intake.RecordRequest{"a complete basis": escalateDisposition(t, 1), "an early one": recEarlyEscalate(t, recTurn)} {
-		r.HandoffCapabilityID, r.HandoffStepOf = recCap, "dec_01DISP"
+	for name, r := range map[string]intake.RecordRequest{"a complete basis": escalateRecord(t, 1), "an early one": recEarlyEscalate(t, recTurn)} {
+		r.HandoffCapabilityID = recCap
 		r.HandoffMatter = intake.HandoffMatter{Unresolved: recCap, TargetConfirmed: true, TargetMasked: "syn.item:****8213", EvidenceRef: "ctx_01"}
 		w := &recWriter{res: recGrants(0)}
 		if _, err := recAdapter(t, &recBegin{tx: &recTx{}}, newRecFacts(), w).Record(recCtx(t), r); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if len(w.got) != 1 || w.got[0].HandoffCapabilityID != recCap || w.got[0].HandoffStepOf != "dec_01DISP" || w.got[0].DispositionDecisionID != "" ||
+		if len(w.got) != 1 || w.got[0].HandoffCapabilityID != recCap ||
 			w.got[0].HandoffMatter != (recorder.HandoffMatter{Unresolved: recCap, TargetConfirmed: true, TargetMasked: "syn.item:****8213", EvidenceRef: "ctx_01"}) {
 			t.Errorf("%s: the writer got %+v", name, w.got)
 		}
-	}
-}
-
-func TestOnlyAnEscalateIsMarkedAsAStepOfAHandoff(t *testing.T) {
-	r := recRequest(t, 0)
-	r.HandoffStepOf = "dec_01DISP"
-	w, b := &recWriter{res: recGrants(0)}, &recBegin{tx: &recTx{}}
-	if _, err := recAdapter(t, b, newRecFacts(), w).Record(recCtx(t), r); !errors.Is(err, ErrRecordRequest) || len(w.got) != 0 {
-		t.Errorf("%v with %d writes, want ErrRecordRequest and none", err, len(w.got))
 	}
 }
 
@@ -86,7 +77,7 @@ func (r *recTold) HandoffUnopenable(_ context.Context, tenantID, decisionID stri
 func TestAHandoffNobodyCanOpenIsToldOnlyOnceItIsOnTheRecord(t *testing.T) {
 	unopenable := recGrants(0)
 	unopenable.Unopenable = &recorder.HandoffUnopenable{Mode: modes.Read, Raised: true}
-	r := escalateDisposition(t, 1)
+	r := escalateRecord(t, 1)
 	for name, c := range map[string]struct {
 		res  recorder.Result
 		tx   *recTx
@@ -170,7 +161,7 @@ func TestAHoldIsRecordedBeforeTheDecisionAndSurvivesItsRefusal(t *testing.T) {
 		if !c.none {
 			a.holds = c.record
 		}
-		r := escalateDisposition(t, 1)
+		r := escalateRecord(t, 1)
 		res, err := a.Record(recCtx(t), r)
 		var h *modes.UnrecordedHold
 		if errors.As(err, &h) != c.held || (c.want != nil && !errors.Is(err, c.want)) || (err == nil) != (c.want == nil && !c.held) || (err == nil) != (res.DecisionID != "") {

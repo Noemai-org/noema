@@ -1,0 +1,12 @@
+{
+  "label": "SYNTHETIC",
+  "note": "the pack's own identifiers that the core's tests name; kept as data so no test file spells a pack word (INV-14, A1051)",
+  "ids": {
+    "id_cap_a": "cap.reverse_failed_debit",
+    "id_cap_b": "cap.refund_unmatched_charge",
+    "id_cap_c": "cap.place_dispute_hold",
+    "id_node_a": "payments.failed_debit.reverse",
+    "id_outcome_a": "outcome.debit.reversed_once",
+    "queue_a": "PAYMENTS_OPERATIONS"
+  }
+}

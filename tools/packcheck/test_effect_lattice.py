@@ -33,6 +33,11 @@ class EffectLatticeMembers(unittest.TestCase):
         self.assertTrue(problems(lambda d: d["reasons"].pop("envelope_full")))
         self.assertTrue(problems(lambda d: d["reasons"].update(extra="fin.reason.permitted")))
 
+    def test_a_misspelt_row_name_is_refused(self) -> None:
+        """A2125, A2209: the core never finds a row whose name it does not know, so the pack does not pass with one."""
+        for name in ("REVERSED_CONFIRMD", "CompensationConfirmed", "reversed_confirmed", ""):
+            self.assertTrue(problems(lambda d, name=name: next(r for r in d["classifications"] if r["classification"] == "REVERSED_CONFIRMED").update(classification=name)), name)
+
     def test_an_unknown_top_level_member_is_refused(self) -> None:
         self.assertTrue(problems(lambda d: d.update(window=1)))
 

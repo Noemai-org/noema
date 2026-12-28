@@ -23,7 +23,8 @@ import (
 
 func main() {
 	d := deps{
-		open: openDatabase,
+		open:        openDatabase,
+		openResults: openResultWriter,
 		writer: func(s anchor.StoreSettings, clk clock.Clock) (anchor.Putter, error) {
 			return anchor.NewS3(anchor.S3Config{Region: s.Region, Bucket: s.Bucket, KeyID: s.KeyID, Secret: s.Secret, Clock: clk})
 		},

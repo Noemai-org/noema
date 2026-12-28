@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 )
@@ -87,9 +86,9 @@ func TestCAP01EachReasonForNoCircuitIsNamed(t *testing.T) {
 // SR2 on noema#1548, condition 7 (REQ-CAP-003): a process whose pack names no read capability says at start-up, on its own log, that its reads have no circuit.
 func TestCAP01TheComposedReadsSayThatThePackNamesNoReadCapability(t *testing.T) {
 	in, dir := eaIn(t), t.TempDir()
-	set := map[string]string{standinsource.EnvURL: "http://127.0.0.1:1", standinsource.EnvTenantID: "ten_aa", caseread.EnvURL: "http://127.0.0.1:1",
+	set := map[string]string{standinsource.EnvURL: "http://127.0.0.1:1", standinsource.EnvTenantID: "ten_aa",
 		EnvTrustDBTimeout: "1000", EnvReadTimeoutMS: "1000", EnvEvidenceRecordTimeout: "1000"}
-	for _, name := range []string{standinsource.EnvRuntimeTokenFile, standinsource.EnvPrincipalKeyFile, caseread.EnvReadTokenFile} {
+	for _, name := range []string{standinsource.EnvRuntimeTokenFile, standinsource.EnvPrincipalKeyFile} {
 		set[name] = filepath.Join(dir, name)
 		if err := os.WriteFile(set[name], []byte("synthetic-"+name+"\n"), 0o400); err != nil {
 			t.Fatal(err)

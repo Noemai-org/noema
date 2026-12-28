@@ -46,7 +46,7 @@ func distinct(t *testing.T, w *world, n int) ([]controller.Grant, func(controlle
 		gs[i] = w.issue(t, i+1, func(g *controller.Grant) { g.TargetRef = fmt.Sprintf("TX%d", i+1) })
 	}
 	return gs, func(g controller.Grant) controller.SpendCommand {
-		return controller.SpendCommand{Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "ESCALATE_CASE"}
+		return controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "ESCALATE_CASE"}
 	}
 }
 
@@ -736,7 +736,7 @@ func TestFiftyConcurrentSpendsOfFiveTenantsLeaveNoLockAndNoConnection(t *testing
 				g.TenantID, g.DecisionID = id, fmt.Sprintf("dec_000%d", k)
 				g.GrantID, g.Nonce, g.TargetRef = fmt.Sprintf("grt_%d%03d", k, i), fmt.Sprintf("n_ab3%d%03d", k, i), fmt.Sprintf("TX%d", i)
 			})
-			jobs = append(jobs, job{&led, controller.SpendCommand{Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "ESCALATE_CASE"}})
+			jobs = append(jobs, job{&led, controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "ESCALATE_CASE"}})
 		}
 	}
 	start := make(chan struct{})

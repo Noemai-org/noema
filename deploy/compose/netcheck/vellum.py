@@ -39,7 +39,11 @@ def load(compose_dir: Path) -> dict[str, Any]:
     return {"services": services}
 
 
-def problems(config: dict[str, Any]) -> list[str]:
+GOVERNED = ("mock-ledger", "mock-customer")  # the targets bench-ledger.yml binds the core to (EXE-16)
+
+
+def problems(config: dict[str, Any], governed: bool = False) -> list[str]:
+    """`governed`: the stack has bench-ledger.yml. The core may then hold, read-only, the read and write credentials of the two targets it is bound to, and one step copies their truth tokens for the runner; nothing else changes."""
     services: dict[str, Any] = config["services"]
     bad: list[str] = []
     for name in ("mock-ledger", "mock-customer", "mock-switch", "mock-destination", "mock-record"):  # each serves one tenant and stops at start without it
@@ -76,6 +80,8 @@ def problems(config: dict[str, Any]) -> list[str]:
         under, db, oneshot = name.replace("-", "_"), name + "-db", ONESHOTS[name]
         for kind in kinds:
             owners[f"{under}_{kind}_credential"] = {name, oneshot} | ({"bench-runner"} if kind == "bench" else set())
+            if governed and name in GOVERNED:
+                owners[f"{under}_{kind}_credential"].add("ledger-runner-credentials" if kind == "bench" else "core")
         owners[f"{under}_db_credentials"] = {name, db, oneshot}
         for service, wanted in ((name, {"tushe_net", "bench_net"}), (db, {"bench_net"}), (oneshot, set())):
             if service not in services:
@@ -94,6 +100,11 @@ def problems(config: dict[str, Any]) -> list[str]:
             for key in (s.get("environment") or {}):
                 if SECRET_NAME.search(str(key)):
                     bad.append(f"vellum: {service} takes a secret in the environment ({key}); only a file is allowed")
+    writers = set(ONESHOTS.values())
+    if governed:
+        owners["gw1_runner_credentials"] = {"bench-runner", "ledger-runner-credentials"}
+        if "bench_net" in _networks(services["core"]):
+            bad.append("vellum: the core must not be on bench_net, the oracle side")
     for service, s in services.items():
         for m in _mounts(s):
             if str(m.get("source")) in {name.replace("-", "_") + "_runtime_credential" for name in TARGETS}:
@@ -103,6 +114,6 @@ def problems(config: dict[str, Any]) -> list[str]:
                 continue
             if service not in allowed:
                 bad.append(f"vellum: {service} mounts {m['source']}")
-            elif service not in set(ONESHOTS.values()) and not m.get("read_only"):
+            elif service not in writers and (service, m.get("source")) != ("ledger-runner-credentials", "gw1_runner_credentials") and not m.get("read_only"):
                 bad.append(f"vellum: {service} mounts {m['source']} writable")
     return bad
