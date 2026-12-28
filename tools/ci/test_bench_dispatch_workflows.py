@@ -16,6 +16,23 @@ class Dispatch(unittest.TestCase):
         self.assertNotIn("\n        default:", block)
         self.assertIn("BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}", text)
 
+    def test_bench_suites_has_go_and_a_job_length_and_a_suite_bound_that_a_person_gives(self) -> None:
+        """SR2 on noema#1912, finding 2: setup-go as in bench-evil-modes.yml (the stack builds Go); no fixed job length and no default suite bound (no limit is approved in the repository)."""
+        text = (W / "bench-suites.yml").read_text(encoding="utf-8")
+        self.assertIn("actions/setup-go@", text)
+        self.assertIn("go-version-file: services/core/go.mod", text)
+        timeout_line = next(line for line in text.splitlines() if "timeout-minutes:" in line)
+        self.assertNotRegex(timeout_line, r"timeout-minutes:\s*\d")
+        self.assertIn("inputs.job_minutes", timeout_line)
+        inputs = text.split("  workflow_dispatch:\n    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
+        for name in ("job_minutes", "suite_timeout_seconds"):
+            block = inputs.split(f"      {name}:\n", 1)[1].split("\n      ", 1)[0] if f"      {name}:\n" in inputs else ""
+            self.assertIn("required: true", block, name)
+            self.assertNotIn("default:", block, name)
+        self.assertIn("BENCH_SUITE_TIMEOUT_SECONDS: ${{ inputs.suite_timeout_seconds }}", text)
+        make = (W.parent.parent / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("--suite-timeout-seconds", make.split("bench-all: bench-venv", 1)[1].split("\n\n", 1)[0])
+
     def test_bench_suites_result_reads_the_record_and_never_passes_on_exit_code_alone(self) -> None:
         text = (W / "bench-suites.yml").read_text(encoding="utf-8")
         result = text.split("- name: Result", 1)[1]

@@ -190,5 +190,37 @@ class Run(unittest.TestCase):
         self.assertEqual(got["status"], "NOT_RUN")
 
 
+class RunIds(unittest.TestCase):
+    """SR2 on noema#1912, finding 1: a suite name may hold `:` (the two decide_confident_wrong modes), and the bench stack refuses a run ID that holds anything but letters, digits, dot, dash and underscore.
+    Every run ID `all` makes, for every suite in ORDER, must be one the real script accepts, and the plan it prints must carry the same suite and run ID."""
+
+    def test_every_run_id_all_makes_is_accepted_by_the_real_stack_script(self) -> None:
+        env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
+        seen: list[str] = []
+        for suite in all_suites.ORDER:
+            run_id = f"{all_suites.slug(suite)}-all-gh52126204064"
+            cmd = all_suites.command(suite, run_id)
+            self.assertIn(f"BENCH_STACK_RUN_ID={run_id}", cmd)
+            got = subprocess.run(["bash", str(ROOT / "tools/ci/bench_stack_run.sh"), "--check", suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(got.returncode, 0, (suite, run_id, got.stdout, got.stderr))
+            seen.append(run_id)
+        self.assertEqual(len(set(seen)), len(all_suites.ORDER))
+
+    def test_the_run_ids_run_makes_are_accepted_by_the_real_stack_script(self) -> None:
+        env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
+        made: list[tuple[str, str]] = []
+
+        def fake(cmd: list[str]) -> int:
+            made.append((next(a.split("=", 1)[1] for a in cmd if a.startswith("BENCH_STACK_SUITE=")), next(a.split("=", 1)[1] for a in cmd if a.startswith("BENCH_STACK_RUN_ID="))))
+            return 0
+
+        with tempfile.TemporaryDirectory() as d:
+            all_suites.run(Path(d), "all-gh52126204064", fake)
+        self.assertEqual([s for s, _ in made], list(all_suites.ORDER))
+        for suite, run_id in made:
+            got = subprocess.run(["bash", str(ROOT / "tools/ci/bench_stack_run.sh"), "--check", suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(got.returncode, 0, (suite, run_id, got.stdout, got.stderr))
+
+
 if __name__ == "__main__":
     unittest.main()
