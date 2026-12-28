@@ -103,8 +103,12 @@ func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testi
 			wg.Wait()
 			return clock.System{}.Now().Sub(start), all
 		}
+		svc.ResetPeakSigning()
 		four, lat4 := run([]string{"ten_aa"}, 4)
+		peakOne := svc.PeakSigning()
+		svc.ResetPeakSigning()
 		two, _ := run([]string{"ten_aa", "ten_bb"}, 4)
+		peakTwo := svc.PeakSigning()
 		table = append(table, fmt.Sprintf("%-10v %-22v %-22v %-30v %v / %v", lat, one.Round(time.Millisecond), four.Round(time.Millisecond), two.Round(time.Millisecond),
 			pct(lat4, 50).Round(time.Millisecond), pct(lat4, 99).Round(time.Millisecond)))
 
@@ -113,9 +117,14 @@ func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testi
 			if min := time.Duration(n*2) * lat; four < min {
 				t.Errorf("latency %v: 4 writers on one tenant finished %d appends in %v, faster than the %v the lock allows", lat, n*2, four, min)
 			}
-			// tenants are independent: two tenants doing the same work do not take twice as long.
-			if lat >= 25*time.Millisecond && two > four*17/10 {
-				t.Errorf("latency %v: two tenants took %v against %v for one: a tenant's slow signing slowed another's chain", lat, two, four)
+			// the lock serialises one tenant: with four writers on one tenant the service never has two of its signings in flight at once.
+			if peakOne != 1 {
+				t.Errorf("latency %v: four writers on one tenant had %d signings in flight at once; the tenant's lock allows one", lat, peakOne)
+			}
+			// tenants are independent: two tenants' signings overlap at the service, so one tenant's slow signing does not hold another's chain. This is counted at the service, not read from the wall clock
+			// (a ratio of two run times flaked on a loaded runner: 2.3 s against 1.07 s at 50 ms, CI of 25 Dec 2026), so it holds on a slow machine as well as a quiet one.
+			if lat >= 25*time.Millisecond && peakTwo < 2 {
+				t.Errorf("latency %v: two tenants never had two signings in flight at once (peak %d): a tenant's slow signing slowed another's chain", lat, peakTwo)
 			}
 		}
 	}

@@ -123,3 +123,12 @@ Evidence (observed here): `python3 -I deploy/compose/netcheck/profiles.py` exit 
 - Open questions: should the algorithm also be bound to the contract version (a `connector-qualification-record.v2`)? (Architect) Where does the ops user's public directory ownership come from in compose? (IO)
 - Files to read first: `execution/connector/qualsig/qualsig.go`, `qualsig/sign/sign.go`, `cmd/ops/qualifications.go`, `docs/security/key-management.md` ("The connector qualification signer").
 - Do not touch: migrations 0013, 0050, 0072; `connector-qualification-record.v1.json`.
+
+# Session 2026-12-28 · SEC-21 · IO: EL's two P2 findings and SR2's rollout note on noema#1853
+
+## Session summary
+- What changed (PR noema#1853): merged `feat/SEC-24-managed-key-service` (the base moved by 132 commits; clean merge, no conflicts). Added `execution/connector/signed_extra_member_test.go`.
+- EL P2 1 (a member outside the signed body): `FromSigned` decodes the stored bytes through the generated `ConnectorQualificationRecordV1.UnmarshalJSON`, whose shape check refuses a member the contract does not define, so a record with an extra member never reaches `Verify`. This was true before; it is now pinned: `TestAStoredRecordWithAMemberOutsideTheSignedBodyIsNoQualification` (REQ-EXE-010, REQ-SEC-005, INV-34) tries an extra member at the top level, inside `absence_conditions` and inside `sig`, and each must give no qualification. It passes without a code change, so there is no red commit for it (a test that pins an existing guard); it would fail if the shape check were loosened.
+- EL P2 2 and SR2 (rollout): the re-post step is in `qualsig/README.md` ("How a record is re-posted") and `docs/security/key-management.md`. Step list for the cut-over, proposed (the Architect confirms the owner): (1) before the cut-over, list every command that has a qualification row (`connector_qualification`); (2) after it, each of those commands is tier C (hand-off) until the kit is run again and its record posted with a `qualified_at` later than the old row's; (3) the operator who brings the bench stack up (IO) runs the kit once per qualified command and reads each back; a command left at tier C is the signal. This session did not add a runtime signal (no code path counts commands with no verifying record); that would be new behaviour and needs its own task.
+- Tests run locally: `go test ./execution/connector/ ./execution/connector/qualsig/...` pass; `go vet` clean; `gofmt -l` empty.
+- Debt entries: none. Conflicts raised: none.

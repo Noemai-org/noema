@@ -128,7 +128,7 @@ type agentKeys struct {
 	calls                 []string
 }
 
-func (a *agentKeys) DelegationStatus(_ context.Context, tenant, delegationRef, capability string, _ time.Time) (bool, bool) {
+func (a *agentKeys) DelegationStatus(_ context.Context, tenant, delegationRef, _, capability string, _ time.Time) (bool, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.calls = append(a.calls, tenant+"|"+delegationRef+"|"+capability)

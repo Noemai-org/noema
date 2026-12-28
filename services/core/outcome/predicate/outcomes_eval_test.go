@@ -108,31 +108,13 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 		},
 	}
 	// the outcomes of the governed-write path (GW1, A1320) are data: testdata/governed_outcomes.json holds their cases, so that this file names no pack word
-	for id, cases := range governedCases(t) {
+	for id, cases := range fileCases(t, "testdata/governed_outcomes.json") {
 		if _, dup := tables[id]; dup {
 			t.Fatalf("%s has cases twice", id)
 		}
 		tables[id] = cases
 	}
-	if len(tables) != len(pack.Definitions) {
-		t.Fatalf("%d outcomes have cases, the pack defines %d: a new outcome needs evaluation cases", len(tables), len(pack.Definitions))
-	}
-	for id, cases := range tables {
-		def, ok := pack.Definitions[id]
-		if !ok {
-			t.Fatalf("%s is not in the pack", id)
-		}
-		prog, err := op.Compile(def.SuccessPredicate, pack.Scope)
-		if err != nil {
-			t.Fatalf("%s: %v", id, err)
-		}
-		for _, c := range cases {
-			got, err := prog.EvalBool(c.env)
-			if err != nil || got != c.want {
-				t.Errorf("%s / %s: got %v (err %v), want %v", id, c.name, got, err, c.want)
-			}
-		}
-	}
+	requireEveryOutcomeEvaluates(t, pack, tables)
 }
 
 // REQ-VER-002: the order of the rows never changes the result, for a predicate that counts and filters over several rows (case_opened), in both orders
@@ -164,10 +146,10 @@ func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 	}
 }
 
-// governedCases reads testdata/governed_outcomes.json: per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
-func governedCases(t *testing.T) map[string][]evalCase {
+// fileCases reads a file of evaluation cases (testdata/governed_outcomes.json, packs/tests/outcome_cases): per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
+func fileCases(t *testing.T, path string) map[string][]evalCase {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/governed_outcomes.json")
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
