@@ -72,12 +72,13 @@ var reviewedGrants = map[string]map[string]string{
 	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S"},
 	"outcome_watch":              {"trust_rw": "S", "outcome_rw": "S"},
 	"policy_publication":         {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"}, // 0222: only the control plane publishes (A1963)
-	"principal_suspension":       {"record_append": "SI"},
 	"post_remedy_watch":          {},
+	"principal_suspension":       {"record_append": "SI"},
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
 	"record_verification_result": {"trust_rw": "S", "record_verify": "SI"},
 	"recovery_request":           {"trust_rw": "SU", "execution_rw": "SI", "outcome_rw": "S"},
+	"signing_outage":             {"record_append": "SIU"}, // 0150: SELECT, INSERT and UPDATE for the owner of the five signing_outage functions alone; the FORCE policy admits it for the calling login's own tenant
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
@@ -97,8 +98,13 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"provision_emitter_login":     {executors: "noema_migrator,record_append", guard: "provisioning; executable by the migrating role only (migration 0011, 0046, 0056)"},
 	"provision_exposure_envelope": {executors: "", guard: "provisioning; no runtime role can execute it (migration 0052)"},
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
-	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0203): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
+	"signing_outage_next_t":       {executors: "evidence_rw,execution_rw,orchestrator_rw,outcome_rw,record_append,record_emitter,trust_rw", guard: "p_tenant must be the tenant of the login (record_login_tenant('write')), or 42501 (migration 0150); the FORCE policy of signing_outage refuses another too", test: "record/outage/tracker_test.go: TestWrongTenantIsRefusedAndTenantsAreKeptApart"},
+	"signing_outage_recovered_t":  {executors: "evidence_rw,execution_rw,orchestrator_rw,outcome_rw,record_append,record_emitter,trust_rw", guard: "p_tenant must be the tenant of the login (record_login_tenant('write')), or 42501 (migration 0150); the FORCE policy of signing_outage refuses another too", test: "record/outage/tracker_test.go: TestWrongTenantIsRefusedAndTenantsAreKeptApart"},
+	"signing_outage_refused_t":    {executors: "evidence_rw,execution_rw,orchestrator_rw,outcome_rw,record_append,record_emitter,trust_rw", guard: "p_tenant must be the tenant of the login (record_login_tenant('write')), or 42501 (migration 0150); the FORCE policy of signing_outage refuses another too", test: "record/outage/tracker_test.go: TestWrongTenantIsRefusedAndTenantsAreKeptApart"},
+	"signing_outage_summarised_t": {executors: "evidence_rw,execution_rw,orchestrator_rw,outcome_rw,record_append,record_emitter,trust_rw", guard: "p_tenant must be the tenant of the login (record_login_tenant('write')), or 42501 (migration 0150); the FORCE policy of signing_outage refuses another too", test: "record/outage/tracker_test.go: TestWrongTenantIsRefusedAndTenantsAreKeptApart"},
+	"signing_outage_waiting_t":    {executors: "evidence_rw,execution_rw,orchestrator_rw,outcome_rw,record_append,record_emitter,trust_rw", guard: "p_tenant must be the tenant of the login (record_login_tenant('write')), or 42501 (migration 0150); the FORCE policy of signing_outage refuses another too", test: "record/outage/tracker_test.go: TestWrongTenantIsRefusedAndTenantsAreKeptApart"},
+	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0203): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
 }
 
 // reviewedRegistryTouches: every function whose body names tenant_login, exposure_envelope, tenant_pack_set or tenant_class.
