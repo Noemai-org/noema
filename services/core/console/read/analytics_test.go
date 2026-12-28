@@ -347,3 +347,67 @@ func TestAWindowThatHoldsMoreRowsThanTheBoundIsRefusedWholeNotCut(t *testing.T) 
 		t.Error("a bound of zero was accepted")
 	}
 }
+
+// AGENT-21, INV-04 (SR and SR2 on noema#1907, blocking): an action is verified only when EVERY receipt of it has a latest verdict ACHIEVED. A receipt that was never checked is not achieved: the
+// action is not a verified resolution, and the exposure of its decision is not "achieved" (the verified amount counts only a decision whose receipts were all found achieved). SYNTHETIC.
+func TestAnActionWithAReceiptNeverCheckedIsNotVerifiedAndItsAmountIsNotAchieved(t *testing.T) {
+	s := newSeeded(t)
+	A := consoleseed.TenantA
+	from, to := consoleseed.Instant(20, 0, 0), consoleseed.Instant(28, 0, 0)
+	facts := func() read.Facts {
+		f, err := s.a.FactsBounded(ctx(t), from, to, asOf, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	action := func(f read.Facts, id string) read.ActionFact {
+		for _, a := range f.Actions {
+			if a.ID == id {
+				return a
+			}
+		}
+		t.Fatalf("no action %s", id)
+		return read.ActionFact{}
+	}
+	achievedUSD := func(f read.Facts) (n int, total int64) {
+		for _, x := range f.Exposure {
+			if x.Unit == "USD" && x.AchievedAt != nil {
+				n++
+				total += x.Magnitude
+			}
+		}
+		return
+	}
+	before := facts()
+	if a := action(before, "inv_c1"); a.Receipts != 1 || a.AllAchieved == nil || !*a.AllAchieved {
+		t.Fatalf("the seeded action inv_c1 is the one-receipt, achieved case: %+v", a)
+	}
+	nBefore, totalBefore := achievedUSD(before)
+	// the same grant is used again: a second receipt that no check ever reached
+	if _, err := s.admin.Exec(ctx(t), `ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.admin.Exec(ctx(t), `INSERT INTO execution_receipt (receipt_id, tenant_id, grant_id, attempt, idempotency_key, logical_action, execution_state, raw_status, dispatched_at, json, sig_key_id, sig_value, signed_jcs, created_at)
+		SELECT 'rcp_1_second', r.tenant_id, r.grant_id, 2, 'idk_v1_rcp_1_second', 'TST_ACTION', 'ACKNOWLEDGED', 'OK', r.dispatched_at, '{}', 'k', 'v', '\x00', r.created_at FROM execution_receipt r WHERE r.receipt_id = 'rcp_1' AND r.tenant_id = $1`, A); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.admin.Exec(ctx(t), `ALTER TABLE execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`); err != nil {
+		t.Fatal(err)
+	}
+	after := facts()
+	a := action(after, "inv_c1")
+	if a.Receipts != 2 || (a.AllAchieved != nil && *a.AllAchieved) {
+		t.Errorf("an action with an unchecked receipt reads receipts=%d all_achieved=%v: a missing verdict is not achieved", a.Receipts, a.AllAchieved)
+	}
+	if n, total := achievedUSD(after); n >= nBefore || total >= totalBefore {
+		t.Errorf("the verified USD amount did not fall when the decision's second receipt was never checked: %d/%d before, %d/%d after", nBefore, totalBefore, n, total)
+	}
+	waiting, err := s.a.HandoffsWaiting(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := val(t, s.dashboard(t, s.a, waiting), "today", "verified_resolutions", "current"); got != 1 {
+		t.Errorf("verified resolutions today %d, want 1 (inv_c2): the action with an unchecked receipt still counts", got)
+	}
+}
