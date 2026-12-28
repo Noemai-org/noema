@@ -180,13 +180,22 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 			delete(c.p, k)
 		}
 	}
-	for len(c.p) >= c.cfg.MaxPending {
+	// Each kind of sign-in has its own bound (MaxPending) and evicts only its own oldest: anonymous sign-ins can never push out a pending action sign-in, and an action never takes an anonymous one's place (REQ-SEC-001).
+	for {
 		var oldest string
 		var at time.Time
+		n := 0
 		for k, p := range c.p {
+			if p.action != action {
+				continue
+			}
+			n++
 			if oldest == "" || p.created.Before(at) {
 				oldest, at = k, p.created
 			}
+		}
+		if n < c.cfg.MaxPending {
+			break
 		}
 		delete(c.p, oldest)
 	}

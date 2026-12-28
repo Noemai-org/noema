@@ -13,7 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
-// factsFromVerified is explainerSeams.Facts over the one verified load of the pack. The locale is the tenants' bound locale (A1174, A1195); the team names are not in the pack yet, so a case's team is an unknown that says so (OwnerQueues is empty).
+// factsFromVerified is explainerSeams.Facts over the one verified load of the pack. The locale is the tenants' bound locale (A1174, A1195).
 func factsFromVerified(src VerifiedSource) func(Env, []byte, string, *time.Location) (factsource.Config, error) {
 	return func(env Env, pack []byte, locale string, zone *time.Location) (factsource.Config, error) {
 		if src == nil {
@@ -32,7 +32,7 @@ func factsFromVerified(src VerifiedSource) func(Env, []byte, string, *time.Locat
 			return factsource.Config{}, factsource.ErrConfig
 		}
 		return factsource.ConfigFromPack(locale, factsource.PackData{PackID: doc.PackID, Vocabulary: v.ExplanationVocabulary, Units: doc.Units, LocaleFormats: doc.LocaleFormats,
-			Zone: zone, OwnerQueues: map[string]string{}})
+			Zone: zone})
 	}
 }
 

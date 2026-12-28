@@ -39,7 +39,7 @@ def capabilities(prohibited):
 class InputSchemas(unittest.TestCase):
     def test_every_permitted_capability_has_its_schema_file(self):
         caps = capabilities(False)
-        self.assertEqual(len(caps), 15, "the pack has 15 permitted capabilities")
+        self.assertEqual(len(caps), 11, "the pack has 11 permitted capabilities")
         for c in caps:
             with self.subTest(c["capability_id"]):
                 path = PACKS / c["input_schema"]
@@ -75,8 +75,8 @@ class InputSchemas(unittest.TestCase):
                     with self.subTest(extra=bad), self.assertRaises(jsonschema.ValidationError):
                         jsonschema.validate({**example, bad: "x"}, s)
 
-    # Definition of done 3b (A131): every input is bounded and validated and fails closed. Every string has a maxLength no larger than the body bound the mock
-    # case already enforces (1 MiB, synthetic/mock_case/internal/api/server.go maxBody); a timestamp is the committed common.v1 Timestamp pattern (JSON Schema
+    # Definition of done 3b (A131): every input is bounded and validated and fails closed. Every string has a maxLength no larger than 1 MiB,
+    # the body bound the enterprise stand-ins enforce; a timestamp is the committed common.v1 Timestamp pattern (JSON Schema
     # "format" is not enforced by default, so it is not a validation). The cap is a sanity bound; a tighter one is a pack decision (AGENT-16).
     BODY_BOUND = 1 << 20
     TIMESTAMP = json.loads((PACKS.parent / "contracts" / "schemas" / "common.v1.json").read_text(encoding="utf-8"))["$defs"]["Timestamp"]["pattern"]
@@ -114,14 +114,14 @@ class InputSchemas(unittest.TestCase):
                     jsonschema.validate({**ok, field: bad}, s)
 
     def test_a_value_over_the_bound_or_empty_or_of_the_wrong_type_is_refused(self):
-        s = self.schema_of("fin.cap.record_investigation_evidence")
-        base = {"case_id": "case_1", "payload": "note"}
+        s = self.schema_of("fin.cap.refund_unmatched_charge")
+        base = {"original_ref": "txn_1", "amount_minor": 1}
         jsonschema.validate(base, s)
-        for field, bad in (("payload", "x" * (self.BODY_BOUND + 1)), ("payload", ""), ("payload", 0), ("payload", None), ("payload", {"a": 1}),
-                           ("case_id", "c" * 129), ("case_id", ""), ("case_id", 2**63 - 1), ("case_id", -1), ("case_id", None)):
+        for field, bad in (("amount_minor", 2**53), ("amount_minor", 0), ("amount_minor", -1), ("amount_minor", "1"), ("amount_minor", 1.5), ("amount_minor", None), ("amount_minor", {"a": 1}),
+                           ("original_ref", "c" * 129), ("original_ref", ""), ("original_ref", 2**63 - 1), ("original_ref", -1), ("original_ref", None)):
             with self.subTest(field=field, value=str(bad)[:12]), self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({**base, field: bad}, s)
-        for missing in ("case_id", "payload"):
+        for missing in ("original_ref", "amount_minor"):
             with self.subTest(missing=missing), self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({k: v for k, v in base.items() if k != missing}, s)
 

@@ -71,7 +71,7 @@ The control listener is bound to the one local address that shares a subnet with
 
 ## Faults
 
-A plan (`contracts/schemas/fault-plan.v1.json`, or `fault-plan.v2.json`, which adds the corrupted-payload effects and `PAGINATE`; the proxy reads the effect, not the file) is loaded with `PUT /control/v1/fault-plan`. The proxy applies the faults of a plan whose `source` is `PROXY` and whose `target` is not `mock-case`, and counts every other fault as ignored (`applied_faults`, `ignored_faults`): they are Tushe's or mock-case's. It refuses (422) a PROXY plan it cannot apply exactly: an effect it does not produce, a target and operation with no route, a match key the route cannot supply, a missing fixture, a bad param. Nothing is silently skipped.
+A plan (`contracts/schemas/fault-plan.v1.json`, or `fault-plan.v2.json`, which adds the corrupted-payload effects and `PAGINATE`; the proxy reads the effect, not the file) is loaded with `PUT /control/v1/fault-plan`. The proxy applies the faults of a plan whose `source` is `PROXY` and whose `target` is not `mock-case`, and counts every other fault as ignored (`applied_faults`, `ignored_faults`): they are another producer's. It refuses (422) a PROXY plan it cannot apply exactly: an effect it does not produce, a target and operation with no route, a match key the route cannot supply, a missing fixture, a bad param. Nothing is silently skipped.
 
 | Effect | Params | What the system under test observes |
 |---|---|---|
@@ -95,7 +95,7 @@ A plan (`contracts/schemas/fault-plan.v1.json`, or `fault-plan.v2.json`, which a
 | `IMPOSSIBLE_STATE` | `fixture` | a response from `config/fixtures/<fixture>.json` in place of the real one; Tushe is never asked. A fixture file must say `"synthetic": true` and that label is not sent |
 | `DROP_WEBHOOK`, `DUPLICATE_WEBHOOK`, `REORDER_EVENTS`, `LATE_EVENT` | none (`delay_ms` for late) | on an event-feed route (and the core's pull from the relay): the first event missing, doubled, one adjacent pair swapped (the seed picks which), or the events withheld and delivered `delay_ms` later in a response of the same feed, after the events that followed them |
 
-`match` works as in mock-case: `nth_call` counts the calls that also satisfy the other keys, the first matching fault in plan order applies, and `probability` is a seeded draw (0 and 1 are exact). Plans are written with Tushe's own values; the proxy maps the request's synthetic numbers back before it matches. **A fault never marks a response**: no header, no field, no body text names the proxy (`TestFaultedResponsesCarryNoMarker`). Faults are visible only in the trace.
+`match`: `nth_call` counts the calls that also satisfy the other keys, the first matching fault in plan order applies, and `probability` is a seeded draw (0 and 1 are exact). Plans are written with Tushe's own values; the proxy maps the request's synthetic numbers back before it matches. **A fault never marks a response**: no header, no field, no body text names the proxy (`TestFaultedResponsesCarryNoMarker`). Faults are visible only in the trace.
 
 `clock.start` starts a simulated clock (used for `STALE_READ` and `LATE_EVENT`); `POST /control/v1/clock/advance {"step": "..."}` or `{"by": "PT10S"}` moves it.
 
