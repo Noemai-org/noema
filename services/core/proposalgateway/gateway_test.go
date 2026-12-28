@@ -239,7 +239,7 @@ func (w *world) signed(k *ecdsa.PrivateKey, kid, method, path string, body []byt
 // legacySigned is a request signed under the legacy proposal header: a status read's, and, for a proposal, what release 2 refuses.
 func (w *world) legacySigned(k *ecdsa.PrivateKey, kid, method, path string, body []byte) Inbound {
 	s := proposalsig.Scope{Audience: tAudience, Tenant: tTenant, Method: method, Path: path, BodySHA256: crypto.Hash(body), TokenSHA256: crypto.Hash([]byte(w.token)),
-		Kid: kid, Created: w.clk.Now().Unix(), Expires: w.clk.Now().Add(30 * time.Second).Unix(), Nonce: "bm9uY2Utc3ludGgtMDE"}
+		Kid: kid, Created: w.clk.Now().Unix(), Expires: w.clk.Now().Add(30 * time.Second).Unix(), Nonce: "bm9uY2Utc3ludGgtMDEyMzQ1Njc"}
 	msg, err := proposalsig.Message(s)
 	if err != nil {
 		w.t.Fatal(err)
