@@ -59,3 +59,14 @@ Overlap: `docker-compose.yml` is also edited by noema#1625 (stacked on it). `net
 - Open questions (Architect, IL): how the list is enforced when the first host opens (the three choices above).
 - Files to read first: `deploy/compose/netcheck/channel_egress.py`.
 - Do not touch: `channel-egress/hosts.json`, until a connector's own live test has passed (A1900).
+
+# Session 2026-12-28 · TRU-25 channel network (IO, review findings on #1714 at head `1efeb29df`)
+
+| Finding | Answer |
+|---|---|
+| EL P1 (25 Dec): retarget to `main` (the base #1625 merged) and update the first body line | Done earlier (the PR targets `main`; SR2 confirms, A941, A2211); the PR body's first line is updated in this round. |
+| SR2 condition 1: resolve `status/TRU-25.md` (add/add) and get one green run | Resolved by merging the current `main` into this branch: `status/TRU-25.md` keeps both sections (main's first); the conflicts in `deploy/compose/README.md`, `deploy/compose/netcheck/README.md` and `test_profiles.py` are a union (main's lines, plus this PR's `channel_egress` line, `channel_egress.py` line and `load_tests` hook). `python3 -m unittest test_profiles test_channel_egress` in `deploy/compose/netcheck`: 45 tests, OK; `python3 profiles.py`: every profile ok. The green run itself comes from CI at the new head. |
+| EL P2 (`netcheck/channel_egress.py:66-69`): confirm no existing profile uses `network_mode: service:` or `container:` | Confirmed by reading: every `network_mode` in `deploy/` is `none` (`deploy/vellum/compose.yml`, `deploy/compose/bench-stack.yml`, `bench-ledger.yml`, `services/webhook-relay.yml`); none is `service:` or `container:`. The profile check and `test_channel_egress.py` still hold the rule. |
+| SR2 condition 2: IL's review of the `deploy/` change | Not fixable by IO: IL's. `deploy/` is a Tier 1 path; SR reads every push to it again (A1224). |
+| SR2 condition 3, Codex: the channel work stays parked; the live matrix was not run | Not fixable by IO: Architect and Founder (A2043, A2191); the live matrix needs Docker, which this environment does not have. |
+| #1702's SR condition: the network-isolation `done_when` has no owner | This PR is the owner of the network half (`channel_egress`, core only, closed, empty host list). The settings half is #1702. |
