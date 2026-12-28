@@ -32,12 +32,21 @@ func TestAnApprovalAgeAboveTheSchemasMaximumIsRefusedAndTheMaximumItselfIsRead(t
 	doc := func(age string) map[string][]byte {
 		return map[string][]byte{"p.json": []byte(strings.Replace(goodPolicyDoc, `"max_age_seconds":300`, `"max_age_seconds":`+age, 1))}
 	}
-	pol, err := confirm.LoadEvidencePolicy(doc(itoa(max)), "p.json", "fin")
+	pol, err := confirm.LoadEvidencePolicy(doc(itoa(max)), "p.json", "fin", max)
 	if err != nil || pol.MaxAge != time.Duration(max)*time.Second {
 		t.Fatalf("the maximum itself: %+v, %v", pol, err)
 	}
-	if _, err := confirm.LoadEvidencePolicy(doc(itoa(max+1)), "p.json", "fin"); err == nil {
+	if _, err := confirm.LoadEvidencePolicy(doc(itoa(max+1)), "p.json", "fin", max); err == nil {
 		t.Errorf("an age of %d seconds, above the schema's maximum %d, was read", max+1, max)
+	}
+}
+
+// A bound that is not positive reads nothing: the loader fails closed rather than treat a missing bound as "no limit".
+func TestABoundThatIsNotPositiveRefusesEveryDocument(t *testing.T) {
+	for _, bound := range []int64{0, -1} {
+		if _, err := confirm.LoadEvidencePolicy(map[string][]byte{"p.json": []byte(goodPolicyDoc)}, "p.json", "fin", bound); err == nil {
+			t.Errorf("a bound of %d read a document", bound)
+		}
 	}
 }
 
