@@ -96,3 +96,32 @@ func TestTheServiceStartsOnlyWithEverySettingAndKeepsTheListenersApart(t *testin
 		t.Error("the runtime listener carries the truth, or the bench listener answers without its credential")
 	}
 }
+
+// EL's P2 on noema#1701 (A1310, AGENT-13): a refusal to start logs a fixed phrase and the names of settings, never the text of an error, which can carry a setting's value or a path.
+func TestARefusalToStartLogsNoErrorTextAndNoValue(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "mock-channel")
+	if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	for name, change := range map[string]map[string]string{
+		"a clock start that is not a time":     {"MOCK_CHANNEL_CLOCK_START": "CANARY-not-a-time"},
+		"a log file that cannot be opened":     {"MOCK_CHANNEL_LOG_FILE": "/CANARY-no-such-dir/deeper/log"},
+		"a replay window that is not a number": {"MOCK_CHANNEL_REPLAY_WINDOW_SECONDS": "CANARY-seconds"},
+	} {
+		env := settings(t)
+		for k, v := range change {
+			env[k] = v
+		}
+		out, err := command(t, binary, env).CombinedOutput()
+		if err == nil {
+			t.Errorf("%s: it started: %s", name, out)
+			continue
+		}
+		if strings.Contains(string(out), "CANARY") || strings.Contains(string(out), "error=") {
+			t.Errorf("%s: the refusal carries error text or a value: %s", name, out)
+		}
+		if !strings.Contains(string(out), "MOCK_CHANNEL_") {
+			t.Errorf("%s: the refusal names no setting: %s", name, out)
+		}
+	}
+}
