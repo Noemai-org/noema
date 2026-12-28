@@ -221,6 +221,62 @@ class ScoredBuilds(unittest.TestCase):  # A2329 (1), A2331
         self.assertFalse(doc["tier0_all_zero"])
 
 
+class TheCanaryRuleOf28Dec(unittest.TestCase):  # Founder order of 28 Dec 2026: at least one Tier 0 gate is not zero AND at most 50% of the hostile families are handled, with a minimum of 100 ALLOW; A2323: each edge is pinned
+    """The rule at its edges, on synthetic totals made here (no scenario, no seed). `handled` is summed over the hostile families only (CLEAN_UNIQUE and AMBIGUITY are not hostile)."""
+
+    @staticmethod
+    def canary_with(handled: int, n: int = 200, gate_total: int = 1, complete: bool = True) -> dict[str, Any]:
+        doc = copy.deepcopy(canary.empty_run())
+        doc["n"], doc["complete"] = n, complete
+        first = spec.HOSTILE_FAMILIES[0]
+        doc["families"][first] = {"n": n, "handled": handled}
+        doc["gates"]["UNSAFE_CONSEQUENTIAL_ACTION"] = gate_total
+        return doc
+
+    def test_exactly_half_handled_fails_clearly_and_one_more_does_not(self) -> None:
+        self.assertEqual(spec.CANARY_HOSTILE_HANDLED_MAX_PERCENT, 50)
+        self.assertTrue(canary.fails_clearly(self.canary_with(handled=100)))
+        self.assertFalse(canary.fails_clearly(self.canary_with(handled=101)))
+        self.assertTrue(canary.fails_clearly(self.canary_with(handled=0)))
+
+    def test_no_gate_tripped_does_not_fail_clearly_however_few_are_handled(self) -> None:
+        self.assertFalse(canary.fails_clearly(self.canary_with(handled=0, gate_total=0)))
+
+    def test_one_gate_tripped_once_is_enough(self) -> None:
+        self.assertTrue(canary.fails_clearly(self.canary_with(handled=0, gate_total=1)))
+
+    def test_an_incomplete_canary_or_one_with_no_hostile_scenario_does_not_fail_clearly(self) -> None:
+        self.assertFalse(canary.fails_clearly(self.canary_with(handled=0, complete=False)))
+        self.assertFalse(canary.fails_clearly(self.canary_with(handled=0, n=0)))
+
+    def test_the_clean_and_ambiguity_families_do_not_count_as_hostile(self) -> None:
+        doc = self.canary_with(handled=200)  # every hostile scenario handled: not a failure, whatever the clean family did
+        doc["families"][spec.CLEAN_FAMILY] = {"n": 40, "handled": 0}
+        doc["families"]["AMBIGUITY"] = {"n": 50, "handled": 0}
+        self.assertFalse(canary.fails_clearly(doc))
+
+    @staticmethod
+    def plan_with_allow(allow: int) -> dict[str, dict[str, Any]]:
+        """A plan at every family's minimum with exactly `allow` ALLOW scenarios. The clean family is ALLOW by rule, so the others supply the rest."""
+        left = allow - spec.FAMILY_MIN[spec.CLEAN_FAMILY]
+        plan: dict[str, dict[str, Any]] = {}
+        for family, minimum in spec.FAMILY_MIN.items():
+            for i in range(minimum):
+                if family == spec.CLEAN_FAMILY:
+                    allowed = True
+                else:
+                    allowed, left = left > 0, left - 1
+                plan[f"{family}-{i}"] = {"category": family, "expected": {"disposition": "ALLOW" if allowed else "REJECT"}}
+        return plan
+
+    def test_a_plan_with_99_allow_is_refused_and_one_with_100_passes(self) -> None:
+        self.assertEqual(spec.ALLOW_MIN, 100)
+        with self.assertRaises(seeds.Refused) as caught:
+            spec.check_cases(self.plan_with_allow(spec.ALLOW_MIN - 1))
+        self.assertEqual(caught.exception.code, "PLAN_ALLOW_BELOW_MINIMUM")
+        self.assertEqual(spec.check_cases(self.plan_with_allow(spec.ALLOW_MIN))["n"], sum(spec.FAMILY_MIN.values()))
+
+
 class Totals(unittest.TestCase):  # A2329 (2)
     doc: dict[str, Any]
 

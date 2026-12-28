@@ -92,6 +92,11 @@ ALLOWED_STEP_ENV = {**SEED_STEPS, "Result (only a run that counts passes)": {"CO
 ALLOWED_JOB_KEYS = {"if", "runs-on", "environment", "timeout-minutes", "env", "steps"}
 ALLOWED_TOP_KEYS = {"name", True, "permissions", "concurrency", "jobs"}
 STEP_KEYS = {"name", "id", "if", "uses", "with", "run", "env"}
+JOB_IF = "github.ref == 'refs/heads/main'"  # the job runs only from the default branch (A2329); pinned by value, not only its presence (SR2 on noema#1941)
+STEP_IF = {  # the one condition each step may carry; every other step has none (a missing name here means no `if`)
+    "Result (only a run that counts passes)": None,
+    "Upload the totals, and nothing else": "steps.verdict.outputs.code == '0' || steps.verdict.outputs.code == '1' || steps.verdict.outputs.code == '3'",
+}
 
 
 def allow_list_problems(doc: dict) -> list[str]:
@@ -104,8 +109,12 @@ def allow_list_problems(doc: dict) -> list[str]:
     job = doc["jobs"]["hidden"]
     if set(job) - ALLOWED_JOB_KEYS or job.get("env") != {"KIND": "${{ inputs.kind }}"}:
         found.append("the job has a key or an env that was not reviewed")
+    if job.get("if") != JOB_IF:
+        found.append("the job condition is not the one that was reviewed")
     for s in job["steps"]:
         name = s.get("name", "")
+        if s.get("if") != STEP_IF.get(name):
+            found.append(f"step {name!r} has a condition that was not reviewed")
         if set(s) - STEP_KEYS:
             found.append(f"step {name!r} has a key that was not reviewed")
         if "uses" in s:
