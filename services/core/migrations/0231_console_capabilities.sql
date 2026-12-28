@@ -1,4 +1,4 @@
--- 0228 (renumbered from the placeholder 0103, A2237; the number is a claim): what the console's capabilities screen reads (UI-08 slice 2; REQ-UI-003, REQ-SEC-004, REQ-AUD-001; INV-12, INV-25; A1901 item 3, A2028; docs/design/operator-console.md sections 4 and 8).
+-- 0231 (renumbered from the placeholder 0103, A2237; the number is a claim): what the console's capabilities screen reads (UI-08 slice 2; REQ-UI-003, REQ-SEC-004, REQ-AUD-001; INV-12, INV-25; A1901 item 3, A2028; docs/design/operator-console.md sections 4 and 8).
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). PLACEHOLDER NUMBER: the next free number at the time of writing; the later pull request to merge
 -- renumbers (A34, A2008), and `Migrate` accepts a gap.
 --
