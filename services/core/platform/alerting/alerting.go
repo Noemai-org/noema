@@ -10,9 +10,11 @@
 package alerting
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/Noemai-org/noema/services/core/platform/metrics"
@@ -38,7 +40,8 @@ type Standard struct {
 	hists    map[string]*metrics.Histogram
 
 	mu     sync.Mutex
-	cursor map[string]int64 // per tenant: the highest Record sequence number ObserveRecord has read
+	cursor map[string]int64 // per tenant: the Record sequence number ObserveRecord has read to, with no gap
+	seen   map[string]int64 // per tenant: the highest Record sequence number ObserveRecord was given. Above the cursor, a row between them is missing
 	unread map[string]int   // per tenant: the SECURITY_EVENT bodies ObserveRecord could not read. The Record does not change, so it never falls
 }
 
@@ -47,7 +50,7 @@ func NewStandard() (*Standard, error) {
 	if loadErr != nil {
 		return nil, loadErr
 	}
-	s := &Standard{Reg: metrics.NewRegistry(), counters: map[string]*metrics.Counter{}, vecs: map[string]*metrics.CounterVec{}, hists: map[string]*metrics.Histogram{}, cursor: map[string]int64{}, unread: map[string]int{}}
+	s := &Standard{Reg: metrics.NewRegistry(), counters: map[string]*metrics.Counter{}, vecs: map[string]*metrics.CounterVec{}, hists: map[string]*metrics.Histogram{}, cursor: map[string]int64{}, seen: map[string]int64{}, unread: map[string]int{}}
 	for _, g := range All() {
 		if len(g.Labels) == 0 {
 			c, err := s.Reg.NewCounter(g.Metric, "must be zero: "+g.Text)
@@ -109,8 +112,9 @@ func (s *Standard) ChainBreak(kind string) {
 
 // ObserveRecord counts, in noema_signature_invalid_total, the SECURITY_EVENT SIGNATURE_INVALID events of one tenant's chain that it has not counted before (DEBT-02 criterion 2's fixture path:
 // forged receipt signature, SECURITY_EVENT, metric, rule). The count is derived from the Record, which stays the evidence. rows are one tenant's chain rows in any order; a row at or below the
-// highest sequence number already read for that tenant is not counted again. The cursor is in memory: a restart reads the chain again and counts what it finds (persisting it needs a table, which is
-// a migration and is not built here). It returns the number counted, and an error, naming no content, if a SECURITY_EVENT body of this tenant could not be read, in this call
+// sequence number already read to for that tenant is not counted again. The cursor is in memory: a restart reads the chain again and counts what it finds (persisting it needs a table, which is
+// a migration and is not built here). It reads as far as the rows have no gap: past one it counts nothing, keeps the cursor before it and returns an error, in every call until the missing row is
+// given. The first rows of a tenant say where its reading starts, so a caller gives the chain from its first event. It returns the number counted, and an error, naming no content, if a SECURITY_EVENT body of this tenant could not be read, in this call
 // or in an earlier one: that event stays uncounted, so the count is never again a full one. The readable events are counted regardless.
 func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error) {
 	if tenantID == "" {
@@ -118,13 +122,29 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	last := s.cursor[tenantID]
-	high, counted := last, 0
+	last, counted := s.cursor[tenantID], 0
+	fresh := make([]chain.Row, 0, len(rows))
 	for _, r := range rows {
-		if r.Seq > high {
-			high = r.Seq
+		if r.Seq > last {
+			fresh = append(fresh, r)
 		}
-		if r.Seq <= last || r.EventType != securityEvent {
+	}
+	slices.SortFunc(fresh, func(a, b chain.Row) int { return cmp.Compare(a.Seq, b.Seq) })
+	if len(fresh) > 0 {
+		s.seen[tenantID] = max(s.seen[tenantID], fresh[len(fresh)-1].Seq)
+		if last == 0 { // the first rows of the tenant say where its reading starts
+			last = fresh[0].Seq - 1
+		}
+	}
+	for _, r := range fresh {
+		if r.Seq > last+1 { // a row is missing: what follows it is read when the gap is closed
+			break
+		}
+		if r.Seq == last {
+			continue
+		}
+		last = r.Seq
+		if r.EventType != securityEvent {
 			continue
 		}
 		var b struct {
@@ -139,9 +159,13 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 			counted++
 		}
 	}
-	s.cursor[tenantID] = high
-	if n := s.unread[tenantID]; n > 0 {
-		return counted, fmt.Errorf("alerting: %d SECURITY_EVENT bodies could not be read", n)
+	s.cursor[tenantID] = last
+	var gap, unread error
+	if last < s.seen[tenantID] {
+		gap = fmt.Errorf("alerting: the rows after sequence %d have a gap", last)
 	}
-	return counted, nil
+	if n := s.unread[tenantID]; n > 0 {
+		unread = fmt.Errorf("alerting: %d SECURITY_EVENT bodies could not be read", n)
+	}
+	return counted, errors.Join(gap, unread)
 }

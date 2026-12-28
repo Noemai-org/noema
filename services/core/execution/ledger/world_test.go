@@ -130,8 +130,8 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 }
 
 type world struct {
-	admin  *pgxpool.Pool
 	dsn    string
+	admin  *pgxpool.Pool
 	exec   *pgxpool.Pool
 	clk    *tickClock
 	keys   *sigtest.Ring
@@ -144,6 +144,13 @@ type world struct {
 }
 
 func newWorld(t *testing.T) *world {
+	t.Helper()
+	w, _ := newWorldDSN(t)
+	return w
+}
+
+// newWorldDSN is newWorld with the database's own address, for a test that opens another login of the tenant.
+func newWorldDSN(t *testing.T) (*world, string) {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
@@ -167,7 +174,7 @@ func newWorld(t *testing.T) *world {
 	w.ring = ring
 	led.Rec.Signers = recordsig.All(t, admin, "ledger", map[string]chain.Signer{"core-execution": ring})
 	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
-	return w
+	return w, dsn
 }
 
 // issue plays Trust: it signs a grant for the plan in the binder and stores it, as trust_rw would.
@@ -191,6 +198,11 @@ func (w *world) issueSigned(t *testing.T, n int, label func([]byte) []byte, muta
 		Nonce: fmt.Sprintf("n_ab3%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: corr}
 	for _, m := range mutate {
 		m(&g)
+	}
+	if g.IntentHash == "sha256:"+fmt.Sprintf("%064d", 1) { // the intent of every grant but those whose test stores its own
+		if err := testpg.AdmitIntent(ctx(t), w.admin, g.TenantID, g.CorrelationID, g.IntentHash); err != nil {
+			t.Fatal(err)
+		}
 	}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {

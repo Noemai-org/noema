@@ -21,10 +21,14 @@ const (
 	bitsInChar = 5
 )
 
+// WorkItem is the name the published contracts and the Record's tables give the work item a write opens on a target system: `<WorkItem>_id` is its identifier (SoT 43.11). It is declared here once, so
+// that a check that must know the name (an identifier is no metric label; a payload member of a contract) reads it and does not write it again (A1407, A1988).
+const WorkItem = "case"
+
 var prefixRe = regexp.MustCompile(`^[a-z]{2,6}$`)
 
 // ErrBadPrefix is returned for a prefix that PERD 32.3 would not allow.
-var ErrBadPrefix = errors.New("ids: a prefix is two to six lower-case letters")
+var ErrBadPrefix = errors.New("ids: a prefix is two to six lowercase letters")
 
 // Generator makes IDs. It is safe for concurrent use.
 type Generator struct {

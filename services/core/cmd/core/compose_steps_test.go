@@ -129,6 +129,7 @@ func stepOf(capability string) (controller.DispatchRequest, controller.PlanStep,
 // The complaint capability has no adapter_binding and gets none: a regulatory write that cannot be undone and that Outcome cannot read back (DEBT-UND-15-1). The composed core refuses it twice before any
 // request: the plan step says that no adapter exists (E5) and the binding check refuses the dispatch (E9). This held before the per-capability switch was retired and holds after.
 func TestTheComplaintIsRefusedByTheComposedCoreAndNothingIsSent(t *testing.T) {
+	t.Parallel()
 	var ds []contracts.CapabilityDescriptorV3
 	if err := json.Unmarshal(packField(t, wpPackBytes(t), "capabilities"), &ds); err != nil {
 		t.Fatal(err)
@@ -161,6 +162,7 @@ func packField(t *testing.T, raw []byte, field string) json.RawMessage {
 
 // Without the binding check in front, the case seams themselves have no path for it either, and E7 passes nothing: no code holds a mapping of its own.
 func TestACapabilityThePackDoesNotBindHasNoPathInTheCaseSeams(t *testing.T) {
+	t.Parallel()
 	for _, capability := range []string{tstCreate, tstRoute, tstEvidence, tstComplaint} {
 		raw := wpPackBytes(t)
 		if capability != tstComplaint {
@@ -186,6 +188,7 @@ func TestACapabilityThePackDoesNotBindHasNoPathInTheCaseSeams(t *testing.T) {
 
 // The case settings without the name of the evidence source are a named gap and no seams: a binding belongs to a system.
 func TestTheCaseSeamsNeedTheNameOfTheCaseSource(t *testing.T) {
+	t.Parallel()
 	env := caseEnv(t, map[string]string{casesource.EnvURL: "http://case.invalid:8080", casesource.EnvExecutionTokenFile: caseToken(t)})
 	s, gaps, err := completeCaseSeams(env, wpPack(t), nil, clock.System{}, writePathSeams{})
 	if err != nil || !slices.Equal(gaps, []string{"execution: " + EnvEvidenceSourceCase + " missing"}) || s.Dispatcher != nil || s.Revalidator != nil {
@@ -195,6 +198,7 @@ func TestTheCaseSeamsNeedTheNameOfTheCaseSource(t *testing.T) {
 
 // INV-19: one case system has one connector, and two served packs that say different things of one capability stop the build.
 func TestServedPacksThatDisagreeAboutTheCaseSystemStopTheBuild(t *testing.T) {
+	t.Parallel()
 	env, _ := countingTarget(t)
 	other := variant(t, func(doc map[string]any) {
 		capabilityIn(t, doc, tstRoute)["adapter_binding"].(map[string]any)["connector_ref"] = "syn_other_system"
@@ -212,6 +216,7 @@ func TestServedPacksThatDisagreeAboutTheCaseSystemStopTheBuild(t *testing.T) {
 
 // The bindings of the case system are its own writes: not a governed one, not another system's, not a prohibited one, and not one that says nowhere where it is read back.
 func TestTheCaseBindingsHoldOnlyTheCaseSystemsOwnWrites(t *testing.T) {
+	t.Parallel()
 	read := func(raw []byte) (ds []contracts.CapabilityDescriptorV3) {
 		if err := json.Unmarshal(packField(t, raw, "capabilities"), &ds); err != nil {
 			t.Fatal(err)
@@ -255,6 +260,7 @@ func TestTheCaseBindingsHoldOnlyTheCaseSystemsOwnWrites(t *testing.T) {
 // ---- the archetypes ----
 
 func TestTheStepsAreTheCapabilitiesThePackBindsAndComeTogetherOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		pack []byte
 		want stepCapabilities
@@ -291,6 +297,7 @@ func TestTheStepsAreTheCapabilitiesThePackBindsAndComeTogetherOrNotAtAll(t *test
 }
 
 func TestAPackThatDoesNotBindTheStepsStartsNothingAndSaysSo(t *testing.T) {
+	t.Parallel()
 	late := &lateEscalation{}
 	logger, buf := plugLog()
 	tr := &stepStub{res: allow()}
@@ -372,6 +379,7 @@ func TestTheDeliverersAreTheWorkItemCreatesOfEveryServedPack(t *testing.T) { // 
 }
 
 func TestTheFollowUpOfAVerificationIsTheCapabilityThePackBindsToTheRoute(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		pack  []byte
 		route string
@@ -393,6 +401,7 @@ func TestTheFollowUpOfAVerificationIsTheCapabilityThePackBindsToTheRoute(t *test
 
 // INV-11, INV-12, A1313: a row of another tenant, principal or subject makes the read an error at E7, through the composed seam. Nothing passes and nothing is written.
 func TestTheComposedRevalidationRefusesAnotherOwnersCase(t *testing.T) {
+	t.Parallel()
 	url, writes := statusTarget(t, "ROUTED")
 	env := caseEnv(t, map[string]string{casesource.EnvURL: url, casesource.EnvExecutionTokenFile: caseToken(t), EnvEvidenceSourceCase: packCaseSource(t)})
 	s, _, err := completeCaseSeams(env, packOf(t, declaring(t, wpPackBytes(t), "ROUTED")), nil, clock.System{}, writePathSeams{})
