@@ -25,6 +25,7 @@ const (
 	eventVerdict  = "VERDICT"
 	eventRecovery = "RECOVERY_REQUESTED"
 	eventWatch    = "WATCH_CREATED"
+	eventOpsAlert = "OPS_ALERT_RAISED"
 	eventSecurity = "SECURITY_EVENT"
 	securityKind  = "SIGNATURE_INVALID"
 	topicRecovery = "recovery.requested"
@@ -213,6 +214,13 @@ func (s *Store) write(ctx context.Context, tx pgx.Tx, w verifier.Write) error {
 			return err
 		}
 	}
+	if unproved(v) {
+		// PERD 30.2, A1964: a person is told, in this transaction, so an outcome nobody could prove never exists without its alert (EC-E16). The event has no payload: it names the verdict,
+		// which holds the reason and the evidence.
+		if err := s.record(ctx, tx, v, eventOpsAlert, "", v.VerdictID, nil); err != nil {
+			return err
+		}
+	}
 	if w.Watch != nil {
 		payload := map[string]any{"watch_id": w.Watch.WatchID, "verdict_id": v.VerdictID, "next_check_at": w.Watch.NextCheckAt.UTC().Format(verifier.TimestampLayout),
 			"deadline_at": w.Watch.DeadlineAt.UTC().Format(verifier.TimestampLayout), "triggers": w.Watch.Triggers}
@@ -225,6 +233,12 @@ func (s *Store) write(ctx context.Context, tx pgx.Tx, w verifier.Write) error {
 		return openWatch(ctx, tx, s.Watcher, v.TenantID, v.CorrelationID, w.RemedyWatch)
 	}
 	return nil
+}
+
+// unproved says that nobody could establish what the write did: the verdict is UNKNOWN, or the target acknowledged the write and shows no effect of it (PERD 30.2's two alert rows). An absence
+// read after an unknown receipt, another state and a pending condition are answers, not alerts.
+func unproved(v verifier.VerdictDoc) bool {
+	return v.Verdict == verifier.Unknown || v.Reason == verifier.ReasonPostconditionUnchecked
 }
 
 // outbox enqueues the wake-up for Trust's recovery evaluation, in the verdict's transaction (REQ-VER-005 pattern).

@@ -54,7 +54,7 @@ func TestAGrantKindSignedByAnotherIdentityIsRefused(t *testing.T) {
 	for _, id := range []string{"core-execution.ed25519.1", "core-outcome.ed25519.1", "core-trust.ed25519.1", "admin.ed25519.1"} {
 		k, priv := edKey(t, id, sigverify.StatusActive)
 		r := registryOf(t, k)
-		for _, kind := range []sigverify.Kind{sigverify.GrantV1, sigverify.GrantV2, sigverify.ConfirmationRequestV1, sigverify.DecisionRecordV2, sigverify.DecisionRecordV3} {
+		for _, kind := range []sigverify.Kind{sigverify.GrantV1, sigverify.GrantV2, sigverify.ConfirmationRequestV1, sigverify.ApprovalEvidenceV1, sigverify.DecisionRecordV2, sigverify.DecisionRecordV3} {
 			if err := r.Authorise(edSigned(t, kind, id, priv, grantCanon)); !errors.Is(err, sigverify.ErrIdentity) {
 				t.Errorf("%s signed %s: got %v, want ErrIdentity", id, kind, err)
 			}
@@ -114,5 +114,31 @@ func TestAuthoriseFailsClosed(t *testing.T) {
 	var nilReg *sigverify.Registry
 	if err := nilReg.Authorise(s); err == nil {
 		t.Error("a nil registry authorised")
+	}
+}
+
+// TRU-15 (record-event.v4 minor 4.14): the approval evidence of a confirmation is its own kind under its own label, and only Trust's Ed25519 key signs it.
+func TestApprovalEvidenceIsAKindOnlyTrustSigns(t *testing.T) {
+	kind := sigverify.Kind("noema/confirmation-approval/v1")
+	msg, err := sigverify.SigningMessage(kind, grantCanon)
+	if err != nil || string(msg) != "noema/confirmation-approval/v1\x00"+string(grantCanon) {
+		t.Fatalf("the signed message is %q, %v", msg, err)
+	}
+	k, priv := edKey(t, "trust.ed25519.1", sigverify.StatusActive)
+	s := edSigned(t, kind, k.ID, priv, grantCanon)
+	if err := registryOf(t, k).Authorise(s); err != nil {
+		t.Errorf("Trust's own signature: %v", err)
+	}
+	s.Kind = sigverify.ConfirmationRequestV1
+	if err := registryOf(t, k).Authorise(s); !errors.Is(err, sigverify.ErrSignature) {
+		t.Errorf("the same signature as a confirmation request: got %v, want ErrSignature", err)
+	}
+	o, opriv := edKey(t, "core-trust.ed25519.1", sigverify.StatusActive)
+	if err := registryOf(t, o).Authorise(edSigned(t, kind, o.ID, opriv, grantCanon)); !errors.Is(err, sigverify.ErrIdentity) {
+		t.Errorf("a Record emitter's key: got %v, want ErrIdentity", err)
+	}
+	h := sigverify.Key{ID: "trust.hmac.1", Algorithm: sigverify.HMACSHA256, Secret: make([]byte, 32), Status: sigverify.StatusActive}
+	if err := registryOf(t, h).Verify(sigverify.PurposeReplay, sigverify.Signed{Kind: kind, Tenant: "ten_demo", KeyID: h.ID, Value: "00", Canon: grantCanon}); !errors.Is(err, sigverify.ErrAlgorithm) {
+		t.Errorf("a shared secret: got %v, want ErrAlgorithm", err)
 	}
 }

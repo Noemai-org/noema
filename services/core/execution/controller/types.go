@@ -62,8 +62,8 @@ type SignedGrant struct {
 }
 
 // VoidReason is the reason a grant is void (PERD section 27.1). A void grant produces a RecoveryRequest
-// addressed to Trust and is never retried locally (REQ-EXE-001). Eight reasons void a grant before its write; the
-// ninth, REJECTED_STALE_VERSION, voids it after the one write, in the same step as the receipt (REQ-EXE-004).
+// addressed to Trust and is never retried locally (REQ-EXE-001). Nine reasons void a grant before its write; the
+// tenth, REJECTED_STALE_VERSION, voids it after the one write, in the same step as the receipt (REQ-EXE-004).
 type VoidReason string
 
 // The reasons of PERD section 27.1 and REQ-EXE-003.
@@ -74,6 +74,7 @@ const (
 	VoidPolicySuperseded   VoidReason = "POLICY_SUPERSEDED"
 	VoidBindingMismatch    VoidReason = "BINDING_MISMATCH"
 	VoidWritesDisabled     VoidReason = "WRITES_DISABLED"
+	VoidCircuitOpen        VoidReason = "CIRCUIT_OPEN" // the capability's circuit allows no call (REQ-CAP-003; record-event minor 4.14): the target is failing, the switch is off
 	VoidStateChanged       VoidReason = "STATE_CHANGED"
 	VoidRevalidationFailed VoidReason = "REVALIDATION_UNAVAILABLE"
 	VoidTargetVersionStale VoidReason = "REJECTED_STALE_VERSION"
@@ -133,8 +134,8 @@ const (
 	TransportAck2xx          TransportClass = "ACK_2XX"
 	TransportVersionConflict TransportClass = "VERSION_CONFLICT_409_412"
 	TransportDuplicate409    TransportClass = "DUPLICATE_409_SAME_KEY"
-	// TransportDuplicateCreate: a create conditional on absence was refused because the target already holds a case (or a
-	// complaint for the case) for the subject and epoch under another key. The string is the error code DUPLICATE_CREATE of contracts/schemas/errors.v2.json.
+	// TransportDuplicateCreate: a create conditional on absence was refused because the target already holds one for the subject under another key. The string is the error code
+	// DUPLICATE_CREATE of contracts/schemas/errors.v2.json.
 	TransportDuplicateCreate TransportClass = "DUPLICATE_CREATE"
 	TransportRejected4xx     TransportClass = "REJECTED_4XX"
 	TransportTimeout         TransportClass = "TIMEOUT"

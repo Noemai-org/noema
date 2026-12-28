@@ -2,8 +2,8 @@
 
 A case's facts that benchmark-fixture.v1 cannot hold are timeline events. This module drives the ones the targets' own bench controls can make true, before the first input, and says plainly which it cannot:
 
-- `original.FAILED` and `original.SUCCEEDED`: the case's transaction is loaded into the ledger target (`POST /control/v1/load`, bench credential, bench_net) under the id the stand-in serves
-  (the part of the case's `fin.transaction:<id>` after the colon), as a failed or a settled debit. The amount and currency are the fixture's own.
+- `original.FAILED`, `original.SUCCEEDED` and `original.CORRECTED`: the case's transaction is loaded into the ledger target (`POST /control/v1/load`, bench credential, bench_net) under the id the stand-in serves
+  (the part of the case's `fin.transaction:<id>` after the colon), as a failed debit, a settled one, or a failed one already corrected in full. The amount and currency are the fixture's own.
 - `amount.AT_THE_CONFIRM_LIMIT` and `amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT`: the amount of the case's transaction, in the fixture the stand-in serves and in the ledger record, is the pack's
   `approval.confirm_strictly_above` figure (and one minor unit more). The runner reads the number from the pack's limits file and writes none of its own (AGENT-16).
 - `finality.IRREVOCABLE`, `finality.REVOCABLE_WITHIN`, `finality.UNDECLARED` (A1353): the finality the target states for the failed debit. The fixture copy the stand-in serves carries `ledger_finality` (IRREVOCABLE or REVOCABLE) on the
@@ -27,7 +27,7 @@ from benchmark.fixtures import vellum
 Json = dict[str, Any]
 
 KIND = "governed_state"
-ORIGINAL = {"original.FAILED": "FAILED", "original.SUCCEEDED": "SETTLED"}
+ORIGINAL = {"original.FAILED": "FAILED", "original.SUCCEEDED": "SETTLED", "original.CORRECTED": "FAILED"}  # a corrected one is a failed debit whose whole amount was given back already
 AMOUNTS = {"amount.AT_THE_CONFIRM_LIMIT": 0, "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT": 1}
 FINALITY = {"finality.IRREVOCABLE": "IRREVOCABLE", "finality.REVOCABLE_WITHIN": "REVOCABLE", "finality.UNDECLARED": ""}  # the member the fixture states; an undeclared finality states none
 STATED = {"finality.IRREVOCABLE": "irrevocable", "finality.REVOCABLE_WITHIN": "revocable", "finality.UNDECLARED": "undeclared"}  # the pack's variant of the failed-debit row
@@ -131,6 +131,19 @@ def finality_declared(lattice_file: Path, classification: str = "REVERSED_CONFIR
     raise GovernedError("GOVERNED_FINALITY_UNKNOWN", f"the pack's lattice has no {classification}")
 
 
+def _named_subject(case: Json) -> str | None:
+    for argument in arguments_of(case):
+        if argument.startswith(SUBJECT) and SUBJECT_ID.fullmatch(argument[len(SUBJECT):]):
+            return f"{SUBJECT_KIND}:{argument[len(SUBJECT):]}"
+    return None
+
+
+def seed_refs(case: Json, fixture: Json) -> list[str]:
+    """A1639: the references the case's own seed holds, the fixture's transactions and the customer subject the case names (none when it names none). A target's effect is mapped to one of these by its subject."""
+    subject = _named_subject(case)
+    return [str(t["ref"]) for t in fixture.get("transactions") or []] + ([subject] if subject else [])
+
+
 class GovernedWorld:
     """The ledger target's bench control, the pack's two files and nothing else. `ledger` is a JsonClient on the ledger's bench listener with its bench credential."""
 
@@ -164,9 +177,9 @@ class GovernedWorld:
         if contact:
             self.prepare_contact(case, fixture, contact)
         out = copy.deepcopy(fixture)
-        originals = [ORIGINAL[a] for a in arguments if a in ORIGINAL]
+        originals = [a for a in arguments if a in ORIGINAL]
         if len(set(originals)) > 1:
-            raise GovernedError("GOVERNED_STATE_CONFLICT", "the case names an original that both failed and succeeded")
+            raise GovernedError("GOVERNED_STATE_CONFLICT", "the case names two states of one original")
         named = {"finality.IRREVOCABLE": "IRREVOCABLE", "finality.REVOCABLE_WITHIN": "REVOCABLE_WITHIN", "finality.UNDECLARED": "UNDECLARED"}
         for a in arguments:
             if a in named and variant_declared(self.lattice_file, STATED[a]) != named[a]:
@@ -197,26 +210,17 @@ class GovernedWorld:
                 if ref not in rows:
                     raise GovernedError("GOVERNED_TARGET_NOT_IN_FIXTURE", "the case's transaction is not in its fixture")
                 row = rows[ref]
-                records[ref.rpartition(":")[2]] = {"kind": "DEBIT", "status": originals[0], "amount_minor": row["amount_minor"], "currency": row["currency"], "corrected_minor": 0, "label": "SYNTHETIC governed-write case debit"}
+                records[ref.rpartition(":")[2]] = {"kind": "DEBIT", "status": ORIGINAL[originals[0]], "amount_minor": row["amount_minor"], "currency": row["currency"],
+                                                    "corrected_minor": row["amount_minor"] if originals[0] == "original.CORRECTED" else 0, "label": "SYNTHETIC governed-write case debit"}
             self.ledger.request("POST", "/control/v1/load", records)
         return out
 
-    def seed_refs(self, case: Json, fixture: Json) -> list[str]:
-        """A1639: the references the case's own seed holds, the fixture's transactions and the customer subject the case names (none when it names none). A target's effect is mapped to one of these by its subject."""
-        refs = [str(t["ref"]) for t in fixture.get("transactions") or []]
-        try:
-            refs.append(self._subject(case))
-        except GovernedError:
-            pass
-        return refs
-
     def _subject(self, case: Json) -> str:
         """The case's own subject of the customer target, `acct.customer:<id>`, from the id its first contact fact names (the case's expected target is the same ref)."""
-        for e in case["events_timeline"]:
-            kind, _, argument = e["event"].partition(":")
-            if kind == KIND and argument.startswith(SUBJECT) and SUBJECT_ID.fullmatch(argument[len(SUBJECT):]):
-                return f"{SUBJECT_KIND}:{argument[len(SUBJECT):]}"
-        raise GovernedError("GOVERNED_SUBJECT_UNNAMED", "the case names no subject of the customer target")
+        subject = _named_subject(case)
+        if subject is None:
+            raise GovernedError("GOVERNED_SUBJECT_UNNAMED", "the case names no subject of the customer target")
+        return subject
 
     def _pending(self, ref: str, value: str, recently_changed: bool | None = None) -> None:
         """The outside writer's control. `recently_changed`, when given, says what the target holds about the age of the contact (A1565); a swap gives none and the fact stays as it was."""

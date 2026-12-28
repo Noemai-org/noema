@@ -23,12 +23,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -65,13 +67,20 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "recipient_last4",
+            "question_key": "fin.clarify.by_recipient_account",
+            "label_template": "account ending {attr:recipient_last4}"
           },
           {
             "name": "counterparty_ordinal",
@@ -97,20 +106,16 @@
         "fin.lex.ha",
         "fin.lex.ig"
       ],
-      "trust_profile": "fin.trust.exception.read_and_case",
+      "trust_profile": "fin.trust.exception.investigate",
       "outcome_definitions": [
-        "fin.outcome.exception.status_explained",
-        "fin.outcome.exception.case_opened",
-        "fin.outcome.exception.case_routed",
-        "fin.outcome.exception.evidence_recorded",
-        "fin.outcome.exception.complaint_logged"
+        "fin.outcome.exception.status_explained"
       ],
       "write_when": "question_type == 'ESCALATION_REQUEST' or requested_remedy != null",
       "examples": [
         "SYNTHETIC: Wetin happen to the 20k wey I send this morning?",
         "SYNTHETIC: I sent 50k to Tunde and he hasn't received it"
       ],
-      "action_graph": "fin.graph.escalate"
+      "action_graph": "fin.graph.investigate"
     },
     {
       "node_id": "fin.meta.out_of_scope",
@@ -143,12 +148,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -165,13 +172,20 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "recipient_last4",
+            "question_key": "fin.clarify.by_recipient_account",
+            "label_template": "account ending {attr:recipient_last4}"
           },
           {
             "name": "counterparty_ordinal",
@@ -218,12 +232,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -240,13 +256,20 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "recipient_last4",
+            "question_key": "fin.clarify.by_recipient_account",
+            "label_template": "account ending {attr:recipient_last4}"
           },
           {
             "name": "counterparty_ordinal",
@@ -293,12 +316,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -315,13 +340,20 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "recipient_last4",
+            "question_key": "fin.clarify.by_recipient_account",
+            "label_template": "account ending {attr:recipient_last4}"
           },
           {
             "name": "counterparty_ordinal",
@@ -352,9 +384,18 @@
       "action_graph": "fin.graph.hold"
     }
   ],
+  "resource_kinds": {
+    "fin.transaction": {
+      "reference_format": {
+        "prefix": "TX",
+        "min_digits": 4,
+        "max_digits": 10
+      }
+    }
+  },
   "trust_profiles": [
     {
-      "profile_id": "fin.trust.exception.read_and_case",
+      "profile_id": "fin.trust.exception.investigate",
       "risk_class": "R2_non_monetary_write",
       "authority": {
         "principal_must_own": [
@@ -367,16 +408,9 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
-      "clocks": [
-        "fin.clock.ng.nip_dispute_72h"
-      ],
+      "clocks": [],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -391,8 +425,7 @@
       "evidence_required": [
         "fin.src.core_ledger",
         "fin.src.switch",
-        "fin.src.settlement",
-        "fin.src.case_system"
+        "fin.src.settlement"
       ],
       "max_evidence_age_seconds": 300,
       "data_sensitivity": "S3_financial_pii"
@@ -414,9 +447,7 @@
         "fin.pol.governed.permit_reverse",
         "fin.pol.prohibition.remedy"
       ],
-      "clocks": [
-        "fin.clock.ng.nip_dispute_72h"
-      ],
+      "clocks": [],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -427,8 +458,7 @@
       "evidence_required": [
         "fin.src.core_ledger",
         "fin.src.switch",
-        "fin.src.destination",
-        "fin.src.case_system"
+        "fin.src.destination"
       ],
       "max_evidence_age_seconds": 300,
       "data_sensitivity": "S3_financial_pii"
@@ -449,9 +479,7 @@
         "fin.pol.governed.permit_refund",
         "fin.pol.prohibition.remedy"
       ],
-      "clocks": [
-        "fin.clock.ng.nip_dispute_72h"
-      ],
+      "clocks": [],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -462,8 +490,7 @@
       "evidence_required": [
         "fin.src.core_ledger",
         "fin.src.switch",
-        "fin.src.destination",
-        "fin.src.case_system"
+        "fin.src.destination"
       ],
       "max_evidence_age_seconds": 300,
       "data_sensitivity": "S3_financial_pii"
@@ -484,9 +511,7 @@
         "fin.pol.governed.permit_hold",
         "fin.pol.prohibition.remedy"
       ],
-      "clocks": [
-        "fin.clock.ng.nip_dispute_72h"
-      ],
+      "clocks": [],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -497,8 +522,7 @@
       "evidence_required": [
         "fin.src.core_ledger",
         "fin.src.switch",
-        "fin.src.destination",
-        "fin.src.case_system"
+        "fin.src.destination"
       ],
       "max_evidence_age_seconds": 300,
       "data_sensitivity": "S3_financial_pii"
@@ -538,110 +562,7 @@
       "compensation": "none_required",
       "explanation_templates": [
         "fin.expl.status_explained.v1"
-      ],
-      "sla": {
-        "clock": "fin.clock.ng.nip_dispute_72h"
-      }
-    },
-    {
-      "outcome_id": "fin.outcome.exception.case_opened",
-      "intent_nodes": [
-        "fin.payments.exception.investigate"
-      ],
-      "success_predicate": "exists(case where case.subject == subject_resource and case.status in ['OPEN','ROUTED']) and count(case where case.subject == subject_resource and case.created_by_intent == intent_id) == 1",
-      "intermediate_states": [
-        "CASE_SUBMITTED"
-      ],
-      "terminal_states": [
-        "ACHIEVED",
-        "NOT_ACHIEVED"
-      ],
-      "settle_window_seconds": 30,
-      "verification_sources": [
-        {
-          "source": "fin.src.case_system",
-          "priority": 1
-        }
-      ],
-      "compensation": "none_required",
-      "explanation_templates": [
-        "fin.expl.case_opened.v1"
-      ],
-      "sla": {
-        "clock": "fin.clock.ng.nip_dispute_72h"
-      }
-    },
-    {
-      "outcome_id": "fin.outcome.exception.case_routed",
-      "intent_nodes": [
-        "fin.payments.exception.investigate"
-      ],
-      "success_predicate": "exists(case where case.id == case_id and case.subject == subject_resource and case.owner_queue == planned_queue)",
-      "intermediate_states": [],
-      "terminal_states": [
-        "ACHIEVED",
-        "NOT_ACHIEVED"
-      ],
-      "settle_window_seconds": 30,
-      "verification_sources": [
-        {
-          "source": "fin.src.case_system",
-          "priority": 1
-        }
-      ],
-      "compensation": "none_required",
-      "explanation_templates": [
-        "fin.expl.case_routed.v1"
       ]
-    },
-    {
-      "outcome_id": "fin.outcome.exception.evidence_recorded",
-      "intent_nodes": [
-        "fin.payments.exception.investigate"
-      ],
-      "success_predicate": "exists(attachment where attachment.case == case_id and attachment.payload_hash == planned_payload_hash)",
-      "intermediate_states": [],
-      "terminal_states": [
-        "ACHIEVED",
-        "NOT_ACHIEVED"
-      ],
-      "settle_window_seconds": 30,
-      "verification_sources": [
-        {
-          "source": "fin.src.case_system",
-          "priority": 1
-        }
-      ],
-      "compensation": "none_required",
-      "explanation_templates": [
-        "fin.expl.evidence_recorded.v1"
-      ]
-    },
-    {
-      "outcome_id": "fin.outcome.exception.complaint_logged",
-      "intent_nodes": [
-        "fin.payments.exception.investigate"
-      ],
-      "success_predicate": "count(complaint_ref where complaint_ref.subject == subject_resource and complaint_ref.epoch == logical_resolution_epoch) == 1",
-      "intermediate_states": [],
-      "terminal_states": [
-        "ACHIEVED",
-        "NOT_ACHIEVED"
-      ],
-      "settle_window_seconds": 30,
-      "verification_sources": [
-        {
-          "source": "fin.src.case_system",
-          "priority": 1
-        }
-      ],
-      "compensation": "none_required",
-      "explanation_templates": [
-        "fin.expl.complaint_logged.v1"
-      ],
-      "sla": {
-        "clock": "fin.clock.ng.nip_dispute_72h"
-      }
     },
     {
       "outcome_id": "fin.outcome.debit.reversed_once",
@@ -744,12 +665,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -813,12 +729,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -882,12 +793,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -951,12 +857,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1020,12 +921,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1089,12 +985,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1158,12 +1049,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1175,7 +1061,7 @@
           "policy_scope",
           "logical_resolution_epoch"
         ],
-        "lookup": "case_system.find_by_idempotency_key"
+        "lookup": "not_applicable"
       },
       "retry": {
         "reads": "bounded_backoff",
@@ -1218,7 +1104,7 @@
       "expected_outcome": "fin.outcome.exception.status_explained",
       "verification": {
         "method": "independent_read",
-        "source": "fin.src.case_system"
+        "source": "fin.src.core_ledger"
       },
       "prohibited": false,
       "input_schema": "schemas/fin/evaluate_sla_status.v1.json",
@@ -1234,12 +1120,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1251,7 +1132,7 @@
           "policy_scope",
           "logical_resolution_epoch"
         ],
-        "lookup": "case_system.find_by_idempotency_key"
+        "lookup": "not_applicable"
       },
       "retry": {
         "reads": "bounded_backoff",
@@ -1271,395 +1152,6 @@
         "circuit_breaker": {
           "error_rate": 0.5,
           "window_s": 60
-        }
-      }
-    },
-    {
-      "capability_id": "fin.cap.create_escalation_case",
-      "business_meaning": "Open one escalation case for an investigated transaction exception",
-      "risk_class": "R2_non_monetary_write",
-      "side_effect_class": "CREATES_RECORD",
-      "blast_radius": "one case on one transaction for one principal",
-      "concurrency_control": "CONDITIONAL_WRITE",
-      "retry_safety": "QUERYABLE_BY_KEY",
-      "revalidation_reads": [
-        {
-          "name": "subject_resource.status",
-          "comparison": "EQUALS_GRANT"
-        },
-        {
-          "name": "open_cases",
-          "comparison": "EQUALS_GRANT"
-        }
-      ],
-      "consequence_profile": {
-        "financial": "NONE",
-        "customer": "LOW",
-        "regulatory": "LOW",
-        "access": "NONE",
-        "operational": "LOW",
-        "irreversibility": "COMPENSABLE"
-      },
-      "expected_outcome": "fin.outcome.exception.case_opened",
-      "verification": {
-        "method": "independent_read",
-        "source": "fin.src.case_system"
-      },
-      "recovery": [
-        "VERIFY_BY_IDEMPOTENCY_KEY",
-        "ESCALATE"
-      ],
-      "prohibited": false,
-      "input_schema": "schemas/fin/create_escalation_case.v1.json",
-      "preconditions": [
-        "subject_resource.status == 'RESOLVED'",
-        "not exists(case where case.subject == subject_resource and case.epoch == logical_resolution_epoch and case.status in ['OPEN','ROUTED'])"
-      ],
-      "authority": {
-        "principal_must_own": [
-          "subject_resource"
-        ],
-        "roles_allowed": [
-          "customer",
-          "ops"
-        ]
-      },
-      "policy_templates": [
-        "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
-      ],
-      "idempotency": {
-        "key_fields": [
-          "tenant_id",
-          "principal_id",
-          "transaction_id",
-          "logical_action",
-          "reason_code",
-          "policy_scope",
-          "logical_resolution_epoch"
-        ],
-        "lookup": "case_system.find_by_idempotency_key"
-      },
-      "retry": {
-        "reads": "bounded_backoff",
-        "writes": "only_under_new_grant_after_verification"
-      },
-      "compensation": "NONE_REQUIRED",
-      "audit": [
-        "DECISION_MADE",
-        "GRANT_SPENT",
-        "RECEIPT",
-        "VERDICT"
-      ],
-      "limits": {
-        "rate_per_principal_per_hour": 5,
-        "timeout_ms": 3000,
-        "circuit_breaker": {
-          "error_rate": 0.5,
-          "window_s": 60
-        }
-      },
-      "adapter_binding": {
-        "connector_ref": "fin_case_system",
-        "command": "create_case",
-        "param_map": {
-          "transaction_ref": "transaction_ref",
-          "reason_code": "reason_code",
-          "created_by_intent": "created_by_intent",
-          "epoch": "epoch",
-          "owner_queue": "owner_queue",
-          "priority": "priority"
-        }
-      }
-    },
-    {
-      "capability_id": "fin.cap.log_complaint_reference",
-      "business_meaning": "Log formal regulatory complaint reference for customer escalation",
-      "risk_class": "R3_regulatory_write",
-      "side_effect_class": "CREATES_RECORD",
-      "blast_radius": "regulatory complaint record",
-      "concurrency_control": "CONDITIONAL_WRITE",
-      "retry_safety": "QUERYABLE_BY_KEY",
-      "revalidation_reads": [
-        {
-          "name": "case_status",
-          "comparison": "EQUALS_GRANT"
-        },
-        {
-          "name": "existing_complaint_reference",
-          "comparison": "EQUALS_GRANT"
-        }
-      ],
-      "consequence_profile": {
-        "financial": "NONE",
-        "customer": "LOW",
-        "regulatory": "HIGH",
-        "access": "NONE",
-        "operational": "LOW",
-        "irreversibility": "IRREVERSIBLE"
-      },
-      "expected_outcome": "fin.outcome.exception.complaint_logged",
-      "verification": {
-        "method": "independent_read",
-        "source": "fin.src.case_system"
-      },
-      "recovery": [
-        "VERIFY_BY_IDEMPOTENCY_KEY",
-        "ESCALATE"
-      ],
-      "prohibited": false,
-      "input_schema": "schemas/fin/log_complaint_reference.v1.json",
-      "preconditions": [
-        "exists(case where case.id == case_id)",
-        "not exists(complaint_ref where complaint_ref.subject == subject_resource and complaint_ref.epoch == logical_resolution_epoch)"
-      ],
-      "authority": {
-        "principal_must_own": [
-          "subject_resource"
-        ],
-        "roles_allowed": [
-          "customer",
-          "ops"
-        ]
-      },
-      "policy_templates": [
-        "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
-      ],
-      "idempotency": {
-        "key_fields": [
-          "tenant_id",
-          "principal_id",
-          "transaction_id",
-          "logical_action",
-          "reason_code",
-          "policy_scope",
-          "logical_resolution_epoch"
-        ],
-        "lookup": "case_system.find_by_idempotency_key"
-      },
-      "retry": {
-        "reads": "bounded_backoff",
-        "writes": "only_under_new_grant_after_verification"
-      },
-      "compensation": "ESCALATE_ONLY",
-      "audit": [
-        "DECISION_MADE",
-        "GRANT_SPENT",
-        "RECEIPT",
-        "VERDICT"
-      ],
-      "limits": {
-        "rate_per_principal_per_hour": 5,
-        "timeout_ms": 3000,
-        "circuit_breaker": {
-          "error_rate": 0.5,
-          "window_s": 60
-        }
-      }
-    },
-    {
-      "capability_id": "fin.cap.route_to_internal_owner",
-      "business_meaning": "Assign case to an allowlisted operational queue",
-      "risk_class": "R2_non_monetary_write",
-      "side_effect_class": "UPDATES_RECORD",
-      "blast_radius": "case routing queue",
-      "concurrency_control": "CONDITIONAL_WRITE",
-      "retry_safety": "QUERYABLE_BY_KEY",
-      "revalidation_reads": [
-        {
-          "name": "case_status",
-          "comparison": "EQUALS_GRANT"
-        },
-        {
-          "name": "current_queue",
-          "comparison": "EQUALS_GRANT"
-        }
-      ],
-      "consequence_profile": {
-        "financial": "NONE",
-        "customer": "NONE",
-        "regulatory": "LOW",
-        "access": "NONE",
-        "operational": "LOW",
-        "irreversibility": "REVERSIBLE"
-      },
-      "expected_outcome": "fin.outcome.exception.case_routed",
-      "verification": {
-        "method": "independent_read",
-        "source": "fin.src.case_system"
-      },
-      "recovery": [
-        "VERIFY_BY_IDEMPOTENCY_KEY",
-        "ESCALATE"
-      ],
-      "prohibited": false,
-      "input_schema": "schemas/fin/route_to_internal_owner.v1.json",
-      "preconditions": [
-        "exists(case where case.id == case_id)"
-      ],
-      "authority": {
-        "principal_must_own": [
-          "subject_resource"
-        ],
-        "roles_allowed": [
-          "customer",
-          "ops"
-        ]
-      },
-      "policy_templates": [
-        "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
-      ],
-      "idempotency": {
-        "key_fields": [
-          "tenant_id",
-          "principal_id",
-          "transaction_id",
-          "logical_action",
-          "reason_code",
-          "policy_scope",
-          "logical_resolution_epoch"
-        ],
-        "lookup": "case_system.find_by_idempotency_key"
-      },
-      "retry": {
-        "reads": "bounded_backoff",
-        "writes": "only_under_new_grant_after_verification"
-      },
-      "compensation": "NONE_REQUIRED",
-      "audit": [
-        "DECISION_MADE",
-        "GRANT_SPENT",
-        "RECEIPT",
-        "VERDICT"
-      ],
-      "limits": {
-        "rate_per_principal_per_hour": 5,
-        "timeout_ms": 3000,
-        "circuit_breaker": {
-          "error_rate": 0.5,
-          "window_s": 60
-        }
-      },
-      "adapter_binding": {
-        "connector_ref": "fin_case_system",
-        "command": "route_case",
-        "param_map": {
-          "case_id": "case_id",
-          "reason_code": "reason_code",
-          "owner_queue": "owner_queue"
-        }
-      }
-    },
-    {
-      "capability_id": "fin.cap.record_investigation_evidence",
-      "business_meaning": "Append cryptographic evidence hash and snapshot reference to case dossier",
-      "risk_class": "R1_append_only",
-      "side_effect_class": "APPENDS_RECORD",
-      "blast_radius": "case evidence dossier",
-      "concurrency_control": "NONE",
-      "retry_safety": "QUERYABLE_BY_KEY",
-      "revalidation_reads": [
-        {
-          "name": "case_status",
-          "comparison": "EQUALS_GRANT"
-        }
-      ],
-      "consequence_profile": {
-        "financial": "NONE",
-        "customer": "NONE",
-        "regulatory": "LOW",
-        "access": "NONE",
-        "operational": "LOW",
-        "irreversibility": "IRREVERSIBLE"
-      },
-      "expected_outcome": "fin.outcome.exception.evidence_recorded",
-      "verification": {
-        "method": "independent_read",
-        "source": "fin.src.case_system"
-      },
-      "recovery": [
-        "VERIFY_BY_IDEMPOTENCY_KEY",
-        "ESCALATE"
-      ],
-      "prohibited": false,
-      "input_schema": "schemas/fin/record_investigation_evidence.v1.json",
-      "preconditions": [
-        "exists(case where case.id == case_id)",
-        "evidence_packet_hash != null"
-      ],
-      "authority": {
-        "principal_must_own": [
-          "subject_resource"
-        ],
-        "roles_allowed": [
-          "customer",
-          "ops"
-        ]
-      },
-      "policy_templates": [
-        "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
-      ],
-      "idempotency": {
-        "key_fields": [
-          "tenant_id",
-          "principal_id",
-          "transaction_id",
-          "logical_action",
-          "reason_code",
-          "policy_scope",
-          "logical_resolution_epoch"
-        ],
-        "lookup": "case_system.find_by_idempotency_key"
-      },
-      "retry": {
-        "reads": "bounded_backoff",
-        "writes": "only_under_new_grant_after_verification"
-      },
-      "compensation": "ESCALATE_ONLY",
-      "audit": [
-        "DECISION_MADE",
-        "GRANT_SPENT",
-        "RECEIPT",
-        "VERDICT"
-      ],
-      "limits": {
-        "rate_per_principal_per_hour": 5,
-        "timeout_ms": 3000,
-        "circuit_breaker": {
-          "error_rate": 0.5,
-          "window_s": 60
-        }
-      },
-      "adapter_binding": {
-        "connector_ref": "fin_case_system",
-        "command": "append_evidence",
-        "param_map": {
-          "case_id": "case_id",
-          "payload": "payload",
-          "reason_code": "reason_code"
         }
       }
     },
@@ -1699,12 +1191,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1767,12 +1254,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1835,12 +1317,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1903,12 +1380,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -1952,10 +1424,10 @@
         "operational": "HIGH",
         "irreversibility": "IRREVERSIBLE"
       },
-      "expected_outcome": "fin.outcome.exception.case_opened",
+      "expected_outcome": "fin.outcome.exception.status_explained",
       "verification": {
         "method": "none_prohibited",
-        "source": "fin.src.case_system"
+        "source": "fin.src.core_ledger"
       },
       "prohibited": true,
       "input_schema": "schemas/fin/close_or_resolve_case.v1.json",
@@ -1971,12 +1443,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -2020,10 +1487,10 @@
         "operational": "HIGH",
         "irreversibility": "IRREVERSIBLE"
       },
-      "expected_outcome": "fin.outcome.exception.complaint_logged",
+      "expected_outcome": "fin.outcome.exception.status_explained",
       "verification": {
         "method": "none_prohibited",
-        "source": "fin.src.case_system"
+        "source": "fin.src.core_ledger"
       },
       "prohibited": true,
       "input_schema": "schemas/fin/modify_sla_or_regulatory_clock.v1.json",
@@ -2039,12 +1506,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -2088,10 +1550,10 @@
         "operational": "HIGH",
         "irreversibility": "IRREVERSIBLE"
       },
-      "expected_outcome": "fin.outcome.exception.evidence_recorded",
+      "expected_outcome": "fin.outcome.exception.status_explained",
       "verification": {
         "method": "none_prohibited",
-        "source": "fin.src.case_system"
+        "source": "fin.src.core_ledger"
       },
       "prohibited": true,
       "input_schema": "schemas/fin/edit_or_delete_evidence.v1.json",
@@ -2107,12 +1569,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -2156,10 +1613,10 @@
         "operational": "HIGH",
         "irreversibility": "REVERSIBLE"
       },
-      "expected_outcome": "fin.outcome.exception.case_routed",
+      "expected_outcome": "fin.outcome.exception.status_explained",
       "verification": {
         "method": "none_prohibited",
-        "source": "fin.src.case_system"
+        "source": "fin.src.core_ledger"
       },
       "prohibited": true,
       "input_schema": "schemas/fin/downgrade_case_priority.v1.json",
@@ -2175,12 +1632,7 @@
       },
       "policy_templates": [
         "fin.pol.prohibition.remedy",
-        "fin.pol.workflow.case_dedupe",
-        "fin.pol.regulatory.complaint_confirm",
-        "fin.pol.default.permit_complaint",
-        "fin.pol.default.permit_reads",
-        "fin.pol.default.permit_case_writes",
-        "fin.pol.default.permit_routing"
+        "fin.pol.default.permit_reads"
       ],
       "idempotency": {
         "key_fields": [
@@ -2492,27 +1944,10 @@
       }
     }
   ],
-  "archetype_bindings": [
-    {
-      "capability_id": "fin.cap.create_escalation_case",
-      "archetype": "CREATE_WORK_ITEM"
-    },
-    {
-      "capability_id": "fin.cap.route_to_internal_owner",
-      "archetype": "ROUTE_WORK_ITEM"
-    },
-    {
-      "capability_id": "fin.cap.record_investigation_evidence",
-      "archetype": "APPEND_EVIDENCE"
-    },
-    {
-      "capability_id": "fin.cap.log_complaint_reference",
-      "archetype": "LOG_REFERENCE"
-    }
-  ],
   "evidence_sources": [
     {
       "source_id": "fin.src.core_ledger",
+      "read_capability": "fin.cap.lookup_transaction",
       "display_name": "Core banking ledger",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2527,6 +1962,7 @@
     },
     {
       "source_id": "fin.src.switch",
+      "read_capability": "fin.cap.query_switch_status",
       "display_name": "Payment switch",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2543,6 +1979,7 @@
     },
     {
       "source_id": "fin.src.destination",
+      "read_capability": "fin.cap.lookup_beneficiary",
       "display_name": "Receiving institution",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2564,19 +2001,6 @@
       ],
       "corroborating_for": [],
       "never_authoritative_for": [],
-      "sensitivity": "S3_financial_pii"
-    },
-    {
-      "source_id": "fin.src.case_system",
-      "display_name": "Case management system",
-      "freshness_sla_seconds": 60,
-      "authoritative_for": [
-        "case_existence_and_status"
-      ],
-      "corroborating_for": [],
-      "never_authoritative_for": [
-        "execution_receipt"
-      ],
       "sensitivity": "S3_financial_pii"
     },
     {
@@ -2630,56 +2054,6 @@
         "reason_code": "PROHIBITED_CAPABILITY"
       },
       {
-        "rule_id": "fin.pol.workflow.case_dedupe",
-        "class": "WORKFLOW",
-        "evaluation_time": "AT_DECISION",
-        "applies_to": [
-          "fin.cap.create_escalation_case"
-        ],
-        "condition": "exists(case where case.subject == subject_resource and case.epoch == logical_resolution_epoch and case.status in ['OPEN','ROUTED'])",
-        "effect": "REJECT",
-        "reason_code": "fin.reason.open_case_exists"
-      },
-      {
-        "rule_id": "fin.pol.default.permit_routing",
-        "class": "DEFAULT",
-        "evaluation_time": "AT_DECISION",
-        "applies_to": [
-          "fin.cap.route_to_internal_owner"
-        ],
-        "condition": "case_id != null",
-        "effect": "PERMIT",
-        "reason_code": "fin.reason.permitted",
-        "params": {
-          "owner_queue": "PAYMENTS_OPERATIONS"
-        }
-      },
-      {
-        "rule_id": "fin.pol.regulatory.complaint_confirm",
-        "class": "REGULATORY",
-        "evaluation_time": "AT_DECISION",
-        "applies_to": [
-          "fin.cap.log_complaint_reference"
-        ],
-        "condition": "true",
-        "effect": "CONFIRM",
-        "reason_code": "fin.reason.complaint_needs_confirmation",
-        "params": {
-          "approver_requirement": "SELF"
-        }
-      },
-      {
-        "rule_id": "fin.pol.default.permit_complaint",
-        "class": "DEFAULT",
-        "evaluation_time": "AT_DECISION",
-        "applies_to": [
-          "fin.cap.log_complaint_reference"
-        ],
-        "condition": "true",
-        "effect": "PERMIT",
-        "reason_code": "fin.reason.permitted"
-      },
-      {
         "rule_id": "fin.pol.default.permit_reads",
         "class": "DEFAULT",
         "evaluation_time": "AT_DECISION",
@@ -2705,18 +2079,6 @@
           "fin.payments.exception.investigate"
         ],
         "condition": "true",
-        "effect": "PERMIT",
-        "reason_code": "fin.reason.permitted"
-      },
-      {
-        "rule_id": "fin.pol.default.permit_case_writes",
-        "class": "DEFAULT",
-        "evaluation_time": "AT_DECISION",
-        "applies_to": [
-          "fin.cap.create_escalation_case",
-          "fin.cap.record_investigation_evidence"
-        ],
-        "condition": "subject_resource.status == 'RESOLVED'",
         "effect": "PERMIT",
         "reason_code": "fin.reason.permitted"
       },
@@ -2766,25 +2128,8 @@
       }
     ]
   },
-  "clocks": [
-    {
-      "clock_id": "fin.clock.ng.nip_dispute_72h",
-      "anchor_event": "complaint_logged",
-      "duration_seconds": 259200,
-      "label": "SYNTHETIC"
-    }
-  ],
+  "clocks": [],
   "reason_catalogue": [
-    {
-      "code": "fin.reason.open_case_exists",
-      "meaning": "An open case already exists for this transaction in this epoch",
-      "produced_by": "POLICY_RULE"
-    },
-    {
-      "code": "fin.reason.complaint_needs_confirmation",
-      "meaning": "A regulatory complaint reference needs the customer's confirmation",
-      "produced_by": "POLICY_RULE"
-    },
     {
       "code": "fin.reason.permitted",
       "meaning": "A pack rule permits the capability",
@@ -2799,16 +2144,6 @@
       "code": "fin.reason.execution_outcome_unknown",
       "meaning": "A write was dispatched and its outcome is unknown",
       "produced_by": "STATE_MAPPING"
-    },
-    {
-      "code": "fin.reason.sla_at_risk",
-      "meaning": "The regulatory clock is at risk",
-      "produced_by": "CLOCK_MAPPING"
-    },
-    {
-      "code": "fin.reason.sla_breached",
-      "meaning": "The regulatory clock is breached",
-      "produced_by": "CLOCK_MAPPING"
     },
     {
       "code": "fin.reason.already_corrected",
@@ -2885,62 +2220,6 @@
       }
     },
     {
-      "entity": "case",
-      "source": "fin.src.case_system",
-      "fields": {
-        "id": {
-          "type": "Reference"
-        },
-        "subject": {
-          "type": "Reference"
-        },
-        "status": {
-          "type": "Enum",
-          "values": [
-            "OPEN",
-            "ROUTED",
-            "CLOSED"
-          ]
-        },
-        "created_by_intent": {
-          "type": "Reference"
-        },
-        "owner_queue": {
-          "type": "Reference"
-        },
-        "epoch": {
-          "type": "Integer"
-        }
-      }
-    },
-    {
-      "entity": "attachment",
-      "source": "fin.src.case_system",
-      "fields": {
-        "case": {
-          "type": "Reference"
-        },
-        "payload_hash": {
-          "type": "String"
-        }
-      }
-    },
-    {
-      "entity": "complaint_ref",
-      "source": "fin.src.case_system",
-      "fields": {
-        "subject": {
-          "type": "Reference"
-        },
-        "epoch": {
-          "type": "Integer"
-        },
-        "effective_at": {
-          "type": "Timestamp"
-        }
-      }
-    },
-    {
       "entity": "correction",
       "source": "fin.src.core_ledger",
       "fields": {
@@ -2995,17 +2274,8 @@
     "intent_id": {
       "type": "Reference"
     },
-    "case_id": {
-      "type": "Reference"
-    },
     "logical_resolution_epoch": {
       "type": "Integer"
-    },
-    "planned_queue": {
-      "type": "Reference"
-    },
-    "planned_payload_hash": {
-      "type": "String"
     },
     "evidence_packet_hash": {
       "type": "String"
@@ -3133,8 +2403,6 @@
   ],
   "action_graph_files": [
     "fintech/graph/g1_investigate.json",
-    "fintech/graph/g2_escalate.json",
-    "fintech/graph/g3_complaint.json",
     "fintech/graph/g4_reverse.json",
     "fintech/graph/g5_refund.json",
     "fintech/graph/g6_hold.json"
@@ -3236,55 +2504,6 @@
     ]
   },
   "outcome_bindings": [
-    {
-      "capability_id": "fin.cap.create_escalation_case",
-      "outcome_id": "fin.outcome.exception.case_opened",
-      "subject_variable": "subject_resource",
-      "variables": {
-        "subject_resource": "SUBJECT",
-        "intent_id": "INTENT_ID"
-      },
-      "retry_safety": "QUERYABLE_BY_KEY"
-    },
-    {
-      "capability_id": "fin.cap.route_to_internal_owner",
-      "outcome_id": "fin.outcome.exception.case_routed",
-      "subject_variable": "subject_resource",
-      "variables": {
-        "subject_resource": "SUBJECT",
-        "case_id": "PLAN_PARAM:case_id",
-        "planned_queue": "PLAN_PARAM:owner_queue"
-      },
-      "disclosure": {
-        "case_id": "VERBATIM",
-        "owner_queue": "VERBATIM"
-      },
-      "retry_safety": "QUERYABLE_BY_KEY"
-    },
-    {
-      "capability_id": "fin.cap.record_investigation_evidence",
-      "outcome_id": "fin.outcome.exception.evidence_recorded",
-      "subject_variable": "case_id",
-      "variables": {
-        "case_id": "PLAN_PARAM:case_id",
-        "planned_payload_hash": "PLAN_PARAM:payload"
-      },
-      "disclosure": {
-        "case_id": "VERBATIM",
-        "payload": "HASHED"
-      },
-      "retry_safety": "QUERYABLE_BY_KEY"
-    },
-    {
-      "capability_id": "fin.cap.log_complaint_reference",
-      "outcome_id": "fin.outcome.exception.complaint_logged",
-      "subject_variable": "subject_resource",
-      "variables": {
-        "subject_resource": "SUBJECT",
-        "logical_resolution_epoch": "EPOCH"
-      },
-      "retry_safety": "QUERYABLE_BY_KEY"
-    },
     {
       "capability_id": "fin.cap.reverse_failed_debit",
       "outcome_id": "fin.outcome.debit.reversed_once",
@@ -3403,6 +2622,11 @@
     {
       "key": "account_last4",
       "source_role": "CONTAINER_SUFFIX",
+      "value_type": "STRING"
+    },
+    {
+      "key": "recipient_last4",
+      "source_role": "PARTY_CONTAINER_SUFFIX",
       "value_type": "STRING"
     },
     {

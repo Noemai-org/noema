@@ -75,6 +75,13 @@ class Nonce(unittest.TestCase):
         for bad in ("A" * 21, "z" * 129, "SYNTHETICnonce01", "SYNTHETIC+nonce/0123456", "SYNTHETIC.nonce~0123456", "SYNTHETICnonce012345==", ""):
             self.assertNotEqual(errors("agent-request-signature", self.doc(bad)), [], bad)
 
+    def test_each_character_outside_the_alphabet_is_refused_on_its_own(self):
+        """SR on noema#1860 (27 Dec): an alphabet mutant that adds only `+` was caught by the exact-pattern test alone, because the mixed bad value above also holds `/`.
+        One bad value per character, so a widened class (`+`, `/`, `=`, `.`, `~`, a space, a newline or a Unicode letter) fails on its own."""
+        for ch in ("+", "/", "=", ".", "~", " ", "\n", "\u00e9", "\u2028", "!", "@", "%"):
+            bad = "A" * 11 + ch + "A" * 11
+            self.assertNotEqual(errors("agent-request-signature", self.doc(bad)), [], repr(ch))
+
 
 if __name__ == "__main__":
     unittest.main()

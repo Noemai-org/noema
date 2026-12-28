@@ -56,7 +56,7 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 	case GateFailed:
 		return u.finish("REJECTED_AT_GATE")
 	case NeedsClarification:
-		return u.finish("AWAITING_CLARIFICATION")
+		return u.askUnresolved(in.IntentRef)
 	case Admitted:
 	default:
 		return u.result(""), fmt.Errorf("%w: interpretation kind %q", ErrBadPortAnswer, in.Kind)
@@ -236,11 +236,12 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
+		u.until, u.contra = d.WaitUntil, d.Contradicted
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
-		return res, u.startEscalation(intentRef, d)
+		return u.handedOff(intentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)
@@ -277,11 +278,11 @@ func (u *wrun) execute(d Decision) (Result, error) {
 		return u.result(""), fmt.Errorf("%w: a receipt for grant %q, not %q", ErrBadPortAnswer, rc.GrantID, d.GrantIDs[0])
 	}
 	switch rc.Class {
-	case ReceiptVoided, ReceiptBudgetSpent:
-		// Voided: the grant was voided before it was spent. Budget spent: the database refused the dispatch because the key's budget is used up (A153, A216). In both nothing was
+	case ReceiptVoided, ReceiptBudgetSpent, ReceiptSlotHeld:
+		// Voided: the grant was voided before it was spent. Budget spent: the database refused the dispatch because the key's budget is used up (A153, A216). Slot held: an earlier write holds the effect slot (A986). In each nothing was
 		// dispatched, so there is nothing to verify, and the grant that was issued is never spent (it expires by TTL). The runner takes the existing arrow PLANNED to EVALUATING
 		// and asks Trust again (docs#206 option b, relayed, not yet committed: no new arrow). Trust's own T12 then decides ESCALATE (noema#572), which EVALUATING to ESCALATING
-		// follows. Both count in u.voids, so the re-evaluations are bounded by MaxDispatchesPerKey; if Trust still allows a write at the limit, evaluate stops with ErrRecoveryBudgetSpent.
+		// follows. All count in u.voids, so the re-evaluations are bounded by MaxDispatchesPerKey; if Trust still allows a write at the limit, evaluate stops with ErrRecoveryBudgetSpent.
 		if err := u.move("EVALUATING"); err != nil {
 			return u.result(""), err
 		}

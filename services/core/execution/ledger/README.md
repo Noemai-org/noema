@@ -21,7 +21,7 @@ The ledger is the one place that writes Execution's database tables and appends 
 
 ## What is done
 
-- `Spend` (E8): SERIALIZABLE; checks the grant is ISSUED, reads the kill switch, upserts the idempotency record, inserts `grant_spend`, marks the grant SPENT, appends `GRANT_SPENT` and `DISPATCH_ATTEMPTED`. A key collision raises a security event and voids the grant.
+- `Spend` (E8): SERIALIZABLE; checks the grant is ISSUED, reads the kill switch, upserts the idempotency record, inserts `grant_spend`, marks the grant SPENT, appends `GRANT_SPENT` and `DISPATCH_ATTEMPTED`. A key collision raises a security event and voids the grant. It also reads the newest version of the intent under the same lock: a grant for an earlier version is not spent (REQ-INT-004, A1973).
 - `Void`, `Complete` (E11: receipt, state `RECEIPTED`, outbox event `outcome.verify`; a stale-version receipt also voids the spent grant with a recovery request), `Dispatching` (the sweeper's input).
 - Dispatch budget in the database: migration 0023 refuses the third spend of a key (ceiling 2 per the earlier README, rulings A3, A62, A153).
 - A per-tenant advisory spend lock held on one connection, and a bounded retry on SQLSTATE 40001 (`lock.go`, `retry.go`); persistent failure is `controller.ErrSpendRetryable`.
@@ -61,7 +61,7 @@ The database refuses the third spend of a key: migration `0023` puts a guard on 
 | execution/controller | defines the ports | [services/core/execution/controller/README.md](../controller/README.md) |
 | migrations | tables, triggers and the budget guard | [services/core/migrations](../../migrations) |
 | record/chain | appends the Record events | [services/core/record/chain/README.md](../../record/chain/README.md) |
-| execution/e2e | tests it with the controller | [services/core/execution/e2e/README.md](../e2e/README.md) |
+| adapters/outcome_e2e | tests it with the controller | [services/core/adapters/outcome_e2e.md](../../adapters/outcome_e2e.md) |
 | trust/policystore | publication source for the binder | [services/core/trust/policystore/README.md](../../trust/policystore/README.md) |
 | cmd/core | builds the Ledger | [services/core/cmd/core](../../cmd/core) |
 | Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |

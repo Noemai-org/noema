@@ -270,6 +270,8 @@ const (
 	GrantLabelV2             = "noema/decision-grant/v2"
 	IntentObjectLabelV4      = "noema/intent-object/v4"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
+	// ConfirmationApprovalLabel is the label of an approval's evidence in CONFIRMATION_RECEIVED (TRU-15; record-event.v4 minor 4.14, ConfirmationApproval).
+	ConfirmationApprovalLabel = "noema/confirmation-approval/v1"
 	// DecisionRecordLabelV2 and DecisionRecordLabelV3 are the labels of a Decision Record's signature (rulings A5, A13, A942, A889). The signed bytes are the label, a 0x00 byte and the JCS
 	// form of the record with sig.value removed and sig.key_id kept.
 	DecisionRecordLabelV2 = "noema/decision-record/v2"
