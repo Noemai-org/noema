@@ -13,7 +13,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/record/anchor"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/verify"
@@ -33,14 +35,36 @@ func corr(tenant, wrongKey, version string) anchor.Correction {
 	return anchor.Correction{Version: anchor.CorrectionVersion, TenantID: tenant, WrongKey: wrongKey, WrongVersionID: version, Reason: "SYNTHETIC reason", CorrectedAt: "2026-11-03T02:00:00Z", KeyID: "core-record.ed25519.1"}
 }
 
-// recordCorrection appends the event of a correction to the tenant's chain: SECURITY_EVENT ANCHOR_CORRECTED under the object reference, or whatever the case overrides.
+// recordCorrection appends the event of a correction to the tenant's chain as the corrector's emitter writes it (the admin emitter, an operator actor, "admin:<principal>": record/anchorcorrect
+// RecordWriter), under the object reference, or whatever the case overrides.
 func (w *world) recordCorrection(t *testing.T, tenant, objectRef, eventType, kind string) {
 	t.Helper()
-	tx, err := w.pools[tenant].Begin(ctx(t))
+	w.recordEventAs(t, tenant, "admin", "admin:op_synth", objectRef, eventType, kind)
+}
+
+// emitterPools holds the emitters' logins each world has made, so a case that writes two events as one emitter makes one login.
+var emitterPools = map[*world]map[string]*pgxpool.Pool{}
+
+// recordEventAs appends one event with the emitter and actor the case names, through that emitter's own login (the database lets an emitter's login write that emitter and no other), so a hostile
+// event of the right kind and reference but from another emitter or with another actor can be put on the Record.
+func (w *world) recordEventAs(t *testing.T, tenant, emitter, actor, objectRef, eventType, kind string) {
+	t.Helper()
+	pool := w.pools[tenant]
+	if emitter != "core-execution" {
+		key := tenant + "/" + emitter
+		if emitterPools[w] == nil {
+			emitterPools[w] = map[string]*pgxpool.Pool{}
+		}
+		if emitterPools[w][key] == nil { // one login for each tenant and emitter in a database: a second would collide
+			emitterPools[w][key] = testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), tenant, emitter)
+		}
+		pool = emitterPools[w][key]
+	}
+	tx, err := pool.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.app.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: "corr_abc123", WrittenBy: "core-execution", Actor: "core-execution", EventType: eventType, Kind: kind, ObjectRef: objectRef}); err != nil {
+	if _, err := w.app.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: "corr_abc123", WrittenBy: emitter, Actor: actor, EventType: eventType, Kind: kind, ObjectRef: objectRef}); err != nil {
 		_ = tx.Rollback(ctx(t))
 		t.Fatalf("append: %v", err)
 	}
@@ -202,4 +226,48 @@ func TestTheVerifierHonoursACorrectionOnlyOnTheRecordsEvent(t *testing.T) {
 			t.Fatalf("%+v, %v", rep, err)
 		}
 	})
+}
+
+// SR and SR2 on #1882 (blocking): the schema and the chain bind the kind to no emitter, so the reader must. An event of the right kind and reference written by another emitter is not evidence: a
+// hostile or mistaken writer of the Record could otherwise void a halt. Each emitter writes through its own login; the actor is its own.
+func TestAnEventOfTheRightKindFromAnotherEmitterIsNotEvidence(t *testing.T) {
+	for _, emitter := range []string{"core-execution", "core-edge", "core-record"} {
+		t.Run(emitter, func(t *testing.T) {
+			w := newWorld(t, "ten_aa")
+			c := corr("ten_aa", evKey("ten_aa", "00000000000000000002"), evVersion)
+			w.recordEventAs(t, "ten_aa", emitter, "admin:op_synth", refOf(c), "SECURITY_EVENT", "ANCHOR_CORRECTED")
+			if w.holds(t, "ten_aa", foundOf(c)) {
+				t.Fatalf("an ANCHOR_CORRECTED event written by %s was taken as evidence", emitter)
+			}
+		})
+	}
+}
+
+// The admin emitter with an actor that is not an operator ("admin:<principal>") is not evidence either: the emitter's own bare identity, or a principal of another kind. (The chain itself refuses an empty
+// principal and an actor named for another emitter at append, so those cannot be put on the Record.)
+func TestAnAdminEventWithoutAnOperatorActorIsNotEvidence(t *testing.T) {
+	for name, actor := range map[string]string{"the emitter's own bare identity": "admin", "a principal of another kind": "approver:ap_synth"} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, "ten_aa")
+			c := corr("ten_aa", evKey("ten_aa", "00000000000000000002"), evVersion)
+			w.recordEventAs(t, "ten_aa", "admin", actor, refOf(c), "SECURITY_EVENT", "ANCHOR_CORRECTED")
+			if w.holds(t, "ten_aa", foundOf(c)) {
+				t.Fatalf("an ANCHOR_CORRECTED event of the admin emitter with the actor %q was taken as evidence", actor)
+			}
+		})
+	}
+}
+
+// Record first (PERD 32.4): the correction document alone honours nothing. The reader asks the Record at the time of the question, so the answer is false until the event is on the chain and true
+// from then on; an event appended later does not need the document to be stored again.
+func TestACorrectionIsHonouredOnlyFromTheMomentItsEventIsOnTheRecord(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	c := corr("ten_aa", evKey("ten_aa", "00000000000000000002"), evVersion)
+	if w.holds(t, "ten_aa", foundOf(c)) {
+		t.Fatal("honoured before its event was on the Record")
+	}
+	w.recordCorrection(t, "ten_aa", refOf(c), "SECURITY_EVENT", "ANCHOR_CORRECTED")
+	if !w.holds(t, "ten_aa", foundOf(c)) {
+		t.Fatal("not honoured once its event is on the Record")
+	}
 }
