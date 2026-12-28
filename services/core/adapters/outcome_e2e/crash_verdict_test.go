@@ -16,21 +16,21 @@ import (
 // then killed with SIGKILL, in a separate process, before the caller can write the note or the explanation. What survives is exactly the stored verdict. The redelivery
 // of the same verification must find it (INV-04) and store nothing new, and the target must still hold exactly one effect (INV-07, AGENT-08). SYNTHETIC (AGENT-25).
 //
-// Seeded repeats (REQ-TST-008): crashSeeds (NOEMA_CRASH_SEEDS, default 3, the nightly sets 20) repeats every kill point of this package. A seed picks the hold of the
-// target's own TIMEOUT_AFTER_COMMIT fault, which moves where the dying core is relative to the lost response. The seed is on every CRASH_RESULT line.
+// Seeded repeats (REQ-TST-008): crashSeeds (NOEMA_CRASH_SEEDS, default 3, the nightly sets 20) repeats every kill point of this package. At this point a seed changes nothing but the repeat and
+// the label on the CRASH_RESULT line: the moment of this kill is a named boundary, not a timing, so the repeats show only that the result does not depend on the run. The seeds that move the kill
+// or pick the wire fault are those of TestCrashMatrix.
 
 func TestCrashAfterVerdictStored(t *testing.T) {
 	for _, seed := range crashSeeds(t) {
 		t.Run("seed "+strconv.Itoa(seed), func(t *testing.T) {
-			mc := startMockCase(t)
-			st := newStack(t, mc)
+			st := newStack(t)
 			rc := st.dispatch(t) // E1 to E11: the create and its receipt
-			if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
-				t.Fatalf("before the verification the target received %d creates, committed %d and holds %d cases, want 1 of each", r, c, n)
+			if r, c := effects(t, st); r != 1 || c != 1 {
+				t.Fatalf("before the verification the target received %d writes and committed %d, want 1 of each", r, c)
 			}
 			before := st.eventTypes(t)
 
-			killVerifyAt(t, st, mc, rc.ReceiptID, verifier.PointAfterVerdictStored)
+			killVerifyAt(t, st, rc.ReceiptID, verifier.PointAfterVerdictStored)
 
 			// What is true at the kill: the verdict transaction committed whole, and nothing after it.
 			if n := st.count(t, `SELECT count(*) FROM outcome_verdict`); n != 1 {
@@ -40,8 +40,8 @@ func TestCrashAfterVerdictStored(t *testing.T) {
 			if len(afterKill) <= len(before) {
 				t.Fatalf("no Record event was appended by the verdict transaction: %d before, %d after", len(before), len(afterKill))
 			}
-			if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
-				t.Fatalf("at the kill the target received %d creates, committed %d and holds %d cases, want 1 of each (verification never writes)", r, c, n)
+			if r, c := effects(t, st); r != 1 || c != 1 {
+				t.Fatalf("at the kill the target received %d writes and committed %d, want 1 of each (verification never writes)", r, c)
 			}
 
 			// The redelivery of the same verification finds the stored verdict and stores nothing new (INV-04).
@@ -55,8 +55,8 @@ func TestCrashAfterVerdictStored(t *testing.T) {
 			if got := st.eventTypes(t); fmt.Sprint(got) != fmt.Sprint(afterKill) {
 				t.Fatalf("the redelivery changed the Record: %v, was %v", got, afterKill)
 			}
-			if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
-				t.Fatalf("after the redelivery the target received %d creates, committed %d and holds %d cases, want 1 of each", r, c, n)
+			if r, c := effects(t, st); r != 1 || c != 1 {
+				t.Fatalf("after the redelivery the target received %d writes and committed %d, want 1 of each", r, c)
 			}
 			st.chainClean(t)
 			t.Logf("CRASH_RESULT point=%q s9=%q seed=%d effects_at_kill=1 effects_final=1 pass=%t", "after the verdict is stored, before the note", "S9.3 after verify, before the note", seed, !t.Failed())

@@ -3,6 +3,7 @@ package trustpg_test
 import (
 	"testing"
 
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -26,11 +27,11 @@ func TestTheUsedDispatchesOfAKeyAreCountedFromTheRecord(t *testing.T) {
 	}
 	key := intake.DispatchKey{TenantID: tenantA, CorrelationID: corr, CapabilityID: capability, TargetRef: target}
 	count := func() int {
-		n, err := k.Used(ctx(t), key)
+		use, err := k.Read(ctx(t), key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return n
+		return use.Used
 	}
 	if n := count(); n != 0 {
 		t.Fatalf("no dispatch yet: %d", n)
@@ -60,9 +61,9 @@ func TestAnotherTenantsDispatchesDoNotCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.dispatch(t, tenantA, corr, map[string]any{"capability": capability, "target_ref": target})
-	n, err := k.Used(ctx(t), intake.DispatchKey{TenantID: tenantB, CorrelationID: corr, CapabilityID: capability, TargetRef: target})
-	if err != nil || n != 0 {
-		t.Fatalf("tenant B: %d, %v; want 0", n, err)
+	use, err := k.Read(ctx(t), intake.DispatchKey{TenantID: tenantB, CorrelationID: corr, CapabilityID: capability, TargetRef: target})
+	if err != nil || use != (trustport.KeyUse{}) {
+		t.Fatalf("tenant B: %+v, %v; want nothing", use, err)
 	}
 }
 
@@ -80,8 +81,8 @@ func TestAnIncompleteKeyOrAnUnknownTenantIsAnErrorNeverZero(t *testing.T) {
 		"no target":      {TenantID: tenantA, CorrelationID: corr, CapabilityID: capability},
 		"unknown tenant": {TenantID: tenantB, CorrelationID: corr, CapabilityID: capability, TargetRef: target},
 	} {
-		if n, err := k.Used(ctx(t), key); err == nil {
-			t.Errorf("%s: %d and no error", name, n)
+		if use, err := k.Read(ctx(t), key); err == nil {
+			t.Errorf("%s: %+v and no error", name, use)
 		}
 	}
 }

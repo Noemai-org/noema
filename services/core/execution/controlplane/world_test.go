@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,6 +39,14 @@ func ctx(t testing.TB) context.Context {
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	return c
+}
+
+var tokenCount atomic.Int64
+
+// signedIn is a person who may clear, with a fresh sign-in and a token of their own that nobody has used (A2268).
+func signedIn() controlplane.Caller {
+	return controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: person,
+		Person: &controlplane.Person{TokenID: fmt.Sprintf("tok_synthetic%d", tokenCount.Add(1)), MayClear: true, FreshSignIn: true}}
 }
 
 // failingIDs fails the Record event IDs while fail is set, so that the append of the event fails (EC-E16).
@@ -98,7 +108,7 @@ func newWorld(t *testing.T) *world {
 		w.trust[id] = testpg.TenantLogin(t, admin, dsn, "trust_rw", id)
 		w.exec[id] = testpg.TenantLogin(t, admin, dsn, "execution_rw", id)
 	}
-	w.sw = &controlplane.Switch{Logins: w.admins, Appender: &chain.Appender{Clock: clk, IDs: w.fail, Signers: sign}, Timeout: 5 * time.Second}
+	w.sw = &controlplane.Switch{Logins: w.admins, Appender: &chain.Appender{Clock: clk, IDs: w.fail, Signers: sign}, Timeout: 5 * time.Second, Clock: clk}
 	return w
 }
 

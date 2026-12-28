@@ -150,6 +150,26 @@ func (b *StoreBinder) SlotUnresolved(ctx context.Context, tenantID, slotKey stri
 	return unresolved, nil
 }
 
+// SlotHeld is the wider read for Trust's T12 (EXE-05; REQ-EXE-009, INV-31, INV-37): would the spend of a new grant for this slot be refused because an earlier write holds it? It is, in every state of the
+// slot's latest epoch but RELEASED, whatever a finding says: a finding resolves the earlier write and does not release its slot (0059). A slot never reserved is free. Same login and refusals as above.
+func (b *StoreBinder) SlotHeld(ctx context.Context, tenantID, slotKey string) (bool, error) {
+	if err := needDeadlineCtx(ctx); err != nil {
+		return false, err
+	}
+	if b == nil || b.Pool == nil || tenantID == "" || slotKey == "" {
+		return false, ErrBinderNotWired
+	}
+	var held bool
+	err := b.Pool.QueryRow(ctx, `SELECT state <> 'RELEASED' FROM effect_slot WHERE tenant_id = $1 AND slot_key = $2 ORDER BY slot_epoch DESC LIMIT 1`, tenantID, slotKey).Scan(&held)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("%sthe effect slot cannot be read: %w", errPrefix, err)
+	}
+	return held, nil
+}
+
 const slotUnresolvedSQL = `SELECT s.state IN ('RESERVED', 'DISPATCHED', 'UNKNOWN')
        AND NOT EXISTS (SELECT 1 FROM effect_slot_finding f
                         WHERE f.tenant_id = s.tenant_id AND f.slot_key = s.slot_key AND f.slot_epoch = s.slot_epoch

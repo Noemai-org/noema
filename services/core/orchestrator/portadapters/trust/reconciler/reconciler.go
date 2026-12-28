@@ -199,7 +199,7 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 	if !ok {
 		return none, ErrBadAnswer
 	}
-	waitUntil, err := a.reclassify(ctx, tenantID, s, sealed)
+	fresh, err := a.reclassify(ctx, tenantID, s, sealed)
 	if err != nil {
 		return none, err
 	}
@@ -220,7 +220,7 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 		}
 	}
 	return intake.Reconciliation{Classification: sealed, Frozen: sealed == reconcile.ContradictoryState, AllowedUnderFreeze: append([]string(nil), a.c.Pack.AllowedUnderFreeze()...),
-		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items), OriginalMagnitude: original, SealedFacts: sealedFacts}, nil
+		EscalateReason: reason, WaitUntil: fresh.WaitUntil, FreezeBasis: fresh.Freeze, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items), OriginalMagnitude: original, SealedFacts: sealedFacts}, nil
 }
 
 // factStatusOf is the fact status STATE_RECONCILED records (A1290): KNOWN when every sealed item is KNOWN, otherwise the status of the first item, in the sealed order, that is not; UNKNOWN for a
@@ -252,7 +252,7 @@ func sourceOf(items []layer.Item) string {
 
 // reclassify classifies the snapshot's items again, at the snapshot's own time, and fails with ErrDrift when the answer is not the sealed classification. The time is the later of the seal time
 // (kept to the millisecond) and the latest read time (kept to the microsecond), so that an item read within the same millisecond as the seal is not "read in the future"; both are the snapshot's.
-func (a *Adapter) reclassify(ctx context.Context, tenantID string, s Sealed, sealed reconcile.Classification) (int64, error) {
+func (a *Adapter) reclassify(ctx context.Context, tenantID string, s Sealed, sealed reconcile.Classification) (readseal.Classified, error) {
 	at := s.SealedAt
 	for _, it := range s.Items {
 		if it.ReadAt.After(at) {
@@ -261,19 +261,19 @@ func (a *Adapter) reclassify(ctx context.Context, tenantID string, s Sealed, sea
 	}
 	cl, err := a.c.Classifiers(at)
 	if err != nil {
-		return 0, &opError{kind: ErrConfig, cause: err}
+		return readseal.Classified{}, &opError{kind: ErrConfig, cause: err}
 	}
 	if cl == nil {
-		return 0, ErrConfig
+		return readseal.Classified{}, ErrConfig
 	}
 	fresh, err := cl.Classify(ctx, tenantID, append([]layer.Item(nil), s.Items...))
 	if err != nil {
-		return 0, &opError{kind: ErrReclassify, cause: err}
+		return readseal.Classified{}, &opError{kind: ErrReclassify, cause: err}
 	}
 	if again, ok := reconcile.ParseClassification(fresh.Classification); !ok || again != sealed {
-		return 0, ErrDrift
+		return readseal.Classified{}, ErrDrift
 	}
-	return fresh.WaitUntil, nil
+	return fresh, nil
 }
 
 // verify checks that the snapshot is intact: it holds evidence (INV-17), the items read are exactly its ids (sorted and unique, as the sealer stored them: the items are compared in order with the ids), and the evidence set hash

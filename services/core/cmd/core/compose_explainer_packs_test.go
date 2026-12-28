@@ -127,8 +127,8 @@ func TestEachPacksSourceTakesTheOpeningCapabilityFromItsOwnArchetypes(t *testing
 	}
 	ack := "TGT-SYNTHETIC-01"
 	clk := clock.NewManual(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC))
-	sets := map[string]packset.Set{"ten_aa": explainerRealSet(t)}
-	shipped := wpPackBytes(t)
+	shipped := workItemsPackBytes(t)
+	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": membersOf(workItemsVerified(t))})}
 	opens := packCap(t, shipped, opensTarget)
 	o, err := newPackOutcomes(shipped)
 	if err != nil {

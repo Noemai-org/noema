@@ -1,7 +1,7 @@
 package trustpg2_test
 
 // TRU-RELEASE-2 (REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12; A761, A1836; the C2 read of 0214 and 0215): ONE principal id format. The Record carries a principal only as <kind>:<id>, so one grammar
-// (platform/principalid) is what migration 0032's tables (confirmation_request.principal_id and requester_id, confirmation_answer.approver_id, tightened by migration 0208), migration 0214
+// (platform/principalid) is what migration 0032's tables (confirmation_request.principal_id and requester_id, confirmation_answer.approver_id, tightened by migration 0216), migration 0214
 // (principal_suspension) and migration 0215 (confirmation_refusal_noted) all accept, and what the store's answer and refusal entries accept. Before this, 0032 and 0214 took a colon and '@' and up to 128
 // characters, and 0215 took '@' but no colon, so one principal was a valid suspension and an invalid refusal. SYNTHETIC ids only.
 

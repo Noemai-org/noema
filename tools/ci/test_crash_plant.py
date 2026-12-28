@@ -10,7 +10,7 @@ PLANTS = ROOT / "tools/ci/plants"
 WORKFLOW = ROOT / ".github/workflows/crash-plant.yml"
 # plant name: (the one file it changes, text that shows what it plants)
 EXPECTED = {
-    "recover-resend": ("services/core/execution/controller/recover.go", ["c.Out.Dispatch(", '"recover-"', "transaction_ref"]),
+    "recover-resend": ("services/core/execution/controller/recover.go", ["c.Out.Dispatch(", '"recover-"', "c.Grants.Load(", "c.Bind.Plan(", "PrincipalID:", "TargetRef:", "SlotKey:", "ExpectedFrom:"]),
     "verdict-wrong": ("services/core/outcome/verifier/verifier.go", ["verdict: NotAchieved"]),
 }
 

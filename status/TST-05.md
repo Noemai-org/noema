@@ -139,3 +139,24 @@ Finding 3 is settled by the Founder's ruling 7 (option B): no production hook. W
 ## Pre-work for the next agent
 - Exact next step: read the CI run of the green head. DB-backed crash tests could not run locally (no PostgreSQL 17.11); CI is their first run.
 - Do not touch: `services/core/execution/ledger`.
+
+# Session 2026-12-28 · TST-05 · BO1: merge of main (EXE-16, noema#1942) and the port of the crash rows to the synthetic ledger
+
+## Session summary
+- What changed (PR noemai-org/noema#1919): noema#1942 deleted `adapters/outcome_e2e/bench_test.go` and rewrote `crash_test.go` to run on the synthetic ledger (`st.tg`, the wire in front of it, `newConnector`). The merge takes main's deletion and main's `crash_test.go` as the base, and puts this PR's rows back on it. Nothing under `services/core/execution` or `services/core/outcome` changes (`git diff origin/main -- services/core/execution` is empty).
+- Ported, each against the new target:
+  - the in-flight row: the parent kills the child when the wire in front of the target shows the write forwarded and not yet answered (`killWhileInFlight`), later by seed (0 to 405 ms; the core gives up at `dispatchMS`, 1000 ms);
+  - seeded repeats of every kill point (`crashSeeds`, `NOEMA_CRASH_SEEDS`, default 3, nightly 20): the seed picks the wire fault at the lost-answer row (odd: held, `TIMEOUT_AFTER_COMMIT`; even: dropped, `DROP_RESPONSE`) and its hold, always longer than `dispatchMS`; the row checks that the seeded fault really fired;
+  - the count of every write at the wire under any key (`effects` reads `tg.writes`) and a fatal for any effect the target holds under another key, so a blind re-send under a new key is not invisible;
+  - the verdict after recovery (ACHIEVED / PREDICATE_TRUE) and that verifying wrote nothing;
+  - point 1 stays "controller boundary: before the spend call" (Founder's ruling 7);
+  - the post-verdict point (`TestCrashAfterVerdictStored`, child `TestCrashVerifyChild`) over the connector reader of the new target.
+- Main's own change adopted: after "the spend commits and before dispatch", a new grant is held at the slot (`VERIFY_BY_KEY`) and writes nothing, so that row ends with 0 writes.
+- Plants: `verdict-wrong` applies and changes the only line that answers ACHIEVED / PREDICATE_TRUE. `recover-resend` APPLIED but was dead on the new target: its dispatch had no target reference, slot key, principal or expected version, and `ConnectorDispatcher.Dispatch` refuses that before any request leaves (`bridge/connector_dispatch.go`, first check), so no write could reach the wire. It is re-made: Recover loads the grant and its plan and sends the step's write under a new key with the target reference, slot key, principal, params and expected versions. `test_crash_plant.py` now requires those fields in the patch text.
+- Properties NOT claimed on the new target: none dropped. The old "cases held" count is the target's held effects now (`tg.effects`), which is the same fact.
+- Not observed: no database-backed Go test ran (no PostgreSQL 17.11 with pgsodium here). `go vet ./adapters/outcome_e2e/` and `make arch-lint` pass; `test_crash_plant`, `test_chaos_behaviour`, `test_chaos_workflow` pass locally. The earlier `crash-plant` red/green runs were on the old harness and are superseded: the plants must be proved again at the new head (marker `.plant/<name>` red, then removed green).
+- Tests added: REQ-TST-008, INV-04, INV-07, AGENT-08. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read CI at the head of this merge. Then prove each plant again: `.plant/recover-resend` red (the in-flight subtests), `.plant/verdict-wrong` red (the lost-answer subtests), each removed for its green; record the run links here and in the PR body.
+- Do not touch: `services/core/execution`, `services/core/outcome` (equal to main).
