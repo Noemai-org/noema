@@ -4,6 +4,7 @@ A README, a file that exists or an ID that resolves is never a result. SYNTHETIC
 import json
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from benchmark.matrix import matrix, runnable, stories
@@ -63,7 +64,34 @@ def _judge(state: str, cases: list[str], tests: list[str], known: Mapping[str, d
     return "PASS" if all(g == "PASS" for g in got) else "NOT_RUN"
 
 
-def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dict[str, Any] | None = None, known_cases: Mapping[str, dict[str, Any]] | None = None, head_sha: str | None = None) -> dict[str, Any]:
+_WRITER = "benchmark.matrix.write_result"
+
+
+def jobs_that_write_a_result(root: Path | None = None) -> list[str]:
+    """The workflows and the Makefile that run the result writer on a line that is not a comment. A name in a doc or a comment is not a job."""
+    base = root if root is not None else Path(__file__).resolve().parents[2]
+    candidates = sorted((base / ".github" / "workflows").glob("*.y*ml")) + [base / "Makefile"]
+    named: list[str] = []
+    for path in candidates:
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if any(_WRITER in line and not line.lstrip().startswith("#") for line in lines):
+            named.append(str(path.relative_to(base)))
+    return named
+
+
+def _coverage(wired: list[str]) -> dict[str, Any]:
+    if wired:
+        return {"is_coverage": True, "jobs": wired, "note": "a job writes a run result; a story reads PASS only from that result, for the head it ran on"}
+    return {
+        "is_coverage": False,
+        "jobs": [],
+        "note": "NOT COVERAGE: no workflow or make target runs write_result, so no run result exists and no story or row is covered by a run; this report names what could be proven, not what was",
+    }
+
+
+def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dict[str, Any] | None = None, known_cases: Mapping[str, dict[str, Any]] | None = None, head_sha: str | None = None, wired: list[str] | None = None) -> dict[str, Any]:
     if known_cases is None:
         from benchmark.generator.generate import generate, generate_governed, generate_gw1, generate_refusal
 
@@ -88,6 +116,7 @@ def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dic
         row["id"]: _judge("covered" if row["cases"] else "none", row["cases"], [], known_cases, results) for row in rows_doc["rows"]
     }
     return {
+        "coverage": _coverage(jobs_that_write_a_result() if wired is None else wired),
         "meaning": "named, not passed: PASS only with a run ID and head SHA, a covered state and every proof drivable by the runner and passing in that run",
         "rows": {"total": len(rows_doc["rows"]), "named": len(rows_doc["rows"]) - len(row_gap), "uncovered": row_gap, "status": row_status},
         "stories": {"total": len(stories_doc["rows"]), "named": len(stories_doc["rows"]) - len(story_gap), "uncovered": story_gap, "by_state": by_state, "status": story_status},

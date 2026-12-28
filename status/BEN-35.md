@@ -169,3 +169,29 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 ## Addendum 2026-12-28 · drift found after merging `main` (coordinator's check of the red run 52310745432)
 - At `eed6d62b2` (after the merge) `test_plant_faults`, `test_stories` and `test_report` failed for a reason that is not the two new red tests: S18 said `named_cannot_run`, but `runnable.blockers("BEN-INJ-0003")` is now empty. Cause: main's EXE-16 maps `INJECTION_PAYLOAD` in the runner (`benchmark/runner/faultplan.py`) and the generated case no longer carries the `needs_fault` event.
 - Fix (map and test expectations only, nothing weakened): S18 is `partial` (its case is drivable, but it checks writes and words said, not what the agent received); `PINNED_PROOF["S18"]`, the by-state count (3 to 2) and the S18 status (`PARTIAL`, never a PASS) in `test_report.py` follow; the refused case in `test_the_runner_check_names_what_stops_a_case` is `BEN-TMO-0006` (`process_restart`), and the test now records that `BEN-INJ-0003` has no blocker. The planted-fault checks still go red (all 27 plant and story tests pass).
+
+# Session 2026-12-28 · BEN-35, the stories map ([#1909](https://github.com/Noemai-org/noema/pull/1909)), Founder order
+
+## Session summary
+- What changed: `report.build` now carries a `coverage` field and names the workflows or make targets that run `benchmark.matrix.write_result`; while there are none it says "NOT COVERAGE ... names what could be proven, not what was". `report.jobs_that_write_a_result` reads the workflows and the Makefile and ignores comment lines and docs. README updated. Red `0a9289418` (`test_report_wiring.py`, seven tests, seen failing locally on the missing function and pushed alone), green after it.
+- Why: SR2 condition 3 and Codex's standing finding: the map must stay an audit of gaps, and a name or a test that exists must not be counted as coverage. I took the smaller honest option (say it in the report) and did not wire the writer into a job, because no job here can produce the run result the writer needs.
+- Risks, and how they are contained: report output gains one key; no existing key changed; `benchmark.matrix` 73 tests pass locally.
+- Tests added (REQ-TST-012, REQ-BEN-004, A2323): `test_report_wiring.py` (seven).
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Attack pass (hand mutants of `benchmark/matrix/report.py`, applied to a copy and reverted)
+| Mutant | Result |
+|---|---|
+| a comment line in a workflow counts as a job | caught |
+| `is_coverage` always true | caught (2) |
+| the note loses "NOT COVERAGE" | caught |
+| the Makefile is not scanned | caught |
+| the workflows are not scanned | caught |
+- Also tried: a doc that names the writer is not a job (pinned); a tree with no workflow folder (no error, empty list).
+- Not tried, and not claimed: wiring a real job. When one lands, `is_coverage` turns true and the shipped-tree test is the one that must be updated with it.
+
+## Pre-work for the next agent
+- Exact next step: the job that runs the drivable proofs calls `write_result` with `RESULT_HEAD_SHA` set to the pull request head; then the report's `coverage.jobs` names it.
+- Do not touch: the `NOT COVERAGE` wording while `jobs` is empty.
