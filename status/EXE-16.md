@@ -188,7 +188,6 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Files to read first: `services/core/cmd/core/compose_steps.go`.
 - Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.
 
-<<<<<<< HEAD
 # Session 2026-12-27 12:00 WAT · EXE-16, the case system leaves the POC (HO, A2309, A2310, A2312)
 
 ## Audit (AGENTS 3a, 3b)
@@ -251,7 +250,7 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Exact next step: read the four named tests against the table of their new form, record the verdict here, and then answer Codex on #1942 with the file link.
 - Files to read first: `status/EXE-16-no-case-system-tests.csv`.
 - Do not touch: the old test names (they are the keys).
-=======
+
 # Session 2026-12-27 15:00 WAT · EXE-16, core-frozen-diff exemptions (HO)
 
 ## Session summary
@@ -265,4 +264,3 @@ The core, the contracts and the model service held 1643 findings at the base and
 ## Pre-work for the next agent
 - Exact next step: after this merges, each of the three pull requests re-runs `core-frozen-diff` against its base; one that still fails after retargeting to `main` is read again, not exempted by guess.
 - Do not touch: entries of other pull requests.
->>>>>>> origin/main
