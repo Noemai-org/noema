@@ -2,7 +2,7 @@
 # core INSIDE THE JOB (production source is never edited in git). The crash tests that are green without a plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must be RED with it. The job
 # The job reports the tests' own result: red with the marker, green without it.
 # A red run of this job with the marker is the evidence, not a defect. Remove the marker and it is green. The patch is checked to apply to the current tree by tools/ci/test_crash_plant.py,
-# so the plant cannot rot. Real SIGKILL, real PostgreSQL 17.11 with pgsodium, real mock-case; no secret, no provider. SYNTHETIC (AGENT-25).
+# so the plant cannot rot. Real SIGKILL, real PostgreSQL 17.11 with pgsodium, the synthetic ledger target; no secret, no provider. SYNTHETIC (AGENT-25).
 name: crash-plant
 on:
   pull_request:

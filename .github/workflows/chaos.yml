@@ -1,6 +1,6 @@
 # TST-06 (REQ-TST-009, REQ-TST-008; A2295): the chaos subset is a required check on merges that touch Trust, Execution, Outcome, the Evidence Layer or the adapters, and the full chaos matrix runs nightly.
 # The required check is the one job named `chaos`; it always reports (no path filter at the trigger), and passes when nothing in scope changed or when the subset passed.
-# SUBSET: four crash points (the first four of REQ-TST-008, real SIGKILL against real PostgreSQL and the real mock-case) and TEN-06 (one hostility fault per proxy family, families=5), under 15 minutes.
+# SUBSET: four crash points (the first four of REQ-TST-008, real SIGKILL against real PostgreSQL and the synthetic ledger target) and TEN-06 (one hostility fault per proxy family, families=5), under 15 minutes.
 # NIGHTLY (schedule, or by hand): every crash point, three times, and the whole hostility proxy suite. The run id is written to the job summary and to an artifact (CHAOS_RUN_ID), so the gate record can cite it.
 # The lines are checked, not only printed: a renamed test would make -run match nothing and still pass. Chaos tooling is a pre-release check: nothing here passes the crash tag to an image build,
 # and no Dockerfile or compose file names it. No secret, no paid call, no provider. SYNTHETIC (AGENT-25). It says nothing about Tushe.
