@@ -42,11 +42,12 @@ func TestNoDocumentIsAPolicyThatRefusesEveryApproval(t *testing.T) {
 
 func TestADocumentThatIsPresentButCannotBeReadIsAnError(t *testing.T) {
 	bad := map[string]string{
-		"not JSON":                        `{`,
-		"two documents":                   goodPolicyDoc + goodPolicyDoc,
-		"an unknown member":               `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"],"default":true}`,
-		"another pack's document":         `{"schema_version":"1.0","pack_id":"acct","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
-		"a missing age":                   `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
+		"not JSON":                `{`,
+		"two documents":           goodPolicyDoc + goodPolicyDoc,
+		"an unknown member":       `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"],"default":true}`,
+		"another pack's document": `{"schema_version":"1.0","pack_id":"acct","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
+		"a missing age":           `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
+		"an age above the schema's maximum of 86400": `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":86401,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
 		"a zero age":                      `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":0,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
 		"a fractional age":                `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":1.5,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
 		"no allowed factor":               `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":[],"possession_amr":["hwk"]}`,
