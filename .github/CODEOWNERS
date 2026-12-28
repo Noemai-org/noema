@@ -6,6 +6,8 @@
 /services/core/evidence/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/record-verify/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/policypublish/  @OladiranOlatunde @noemai-systems
+/services/core/cmd/policypublisher/  @OladiranOlatunde @noemai-systems
+/services/core/cmd/brakehelper/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/tenantinit/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/ops/  @OladiranOlatunde @noemai-systems
 /contracts/                 @OladiranOlatunde @noemai-systems
@@ -18,3 +20,4 @@
 /.gitleaks.toml             @OladiranOlatunde @noemai-systems
 /benchmark/                 @OladiranOlatunde @noemai-systems
 /benchmark/qualification/records/  @OladiranOlatunde @noemai-systems
+/tools/ci/neutrality_baseline.json  @noemai-systems

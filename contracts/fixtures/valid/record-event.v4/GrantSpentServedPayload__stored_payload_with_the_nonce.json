@@ -1,0 +1,6 @@
+{
+  "grant_id": "grt_synth0001",
+  "idempotency_key": "idk_v1_cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "attempt": 1,
+  "nonce": "n_synth_not_served"
+}

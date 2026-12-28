@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
@@ -46,6 +47,39 @@ func listEntitiesFromDescriptors(pack []byte, m intakesources.ListMapper) (map[s
 			return nil, inputsFail("the evidence mapping cannot be read for an evidence descriptor", nil)
 		}
 		out[d.Entity] = intakesources.ListSpec{Source: d.Source, ScopePrefix: f.PackID + "." + d.Entity + ":"}
+	}
+	return out, nil
+}
+
+// scalarEntitiesFromPack derives the entities whose one sealed row a rule reads a field of (A1391, A1392): an evidence entity of the pack that the evidence mapping does not list, and that a
+// predicate variable of the pack names as `<entity>.<field>`. Its source is the one its evidence descriptor gives, and its scope prefix the same convention as a list's. A pack that
+// declares no such variable is served none, so a pack whose rules read none builds exactly as before. The pack names every entity and variable; this file names none.
+func scalarEntitiesFromPack(pack []byte, lists map[string]intakesources.ListSpec) (map[string]intakesources.ListSpec, error) {
+	var f struct {
+		PackID      string `json:"pack_id"`
+		Descriptors []struct {
+			Entity string `json:"entity"`
+			Source string `json:"source"`
+		} `json:"evidence_descriptors"`
+		Variables map[string]json.RawMessage `json:"predicate_variables"`
+	}
+	if err := json.Unmarshal(pack, &f); err != nil || f.PackID == "" {
+		return nil, inputsFail("the pack's evidence descriptors cannot be read", err)
+	}
+	out := map[string]intakesources.ListSpec{}
+	for _, d := range f.Descriptors {
+		if d.Entity == "" || d.Source == "" {
+			return nil, inputsFail("an evidence descriptor has no entity or source", nil)
+		}
+		if _, isList := lists[d.Entity]; isList {
+			continue
+		}
+		for name := range f.Variables {
+			if strings.HasPrefix(name, d.Entity+".") && !strings.Contains(strings.TrimPrefix(name, d.Entity+"."), ".") {
+				out[d.Entity] = intakesources.ListSpec{Source: d.Source, ScopePrefix: f.PackID + "." + d.Entity + ":"}
+				break
+			}
+		}
 	}
 	return out, nil
 }

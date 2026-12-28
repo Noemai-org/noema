@@ -43,6 +43,7 @@ var (
 //	func TestMain(m *testing.M) { testpg.Main(m) }
 func Main(m *testing.M) {
 	code := m.Run()
+	dropTemplates()
 	if stop != nil {
 		stop()
 	}
@@ -68,6 +69,77 @@ func ServerURL(t testing.TB) string {
 // superuser (the migrating role). The database is dropped when the test ends.
 func NewDatabase(t testing.TB) (*pgxpool.Pool, string) {
 	t.Helper()
+	pool, dsn, _ := createDatabase(t, "", false)
+	return pool, dsn
+}
+
+var (
+	templateMu   sync.Mutex
+	templateName string
+	templateFor  string
+	templates    []string // every template of this binary, dropped when the binary exits
+)
+
+// NewMigratedDatabase returns a database that holds what migrate builds, as NewDatabase followed by migrate would, but it runs migrate and the pgsodium bootstrap once per test binary:
+// the first call builds a template database, every call copies it (CREATE DATABASE ... TEMPLATE, a file copy that takes tens of milliseconds). A package that migrated one database per
+// test spent most of its time in the migrations and in the server-wide pgsodium lock (A1445). A test of the migration runner itself calls NewDatabase and migrates by hand. The copy is
+// dropped when the test ends; the template is dropped when the test binary exits. key names what migrate builds; one binary builds one template, so a second key is refused.
+func NewMigratedDatabase(t testing.TB, key string, migrate func(context.Context, *pgxpool.Pool) error) (*pgxpool.Pool, string) {
+	t.Helper()
+	name, built := buildTemplate(t, key, migrate)
+	if built != key {
+		t.Fatalf("testpg: this test binary built its template for %q, not %q", built, key)
+	}
+	pool, dsn, _ := createDatabase(t, name, false)
+	return pool, dsn
+}
+
+// buildTemplate returns the name and key of this binary's template, building it on the first call. The lock is released by defer, so a t.Fatalf (which ends the goroutine) during the build,
+// in createDatabase or in migrate, never leaves it held for the next test (A1468).
+func buildTemplate(t testing.TB, key string, migrate func(context.Context, *pgxpool.Pool) error) (string, string) {
+	t.Helper()
+	templateMu.Lock()
+	defer templateMu.Unlock()
+	if templateName != "" {
+		return templateName, templateFor
+	}
+	pool, _, name := createDatabase(t, "", true)
+	templates = append(templates, name)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	err := migrate(ctx, pool)
+	pool.Close() // CREATE DATABASE ... TEMPLATE needs the template to have no session
+	if err != nil {
+		t.Fatalf("testpg: migrate the template database: %v", err)
+	}
+	templateName, templateFor = name, key
+	return templateName, templateFor
+}
+
+// dropTemplates removes the templates of this binary. It runs once, when the tests have ended.
+func dropTemplates() {
+	templateMu.Lock()
+	defer templateMu.Unlock()
+	if len(templates) == 0 || baseURL == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	a, err := pgxpool.New(ctx, baseURL)
+	if err != nil {
+		return
+	}
+	defer a.Close()
+	for _, n := range templates {
+		_, _ = a.Exec(ctx, "DROP DATABASE IF EXISTS "+n+" WITH (FORCE)")
+	}
+}
+
+// createDatabase makes one database, from the template named (or from template1 when it is empty), and returns its pool, its DSN and its name. A copy of a template keeps the
+// extension and everything migrated into it; only the database-level setting of the pgsodium bootstrap is applied again, because a template does not carry it. A database that is
+// itself a template (isTemplate) is not dropped when the test ends and is not scanned: the caller drops it when the binary exits.
+func createDatabase(t testing.TB, template string, isTemplate bool) (*pgxpool.Pool, string, string) {
+	t.Helper()
 	once.Do(func() {
 		if baseURL, baseErr = start(); baseErr == nil {
 			baseErr = ensureRoles(baseURL)
@@ -84,7 +156,11 @@ func NewDatabase(t testing.TB) (*pgxpool.Pool, string) {
 	}
 	defer admin.Close()
 	name := fmt.Sprintf("t_%d_%d", os.Getpid(), dbCounter.Add(1))
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	create := "CREATE DATABASE " + name
+	if template != "" {
+		create += " TEMPLATE " + template
+	}
+	if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatalf("testpg: create database: %v", err)
 	}
 	dsn := strings.Replace(baseURL, "/postgres?", "/"+name+"?", 1)
@@ -92,13 +168,32 @@ func NewDatabase(t testing.TB) (*pgxpool.Pool, string) {
 	if err != nil {
 		t.Fatalf("testpg: connect to %s: %v", name, err)
 	}
-	// As deploy/compose/postgres/init.sh does: record_append holds CREATE on public while the migrations run, because
-	// migration 0001 hands tables and functions to it (PostgreSQL needs the new owner to hold CREATE). Migration 0010
-	// (EXE-08, DEBT-05) revokes it; the tests pin that.
-	if _, err := pool.Exec(ctx, "GRANT CREATE ON SCHEMA public TO record_append"); err != nil {
-		t.Fatalf("testpg: grant CREATE to record_append: %v", err)
+	if template == "" {
+		// As deploy/compose/postgres/init.sh does: record_append holds CREATE on public while the migrations run, because
+		// migration 0001 hands tables and functions to it (PostgreSQL needs the new owner to hold CREATE). Migration 0010
+		// (EXE-08, DEBT-05) revokes it; the tests pin that.
+		if _, err := pool.Exec(ctx, "GRANT CREATE ON SCHEMA public TO record_append"); err != nil {
+			t.Fatalf("testpg: grant CREATE to record_append: %v", err)
+		}
+		bootstrapSigning(t, pool, name)
+	} else {
+		var have bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgsodium')`).Scan(&have); err != nil {
+			t.Fatalf("testpg: look for pgsodium in the copy: %v", err)
+		}
+		if have {
+			if _, err := pool.Exec(ctx, `ALTER DATABASE `+pgx.Identifier{name}.Sanitize()+` SET pgsodium.enable_event_trigger = 'off'`); err != nil {
+				t.Fatalf("testpg: set the pgsodium event-trigger setting on the copy: %v", err)
+			}
+			pool.Close()
+			if pool, err = pgxpool.New(ctx, dsn); err != nil { // a new session reads the new database setting
+				t.Fatalf("testpg: reconnect to %s: %v", name, err)
+			}
+		}
 	}
-	bootstrapSigning(t, pool, name)
+	if isTemplate {
+		return pool, dsn, name
+	}
 	t.Cleanup(func() {
 		pool.Close()
 		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -111,7 +206,7 @@ func NewDatabase(t testing.TB) (*pgxpool.Pool, string) {
 		_, _ = a.Exec(c, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 	})
 	scanAtEnd(t, dsn)
-	return pool, dsn
+	return pool, dsn, name
 }
 
 // bootstrapSigning is the one-time superuser step of DEC-2026-11-01 D10a, as deploy/compose/postgres/init.sh does it before any migration:
@@ -163,7 +258,7 @@ func bootstrapSigning(t testing.TB, pool *pgxpool.Pool, dbName string) {
 
 // clusterRoles are the NOLOGIN group roles that deploy/compose/postgres/init.sh creates. A migration never creates a role (the
 // migrating role cannot), so the test cluster creates them once, as init.sh does, before any database is migrated.
-var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_emitter", "noema_migrator"}
+var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_verify_result", "record_emitter", "noema_migrator"}
 
 // clusterLoginRoles are the LOGIN roles that init.sh creates and that belong to no group: the nightly evidence recompute's read-only login
 // (EVD-03, D9). They are created here with no password because the test cluster authenticates by trust, as it does for VerifierLogin.
@@ -206,21 +301,32 @@ var powerOf = map[string]string{
 	"orchestrator_rw": "orchestrator", "record_read": "record_read", "record_emitter": "record_emitter",
 }
 
+// ResultWriterLogin creates the verification-result writer's login (REC-07, A2240: noema_verify_result in Compose): a LOGIN role that is a member of record_verify_result and of nothing else
+// (never of record_verify, which reads), with no tenant mapping, and returns a pool whose connections authenticate as it. The role is dropped when the test ends.
+func ResultWriterLogin(t testing.TB, admin *pgxpool.Pool, dsn string) *pgxpool.Pool {
+	return groupMemberLogin(t, admin, dsn, "record_verify_result")
+}
+
 // VerifierLogin creates the all-tenant verification login of REC-05 (noema_verify in Compose): a LOGIN role that is a member of
 // record_verify and of nothing else, with no tenant mapping, and returns a pool whose connections authenticate as it. The role is
 // dropped when the test ends.
 func VerifierLogin(t testing.TB, admin *pgxpool.Pool, dsn string) *pgxpool.Pool {
+	return groupMemberLogin(t, admin, dsn, "record_verify")
+}
+
+// groupMemberLogin creates a LOGIN role named <group>__<database> that is a member of the group and of nothing else, and returns a pool that connects as it. The role is dropped when the test ends.
+func groupMemberLogin(t testing.TB, admin *pgxpool.Pool, dsn, group string) *pgxpool.Pool {
 	t.Helper()
 	u, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatalf("testpg: parse dsn: %v", err)
 	}
 	dbName := strings.TrimPrefix(u.Path, "/")
-	role := "record_verify__" + dbName
+	role := group + "__" + dbName
 	quoted := pgx.Identifier{role}.Sanitize()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := admin.Exec(ctx, `CREATE ROLE `+quoted+` LOGIN IN ROLE record_verify`); err != nil {
+	if _, err := admin.Exec(ctx, `CREATE ROLE `+quoted+` LOGIN IN ROLE `+pgx.Identifier{group}.Sanitize()); err != nil {
 		t.Fatalf("testpg: create %s: %v", role, err)
 	}
 	t.Cleanup(func() {
@@ -266,7 +372,7 @@ func EvidenceVerifyLogin(t testing.TB, dsn string) *pgxpool.Pool {
 // group is the per-power group role, for example "execution_rw".
 func TenantLogin(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant string) *pgxpool.Pool {
 	t.Helper()
-	return login(t, admin, dsn, group, tenant, "")
+	return login(t, admin, dsn, group, tenant, "", "")
 }
 
 // EmitterLogin is TenantLogin for a login that the mapping binds to one emitter that is not a power (DEBT-07, docs#106 R16), for
@@ -274,10 +380,11 @@ func TenantLogin(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant string) *
 // power role: record_insert_t lets it write that emitter and the database lets it do nothing more.
 func EmitterLogin(t testing.TB, admin *pgxpool.Pool, dsn, tenant, emitter string) *pgxpool.Pool {
 	t.Helper()
-	return login(t, admin, dsn, "record_emitter", tenant, emitter)
+	return login(t, admin, dsn, "record_emitter", tenant, emitter, "")
 }
 
-func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string) *pgxpool.Pool {
+// login makes the login role and its mapping. variant tells apart two logins of one tenant and emitter in one database: each is a holder of its own.
+func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter, variant string) *pgxpool.Pool {
 	t.Helper()
 	power, ok := powerOf[group]
 	if !ok {
@@ -291,7 +398,7 @@ func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string
 	role := group + "__" + tenant + "_" + dbName
 	if emitter != "" {
 		sum := sha256.Sum256([]byte(emitter))
-		role = fmt.Sprintf("%s__%s_e%x_%s", group, tenant, sum[:3], dbName)
+		role = fmt.Sprintf("%s__%s_e%x%s_%s", group, tenant, sum[:3], variant, dbName)
 	}
 	quoted := pgx.Identifier{role}.Sanitize()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

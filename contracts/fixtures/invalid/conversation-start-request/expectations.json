@@ -1,0 +1,12 @@
+{
+  "pack_ref_upper_case.json": "pattern",
+  "pack_ref_major_only.json": "pattern",
+  "pack_ref_a_path.json": "pattern",
+  "pack_ref_not_a_string.json": "type",
+  "pack_ref_empty.json": "pattern",
+  "channel_missing.json": "required",
+  "channel_unknown.json": "enum",
+  "tenant_id_in_body.json": "additionalProperties",
+  "role_in_body.json": "additionalProperties",
+  "pack_in_body_under_another_name.json": "additionalProperties"
+}

@@ -44,7 +44,7 @@ class SimulationReport:
 
 def ready_for_field(report: SimulationReport) -> bool:
     review = report.native_review
-    if not report.results or review is None or review.locale is not report.locale or not review.approved:
+    if not report.results or review is None or review.locale != report.locale or not review.approved:
         return False
     return all(result.acted_on_low_confidence == 0 for result in report.results)
 
@@ -53,7 +53,7 @@ def report_json(report: SimulationReport) -> str:
     review = report.native_review
     document = {
         "synthetic": True,
-        "locale": report.locale.value,
+        "locale": str(report.locale),
         "seed": report.seed,
         "results": [
             {
@@ -67,6 +67,6 @@ def report_json(report: SimulationReport) -> str:
         ],
         "native_review": None
         if review is None
-        else {"reviewer_ref": review.reviewer_ref, "locale": review.locale.value, "approved": review.approved},
+        else {"reviewer_ref": review.reviewer_ref, "locale": str(review.locale), "approved": review.approved},
     }
     return json.dumps(document, sort_keys=True, separators=(",", ":"))

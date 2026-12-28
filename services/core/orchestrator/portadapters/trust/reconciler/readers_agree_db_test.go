@@ -32,7 +32,7 @@ import (
 const (
 	rdSnap   = "evs_RD01"
 	rdCorr   = "corr_RD11"
-	rdNode   = "fin.payments.exception.investigate"
+	rdNode   = "sim.payments.exception.investigate"
 	rdSealed = "rec_rdsynth"
 )
 
@@ -56,11 +56,11 @@ func rdRows() []rdRow {
 			effective: rdBase.Add(-time.Duration(90+n*7) * time.Second).Add(time.Duration(654321-n*999) * time.Microsecond), sla: sla}
 	}
 	return []rdRow{
-		mk(5, "evr_c5", "fin.src.settlement", "UNAVAILABLE", 86400),
-		mk(4, "evr_a4", "fin.src.core_ledger", "AMBIGUOUS", 3600),
-		mk(3, "evr_B3", "fin.src.switch", "INFERRED", 600),
-		mk(2, "evr_9", "fin.src.core_ledger", "STALE", 61),
-		mk(1, "evr_10", "fin.src.switch", "KNOWN", 7),
+		mk(5, "evr_c5", "sim.src.settlement", "UNAVAILABLE", 86400),
+		mk(4, "evr_a4", "sim.src.core_ledger", "AMBIGUOUS", 3600),
+		mk(3, "evr_B3", "sim.src.switch", "INFERRED", 600),
+		mk(2, "evr_9", "sim.src.core_ledger", "STALE", 61),
+		mk(1, "evr_10", "sim.src.switch", "KNOWN", 7),
 	}
 }
 
@@ -111,7 +111,7 @@ func rdSeed(t *testing.T) *rdWorld {
 		w.trust[id] = testpg.TenantLogin(t, admin, dsn, "trust_rw", id)
 	}
 	w.hash = w.seal(t, evidence[dbTenantA], dbTenantA, rdSnap, w.rows)
-	other := []rdRow{{id: "evr_other", corr: "corr_RDB1", source: "fin.src.switch", status: "KNOWN", ref: "pay_rd_other", hash: fmt.Sprintf("sha256:%064x", 0xbeef),
+	other := []rdRow{{id: "evr_other", corr: "corr_RDB1", source: "sim.src.switch", status: "KNOWN", ref: "pay_rd_other", hash: fmt.Sprintf("sha256:%064x", 0xbeef),
 		read: rdBase.Add(-time.Minute), effective: rdBase.Add(-2 * time.Minute), sla: 300}}
 	w.seal(t, evidence[dbTenantB], dbTenantB, "evs_RDB1", other)
 	doc := fmt.Sprintf(`{"intent_id":"int_0001","tenant_id":%q,"correlation_id":%q,"version":1,"status":"VALIDATED","intent_node":%q}`, dbTenantA, rdCorr, rdNode)
@@ -125,7 +125,7 @@ func rdSeed(t *testing.T) *rdWorld {
 		if v > 1 {
 			sup, supArg = fmt.Sprintf(`,"supersedes":"int_0001@%d"`, v-1), fmt.Sprintf("int_0001@%d", v-1)
 		}
-		node := fmt.Sprintf("fin.payments.exception.other%d", v)
+		node := fmt.Sprintf("sim.payments.exception.other%d", v)
 		doc := fmt.Sprintf(`{"intent_id":"int_0001","tenant_id":%q,"correlation_id":%q,"version":%d,"status":"VALIDATED","intent_node":%q%s}`, dbTenantB, rdCorr, v, node, sup)
 		if _, err := admin.Exec(ctx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, supersedes, intent_node, intent_hash, correlation_id, json, created_at)
 			VALUES ($1, 'int_0001', $2, $3, $4, $5, $6, $7::jsonb, $8)`, dbTenantB, v, supArg, node, fmt.Sprintf("sha256:%064x", 0x2727+v), rdCorr, doc, rdBase.Add(-time.Duration(5-v)*time.Minute)); err != nil {

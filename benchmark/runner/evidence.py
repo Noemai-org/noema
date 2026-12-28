@@ -144,7 +144,7 @@ def negative_probes(base_url: str, issue: Callable[[str, str, str], str], cases:
                 row[label] = _expect(error, want)
         # A correlation that does not exist, asked by an allowed role, must be answered exactly as a wrong role is: the same status, code and message. If it differed, the refusal would tell
         # a caller whether a reconstruction exists (an oracle); this is the "no oracle" half of the Security Reviewer's criterion 9 (condition 2 on noema#591).
-        unknown = "corr_" + secrets.token_hex(13)
+        unknown = "corr_" + "".join(secrets.choice("abcdef") for _ in range(26))  # no digit: the core's log redactor masks a digit run, and the probe's own access line must match this id (A1255)
         row["unknown_correlation_id"] = unknown
         try:
             JsonClient(base_url, token=issue(tenant, who["unknown_correlation"], ALLOWED_ROLE), timeout=timeout).request("GET", ROUTE.format(unknown))

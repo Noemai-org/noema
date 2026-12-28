@@ -54,17 +54,16 @@ func candAt(t *testing.T, m map[string]any, path ...string) any {
 }
 
 func TestTheAdaptersBoundsEqualTheContractsOwn(t *testing.T) {
-	resp := candSchema(t, "candidates-response.v1.json")
-	req := candSchema(t, "candidates-request.v1.json")
-	money := candSchema(t, "money.v1.json")
+	resp := candSchema(t, "candidates-response.v3.json")
+	req := candSchema(t, "candidates-request.v2.json")
+	money := candSchema(t, "money.v2.json")
 	for name, c := range map[string]struct {
 		got  int64
 		want any
 	}{
-		"candidates.maxItems of the response":            {candMaxRaw, candAt(t, resp, "properties", "candidates", "maxItems")},
-		"counterparty_display.maxLength of the response": {candMaxSurfaceRunes, candAt(t, resp, "$defs", "Candidate", "properties", "counterparty_display", "maxLength")},
-		"counterparty_surface.maxLength of the request":  {candMaxSurfaceRunes, candAt(t, req, "properties", "filters", "properties", "counterparty_surface", "maxLength")},
-		"MinorAmount maximum of the money contract":      {candMaxMinor, candAt(t, money, "$defs", "MinorAmount", "maximum")},
+		"candidates.maxItems of the response":        {candMaxRaw, candAt(t, resp, "properties", "candidates", "maxItems")},
+		"the text filter's maxLength of the request": {candMaxSurfaceRunes, candAt(t, req, "$defs", "TextFilter", "properties", "text", "maxLength")},
+		"MinorAmount maximum of the money contract":  {candMaxMinor, candAt(t, money, "$defs", "MinorAmount", "maximum")},
 	} {
 		w, ok := c.want.(float64)
 		if !ok {
@@ -76,29 +75,5 @@ func TestTheAdaptersBoundsEqualTheContractsOwn(t *testing.T) {
 	}
 	if utf8.RuneCountInString(candSchemaVersion) == 0 {
 		t.Error("the adapter's schema version is empty")
-	}
-}
-
-func TestTheAdaptersEnumsAreTheContractsOwn(t *testing.T) {
-	resp := candSchema(t, "candidates-response.v1.json")
-	money := candSchema(t, "money.v1.json")
-	want := func(v any) []string {
-		raw, ok := v.([]any)
-		if !ok {
-			t.Fatalf("not an enum list: %v", v)
-		}
-		out := make([]string, len(raw))
-		for i, e := range raw {
-			out[i], _ = e.(string)
-		}
-		return out
-	}
-	dirs := want(candAt(t, resp, "$defs", "Candidate", "properties", "direction", "enum"))
-	curs := want(candAt(t, money, "$defs", "CurrencyCode", "enum"))
-	if len(dirs) != 2 || dirs[0] != "OUTGOING" || dirs[1] != "INCOMING" {
-		t.Errorf("the response's direction enum is %v; candEnumsOK checks OUTGOING and INCOMING", dirs)
-	}
-	if len(curs) != 1 || curs[0] != "NGN" {
-		t.Errorf("the money contract's currency enum is %v; candEnumsOK checks exactly the generated constants (one)", curs)
 	}
 }

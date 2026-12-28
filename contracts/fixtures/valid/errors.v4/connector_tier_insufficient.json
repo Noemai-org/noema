@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "CONNECTOR_TIER_INSUFFICIENT",
+    "message": "This action needs a person to approve it first.",
+    "retryable": false,
+    "correlation_id": "corr_4c21f9"
+  }
+}

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1PackId, CommonV1SchemaVersion, CommonV1Timestamp
@@ -17,6 +17,7 @@ class ExplanationFactsV1ActionsItem(ContractModel):
     capability_label: Annotated[str, StringConstraints(min_length=1)]
     verdict: EnumsV1Verdict
     case_ref_masked: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['case_ref_masked'])
 
 
 class ExplanationFactsV1FactsItemFactStatus(StrEnum):
@@ -42,6 +43,7 @@ class ExplanationFactsV1NextStepsItem(ContractModel):
     model_config = ConfigDict(extra="forbid")
     kind: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]
     until: CommonV1Timestamp | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['until'])
 
 
 class ExplanationFactsV1UnknownsItem(ContractModel):
@@ -65,6 +67,7 @@ class ExplanationFactsV1FactsItem(ContractModel):
     value_masked: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', max_length=200)]
     source_label: Annotated[str, StringConstraints(min_length=1)]
     as_of: CommonV1Timestamp
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['rule_id'])
 
 
 class ExplanationFactsV1(ContractModel):

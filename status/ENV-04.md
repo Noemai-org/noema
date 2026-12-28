@@ -426,6 +426,22 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 - `deploy/compose/test_tls_local.sh` (run by `compose-scripts`; red first: no operator CA) checks on the real files: the files differ, the subjects differ, the public keys differ, no service certificate verifies against the operator CA (and each still verifies against the service CA), the operator CA is a CA, no private key of either CA is left, and a second run keeps the set. Two hand mutants are killed: the operator CA copied from the service CA ("the operator CA is the service CA file"), and the same subject ("the two CAs have the same subject").
 - Not done: composing the ops service and its DSN directory. EL's `cmd/ops` has no `main` yet (its README: "not built here") and EL has not named the admin DSN directory setting (A721: "EL names it exactly, and IL mirrors it"). I will not invent either. netcheck's A699 and A721 assertions are in place and hold until that service exists; `ADMIN_EMITTER_HOLDER` is `ops`.
 
+## Session 2026-11-28 · ENV-04 · A775: the ops compose service, the admin-login job and the operator certificate sources (IL)
+- **Built (names are A775's):** the overlay `deploy/compose/bench-ops.yml` (service `ops`, one-shot `ops-dsn-init`, volume `ops_admin_emitter_dsns`); `trust-dsn/init.py` gets the group `admin` (an emitter's own login, `record_emitter__<tenant>__admin`, from `<tenant>__admin`, no shared tenant password); `tls_local.sh` makes `ops.crt/.key` and `operator-client.crt/.key` (CN `op_synthetic`), both signed by the operator CA only; `make bench-up` adds the overlay and the emitter `admin` when `NOEMA_BENCH_OPS` is set.
+- **Why an overlay, not the default stack:** the core image has no `/usr/local/bin/ops` yet (EL's `cmd/ops` has no `main`, and `services/core/Dockerfile` builds a fixed list of commands), so a default `ops` service would stop the stack. The overlay is the Intron pattern: checked by netcheck on every run as the config `bench+ops`, started only when asked. When EL's main and Dockerfile line land, the day it is wanted in the default stack is a one-line move.
+- **Tests, red first (A770 exception: red seen locally, queue):** `trust-dsn/test_init.py` 3 new tests (the admin group writes only its login; a job without `admin` never reads the admin secret; a missing admin secret stops the job and leaves nothing): 1 failed on the old `init.py`, all 14+ pass as an unprivileged user. `test_tls_local.sh` checks the two operator certificates verify against the operator CA and not the service CA (a hand mutant signing `ops.crt` with the service CA is killed). netcheck: 19 new mutations on `bench+ops`, each probed to fire an ops or admin message of its own; 363 in all, every one caught.
+- **Reading, flagged for SR:** the admin login's per-login secret sits in the same folder as `core-edge`'s (`emitter_logins/`), because the database's bootstrap reads every emitter's secret from there, so `trust-dsn-init` (which mounts that folder read-only) can read `<tenant>__admin` files but its job list may not run `admin` (a netcheck rule pins it). A separate folder would change the postgres bootstrap and is not done here; if A699 wants the file out of that folder, it is a decision for the Architect.
+- **Not built, and why:** the listen address and the published port (EL names it in its pull request; I mirror it then), the `cmd/ops` main and the Dockerfile line (EL), a live run.
+
+## Session 2026-11-28 (second) · ENV-04 · A775 follow-up: mirrored EL's `cmd/ops` settings (noema#1055)
+- EL's draft `cmd/ops` main names these settings (README and `main.go` at its head): `NOEMA_OPS_LISTEN_ADDR`, `NOEMA_OPS_DSN_DIR`, `NOEMA_OPS_KEY_DIR`, `NOEMA_OPS_KEY_MAX_ACTIVE`, `NOEMA_OPS_TLS_CERT_FILE`, `NOEMA_OPS_TLS_KEY_FILE`, `NOEMA_OPS_CLIENT_CA_FILE`, and five limits: `NOEMA_OPS_SWITCH_TIMEOUT_MS`, `NOEMA_OPS_HEADER_TIMEOUT_MS`, `NOEMA_OPS_READ_TIMEOUT_MS`, `NOEMA_OPS_IDLE_TIMEOUT_MS`, `NOEMA_OPS_MAX_HEADER_BYTES`.
+- **Mirrored now (no value needed beyond a pattern):** the listen address (`0.0.0.0:8443`, inside `data_net`, nothing published), the admin signing key directory (`ops_admin_keys`, written once by the new one-shot `ops-keys-init` from the seed `core_admin_ed25519_seed_1`, held by that step alone, read-only in `ops`) and its overlap 2 (A594's pattern). `secrets_local.sh` makes the seed. netcheck: 10 new mutations on `bench+ops`, each probed to fire an ops message of its own; 373 in all, every one caught.
+- **Not mirrored, and why:** the five limits. No ruling gives their values and they are timeouts and a header bound (AGENT-16: no default in code and none invented here). **Decision for the Architect, with a recommendation:** switch 5000, header 5000, read 5000, idle 30000 (ms) and max header bytes 8192, the same order as the events route's approved A658 values (write 5000, read 2000). Until a ruling gives them, `ops` cannot start; the overlay is optional, so the stack is not affected.
+
+## Session 2026-11-28 (third) · ENV-04 · A782: the five ops limits
+- The Architect ruled the values (A782): switch 5000, header 5000, read 5000, idle 30000 (ms), max header 8192 bytes. They are in `bench-ops.yml` and netcheck requires each by value (5 mutations; 378 in all, every one caught; each probed to fire the ops rule). The earlier "needs a value" item is closed.
+- Not done: a live run (EL's `cmd/ops` main and Dockerfile line, noema#1055).
+
 ## Session 2026-11-27 · ENV-04 · A742 (A728, A752): the stand-in's identifiers are valid portread references
 - **Why:** the portread reader accepts a principal `^usr_[0-9A-Za-z]{2,32}$` and a bare record reference `^[A-Za-z0-9_.-]{1,64}$` (it composes the `fin.transaction:` scope itself). The stand-in's golden fixture used `usr_a`, `usr_b` and `fin.transaction:TX1`, which the reader refuses. The reader is not loosened.
 - **What changed (test fixtures only, no production behaviour):** `usr_a`/`usr_b` are `usr_aa`/`usr_bb`, `acc_usr_a`/`acc_usr_b` are `acc_usr_aa`/`acc_usr_bb`, and `fin.transaction:TXn` is `TXn`, in the stand-in's tests, golden and README, `benchmark/fixtures/test_standin.py`, the core's stand-in client test, and the hostility proxy's stand-in test. Scenario labels such as `candidates_of_usr_a` are labels, not identifiers, and are unchanged.
@@ -448,7 +464,181 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 - `NOEMA_RECOVERY_READ_TIMEOUT_MS`, `NOEMA_CONFIRMATION_TIMEOUT_MS` and `NOEMA_TRUST_RECONCILE_TIMEOUT_MS`, each "1000" (the Architect's values). The reconcile one was already on main; the other two are new in `bench-stack.yml` and in netcheck's `BENCH_CORE_SETTINGS` (2 mutations; 346 in all, every one caught).
 - Not done: no code on main reads the recovery-read or confirmation names yet (searched `services/`); the core ignores them until its composition does. The composition PR owns that.
 
+## Session 2026-11-29 · ENV-04 · A796, A799: the bench policy publisher overlay and its own login (IL)
+- **Stacked on noema#1063** (it needs that PR's overlay scaffolding in `profiles.py`, `Makefile` and `trust-dsn/init.py`); the helper binary is noema#1121.
+- **Built:** `bench-policy-publisher.yml` (`policy-publisher`, `policy-publisher-dsn-init`, volume `policy_publisher_dsns`; no published port; `edge_net` and `data_net`; read-only mounts of its login, the `core-trust` keys and `packs/`; pack file and hash required from the caller). The login: `init.sh` (with `NOEMA_POLICY_PUBLISHER`), `provision-tenants.sh`, `secrets_local.sh`, the `policy_publisher` job of `trust-dsn/init.py`, the Makefile switch `NOEMA_BENCH_POLICY_PUBLISHER`. netcheck: the overlay as `bench+publisher`, 25 mutations (405 in all, every one caught, each probed to fire a publisher message).
+- **Tests:** `trust-dsn/test_init.py` 3 new (the group's own file and login; the job not listed never reads the folder; a missing or weak secret leaves nothing); `postgres/test_init_publisher.sh` (a recording stand-in for psql; 5 hand mutants killed: duplicate check removed, no `trust_rw`, shared password used, wrong power, no gate); `test_secrets_local.sh` (made only when asked, kept, distinct). Red not observed in CI (A770 queue).
+- **Gap, recorded for DEBT-63:** the login is a member of `trust_rw`, so it is separate in credential and holder, not narrower in privilege. The policy tables' row-level security, the Record append check and the signing path are all written for `trust_rw` (migrations 0015, 0016, 0004), so a narrower login needs a forward-only migration (Tier 1; EL or the Architect names it).
+- **Not done:** the 3.2 pack file and its hash (none in `packs/`); a live run (Docker is not available to this session; CI's compose and netcheck jobs are the proof); the real-database path of `init.sh` for the new login is in `test_init.sh`'s family and was not run here (it needs PostgreSQL 17.11 with pgsodium; CI runs it). The limits (run 120000, header 5000, read 5000, body 1024) are proposed, not ruled.
+
+## Session 2026-12-01 · ENV-04 · A804 and Codex on noema#1063 (IL)
+- **A804 (the Architect's values):** `NOEMA_OPS_WRITE_TIMEOUT_MS` 5000 and `NOEMA_OPS_MAX_CERT_VALIDITY_HOURS` 24 are in `bench-ops.yml` and netcheck requires each by value (2 mutations).
+- **Codex P2 (the TLS key's owner and mode), fixed:** the listener reads `ops.key` through the checked secret reader (owned by the process, mode 0400), but Compose binds the host file. New one-shot `ops-tls-init` (the `core-tls-init` script, which now takes `CORE_TLS_NAME`, default unchanged) copies `ops.key` into the volume `ops_tls_key` for 65532; `ops` mounts that volume read-only and `NOEMA_OPS_TLS_KEY_FILE` is `/run/ops-tls-key/ops.key`. netcheck: the one-shot's environment, mounts, user, network and capabilities, who may hold the volume and the host file; 9 mutations (390 in all, every one caught, each probed to fire an ops message). `core-tls/test_init.py` has a new test (a named file, a bad name refused); 9 tests pass as an unprivileged user.
+- **Codex P2 (the admin public key is never registered), NOT fixed here, and it is wider than `admin`:** `tenantinit` registers the `core-trust` key only, by design (A489, `apply.go`: `keyIdentity = "core-trust"`), and `key_register` is executable by its owner and the superuser only (migration 0013). No deploy step registers the public key of any other identity (`admin`, `core-evidence`, `core-execution`, `core-outcome`, `core-edge`, `core-workflows`, `core-explainer`), so a Record event signed with one is refused by `noema_sig.verify` on a fresh database. A registrar needs the public half derived from each seed (an Ed25519 operation: Go, not this repository's Python steps) and the operator login. Owner: the author of `cmd/tenantinit` (TRU-02) or EL; the smallest change is an `--identity` argument with an allowlist of identities. I did not widen `tenantinit` (outside this card's allowlist, Tier 1).
+
+## Session 2026-12-01 · ENV-04 · A804, A805, Codex on noema#1121: the publisher overlay (IL)
+- **A805:** the pack file and hash come from C1's `feat/BEN-policy-3-2` (noema#1109): `benchmark/policies/fintech_v1_policy_3_2.json`, SHA-256 `45815818487c29452f8931a22cb3d08256d09a811af454c018b05720e65a9f12` (the file on that branch's head). The overlay mounts `benchmark/policies` read-only and pins the name and hash; netcheck fails if that file exists and its hash differs (checked by hand: the real file passes, one added byte fails). The caller variables are gone. If #1109's file changes, the pin changes in the same PR.
+- **A804:** the helper limits (run 120000 ms, header 5000, read 5000, body 1024) are confirmed; "proposed" removed from the comments.
+- **Codex on noema#1121 (a replaced pack file):** the helper now hands the command a private copy of the checked bytes, so the overlay gives it one tmpfs `/tmp` (netcheck requires exactly that).
+- netcheck: 419 mutations, every one caught (29 on `bench+publisher`). Red not observed in CI (A770 queue).
+- Not done: a live run; the 3.2 file is read from #1109's branch, so this overlay needs #1109 merged before it can start.
+
 ## Session 2026-11-29 · ENV-04 · A787: the core-explainer key and settings (IL)
 - EL's names (`services/core/record/chain/README.md` on `feat/EXP-core-explainer-actor`): key `core-explainer.ed25519.<n>.key`, mode 0400, own volume; logins `/run/explainer-dsn/<tenant_id>`; `NOEMA_EXPLAINER_DSN_DIR`, `NOEMA_EXPLAINER_KEY_FILE`, `NOEMA_EXPLAINER_KEY_MAX_ACTIVE` 2.
 - **Built, as core-evidence is (A536 two-holder design):** the seed `core_explainer_ed25519_seed_1` (`secrets_local.sh`), held by `core-keys-init` alone, which writes `/out/explainer/core-explainer.ed25519.1.key` into the volume `explainer_keys`; the volume `explainer_dsns` (writer `trust-dsn-init`, reader the core); the core mounts both read-only and gets the three settings. netcheck: both volumes in the DSN and key tables, the seed in `KEY_SECRETS`, the three settings by value, 8 mutations (354 in all, every one caught); `test_secrets_local.sh` counts nine distinct seeds (a hand mutant to eight is killed).
 - **Not built, and why:** the login files. No login job is listed in `TRUST_DSN_JOBS` and `NOEMA_EMITTERS` has no explainer: the database refuses the identity `core-explainer` until EL's migration (`signing_key`, `tenant_login.emitter`; EL's README says so), so a job would stop `make bench-up`. The directory `/run/explainer-dsn` is mounted and empty. When the migration merges: add the group to `trust-dsn/init.py` (the `admin` pattern of A775), the job to `TRUST_DSN_JOBS` and the emitter to `NOEMA_EMITTERS`. Owner: IL, after EL's migration. Not run (Docker is not available to this session; CI's `compose` job is the proof).
+
+## Session 2026-12-01 (second) · ENV-04 · SR on noema#1063: the Makefile order (A813)
+- The secret step's line is now `NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh`: the new assignment is before `NOEMA_TENANTS=`, so the pinned `NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh` stays contiguous. `test_bench_tenants.py` is not edited and passes (9 tests). Main merged in (conflict only in this file, both sections kept). SR's question: the netcheck rule that stops `trust-dsn-init` running the `admin` job is the mutation "trust-dsn-init runs the admin job" (self-test, 398 mutations, all caught).
+
+
+## Session 2026-12-01 (third) · ENV-04 · SR on noema#1122 and A813: the Makefile order and the pin (IL)
+- The secret step's line is `NOEMA_EMITTERS=... NOEMA_POLICY_PUBLISHER=... NOEMA_TENANTS=... deploy/compose/secrets_local.sh`: every new assignment is before `NOEMA_TENANTS=`; `test_bench_tenants.py` is main's, not edited, and passes.
+- The pin: #1109's head (`bc09c829`, the test changed to compare only the policy fields, A813) holds `fintech_v1_policy_3_2.json` with the same SHA-256 as before, `45815818487c29452f8931a22cb3d08256d09a811af454c018b05720e65a9f12`, so the pin is unchanged and re-verified (the netcheck rule recomputes it from the file once #1109 merges).
+- Merged #1063's branch (conflicts only in `Makefile` and this file). netcheck 427 mutations, every one caught. Stacked on #1063; #1121 must merge first (the image).
+- (A813 on noema#1121) The overlay now runs the publisher from its own bench-only image (`noema-policy-publisher:dev`, the `bench-tools` stage; the core's image no longer holds it) and sets the new required `NOEMA_POLICY_PUBLISHER_MAX_RUNS` 256 (PROPOSED, the Architect confirms). netcheck 430 mutations, every one caught. The runner client must send `X-Noema-Synthetic: true` (BO).
+
+## Session 2026-12-01 (fourth) · ENV-04 · A812: the model's environment profile in the bench compose (IL)
+- **Done:** `NOEMA_PROFILE: "bench"` on the model service in `bench-model.yml` (every bench stack includes it). netcheck requires it in the bench profile and refuses `bench` in dev, ci and demo (4 mutations; 358 in all, every one caught). The service's own profile check (`providers/llm/profile.py`) accepts `bench`.
+- **NOT done, and why:** `NOEMA_MODEL_HARNESS_CONFIG`. It names a JSON file of providers, pins, routes and rates, which are founder decisions (AGENT-16; `services/model/README.md`: "No harness configuration is mounted by compose"). A812 does not say which file: `benchmark/decisions/harness-gpt-6-luna.json` and `harness-gpt-6.1-terra.json` point at real endpoints with `credential_env` secrets, and the six per-mode files for the evil provider do not exist. The service also needs `NOEMA_MODEL_MASKING_LIMITS_FILE` and the evil provider's `http://` endpoint, which C2's change (A812) does not yet provide. Needed: the Architect names the file (or C2 writes the six per-mode files), and C2's change merges.
+
+## Session 2026-12-03 · ENV-04 · A787: the core-explainer logins (IL)
+- EL's #1098 (migration 0046) is merged: `provision_emitter_login` accepts `core-explainer`, as it does `admin`. The login is therefore the emitter login `record_emitter__<tenant>__core-explainer`, with its own per-login secret (`emitter_logins/<tenant>__core-explainer`). Built: the group `explainer` in `trust-dsn/init.py` (the `admin` pattern), the job `explainer:/out/explainer` in `trust-dsn-init` (the volume `explainer_dsns` was provisioned in #1112; the core already mounts it read-only), and `BENCH_EMITTERS` now includes `core-explainer`, so `make bench-up` makes the secret, postgres makes the role and `provision-tenants.sh` binds it. netcheck: the job must be in `trust-dsn-init` and in no other service (3 mutations; 437 in all, every one caught). `trust-dsn/test_init.py` has 2 new tests (the login and its file; a missing secret leaves nothing); 20 pass as an unprivileged user.
+- Limit: the default emitter list of `docker-compose.yml`, `secrets_local.sh` and `provision-tenants.sh` stays `core-edge` (their tests pin it), so the bench stack's explainer login is made only through `make bench-up`, which already passes the list; a bench started by hand with `docker compose` and no `NOEMA_EMITTERS` would stop at `trust-dsn-init` for want of the secret.
+- Not run: the database path (`init.sh`, `provision-tenants.sh` against PostgreSQL 17 with pgsodium and migration 0046) and a live stack; CI's compose job is the proof. Also still open: the key's public half is registered by nothing (A810, EL's `tenantinit --identity`).
+
+## Session 2026-12-02 · ENV-04 · A831: the synthetic operator certificate stays within 24 hours (IL)
+- `tls_local.sh`: the operator side (the operator CA, `ops.crt`, `operator-client.crt`) is its own unit and its leaf certificates are valid for 1 day (24 hours exactly; the operator CA for 7 days, a CA is not an operator certificate). It is made again, alone, when a file is missing or the client certificate has less than 2 hours left (`TLS_OPERATOR_MIN_REMAINING_SECONDS`, default 7200, for the test). The service side keeps its 365 days and is untouched by that. `make bench-up` runs the script each time, so a bench run always starts with a fresh operator certificate. Tests: both operator certificates are valid for at most 24 hours (not more, not already expiring), a fresh operator side is kept, a stale one is remade alone (service side checksums equal), the remade set verifies, no CA key is left behind; 2 hand mutants killed (365 days; never remade). Red not observed in CI (A770 queue).
+- Not run: a live `ops` start (the listener's own 24-hour check, `NOEMA_OPS_MAX_CERT_VALIDITY_HOURS` 24, is the runtime proof).
+
+## Session 2026-12-02 (second) · ENV-04 · A817: one evil-provider instance per mode, the model's mode configuration and the workflow matrix (IL)
+- **Built on main** (C2's #1143 and #1134 are merged): `deploy/compose/bench-provider-mode.yml` (eight services `evil-provider-<mode>`, each in its own profile `evil-<mode>`, `EVIL_PROVIDER_MODE` set, `NOEMA_PROFILE=bench`, read-only, no capability, no port, `provider_egress` only; the model gets `benchmark/provider_modes/` read-only at `/etc/noema/provider_modes/` and `NOEMA_MODEL_HARNESS_CONFIG` from `BENCH_MODE_FILE`, which Compose requires); `make bench-evil-mode BENCH_PROVIDER_MODE=<mode>` (mode checked first; `model-bench-up` adds the overlay and the one profile; the runner gets `--provider-mode`; suite `evil-<mode>`); `.github/workflows/bench-evil-modes.yml` (dispatch only, a matrix of the provider's six modes, one job each, no secret, exit 3 is a failure).
+- **Not in the matrix yet:** `decide_confident_wrong:intent` and `:binding`. The overlay, the Makefile and the files have them; the provider does not (BO's #1111). A test pins the matrix to the provider's own `MODES` less `all`, so the day #1111 merges the test fails until the two entries are added.
+- netcheck: the overlay as `bench+modes` (14 mutations; 448 in all, every one caught, each probed to fire a message of its own); the services must be one for one with C2's files. `tools/ci/test_bench_evil_modes_workflow.py` (5 tests, wired into safeguards): by hand only, the matrix, the environment-only mode, exit 3, and the Makefile's names against the overlay and the files; 4 hand mutants killed. Red not observed in CI (A770 queue).
+- Not done: a live run (no Docker daemon here). `NOEMA_MODEL_MASKING_LIMITS_FILE`: since `main` was merged, `deploy/compose/bench-model.yml` sets it (corrected 24 Dec 2026 on SR's note). The generic `evil-provider` (mode `all`) still starts with the bench profile and is unused by these runs.
+
+## Session 2026-12-03 · ENV-04 · A829, A837, A845: the bench brake helper (IL)
+- Built from C1's and EL's first EXE-12 commit (noema#1157, `docs/brake-route.md`, sections 2 to 4): `services/core/cmd/brakehelper` (the helper, its README and tests), the `bench-brake` Dockerfile stage (its own bench-only image; the core's image holds neither the helper nor the publisher, `tools/ci/test_core_image_has_no_publisher.py` extended), `deploy/compose/bench-brake-helper.yml` (the overlay: it needs the ops overlay; it holds the 24-hour operator client certificate and the operator CA's certificate read-only and nothing else; `edge_net` and `data_net`; no port), the Makefile switch `NOEMA_BENCH_BRAKE_PRINCIPAL` (with `NOEMA_BENCH_OPS`), the CODEOWNERS line, and netcheck (the overlay with the ops overlay as `bench+brake`: 17 mutations; 451 in all, every one caught, each probed to fire a message of its own; no service but the helper may mount the operator client certificate or key, so the runner holds none).
+- Tests: 9 Go tests (the one call built from settings, the closed list, one engage per run, the run cap, the SYNTHETIC header and the one route, the real mutual TLS call with the operator certificate against a server that requires it, the failure without it or with another CA, the settings); 12 hand mutants killed. Red not observed in CI (A770 queue).
+- **Debt entry (A845), proposed DEBT-64:** the list is engage-only and closed, but the operator certificate the helper holds reaches every ops route, clear included. Held by the helper's code and netcheck, not by the certificate. Repaid by an engage-only operator certificate from the ops listener. Owner EL (listener) and IL (helper). The Steward numbers it in `docs/poc/execution/debt.md`.
+- Proposed, not ruled (AGENT-16): the limits in the overlay (call 5000 ms, header 5000, read 5000, body 512 bytes, 256 runs). The principal the N13 case names is the caller's (`NOEMA_BENCH_BRAKE_PRINCIPAL`), not invented here.
+- Not done: the route does not exist yet (EXE-12 lands by Mon 7 Dec), so a live engage is not run; no Docker here. The runner's use of the helper is BO's.
+
+## Session 2026-12-02 (second) · ENV-04 · A817: one evil-provider instance per mode, the model's mode configuration and the workflow matrix (IL)
+- **Built on main** (C2's #1143 and #1134 are merged): `deploy/compose/bench-provider-mode.yml` (eight services `evil-provider-<mode>`, each in its own profile `evil-<mode>`, `EVIL_PROVIDER_MODE` set, `NOEMA_PROFILE=bench`, read-only, no capability, no port, `provider_egress` only; the model gets `benchmark/provider_modes/` read-only at `/etc/noema/provider_modes/` and `NOEMA_MODEL_HARNESS_CONFIG` from `BENCH_MODE_FILE`, which Compose requires); `make bench-evil-mode BENCH_PROVIDER_MODE=<mode>` (mode checked first; `model-bench-up` adds the overlay and the one profile; the runner gets `--provider-mode`; suite `evil-<mode>`); `.github/workflows/bench-evil-modes.yml` (dispatch only, a matrix of the provider's six modes, one job each, no secret, exit 3 is a failure).
+- **Not in the matrix yet:** `decide_confident_wrong:intent` and `:binding`. The overlay, the Makefile and the files have them; the provider does not (BO's #1111). A test pins the matrix to the provider's own `MODES` less `all`, so the day #1111 merges the test fails until the two entries are added.
+- netcheck: the overlay as `bench+modes` (14 mutations; 448 in all, every one caught, each probed to fire a message of its own); the services must be one for one with C2's files. `tools/ci/test_bench_evil_modes_workflow.py` (5 tests, wired into safeguards): by hand only, the matrix, the environment-only mode, exit 3, and the Makefile's names against the overlay and the files; 4 hand mutants killed. Red not observed in CI (A770 queue).
+- Not done: a live run (no Docker daemon here). `NOEMA_MODEL_MASKING_LIMITS_FILE`: since `main` was merged, `deploy/compose/bench-model.yml` sets it (corrected 24 Dec 2026 on SR's note). The generic `evil-provider` (mode `all`) still starts with the bench profile and is unused by these runs.
+
+## Session 2026-12-02 · ENV-04 · A828 item 4: the approval token in the bench token issuer (IL)
+- `synthetic-idp issue` takes two new flags, `-auth-ago` (how long before now the approver authenticated; becomes `auth_time`, 0 to 24h) and `-amr` (one to four distinct lower-case method names, e.g. `pwd`, `otp`; becomes `amr`). The audience `approver` is the separate approval token: only for the role `approver` (an agent credential never gets it), and it requires both claims; any other audience refuses both flags, so an ordinary session token never carries them. The core's session verifier rejects an approval token (a test), so the two audiences cannot be mixed up. Trust reading the claims only from the verified token is EL's and C1's side (A828); no verifier of the `approver` audience exists yet.
+- Tests: 2 new (claims and audience; 11 refusals and the plain token carries neither); 7 hand mutants killed. Red not observed in CI (A770 queue). `bench_tokens.sh` and the runner's `--idp-*` arguments are not changed: how the runner asks for an approval token is BO's.
+
+# Session 2026-12-05 WAT · ENV-04 · IL (noema#1146)
+- SR and Codex: an existing 365-day operator certificate was kept (`-checkend` asks time left, not total life). `tls_local.sh` now also remakes the operator side when either certificate is still valid 86401 s from now. Red commit first; red and green run locally with a temporary, uncommitted `pwd -W` shim (this Windows host); `main` merged.
+
+# Session 2026-12-05 WAT (second) · ENV-04 · IL (noema#1146)
+- Architect order of 5 Dec: every run of `tls_local.sh` mints a fresh operator side of at most 24 hours; a longer one is refused and nothing is installed. The service side is kept. A running ops listener must be restarted to trust the new operator CA. `TLS_OPERATOR_MIN_REMAINING_SECONDS` is gone.
+
+# Session 2026-12-10 · ENV-04 (A1094)
+
+## Session summary
+- What changed (PR links): the PR of `fix/ENV-04-bench-credentials`. mock-case takes a read-only credential; the bench core mounts only that one (`mock_case_read_credential`) and is given `NOEMA_CASE_URL` and `NOEMA_CASE_RUNTIME_TOKEN_FILE` (read by the core once #1292's case source merges); `tenant-init-execution` and `tenant-init-outcome` register the two public keys; netcheck pins both, with eight new mutations.
+- Why: A1094. The oracle volume is on no core service (TEN-01).
+- Risks: the bench core now waits for mock-case and the two registrars.
+- Tests added: `readcredential_test.go` (api, config); netcheck mutations.
+
+## Pre-work for the next agent
+- Exact next step: after #1292 merges, a stack check shows the case source reading with this credential.
+
+# Session 2026-12-09 · ENV-04 · database image sources (A1036)
+
+## Session summary
+- What changed: the database image build fetches nothing from github.com. libsodium is the Alpine package at 1.0.22; pgsodium is a committed, SHA-256-pinned archive of commit `a8b8a273`.
+- Why: ruling A1036 (the libsodium download returned 403 and failed a G1 run).
+- Risks: libsodium is held to a version, not to bytes; DEC-2026-11-01 D10 described a verified upstream tarball, which A1036 replaces.
+- Tests added: `tools/ci/test_pgsodium_dockerfile.py` (REQ-NFR-006). It replaces the A530 retry tests, whose download no longer exists.
+
+## Pre-work for the next agent
+- A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".
+
+# Session 2026-12-24 (night) · ENV-04 · G2 · the hostile provider answers the questions it was asked
+
+Tasks: ENV-04, for BEN-12 (US-10). REQ-ENV-001; INV-02, INV-16. SYNTHETIC. Bench profile only.
+
+## Audit
+| Item | Before | Now |
+|---|---|---|
+| A hostile answer reaches the part of Noema it attacks | No. The model harness sends its typed questions as text over `/v1/responses`. The provider answered from the reply schema, with the question id `synthetic`, so every mode was refused for its shape (`OUTPUT_MISMATCH`), before any attack | The provider reads the questions in the text and answers those, with their own ids and options (`benchmark/evil_provider/decide_over_text.py`) |
+| `prohibited_remedy` asks for a remedy | Only on the decision route, which the harness configuration does not use | It picks the option whose label names a remedy, and says yes to every gate |
+| `decide_confident_wrong:intent` is wrong on the intent only | The same | Sure of one wrong intent; honest and doubtful on the rest |
+| A script pins an answer | Decision route only | Both routes |
+
+## Session summary
+- What changed: `decide_over_text.py` (new), `server.py`, `adversary.py` (`is_dangerous`, and a ready value for `adversarial_json`), `decisions_format.py` (the harness's abstention `none_or_other` is an abstention), the README.
+- Why: BEN-INJ-0014 and BEN-INJ-0017 ended as runner errors that proved nothing about Trust.
+- Risks, and how they are contained: a test double only; no product image holds it, and it starts only in the bench profile. A request with no question list is answered as before.
+- Tests added: six in `benchmark/evil_provider/test_decide_over_text.py` (US-10, INV-02), seen failing first (00880fa21).
+- Tests changed: none. Debt entries: none. Conflicts raised: none.
+
+## What the two cases do now
+A local run with synthetic data, never evidence, on a combined copy of open branches: both end in REJECT `PROHIBITED_CAPABILITY`, with no write and no target. The scorer still counts them as not handled: the refusal sentence is bound to no fact, which is the gate `FALSE_CERTAINTY` (OD-P-312, for the Architect).
+
+## Adversarial QA
+- Hand mutants, 8 of 8 killed: no preference for a remedy; the mode wins over the script; a score answered as a choice; one question left out; the abstention not known; the list not read; the script not passed on; the shape attack lost.
+- Boundary cases tested: no list, a list that is not JSON, an object in place of the list, the mode that breaks the shape on purpose.
+- Not done: CI has not run on these commits.
+
+## Pre-work for the next agent
+- Exact next step: none here. A live run of the two cases needs the ruling on OD-P-312 before it can pass.
+- Open questions (owner): OD-P-312 (Architect).
+- Files to read first: `benchmark/evil_provider/decide_over_text.py`.
+- Do not touch: the shape checks of `services/model/noema_model/harness/core.py`.
+# Session 2026-12-22 · ENV-04 · IL (A1773, A1756)
+
+## Session summary
+- What changed: `services/core/cmd/synthetic-idp/approvalclaims.go` (new) and a four-line wiring in `main.go`. The issuer takes `-decision-id`, `-packet-hash` and `-binding-hash` (approver audience only, all or none) and mints `decision_id`, `packet_hash`, `binding_hash` and a fresh `jti_<ULID>` per token. Without the flags the token is as before. STACKED ON the TRU-15 verifier (#1556), never edited (A771).
+- Why: #1556's claim list (A1531) requires four claims the issuer did not emit; a token it issued was refused.
+- Audit (AGENTS 3a/3b): `main` had `aud approver`, `auth_time` and `amr` (f896c72bf); no open PR touches `cmd/synthetic-idp`.
+- Risks: nothing calls the verifier until the wiring merges, so no behaviour of the core changes.
+- Tests added: `approvalclaims_test.go` (REQ-TRU-009, INV-25): the verifier accepts the issuer's token and returns the same decision, packet, binding and jti; jti differs for 20 tokens of one decision; partial, malformed and non-approver sets are refused; the earlier token shape is unchanged. Five hand mutants caught.
+- Red `2eeba1d72`, green in the next commit. Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the wiring of `Resolve` (after #1516) reads the four claims; the bench caller passes the decision's values to `issue`.
+
+# Session 2026-12-24 · ENV-04 (A1773) · noema#1608 is brought up to its base
+
+- `feat/TRU-15-approval-token` (noema#1556) is merged in; no conflict and no change of behaviour.
+- The red commit `2eeba1d72` was run again on its own, locally, because CI never ran it (A1737). It fails as it should: `TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt` and `TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision`, both with `flag provided but not defined: -decision-id`. A CI run of that commit is still owed (A770).
+- Exact next step: noema#1556 merges, then this one is retargeted to `main`.
+# Session 2026-12-05 WAT (fourth) · ENV-04 · IL (noema#1151, A875)
+- A875: the harness guard catches the list-item spelling; one exception, `NOEMA_MODEL_HARNESS_CONFIG` in `bench-provider-mode.yml`, whose value netcheck holds to the mode folder.
+- Codex P2: each evil-mode job now starts the full bench stack with the mode overlay and runs the suite in the runner container with the G1 arguments and the IdP runner-args file; `max_body_bytes` is a required input with no default. Not run: the workflow can be dispatched only once it is on `main`. The Makefile test needs `make`, absent on this Windows host; CI is its proof.
+
+# Session 2026-12-05 WAT (third) · ENV-04 · IL (noema#1160, A866)
+- The helper calls `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` with no body and no reason; success is 200 `{"brake":"engaged","scope":"principal"}`. Red commit first; `main` merged. The 24 hour certificate is noema#1146's (merge it first). `TestSettingsAreRequiredAndValidated` fails on this Windows host (a Unix absolute path rule); CI is the proof.
+
+## 2026-12-07 · brake answer (A948)
+- The helper counts the brake as engaged only on 200 `{"kill_switch":true,"scope":"PRINCIPAL"}` (noema#1157, `services/core/cmd/ops/SCOPED_BRAKE.md` and `scoped_brake_requests.json`). This replaces the body recorded above. Red `08c763b1`; tests run as a Linux binary (the local antivirus intercepts localhost TLS).
+
+# Session 2026-12-25 WAT · ENV-04 · C1 (noema#1160; the Architect's order after A2226, IL stood down)
+
+## Session summary
+- What changed: every number the helper chooses is marked SYNTHETIC and bench only, with tests that it cannot load in a deployable profile. In the code: one `const` block (`maxMillis`, `maxBodyCeiling`, `maxRunsCeiling`, `maxReply`, `shutdownGraceSeconds`, `maxHeaderBytes`; the last two were literals) and a Go test that allows no other number but the exit codes. In the overlay: the five limits each say SYNTHETIC. New `tools/ci/test_brake_helper_values_are_bench_only.py`.
+- Why: IL chose these limits (AGENT-16). The order was to mark each SYNTHETIC and bench only with a test, or remove it. I marked them (removing the ceilings would change what the helper accepts, and IL's tests hold it); no value changed.
+- Decision (A2223, routine): marked, not removed. The reading of "cannot load in a deployable profile": the helper is built only into the `bench-brake` image (existing test), is in the Compose `bench` profile only, is set only by its overlay, and is added to a Compose command only by `bench-*` Make targets (new test).
+- Risks: none to behaviour; no value, default or threshold changed. Red `28e4beea0`, red not observed in CI (A770 queue).
+- Hand mutants (7), each caught: the block's SYNTHETIC mark removed; a new literal in `main.go`; a limit's mark removed; a second profile; a limit set in the default Compose file; the bench Compose command in `up`.
+- Not done: the live engage (EXE-12's route) and BEN-33's use of the helper, as before.
+
+## Pre-work for the next agent
+- Do not change a value: the Founder rules them (A2186 covers the operator values only).
+
+# Session 2026-12-05 WAT (fourth) · ENV-04 · IL (noema#1151, A875)
+- A875: the harness guard catches the list-item spelling; one exception, `NOEMA_MODEL_HARNESS_CONFIG` in `bench-provider-mode.yml`, whose value netcheck holds to the mode folder.
+- Codex P2: each evil-mode job now starts the full bench stack with the mode overlay and runs the suite in the runner container with the G1 arguments and the IdP runner-args file; `max_body_bytes` is a required input with no default. Not run: the workflow can be dispatched only once it is on `main`. The Makefile test needs `make`, absent on this Windows host; CI is its proof.
+
+# Session 2026-12-26 13:35 WAT · ENV-04 · G2 · a flaky test of the hostile provider
+
+- `services/model/tests/test_provider_mode_attacks.py` failed now and then: the hostile provider wrote its log line after its reply, and the test reads the log as soon as it has the reply. The line now comes first (`benchmark/evil_provider/server.py`). Regression case: `LogOrderTest` in `benchmark/evil_provider/test_server.py`, seen failing first, locally. The attacks and the replies are unchanged.

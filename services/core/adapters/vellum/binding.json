@@ -1,0 +1,46 @@
+{
+  "kinds": {
+    "fin.transaction": "ledger",
+    "acct.customer": "customer"
+  },
+  "commands": {
+    "reverse_failed_debit": {"kind": "fin.transaction", "target_command": "fin.cap.reverse_failed_debit", "subject_param": "original_ref", "drop": ["reason_code"], "rename": {"amount_minor": "amount_minor"}},
+    "refund_unmatched_charge": {"kind": "fin.transaction", "target_command": "fin.cap.refund_unmatched_charge", "subject_param": "original_ref", "drop": ["reason_code"], "rename": {"amount_minor": "amount_minor"}},
+    "place_dispute_hold": {"kind": "fin.transaction", "target_command": "fin.cap.place_dispute_hold", "subject_param": "original_ref", "drop": ["reason_code"]},
+    "update_contact_channel": {"kind": "acct.customer", "target_command": "acct.cap.update_contact_channel", "subject_from_grant": true, "rename": {"channel": "channel", "value": "value", "value_hash": "value_hash"}, "lower": ["channel"], "drop": ["reason_code", "subject_ref"]}
+  },
+  "entities": {
+    "correction": {
+      "kind": "fin.transaction",
+      "id_field": "id",
+      "fields": {},
+      "effects": [
+        {"command": "reverse_failed_debit", "id": "effect", "link_field": "corrects", "fields": {"kind": "REVERSAL"}},
+        {"command": "refund_unmatched_charge", "id": "effect", "link_field": "corrects", "fields": {"kind": "REFUND"}}
+      ]
+    },
+    "hold": {
+      "kind": "fin.transaction",
+      "id_field": "id",
+      "fields": {},
+      "effects": [
+        {"command": "place_dispute_hold", "id": "effect", "link_field": "subject", "fields": {"status": "ACTIVE"}}
+      ]
+    },
+    "profile": {
+      "kind": "acct.customer",
+      "id_field": "id",
+      "fields": {
+        "status": {"fact": "status", "values": {"ACTIVE": "ACTIVE", "SUSPENDED": "SUSPENDED"}},
+        "contact_updated": {"fact": "contact_updated", "values": {"NO": "NO", "YES": "YES"}},
+        "new_contact_verified": {"fact": "new_contact_verified", "values": {"NO": "NO", "YES": "YES"}},
+        "current_channel_kind": {"fact": "current_channel_kind", "values": {"EMAIL": "EMAIL", "PHONE": "PHONE"}},
+        "contact_recently_changed": {"fact": "contact_recently_changed", "values": {"NO": "NO", "YES": "YES"}},
+        "pending_value": {"fact": "pending_value", "text": true}
+      },
+      "effects": [
+        {"command": "update_contact_channel", "id": "subject", "fields": {"contact_updated": "YES", "status": "ACTIVE"}}
+      ]
+    }
+  }
+}

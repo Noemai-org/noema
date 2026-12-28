@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "clarification_id": "req_abc",
+  "question": "On which day, or at what time, did this happen?",
+  "slot_type": "TimeRef",
+  "accepted_input": "TEXT"
+}

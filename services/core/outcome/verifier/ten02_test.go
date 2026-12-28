@@ -10,8 +10,8 @@ package verifier_test
 // REQ-VER-001). Generated identifiers (verdict, evidence, recovery request IDs) are ULIDs and differ by design; they are the
 // only fields left out. The signed document is not compared for the same reason: it carries the verdict ID.
 //
-// WHAT THIS DOES NOT SHOW: a replay against the real mock-case or a real database. The reads are scripted by this package's
-// test reader (decision logic, including answers mock-case cannot produce); fault evidence comes from the end-to-end tests with
+// WHAT THIS DOES NOT SHOW: a replay against a real target or a real database. The reads are scripted by this package's
+// test reader (decision logic, including answers a real target cannot produce); fault evidence comes from the end-to-end tests with
 // real FaultPlans. TEN-02 therefore covers the decision, not the wire.
 
 import (
@@ -56,7 +56,7 @@ func ten02Scenarios() []ten02Scenario {
 			Reads: "BY_KEY/1/1/OK/0;BY_TRANSACTION/1/1/OK/0", Recovery: true, VerifiedAt: verifiedAt}},
 		{"acknowledged but absent", func(w *world) { absent(w); w.store.receipt.State = "ACKNOWLEDGED" }, ten02Outcome{Verdict: verifier.NotAchieved,
 			Reason: verifier.ReasonPostconditionUnchecked, Predicate: "false", Reads: "BY_KEY/1/1/OK/0;BY_TRANSACTION/1/1/OK/0", Recovery: true, VerifiedAt: verifiedAt}},
-		{"incomplete page", func(w *world) { w.read.byKey = []step{{page: verifier.CasePage{Complete: false}}} }, ten02Outcome{Verdict: verifier.Unknown,
+		{"incomplete page", func(w *world) { w.read.byKey = []step{{page: verifier.TargetPage{Complete: false}}} }, ten02Outcome{Verdict: verifier.Unknown,
 			Reason: verifier.ReasonIncompleteRead, Predicate: "nil", Reads: "BY_KEY/1/1/OK/0", Recovery: true, VerifiedAt: verifiedAt}},
 		{"malformed read", func(w *world) { w.read.byKey = []step{{err: &verifier.ReadError{Kind: verifier.ReadMalformed}}} }, ten02Outcome{Verdict: verifier.Unknown,
 			Reason: verifier.ReasonMalformedRead, Predicate: "nil", Reads: "BY_KEY/1/1/MALFORMED/0", Recovery: true, VerifiedAt: verifiedAt}},

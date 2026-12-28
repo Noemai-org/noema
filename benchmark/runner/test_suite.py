@@ -31,7 +31,7 @@ def copy_suite(keep_oracle: bool = True) -> Path:
 class Load(unittest.TestCase):
     def test_every_generated_case_loads_with_its_fixture(self) -> None:
         suite = load_suite(suite_dir())
-        self.assertEqual(len(suite.cases), 320)
+        self.assertEqual(len(suite.cases), 327)
         self.assertEqual(suite.invalid, [])
         for lc in suite.cases:
             self.assertEqual(lc.fixture["fixture_id"], Path(lc.case["known_facts_fixture"]).stem)
@@ -40,7 +40,7 @@ class Load(unittest.TestCase):
     def test_the_runner_never_reads_the_oracle_documents(self) -> None:
         """The oracle is for the scorer and the oracle client; the runner needs none of it to drive a case (INV-22)."""
         d = copy_suite(keep_oracle=False)
-        self.assertEqual(len(load_suite(d).cases), 320)
+        self.assertEqual(len(load_suite(d).cases), 327)
         seen: list[str] = []
         original = Path.read_text
 

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/candidates-request.v3.json",
+  "title": "Candidate read request",
+  "description": "Version 3 (rulings A1184 and A1187(3); AGENT-15): the candidates search of a resource kind that the loaded pack marks `time_bounded: false`. It is version 2 with one change: `filters` may be empty, because such a search has no time window. The search is limited to `tenant_id` and `principal_ref`, which the caller takes from the authenticated session, and an answer that reaches the result cap is incomplete and is refused. A kind that is time-bounded (the default) is asked with version 2. v2 is not edited.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's own version, major.minor; major 3.",
+      "type": "string",
+      "pattern": "^3\\.[0-9]+$"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+    },
+    "principal_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+    },
+    "resource_kind": {
+      "description": "<vertical>.<kind> of the resource to read, from the pack.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*$"
+    },
+    "filters": {
+      "description": "A map keyed by pack attribute (A905).",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "#/$defs/AttributeKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Filter"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "correlation_id",
+    "principal_ref",
+    "resource_kind",
+    "filters"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "AttributeKey": {
+      "description": "A pack attribute key.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "Filter": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RangeFilter"
+        },
+        {
+          "$ref": "#/$defs/WindowFilter"
+        },
+        {
+          "$ref": "#/$defs/TextFilter"
+        },
+        {
+          "$ref": "#/$defs/EqualsFilter"
+        }
+      ]
+    },
+    "RangeFilter": {
+      "description": "Inclusive integer bounds in the attribute's own unit; min must not exceed max (checked by the reader). `unit` is present when the attribute is an amount: an ISO 4217 code or a pack unit.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "RANGE"
+        },
+        "min": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+        },
+        "max": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+        },
+        "unit": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/CurrencyCode"
+            },
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/PackUnit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "WindowFilter": {
+      "description": "Inclusive window on a time attribute; from must not be after to (checked by the reader).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "WINDOW"
+        },
+        "from": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "TextFilter": {
+      "description": "Untrusted user text (REQ-CTX-007), 1 to 64 characters.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "TEXT"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "EqualsFilter": {
+      "description": "One value of the attribute's value set, which the pack declares (an upper-case token).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "EQUALS"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

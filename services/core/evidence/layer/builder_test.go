@@ -22,12 +22,17 @@ var readAt = time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC) // SYNTHETIC
 
 // failingIDs fails the nth Record event ID, so the append of that event fails (EC-E16).
 type failingIDs struct {
-	inner chain.IDSource
-	fail  bool
+	inner    chain.IDSource
+	fail     bool
+	failFrom int // when positive: the first event whose append fails, counted from 1
+	events   int
 }
 
 func (f *failingIDs) ID(prefix string) (string, error) {
-	if f.fail && prefix == "recev" {
+	if prefix == "recev" {
+		f.events++
+	}
+	if prefix == "recev" && (f.fail || f.failFrom > 0 && f.events >= f.failFrom) {
 		return "", errors.New("synthetic: the Record refused the event")
 	}
 	return f.inner.ID(prefix)
@@ -43,7 +48,7 @@ func newBuilder(t *testing.T, w *world, tenant string, failAppend bool) (*layer.
 
 func observation(tenant string, class layer.ReadClass) layer.Observation {
 	return layer.Observation{
-		TenantID: tenant, CorrelationID: "corr_synthetic01", Source: "fin.src.core_ledger", SourceRecordID: "rec-1", ReadBy: "TRUST",
+		TenantID: tenant, CorrelationID: "corr_synthetic01", Source: "sim.src.core_ledger", SourceRecordID: "rec-1", ReadBy: "TRUST",
 		EffectiveAt: readAt.Add(-time.Minute), AuthorityClass: "AUTHORITATIVE_FOR:debit_posted_or_reversed",
 		ResourceScope: "res_synthetic", PrincipalScope: "prn_synthetic", Sensitivity: "S3_financial_pii",
 		Read:    layer.Read{Class: class, Determinate: true, ReadAt: readAt},
@@ -109,11 +114,11 @@ func TestTheItemCarriesTheSourceAndTheTimesTheBuilderStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.Source != "fin.src.core_ledger" || !item.ReadAt.Equal(readAt) || !item.EffectiveAt.Equal(readAt.Add(-time.Minute)) || item.EffectiveFreshnessSeconds != 300 {
+	if item.Source != "sim.src.core_ledger" || !item.ReadAt.Equal(readAt) || !item.EffectiveAt.Equal(readAt.Add(-time.Minute)) || item.EffectiveFreshnessSeconds != 300 {
 		t.Fatalf("item = %+v, want the source, the read time, the effective time and 300 seconds", item)
 	}
 	stored := w.rows(t, `SELECT source || ' ' || read_at::text || ' ' || effective_at::text || ' ' || freshness_sla_seconds::text FROM evidence_item WHERE evidence_id = $1`, item.EvidenceID)
-	want := "fin.src.core_ledger 2026-11-05 09:00:00+00 2026-11-05 08:59:00+00 300"
+	want := "sim.src.core_ledger 2026-11-05 09:00:00+00 2026-11-05 08:59:00+00 300"
 	if len(stored) != 1 || stored[0] != want {
 		t.Fatalf("stored row = %v, want %q: the item must say what was stored", stored, want)
 	}

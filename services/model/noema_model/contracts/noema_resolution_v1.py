@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1InvestigationId, CommonV1PackId, CommonV1SchemaVersion
@@ -31,6 +31,7 @@ class NoemaResolutionV1(ContractModel):
     owner_queue: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')] | None = Field(default=None)
     customer_message: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=1000)]
     verified: bool
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['case_ref', 'owner_queue'])
 
 
 NoemaResolutionV1VerdictsItem.model_rebuild()

@@ -84,5 +84,11 @@ func (p *Process) fatalChans() []<-chan error {
 	if p.Surfaces != nil && p.Surfaces.Recovery != nil {
 		chans = append(chans, p.Surfaces.Recovery.Fatal())
 	}
+	if c := p.Components.OutcomeWatch.Fatal(); c != nil {
+		chans = append(chans, c)
+	}
+	if c := p.ExecutionRecovery.Fatal(); c != nil {
+		chans = append(chans, c)
+	}
 	return chans
 }

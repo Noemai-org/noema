@@ -1,0 +1,8 @@
+{
+  "slot_key": "synth.slot.original_item:synth.record:R1",
+  "slot_epoch": 1,
+  "capability_id": "synth.cap.fix_item",
+  "grant_id": "grt_synth0002",
+  "decision_id": "dec_synth0002",
+  "finding_id": "fnd_synth0001"
+}

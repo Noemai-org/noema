@@ -74,7 +74,7 @@ func TestConfigNeedsExactlyOneWayToPlaceTheControlListener(t *testing.T) {
 	}
 }
 
-func TestTheDataListenerMayBeAPortAloneButNeverEmptyOrMalformed(t *testing.T) { // like mock-case's case API: the networks the container joins decide who reaches it
+func TestTheDataListenerMayBeAPortAloneButNeverEmptyOrMalformed(t *testing.T) { // the networks the container joins decide who reaches it
 	g, r := env(map[string]string{"STANDIN_DATA_LISTEN": ":8093"})
 	if c, err := standin.LoadConfig(g, r); err != nil || c.DataListen != ":8093" {
 		t.Fatalf(":8093 must be accepted for the data side: %+v %v", c, err)

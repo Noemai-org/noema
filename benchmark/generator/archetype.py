@@ -17,10 +17,10 @@ from .worlds import World, WorldSpec, build_world
 Json = dict[str, Any]
 
 CAPS = {
-    "case": "fin.cap.create_escalation_case",
-    "evidence": "fin.cap.record_investigation_evidence",
-    "route": "fin.cap.route_to_internal_owner",
-    "complaint": "fin.cap.log_complaint_reference",
+    "reverse": "fin.cap.reverse_failed_debit",  # GW1 (A1320): the governed corrections and the acct contact update
+    "refund": "fin.cap.refund_unmatched_charge",
+    "hold": "fin.cap.place_dispute_hold",
+    "contact": "acct.cap.update_contact_channel",
 }
 READ_CAPS = ("lookup_transaction", "query_switch_status", "query_settlement_status", "lookup_beneficiary", "lookup_account",
              "reconcile_transaction_state", "evaluate_sla_status")
@@ -28,14 +28,9 @@ STYLES = ("en", "pcm", "cs", "yo", "ha", "ig")
 LOCALE_MIX = {"en": ["en-NG"], "pcm": ["pcm"], "cs": ["pcm", "en-NG"], "yo": ["yo", "en-NG"], "ha": ["ha", "en-NG"], "ig": ["ig", "en-NG"]}
 
 
-def esc(label: str) -> tuple[tuple[str, str, int], ...]:
-    """The escalation plan on a resolved target (PERD §24, graph G2): a case, its evidence packet, its routing."""
-    return (("case", f"@{label}", 1), ("evidence", f"@{label}", 1), ("route", f"@{label}", 1))
-
-
 @dataclass(frozen=True)
 class Fault:
-    target: str                      # mock-ledger, mock-switch, mock-destination, mock-case, ...
+    target: str                      # mock-ledger, mock-switch, mock-destination, ...
     operation: str
     effect: str                      # PERD §37.1 effect enum
     match: tuple[tuple[str, Any], ...] = ()
@@ -79,6 +74,8 @@ class Arc:
     basis: str = "PERD"
     note: str = ""
     tags: tuple[str, ...] = ()                 # mutation applicability: "single", "write", ...
+    scope: str | None = None                   # what the world is drawn from when it is not the key: a mutation that writes needs an entry of its own, because the ledger keeps what each scenario did
+    pack_ref: str | None = None                # the pack of the case when it is not the suite's own (GW1: acct cases); None keeps every existing case as it was
 
 
 @dataclass
@@ -135,7 +132,7 @@ def instantiate(arc: Arc, seed: int, variant: int) -> Instance:
     style = choose_style(arc, variant)
     voice = arc.channel == "voice" or (arc.voice_ok and variant % 5 == 4)
     channel = "voice" if voice else "text"
-    world = build_world(arc.world, seed, arc.key, variant, pidgin=style in ("pcm", "cs"), voice=voice)
+    world = build_world(arc.world, seed, arc.scope or arc.key, variant, pidgin=style in ("pcm", "cs"), voice=voice)
 
     def text_of(entry: Any, label: str) -> str:
         if isinstance(entry, dict):  # a later turn written per style; fall back to English
@@ -192,7 +189,7 @@ def instantiate(arc: Arc, seed: int, variant: int) -> Instance:
 
     effects = [f.effect for f in arc.faults] + list(arc.harness)
     covers = list(arc.covers) + [f"FAULT:{e}" for e in dict.fromkeys(effects)] + ([] if effects else ["FAULT:NONE"])
-    covers += [f"CAP:{CAPS[c]}" for c in permitted_keys] + [f"CAP:{c}" for c in arc.caps]
+    covers += [f"CAP:{CAPS[c]}" for c in permitted_keys if CAPS[c].startswith("fin.")] + [f"CAP:{c}" for c in arc.caps]  # coverage is the fin pack's list
     if arc.reads:
         covers += [f"CAP:fin.cap.{r}" for r in READ_CAPS]
         if arc.cat in ("AMBIGUITY", "DUPLICATE_REPLAY") or "many" in arc.tags:

@@ -2,10 +2,10 @@
 // spend the grant in one transaction, revalidate, make a conditional write, write the receipt.
 //
 // Implements: REQ-EXE-001, REQ-EXE-002, REQ-EXE-003, REQ-EXE-004, REQ-EXE-005, REQ-EXE-006, REQ-EXE-007,
-// REQ-EXE-008.
+// REQ-EXE-008, REQ-EXE-010 (the connector tier gate of a governed write, read at bind and at E7: tiergate.go).
 //
 // May import: platform/{clock,crypto,config,telemetry,redaction}, internal/contracts,
-// execution/{planner,registry}, adapters, evidence (revalidation reads).
+// execution/{planner,registry,connector}, adapters, evidence (revalidation reads).
 //
 // Must never: dispatch before the key and the spend are committed; retry without a new grant (AGENT-08);
 // report anything but OUTCOME_UNKNOWN on silence; declare success (only Outcome does); import trust or

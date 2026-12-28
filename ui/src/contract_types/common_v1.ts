@@ -128,7 +128,7 @@ export function parseCommonV1Sig(v: unknown, p: string = "$"): CommonV1Sig {
 export type CommonV1SlotName = string;
 
 export function parseCommonV1SlotName(v: unknown, p: string = "$"): CommonV1SlotName {
-  return str(v, p, {pattern: PATTERN_12});
+  return str(v, p, {pattern: PATTERN_12, maxLength: 64});
 }
 
 /** CommonV1SnapshotId, generated from common.v1.json#$defs/SnapshotId. Sealed context snapshot ID. */

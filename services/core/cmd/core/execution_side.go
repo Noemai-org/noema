@@ -11,10 +11,16 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
+	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	executorport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/executor"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -50,9 +56,11 @@ type executionIDs interface {
 // executionSeams are the parts other lanes own. A nil seam is a named gap, never a stand-in. The dispatcher and the revalidator are the bridge's over the case adapter, which cmd/core may
 // not import, so they are built where that is allowed and passed in.
 type executionSeams struct {
-	Clock       clock.Clock
-	IDs         executionIDs
-	Keys        controller.KeyVerifier // the grant key ring (E1): HMAC, the same keys Trust signs with
+	Clock clock.Clock
+	IDs   executionIDs
+	Keys  controller.KeyVerifier // the grant key ring (E1): HMAC, the same keys Trust signs with
+	// QualKeys verifies the signature of a connector qualification record (EXE-15; A1024): the verifying half of the qualification key ring (qualsig). The core never signs one.
+	QualKeys    connector.SignatureVerifier
 	Dispatcher  controller.Dispatcher
 	Revalidator controller.Revalidator
 	Intents     ledger.IntentSource
@@ -60,16 +68,37 @@ type executionSeams struct {
 	StepParams  controller.StepParamPolicy // the pack's outcome_bindings read by stepParamPolicyFromPack (A774)
 	Verifier    orchestrator.Verifier      // verifierport.Port, which needs slice 4's request reader
 	Bindings    orchestrator.Bindings      // the Trust adapter
+	Tripwires   map[string]tripwireRules   // what each tenant's packs say of the tripwire (EXE-13); a tenant with no entry has none
 	Log         *slog.Logger               // optional; must run through the redactor
+	// Circuits are the limits of the served packs' circuits (CAP-01, A1580): with them every Controller gates E6 with one circuit per tenant and capability, recorded as core-execution.
+	// Nil, when no served pack gives circuit limits, consults no circuit, as before.
+	Circuits *circuitLimits
+	// Obs, when set, times each Execute, counts noema_grant_reuse_total from the Controller's own answer and times the Record appends of the Execution side (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
 type executionSide struct {
 	Controllers map[string]*controller.Controller
-	Executor    orchestrator.Executor
-	Verifier    orchestrator.Verifier
-	Bindings    orchestrator.Bindings
-	Gaps        []string
+	// Metrics are the counters every Controller of the side shares (A1734: noema_agent_key_list_spend_refusals_total); a registry reads them here when one exists (A722).
+	Metrics  *controller.Metrics
+	Executor orchestrator.Executor
+	Verifier orchestrator.Verifier
+	Bindings orchestrator.Bindings
+	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer, so it is the minimum age of
+	// the sweeper (A2030).
+	ExecuteTimeout time.Duration
+	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
+	Slots map[string]slotReader
+	// Tripwires is the tripwire of each tenant that has rules, or refused ones (EXE-13); startTripwires starts them.
+	Tripwires []*tenantTripwire
+	Gaps      []string
+}
+
+// slotReader is the read-only slot view the Execution side's binder gives (A1437, EXE-05). It writes nothing.
+type slotReader interface {
+	SlotUnresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
+	SlotHeld(ctx context.Context, tenantID, slotKey string) (bool, error)
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting
@@ -115,6 +144,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		{s.Clock == nil, "execution: clock missing"},
 		{s.IDs == nil, "execution: ids missing"},
 		{s.Keys == nil, "execution: grant keys missing"},
+		{s.QualKeys == nil, "execution: qualification keys missing"},
 		{s.Dispatcher == nil, "execution: dispatcher missing"},
 		{s.Revalidator == nil, "execution: revalidator missing"},
 		{s.Intents == nil, "execution: intent source missing"},
@@ -131,23 +161,61 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	if len(side.Gaps) > 0 {
 		return side, nil
 	}
-	rec := &chain.Appender{Clock: s.Clock, IDs: s.IDs, Signers: map[string]chain.Signer{executionWriter: parts.Receipts}}
+	rec := s.Obs.appender(&chain.Appender{Clock: s.Clock, IDs: s.IDs, Signers: map[string]chain.Signer{executionWriter: parts.Receipts}})
 	tenants := make([]string, 0, len(parts.ExecutionPools))
 	for t := range parts.ExecutionPools {
 		tenants = append(tenants, t)
 	}
 	sort.Strings(tenants)
+	side.Metrics = &controller.Metrics{} // A1734: one set of counters for every tenant's Controller
+	var gate controller.Circuits
+	if s.Circuits != nil {
+		pools := parts.ExecutionPools
+		set, err := newCircuitSet(s.Clock, s.Circuits, circuitRecorder{login: func(t string) (*pgxpool.Pool, bool) { p, ok := pools[t]; return p, ok }, app: rec, writer: executionWriter, timeout: execute})
+		if err != nil {
+			return nil, fmt.Errorf("cmd/core: the write circuits: %w", err)
+		}
+		gate = writeCircuits{set: set}
+	}
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
+	slots := make(map[string]slotReader, len(tenants))
 	for _, t := range tenants {
 		pool := parts.ExecutionPools[t]
-		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log}
-		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans},
-			Reval: s.Revalidator, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams}
+		modeGate, err := modegate.NewExecutionGate(pool, s.Clock) // TRU-21, E6b: the setting a grant was bound to must still be the one in force, there and at the spend
+		if err != nil {
+			return side, fmt.Errorf("cmd/core: the mode gate of tenant %s: %w", t, err)
+		}
+		quals := &qualstore.Reader{Pool: pool, Verifier: s.QualKeys} // REQ-EXE-010: read at bind, at E7 and once more in the spend
+		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, Modes: modeGate, Quals: quals}
+		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
+		slots[t] = store
+		var binder controller.Binder = store
+		if w := newTenantTripwire(t, s.Tripwires[t], pool, &tripwire.PGRecorder{TenantID: t, DB: pool, Appender: rec, Timeout: execute}, s.Clock, execute, s.Log); w != nil {
+			side.Tripwires = append(side.Tripwires, w)
+			l.Observe, l.ObserveTimeout = w, execute
+			if w.refused != "" {
+				binder = blockedWrites{store} // A1960
+			}
+		}
+		if s.Log != nil {
+			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
+		}
+		var reval controller.Revalidator = s.Revalidator
+		if s.Log != nil {
+			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
+		}
+		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate, Circuits: gate,
+			Quals: quals, Metrics: side.Metrics}
 		ctls[t] = ctl
-		byTenant[t] = executorport.Port{Controller: ctl, Timeout: execute}
+		var observed executorport.Controller = reportingController{inner: ctl, log: s.Log}
+		if observed, err = s.Obs.controller(observed); err != nil { // OBS-06: the timing and the grant-reuse source; a nil Obs returns the controller as it was
+			return nil, err
+		}
+		byTenant[t] = executorport.Port{Controller: observed, Timeout: execute}
 	}
-	side.Controllers, side.Executor = ctls, &tenantExecutor{byTenant: byTenant}
+	side.Controllers, side.Executor, side.Slots, side.ExecuteTimeout = ctls, &tenantExecutor{byTenant: byTenant}, slots, execute
 	return side, nil
 }
 

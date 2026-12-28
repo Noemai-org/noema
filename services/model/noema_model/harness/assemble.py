@@ -23,7 +23,7 @@ from noema_model.platform.config import ConfigError, require_env_int
 from noema_model.platform.masking import MaskingLimitsError, load_limits_file
 from noema_model.platform.telemetry import Telemetry
 from noema_model.providers.llm.base import Transport
-from noema_model.providers.llm.profile import select_transport
+from noema_model.providers.llm.profile import ENV_PROFILE, HTTP_ENDPOINT_PROFILES, select_transport
 from noema_model.providers.llm.transport import UrllibTransport
 
 ENV_CONFIG = "NOEMA_MODEL_HARNESS_CONFIG"
@@ -49,7 +49,7 @@ def _selected_transport(environ: Mapping[str, str], telemetry: Telemetry) -> Tra
     def live() -> Transport:
         # The pool size is configuration the service must be given: a missing or invalid one refuses to start (AGENT-16).
         workers = require_env_int(environ, ENV_LLM_POOL, minimum=1)
-        built = UrllibTransport(pool_size=workers)
+        built = UrllibTransport(pool_size=workers, allow_http=environ.get(ENV_PROFILE) in HTTP_ENDPOINT_PROFILES)  # A812
         telemetry.event("TRANSPORT_POOL_CONFIGURED", "service-start", {"transport": "llm", "workers": workers})
         return built
 
@@ -77,7 +77,7 @@ def assemble_harness(
     except (OSError, MaskingLimitsError):  # the reason names the fault, never the document
         return _refused("masking limits file: unreadable or not masking-limits.v1", telemetry)
     try:
-        config = load_harness_config(json.loads(text))
+        config = load_harness_config(json.loads(text), profile=environ.get(ENV_PROFILE))
         if transport is None:
             transport = _selected_transport(environ, telemetry)
         providers = build_providers(config, transport)

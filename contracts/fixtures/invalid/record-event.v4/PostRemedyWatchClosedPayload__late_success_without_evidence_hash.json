@@ -1,0 +1,8 @@
+{
+  "post_remedy_watch_id": "prw_synth0001",
+  "decision_id": "dec_synth0001",
+  "slot_key": "synth.slot.original_item:synth.record:R1",
+  "closed_at": "2026-12-11T10:00:00Z",
+  "result": "LATE_SUCCESS",
+  "incident_id": "inc_synth0001"
+}

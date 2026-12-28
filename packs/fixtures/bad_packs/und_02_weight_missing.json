@@ -2,11 +2,11 @@
   "requirement": "REQ-AMB-003",
   "base": "packs/fintech_v1.json",
   "expect_check": "schema",
-  "expect_message_contains": "relationship",
+  "expect_message_contains": "weight",
   "patch": [
     {
       "op": "remove",
-      "path": "/understanding/ranking/weights/relationship"
+      "path": "/understanding/ranking/features/3/weight"
     }
   ]
 }

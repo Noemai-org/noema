@@ -1,11 +1,21 @@
 package reconcile
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
+)
+
+// The causes a refusal of an evidence set can be told apart by, so a caller can name one without printing the evidence (A1310).
+var (
+	ErrUnknownEntity = errors.New("reconcile: an evidence item names an entity the rule set does not declare")
+	ErrRepeatedID    = errors.New("reconcile: an evidence id is empty or repeated")
+	ErrUndeclared    = errors.New("reconcile: an evidence item carries a field its entity does not declare")
+	ErrRuleEval      = errors.New("reconcile: a rule could not be evaluated")
 )
 
 type rowRef struct {
@@ -31,7 +41,7 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 			env.Entities[entity] = append(env.Entities[entity], r.row)
 		}
 	}
-	// The rules see every disagreement as soon as one is outside its window: a rule that guards against a contradiction (a reversal that stands unless "reversal_conflict" holds) must not
+	// The rules see every disagreement as soon as one is outside its window: a rule that guards against a contradiction (a compensation that stands unless the pack's own conflict condition holds) must not
 	// give a verdict because the pair it guards against is still inside its window while another pair has expired. Only when every disagreement is inside its window are they all set aside.
 	visible := contradictions
 	if len(contradictions) > 0 {
@@ -45,29 +55,41 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 	for _, u := range unavailable {
 		env.Entities[entityUnavailable] = append(env.Entities[entityUnavailable], u.row)
 	}
-	matched := rs.fallback
+	matched, ruled := rs.fallback, false
 	for _, r := range rs.rules {
 		ok, err := r.prog.EvalBool(env)
 		if err != nil {
-			return Result{}, fmt.Errorf("rule %s: %w", r.id, err)
+			return Result{}, fmt.Errorf("rule %s: %w: %w", r.id, ErrRuleEval, err)
 		}
 		if ok {
-			matched = r
+			matched, ruled = r, true
 			break
 		}
 	}
 	var wait *Wait
+	var waitingFor []string
 	if len(contradictions) == 0 && len(waiting) > 0 {
 		// Every disagreement is inside its window (A642): the answer waits, and it is never a verdict. No rule may speak while evidence disagrees: a terminal one would end the
-		// question about the money, and a settled-looking one (a pending settlement) would let the Trust intake go on. The result is always INSUFFICIENT_EVIDENCE, which the intake
+		// question about the effect, and a settled-looking one (a pending completion) would let the Trust intake go on. The result is always INSUFFICIENT_EVIDENCE, which the intake
 		// never lets go on (A659).
-		wait = waitOf(waiting)
+		wait, waitingFor = waitOf(waiting), pairIDs(waiting)
+		matched = rs.fallback
+	} else if len(all) == 0 && !ruled {
+		wait, waitingFor = rs.pendingWait(items, now)
+	}
+	stoppedBy := contradicted(items)
+	if saysTheStateIsOpen(matched.classification) {
+		stoppedBy = nil
+	} else if len(stoppedBy) > 0 {
 		matched = rs.fallback
 	}
 	contributing := rs.contributing(matched, items, byEntity, contradictions, unavailable)
+	if len(stoppedBy) > 0 {
+		contributing = stoppedBy
+	}
 	until := validUntil(items, contributing, now)
 	if wait != nil {
-		contributing = withPairs(contributing, waiting)
+		contributing = union(contributing, waitingFor)
 		until = validUntil(items, contributing, now)
 		if wait.Until < until {
 			until = wait.Until
@@ -102,20 +124,19 @@ func waitOf(waiting []Contradiction) *Wait {
 	return w
 }
 
-func withPairs(contributing []string, waiting []Contradiction) []string {
-	set := map[string]bool{}
-	for _, id := range contributing {
-		set[id] = true
-	}
+func pairIDs(waiting []Contradiction) []string {
+	var out []string
 	for _, c := range waiting {
-		set[c.A], set[c.B] = true, true
+		out = append(out, c.A, c.B)
 	}
-	out := make([]string, 0, len(set))
-	for id := range set {
-		out = append(out, id)
-	}
-	sort.Strings(out)
 	return out
+}
+
+// union is the ids of both lists, each once, sorted.
+func union(a, b []string) []string {
+	out := append(append([]string(nil), a...), b...)
+	sort.Strings(out)
+	return slices.Compact(out)
 }
 
 func (rs *RuleSet) index(items []Evidence) (map[string][]rowRef, []rowRef, error) {
@@ -125,17 +146,17 @@ func (rs *RuleSet) index(items []Evidence) (map[string][]rowRef, []rowRef, error
 	for _, it := range items {
 		fields, ok := rs.scope.Entities[it.Entity]
 		if !ok || it.Entity == entityContradiction || it.Entity == entityDuplicate || it.Entity == entityUnavailable {
-			return nil, nil, fmt.Errorf("evidence %s: unknown entity %q", it.ID, it.Entity)
+			return nil, nil, fmt.Errorf("evidence %s: %w (%q)", it.ID, ErrUnknownEntity, it.Entity)
 		}
 		if seen[it.ID] || it.ID == "" {
-			return nil, nil, fmt.Errorf("evidence id %q is empty or repeated", it.ID)
+			return nil, nil, fmt.Errorf("evidence id %q: %w", it.ID, ErrRepeatedID)
 		}
 		seen[it.ID] = true
 		row := predicate.Row{"status": predicate.Enum(string(it.Status)), "source": predicate.Ref(it.Source),
 			"evidence_id": predicate.Ref(it.ID), "effective_at": predicate.Time(it.EffectiveAt), "required": predicate.Bool(it.Required)}
 		for name, v := range it.Fields {
 			if _, declared := fields[name]; !declared {
-				return nil, nil, fmt.Errorf("evidence %s: entity %s has no field %q", it.ID, it.Entity, name)
+				return nil, nil, fmt.Errorf("evidence %s: entity %s: %w (%q)", it.ID, it.Entity, ErrUndeclared, name)
 			}
 			row[name] = v
 		}

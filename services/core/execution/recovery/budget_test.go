@@ -51,13 +51,13 @@ func TestTheBudgetIsAnInputAndHasNoDefault(t *testing.T) {
 
 func TestThirdDispatchOfOneKeyIsRefusedWithABudgetOfTwo(t *testing.T) {
 	g := gate(t, 2)
-	k := key("cor_1", "fin.cap.a", "res_1")
+	k := key("cor_1", "cap_a", "res_1")
 	var rows []chain.Row
 	for i := 0; i < 2; i++ {
 		if d := g.Decide(tenant, rows, k); d != recovery.DispatchAllowed {
 			t.Fatalf("dispatch %d: %s", i+1, d)
 		}
-		rows = append(rows, dispatchRow(int64(i+1), "cor_1", "fin.cap.a", "res_1"))
+		rows = append(rows, dispatchRow(int64(i+1), "cor_1", "cap_a", "res_1"))
 	}
 	if d := g.Decide(tenant, rows, k); d != recovery.BudgetSpent {
 		t.Fatalf("third dispatch: %s, want %s", d, recovery.BudgetSpent)
@@ -66,11 +66,11 @@ func TestThirdDispatchOfOneKeyIsRefusedWithABudgetOfTwo(t *testing.T) {
 
 func TestOtherKeysDoNotShareABudget(t *testing.T) {
 	g := gate(t, 2)
-	rows := []chain.Row{dispatchRow(1, "cor_1", "fin.cap.a", "res_1"), dispatchRow(2, "cor_1", "fin.cap.a", "res_1")}
+	rows := []chain.Row{dispatchRow(1, "cor_1", "cap_a", "res_1"), dispatchRow(2, "cor_1", "cap_a", "res_1")}
 	for name, k := range map[string]recovery.Key{
-		"other correlation": key("cor_2", "fin.cap.a", "res_1"),
-		"other capability":  key("cor_1", "fin.cap.b", "res_1"),
-		"other target":      key("cor_1", "fin.cap.a", "res_2"),
+		"other correlation": key("cor_2", "cap_a", "res_1"),
+		"other capability":  key("cor_1", "cap_b", "res_1"),
+		"other target":      key("cor_1", "cap_a", "res_2"),
 	} {
 		if d := g.Decide(tenant, rows, k); d != recovery.DispatchAllowed {
 			t.Errorf("%s: %s", name, d)
@@ -81,15 +81,15 @@ func TestOtherKeysDoNotShareABudget(t *testing.T) {
 // A dispatch whose capability or target cannot be read might belong to this key; unknown is never "not counted".
 func TestADispatchThatCannotBeAttributedCountsAgainstEveryKeyOfItsCorrelation(t *testing.T) {
 	g := gate(t, 2)
-	k := key("cor_1", "fin.cap.a", "res_1")
+	k := key("cor_1", "cap_a", "res_1")
 	for name, payload := range map[string]string{
 		"no payload fields":   `{}`,
 		"capability missing":  `{"target_ref":"res_1"}`,
-		"target missing":      `{"capability":"fin.cap.a"}`,
+		"target missing":      `{"capability":"cap_a"}`,
 		"capability a number": `{"capability":7,"target_ref":"res_1"}`,
 		"not json":            `{`,
 	} {
-		rows := []chain.Row{dispatchRow(1, "cor_1", "fin.cap.a", "res_1"), rawDispatch(2, "cor_1", payload)}
+		rows := []chain.Row{dispatchRow(1, "cor_1", "cap_a", "res_1"), rawDispatch(2, "cor_1", payload)}
 		if d := g.Decide(tenant, rows, k); d != recovery.BudgetSpent {
 			t.Errorf("%s: %s, want %s", name, d, recovery.BudgetSpent)
 		}
@@ -104,27 +104,27 @@ func TestOnlyDispatchesAreCounted(t *testing.T) {
 	g := gate(t, 1)
 	rows := []chain.Row{}
 	for i, et := range []string{"GRANT_SPENT", "RECEIPT", "VERDICT", "DECISION_MADE", "DISPATCH_FAILED"} {
-		p := `{"capability":"fin.cap.a","target_ref":"res_1"}`
+		p := `{"capability":"cap_a","target_ref":"res_1"}`
 		rows = append(rows, chain.Row{Seq: int64(i + 1), CorrelationID: "cor_1", EventType: et, Payload: &p})
 	}
-	if d := g.Decide(tenant, rows, key("cor_1", "fin.cap.a", "res_1")); d != recovery.DispatchAllowed {
+	if d := g.Decide(tenant, rows, key("cor_1", "cap_a", "res_1")); d != recovery.DispatchAllowed {
 		t.Fatalf("%s", d)
 	}
 }
 
 func TestCheckBudgetFlagsEveryDispatchBeyondTheBudget(t *testing.T) {
 	rows := []chain.Row{
-		dispatchRow(1, "cor_1", "fin.cap.a", "res_1"),
-		dispatchRow(2, "cor_1", "fin.cap.a", "res_1"),
-		dispatchRow(3, "cor_1", "fin.cap.a", "res_1"),
-		dispatchRow(4, "cor_1", "fin.cap.a", "res_1"),
-		dispatchRow(5, "cor_2", "fin.cap.a", "res_1"),
+		dispatchRow(1, "cor_1", "cap_a", "res_1"),
+		dispatchRow(2, "cor_1", "cap_a", "res_1"),
+		dispatchRow(3, "cor_1", "cap_a", "res_1"),
+		dispatchRow(4, "cor_1", "cap_a", "res_1"),
+		dispatchRow(5, "cor_2", "cap_a", "res_1"),
 		rawDispatch(6, "cor_3", `{}`),
 	}
 	got := recovery.CheckBudget(tenant, rows, 2)
 	want := []recovery.BudgetViolation{
-		{Key: key("cor_1", "fin.cap.a", "res_1"), Seq: 3, Count: 3, Reason: recovery.BudgetExceeded},
-		{Key: key("cor_1", "fin.cap.a", "res_1"), Seq: 4, Count: 4, Reason: recovery.BudgetExceeded},
+		{Key: key("cor_1", "cap_a", "res_1"), Seq: 3, Count: 3, Reason: recovery.BudgetExceeded},
+		{Key: key("cor_1", "cap_a", "res_1"), Seq: 4, Count: 4, Reason: recovery.BudgetExceeded},
 		{Key: recovery.Key{TenantID: tenant, CorrelationID: "cor_3"}, Seq: 6, Reason: recovery.KeyUnreadable},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -138,7 +138,7 @@ func TestPropertyNoThirdDispatchEver(t *testing.T) {
 		max := rapid.IntRange(1, 4).Draw(t, "budget")
 		g := gate(t, max)
 		corrs := []string{"cor_1", "cor_2"}
-		caps := []string{"fin.cap.a", "fin.cap.b"}
+		caps := []string{"cap_a", "cap_b"}
 		targets := []string{"res_1", "res_2"}
 		var rows []chain.Row
 		per := map[recovery.Key]int{}
@@ -163,7 +163,7 @@ func TestPropertyNoThirdDispatchEver(t *testing.T) {
 // A key of another tenant than the chain being read is refused, never counted as fresh (INV-12 tenant boundary).
 func TestAKeyOfAnotherTenantIsRefused(t *testing.T) {
 	g := gate(t, 2)
-	k := recovery.Key{TenantID: "ten_bb", CorrelationID: "cor_1", Capability: "fin.cap.a", TargetRef: "res_1"}
+	k := recovery.Key{TenantID: "ten_bb", CorrelationID: "cor_1", Capability: "cap_a", TargetRef: "res_1"}
 	if d := g.Decide(tenant, nil, k); d != recovery.BudgetSpent {
 		t.Fatalf("%s", d)
 	}
@@ -173,9 +173,9 @@ func TestAKeyOfAnotherTenantIsRefused(t *testing.T) {
 func TestAnIncompleteKeyIsRefused(t *testing.T) {
 	g := gate(t, 2)
 	for name, k := range map[string]recovery.Key{
-		"no correlation": key("", "fin.cap.a", "res_1"),
+		"no correlation": key("", "cap_a", "res_1"),
 		"no capability":  key("cor_1", "", "res_1"),
-		"no target":      key("cor_1", "fin.cap.a", ""),
+		"no target":      key("cor_1", "cap_a", ""),
 		"nothing":        {TenantID: tenant},
 	} {
 		if d := g.Decide(tenant, nil, k); d != recovery.BudgetSpent {

@@ -80,3 +80,33 @@ func TestADeclinedAnswerWithoutAWellFormedRequestIDIsUnknownAndNotRecorded(t *te
 		}
 	}
 }
+
+// A897, INV-25, INV-03: a Refused answer (an ACCEPT whose binding changed) ends in REJECT NOT_AUTHORIZED recorded first, naming the refused request in RefusedRequestID and no
+// declined one; no request is opened, nothing is planned and no grant exists.
+func TestARefusedAnswerRejectsAndNamesTheRefusedRequest(t *testing.T) {
+	f := newFake13()
+	f.conf = Confirmation{Status: ConfirmationRefused, RequestID: "cfr_synth0001"}
+	f.rec = RecordResult{DecisionID: "dec_synth0002"}
+	res := run13(t, newEval13(t, f))
+	if res.Decision.Outcome() != decide.Reject || !reflect.DeepEqual(codes13(res.Decision), []string{"NOT_AUTHORIZED"}) {
+		t.Fatalf("%s %v, want REJECT [NOT_AUTHORIZED]", res.Decision.Outcome(), codes13(res.Decision))
+	}
+	r := rec0(t, f)
+	if r.RefusedRequestID != "cfr_synth0001" || r.DeclinedRequestID != "" || r.ConfirmationRequest != nil || len(r.Steps) != 0 || f.called("Planner.Plan") != 0 {
+		t.Errorf("recorded %+v, plan calls %d; want the refused request named, no decline, no new request and no plan", r, f.called("Planner.Plan"))
+	}
+}
+
+// A Refused answer with no well-formed request, or one that carries a new request, is not an answer: UNKNOWN, nothing recorded or planned.
+func TestARefusedAnswerWithoutAWellFormedRequestIDIsUnknownAndNotRecorded(t *testing.T) {
+	for _, bad := range []string{"", "x", "cfr_", "dec_synth0001", "cfr_synth0001\n"} {
+		f := newFake13()
+		f.conf = Confirmation{Status: ConfirmationRefused, RequestID: bad}
+		f.rec = RecordResult{DecisionID: "dec_synth0002"}
+		res := run13(t, newEval13(t, f))
+		wantUnknown(t, "refused with request id "+bad, res, "INTERNAL_ERROR", decide.T13Confirmation, decide.StepFailed)
+		if f.called("Recorder.Record") != 0 || f.called("Planner.Plan") != 0 {
+			t.Errorf("%q: the recorder or the planner was called: %v", bad, f.calls)
+		}
+	}
+}

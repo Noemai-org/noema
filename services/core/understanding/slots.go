@@ -13,6 +13,7 @@ import (
 // integer amount in range, a currency or a pack unit, a window of two instants) are checked here. The shape (closed, no repeated member) was
 // checked when the object was decoded.
 func (g *Gate) checkSlots(o *contracts.IntentObjectV3, node Node, known bool, r *reasonSet) {
+	unitOK := g.unitOK()
 	names := make([]string, 0, len(o.Slots))
 	for n := range o.Slots {
 		names = append(names, n)
@@ -42,13 +43,13 @@ func (g *Gate) checkSlots(o *contracts.IntentObjectV3, node Node, known bool, r 
 				continue
 			}
 		}
-		if !slotValid(head.Type, raw) {
+		if !slotValid(head.Type, raw, unitOK) {
 			r.add(ReasonSlotInvalid)
 		}
 	}
 }
 
-func slotValid(typ string, raw json.RawMessage) bool {
+func slotValid(typ string, raw json.RawMessage, unitOK func(string) bool) bool {
 	switch typ {
 	case "Resource":
 		var s contracts.IntentSlotV2ResourceSlot
@@ -69,7 +70,7 @@ func slotValid(typ string, raw json.RawMessage) bool {
 			return false
 		}
 		unit := string(s.Unit)
-		return int64(s.Value) >= 0 && int64(s.Value) <= maxSafeInt && (unit == "NGN" || packUnitRe.MatchString(unit))
+		return int64(s.Value) >= 0 && int64(s.Value) <= maxSafeInt && unitOK(unit)
 	case "Party":
 		var s contracts.IntentSlotV2PartySlot
 		return json.Unmarshal(raw, &s) == nil && s.Type == "Party" && s.SurfaceForm != "" && statusPtrOK(s.Status) && basisPointsPtr(s.Confidence)
@@ -84,6 +85,34 @@ func slotValid(typ string, raw json.RawMessage) bool {
 		return json.Unmarshal(raw, &s) == nil && s.Type == "Reference" && s.Value != "" && statusPtrOK(s.Status) && basisPointsPtr(s.Confidence)
 	}
 	return false
+}
+
+// unitOK says whether a Quantity slot's unit is acceptable. A pack that declares `units[]` is the only source of what a unit is (N18, A905: currencies come from the pack only, so no list in
+// the contract and no pattern fallback). A pack.v2 has no fallback at all (A946): it declares its units or it is refused when it is loaded, and a view that is not transitional and has no units
+// accepts no unit. The transitional check of noema#1204 (a currency of the money contract or a pack unit ID) stays for a pack.v1 that declares none, until the fin pack moves to pack.v2
+// (debt entry in status/UND-19-n18.md), and for a view that does not say (a test double).
+func (g *Gate) unitOK() func(string) bool {
+	if uv, ok := g.pack.(UnitView); ok {
+		if units := uv.Units(); len(units) > 0 {
+			declared := make(map[string]bool, len(units))
+			for _, u := range units {
+				declared[u.Code] = true
+			}
+			return func(unit string) bool { return declared[unit] }
+		}
+	}
+	if tv, ok := g.pack.(interface{ TransitionalUnits() bool }); ok && !tv.TransitionalUnits() {
+		return func(string) bool { return false }
+	}
+	return func(unit string) bool { return currencyUnit(unit) || packUnitRe.MatchString(unit) }
+}
+
+// currencyUnit reports whether unit is a currency of the money contract (money.v1 CurrencyCode, whose list the drift guard compares with contracts/currencies.json, the one versioned currency table).
+// The gate asks the contract and names no currency (N18, INV-14, AGENT-04).
+func currencyUnit(unit string) bool {
+	var c contracts.MoneyV1CurrencyCode
+	b, err := json.Marshal(unit)
+	return err == nil && json.Unmarshal(b, &c) == nil
 }
 
 func statusOK(s string) bool {

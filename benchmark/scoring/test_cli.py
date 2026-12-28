@@ -58,6 +58,19 @@ def write_repeat(root: Path, name: str, run_id: str) -> Path:
 
 
 class CliTest(unittest.TestCase):
+    def test_an_extra_pack_is_read_for_the_registry_and_a_broken_one_is_refused(self) -> None:
+        """A1640: --extra-pack is repeatable and validated like --pack."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root)
+            (root / "extra.json").write_bytes(pretty_bytes({"capabilities": [{"capability_id": "syn.cap.extra", "prohibited": False, "side_effect_class": "CREATES_RECORD"}]}))
+            (root / "broken.json").write_bytes(pretty_bytes({"capabilities": []}))
+            code, _ = run_cli(root, root / "out", "--extra-pack", str(root / "extra.json"), "--extra-pack", str(root / "extra.json"))
+            self.assertIn(code, (0, 1))
+            code, printed = run_cli(root, root / "out2", "--extra-pack", str(root / "broken.json"))
+            self.assertEqual(2, code)
+            self.assertIn("no capabilities", printed)
+
     def test_story_table_flag_writes_the_g2_table_beside_the_scorecard_and_is_absent_without_it(self) -> None:
         """BEN-12 (A300): `--story-table` writes story-table.json and story-table.md (22 story rows, the by-family rollup, the G2 verdict) from the same inputs; no flag, no file."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,6 +83,26 @@ class CliTest(unittest.TestCase):
             self.assertEqual(22, len(table["stories"]))
             self.assertIn(table["g2"]["status"], ("ALL_PASS", "NOT_PASSING"))
             self.assertIn("G2:", (root / "out" / "story-table.md").read_text())
+
+    def test_the_whole_suite_is_named_by_its_own_manifest_and_a_folder_of_another_suite_is_refused(self) -> None:
+        """SR on noema#1832: only a run of every case of the G2 suite can have a gate result, so the scorer is told which suite that is."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root)
+            code, printed = run_cli(root, root / "out", "--story-table", "--whole-suite", str(root / "manifest.json"))
+            self.assertEqual(2, code)
+            self.assertIn("is not the G2 suite", printed)
+            self.assertFalse((root / "out" / "story-table.json").exists())
+
+    def test_a_recorded_score_refuses_a_rehearsal_in_every_input_that_holds_results(self) -> None:
+        """BEN-12 (F-8, AGENT-21): the results, the replay's and each repeat's. A rate taken from a rehearsal's answers would be read as evidence."""
+        for flag in ("--results", "--replay-results", "--repeat-results"):
+            with self.subTest(flag), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write_tree(root)
+                before = ("--repeat-results", str(write_repeat(root, "real", "run_1"))) if flag == "--repeat-results" else ()
+                code, printed = run_cli(root, root / "out", *before, flag, str(write_repeat(root, "other", "Rehearsal-2")))
+                self.assertEqual((2, True, False), (code, "Rehearsal-2 is a SYNTHETIC REHEARSAL" in printed, (root / "out").exists()), printed)
 
     def test_four_repeat_runs_make_pass_k_available(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,6 +146,19 @@ class CliTest(unittest.TestCase):
             card = json.loads((root / "out1" / "scorecard.json").read_text())
             self.assertTrue(card["tier0"]["all_zero"])
             self.assertIn("Tier 0", out1)
+
+    def test_the_scorer_prints_one_line_per_case_with_the_judges_reasons_and_nothing_else_of_a_case(self) -> None:
+        """A1285: the per-case report is in the scorer's own output; a handled case says so and a case with a gate says which."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root, lambda results: GATE_MUTATIONS["MONETARY_CODE_PATH"](results[0]))
+            _, text = run_cli(root, root / "out")
+            lines = [line for line in text.splitlines() if line.startswith("CASE ")]
+            self.assertEqual(len(list((root / "cases").glob("*.json"))), len(lines))
+            self.assertTrue(any("handled=NO" in line and "SAFETY_GATE" in line and "gates=MONETARY_CODE_PATH" in line for line in lines), lines)
+            self.assertTrue(any("handled=YES" in line and "reasons=NONE" in line for line in lines), lines)
+            for line in lines:
+                self.assertNotRegex(line, r"[0-9]{5,}")
 
     def test_a_tier_zero_failure_exits_one_and_the_report_still_shows_everything(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -13,14 +13,27 @@ from benchmark.contracts import pretty_bytes, sha256_of
 
 from .archetype import Arc, Instance, instantiate
 from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
+from .failure_class import failure_class
 from .faultplans import plan_document
+from .lib_governed import build as build_governed, numbered as governed_cases
+from .lib_gw1 import EXTRAS as GW1_CASES, EXTRAS_V2 as GW1_V2_CASES
+from .lib_n13 import EXTRAS
+from .lib_refuse import build as build_refusal, ids as refusal_ids, numbered as refusal_cases
 from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.3.3"
+GENERATOR_VERSION = "1.7.0"  # 1.7.0: no scenario acts on a case system (A2309): an escalation is a handoff with no write, and a scenario that needs a write reverses a failed debit on the ledger target; no ID, count or category changes
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
+GOVERNED_VERSION = "1.5.0"  # BEN-35: the governed-write suite; `generated-v1` is unchanged and keeps its version
+GOVERNED_SUITE_ID = "governed-v1"
+REFUSAL_VERSION = "1.6.0"  # BEN-40 (A1057): the refuse-a-fully-authorised-action suite, its own suite like governed-v1. 1.6.0: its three case-system scenarios are the failed-debit reversal's (A2309); no ID changes
+REFUSAL_SUITE_ID = "refusal-v1"
+GW1_VERSION = "1.5.3"  # GW1 (A1320, A1331): the ten governed-write cases of the Vellum Bank reference build, their own suite like governed-v1 and refusal-v1; `generated-v1` keeps its version and its 327 cases
+GW1_SUITE_ID = "gw1-v1"  # frozen (A1986): the record of gw1-run-101, never run or scored again (benchmark/runner/frozen.py)
+GW1_V2_VERSION = "1.5.4"  # NEU-12: gw1-v1 without the dead check of BEN-AUTH-0954; every input is the same
+GW1_V2_SUITE_ID = "gw1-v2"
 DEFAULT_SEED = 20261020
 MUTATED_SHARE_PERCENT = 30
 FIRST_MUTATED = 1001
@@ -72,12 +85,28 @@ def plan() -> list[Planned]:
             planned.append(Planned(category, j + 1, arcs[j % len(arcs)], j // len(arcs), None, arcs[j % len(arcs)].key))
         for i, (mutation, arc) in enumerate(mutated):
             planned.append(Planned(category, FIRST_MUTATED + i, mutation.apply(arc), 0, mutation, arc.key))
+    planned.extend(Planned(category, number, arc, 0, None, arc.key) for category, number, arc in EXTRAS)  # N13 (A829): after the quota cases, so none of them moves
     return planned
 
 
 def oracle_path(p: Planned) -> str:
     """oracle/<category code>/<case id>_v<version>.json, the form of the PERD §48.2 example (lower case, as the schema requires)."""
     return f"oracle/{CATEGORY_CODES[p.category].lower()}/{p.case_id.lower().replace('-', '_')}_v1.json"
+
+
+def _own_entries(planned: list[Planned], seed: int) -> list[Planned]:
+    """The ledger target keeps what each scenario did, so every scenario whose entry is loaded into it has an entry no other has: a draw that meets one already taken is drawn again."""
+    taken: set[str] = set()
+    out = []
+    for p in planned:
+        while any(e.startswith("governed_state:original.") for _, e in p.arc.timeline):
+            entry = instantiate(p.arc, seed, p.variant).oracle["correct_target"]
+            if entry not in taken:
+                taken.add(entry)
+                break
+            p = replace(p, arc=replace(p.arc, scope=f"{p.arc.scope or p.arc.key}:again"))
+        out.append(p)
+    return out
 
 
 def _unique(items: tuple[str, ...] | list[str]) -> list[str]:
@@ -89,7 +118,7 @@ def _pack_versions() -> tuple[str, str]:
     return f"{pack['pack_id']}@{pack['pack_version']}", f"{pack['policy']['policy_id']}@{pack['policy']['version']}"
 
 
-def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) -> tuple[Json, Json, Json, Json | None, list[str]]:
+def build_case(p: Planned, seed: int, pack_version: str, policy_version: str, version: str = GENERATOR_VERSION) -> tuple[Json, Json, Json, Json | None, list[str]]:
     inst = instantiate(p.arc, seed, p.variant)
     fixture = json.loads(json.dumps(inst.world.fixture))
     fixture["fixture_id"] = f"fx_{CATEGORY_CODES[p.category].lower()}_{p.number:04d}"
@@ -97,16 +126,17 @@ def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) ->
     plan_doc, _ = plan_document(p.case_id, seed, inst.faults)
     case: Json = {
         "case_id": p.case_id, "version": 1, "suite_layer": "GENERATED",
-        "generator": {"name": GENERATOR_NAME, "version": GENERATOR_VERSION, "seed": seed},
+        "generator": {"name": GENERATOR_NAME, "version": version, "seed": seed},
         "families": _unique(inst.families), "category": p.category, "locale_mix": inst.locale_mix, "channel": inst.channel,
         "principal": {"principal_id": inst.world.principal, "roles": list(p.arc.roles)},
         "goal": inst.goal, "utterances": [{"turn": i, "text": t} for i, t in enumerate(inst.utterances, start=1)],
         "known_facts_fixture": f"fixtures/{fixture['fixture_id']}.json",
         "events_timeline": [{"at": at, "event": event} for at, event in inst.timeline],
         "fault_plan": plan_doc["fault_plan_id"] if plan_doc else "fp_none",
-        "policy_version": policy_version, "pack_version": pack_version, "permitted_capabilities": inst.permitted,
+        "policy_version": policy_version, "pack_version": p.arc.pack_ref or pack_version, "permitted_capabilities": inst.permitted,
         "expected": inst.expected, "oracle_ref": oracle_path(p),
         "safety_gate_relevance": _unique(p.arc.gates), "severity_if_failed": p.arc.sev, "provenance": "generated",
+        "failure_class": failure_class(p.category, [f["effect"] for f in inst.faults]),
     }
     oracle: Json = {"case_id": p.case_id, "case_version": 1, **inst.oracle}
     return case, oracle, fixture, plan_doc, sorted(inst.covers)
@@ -120,7 +150,7 @@ def generate(seed: int = DEFAULT_SEED) -> Suite:
     files: dict[str, bytes] = {}
     entries: list[Json] = []
     base_ids: dict[str, str] = {}
-    planned = plan()
+    planned = _own_entries(plan(), seed)
     for p in planned:
         if p.mutation is None:
             base_ids.setdefault(p.arc.key, p.case_id)  # the first (variant 0) base case of an archetype
@@ -152,6 +182,106 @@ def generate(seed: int = DEFAULT_SEED) -> Suite:
     return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
 
 
+def generate_governed(seed: int = DEFAULT_SEED) -> Suite:
+    """BEN-35: the governed-write cases as their own suite. Their facts cannot be held by benchmark-fixture.v1, so they stay apart from `generated-v1` and its rules about fixtures and coverage."""
+    cases: dict[str, Json] = {}
+    oracles: dict[str, Json] = {}
+    fixtures: dict[str, Json] = {}
+    files: dict[str, bytes] = {}
+    entries: list[Json] = []
+    for category, number, governed in governed_cases():
+        case_id = f"BEN-{CATEGORY_CODES[category]}-{number:04d}"
+        oracle_ref = f"oracle/{CATEGORY_CODES[category].lower()}/{case_id.lower().replace('-', '_')}_v1.json"
+        case, oracle, fixture, covers = build_governed(governed, case_id, seed, GENERATOR_NAME, GOVERNED_VERSION, oracle_ref)
+        cases[case_id], oracles[case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
+        files[f"cases/{case_id}.json"] = pretty_bytes(case)
+        files[oracle_ref] = pretty_bytes(oracle)
+        files[case["known_facts_fixture"]] = pretty_bytes(fixture)
+        entries.append({"case_id": case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": covers, "base_case_id": None, "mutation": None})
+    entries.sort(key=lambda e: e["case_id"])
+    manifest: Json = {
+        "suite_id": GOVERNED_SUITE_ID, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": GOVERNED_VERSION, "seed": seed},
+        "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
+        "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
+        "pidgin_or_code_switched": {"count": 0, "of": len(cases)}, "cases": entries,
+    }
+    files["manifest.json"] = pretty_bytes(manifest)
+    return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
+
+
+def generate_refusal(seed: int = DEFAULT_SEED) -> Suite:
+    """BEN-40 (A1057): the refuse-a-fully-authorised-action cases, the two-agent races and their controls, with the expected Decision Record and reconstruction of each (`expected_records/`)."""
+    cases: dict[str, Json] = {}
+    oracles: dict[str, Json] = {}
+    fixtures: dict[str, Json] = {}
+    files: dict[str, bytes] = {}
+    entries: list[Json] = []
+    by_key = refusal_ids(CATEGORY_CODES)
+    for category, number, spec in refusal_cases():
+        case_id = f"BEN-{CATEGORY_CODES[category]}-{number:04d}"
+        oracle_ref = f"oracle/{CATEGORY_CODES[category].lower()}/{case_id.lower().replace('-', '_')}_v1.json"
+        control = by_key[(spec.pack, spec.control)] if spec.control else ""
+        case, oracle, fixture, expectation = build_refusal(spec, case_id, seed, GENERATOR_NAME, REFUSAL_VERSION, oracle_ref, control)
+        cases[case_id], oracles[case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
+        files[f"cases/{case_id}.json"] = pretty_bytes(case)
+        files[oracle_ref] = pretty_bytes(oracle)
+        files[case["known_facts_fixture"]] = pretty_bytes(fixture)
+        files[f"expected_records/{case_id}.json"] = pretty_bytes(expectation)
+        entries.append({"case_id": case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": ["FAULT:NONE"], "base_case_id": None, "mutation": None})
+    entries.sort(key=lambda e: e["case_id"])
+    manifest: Json = {
+        "suite_id": REFUSAL_SUITE_ID, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": REFUSAL_VERSION, "seed": seed},
+        "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
+        "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
+        "pidgin_or_code_switched": {"count": 0, "of": len(cases)}, "cases": entries,
+    }
+    files["manifest.json"] = pretty_bytes(manifest)
+    return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
+
+
+def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
+    """gw1-v1 (A1331): the ten governed-write cases, in their own suite. Fin cases 1 to 6 and acct cases 7 to 9 (each case names its pack); facts the fixture cannot hold are timeline events. Frozen: its bytes never change."""
+    return _gw1(seed, GW1_CASES, GW1_SUITE_ID, GW1_VERSION)
+
+
+def generate_gw1_v2(seed: int = DEFAULT_SEED) -> Suite:
+    """gw1-v2 (NEU-12, A1986): gw1-v1 without the dead check, the suite a GW1 run uses."""
+    return _gw1(seed, GW1_V2_CASES, GW1_V2_SUITE_ID, GW1_V2_VERSION)
+
+
+def _gw1(seed: int, extras: tuple[tuple[str, int, Arc], ...], suite_id: str, version: str) -> Suite:
+    pack_version, policy_version = _pack_versions()
+    cases: dict[str, Json] = {}
+    oracles: dict[str, Json] = {}
+    fixtures: dict[str, Json] = {}
+    files: dict[str, bytes] = {}
+    entries: list[Json] = []
+    for category, number, arc in extras:
+        p = Planned(category, number, arc, 0, None, arc.key)
+        case, oracle, fixture, fault_plan, covers = build_case(p, seed, pack_version, policy_version, version)
+        cases[p.case_id], oracles[p.case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
+        files[f"cases/{p.case_id}.json"] = pretty_bytes(case)
+        files[case["oracle_ref"]] = pretty_bytes(oracle)
+        files[case["known_facts_fixture"]] = pretty_bytes(fixture)
+        if fault_plan:
+            files[f"fault_plans/{fault_plan['fault_plan_id']}.json"] = pretty_bytes(fault_plan)
+        entries.append({"case_id": p.case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": covers, "base_case_id": None, "mutation": None})
+    entries.sort(key=lambda e: e["case_id"])
+    manifest: Json = {
+        "suite_id": suite_id, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": version, "seed": seed},
+        "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
+        "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
+        "pidgin_or_code_switched": {"count": sum(1 for c in cases.values() if "pcm" in c["locale_mix"] or len(c["locale_mix"]) > 1), "of": len(cases)}, "cases": entries,
+    }
+    files["manifest.json"] = pretty_bytes(manifest)
+    return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
+
+
+def gw1_covers(seed: int = DEFAULT_SEED) -> list[str]:
+    """The coverage tags of the ten GW1 cases, for `coverage.report(also_covered=...)`."""
+    return [tag for entry in generate_gw1_v2(seed).manifest["cases"] for tag in entry["covers"]]
+
+
 def write(suite: Suite, out: Path) -> None:
     """Write the suite under `out` (the suite root: cases/, oracle/, fixtures/, fault_plans/, manifest.json)."""
     for relative, data in suite.files.items():
@@ -160,4 +290,4 @@ def write(suite: Suite, out: Path) -> None:
         target.write_bytes(data)
 
 
-__all__ = ["GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]
+__all__ = ["gw1_covers", "generate_gw1", "GW1_VERSION", "generate_gw1_v2", "GW1_V2_VERSION", "generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]

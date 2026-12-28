@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -59,7 +60,7 @@ type ParamSpec struct {
 
 // PlanContext is what the plan needs besides the admitted intent: the capabilities to plan now, and the run-time values the params draw on. The intake's PlanRequest carries the
 // same fields (a parallel lane, TRU-14 continuation); the mapping is Runnable <- the runnable capability ids (noema#782 runnable.Runnable), PolicyParams <- the winning PERMIT
-// rule's params per capability, Facts <- the verified run-time facts (case_id), EvidencePacket <- the sealed evidence packet reference. Nothing in it is free text.
+// rule's params per capability, Facts <- the verified run-time facts (the action's id), EvidencePacket <- the sealed evidence packet reference. Nothing in it is free text.
 type PlanContext struct {
 	Runnable       []string
 	PolicyParams   map[string]map[string]string
@@ -92,9 +93,13 @@ type SlotDecl struct {
 // PackGraph is the action graph the pack declares for one intent node.
 type PackGraph struct {
 	IntentNode   string
+	GraphID      string // the pack's id of the graph, for the Record (A1956)
 	GraphVersion string
 	// Slots is the node's slot declarations by slot name; a slot param's slot must be declared here.
 	Slots map[string]SlotDecl
+	// Roots and Edges are the graph's declared roots and edges (REQ-AG-003). They reach the planner whole, whichever steps are planned.
+	Roots []string
+	Edges []planner.Edge
 	Steps []PackStep
 }
 
@@ -144,8 +149,10 @@ var (
 	// ErrSlotKind is a slot param with no valid kind, or a resolved value whose own kind (or resource kind) is not the declared one (A440). It is refused at planning, by name.
 	ErrSlotKind = fmt.Errorf("%w: a slot param's declared kind is missing or is not the resolved value's kind", trustport.ErrPlanGraphInvalid)
 	// ErrFreeText is a string from a slot that carries a digit run over four (AGENT-13) or exceeds the length bound.
-	ErrFreeText   = fmt.Errorf("%w: a slot text has a digit run over four or is longer than the bound", trustport.ErrPlanGraphInvalid)
-	ErrNoRunnable = fmt.Errorf("%w: no runnable step, or a runnable capability the graph does not have", trustport.ErrPlanGraphInvalid)
+	ErrFreeText = fmt.Errorf("%w: a slot text has a digit run over four or is longer than the bound", trustport.ErrPlanGraphInvalid)
+	// ErrAmbiguousNode is a runnable capability that two nodes of the graph name: which node may run is not known, so neither is planned (REQ-AG-003).
+	ErrAmbiguousNode = fmt.Errorf("%w: a runnable capability is named by two nodes of the graph", trustport.ErrPlanGraphInvalid)
+	ErrNoRunnable    = fmt.Errorf("%w: no runnable step, or a runnable capability the graph does not have", trustport.ErrPlanGraphInvalid)
 )
 
 // Adapter implements trustport.PlanGraphs.

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, TypeAlias, Union
+from typing import Annotated, ClassVar, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1SchemaVersion, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp
@@ -31,6 +31,7 @@ class ExecutionReceiptV1(ContractModel):
     execution_state: EnumsV1ExecutionState
     step_params: dict[str, ExecutionReceiptV1StepParamsValue | None] | None = Field(default=None)
     sig: CommonV1Sig
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['step_params'])
 
 
 ExecutionReceiptV1.model_rebuild()

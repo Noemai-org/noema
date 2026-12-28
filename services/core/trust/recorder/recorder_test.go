@@ -27,6 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -37,13 +38,8 @@ const (
 	target     = "fin.transaction:TX88213"
 )
 
-// seededDisposition is the SYNTHETIC ESCALATE decision every world holds for the requests that carry steps (see newWorld); recordsQ counts the other decision records.
-const (
-	seededDisposition = "dec_SEEDDISP"
-	// seededDispositionL is the same for the intent hash letters(0), the tuple of the confirmation tests (A542: a disposition belongs to the intent of the action decision that names it).
-	seededDispositionL = "dec_SEEDDISPL"
-	recordsQ           = `SELECT count(*) FROM decision_record WHERE decision_id NOT IN ('` + seededDisposition + `', '` + seededDispositionL + `')`
-)
+// recordsQ counts the decision records.
+const recordsQ = `SELECT count(*) FROM decision_record`
 
 var epoch = time.Date(2026, 11, 6, 9, 0, 0, 0, time.UTC)
 
@@ -52,7 +48,7 @@ type world struct {
 	admin  *pgxpool.Pool
 	trust  *pgxpool.Pool
 	reader *pgxpool.Pool
-	keys   *grants.Keys
+	keys   *granttest.Keys
 	w      *recorder.Writer
 }
 
@@ -72,42 +68,22 @@ func newAppender(t testing.TB, admin *pgxpool.Pool, clk clock.Clock, idg chain.I
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(c, pool, migrations.FS)
+		return err
+	})
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'A')`, tenant); err != nil {
 		t.Fatal(err)
 	}
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 1)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "recorder")
 	clk := clock.NewManual(epoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
 	issuer, err := grants.NewIssuer(keys, idg, rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Every decision with steps names an ESCALATE disposition (A317 to A328) and every step is one of the escalation plan (the pack's graph, read as data). The disposition is
-	// the SYNTHETIC row below, inserted directly with no Record event and no grant, for the intent and the intent hash that request() gives (A542): tests that are about something else link to it through request(); the tests of the linkage
-	// itself write real dispositions through the writer (escalation_link_test.go). Counts of decision records in these tests exclude it (recordsQ).
-	if _, err := admin.Exec(ctx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
-		VALUES ($1, $2, jsonb_set(jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), '{intent_id}', '"int_01J9X3"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
-		seededDisposition, tenant, testpg.DecisionDocJSON(seededDisposition, tenant, string(h(1)), testpg.FixturePolicyVersion, "corr_synth01"), string(h(1))); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.Exec(ctx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
-		VALUES ($1, $2, jsonb_set(jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), '{intent_id}', '"int_01J9X3"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
-		seededDispositionL, tenant, testpg.DecisionDocJSON(seededDispositionL, tenant, letters(0), testpg.FixturePolicyVersion, "corr_synth01"), letters(0)); err != nil {
-		t.Fatal(err)
-	}
-	w := &recorder.Writer{Keys: keys, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
-		ConfirmationTTLCeiling: 10 * time.Minute, Escalation: recorder.NewEscalationSet(packEscalationCapabilities(t)...)}
+	w := &recorder.Writer{Signer: keys, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
+		ConfirmationTTLCeiling: 10 * time.Minute}
 	return &world{dsn: dsn, admin: admin, trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), reader: testpg.TenantLogin(t, admin, dsn, "record_read", tenant), keys: keys, w: w}
 }
 
@@ -191,11 +167,7 @@ func step(t *testing.T) grants.Step {
 }
 
 func request(t *testing.T, d decide.Decision, b *decide.BasisBuilder, steps ...grants.Step) recorder.Request {
-	r := recorder.Request{TenantID: tenant, CorrelationID: "corr_ABC123", IntentID: "int_01J9X3", IntentHash: h(1), PolicyID: "fin.pol", Decision: d, Evaluated: b, Steps: steps}
-	if len(steps) > 0 {
-		r.DispositionDecisionID = seededDisposition // a decision that issues grants names its ESCALATE disposition (A317 to A328)
-	}
-	return r
+	return recorder.Request{TenantID: tenant, CorrelationID: "corr_ABC123", IntentID: "int_01J9X3", IntentHash: h(1), PolicyID: "fin.pol", Decision: d, Evaluated: b, Steps: steps}
 }
 
 func (w *world) write(t *testing.T, r recorder.Request, commit bool) (recorder.Result, error) {
@@ -257,7 +229,7 @@ func TestAnAllowWritesTheSignedRecordThenEachGrantAndEachEventInOneTransaction(t
 	// the stored record is the v2 document, its signature verifies, and every bound field is in it
 	var stored contracts.DecisionRecordV2
 	var raw []byte
-	if err := w.admin.QueryRow(ctx(t), `SELECT json::text FROM decision_record WHERE decision_id NOT IN ('`+seededDisposition+`', '`+seededDispositionL+`')`).Scan(&raw); err != nil {
+	if err := w.admin.QueryRow(ctx(t), `SELECT json::text FROM decision_record`).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	if err := stored.UnmarshalJSON(raw); err != nil {
@@ -275,12 +247,12 @@ func TestAnAllowWritesTheSignedRecordThenEachGrantAndEachEventInOneTransaction(t
 			t.Fatalf("grant %s: %v", g.GrantId, err)
 		}
 	}
-	// the Record holds DECISION_MADE first, then one GRANT_ISSUED per grant, and the chain verifies
+	// the Record holds POLICY_EVALUATED (TRU-08), DECISION_MADE, then one GRANT_ISSUED per grant, and the chain verifies
 	got := w.events(t)
-	if len(got) != 3 || got[0] != "DECISION_MADE:"+string(stored.DecisionId) || got[1][:12] != "GRANT_ISSUED" || got[2][:12] != "GRANT_ISSUED" {
+	if len(got) != 4 || got[0] != "POLICY_EVALUATED:"+string(stored.DecisionId) || got[1] != "DECISION_MADE:"+string(stored.DecisionId) || got[2][:12] != "GRANT_ISSUED" || got[3][:12] != "GRANT_ISSUED" {
 		t.Fatalf("events %v", got)
 	}
-	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 3 {
+	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 4 {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }
@@ -334,7 +306,7 @@ func TestOnlyAnAllowIssuesGrants(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM decision_grant`); n != 0 {
 		t.Fatalf("%d grants for a REJECT", n)
 	}
-	if got := w.events(t); len(got) != 1 || got[0][:13] != "DECISION_MADE" {
+	if got := w.events(t); len(got) != 3 || got[0][:16] != "POLICY_EVALUATED" || got[1][:13] != "DECISION_MADE" || got[2][:13] != "TRUST_REFUSED" {
 		t.Fatalf("events %v", got)
 	}
 }
@@ -454,14 +426,14 @@ func TestTheEventsCarryTheFactsAReconstructionReads(t *testing.T) {
 		}
 		return m
 	}
-	dm := payload(0)
+	dm := payload(1) // event 0 is POLICY_EVALUATED (TRU-08)
 	if dm["decision_outcome"] != "ALLOW" || dm["policy_id"] != "fin.pol" || dm["policy_version"] != "fin.pol@3.1" || dm["decision_id"] != string(res.Record.DecisionId) {
 		t.Errorf("DECISION_MADE payload %v, want decision_outcome ALLOW, policy_id fin.pol, policy_version fin.pol@3.1 and the decision id", dm)
 	}
 	if _, ok := dm["reason_codes"].([]any); !ok { // an ALLOW may carry no reason code; the list must still be there
 		t.Errorf("DECISION_MADE payload %v carries no reason_codes list", dm)
 	}
-	gi := payload(1)
+	gi := payload(2)
 	if gi["capability_id"] != capability || gi["grant_id"] != string(res.Grants[0].GrantId) || gi["expires_at"] == nil || gi["plan_step"] == nil {
 		t.Errorf("GRANT_ISSUED payload %v, want grant_id, capability_id %s, plan_step and expires_at", gi, capability)
 	}
@@ -486,8 +458,8 @@ func TestARequestCannotChooseTheRecordActor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 {
-		t.Fatalf("got %d events, want DECISION_MADE and GRANT_ISSUED", len(rows))
+	if len(rows) != 3 {
+		t.Fatalf("got %d events, want POLICY_EVALUATED, DECISION_MADE and GRANT_ISSUED", len(rows))
 	}
 	for _, r := range rows {
 		if r.Actor != "core-trust" || r.WrittenBy != "core-trust" {
@@ -551,7 +523,7 @@ func TestAFailedDecisionMadeAppendFailsTheWriteAndLeavesNothing(t *testing.T) {
 	w := newWorld(t)
 	clk := clock.NewManual(epoch)
 	base := ids.New(clk, rand.New(rand.NewSource(3)))
-	w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: base, prefix: "recev", nth: 1})
+	w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: base, prefix: "recev", nth: 2}) // the first append is POLICY_EVALUATED (TRU-08)
 	b := evaluated(t)
 	res, err := w.write(t, request(t, decision(t, decide.Allow, b), b, step(t)), true)
 	if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), "append DECISION_MADE") {
@@ -567,7 +539,7 @@ func TestAFailedGrantIssuedAppendFailsTheWriteAndLeavesNothing(t *testing.T) {
 	w := newWorld(t)
 	clk := clock.NewManual(epoch)
 	base := ids.New(clk, rand.New(rand.NewSource(3)))
-	w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: base, prefix: "recev", nth: 2}) // the second append is the first GRANT_ISSUED
+	w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: base, prefix: "recev", nth: 3}) // the third append is the first GRANT_ISSUED
 	b := evaluated(t)
 	_, err := w.write(t, request(t, decision(t, decide.Allow, b), b, step(t)), true)
 	if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), "append GRANT_ISSUED 0") {

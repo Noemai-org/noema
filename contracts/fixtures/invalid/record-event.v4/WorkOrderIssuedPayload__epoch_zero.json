@@ -1,0 +1,8 @@
+{
+  "grant_id": "grt_synth0001",
+  "capability_id": "synth.cap.reverse_debit",
+  "connector_id": "synth-core",
+  "tier": "C",
+  "slot_key": "synth.slot.original_debit:synth.transaction:TX1",
+  "slot_epoch": 0
+}

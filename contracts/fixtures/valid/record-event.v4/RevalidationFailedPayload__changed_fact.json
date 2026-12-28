@@ -1,0 +1,6 @@
+{
+  "reason": "EVIDENCE_STALE",
+  "capability_id": "syn.cap.write",
+  "changed_fact": "case_version",
+  "policy_version": "synth.policy@1.0"
+}

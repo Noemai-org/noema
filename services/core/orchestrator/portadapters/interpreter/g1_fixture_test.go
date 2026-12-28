@@ -55,7 +55,7 @@ func g1Case(id, principal, text string, locale ...string) map[string]any {
 		"principal": map[string]any{"principal_id": principal, "roles": []any{"customer"}},
 		"candidates": map[string]any{
 			"beneficiaries": []any{map[string]any{"beneficiary_id": "ben_0001", "name": "Chidi Okonkwo", "aliases": []any{"Chidi"}, "account_last4": "3644"}},
-			"transactions": []any{map[string]any{"ref": "fin.transaction:TX7992", "direction": "OUTGOING", "amount_minor": json.Number("250000"), "currency": "NGN", "age_minutes": json.Number("150"),
+			"transactions": []any{map[string]any{"ref": "sim.transaction:TX7992", "direction": "OUTGOING", "amount_minor": json.Number("250000"), "currency": "XTA", "age_minutes": json.Number("150"),
 				"beneficiary": "ben_0001"}},
 		},
 		"utterances": []any{map[string]any{"turn": json.Number("1"), "text": text}},
@@ -257,5 +257,25 @@ func TestTheFixtureIsPinnedToBOsDigestAndIsByteStable(t *testing.T) {
 	}
 	if !bytes.Equal(again.Bytes(), raw) {
 		t.Error("the fixture is not in the canonical form (sorted keys, two-space indent)")
+	}
+}
+
+// GW1 (A1362): the fixture of a second pack's recordings is built with that pack's own required slots and carries its own pack reference, never the first pack's.
+func TestTheFixtureOfAnotherPackCarriesThatPacksReferenceAndIsBuiltWithItsFile(t *testing.T) {
+	in := g1Inputs(t, nil)
+	other := []byte(`{"intent_nodes":[{"node_id":"syn.node.one","slots":[{"name":"syn_slot","required":true}]}]}`) // SYNTHETIC: a pack that is not the first one
+	raw, err := buildG1FixtureFor(t, in, other, "other@1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := decodeFixture(t, raw); f.PackRef != "other@1.0.0" {
+		t.Errorf("pack reference %q", f.PackRef)
+	}
+	same, err := buildG1Fixture(t, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decodeFixture(t, same).PackRef != packRef {
+		t.Error("the default fixture no longer names the first pack")
 	}
 }

@@ -6,7 +6,7 @@
   "patch": [
     {
       "op": "replace",
-      "path": "/intent_nodes/0/disambiguation/matcher_ref",
+      "path": "/intent_nodes/0/disambiguation/party_matcher/matcher_ref",
       "value": "../secrets/matcher.json"
     }
   ]

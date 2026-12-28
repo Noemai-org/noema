@@ -18,16 +18,18 @@ from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 from noema_model.providers.llm.base import ProviderError, ProviderFailure
+from noema_model.providers.speech.locales import LOCALES
 
 
-class Locale(StrEnum):
-    """The five locales of the voice track (SoT §32)."""
+class Locale(str):
+    """A locale tag of the voice track (SoT §32). Only a configured tag can be built (locales.py): any other is a ValueError. Compare with ==, never `is`."""
 
-    EN_NG = "en-NG"
-    PCM = "pcm"
-    YO = "yo"
-    HA = "ha"
-    IG = "ig"
+    __slots__ = ()
+
+    def __new__(cls, tag: str) -> "Locale":
+        if tag not in LOCALES:
+            raise ValueError("the locale is not configured")
+        return super().__new__(cls, tag)
 
 
 class AudioCodec(StrEnum):

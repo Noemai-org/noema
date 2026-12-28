@@ -147,12 +147,12 @@ func (c *StandinClient) get(ctx context.Context, scope adapters.Scope, path stri
 	req.Header.Set("Accept", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	defer func() { _ = res.Body.Close() }() // the body is read in full below; a failed close afterwards is not actionable
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	sum := sha256.Sum256(raw)
 	hash := "sha256:" + hex.EncodeToString(sum[:])
@@ -202,6 +202,12 @@ type wireLedger struct {
 		PostingStatus  string `json:"posting_status"`
 		PostedAt       string `json:"posted_at"`
 		Version        int64  `json:"version"`
+		// A1342: the original write of a failed attempt, present on that entry only.
+		OriginalKey         string `json:"original_key"`
+		OriginalCorrelation string `json:"original_correlation"`
+		OriginalCapability  string `json:"original_capability"`
+		OriginalTarget      string `json:"original_target"`
+		Finality            string `json:"finality"` // A1353: the source's own statement; any value but the three is no statement
 	} `json:"entries"`
 }
 
@@ -232,7 +238,8 @@ func (c *StandinClient) LedgerEntries(ctx context.Context, scope adapters.Scope,
 	out := adapters.LedgerRead{Provenance: prov}
 	for _, e := range w.Entries {
 		entry := adapters.LedgerEntry{EntryID: e.EntryID, AccountRef: e.AccountRef, TransactionRef: e.TransactionRef, EntryType: adapters.EntryType(e.EntryType),
-			AmountMinor: e.AmountMinor, Currency: e.Currency, PostingStatus: adapters.PostingStatus(e.PostingStatus), PostedAt: e.PostedAt, Version: e.Version}
+			AmountMinor: e.AmountMinor, Currency: e.Currency, PostingStatus: adapters.PostingStatus(e.PostingStatus), PostedAt: e.PostedAt, Version: e.Version,
+			OriginalKey: e.OriginalKey, OriginalCorrelation: e.OriginalCorrelation, OriginalCapability: e.OriginalCapability, OriginalTarget: e.OriginalTarget, Finality: adapters.KnownFinality(e.Finality)}
 		if entry.Validate() != nil || entry.TransactionRef != transactionRef { // like the switch and destination reads: another transaction's entry is a misrouted answer, never evidence about this one
 			return adapters.LedgerRead{}, malformed200(a.hash)
 		}
@@ -333,6 +340,7 @@ type wireCandidates struct {
 		AmountMinor    int64  `json:"amount_minor"`
 		Currency       string `json:"currency"`
 		Counterparty   string `json:"counterparty"`
+		OtherSuffix    string `json:"counterparty_account_last4"` // AMB-03: stated or absent
 		OccurredAt     string `json:"occurred_at"`
 	} `json:"items"`
 }
@@ -380,7 +388,7 @@ func (c *StandinClient) FindCandidates(ctx context.Context, scope adapters.Scope
 	page := adapters.CandidatePage{Complete: *w.Complete, Provenance: prov}
 	for _, it := range w.Items {
 		cand := adapters.Candidate{TransactionRef: it.TransactionRef, AccountRef: it.AccountRef, Direction: it.Direction,
-			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, OccurredAt: it.OccurredAt}
+			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, CounterpartySuffix: it.OtherSuffix, OccurredAt: it.OccurredAt}
 		if cand.Validate() != nil {
 			return adapters.CandidatePage{}, malformed200(a.hash)
 		}

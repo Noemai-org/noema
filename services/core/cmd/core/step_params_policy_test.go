@@ -12,15 +12,15 @@ import (
 )
 
 func TestThePolicyIsBuiltFromThePacksBindingsAndEveryUnlistedParamIsHashed(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	p, err := stepParamPolicyFromPack(v.Pack)
 	if err != nil || p == nil {
 		t.Fatalf("policy: %v, %v", p, err)
 	}
 	got, err := p.Bound("fin.cap.route_to_internal_owner")
-	want := map[string]controller.ParamHandling{"case_id": controller.HandlingHashed, "owner_queue": controller.HandlingHashed}
+	want := map[string]controller.ParamHandling{"case_id": controller.HandlingVerbatim, "owner_queue": controller.HandlingVerbatim} // A1316: the pack lists these two as VERBATIM, the case and queue the route is verified against
 	if err != nil || len(got) != len(want) || got["case_id"] != want["case_id"] || got["owner_queue"] != want["owner_queue"] {
-		t.Errorf("bound %v, %v; want %v (the real pack lists no disclosure: all HASHED)", got, err, want)
+		t.Errorf("bound %v, %v; want %v (the pack with work items lists both as VERBATIM, A1316)", got, err, want)
 	}
 	for _, none := range []string{"fin.cap.lookup_transaction", "fin.cap.not_declared"} {
 		if got, err := p.Bound(none); err != nil || len(got) != 0 {
@@ -52,7 +52,7 @@ func withDisclosure(t *testing.T, pack []byte, capability string, disclosure map
 }
 
 func TestADisclosureOfTheBindingIsHonouredAndAnUnknownOneIsRefused(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	const cap = "fin.cap.record_investigation_evidence"
 	p, err := stepParamPolicyFromPack(withDisclosure(t, v.Pack, cap, map[string]any{"payload": "VERBATIM", "case_id": "MASKED"}))
 	if err != nil {
@@ -131,7 +131,7 @@ func withDuplicateBinding(t *testing.T, pack []byte, capability string) []byte {
 }
 
 func TestTwoBindingsForOneCapabilityGiveNoPolicy(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	for _, capability := range []string{
 		"fin.cap.route_to_internal_owner", // binds plan params
 		"fin.cap.log_complaint_reference", // binds SUBJECT and EPOCH only: no plan param, still one binding too many
@@ -144,7 +144,7 @@ func TestTwoBindingsForOneCapabilityGiveNoPolicy(t *testing.T) {
 }
 
 func TestAParamTheDisclosureDoesNotListStaysHashedWhateverElseIsListed(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	const cap = "fin.cap.record_investigation_evidence"
 	p, err := stepParamPolicyFromPack(withDisclosure(t, v.Pack, cap, map[string]any{"payload": "VERBATIM"}))
 	if err != nil {
@@ -153,5 +153,17 @@ func TestAParamTheDisclosureDoesNotListStaysHashedWhateverElseIsListed(t *testin
 	got, err := p.Bound(cap)
 	if err != nil || got["payload"] != controller.HandlingVerbatim || got["case_id"] != controller.HandlingHashed {
 		t.Errorf("bound %v, %v; want payload VERBATIM (listed) and case_id HASHED (the default)", got, err)
+	}
+}
+
+// A1316: the evidence write's case is disclosed as it is (it is the subject the evidence is read under) and its payload as the hash the attachment reader computes of what it receives.
+func TestTheEvidenceWritesBoundParamsAreTheCaseVerbatimAndThePayloadHashed(t *testing.T) {
+	p, err := stepParamPolicyFromPack(workItemsVerified(t).Pack)
+	if err != nil || p == nil {
+		t.Fatalf("policy: %v, %v", p, err)
+	}
+	got, err := p.Bound(firstPackID("cap.record_investigation_evidence"))
+	if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingVerbatim || got["payload"] != controller.HandlingHashed {
+		t.Fatalf("bound %v, %v; want case_id VERBATIM and payload HASHED", got, err)
 	}
 }

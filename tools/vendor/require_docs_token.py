@@ -7,7 +7,7 @@ blank value stops the job, so the guard can never pass without having read docs.
 import os
 import sys
 
-MESSAGE = "DOCS_READ_TOKEN is not set. See docs/vendors/README.md."
+MESSAGE = "DOCS_READ_TOKEN is not set. See tools/vendor/README.md."
 
 
 def main() -> int:

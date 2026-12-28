@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "acct.cap.update_contact_channel input (SYNTHETIC)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subject_ref",
+    "channel",
+    "value",
+    "value_hash"
+  ],
+  "properties": {
+    "subject_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "EMAIL",
+        "PHONE"
+      ]
+    },
+    "value": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 254
+    },
+    "value_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    }
+  }
+}

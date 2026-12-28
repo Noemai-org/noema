@@ -28,7 +28,7 @@ var allVerdicts = []contracts.EnumsV1Verdict{
 	contracts.EnumsV1VerdictPENDINGEXTERNAL, contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED,
 }
 
-var allReceipts = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent}
+var allReceipts = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent, orchestrator.ReceiptSlotHeld}
 
 var nonAllowOutcomes = []contracts.EnumsV1DecisionOutcome{
 	contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeCONFIRM, contracts.EnumsV1DecisionOutcomeWAIT,
@@ -120,8 +120,8 @@ func drawScript(t *rapid.T) script {
 }
 
 // REQ-STM-002, INV-07, AGENT-21: over random orders of decisions, receipts and verdicts, a run is closed as COMPLETED only after EXPLAINING, and a write is explained only after an
-// ACHIEVED verdict; an unknown receipt always goes to verification and never to a close; PENDING_EXTERNAL ends the run in AWAITING_EXTERNAL_OUTCOME; UNKNOWN and COMPENSATED end it in
-// RECOVERING with nothing dispatched afterwards. A pending state is never the cause of a close.
+// ACHIEVED verdict; an unknown receipt always goes to verification and never to a close; PENDING_EXTERNAL ends the run in AWAITING_EXTERNAL_OUTCOME; COMPENSATED ends it in RECOVERING and
+// UNKNOWN goes back to Trust (A1432), with nothing dispatched afterwards in either. A pending state is never the cause of a close.
 func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAClosedOne(t *testing.T) {
 	outer := t
 	reached := map[string]int{} // vacuity guard: what the random runs actually covered
@@ -143,7 +143,7 @@ func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAC
 		}
 		for i := 1; i < len(trail); i++ {
 			prev, cur := trail[i-1], trail[i]
-			if inSet(prev, pendingStates) && inSet(cur, closedStates) && !(prev == "BLOCKED_UNKNOWN" && cur == "ESCALATED") && !(prev == "AWAITING_EXTERNAL_OUTCOME" && cur == "COMPLETED") {
+			if inSet(prev, pendingStates) && inSet(cur, closedStates) && !(prev == "AWAITING_EXTERNAL_OUTCOME" && cur == "COMPLETED") {
 				t.Fatalf("trail %v: %s was followed by %s", trail, prev, cur)
 			}
 			if prev == "EXECUTING" && cur != "AWAITING_VERIFICATION" {
@@ -174,9 +174,12 @@ func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAC
 				t.Fatalf("final %s after the last verdict %s", final, last)
 			case last == contracts.EnumsV1VerdictPENDINGEXTERNAL && containsState(trail, "AWAITING_VERIFICATION") && final != "AWAITING_EXTERNAL_OUTCOME" && err == nil:
 				t.Fatalf("PENDING_EXTERNAL ended in %s, want AWAITING_EXTERNAL_OUTCOME", final)
-			case (last == contracts.EnumsV1VerdictUNKNOWN || last == contracts.EnumsV1VerdictCOMPENSATED) && final != "RECOVERING":
+			case last == contracts.EnumsV1VerdictCOMPENSATED && final != "RECOVERING":
 				t.Fatalf("the last verdict %s ended in %s, want RECOVERING", last, final)
-			case last == contracts.EnumsV1VerdictUNKNOWN && !errors.Is(err, orchestrator.ErrOutcomeUnknown):
+			case last == contracts.EnumsV1VerdictUNKNOWN && final != "EVALUATING" && final != "ESCALATING" && final != "WAITING" && final != "BLOCKED_UNKNOWN":
+				// A1432: UNKNOWN goes back to Trust; only a handoff or a hold is taken after it, and a new write, a close or a confirmation stops the run in EVALUATING.
+				t.Fatalf("the last verdict %s ended in %s, want EVALUATING or a handoff or hold", last, final)
+			case last == contracts.EnumsV1VerdictUNKNOWN && final == "EVALUATING" && !errors.Is(err, orchestrator.ErrOutcomeUnknown):
 				t.Fatalf("UNKNOWN ended with %v, want ErrOutcomeUnknown", err)
 			case last == contracts.EnumsV1VerdictCOMPENSATED && !errors.Is(err, orchestrator.ErrCompensated):
 				t.Fatalf("COMPENSATED ended with %v, want ErrCompensated", err)
@@ -207,7 +210,7 @@ func containsState(trail []orchestrator.State, s orchestrator.State) bool {
 func countVoided(w *wfakes) int {
 	n := 0
 	for i := 0; i < w.nExec; i++ {
-		if c := pick(w.receipts, i).Class; c == orchestrator.ReceiptVoided || c == orchestrator.ReceiptBudgetSpent {
+		if c := pick(w.receipts, i).Class; c == orchestrator.ReceiptVoided || c == orchestrator.ReceiptBudgetSpent || c == orchestrator.ReceiptSlotHeld {
 			n++
 		}
 	}

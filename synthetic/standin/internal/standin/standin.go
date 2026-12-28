@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const (
@@ -63,6 +64,8 @@ type candidate struct {
 	Direction      string      `json:"direction"`
 	OccurredAt     string      `json:"occurred_at"`
 	TransactionRef string      `json:"transaction_ref"`
+	// CounterpartyLast4 is the last four digits of the other party's account (AMB-03). A load that does not state it is served without it.
+	CounterpartyLast4 string `json:"counterparty_account_last4,omitempty"`
 
 	at     time.Time
 	amount int64
@@ -260,6 +263,9 @@ func parse(raw []byte) (*loaded, error) {
 			if !accounts[c.AccountRef] {
 				return nil, fmt.Errorf("transaction %s names account %q, which %q does not own", c.TransactionRef, c.AccountRef, who)
 			}
+			if c.CounterpartyLast4 != "" && !lastFour(c.CounterpartyLast4) {
+				return nil, fmt.Errorf("transaction %s has a counterparty_account_last4 that is not four digits", c.TransactionRef)
+			}
 			at, err := time.Parse(time.RFC3339, c.OccurredAt)
 			if err != nil {
 				return nil, fmt.Errorf("transaction %s has an occurred_at that is not RFC 3339", c.TransactionRef)
@@ -425,7 +431,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, c *loaded, who s
 		case q.Get("account") != "" && cand.AccountRef != q.Get("account"),
 			hasFrom && cand.at.Before(from), hasTo && cand.at.After(to),
 			hasLo && cand.amount < lo, hasHi && cand.amount > hi,
-			counterparty != "" && cand.Counterparty != counterparty:
+			counterparty != "" && !hasAllWords(cand.Counterparty, counterparty):
 			continue
 		}
 		items = append(items, cand)
@@ -453,4 +459,26 @@ func (s *Server) perRef(pick func(*loaded) map[string]map[string]any) scopedHand
 		out["data_source"], out["synthetic"], out["tenant_id"] = Label, true, s.opt.TenantID
 		jsonOut(w, 200, out)
 	}
+}
+
+// lastFour reports four ASCII digits, all that may be shown of an account (AGENT-13).
+func lastFour(s string) bool { return len(s) == 4 && strings.Trim(s, "0123456789") == "" }
+
+// hasAllWords reports whether every word of filter (letters and digits, case folded) is a word of name: the stand-in's counterparty search. It is a word match, not equality, so "Chidi" finds a payee
+// stored as "Chidi Okonkwo"; the core's matcher scores the name itself (A1248).
+func hasAllWords(name, filter string) bool {
+	words := func(text string) []string {
+		return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
+	have := map[string]bool{}
+	for _, w := range words(name) {
+		have[w] = true
+	}
+	want := words(filter)
+	for _, w := range want {
+		if !have[w] {
+			return false
+		}
+	}
+	return len(want) > 0
 }

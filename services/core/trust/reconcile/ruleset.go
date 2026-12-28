@@ -59,6 +59,8 @@ type pendingMarker struct {
 	Entity string   `json:"entity"`
 	Field  string   `json:"field"`
 	Values []string `json:"values"`
+	// WaitSeconds is how long after its effective time a fact with one of the values may still end by itself (REQ-RES-005). Absent or 0: no wait.
+	WaitSeconds int64 `json:"wait_seconds"`
 }
 
 type rulesetFile struct {
@@ -179,6 +181,9 @@ func ParseRuleSet(data []byte) (*RuleSet, error) {
 	if err := rs.checkMatrix(f); err != nil {
 		return nil, err
 	}
+	if err := rs.checkPending(); err != nil {
+		return nil, err
+	}
 	if err := rs.compileRules(f); err != nil {
 		return nil, err
 	}
@@ -250,14 +255,11 @@ func (rs *RuleSet) checkMatrix(f rulesetFile) error {
 }
 
 func (rs *RuleSet) compileRule(spec ruleSpec) (rule, error) {
-	known := false
-	for _, c := range allClassifications {
-		known = known || string(c) == spec.Classification
-	}
+	class, known := ParseClassification(spec.Classification) // a rule set that still names an old classification (A1067) is read as the new name
 	if !known {
 		return rule{}, fmt.Errorf("%w: rule %s names classification %q, which is not one of the twelve", errRuleSet, spec.ID, spec.Classification)
 	}
-	r := rule{id: spec.ID + "@" + strconv.Itoa(rs.version), classification: Classification(spec.Classification), uses: spec.Uses}
+	r := rule{id: spec.ID + "@" + strconv.Itoa(rs.version), classification: class, uses: spec.Uses}
 	for _, u := range spec.Uses {
 		if _, ok := rs.scope.Entities[u]; !ok {
 			return rule{}, fmt.Errorf("%w: rule %s uses unknown entity %q", errRuleSet, spec.ID, u)
@@ -299,15 +301,20 @@ func (rs *RuleSet) compileRules(f rulesetFile) error {
 }
 
 func (rs *RuleSet) checkCertainty(f rulesetFile) error {
-	for _, c := range allClassifications {
-		tier, ok := f.Certainty[string(c)]
+	for name, tier := range f.Certainty {
+		c, ok := ParseClassification(name) // a table that still names an old classification (A1067) is read as the new name
 		if !ok {
-			return fmt.Errorf("%w: certainty has no tier for %s", errRuleSet, c)
+			return fmt.Errorf("%w: certainty names a classification that does not exist", errRuleSet)
+		}
+		if _, twice := rs.certainty[c]; twice {
+			return fmt.Errorf("%w: certainty names %s twice (under its old and its new name)", errRuleSet, c)
 		}
 		rs.certainty[c] = tier
 	}
-	if len(f.Certainty) != len(allClassifications) {
-		return fmt.Errorf("%w: certainty names a classification that does not exist", errRuleSet)
+	for _, c := range allClassifications {
+		if _, ok := rs.certainty[c]; !ok {
+			return fmt.Errorf("%w: certainty has no tier for %s", errRuleSet, c)
+		}
 	}
 	return nil
 }

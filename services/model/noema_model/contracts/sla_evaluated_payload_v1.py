@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId
@@ -48,6 +48,7 @@ class SlaEvaluatedPayloadV1(ContractModel):
     owner_queue: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{0,63}\\Z')] | None = Field(default=None)
     priority_raised: bool
     reroute: bool
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['deadline_at', 'owner_queue', 'remaining', 'started_at'])
 
 
 SlaEvaluatedPayloadV1.model_rebuild()

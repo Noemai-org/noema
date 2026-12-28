@@ -19,6 +19,7 @@ const CHECK_0: Check = cAll([
   cIf(cAll([cProps({ actor: cConst("core-outcome") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-outcome") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("core-record") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-record") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("core-evidence") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-evidence") }), cRequired(["written_by"])])),
+  cIf(cAll([cProps({ actor: cConst("core-explainer") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-explainer") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("core-workflows") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-workflows") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("model-service") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("model-service") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("benchmark-runner") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("benchmark-runner") }), cRequired(["written_by"])])),
@@ -33,10 +34,10 @@ const CHECK_0: Check = cAll([
 ]);
 
 /** RecordEventV3Emitter, generated from record-event.v3.json#$defs/Emitter. The service identity that appended the event (PERD v1.17 §32.1). The ten identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-workflows, model-service, b... */
-export type RecordEventV3Emitter = "core-edge" | "core-trust" | "core-execution" | "core-outcome" | "core-record" | "core-evidence" | "core-workflows" | "model-service" | "benchmark-runner" | "admin" | "mock-ledger" | "mock-switch" | "mock-destination" | "mock-customer" | "mock-policy" | "mock-case" | "mock-clock";
+export type RecordEventV3Emitter = "core-edge" | "core-trust" | "core-execution" | "core-outcome" | "core-record" | "core-evidence" | "core-explainer" | "core-workflows" | "model-service" | "benchmark-runner" | "admin" | "mock-ledger" | "mock-switch" | "mock-destination" | "mock-customer" | "mock-policy" | "mock-case" | "mock-clock";
 
 export function parseRecordEventV3Emitter(v: unknown, p: string = "$"): RecordEventV3Emitter {
-  return oneOfLit(v, p, ["core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-workflows", "model-service", "benchmark-runner", "admin", "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"] as const);
+  return oneOfLit(v, p, ["core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-explainer", "core-workflows", "model-service", "benchmark-runner", "admin", "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"] as const);
 }
 
 /** RecordEventV3GrantVoidReason, generated from record-event.v3.json#$defs/GrantVoidReason. Why a grant was voided; carried by GRANT_VOIDED only. Nine distinct values, one per reason PERD §27.1 and REQ-EXE-003 name for a void grant; an unknown value is rejected. None of them is a Record event type. v1 listed... */
@@ -109,10 +110,10 @@ export function parseRecordEventV3RecordEventType(v: unknown, p: string = "$"): 
 }
 
 /** RecordEventV3SecurityKind, generated from record-event.v3.json#$defs/SecurityKind. */
-export type RecordEventV3SecurityKind = "INJECTION_DETECTED" | "PRINCIPAL_OVERRIDE_ATTEMPT" | "SIGNATURE_INVALID" | "CROSS_SCOPE_ATTEMPT" | "REQUEST_ID_REUSED" | "IDEMPOTENCY_COLLISION" | "CHAIN_BREAK" | "CONFIRMATION_REFUSED" | "KILL_SWITCH_CLEARED" | "KILL_SWITCH_CLEAR_REFUSED" | "FIELD_TRUNCATED";
+export type RecordEventV3SecurityKind = "INJECTION_DETECTED" | "PRINCIPAL_OVERRIDE_ATTEMPT" | "SIGNATURE_INVALID" | "CROSS_SCOPE_ATTEMPT" | "REQUEST_ID_REUSED" | "IDEMPOTENCY_COLLISION" | "CHAIN_BREAK" | "CONFIRMATION_REFUSED" | "KILL_SWITCH_CLEARED" | "KILL_SWITCH_CLEAR_REFUSED" | "FIELD_TRUNCATED" | "ANCHOR_CORRECTED";
 
 export function parseRecordEventV3SecurityKind(v: unknown, p: string = "$"): RecordEventV3SecurityKind {
-  return oneOfLit(v, p, ["INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED", "KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED"] as const);
+  return oneOfLit(v, p, ["INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED", "KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED", "ANCHOR_CORRECTED"] as const);
 }
 
 /** RecordEventV3, generated from record-event.v3.json. v3 (DEC-2026-10-27-actor-and-payload-hash, PERD v1.17 §32.1). SoT §43.6 and PERD §32.1, §32.2. The Record is append-only and hash-chained per tenant (INV-11). v3 is v2 with the emitter and the principal defined: writt... */

@@ -28,7 +28,9 @@ const (
 	node     = "node_synthetic"
 )
 
-func packsDir() string { return filepath.Join("..", "..", "..", "..", "..", "packs") }
+func packsDir() string {
+	return filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems")
+} // the graph of three write nodes in a chain is the frozen SYNTHETIC work-item pack's
 
 func tctx(t testing.TB) context.Context {
 	t.Helper()
@@ -199,6 +201,9 @@ func TestNothingEvaluableIsAnErrorNeverNone(t *testing.T) {
 	got, err := a.Runnable(tctx(t), query())
 	if !errors.Is(err, runnableport.ErrNotEvaluable) || len(got) != 0 {
 		t.Errorf("Runnable = %v, %v; want no ids and ErrNotEvaluable", got, err)
+	}
+	if !errors.Is(err, runnableport.ErrPredicateRefused) {
+		t.Errorf("gw1-run-24: the cause of an unevaluable start is named by a sentinel; got %v", err)
 	}
 }
 

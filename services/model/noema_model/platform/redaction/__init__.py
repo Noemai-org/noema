@@ -8,9 +8,9 @@ Must never: pass a secret, a full account number or raw audio through unmasked (
 
 A run of digits is what `digit_runs` finds: the model service has one definition of it (digits of every script, joined by any number of separators, as the Record's guard in the
 core reads them), and this module masks exactly those runs. A run of `min_digits` or more is an account-number candidate and is masked to its last four digits. A comma, a plus sign or
-a letter ends a run, so an amount written "20,000,000" is not masked. A string that is wholly an amount ("NGN 12,345.00", `money.is_money`; A279, A270) is left alone, because
+a letter ends a run, so an amount written "20,000,000" is not masked. A string that is wholly an amount ("XXX 12,345.00", `money.is_money`; A279, A270) is left alone, because
 the dot would otherwise join the last group to its decimals into a run of five. A shorter run (an amount, a phone-number fragment) is left alone, because masking an
-amount would destroy the slot the customer is asking about. `min_digits` comes from configuration (AGENT-16): a
+amount would destroy the slot the user is asking about. `min_digits` comes from configuration (AGENT-16): a
 change moves what reaches a provider, so it goes through a decision record.
 """
 

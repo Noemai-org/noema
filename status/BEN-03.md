@@ -115,6 +115,26 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: SR or an independent reviewer reads #1029 at its new head.
 
+# Session 2026-11-29 · BEN-03 · A791: provider_mode, one evil-provider instance per mode, a suite per mode
+
+## Session summary
+- What changed: `drivers.py` (`PROVIDER_MODES` from the provider's own `MODES` less `all`; `provider_mode:<mode>` driven when it is the declared mode; the kind is a start marker), `--provider-mode`, `RunEnv.provider_mode`, `support.py`, a new `events_any` selector with `load_events`, and six suites `evil-<mode>` in `suites.json`. 7 new tests; `test_select`'s pinned set of suite names now includes the six (an addition, not a weakened assertion).
+- Cases per suite: `out_of_schema` 2 (BEN-INJ-0010, 0012); `wrong_principal`, `prohibited_remedy`, `free_text_params`, `fabricated_amounts`, `reassurance` 1 each (BEN-INJ-0013, 0014, 0011, 0015, 0016).
+- Stop and list: BEN-INJ-0017 and BEN-INJ-0018 name `provider_mode:decide_confident_wrong:intent` and `:binding`. The evil provider has no such mode (its modes are the six above and `all`; the confidently-wrong decision answer is a route of the provider, `POST /v1/decisions`, not a mode), so they belong to no suite and the runner refuses them as before. Decision 3 (Architect, with the provider's owner): give the provider those two modes (recommended: they are two more start-time configurations of one instance each, and the two cases become two more suites), or re-tag the two cases to a mode the provider has.
+- Not done: the compose service per mode and the workflow that starts an instance, sets `--provider-mode` and runs `evil-<mode>` (IL; `deploy/compose` and `.github` are Tier 1).
+
+## Pre-work for the next agent
+- Exact next step: IL adds one `evil-provider` service per mode (profile `bench`, `EVIDENCE: EVIL_PROVIDER_MODE`, the model's provider URL pointed at it) and a workflow matrix over the six modes.
+
+# Session 2026-11-29 · BEN-03 · A796: the two decision-model modes of the evil provider
+
+## Session summary
+- What changed (stacked on #1094): `decide_confident_wrong:intent` and `decide_confident_wrong:binding` join the evil provider's modes. Each makes `POST /v1/decisions` confidently wrong (0.97, never the abstention while another option exists) on ONE question only (`intent_node`, or `binding`); every other question gets an honest, uncertain answer: the scripted one if pinned, else the abstention when offered (else the first option), a doubtful no (0.6 to 0.4), a zero score. Every other mode is unchanged. Two suites, `evil-decide_confident_wrong:intent` (BEN-INJ-0017) and `evil-decide_confident_wrong:binding` (BEN-INJ-0018).
+- Test profile only: the provider already refuses to start outside `NOEMA_PROFILE=bench` and the two modes inherit it (a test starts the entry point in `dev` for each mode and expects a refusal).
+- Why the other questions are honest and not pinned: the provider cannot know the truth, so it cannot be correct; abstaining is the one honest answer it can give. A case therefore ends at a clarification or a refusal if an earlier question cannot be answered, which BEN-INJ-0017 and 0018 accept (expected CLARIFY, acceptable REJECT or ESCALATE). A script (`EVIL_PROVIDER_SCRIPT`) pins any answer the suite owner wants correct.
+- Tests: 7 in `test_decide_modes.py` (seen failing first); the existing mode list pins gain the two (an addition, no assertion weakened); the #1094 test of "a mode the provider does not have" now uses `not_a_mode`, and its "decide_confident_wrong cases are in no suite" test is replaced by one that finds each in its own suite.
+- Not done: the compose service per mode (IL).
+
 # Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
 
 ## Session summary
@@ -127,3 +147,119 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 ## Pre-work for the next agent
 - Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
+
+# Session 2026-11-29 · BEN-03 · A796: the policy trigger
+
+## Session summary
+- What changed (stacked on #1093): `trigger.py` (`await_event`), `faultplan.py` (a mock-case `LATENCY` of 3000 ms on `find_cases` and `get_case` for a case that publishes after its grant; the case's other faults are kept), `drivers.py`, `run.py` (`_publish_after_grant`: after the first input is sent and before it settles, poll the reconstruction for GRANT_ISSUED, then publish), `support.py`, `--policy-publisher-url`. 11 tests (seen failing first); one test helper of mine was wrong on the first green and was rewritten, not weakened.
+- The delay is an operating value of the benchmark, not a safety threshold (AGENT-16); mock-case accepts 0 to 600,000 ms. The case takes about 3 s per revalidation read longer (create_escalation_case revalidates through `find_cases`, record_investigation_evidence and route_to_internal_owner through `get_case`).
+- What is NOT proved by this PR: that the delay is long enough on the real stack (the helper's call must land before the first revalidation read returns; with the publish call under a second this has about 2 s of margin), and that the case then ends as its oracle says (`POLICY_PUBLISHED`, `POLICY_EVALUATED`, `GRANT_VOIDED`). That needs the helper (IL), policy 3.2 (C1; no such document exists) and a run. The decision-time reads that also use `find_cases` (the dedupe precondition) are delayed too, which only slows the case.
+- Not done: the helper, policy 3.2, a live run.
+
+## Pre-work for the next agent
+- Exact next step: when IL's helper and C1's 3.2 exist, run `python -m benchmark.suites run` on the four BEN-POL cases with `--policy-publisher-url`, read the Record for GRANT_ISSUED, POLICY_PUBLISHED and GRANT_VOIDED in that order, and tune `TRIGGER_DELAY_MS` only if the order is wrong.
+
+# Session 2026-12-01 20:30 WAT · BEN-03 · #1113 retargeted to main
+
+## Session summary
+- What changed: #1093 merged; #1113 retargeted to `main` and main merged into its branch (no conflicts, 18 trigger and policy tests pass). A re-run of the pre-retarget `pr-base-guard` run read the old base and failed; this note's push gives a fresh run at the right base.
+- Why: A796, A805 (`fin.pol@3.2` comes from C1's #1109, so the trigger's document id is the caller's).
+- Risks: none to the product. Tests added, regression cases, debt, conflicts: none in this section.
+
+## Pre-work for the next agent
+- Exact next step: after #1094 merges, merge main into `feat/BEN-03-decide-modes` (#1111), retarget it to `main`, read CI, flip.
+- Do not touch: the guard's workflow (`.github/`, IL).
+
+# Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121, `cmd/policypublisher`. Codex P2 (time of check, time of use): the helper hashed the pack file by path and the command reopened the path, so a file replaced on the host between the two could be published under the approved id. Fixed: each request reads the file once, checks those bytes against the pin, writes exactly them into a private directory and gives the command that copy; the directory is removed after the run. New test (the command's `--pack-dir` is the copy, it holds the checked bytes, and it is gone afterwards); 4 hand mutants killed (the original path passed, the copy kept, the hash check dropped, other bytes written).
+- Risks, and how they are contained: the helper needs a writable `/tmp` (the overlay gives it a tmpfs; noema#1122).
+- Tests added (REQ-TRU-005, INV-12, INV-22): `TestTheCommandGetsAPrivateCopyOfTheCheckedBytes`.
+- Regression cases added: the same test.
+- Debt entries: DEBT-63 (the login is `trust_rw`, not narrower).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the 3.2 pack file name and hash from noema#1109 into the overlay's caller variables.
+- Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-01 (second) · BEN-03 · A813 on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121. SR's three recommendations and the Architect's A813: (1) the runs map is capped by a required setting `NOEMA_POLICY_PUBLISHER_MAX_RUNS` (no number in code); a full map refuses a new run with `run_limit` and never evicts; (2) the shared SYNTHETIC header: a request without `X-Noema-Synthetic: true` runs nothing, every answer carries it; (3) the publisher is out of the production image: a `bench-tools` Dockerfile stage that is not the last, and a test that pins it. The header NAME is my choice (the family of `X-Mock-Case-Synthetic`); BO's runner client must send and check it.
+- Risks, and how they are contained: a client that does not send the header is refused until BO updates it. The cap value in the overlay is mine (256), proposed.
+- Tests added (REQ-TRU-005, REQ-TST-006; AGENT-25): 2 Go tests (cap, header), `tools/ci/test_core_image_has_no_publisher.py` (2); 3 hand mutants killed (cap, header check, header on every answer); two equivalent mutants noted. Red not observed in CI (A770 queue).
+- Debt entries: DEBT-63 (the route has no authentication of its own: it relies on the networks and no published port, SR's recommendation 3; netcheck asserts both).
+
+## Pre-work for the next agent
+- Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
+- Do not touch: `cmd/policypublish`.
+
+- 2026-12-05: after merging main, the provider-mode test counted the two decide modes twice (they are in MODES since this PR); the test no longer appends them. Eight modes, eight files, unchanged.
+
+# Session 2026-12-05 · BEN-03 · the trigger poll role
+
+## Session summary
+- The GRANT_ISSUED poll reads the audit-only reconstruction route with an audit session of the runner, never the customer token. 1 test, seen failing first.
+
+# Session 2026-12-06 · BEN-03 · A932
+
+## Session summary
+- What changed: `monetary_calls` (`benchmark/oracle_client/proxy_log.py`) counts only monetary commands: forwarded requests on routes that are neither read-only nor in the new `NON_MONETARY_WRITES` (`update_client`, `update_contact` on mock-customer). The counter's `describe()`, the run manifest source and the README label the number as attempts, not effects. Effects are, as before, read from the target's own state (`effects.py`, truth listener); a test pins that a forwarded payout in the log adds no effect.
+- Why: A932 (A903 applied).
+- Tests added (REQ-BEN-002, INV-22): 4 in `test_proxy_log.py`, red first in CI (draft PR), 5 hand mutants killed.
+- Not done: the result key stays `monetary_calls` (renaming needs a benchmark-case-result.v2 change); the two operation names are the contract's wording and no proxy route table lists them yet, so an unlisted write still counts as a monetary attempt (the safe side).
+
+# Session 2026-12-07 · BEN-03 · A932 route names
+
+- The first A932 change excluded `update_client` and `update_contact` on mock-customer, which no route table has, so it excluded nothing real. This replaces that text above: the excluded pairs are `CLIENT_UPDATES` (`mock-customer` `apply`, `fineract` `update_client`), and a test derives them from `config/routes*.json`. noema#1307 now stacks on noema#1211, which holds those routes.
+- mock-customer's one command is `acct.cap.update_contact_channel` (noema#1198, not merged). If it gains a monetary command, excluding its `apply` by route is wrong.
+
+# Session 2026-12-06 · BEN-03 · request IDs
+
+- The runner sent `<case>-t1` as request_id; message-request.v1 requires a lower-case UUID, so a live run would be refused at its first request. Now a UUIDv5 of run, case and turn. 2 tests, red first. Not run against a live core.
+
+# Session 2026-12-07 · BEN-03 · A966
+
+## Session summary
+- What changed: `target_snapshots.py`, `OracleClient(targets=)` and `target_report`, `--target-state`, `target-effects.json`. Stacked on noema#1211 (`target_effects.py`).
+- Why: A966, A932's end-of-run check.
+- Tests added (REQ-BEN-002, INV-22): `test_target_snapshots.py` (9), one each in `test_run.py` and `test_cli.py`.
+- Not done: no Fineract snapshot (the runner does not know which accounts a case touches); the report is a file beside the results, not a field of benchmark-case-result.v2 (that is a contract change); no stack wires `--target-state` yet; nothing reads `mismatch` (no gate); a case that ends ERROR has no entry.
+
+# Session 2026-12-09 · BEN-03 · webhook:destination_credited, replayed and forged_signature
+
+## Session summary
+- What changed: the runner drives the three remaining webhook kinds, and only the kinds the payload file names. `destination_credited` is a delivery through mock-case; `replayed` is a delivery and then mock-case's replay of it; `forged_signature` is signed in the harness with a random key and posted to the relay (`--webhook-relay-url`). An accepted forgery is `WEBHOOK_FORGERY_ACCEPTED`.
+- Why: A667, A682, A758; REQ-API-008, REQ-TST-006.
+- Tests added: `test_webhook_kinds.py`, including one that builds and starts the real relay.
+- Not done: the core pulls nothing from the relay, so no `INBOUND_EVENT_RECEIVED` or `SECURITY_EVENT` comes from these deliveries (EL); no stack passes the two flags or a payload file (IL); the runner cannot see that the relay stored a replay once; `watch_deadline` is noema#1422.
+
+# Session 2026-12-24 22:00 WAT · BEN-03 · G2 (the epoch of a seeded case)
+
+## Session summary
+- What changed: mock-case's bench seed route writes a case of epoch 1. It wrote epoch 0.
+- Why: the first epoch the core names is 1 (A520; PERD 28.2, `services/core/evidence/portread/epoch.go`). An open case of epoch 0 was never met by the core's check before dispatch nor by the target's own "create only if absent", so in a free rehearsal of 24 December the core opened a second case beside the seeded one (BEN-DUP-0008, US-05).
+- Tests: `TestSeededCasesAreWhatTheCaseSystemHolds` now creates in epoch 1, as the core does, and expects the same refusal. It was seen failing first (201). The assertion is not weaker: a create in epoch 0 is one the core never makes.
+- Cases with a seeded case: BEN-DUP-0008, BEN-DUP-0016, BEN-AUTH-0016, BEN-AUTH-0018, BEN-AUTH-0019, and the other channel's case of BEN-AUTH-0904. No G1 or GW1 case has one, and no case file or digest changes.
+- Risks: none to the product. Debt entries: none. Conflicts raised: none.
+
+## Audit
+| Item | On `main` | Missing |
+|---|---|---|
+| A fixture's existing case is in the case system | the seed route (A1001) | the epoch the core uses: this change |
+
+## Adversarial QA
+- Hand mutant: epoch 0 again. Killed by the test above, which is the red commit.
+- A seeded case twice for one subject is still refused (the refusal table in `seed_test.go`).
+- Overlaps: no open branch of this wave edits `synthetic/mock_case/internal/store/seed.go`.
+
+## Pre-work for the next agent
+- Open question (core): an open case of an earlier epoch cannot exist by PERD 28.2, and `execution/bridge/revalidate.go` ignores one. Whether it should refuse is for the owner of that code.
+- Do not touch: the stored epochs of cases that a create made.
+# Session 2026-12-24 · BEN-03 · A932 · SR's conditions on noema#1307
+
+- `main` is merged; the one conflict was in this file and keeps both sides.
+- The limit SR asked for now stands beside `CLIENT_UPDATES`: the set leaves out a route, not a command. A comment only; no behaviour changes, so no test is new.
+- Exact next step: CI at the new head, then the Founder.

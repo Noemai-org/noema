@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, TypeAlias, Union
+from typing import Annotated, ClassVar, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate
@@ -47,6 +47,7 @@ class PolicyRuleV1(ContractModel):
     effect: PolicyRuleV1Effect
     reason_code: Annotated[str, StringConstraints(min_length=1)]
     params: dict[str, PolicyRuleV1ParamsValue] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['params'])
 
 
 PolicyRuleV1.model_rebuild()

@@ -1,0 +1,22 @@
+{
+  "unknown_field.json": "additionalProperties",
+  "target_unmasked.json": "pattern",
+  "summary_unmasked.json": "pattern",
+  "label_unmasked.json": "pattern",
+  "total_not_integer.json": "type",
+  "derivation_empty.json": "minItems",
+  "missing_hashes.json": "required",
+  "binding_hash_inside_the_packet.json": "additionalProperties",
+  "connector_tier_unknown.json": "enum",
+  "actor_kind_unknown.json": "enum",
+  "risk_signals_repeat.json": "uniqueItems",
+  "risk_signal_free_text.json": "pattern",
+  "delegation_id_malformed.json": "pattern",
+  "missing_next_step.json": "required",
+  "expires_at_without_zone.json": "pattern",
+  "policy_version_free_text.json": "pattern",
+  "derivation_op_missing.json": "required",
+  "derivation_op_unknown.json": "enum",
+  "schema_version_two.json": "pattern",
+  "value_without_derivation.json": "required"
+}

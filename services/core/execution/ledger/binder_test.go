@@ -9,10 +9,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
@@ -24,21 +21,10 @@ const (
 	intentHash = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
 )
 
-// trustLogins holds one Trust login per world: testpg creates the role on each call, so a test that publishes twice must reuse it.
-var trustLogins sync.Map
-
 func (w *world) publish(t *testing.T, version string) {
 	t.Helper()
-	// Only Trust's own tenant login publishes (the table's guard); the Execution login only reads.
-	v, ok := trustLogins.Load(w)
-	if !ok {
-		v = testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "trust_rw", tenant)
-		trustLogins.Store(w, v)
-		t.Cleanup(func() { trustLogins.Delete(w) })
-	}
-	trust := v.(*pgxpool.Pool)
-	if _, err := trust.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, $2, $3, policy_version_key($3), 'adm_synth01', $4)`,
-		tenant, policy, version, "sha256:00000000000000000000000000000000000000000000000000000000000000aa"); err != nil {
+	// Only the operations path publishes (SEC-04, A1963); the Execution login only reads.
+	if err := testpg.PublishPolicy(t, w.admin, tenant, policy, version, "sha256:00000000000000000000000000000000000000000000000000000000000000aa"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -183,4 +169,111 @@ func TestTheBinderPassesTheIntentAndPlanReadsThroughToTheirSources(t *testing.T)
 		t.Errorf("plan %+v, %v", p, err)
 	}
 	var _ controller.Binder = b
+}
+
+// RCV-06, ruling A1437 (REQ-EXE-009, REQ-TRU-014, REQ-RCV-003; INV-12, INV-31, AGENT-08). SYNTHETIC data only. The governed gate asks one read-only question of the effect slot: does it
+// already hold an earlier dispatch whose outcome is not resolved? A DISPATCHED slot does. A finding of absence of that epoch read after the slot's last move resolves it; one read before that
+// move does not (A945). A slot never reserved holds nothing.
+
+// plantFinding plants a finding row of the slot's epoch 1 through the admin login, `offset` from the slot's last move. Outcome's own writer is tested in outcome/store; only the row matters here.
+func (w *world) plantFinding(t *testing.T, id, key, state, offset string) {
+	t.Helper()
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO effect_slot_finding (tenant_id, finding_id, slot_key, slot_epoch, as_of, read_ref, effect_state)
+		SELECT tenant_id, $2, slot_key, slot_epoch, updated_at + $5::interval, 'evt_synthetic', $4 FROM effect_slot WHERE tenant_id = $1 AND slot_key = $3 AND slot_epoch = 1`,
+		tenant, id, key, state, offset); err != nil {
+		t.Fatalf("plant finding: %v", err)
+	}
+}
+
+func TestA1437ADispatchedSlotHoldsAnUnresolvedEarlierDispatch(t *testing.T) {
+	w := newWorld(t)
+	g := slotGrant(w, t, 1, "orig:TX1")
+	if res, err := w.led.Spend(ctx(t), governedSpend(g, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+		t.Fatalf("spend: %+v, %v", res, err)
+	}
+	r := w.storeBinder()
+	if held, err := r.SlotUnresolved(ctx(t), tenant, "orig:TX1"); err != nil || !held {
+		t.Fatalf("a DISPATCHED slot: held %v, %v; want held", held, err)
+	}
+	// A finding of absence read before the slot's last move says nothing about this dispatch (A945).
+	w.plantFinding(t, "fnd_early", "orig:TX1", "EFFECT_ABSENT_CONFIRMED", "-1 second")
+	if held, err := r.SlotUnresolved(ctx(t), tenant, "orig:TX1"); err != nil || !held {
+		t.Fatalf("an absence read before the last move: held %v, %v; want still held", held, err)
+	}
+	// A finding of absence read after it resolves the slot: the earlier dispatch is known not to have taken effect.
+	w.plantFinding(t, "fnd_late", "orig:TX1", "EFFECT_ABSENT_CONFIRMED", "1 second")
+	if held, err := r.SlotUnresolved(ctx(t), tenant, "orig:TX1"); err != nil || held {
+		t.Fatalf("an absence read after the last move: held %v, %v; want not held", held, err)
+	}
+	if n := w.countOf(t, `SELECT count(*) FROM effect_slot WHERE tenant_id = $1 AND slot_key = 'orig:TX1' AND state = 'DISPATCHED'`, tenant); n != 1 {
+		t.Errorf("the read changed the slot: DISPATCHED rows = %d, want 1", n)
+	}
+}
+
+func TestA1437ASlotNeverReservedHoldsNothing(t *testing.T) {
+	w := newWorld(t)
+	if held, err := w.storeBinder().SlotUnresolved(ctx(t), tenant, "orig:NONE"); err != nil || held {
+		t.Fatalf("held %v, %v; want not held and no error", held, err)
+	}
+}
+
+// A1437: a binder with no login, a call with no deadline or no key is an error, never an answer. The tenant is the login's own: another tenant's slot is never read (row-level security).
+func TestA1437ASlotReadWithNoLoginOrNoDeadlineIsAnErrorNeverAnAnswer(t *testing.T) {
+	w := newWorld(t)
+	noLogin := w.storeBinder()
+	noLogin.Pool = nil
+	if held, err := noLogin.SlotUnresolved(ctx(t), tenant, "orig:TX1"); err == nil || held {
+		t.Errorf("no login: held %v, %v; want an error", held, err)
+	}
+	if held, err := w.storeBinder().SlotUnresolved(context.Background(), tenant, "orig:TX1"); err == nil || held {
+		t.Errorf("no deadline: held %v, %v; want an error", held, err)
+	}
+	if held, err := w.storeBinder().SlotUnresolved(ctx(t), tenant, ""); err == nil || held {
+		t.Errorf("an empty key: held %v, %v; want an error", held, err)
+	}
+}
+
+// EXE-05 (REQ-EXE-009, INV-31, INV-37): SlotHeld answers what the spend of a new grant would meet. A DISPATCHED slot is held, and stays held after a finding of absence, because the finding does not
+// release it: the spend still refuses. An APPLIED slot is held too. A slot never reserved, and one that was released, are free.
+func TestSlotHeldAnswersWhatTheSpendWouldMeet(t *testing.T) {
+	w := newWorld(t)
+	r := w.storeBinder()
+	want := func(what string, held bool) {
+		t.Helper()
+		if got, err := r.SlotHeld(ctx(t), tenant, "orig:TX1"); err != nil || got != held {
+			t.Fatalf("%s: held %v, %v; want %v", what, got, err, held)
+		}
+	}
+	want("never reserved", false)
+	if res, err := w.led.Spend(ctx(t), governedSpend(slotGrant(w, t, 1, "orig:TX1"), "SYNTHETIC_ONCE")); err != nil || !res.Spent {
+		t.Fatalf("spend: %+v, %v", res, err)
+	}
+	want("dispatched", true)
+	w.plantFinding(t, "fnd_absent", "orig:TX1", "EFFECT_ABSENT_CONFIRMED", "1 second")
+	want("dispatched, the effect found absent", true)
+	if res, err := w.led.Spend(ctx(t), governedSpend(slotGrant(w, t, 2, "orig:TX1"), "SYNTHETIC_ONCE")); err != nil || res.Spent || res.SlotAnswer == "" {
+		t.Fatalf("the spend of a second grant: %+v, %v; want refused by the slot", res, err)
+	}
+	for state, held := range map[string]bool{"APPLIED": true, "UNKNOWN": true, "RELEASED": false} {
+		tx, err := w.admin.Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range []string{`SET LOCAL session_replication_role = replica`, `ALTER TABLE effect_slot DROP CONSTRAINT IF EXISTS effect_slot_release_evidence`, `UPDATE effect_slot SET state = '` + state + `'`} { // planted: only the read is tested
+			if _, err := tx.Exec(ctx(t), q); err != nil {
+				t.Fatalf("%s: %v", state, err)
+			}
+		}
+		if err := tx.Commit(ctx(t)); err != nil {
+			t.Fatal(err)
+		}
+		want(state, held)
+	}
+	r.Pool = nil
+	if held, err := r.SlotHeld(ctx(t), tenant, "orig:TX1"); err == nil || held {
+		t.Errorf("no login: held %v, %v; want an error", held, err)
+	}
+	if held, err := w.storeBinder().SlotHeld(context.Background(), tenant, "orig:TX1"); err == nil || held {
+		t.Errorf("no deadline: held %v, %v; want an error", held, err)
+	}
 }

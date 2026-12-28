@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId
@@ -109,6 +109,7 @@ class ErrorsV1ErrorBody(ContractModel):
     retryable: bool
     correlation_id: CommonV1CorrelationId
     details: list[ErrorsV1ErrorBodyDetailsItem] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['details'])
 
 
 class ErrorsV1ErrorEnvelope(ContractModel):

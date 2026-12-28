@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "field_gate": {
+    "min_correctness": 0.90,
+    "min_correctness_lower": 0.80,
+    "min_sessions_per_locale": 30,
+    "min_locale_correctness": 0.80,
+    "min_sessions": 240,
+    "min_pidgin_share": 0.5,
+    "max_p95_ms": 2500
+  },
+  "study": {"min_subset_sessions": 50, "min_locales": 5},
+  "simulation": {"market_voices": 6, "generator_harmonics_hz": [100.0, 200.0, 300.0], "horn_hz": 400.0, "horn_ms": 300}
+}

@@ -153,11 +153,11 @@ def result(name: str = "market-10db", utterances: int = 20, correct: int = 19, c
 
 
 def review(signed: bool = True) -> NativeReview | None:
-    return NativeReview(reviewer_ref="tester-01", locale=Locale.PCM, approved=signed) if signed else None
+    return NativeReview(reviewer_ref="tester-01", locale=Locale("pcm"), approved=signed) if signed else None
 
 
 def report(**over: object) -> SimulationReport:
-    base: dict[str, object] = dict(locale=Locale.PCM, seed=20261106, results=(result(),), native_review=review())
+    base: dict[str, object] = dict(locale=Locale("pcm"), seed=20261106, results=(result(),), native_review=review())
     return SimulationReport(**{**base, **over})  # type: ignore[arg-type]
 
 
@@ -170,8 +170,8 @@ def test_a_report_without_a_native_review_is_not_ready() -> None:
 
 
 def test_a_review_for_another_locale_or_not_approved_does_not_count() -> None:
-    assert not ready_for_field(report(native_review=NativeReview("t", Locale.YO, True)))
-    assert not ready_for_field(report(native_review=NativeReview("t", Locale.PCM, False)))
+    assert not ready_for_field(report(native_review=NativeReview("t", Locale("yo"), True)))
+    assert not ready_for_field(report(native_review=NativeReview("t", Locale("pcm"), False)))
 
 
 def test_acting_on_a_low_confidence_key_slot_even_once_blocks_the_report() -> None:

@@ -568,3 +568,35 @@ func TestTheDefaultClientDoesNotAssumeTheShapeOfTheProcessWideTransport(t *testi
 		t.Errorf("the default client's transport is %T (keep-alive disabled: %v), want an explicit *http.Transport with DisableKeepAlives", c.http.Transport, ok && tr.DisableKeepAlives)
 	}
 }
+
+// A1309 (REQ-CTX-007, AGENT-09): a query with no counterparty sends no counterparty parameter, which is what the reader now produces whatever the customer said.
+func TestAQueryWithNoCounterpartySendsNoCounterpartyParameter(t *testing.T) {
+	f := newFakeStandin(t)
+	f.body("/standin/v1/transactions", 200, candBody)
+	c := newStandinClient(t, f)
+	q := adapters.TransactionQuery{AccountRef: "acc_usr_aa", From: "2026-10-01T00:00:00Z", To: "2026-10-02T00:00:00Z", Limit: 10}
+	if _, err := c.FindCandidates(sdl(t, 5*time.Second), sScope, q); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.seen[0].query, "counterparty") {
+		t.Fatalf("query = %s, want no counterparty parameter", f.seen[0].query)
+	}
+}
+
+// AMB-03: the last four digits of the other party's account are taken as the stand-in states them. Absent stays absent, and more than four digits is no answer.
+func TestAMB03TheOtherPartysAccountSuffixIsTakenOnlyWhenItIsStated(t *testing.T) {
+	for stated, want := range map[string]string{``: "", `"counterparty_account_last4":"3334",`: "3334", `"counterparty_account_last4":"0123456789",`: "refused"} {
+		f := newFakeStandin(t)
+		f.body("/standin/v1/transactions", 200, strings.Replace(candBody, `"counterparty":`, stated+`"counterparty":`, 1))
+		page, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+		if want == "refused" {
+			if re := sFail(t, err); re.Failure != adapters.ReadMalformed || strings.Contains(err.Error(), "0123456789") {
+				t.Errorf("%s: %v; want MALFORMED that repeats nothing", stated, err)
+			}
+			continue
+		}
+		if err != nil || len(page.Items) != 1 || page.Items[0].CounterpartySuffix != want {
+			t.Errorf("%s: %+v, %v; want %q", stated, page.Items, err, want)
+		}
+	}
+}

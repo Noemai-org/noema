@@ -1,27 +1,39 @@
 # benchmark/decisions
 
-Dated decision records for the benchmark's measurement rules: what is measured, with which pins and gates, before a run. A record here is operational (how a benchmark run is done); it does not define what Noema is, and a decision about the product belongs in the spec first (AGENTS.md §2).
+Date: 2026-12-06 · Status: two frozen measurement records and two harness configurations
 
-## What is built
+## What this is for
+Dated records of how a benchmark run is measured, fixed before any run: which models, which pins, which gates, which budget. They are operational (how a run is done) and never define what Noema is; a product decision belongs in the Source of Truth first (AGENTS.md section 2). The bake-off code in [../bakeoff](../bakeoff/README.md) reads them, and CI fails if the frozen values change.
 
-- `2026-10-27-model-selection.md`: the freeze of the initial OpenAI model comparison (`gpt-6-luna`, `gpt-6.1-terra`): candidates and sources, pins, rate card, corpus, prompt-template and scoring-code hashes, retry policy, the seven gates and how they apply to the corpus, the decision rule, the budget and its guard, key handling, the pilot and the full run, and the decisions D1 to D9 made where the instruction was silent. Its ```` ```json frozen ```` block is machine-read: `benchmark/bakeoff/test_freeze.py` recomputes the corpus and scoring-code hashes and `services/model/tests/test_freeze_record.py` checks the template digest, on every CI run.
+## Tasks and requirements
+- BEN-21 – Provider runs (GPT, Gemini and Claude for Understanding) – In progress, blocked = true per tasks.csv. REQ-BEN-005, REQ-NFR-007.
+- The records cite "UND-02" and ruling A162 (`DEC-2026-11-12-harness-masking-refreeze` in the docs repository). tasks.csv row UND-02 is the Input Gateway, so the label does not match the plan row; see bakeoff README.
 
-- `2026-11-13-harness-masking-refreeze.md`: the re-freeze of the two harness configurations without the `masking` member (ruling A162, `DEC-2026-11-12-harness-masking-refreeze`): the new hashes, the earlier ones kept as superseded, the pin of the shared `masking-limits.v1` (floor 4), and which results were made under floor 8. It amends the frozen block of the 27 Oct record.
+## What is done
+- `2026-10-27-model-selection.md`: the freeze of the first OpenAI model comparison (`gpt-6-luna`, `gpt-6.1-terra`): candidates, pins, rate card, corpus, prompt-template and scoring-code hashes, retry policy, seven gates, decision rule, budget, key handling, and decisions D1 to D9. Its `json frozen` block is read by `benchmark/bakeoff/test_freeze.py` (recomputes the hashes) and `services/model/tests/test_freeze_record.py` (template digest).
+- `2026-11-13-harness-masking-refreeze.md`: re-freezes both harness configurations without the `masking` member (A162); keeps the earlier hashes as superseded; pins `masking-limits.v1` (floor 4); says which results were made under floor 8.
+- `harness-gpt-6-luna.json`, `harness-gpt-6.1-terra.json`: the harness configuration each run reads (model ID, endpoint, key variable name, reasoning effort, token cap, timeout, rate card, routes). Frozen by SHA-256. No key is in them.
 
-## Constraints
+## What is not done
+From the 27 Oct record's "Open" list: the identifier the API returns per model (learned by a probe call), and the pilot cost posted on the freeze PR. Whether these were closed is not recorded in this folder; `bakeoff/evidence` shows a full run for one model only.
 
-- A record is frozen when merged. Changing a frozen value (the corpus, the scoring code, a gate, the retry policy, the template) needs a new dated record; the tests above fail otherwise.
-- No live API call is made before the freeze record is merged. A live run needs the founder's approval through the `bench-live` environment.
-- Synthetic data only; nothing held out is read (INV-22).
+## Blockers and constraints
+- A merged record is frozen. A change to the corpus, scoring code, a gate, the retry policy or the template needs a new dated record, or the tests fail.
+- No live call before the freeze record is merged; a live run needs a founder's approval in the `bench-live` environment.
+- Synthetic data only; nothing held out (INV-22). No threshold or provider default is changed from here (AGENT-16, REQ-AGT-005).
 
-## Open
+## What it needs
+Founder decisions on model choice after a run; a re-run under the re-freeze if a verdict is wanted.
 
-- The identifier the API returns for each model is unknown until the pilot.
-- The pilot's measured cost and the full-corpus estimate are posted on the freeze PR after the pilot.
-- The Responses adapter is its own pull request; the live decider, the budget guard and the `bench-live` workflow are another. Neither is part of the freeze.
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/bakeoff | Reads and checks these records | [README](../bakeoff/README.md) |
+| services/model | Freeze-record test | [README](../../services/model/README.md) |
+| bench-live workflow | Starts live runs under these records | [bench-live.yml](../../.github/workflows/bench-live.yml) |
 
-## Files
+## How to run its tests
+`make bench-test` runs `benchmark/bakeoff/test_freeze.py`. The model-service test runs in the model CI job ([model.yml](../../.github/workflows/model.yml)).
 
-- `harness-gpt-6-luna.json`, `harness-gpt-6.1-terra.json`: the harness configuration each run reads (model ID, endpoint, the key's variable name, `reasoning.effort`, `max_output_tokens`, timeout, rate card, routes). Frozen by SHA-256 in the record. The key itself is never in them.
-- The live code is `benchmark/bakeoff/{budget,live,live_run}.py`, started only by `.github/workflows/bench-live.yml` (`environment: bench-live`, a required reviewer).
-
+## Sources and gaps
+Read: the old README, folder listing, bakeoff README. Not recorded: the content hashes (not copied here on purpose); outcomes of the pilot.

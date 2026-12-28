@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1ClientRequestId, CommonV1CorrelationId, CommonV1InvestigationId, CommonV1Ratio, CommonV1SchemaVersion, CommonV1SessionId, CommonV1TenantId, CommonV1Timestamp
@@ -46,6 +46,7 @@ class CanonicalInputV2(ContractModel):
     voice: CanonicalInputV2Voice | None = Field(default=None)
     conversation_ref: CommonV1InvestigationId | None = Field(default=None)
     received_at: CommonV1Timestamp
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['conversation_ref', 'locale_hint', 'voice'])
 
 
 CanonicalInputV2Voice.model_rebuild()

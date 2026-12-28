@@ -47,11 +47,12 @@ export interface ClarificationV1 {
   round: number;
   mode?: ClarificationV1Mode;
   attribute?: CommonV1SlotName;
+  question_text?: string;
 }
 
 export function parseClarificationV1(v: unknown, p: string = "$"): ClarificationV1 {
   const o = obj(v, p);
-  closed(o, ["clarification_id", "candidate_set_id", "candidate_set_version", "slot", "question_key", "options", "allow_none", "none_option_id", "expires_at", "round", "mode", "attribute"], p);
+  closed(o, ["clarification_id", "candidate_set_id", "candidate_set_version", "slot", "question_key", "options", "allow_none", "none_option_id", "expires_at", "round", "mode", "attribute", "question_text"], p);
   return enforce({
     clarification_id: parseCommonV1ClarificationId(req(o, "clarification_id", p), p + ".clarification_id"),
     ...(has(o, "candidate_set_id") ? { candidate_set_id: parseCommonV1CandidateSetId(o["candidate_set_id"], p + ".candidate_set_id") } : {}),
@@ -65,5 +66,6 @@ export function parseClarificationV1(v: unknown, p: string = "$"): Clarification
     round: int(req(o, "round", p), p + ".round", {minimum: 1, maximum: 2}),
     ...(has(o, "mode") ? { mode: parseClarificationV1Mode(o["mode"], p + ".mode") } : {}),
     ...(has(o, "attribute") ? { attribute: parseCommonV1SlotName(o["attribute"], p + ".attribute") } : {}),
+    ...(has(o, "question_text") ? { question_text: str(o["question_text"], p + ".question_text", {pattern: PATTERN_1, minLength: 1, maxLength: 320}) } : {}),
   }, p, CHECK_0);
 }

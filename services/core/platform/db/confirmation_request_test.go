@@ -90,8 +90,29 @@ func (w *cfWorld) requestWithHash(pool *pgxpool.Pool, tenant, id, supersedes str
 	return err
 }
 
-// answer and expire name no time: the database sets answered_at and observed_at (A368).
+// answer and expire name no time: the database sets answered_at and observed_at (A368). An ACCEPT answers a stored packet (0053, A1012), so answer first stores the one packet of a request that
+// exists and has none, as that request's own tenant login would, with the request's own bound values; answerNoPacket does not, to test an ACCEPT of a request that has no packet.
 func (w *cfWorld) answer(pool *pgxpool.Pool, tenant, event, request, approver, response string) error {
+	if response == "ACCEPT" {
+		if err := w.seedPacket(tenant, request); err != nil {
+			return err
+		}
+	}
+	return w.answerNoPacket(pool, tenant, event, request, approver, response)
+}
+
+// seedPacket stores the packet of a request that exists and has none (testpg.StorePacket); it does nothing for a request that does not exist, so that refusal is still the answer's.
+func (w *cfWorld) seedPacket(tenant, request string) error {
+	c, cancel := cfCtx()
+	defer cancel()
+	pool := w.trustA
+	if tenant == "ten_b" {
+		pool = w.trustB
+	}
+	return testpg.StorePacket(c, w.admin, pool, tenant, request)
+}
+
+func (w *cfWorld) answerNoPacket(pool *pgxpool.Pool, tenant, event, request, approver, response string) error {
 	c, cancel := cfCtx()
 	defer cancel()
 	_, err := pool.Exec(c, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles)
@@ -449,6 +470,9 @@ func TestConfirmationTimesComeFromTheDatabaseClock(t *testing.T) {
 		b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, cfHash(b))
 	if err != nil {
 		t.Fatalf("a request with supplied times: %v", err)
+	}
+	if err := w.seedPacket("ten_a", "cfr_t1"); err != nil {
+		t.Fatalf("the packet of the request: %v", err)
 	}
 	_, err = w.trustA.Exec(ctx(t), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, answered_at, recorded_at)
 		VALUES ('ten_a', 'cfe_t1', 'cfr_t1', 'ACCEPT', 'prn_2', ARRAY['reviewer'], '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`)

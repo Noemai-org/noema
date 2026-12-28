@@ -1,0 +1,49 @@
+{
+  "mapping_id": "gwsyn.map",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "ruleset": "gwsyn.recon.rules@1",
+  "note": "The evidence mapping of the benchmark-only pack (BEN-35, A964, A1096). Each state a source of the pack declares in its evidence descriptors is read as the same word of the rule set's vocabulary. The rule set calls an entry's and a hold's status `state`, because `status` is the evidence item's own standard field. A member the payload does not give, or gives as a value not listed, is left unset (INV-19). No target_versions: the pack has no connector, so no payload member carries a version token yet.",
+  "rows": [
+    {
+      "entity": "entry",
+      "source": "gwsyn.src.entry_system",
+      "fields": {
+        "state": {
+          "path": "status",
+          "map": {
+            "APPLIED": "APPLIED",
+            "PENDING": "PENDING",
+            "FAILED": "FAILED"
+          }
+        }
+      }
+    },
+    {
+      "entity": "hold",
+      "source": "gwsyn.src.hold_system",
+      "fields": {
+        "state": {
+          "path": "status",
+          "map": {
+            "ACTIVE": "ACTIVE",
+            "RELEASED": "RELEASED"
+          }
+        }
+      }
+    },
+    {
+      "entity": "record",
+      "source": "gwsyn.src.record_system",
+      "fields": {
+        "channel_updated": {
+          "path": "channel_updated",
+          "map": {
+            "YES": "YES",
+            "NO": "NO"
+          }
+        }
+      }
+    }
+  ]
+}

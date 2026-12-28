@@ -1,10 +1,12 @@
 package grants_test
 
 // TRU-05 slice 1: a Decision Grant is built only from an ALLOW decision, one per write plan step, with every SoT 43.2 field, a nonce from a
-// CSPRNG, and an HMAC-SHA-256 over the canonical JSON (JCS) with a key_id (REQ-TRU-008, INV-03, INV-25). Keys: the newest signs, either of
-// two verifies during rotation, a retired key is rejected (REQ-SEC-005). All keys, IDs and values here are SYNTHETIC.
+// CSPRNG, and a signature over the canonical JSON (JCS) with a key_id (REQ-TRU-008, INV-03, INV-25). Keys: the newest signs, either of
+// two verifies during rotation, a retired key is rejected (REQ-SEC-005). All keys, IDs and values here are SYNTHETIC. Since SEC-20 (SoT §47.4, F-5) the signature is Ed25519 under the
+// key ID trust.ed25519.<N>; these tests were HMAC tests (keys k1 and k2) and keep their assertions.
 
 import (
+	"crypto/ed25519"
 	"encoding/hex"
 	"os"
 
@@ -20,23 +22,24 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 var (
 	epoch = time.Date(2026, 11, 4, 16, 0, 0, 0, time.UTC)
-	k1    = bytes.Repeat([]byte{1}, 32)
-	k2    = bytes.Repeat([]byte{2}, 32)
 	sha   = func(c string) contracts.CommonV1Hash {
 		return contracts.CommonV1Hash("sha256:" + strings.Repeat(c, 64))
 	}
 )
 
 func basis() decide.Basis {
-	return decide.Basis{PackVersion: "fin.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}},
-		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: epoch.Unix() - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: epoch.Unix()}
+	return decide.Basis{PackVersion: "sim.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "sim.pol.default.permit_case_writes", PolicyID: "sim.pol", Version: "3.1"}},
+		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: epoch.Unix() - 30, Source: "sim.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: epoch.Unix()}
 }
 
 func decision(t *testing.T, o decide.Outcome) decide.Decision {
@@ -99,29 +102,35 @@ func permit(t testing.TB, capability string) reconcile.Permission {
 }
 
 func step() grants.Step {
-	return grants.Step{Permission: mustPermit("fin.cap.create_escalation_case"),
-		TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sha("1"), CapabilityID: "fin.cap.create_escalation_case",
-		TargetRef: "fin.transaction:TX88213", ParamsHash: sha("2"), EvidenceSetHash: sha("3"), PlanHash: sha("4"), PlanStep: 1,
-		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "fin.transaction:TX88213", Source: "fin.src.ledger", VersionToken: "v7"}},
+	return grants.Step{Permission: mustPermit("sim.cap.create_escalation_case"),
+		TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sha("1"), CapabilityID: "sim.cap.create_escalation_case",
+		TargetRef: "sim.transaction:TX88213", ParamsHash: sha("2"), EvidenceSetHash: sha("3"), PlanHash: sha("4"), PlanStep: 1,
+		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "sim.transaction:TX88213", Source: "sim.src.ledger", VersionToken: "v7"}},
 	}
 }
 
-func issuer(t *testing.T, keys *grants.Keys) *grants.Issuer {
+func issuer(t *testing.T, signer grants.Signer) *grants.Issuer {
 	t.Helper()
-	i, err := grants.NewIssuer(keys, ids.New(clock.NewManual(epoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
+	i, err := grants.NewIssuer(signer, ids.New(clock.NewManual(epoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return i
 }
 
-func keys(t *testing.T) *grants.Keys {
+// testKeys is granttest's ring (trust.ed25519.2 signs, trust.ed25519.1 is still active: a rotation overlap) with an independent standard-library check of a signature.
+type testKeys struct{ *granttest.Keys }
+
+func keys(t *testing.T) *testKeys {
 	t.Helper()
-	k, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: k2}, {ID: "k1", Secret: k1}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
+	return &testKeys{granttest.New(t, "grants")}
+}
+
+// VerifyBytes verifies msg under the public key the signature names, with the standard library: an independent check of what the registry accepts.
+func (k *testKeys) VerifyBytes(sig contracts.CommonV1Sig, msg []byte) bool {
+	pub := k.Ring.Public(sig.KeyId)
+	raw, err := hex.DecodeString(sig.Value)
+	return len(pub) == ed25519.PublicKeySize && err == nil && ed25519.Verify(pub, msg, raw)
 }
 
 func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
@@ -133,7 +142,7 @@ func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
 	s := step()
 	if string(g.TenantId) != s.TenantID || string(g.DecisionId) != s.DecisionID || string(g.PrincipalId) != s.PrincipalID || g.IntentHash != s.IntentHash ||
 		string(g.CapabilityId) != s.CapabilityID || string(g.TargetRef) != s.TargetRef || g.ParamsHash != s.ParamsHash || g.EvidenceSetHash != s.EvidenceSetHash || g.PlanHash != s.PlanHash || g.PlanStep != s.PlanStep ||
-		len(g.TargetVersions) != 1 || g.TargetVersions[0] != s.TargetVersions[0] || g.PolicyVersion != "fin.pol@3.1" || g.PackVersion != "fin.pack@1.0.0" || !g.SingleUse {
+		len(g.TargetVersions) != 1 || g.TargetVersions[0] != s.TargetVersions[0] || g.PolicyVersion != "sim.pol@3.1" || g.PackVersion != "sim.pack@1.0.0" || !g.SingleUse {
 		t.Fatalf("%+v", g)
 	}
 	if string(g.NotBefore) != "2026-11-04T16:00:00Z" || string(g.ExpiresAt) != "2026-11-04T16:10:00Z" {
@@ -142,7 +151,7 @@ func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
 	if !strings.HasPrefix(string(g.GrantId), "grt_") || !strings.HasPrefix(g.Nonce, "n_") || len(g.Nonce) != 2+32 {
 		t.Fatalf("ids: %s %s", g.GrantId, g.Nonce)
 	}
-	if g.Sig.KeyId != "k2" { // the newest key signs
+	if g.Sig.KeyId != "trust.ed25519.2" { // the newest key signs
 		t.Fatalf("signed with %s", g.Sig.KeyId)
 	}
 	if err := k.Verify(g); err != nil {
@@ -178,7 +187,7 @@ func TestOnlyAnAllowDecisionIssuesAGrant(t *testing.T) {
 	if _, err := i.Issue(bare, step()); !errors.Is(err, grants.ErrNotAllow) {
 		t.Errorf("an ALLOW without a basis: %v", err)
 	}
-	minimal, err := bare.WithBasis(decide.Basis{PackVersion: "fin.pack@1.0.0", EvaluatedAt: epoch.Unix()})
+	minimal, err := bare.WithBasis(decide.Basis{PackVersion: "sim.pack@1.0.0", EvaluatedAt: epoch.Unix()})
 	if err == nil {
 		if _, err := i.Issue(minimal, step()); !errors.Is(err, grants.ErrNotAllow) {
 			t.Errorf("an ALLOW with a minimal basis: %v", err)
@@ -220,19 +229,19 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 		policy string // Step.PolicyID; empty when the basis names one policy
 		want   string
 	}{
-		"one version": {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1")}, "", "fin.pol@3.1"},
-		"two versions of one policy, newest last":  {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1"), rule("b", "fin.pol", "3.2")}, "", "fin.pol@3.2"},
-		"two versions of one policy, newest first": {[]decide.PolicyRuleVersion{rule("b", "fin.pol", "3.2"), rule("a", "fin.pol", "3.1")}, "", "fin.pol@3.2"},
-		"numeric, not text":                        {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.9"), rule("b", "fin.pol", "3.10")}, "", "fin.pol@3.10"},
-		"three parts":                              {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1"), rule("b", "fin.pol", "3.1.2")}, "", "fin.pol@3.1.2"},
-		"repeated version":                         {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1"), rule("b", "fin.pol", "3.1")}, "", "fin.pol@3.1"},
-		"two policies: the named one, though the other has a higher version":      {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "9.0"), rule("b", "fin.zzz", "1.0")}, "fin.zzz", "fin.zzz@1.0"},
-		"two policies: the named one, in the other order":                         {[]decide.PolicyRuleVersion{rule("b", "fin.zzz", "1.0"), rule("a", "fin.aaa", "9.0")}, "fin.zzz", "fin.zzz@1.0"},
-		"the same version string under two policy IDs: naming one gives that one": {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "1.0"), rule("b", "fin.zzz", "1.0")}, "fin.zzz", "fin.zzz@1.0"},
-		"the same version string under two policy IDs: naming the other gives it": {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "1.0"), rule("b", "fin.zzz", "1.0")}, "fin.aaa", "fin.aaa@1.0"},
-		"a leading-zero version is schema-valid (Codex P2)":                       {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "03.01")}, "", "fin.pol@03.01"},
-		"leading zeros compare as numbers: 3.010 is newer than 3.9":               {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.9"), rule("b", "fin.pol", "3.010")}, "", "fin.pol@3.010"},
-		"two policies: the named one with two versions":                           {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "9.0"), rule("b", "fin.zzz", "1.0"), rule("c", "fin.zzz", "1.1")}, "fin.zzz", "fin.zzz@1.1"},
+		"one version": {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1")}, "", "sim.pol@3.1"},
+		"two versions of one policy, newest last":  {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1"), rule("b", "sim.pol", "3.2")}, "", "sim.pol@3.2"},
+		"two versions of one policy, newest first": {[]decide.PolicyRuleVersion{rule("b", "sim.pol", "3.2"), rule("a", "sim.pol", "3.1")}, "", "sim.pol@3.2"},
+		"numeric, not text":                        {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.9"), rule("b", "sim.pol", "3.10")}, "", "sim.pol@3.10"},
+		"three parts":                              {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1"), rule("b", "sim.pol", "3.1.2")}, "", "sim.pol@3.1.2"},
+		"repeated version":                         {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1"), rule("b", "sim.pol", "3.1")}, "", "sim.pol@3.1"},
+		"two policies: the named one, though the other has a higher version":      {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "9.0"), rule("b", "sim.zzz", "1.0")}, "sim.zzz", "sim.zzz@1.0"},
+		"two policies: the named one, in the other order":                         {[]decide.PolicyRuleVersion{rule("b", "sim.zzz", "1.0"), rule("a", "sim.aaa", "9.0")}, "sim.zzz", "sim.zzz@1.0"},
+		"the same version string under two policy IDs: naming one gives that one": {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "1.0"), rule("b", "sim.zzz", "1.0")}, "sim.zzz", "sim.zzz@1.0"},
+		"the same version string under two policy IDs: naming the other gives it": {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "1.0"), rule("b", "sim.zzz", "1.0")}, "sim.aaa", "sim.aaa@1.0"},
+		"a leading-zero version is schema-valid (Codex P2)":                       {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "03.01")}, "", "sim.pol@03.01"},
+		"leading zeros compare as numbers: 3.010 is newer than 3.9":               {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.9"), rule("b", "sim.pol", "3.010")}, "", "sim.pol@3.010"},
+		"two policies: the named one with two versions":                           {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "9.0"), rule("b", "sim.zzz", "1.0"), rule("c", "sim.zzz", "1.1")}, "sim.zzz", "sim.zzz@1.1"},
 	} {
 		s := step()
 		s.PolicyID = c.policy
@@ -242,14 +251,14 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 		}
 	}
 	// refused, never guessed: two policies and none named; a policy the basis does not name; a version the contract cannot carry
-	two := []decide.PolicyRuleVersion{rule("a", "fin.aaa", "9.0"), rule("b", "fin.zzz", "1.0")}
+	two := []decide.PolicyRuleVersion{rule("a", "sim.aaa", "9.0"), rule("b", "sim.zzz", "1.0")}
 	for name, c := range map[string]struct {
 		rules  []decide.PolicyRuleVersion
 		policy string
 	}{
 		"two policies and none named":          {two, ""},
-		"a policy the basis does not name":     {two, "fin.mmm"},
-		"a policy named but none in the basis": {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1")}, "fin.other"},
+		"a policy the basis does not name":     {two, "sim.mmm"},
+		"a policy named but none in the basis": {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1")}, "sim.other"},
 	} {
 		s := step()
 		s.PolicyID = c.policy
@@ -258,7 +267,7 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"three", "3..1", "3.", "-1.0", "3.1-rc1", "+3.1", "3.1 ", "\u0663.\u0661"} {
-		if g, err := i.Issue(decisionWithRules(t, rule("a", "fin.pol", bad)), step()); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
+		if g, err := i.Issue(decisionWithRules(t, rule("a", "sim.pol", bad)), step()); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
 			t.Errorf("a malformed version %q: %v", bad, err)
 		}
 	}
@@ -302,16 +311,16 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 		"decision":     func(x *contracts.DecisionGrantV1) { x.DecisionId = "dec_02" },
 		"principal":    func(x *contracts.DecisionGrantV1) { x.PrincipalId = "usr_99999" },
 		"intent":       func(x *contracts.DecisionGrantV1) { x.IntentHash = sha("9") },
-		"capability":   func(x *contracts.DecisionGrantV1) { x.CapabilityId = "fin.cap.log_complaint_reference" },
-		"target":       func(x *contracts.DecisionGrantV1) { x.TargetRef = "fin.transaction:TX00001" },
+		"capability":   func(x *contracts.DecisionGrantV1) { x.CapabilityId = "sim.cap.log_complaint_reference" },
+		"target":       func(x *contracts.DecisionGrantV1) { x.TargetRef = "sim.transaction:TX00001" },
 		"params":       func(x *contracts.DecisionGrantV1) { x.ParamsHash = sha("9") },
 		"evidence":     func(x *contracts.DecisionGrantV1) { x.EvidenceSetHash = sha("9") },
 		"plan":         func(x *contracts.DecisionGrantV1) { x.PlanHash = sha("9") },
 		"plan step":    func(x *contracts.DecisionGrantV1) { x.PlanStep++ },
 		"version":      func(x *contracts.DecisionGrantV1) { x.TargetVersions[0].VersionToken = "v8" },
 		"extra target": func(x *contracts.DecisionGrantV1) { x.TargetVersions = append(x.TargetVersions, x.TargetVersions[0]) },
-		"policy":       func(x *contracts.DecisionGrantV1) { x.PolicyVersion = "fin.pol@3.2" },
-		"pack":         func(x *contracts.DecisionGrantV1) { x.PackVersion = "fin.pack@1.0.1" },
+		"policy":       func(x *contracts.DecisionGrantV1) { x.PolicyVersion = "sim.pol@3.2" },
+		"pack":         func(x *contracts.DecisionGrantV1) { x.PackVersion = "sim.pack@1.0.1" },
 		"not before":   func(x *contracts.DecisionGrantV1) { x.NotBefore = "2026-11-04T15:00:00Z" },
 		"expiry":       func(x *contracts.DecisionGrantV1) { x.ExpiresAt = "2026-11-04T17:00:00Z" },
 		"nonce":        func(x *contracts.DecisionGrantV1) { x.Nonce = "n_" + strings.Repeat("0", 32) },
@@ -320,8 +329,8 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 			c := contracts.CommonV1ConfirmationEventId("cfe_01")
 			x.ConfirmationEventId = &c
 		},
-		"key id":       func(x *contracts.DecisionGrantV1) { x.Sig.KeyId = "k1" },
-		"signature":    func(x *contracts.DecisionGrantV1) { x.Sig.Value = strings.Repeat("0", 64) },
+		"key id":       func(x *contracts.DecisionGrantV1) { x.Sig.KeyId = "trust.ed25519.1" },
+		"signature":    func(x *contracts.DecisionGrantV1) { x.Sig.Value = strings.Repeat("0", 128) },
 		"no signature": func(x *contracts.DecisionGrantV1) { x.Sig.Value = "" },
 	}
 	for name, mod := range mods {
@@ -339,53 +348,40 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 
 // REQ-SEC-005: two keys are active during a rotation: the newest signs, either verifies; after retirement the old key is rejected.
 func TestRotationAcceptsBothKeysThenRejectsTheRetiredOne(t *testing.T) {
-	old, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: k1}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := sigtest.NewRing(t, "grants", "trust.ed25519.1")
 	gOld, err := issuer(t, old).Issue(decision(t, decide.Allow), step())
-	if err != nil || gOld.Sig.KeyId != "k1" {
+	if err != nil || gOld.Sig.KeyId != "trust.ed25519.1" {
 		t.Fatalf("%v %s", err, gOld.Sig.KeyId)
 	}
-	overlap := keys(t) // k2 newest, k1 still active
+	overlap := keys(t) // trust.ed25519.2 newest, trust.ed25519.1 still active
 	gNew, err := issuer(t, overlap).Issue(decision(t, decide.Allow), step())
-	if err != nil || gNew.Sig.KeyId != "k2" {
+	if err != nil || gNew.Sig.KeyId != "trust.ed25519.2" {
 		t.Fatalf("%v %s", err, gNew.Sig.KeyId)
 	}
 	if overlap.Verify(gOld) != nil || overlap.Verify(gNew) != nil {
 		t.Fatal("during the overlap both keys must verify")
 	}
-	retired, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: k2}})
+	retired, err := grants.NewVerifier(overlap.Registry(t, map[string]sigverify.Status{"trust.ed25519.1": sigverify.StatusRetired}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := retired.Verify(gOld); !errors.Is(err, grants.ErrSignature) {
+	if err := retired.VerifyGrant(gOld); !errors.Is(err, grants.ErrSignature) {
 		t.Fatalf("a grant under a retired key must be rejected: %v", err)
 	}
-	if err := retired.Verify(gNew); err != nil {
+	if err := retired.VerifyGrant(gNew); err != nil {
 		t.Fatal(err)
 	}
 	// a grant that claims one key but was signed with another is rejected
 	forged := gNew
-	forged.Sig.KeyId = "k1"
+	forged.Sig.KeyId = "trust.ed25519.1"
 	if err := overlap.Verify(forged); !errors.Is(err, grants.ErrSignature) {
 		t.Fatalf("%v", err)
 	}
 }
 
-func TestKeysRefuseWhatCannotBeUsedSafely(t *testing.T) {
-	for name, ks := range map[string][]grants.Key{
-		"none":            nil,
-		"three":           {{ID: "a", Secret: k1}, {ID: "b", Secret: k2}, {ID: "c", Secret: bytes.Repeat([]byte{3}, 32)}},
-		"a short secret":  {{ID: "a", Secret: []byte("short")}},
-		"an empty ID":     {{ID: "", Secret: k1}},
-		"a repeated ID":   {{ID: "a", Secret: k1}, {ID: "a", Secret: k2}},
-		"the same secret": {{ID: "a", Secret: k1}, {ID: "b", Secret: k1}},
-	} {
-		if _, err := grants.NewKeys(ks); !errors.Is(err, grants.ErrKeys) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
+// The Keys constructor and its refusals (a short secret, a repeated ID, two keys with one secret) are gone with the HMAC ring; the key directory's refusals are tested in trustkey, keydir
+// and custody. What stays here is what the issuer refuses.
+func TestTheIssuerRefusesWhatCannotBeUsedSafely(t *testing.T) {
 	if _, err := grants.NewIssuer(nil, nil, nil, time.Minute); err == nil {
 		t.Error("an issuer without keys, ids or entropy must not start")
 	}
@@ -478,14 +474,14 @@ func TestTamperFuzzingIsRejected(t *testing.T) {
 // Codex P1 on noema#163 (REQ-RES-002): a grant cannot be built for a frozen target and a capability that is not allowed under a freeze. The
 // proof is a Permission, whose only constructor is FreezeGate.Permit; the issuer must require one bound to the step's own capability.
 func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
-	gate := reconcile.NewFreezeGate([]string{"fin.cap.attach_evidence"})
+	gate := reconcile.NewFreezeGate([]string{"sim.cap.attach_evidence"})
 	i := issuer(t, keys(t))
 	d := decision(t, decide.Allow)
-	own, err := gate.PermitTarget(false, "fin.cap.create_escalation_case", "fin.transaction:TX88213")
+	own, err := gate.PermitTarget(false, "sim.cap.create_escalation_case", "sim.transaction:TX88213")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := gate.PermitTarget(false, "fin.cap.attach_evidence", "fin.transaction:TX88213")
+	other, err := gate.PermitTarget(false, "sim.cap.attach_evidence", "sim.transaction:TX88213")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +498,7 @@ func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
 		t.Fatalf("a permission for the step's own capability: %v", err)
 	}
 	// and on a frozen target the gate itself refuses the capability that is not allowed, so there is no permission to present
-	if _, err := gate.Permit(true, "fin.cap.create_escalation_case"); err == nil {
+	if _, err := gate.Permit(true, "sim.cap.create_escalation_case"); err == nil {
 		t.Fatal("the gate gave a permission for a frozen target and a capability that is not allowed under a freeze")
 	}
 }
@@ -511,7 +507,7 @@ func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
 // version; a basis only guarantees that it is not empty.
 func TestAGrantIsNotSignedForAMalformedPackVersion(t *testing.T) {
 	i := issuer(t, keys(t))
-	for _, bad := range []string{"fintech", "fin.pack@1", "Fin.Pack@1.0", "fin.pack@1.x", "fin.pack@1.0.0.0", "fin.pack@", "@1.0", "fin pack@1.0", "fin.pack@1.0\n"} {
+	for _, bad := range []string{"fintech", "sim.pack@1", "Fin.Pack@1.0", "sim.pack@1.x", "sim.pack@1.0.0.0", "sim.pack@", "@1.0", "fin pack@1.0", "sim.pack@1.0\n"} {
 		r, _ := decide.Admit(decide.IntentView{Version: 2}).Resolved()
 		d, err := r.Allow(decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
 		if err != nil {
@@ -531,7 +527,7 @@ func TestAGrantIsNotSignedForAMalformedPackVersion(t *testing.T) {
 }
 
 func mustPermit(capability string) reconcile.Permission {
-	p, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capability, "fin.transaction:TX88213")
+	p, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capability, "sim.transaction:TX88213")
 	if err != nil {
 		panic(err)
 	}
@@ -544,8 +540,8 @@ func TestAFreezePermissionIsBoundToTheTargetOfTheGrant(t *testing.T) {
 	gate := reconcile.NewFreezeGate(nil)
 	i := issuer(t, keys(t))
 	d := decision(t, decide.Allow)
-	const capability, target = "fin.cap.create_escalation_case", "fin.transaction:TX88213"
-	other, err := gate.PermitTarget(false, capability, "fin.transaction:TX00001")
+	const capability, target = "sim.cap.create_escalation_case", "sim.transaction:TX88213"
+	other, err := gate.PermitTarget(false, capability, "sim.transaction:TX00001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,40 +571,6 @@ func TestAFreezePermissionIsBoundToTheTargetOfTheGrant(t *testing.T) {
 	}
 	if _, err := gate.PermitTarget(false, capability, ""); err == nil {
 		t.Fatal("the gate gave a permission that names no target")
-	}
-}
-
-// SR on noema#163 (finding 2): a loader that zeroes its buffer after constructing the keys must not turn the signing key into zeros. NewKeys hands the
-// secret to the key ring, which copies it; this pins that, so a later change that keeps the caller's slice fails here.
-func TestKeysDoNotAliasTheCallersSecret(t *testing.T) {
-	secret := append([]byte(nil), k1...)
-	ks, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, err := issuer(t, ks).Issue(decision(t, decide.Allow), step())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range secret {
-		secret[i] = 0 // the loader wipes its buffer
-	}
-	if err := ks.Verify(before); err != nil {
-		t.Fatalf("a grant signed before the caller's buffer was wiped no longer verifies: %v", err)
-	}
-	after, err := issuer(t, ks).Issue(decision(t, decide.Allow), step())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.Sig.Value == "" || ks.Verify(after) != nil {
-		t.Fatal("a grant signed after the buffer was wiped must still be signed with the real key")
-	}
-	other, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: k1}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := other.Verify(after); err != nil {
-		t.Fatalf("the key in use after the wipe is not the original secret: %v", err)
 	}
 }
 
@@ -647,7 +609,7 @@ func TestADecisionRecordIsSignedAndVerifiedWithTheGrantKeys(t *testing.T) {
 		"outcome":   func(x *contracts.DecisionRecordV2) { x.Outcome = "REJECT" },
 		"tenant":    func(x *contracts.DecisionRecordV2) { x.TenantId = "ten_other" },
 		"decision":  func(x *contracts.DecisionRecordV2) { x.DecisionId = "dec_other" },
-		"policy":    func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("fin.pol@9.9") },
+		"policy":    func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.pol@9.9") },
 		"evaluated": func(x *contracts.DecisionRecordV2) { x.EvaluatedAt = "2030-01-01T00:00:00Z" },
 		"intent":    func(x *contracts.DecisionRecordV2) { x.IntentHash = sha("changed") },
 	}
@@ -722,7 +684,7 @@ func TestARecordMissingABoundFieldOrWithAnEmptyWindowIsNotSigned(t *testing.T) {
 		"no intent_id":             func(r *contracts.DecisionRecordV2) { r.IntentId = "" },
 		"no correlation_id":        func(r *contracts.DecisionRecordV2) { r.CorrelationId = "" },
 		"no policy_id@version":     func(r *contracts.DecisionRecordV2) { r.PolicyVersion = strp("") },
-		"policy without a version": func(r *contracts.DecisionRecordV2) { r.PolicyVersion = strp("fin.pol") },
+		"policy without a version": func(r *contracts.DecisionRecordV2) { r.PolicyVersion = strp("sim.pol") },
 		"no issued_at":             func(r *contracts.DecisionRecordV2) { r.IssuedAt = "" },
 		"no expires_at":            func(r *contracts.DecisionRecordV2) { r.ExpiresAt = "" },
 		"expires before issued": func(r *contracts.DecisionRecordV2) {
@@ -745,7 +707,7 @@ func TestARecordMissingABoundFieldOrWithAnEmptyWindowIsNotSigned(t *testing.T) {
 
 // The independent vector (tools/decision_record_vector.py, written from rulings A5 and A13 with the Python JCS reference): Go and Python agree byte for
 // byte on the signed bytes and on the signature.
-func TestTheSignatureMatchesTheIndependentVector(t *testing.T) {
+func TestTheOldHMACSignatureMatchesTheIndependentVectorAndOnlyReplays(t *testing.T) {
 	raw, err := os.ReadFile("../../../../contracts/fixtures/decision_record_signing_vector.json")
 	if err != nil {
 		t.Fatal(err)
@@ -759,20 +721,31 @@ func TestTheSignatureMatchesTheIndependentVector(t *testing.T) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.TestKeyHex != hex.EncodeToString(k2) || v.KeyID != "k2" {
-		t.Fatalf("the vector's key is not the test key k2: %s %s", v.KeyID, v.TestKeyHex)
+	if v.TestKeyHex != hex.EncodeToString(bytes.Repeat([]byte{2}, 32)) || v.KeyID != "k2" {
+		t.Fatalf("the vector's key is not the old test key k2: %s %s", v.KeyID, v.TestKeyHex)
 	}
+	// The vector is old HMAC material: an independent implementation signed it. It is not a signature Trust makes any more; it must still replay, read-only, and never authorise.
 	r := record(t)
-	sig, err := keys(t).SignRecord(r)
+	r.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: v.SignatureHex}
+	s, err := grants.SignedRecordV2(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sig.KeyId != "k2" || sig.Value != v.SignatureHex {
-		t.Fatalf("signature %s/%s, vector %s/%s", sig.KeyId, sig.Value, v.KeyID, v.SignatureHex)
-	}
 	signed, _ := hex.DecodeString(v.SignedHex)
-	if !keys(t).VerifyBytes(contracts.CommonV1Sig{KeyId: "k2", Value: v.SignatureHex}, signed) {
-		t.Fatal("the vector's signed bytes do not verify under k2")
+	msg, err := sigverify.SigningMessage(sigverify.DecisionRecordV2, s.Canon)
+	if err != nil || !bytes.Equal(msg, signed) {
+		t.Fatalf("the bytes this build signs under the v2 label are not the vector's signed bytes: %v", err)
+	}
+	secret, _ := hex.DecodeString(v.TestKeyHex)
+	reg, err := sigverify.NewRegistry([]sigverify.Key{{ID: "k2", LegacyID: true, Algorithm: sigverify.HMACSHA256, Secret: secret, Status: sigverify.StatusRetired}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Verify(sigverify.PurposeReplay, s); err != nil {
+		t.Fatalf("the old HMAC record does not replay: %v", err)
+	}
+	if err := reg.Authorise(s); !errors.Is(err, sigverify.ErrPurpose) {
+		t.Fatalf("old HMAC material authorised: %v", err)
 	}
 }
 
@@ -791,11 +764,11 @@ func TestEveryBoundFieldIsCoveredByTheSignature(t *testing.T) {
 	for name, mutate := range map[string]func(*contracts.DecisionRecordV2){
 		"intent_id":                      func(x *contracts.DecisionRecordV2) { x.IntentId = "int_REPLAY" },
 		"correlation_id":                 func(x *contracts.DecisionRecordV2) { x.CorrelationId = "corr_other1" },
-		"policy_version":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("fin.pol@3.3") },
-		"another policy":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("fin.other@3.2") },
+		"policy_version":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.pol@3.3") },
+		"another policy":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.other@3.2") },
 		"issued_at":                      func(x *contracts.DecisionRecordV2) { x.IssuedAt = "2026-10-01T09:47:05.000Z" },
 		"expires_at":                     func(x *contracts.DecisionRecordV2) { x.ExpiresAt = "2026-10-01T23:57:04.210Z" },
-		"key_id to the other active key": func(x *contracts.DecisionRecordV2) { x.Sig.KeyId = "k1" },
+		"key_id to the other active key": func(x *contracts.DecisionRecordV2) { x.Sig.KeyId = "trust.ed25519.1" },
 	} {
 		c := r
 		mutate(&c)
@@ -821,20 +794,19 @@ func TestAReplayWithAnotherIntentAndAWrongLabelAreRefused(t *testing.T) {
 		t.Fatalf("a replayed signature verifies: %v", err)
 	}
 	// the right bytes under the wrong label
-	ring := crypto.NewKeyRing(map[string][]byte{"k2": k2})
 	raw, _ := json.Marshal(a)
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var m map[string]any
 	_ = dec.Decode(&m)
-	m["sig"] = map[string]any{"key_id": "k2"}
+	m["sig"] = map[string]any{"key_id": "trust.ed25519.2"}
 	body, err := crypto.CanonicalJSON(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{"noema/decision-record/v1", "noema/grant/v1", "noema/decision-record/v2 ", ""} {
-		wrong, _ := ring.SignWith("k2", append(append([]byte(label), 0), body...))
-		a.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: wrong}
+		wrong, _ := k.Ring.SignWith("trust.ed25519.2", append(append([]byte(label), 0), body...))
+		a.Sig = contracts.CommonV1Sig{KeyId: "trust.ed25519.2", Value: wrong}
 		if err := k.VerifyRecord(a); !errors.Is(err, grants.ErrSignature) {
 			t.Errorf("a signature under the label %q verifies (%v)", label, err)
 		}
@@ -877,7 +849,7 @@ func TestAV1RecordIsRefusedByNameAndNeverAccepted(t *testing.T) {
 	k := keys(t)
 	r := record(t)
 	r.SchemaVersion = "1.0"
-	r.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: "00"}
+	r.Sig = contracts.CommonV1Sig{KeyId: "trust.ed25519.2", Value: "00"}
 	if err := k.VerifyRecord(r); !errors.Is(err, grants.ErrSignature) {
 		t.Fatalf("a v1 record: %v", err)
 	}
@@ -912,13 +884,12 @@ func TestAGrantSignedOverBareJCSOrUnderAnotherLabelIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ring := crypto.NewKeyRing(map[string][]byte{g.Sig.KeyId: k2})
 	for name, msg := range map[string][]byte{
 		"bare JCS":                         canon,
 		"the confirmation-request label":   crypto.ConfirmationRequestSigningMessage(canon),
 		"the grant label without the 0x00": append([]byte(crypto.GrantLabel), canon...),
 	} {
-		sig, err := ring.SignWith(g.Sig.KeyId, msg)
+		sig, err := ks.Ring.SignWith(g.Sig.KeyId, msg)
 		if err != nil {
 			t.Fatal(err)
 		}

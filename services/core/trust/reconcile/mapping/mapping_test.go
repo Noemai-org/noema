@@ -10,6 +10,7 @@ package mapping_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,10 +28,11 @@ const (
 	destination = "fin.src.destination"
 )
 
-var pack = filepath.Join("..", "..", "..", "..", "..", "packs", "fintech")
+// The frozen SYNTHETIC work-item pack: its mapping has list entities and a row with a Boolean form, which the contract still allows (A2309). The shipped mapping is loaded in scope_test.go.
+var pack = filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems", "fintech")
 
 // expected is the identity and version the caller (the composition, from the pack manifest) expects of the mapping file: Parse refuses any other (the Security Reviewer's blocking finding on noema#589).
-const expected = "fin.map.v1@3"
+var expected = packpin.Mapping("fixtures/workitems/fintech") // the fixture the tests load (realFile), not the shipped pack
 
 // limits are what the composition reads from platform/config; the tests pick their own.
 var limits = mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}
@@ -122,7 +124,7 @@ func entry(kind, status string) map[string]any {
 
 func TestTheRealMappingLoadsAgainstTheRealRuleSetAndNamesItsVersion(t *testing.T) {
 	m := load(t)
-	if got := m.ID(); got != "fin.map.v1@3" {
+	if got := m.ID(); got != expected {
 		t.Errorf("ID = %q", got)
 	}
 	if got := m.RuleSet(); got != ruleSet(t).ID() {
@@ -201,9 +203,10 @@ func TestACreditStateIsMappedAndAnUnknownOrNotApplicableOneIsUnset(t *testing.T)
 }
 
 func TestOnlyTheThreeEntitiesTheStandInsPortsProvideAreMapped(t *testing.T) {
-	// No source gives a settlement or a reversal row today, so a classification that needs one is INSUFFICIENT_EVIDENCE, never a guess (the shape proposed on noema#579).
+	// No source gives a settlement row today, so a classification that needs one is INSUFFICIENT_EVIDENCE, never a guess (the shape proposed on noema#579). A pack may read the
+	// `quantified` entity from the first source (A1965); with no matching entry that row says nothing, and no other source gives one.
 	m := load(t)
-	for _, src := range []string{ledger, switchSrc, destination} {
+	for i, src := range []string{ledger, switchSrc, destination} {
 		rows, err := m.Rows(src, map[string]any{})
 		if err != nil {
 			t.Fatal(err)
@@ -212,7 +215,7 @@ func TestOnlyTheThreeEntitiesTheStandInsPortsProvideAreMapped(t *testing.T) {
 			t.Fatalf("%s gave no row at all: the loop below would pass for the wrong reason", src)
 		}
 		for _, r := range rows {
-			if r.Entity == "settlement" || r.Entity == "reversal" {
+			if r.Entity == "settlement" || (r.Entity == quantified && (i != 0 || len(r.Fields) != 0)) {
 				t.Errorf("%s gave a %s row", src, r.Entity)
 			}
 		}
@@ -311,7 +314,7 @@ func TestAMappingThatIsNotWholeIsRefusedAtLoad(t *testing.T) {
 	bad := map[string]func(m map[string]any){
 		"an unknown top-level member": func(m map[string]any) { m["surprise"] = 1 },
 		"no rows":                     func(m map[string]any) { m["rows"] = []any{} },
-		"another rule set":            func(m map[string]any) { m["ruleset"] = "fin.recon.rules@3" },
+		"another rule set":            func(m map[string]any) { m["ruleset"] = "fin.recon.rules@9999" },
 		"no rule set":                 func(m map[string]any) { delete(m, "ruleset") },
 		"an unknown entity":           func(m map[string]any) { firstRowFor(m, "debit")["entity"] = "invented" },
 		"an unknown field": func(m map[string]any) {
@@ -380,7 +383,7 @@ func TestARepeatedMemberAtAnyDepthIsRefused(t *testing.T) {
 	rs, src := ruleSet(t), sources(t)
 	good := string(realFile(t))
 	for name, data := range map[string]string{
-		"at the top": strings.Replace(good, `"version": 3,`, `"version": 3, "version": 4,`, 1),
+		"at the top": strings.Replace(good, `"version": `, `"version": 1, "version": `, 1),
 		"in a field": strings.Replace(good, `"value": "POSTED"}`, `"value": "POSTED", "value": "POSTED"}`, 1),
 		"in a map":   strings.Replace(good, `"SUCCESS": "SUCCESSFUL",`, `"SUCCESS": "SUCCESSFUL", "SUCCESS": "FAILED",`, 1),
 		"in a where": strings.Replace(good, `"entry_type": "DEBIT",`, `"entry_type": "DEBIT", "entry_type": "CREDIT",`, 1),
@@ -398,7 +401,7 @@ func TestARepeatedMemberAtAnyDepthIsRefused(t *testing.T) {
 
 func TestAMappingOfAnotherIdentityOrVersionThanTheCallerExpectsIsRefused(t *testing.T) {
 	rs, src := ruleSet(t), sources(t)
-	for _, want := range []string{"fin.map.v1@1", "fin.map.v2@1", "other@1", "fin.map.v1", "@3", "", "fin.map.v1@2", "fin.map.v1@3 ", " fin.map.v1@3", "fin.map.v1@03"} {
+	for _, want := range []string{"fin.map.v1@1", "fin.map.v2@1", "other@1", "fin.map.v1", "@3", "", "fin.map.v1@2", expected + " ", " " + expected, "fin.map.v1@03"} {
 		if _, err := mapping.Parse(realFile(t), rs, src, want, limits, mapping.WithScope(packScope(t))); err == nil {
 			t.Errorf("expected %q: the real file loaded", want)
 		}
@@ -461,11 +464,41 @@ func TestTheLimitsAreTheCallersAndNotAFixedNumber(t *testing.T) {
 	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: len(real) - 1, MaxDepth: 32}, mapping.WithScope(packScope(t))); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Errorf("a file one byte over MaxBytes: err = %v", err)
 	}
-	// The real file nests six levels deep (the document, rows, a row, its fields, a field, its map): six is accepted and five is refused, so the bound is exact.
-	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 5}, mapping.WithScope(packScope(t))); err == nil || !strings.Contains(err.Error(), "too deep") {
-		t.Errorf("the real file under MaxDepth 5: err = %v, want 'too deep'", err)
+	// The bound is exact, whatever the shipped file's nesting is: its own depth is accepted and one less is refused. It is at least six (the document, rows, a row, its fields, a field, its map), and one more
+	// where a field compares two elements (A2313).
+	deep := depthOf(t, real)
+	if deep < 6 {
+		t.Fatalf("the real file nests %d levels", deep)
 	}
-	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 6}, mapping.WithScope(packScope(t))); err != nil {
-		t.Errorf("the real file under MaxDepth 6: %v", err)
+	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: deep - 1}, mapping.WithScope(packScope(t))); err == nil || !strings.Contains(err.Error(), "too deep") {
+		t.Errorf("the real file under one level less than it has: err = %v, want 'too deep'", err)
 	}
+	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: deep}, mapping.WithScope(packScope(t))); err != nil {
+		t.Errorf("the real file under its own %d levels: %v", deep, err)
+	}
+}
+
+// depthOf counts the levels of a document as the loader does: a value in the document is one level below it.
+func depthOf(t *testing.T, raw []byte) int {
+	t.Helper()
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(v any) int
+	walk = func(v any) int {
+		most := -1
+		switch x := v.(type) {
+		case map[string]any:
+			for _, e := range x {
+				most = max(most, walk(e))
+			}
+		case []any:
+			for _, e := range x {
+				most = max(most, walk(e))
+			}
+		}
+		return most + 1
+	}
+	return walk(doc)
 }

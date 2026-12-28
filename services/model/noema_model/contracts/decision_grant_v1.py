@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1ConfirmationEventId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PrincipalId, CommonV1ResourceRef, CommonV1SchemaVersion, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp
@@ -43,6 +43,7 @@ class DecisionGrantV1(ContractModel):
     single_use: Literal[True]
     confirmation_event_id: CommonV1ConfirmationEventId | None = Field(default=None)
     sig: CommonV1Sig
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confirmation_event_id'])
 
 
 DecisionGrantV1TargetVersionsItem.model_rebuild()

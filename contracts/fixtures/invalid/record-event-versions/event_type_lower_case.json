@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "description": "SYNTHETIC: a table of three event types.",
+  "versions": {
+    "exposure_reserved": {
+      "schema_version": "4.4"
+    }
+  }
+}

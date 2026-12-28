@@ -3,6 +3,7 @@ cost-file telemetry from outside, from benchmark/model_cost. REQ-NFR-007, REQ-TS
 
 import importlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -72,10 +73,18 @@ def test_the_writer_and_the_service_agree_on_the_cost_event_name() -> None:
 def test_the_bench_compose_override_mounts_benchmark_output_and_the_writer_code_only() -> None:
     text = (REPO / "deploy" / "compose" / "bench-model.yml").read_text()
     live = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
-    volumes = [line.strip() for line in live if line.lstrip().startswith("- ") and ":" in line]
+    volumes = [line.strip() for line in live if line.lstrip().startswith("- ") and ":" in line and not line.lstrip().startswith("- type: bind")]
     # Only the cost directory is shared with the model, never the whole output directory: the runner writes the generated suite and its oracle documents beside it, and the model
     # must not be able to read the expected outcomes or change the files the scorer reads (INV-22; Codex P1 on noema#444).
     assert volumes == ["- ${NOEMA_BENCH_OUT:?set by make bench-model-up}/cost:/bench-out/cost", "- ../../benchmark/model_cost:/bench/model_cost:ro"]
+    # The replay (A1232, A1233) adds exactly three, and the compile configuration (A1243) two more, as long-form read-only binds that never create their host path: the recordings, the frozen luna harness
+    # configuration, the pack's masking limits, the compile configuration file and the pack's files that it reads.
+    code = "\n".join(live)
+    binds = re.findall(r"- type: bind\n\s+source: (\S+)\n\s+target: (\S+)\n\s+read_only: true\n\s+bind:\n\s+create_host_path: false", code)
+    assert binds == [("../../services/model/tests/fixtures/replay/g1-compile", "/run/replay"), ("../../benchmark/decisions/harness-gpt-6-luna.json", "/run/harness/harness.json"),
+                     ("../../packs/fintech/limits/masking_limits.json", "/run/masking/masking_limits.json"),
+                     ("./bench-model-compile.json", "/run/compile/compile.json"), ("../../packs", "/run/pack")]
+    assert code.count("- type: bind") == len(binds)  # no other long-form mount, and none that is writable or creates a path
     assert not any(line.endswith(":/bench-out") for line in volumes)
     assert not any("held" in line.lower() for line in live)
     assert any("model_cost.model_app:app" in line for line in live)

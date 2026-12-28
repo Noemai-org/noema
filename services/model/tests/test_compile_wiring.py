@@ -70,9 +70,10 @@ class FakeEvidence:
     async def post(self, url: str, headers: Any, body: bytes, timeout_s: float, max_bytes: int) -> HttpResponse:
         request = json.loads(body)
         self.requests.append({"url": url, **request})
-        candidates = [{"candidate_id": "cand_001", "resource_ref": "fin.transaction:TX88001", "amount_minor": 2000000, "currency": "NGN", "occurred_at": "2026-10-21T08:00:00Z",
-                       "counterparty_display": "T. A.", "account_last4": "4821", "direction": "OUTGOING"}][: self.rows]
-        answer = {"schema_version": "1.0", "tenant_id": request["tenant_id"], "correlation_id": request["correlation_id"], "candidates": candidates}
+        values = [("amount_minor", "INTEGER", 2000000), ("currency", "STRING", "NGN"), ("counterparty", "STRING", "T. A."), ("account_last4", "STRING", "4821"), ("direction", "STRING", "OUTGOING")]
+        candidates = [{"candidate_id": "cand_001", "resource_ref": "fin.transaction:TX88001", "occurred_at": "2026-10-21T08:00:00Z",
+                       "attributes": [{"key": key, "value_type": kind, "value": value} for key, kind, value in values]}][: self.rows]
+        answer = {"schema_version": "3.0", "tenant_id": request["tenant_id"], "correlation_id": request["correlation_id"], "candidates": candidates}
         return HttpResponse(self.status, json.dumps(answer).encode())
 
 
@@ -299,3 +300,60 @@ def test_a_pidgin_request_is_compiled_through_the_route_with_the_lexicons_the_pa
     client = TestClient(create_app(environ={}, compile_service=service))
     answer = client.post(ROUTE, json={"canonical_input": {**CANONICAL, "text": "Wetin happen to the 20k wey I send Tunde dis morning?"}, "pack_ref": "fin@1.0.0"})
     assert answer.status_code == 200 and len(evidence.requests) == 1
+
+
+def test_a_pack_with_no_candidate_search_gets_a_source_that_fails_typed_never_empty() -> None:
+    """A1393, A1396: the source of a pack that ranks nothing answers a typed failure, so no turn is resolved on an empty list."""
+    import asyncio
+
+    from noema_model.understanding.compiler.wiring import _NoCandidates
+    from noema_model.understanding.pipeline import CandidateSourceError
+
+    with pytest.raises(CandidateSourceError):
+        asyncio.run(_NoCandidates().fetch(object()))
+
+
+# --- GW1: more than one pack in one service (run gw1-run-2, 50282953302: three acct cases read by the first pack came out as out-of-scope) --------------------
+
+FIRST_PACK_REF = "{pack_id}@{pack_version}".format(**json.loads(PACK_FILE.read_text(encoding="utf-8")))  # the first pack of the configuration, named as its own file names it
+ACCT_PACK_FILE = ROOT / "packs" / "acct_v1.json"
+EXTRA_ACCT = {"pack_file": str(ACCT_PACK_FILE), "lexicon_dir": str(ROOT / "packs" / "acct" / "lexicons"), "out_of_scope_node": "acct.meta.out_of_scope"}
+
+
+def service_with_extra(tmp_path: Path, extra: Any) -> tuple[Any, ScriptedModel]:
+    model = ScriptedModel(answers=dict(G_A), mentions=GOOD_MENTIONS)
+    harness, _ = harness_for(model)
+    environ = environ_for(tmp_path, config_doc(tmp_path, extra_packs=extra))
+    return build_compile_service(environ, harness, transport=FakeEvidence()), model
+
+
+def test_a_second_pack_of_the_configuration_is_served_beside_the_first(tmp_path: Path) -> None:
+    service, model = service_with_extra(tmp_path, [EXTRA_ACCT])
+    client = TestClient(create_app(environ={}, compile_service=service))
+    first = client.post(ROUTE, json={"canonical_input": CANONICAL, "pack_ref": FIRST_PACK_REF})
+    assert first.status_code == 200 and not first.json()["intent_object"]["intent_node"].endswith(".meta.out_of_scope")
+    asked = len(model.requests)
+    second = client.post(ROUTE, json={"canonical_input": CANONICAL, "pack_ref": "acct@1.0.0"})
+    assert len(model.requests) > asked, "the acct pack was not known to the service: the request was refused before the model was asked"
+    assert second.status_code != 422 or "UNKNOWN_PACK" not in second.text
+
+
+def test_a_pack_that_is_in_neither_part_of_the_configuration_is_still_refused(tmp_path: Path) -> None:
+    service, model = service_with_extra(tmp_path, [EXTRA_ACCT])
+    client = TestClient(create_app(environ={}, compile_service=service))
+    answer = client.post(ROUTE, json={"canonical_input": CANONICAL, "pack_ref": "acct@2.0.0"})
+    assert answer.status_code == 422 and model.requests == []
+
+
+@pytest.mark.parametrize("extra", [[], "acct", [{"pack_file": "x"}], [{**EXTRA_ACCT, "unknown": 1}], [EXTRA_ACCT, EXTRA_ACCT] ])
+def test_an_extra_pack_that_is_malformed_or_a_repeat_refuses_to_start(tmp_path: Path, extra: Any) -> None:
+    harness, _ = harness_for(ScriptedModel(answers=dict(G_A), mentions=GOOD_MENTIONS))
+    with pytest.raises(ConfigError):
+        build_compile_service(environ_for(tmp_path, config_doc(tmp_path, extra_packs=extra)), harness, transport=FakeEvidence())
+
+
+def test_an_extra_pack_that_repeats_the_first_refuses_to_start(tmp_path: Path) -> None:
+    harness, _ = harness_for(ScriptedModel(answers=dict(G_A), mentions=GOOD_MENTIONS))
+    again = {"pack_file": str(PACK_FILE), "lexicon_dir": str(LEXICON_DIR), "out_of_scope_node": config_doc(tmp_path)["out_of_scope_node"]}
+    with pytest.raises(ConfigError):
+        build_compile_service(environ_for(tmp_path, config_doc(tmp_path, extra_packs=[again])), harness, transport=FakeEvidence())

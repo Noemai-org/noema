@@ -1,22 +1,27 @@
 package ledger
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
+
+// changedFactRe is the pattern of changed_fact in record-event.v4, exactly the contract's (A1207 (3), over A1202): lower-case letters, underscore and dot only, no digit, at most 64 characters.
+var changedFactRe = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
 
 const (
 	errPrefix = "ledger: "
@@ -56,8 +61,34 @@ type Ledger struct {
 	// Log receives the one line of fixed text that Spend writes when the spend lock could not be released cleanly (noema#748, Architect ruling A348 as refined, relayed,
 	// interim). Optional: nil logs nothing. The composition root passes a logger that runs through the mandatory redactor (platform/redaction, PERD 44.2).
 	Log *slog.Logger
+	// Observe is told of a stale-version void once its receipt has committed (EXE-13, A1590), never inside a transaction. Optional: nil observes nothing. Its failure or panic never changes the
+	// result of Complete: it is logged as fixed text and counted through OnObserveFailure.
+	Observe VoidObserver
+	// ObserveTimeout bounds the one read of the grant's principal and capability that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
+	// with neither.
+	ObserveTimeout time.Duration
+	// OnObserveFailure is called once for each failure of the call to Observe. Optional.
+	OnObserveFailure func()
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for an agent's grant (actor_kind AGENT, or any grant carrying a delegation, A1677) as the last read before the commit, after
+	// the brake and the policy reads. Optional for a deployment with no agent ingress: nil refuses every agent grant (fail closed) and never touches a human grant.
+	AgentKeys controller.AgentKeys
+	// Modes reads, inside the spend transaction, whether the setting the grant is bound to is still in force (REQ-TRU-017; INV-17). The production composition always sets it; a test of another rule
+	// may leave it nil, as it may controller.Controller.Modes.
+	Modes ModeReader
+	// Quals reads, inside the spend transaction, the qualification of the connector a tiered write goes through (REQ-EXE-010; INV-34). A spend that carries a tier check is refused without it: nothing is spent.
+	Quals QualificationReader
+}
+
+// QualificationReader is controller.Qualifier's question, asked in the transaction that spends the grant. An error means the qualification could not be read: nothing is spent.
+type QualificationReader interface {
+	QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error)
+}
+
+// ModeReader is the mode gate of the spend: controller.ModeGate's question, asked in the transaction that spends the grant. An error means the setting could not be read: nothing is spent.
+type ModeReader interface {
+	CheckIn(ctx context.Context, tx pgx.Tx, g controller.Grant) (controller.ModeAnswer, error)
 }
 
 var (
@@ -155,13 +186,11 @@ func (l *Ledger) Load(ctx context.Context, tenantID, grantID string) (controller
 	if err != nil {
 		return controller.SignedGrant{}, fmt.Errorf("%sload grant: %w", errPrefix, err)
 	}
-	var g controller.Grant
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&g); err != nil {
-		return controller.SignedGrant{}, fmt.Errorf("%sdecode grant %s: %w", errPrefix, grantID, err)
+	sg, err := controller.DecodeGrant(raw, keyID, sig)
+	if err != nil {
+		return controller.SignedGrant{}, fmt.Errorf("%sgrant %s: %w", errPrefix, grantID, err)
 	}
-	return controller.SignedGrant{Grant: g, Sig: controller.Sig{KeyID: keyID, Value: sig}}, nil
+	return sg, nil
 }
 
 // WritesEnabled reads the tenant kill switch (E6). An unknown tenant is an error, which the controller treats as
@@ -190,9 +219,16 @@ func correlation(ctx context.Context, tx pgx.Tx, tenantID, grantID string) (stri
 	return *corr, nil
 }
 
+// record writes one event of Execution's at the schema version the contract's table gives its type (A1136, A1154): the type is looked up when the event is written and no version stands in the code. A type
+// the table does not list is refused before anything is appended.
 func (l *Ledger) record(ctx context.Context, tx pgx.Tx, tenantID, corr, grantID, eventType, kind, reason string, payload any) error {
+	version, listed := contracts.EventMinor(eventType)
+	if !listed {
+		return fmt.Errorf("%sthe contract's table lists no version for %s", errPrefix, eventType)
+	}
+	version = atKindVersion(version, kind)
 	_, err := l.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: writer, Actor: writer, EventType: eventType,
-		Kind: kind, Reason: reason, ObjectRef: grantID, Payload: payload})
+		Kind: kind, Reason: reason, ObjectRef: grantID, SchemaVersion: version, Payload: payload})
 	return err
 }
 
@@ -208,6 +244,18 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 			switch {
 			case e.Payload != nil:
 				payload = e.Payload
+			case e.Type == "REVALIDATION_FAILED": // record-event.v4 minor 4.5 (A1154, A1182, A1193): reason (errors.v4), capability_id, the policy version and, for a changed fact, its kind's name; no free text
+				if e.Reason == "" || e.CapabilityID == "" {
+					return fmt.Errorf("%sREVALIDATION_FAILED needs a reason and the capability of the refused step (A1193(a))", errPrefix)
+				}
+				p := map[string]any{"reason": e.Reason, "capability_id": e.CapabilityID}
+				if e.PolicyVersion != "" {
+					p["policy_version"] = e.PolicyVersion
+				}
+				if changedFactRe.MatchString(e.ChangedFact) {
+					p["changed_fact"] = e.ChangedFact // a name never a value (AGENT-13): anything the contract's pattern does not admit is left out and the refusal is still recorded
+				}
+				payload = p
 			case e.Detail != "" || e.PolicyVersion != "":
 				p := map[string]any{}
 				if e.Detail != "" {
@@ -224,4 +272,21 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 		}
 		return nil
 	})
+}
+
+// atKindVersion is the schema version an event is written at: the contract table's minor, or major 6 for a SecurityKind that only record-event.v6 lists
+// (BEN-39 P1d), for example CREDENTIAL_REVOKED, which v4 would refuse.
+func atKindVersion(minor, kind string) string {
+	if v6OnlyKind(kind) {
+		return chain.SchemaVersionV6
+	}
+	return minor
+}
+
+// v6OnlyKind reports whether kind is a SecurityKind that record-event.v6 lists and v4 does not (BEN-39 P1d).
+func v6OnlyKind(kind string) bool {
+	if kind == "" {
+		return false
+	}
+	return slices.Contains(chain.SecurityKindsV6(), kind) && !slices.Contains(chain.SecurityKinds(), kind)
 }

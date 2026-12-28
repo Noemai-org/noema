@@ -19,7 +19,7 @@ import (
 // decision_record_input_key) is over exactly these and the confirmation state.
 type inputKey struct {
 	tenant, intentID, intentHash, snapshot, policy string
-	// turn and principal are the key of an early decision (A581, A590; migration 0040): the client's request ID of the turn and the verified principal, with an empty snapshot and policy. They are empty for every other decision.
+	// turn and principal are the key of an early decision (A581, A590; migration 0040): the client's request ID of the turn (or the UUID version 8 the intake made of a later step, A1955) and the verified principal, with an empty snapshot and policy. They are empty for every other decision.
 	turn, principal string
 }
 
@@ -58,7 +58,7 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if err := rec.UnmarshalJSON([]byte(raw)); err != nil {
 		return Result{}, false, fmt.Errorf("%sthe stored decision is not a decision-record.v2 document: %w", errPrefix, err)
 	}
-	if outcome != string(r.Decision.Outcome()) || !sameVersions || dispositionOf(rec) != r.DispositionDecisionID {
+	if outcome != string(r.Decision.Outcome()) || !sameVersions || dispositionOf(rec) != "" { // a record that says it followed a handoff is not the answer to a decision made now (A2309)
 		return Result{}, false, ErrDecisionConflict
 	}
 	if k.turn != "" && (rec.PackVersion != basis.PackVersion || !sameReasons(rec, r.Decision)) {
@@ -80,6 +80,20 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 		if err != nil {
 			return Result{}, false, fmt.Errorf("%sa stored grant is not a document: %w", errPrefix, err)
 		}
+		var head struct {
+			SchemaVersion string `json:"schema_version"`
+		}
+		if err := json.Unmarshal(signed, &head); err != nil {
+			return Result{}, false, fmt.Errorf("%sa stored grant is not a document: %w", errPrefix, err)
+		}
+		if major, _, _ := strings.Cut(head.SchemaVersion, "."); major == "2" { // a governed step's grant (A1116); the version the document names decides how it is read, never the column
+			var g contracts.DecisionGrantV2
+			if err := g.UnmarshalJSON(signed); err != nil {
+				return Result{}, false, fmt.Errorf("%sa stored grant is not a decision-grant.v2 document: %w", errPrefix, err)
+			}
+			res.GrantsV2 = append(res.GrantsV2, g)
+			continue
+		}
 		var g contracts.DecisionGrantV1
 		if err := g.UnmarshalJSON(signed); err != nil {
 			return Result{}, false, fmt.Errorf("%sa stored grant is not a decision-grant.v1 document: %w", errPrefix, err)
@@ -89,7 +103,7 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if err := rows.Err(); err != nil {
 		return Result{}, false, fmt.Errorf("%sread the stored grants: %w", errPrefix, err)
 	}
-	if !sameGrants(res.Grants, r) {
+	if !sameGrants(res, r) {
 		return Result{}, false, ErrDecisionConflict
 	}
 	if r.Decision.Outcome() == decide.Allow {
@@ -130,8 +144,33 @@ func dispositionOf(rec contracts.DecisionRecordV2) string {
 
 // sameGrants reports whether the stored grants are the ones this request asks for: the same number, and for each plan step the same capability, target, params
 // hash and plan hash. Nothing else of a grant (its nonce, window, signature) is compared: those are the stored grant's own.
-func sameGrants(stored []contracts.DecisionGrantV1, r Request) bool {
-	if len(stored) != len(r.Steps) {
+func sameGrants(res Result, r Request) bool {
+	type stored struct {
+		capabilityID, targetRef string
+		paramsHash, planHash    contracts.CommonV1Hash
+		planStep                int64
+		v2, slot                bool
+		delegation              string // the agent's delegation a v2 grant signs (actor kind AGENT); "" for a person's grant
+	}
+	var all []stored
+	for _, g := range res.Grants {
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, false, false, ""})
+	}
+	for _, g := range res.GrantsV2 {
+		dlg := ""
+		isAgent := g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT
+		switch {
+		case isAgent && g.DelegationRef != nil:
+			dlg = string(*g.DelegationRef)
+		case isAgent:
+			dlg = "\x00an agent grant with no delegation" // matches no step: every agent step names its delegation (grants.Step validation)
+		case g.DelegationRef != nil:
+			// EL on #1586 (A1677: missing means refuse, not human): a delegation with no AGENT kind is never read as a person's grant; it matches no step.
+			dlg = "\x00a delegation with no agent kind"
+		}
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true, g.SlotKey != nil, dlg})
+	}
+	if len(all) != len(r.Steps) {
 		return false
 	}
 	want := make(map[int64]int, len(r.Steps))
@@ -141,16 +180,23 @@ func sameGrants(stored []contracts.DecisionGrantV1, r Request) bool {
 		}
 		want[s.PlanStep] = i
 	}
-	for _, g := range stored {
-		i, ok := want[g.PlanStep]
+	for _, g := range all {
+		i, ok := want[g.planStep]
 		if !ok {
 			return false
 		}
 		s := r.Steps[i]
-		if string(g.CapabilityId) != s.CapabilityID || string(g.TargetRef) != s.TargetRef || g.ParamsHash != s.ParamsHash || g.PlanHash != s.PlanHash {
+		// issue's rule (issue.go): a governed step or an agent's step was issued a v2 grant, any other step a v1 grant. A retry that changes whether the step is
+		// governed, whose agent it is, or under which delegation (BEN-39 P5b, A1677) is not the same input.
+		stepDlg := ""
+		if s.Agent != nil {
+			stepDlg = s.Agent.DelegationRef
+		}
+		if g.capabilityID != s.CapabilityID || g.targetRef != s.TargetRef || g.paramsHash != s.ParamsHash || g.planHash != s.PlanHash ||
+			g.v2 != (s.Slot != nil || s.Agent != nil) || g.slot != (s.Slot != nil) || g.delegation != stepDlg {
 			return false
 		}
-		delete(want, g.PlanStep)
+		delete(want, g.planStep)
 	}
 	return len(want) == 0
 }
@@ -183,20 +229,24 @@ func resolveState(ctx context.Context, tx pgx.Tx, r Request) (string, error) {
 		}
 		return request, nil
 	case r.Decision.Outcome() == decide.Reject:
-		if r.DeclinedRequestID == "" {
+		rests := r.DeclinedRequestID
+		if rests == "" {
+			rests = r.RefusedRequestID
+		}
+		if rests == "" {
 			return "", nil
 		}
 		// A507: the request a decline rests on is a request of this tenant (row security hides another tenant's; the tenant is in the predicate too) and of this decision's intent.
 		// A request is never updated or deleted, so a stored decline stays valid on a retry.
 		var intent string
-		err := tx.QueryRow(ctx, `SELECT intent_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, r.TenantID, r.DeclinedRequestID).Scan(&intent)
+		err := tx.QueryRow(ctx, `SELECT intent_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, r.TenantID, rests).Scan(&intent)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && intent != r.IntentID {
 			return "", errDeclinedUnowned
 		}
 		if err != nil {
 			return "", fmt.Errorf("%sread the declined request: %w", errPrefix, err)
 		}
-		return r.DeclinedRequestID, nil
+		return rests, nil
 	}
 	return "", nil
 }

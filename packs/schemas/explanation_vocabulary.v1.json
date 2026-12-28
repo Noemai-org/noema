@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/explanation_vocabulary.v1.json",
+  "title": "Explanation vocabulary",
+  "description": "A pack's words for the explanation facts the core makes (A1151; REQ-EXP-002, REQ-TST-006; INV-14, AGENT-04, AGENT-15). Pack data: the kind of each fact, the unit the amount is told in, and the word that introduces an identifier's last digits, per locale. The units and the locale formats are the pack's own `units` and `locale_formats`. A pack without this file gets no explanation facts, and the core names the gap.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,31}$"
+    },
+    "label": {
+      "const": "SYNTHETIC"
+    },
+    "fact_kinds": {
+      "description": "One entry for each place the core fills. Every place has one except subject.amount, which a pack with no amounts leaves out. packcheck and the loader refuse a place or an id used twice.",
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The fact kind as explanation-facts.v3 carries it and a template slot names it.",
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z][a-z0-9_.]*$"
+          },
+          "grouping": {
+            "description": "The group of facts this kind belongs to (the subject's or the case's) and its place in that group.",
+            "type": "string",
+            "enum": ["subject.amount", "subject.identifier_suffix", "subject.time", "case.reference", "case.team", "case.committed_time"]
+          },
+          "unit_ref": {
+            "description": "The code of the pack's unit the amount is told in. Present for subject.amount and for nothing else. An amount in another unit is not told.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["id", "grouping"],
+        "additionalProperties": false
+      }
+    },
+    "identifier_suffix_word": {
+      "description": "Per locale code, the word written before an identifier's last digits. A locale takes its own entry, else its language's. No digit and no brace.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "pattern": "^[^0-9{}]*[^0-9{} ][^0-9{}]*$"
+      }
+    }
+  },
+  "required": ["schema_version", "pack_id", "label", "fact_kinds", "identifier_suffix_word"],
+  "additionalProperties": false
+}

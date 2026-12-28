@@ -14,7 +14,7 @@ import (
 )
 
 // investigation.go: GET /v1/investigations/{id} (PERD 39.2; ruling A243, interim, relayed, not yet committed; noema#601). It answers the current public stage of the caller's own
-// investigation: {schema_version, state}. The reader is a port (the read-only store method of A243 is its production form); it answers only for an investigation of this tenant and
+// investigation, {schema_version, state}, and the recorded answer that stands, `last_answer` (A1957, wire_events_answer.go). The reader is a port (the read-only store method of A243 is its production form); it answers only for an investigation of this tenant and
 // this principal. Nothing is guessed: a state outside the map is an internal error, a store that fails is 503, and every "not yours or not there" is the one not-found shape.
 
 // InvestigationReader returns the internal state of an investigation that belongs to this tenant and this principal, and found=false for any other (absent, another principal's,
@@ -25,9 +25,9 @@ type InvestigationReader interface {
 
 var investigationPath = regexp.MustCompile(`\Ainv_[0-9A-Za-z]{2,32}\z`)
 
-// investigationRoute is the route, for a customer only. With a nil reader it refuses (503) and never answers a default stage.
+// investigationRoute is the route, for an end user only. With a nil reader it refuses (503) and never answers a default stage.
 func investigationRoute(r InvestigationReader) edge.Route {
-	return edge.Route{Pattern: "GET /v1/investigations/{id}", Roles: rolesCustomer, Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	return edge.Route{Pattern: "GET /v1/investigations/{id}", Roles: rolesEndUser, Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Cache-Control", "no-store") // one person's investigation state: never kept by a shared cache or the browser
 		corr := session.CorrelationFromContext(req.Context())
 		id := req.PathValue("id")
@@ -58,7 +58,12 @@ func investigationRoute(r InvestigationReader) edge.Route {
 			publicError(w, http.StatusInternalServerError, contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)
 			return
 		}
-		body, err := crypto.CanonicalJSON(contracts.InvestigationResponseV1{SchemaVersion: "1.0", State: stage})
+		answer, err := lastAnswer(req.Context(), r, p.Tenant, id, state)
+		if err != nil {
+			publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
+			return
+		}
+		body, err := crypto.CanonicalJSON(contracts.InvestigationResponseV1{SchemaVersion: "1.0", State: stage, LastAnswer: answer})
 		if err != nil {
 			publicError(w, http.StatusInternalServerError, contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)
 			return

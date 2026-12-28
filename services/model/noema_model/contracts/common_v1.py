@@ -148,7 +148,7 @@ class CommonV1Sig(ContractModel):
 
 
 # CommonV1SlotName. Source: common.v1.json#$defs/SlotName
-CommonV1SlotName: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*\\Z')]
+CommonV1SlotName: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*\\Z', max_length=64)]
 
 
 # CommonV1SnapshotId. Source: common.v1.json#$defs/SnapshotId

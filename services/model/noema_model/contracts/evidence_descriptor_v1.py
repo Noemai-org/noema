@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1SlotName
@@ -27,6 +27,7 @@ class EvidenceDescriptorV1FieldType(ContractModel):
     model_config = ConfigDict(extra="forbid")
     type: EvidenceDescriptorV1FieldTypeType
     values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['values'])
 
 
 class EvidenceDescriptorV1(ContractModel):

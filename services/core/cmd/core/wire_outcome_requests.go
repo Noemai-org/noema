@@ -22,7 +22,8 @@ type outcomeRequestSeams struct {
 	Signatures request.Signatures
 	Outcomes   request.Outcomes
 	IDs        request.IDs
-	Epochs     request.Epochs // optional (A740, A776): the NextEpoch port for a pack whose outcome binds the subject's epoch; absent, such an outcome is refused at the request
+	// Alarms is, for each tenant, the alarm of a stored receipt that failed re-verification (A1790(a)); wire_outcome_alarms.go makes them. A tenant with none is a named gap: a forged receipt is never refused in silence.
+	Alarms map[string]request.StoredReceiptAlarm
 }
 
 // outcomeRequests routes by tenant.
@@ -39,10 +40,10 @@ func newOutcomeRequests(readers map[string]request.Reader, s outcomeRequestSeams
 	}
 	by := make(map[string]request.GrantRequests, len(readers))
 	for tenant, rd := range readers {
-		if tenant == "" || rd == nil {
+		if tenant == "" || rd == nil || s.Alarms[tenant] == nil {
 			return nil
 		}
-		by[tenant] = request.GrantRequests{Reader: rd, Signatures: s.Signatures, Outcomes: s.Outcomes, IDs: s.IDs, Epochs: s.Epochs}
+		by[tenant] = request.GrantRequests{Reader: rd, Signatures: s.Signatures, Outcomes: s.Outcomes, IDs: s.IDs, Alarm: s.Alarms[tenant]}
 	}
 	return &outcomeRequests{byTenant: by}
 }
@@ -63,6 +64,12 @@ func buildOutcomeRequests(parts *executionParts, s outcomeRequestSeams) (verifie
 	} {
 		if c.missing {
 			gaps = append(gaps, c.gap)
+		}
+	}
+	for tenant := range parts.OutcomePools {
+		if s.Alarms[tenant] == nil {
+			gaps = append(gaps, "outcome requests: stored receipt alarm missing")
+			break
 		}
 	}
 	if len(gaps) > 0 {

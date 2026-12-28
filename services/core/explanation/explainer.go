@@ -36,7 +36,12 @@ type Subject struct{ TenantID, PrincipalID string }
 // FactsSource builds the explanation facts of a recorded decision for the caller's tenant (A155). The real source is the orchestrator's (STM-01); it is the only
 // part that reads the Record and the Evidence Layer, so this package reads neither.
 type FactsSource interface {
-	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV2, error)
+	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV3, error)
+}
+
+// RejectFacts is the optional second face of a FactsSource: whether a recorded decision is a REJECT the pack declares explainable (A1650, A1655). A source without it explains no REJECT.
+type RejectFacts interface {
+	ExplainsReject(ctx context.Context, s Subject, decisionID string) (bool, error)
 }
 
 // Event is what the Recorder appends. Rendered is EXPLANATION_RENDERED, otherwise EXPLANATION_BLOCKED. A blocked event carries Rules and never Text.
@@ -48,6 +53,21 @@ type Event struct {
 	TemplateID      string
 	TemplateVersion string
 	Rules           []string
+	// Advice is the advice shown after Text (REQ-RES-003), a claim of its own in the Record; nil when the facts carry none.
+	Advice *AdviceText
+	// Answer is the same render in the parts the overlay shows (A1957); nil when the pack does not word one.
+	Answer *Answer
+	// RefusalOf is the decision an unread refusal states (A2157): the event then makes no claim. Empty for every other text, which keeps its claims. The Explainer alone sets it.
+	RefusalOf string
+	// Discloses is the resource the facts in the text are about (SoT 38.3): the Record names it, so a disclosure of another person's resource can be found. Empty for a text that states no fact.
+	Discloses string
+}
+
+// AdviceText is the advice part of a rendered answer: its text, the pack template it came from and the facts that filled it. The template's version is the event's.
+type AdviceText struct {
+	Text       string
+	TemplateID string
+	FactIDs    []string
 }
 
 // Recorder appends the event to the Record (as the edge emitter, PERD 32.2). A returned error means the event is not in the Record.
@@ -62,6 +82,12 @@ type Explanation struct {
 	Rules           []string
 	TemplateID      string
 	TemplateVersion string
+	// NoAnswer says why a rendered explanation was recorded without a structured answer: a fixed code for the log, never for a person. Empty when it has one or none was asked for.
+	NoAnswer string
+	// KeptClaim says why a text without a slot kept its claim although it may be an unread refusal: a fixed code for the log. Empty otherwise.
+	KeptClaim string
+	// NotNamed says why a text that states facts was recorded without the resource they are about: a fixed code for the log. Empty otherwise.
+	NotNamed string
 }
 
 // Config is everything an Explainer needs. Timeout bounds each call; it comes from configuration and is not defaulted.
@@ -71,6 +97,7 @@ type Config struct {
 	Facts     FactsSource
 	Recorder  Recorder
 	Timeout   time.Duration
+	Answers   AnswerBuilder // makes the structured answer that is recorded with the explanation (A1957); nil: none is recorded
 }
 
 // Explainer renders, validates and records. It keeps no state between calls.
@@ -111,7 +138,7 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.c.Timeout)
 	defer cancel()
-	f, err := e.c.Facts.Facts(ctx, s, decisionID)
+	f, verdicts, err := e.facts(ctx, s, decisionID)
 	if err != nil {
 		return Explanation{}, fmt.Errorf("explanation: facts: %w", err)
 	}
@@ -135,11 +162,51 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if problems := Validate(e.c.Templates, r, f, forbidden); len(problems) > 0 {
 		return e.block(ctx, s, corr, ruleCodes(problems)...)
 	}
-	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}
+	advice, rules := e.advice(f, r, forbidden)
+	if len(rules) > 0 {
+		return e.block(ctx, s, corr, rules...)
+	}
+	structured, partFact, noAnswer := e.structured(f, r, verdicts, forbidden)
+	ref, notNamed, err := e.discloses(ctx, s, decisionID, partFact || len(r.FactIDs) > 0 || advice != nil && len(advice.FactIDs) > 0)
+	if err != nil {
+		return Explanation{}, err
+	}
+	refusal, kept := "", ""
+	if !partFact { // an answer with a fact in one of its parts keeps its claim, which names the resource
+		refusal, kept = e.refusalOf(ctx, s, decisionID, r, advice)
+	}
+	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice, Answer: structured, RefusalOf: refusal, Discloses: ref}
 	if err := e.c.Recorder.AppendExplanation(ctx, s, ev); err != nil {
 		return Explanation{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
-	return Explanation{Text: r.Text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}, nil
+	text := r.Text
+	if advice != nil {
+		text = joined(text, advice.Text)
+	}
+	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer, KeptClaim: kept, NotNamed: notNamed}, nil
+}
+
+// ExplainsReject reports whether the decision is a REJECT whose reason the pack declares explainable. A facts source that cannot say gives false and no error: the REJECT is then not explained.
+func (e *Explainer) ExplainsReject(ctx context.Context, s Subject, decisionID string) (bool, error) {
+	switch {
+	case e == nil:
+		return false, fmt.Errorf("%w: no explainer", ErrNotWired)
+	case s.TenantID == "" || s.PrincipalID == "":
+		return false, ErrNoSubject
+	case !decisionRe.MatchString(decisionID):
+		return false, ErrBadDecision
+	}
+	src, ok := e.c.Facts.(RejectFacts)
+	if !ok {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, e.c.Timeout)
+	defer cancel()
+	ok, err := src.ExplainsReject(ctx, s, decisionID)
+	if err != nil {
+		return false, fmt.Errorf("explanation: reject facts: %w", err)
+	}
+	return ok, nil
 }
 
 // block records EXPLANATION_BLOCKED with the rule codes and returns a block. No text of the explanation is in the event or the answer.

@@ -9,7 +9,7 @@ Must never: log what the redactor has not seen; treat a log line as proof of an 
 This module defines the narrow Telemetry interface the harness and the pipeline emit through, plus a null and an
 in-memory implementation. The exporters (OpenTelemetry, Prometheus) are wired by the platform tasks (REC-02,
 PLT-05) behind the same interface. Metric names are noema_<name>_<unit|total>; label values are members of a
-finite set (task, provider name, outcome), never free text, an identifier or customer data.
+finite set (task, provider name, outcome), never free text, an identifier or user data.
 """
 
 import re
@@ -38,7 +38,7 @@ class Telemetry(Protocol):
         ...
 
     def span(self, name: str, correlation_id: str, attributes: Mapping[str, Attribute]) -> AbstractContextManager[Span]:
-        """A trace span on the correlation chain (REQ-OBS-002). Attributes are enum-like, never customer text."""
+        """A trace span on the correlation chain (REQ-OBS-002). Attributes are enum-like, never user text."""
         ...
 
 

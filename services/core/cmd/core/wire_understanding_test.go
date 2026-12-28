@@ -7,6 +7,7 @@ package main
 // byte changed in a real pack file, a model service that never answers, a table that is really locked, a tenant with no login. Certificates, keys and tokens are SYNTHETIC.
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -22,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,18 +44,33 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
-const undManifestRel = "fintech/manifest.v1.json"
+const undManifestRel = "fintech/manifest.v3.json"
 
-var undPackFiles = []string{"fintech_v1.json", undManifestRel, "fintech/evidence_mapping/mapping.v1.json", "fintech/recon_rules/rules.v1.json",
-	"fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
-	"fintech/limits/execution_limits.json", "fintech/limits/masking_limits.json", "fintech/limits/session_limits.json", "fintech/limits/trust_limits.json",
-	"fintech/context/injection_patterns.v1.json", "fintech/routing/priority_routing.v1.json", "fintech/lexicons/recipient_matcher.json"} // A510: the three action graphs, (A544) the four limits files and (A645) the injection patterns are pinned by the manifest too; PCK-09 (A644): so is the priority routing member
+// undPackFiles is the real pack's manifest and every file it lists (A510, A544, A645, A843, A644, A1151: the graphs, the limits, the injection patterns, the routing, the matcher and any
+// explanation vocabulary are pinned too). The list is read from the committed manifest, so a member the pack adds is copied without this test changing.
+func undPackFiles(t *testing.T) []string {
+	t.Helper()
+	man := readJSON(t, filepath.Join("..", "..", "..", "..", "packs", filepath.FromSlash(undManifestRel)))
+	files, ok := man["files"].([]any)
+	if !ok || len(files) == 0 {
+		t.Fatal("the committed manifest lists no files")
+	}
+	out := []string{undManifestRel}
+	for _, f := range files {
+		path, ok := f.(map[string]any)["path"].(string)
+		if !ok || path == "" {
+			t.Fatal("a manifest entry has no path")
+		}
+		out = append(out, path)
+	}
+	return out
+}
 
 // copyPack copies the real pack and its manifest into a fresh directory, so that a test can break one file of it.
 func copyPack(t *testing.T) string {
 	t.Helper()
 	dst := t.TempDir()
-	for _, rel := range undPackFiles {
+	for _, rel := range undPackFiles(t) {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -255,10 +272,10 @@ func undFakeRecorder(t *testing.T, tenants ...string) *orchestratorRecorder {
 }
 
 // undTurnAdmissions confirms the one INPUT_RECEIVED these tests name, for the session that asks, with the minted input id it carries (A184, A219).
-type undTurnAdmissions struct{}
+type undTurnAdmissions struct{ spoken bool }
 
-func (undTurnAdmissions) Lookup(_ context.Context, s orchestrator.Session, _ string) (orchestrator.Admission, error) {
-	return orchestrator.Admission{EventType: "INPUT_RECEIVED", TenantID: s.TenantID, PrincipalID: s.PrincipalID, CorrelationID: undCorr, RequestID: undRequestID, ObjectRef: "req_01ARZ3NDEKTSV4RRFFQ69G5FAV"}, nil
+func (a undTurnAdmissions) Lookup(_ context.Context, s orchestrator.Session, _ string) (orchestrator.Admission, error) {
+	return orchestrator.Admission{EventType: "INPUT_RECEIVED", TenantID: s.TenantID, PrincipalID: s.PrincipalID, CorrelationID: undCorr, RequestID: undRequestID, ObjectRef: "req_01ARZ3NDEKTSV4RRFFQ69G5FAV", Spoken: a.spoken}, nil
 }
 
 // undAdmissions answers no lookup: the builder tests never run a turn.
@@ -392,12 +409,12 @@ func TestTheRealPackLoadsThroughItsManifest(t *testing.T) {
 	}
 }
 
-// A438 and the ruling on noema#773 ("pass WithScope plus fin.src.case_system"): the evidence mapping the start builds from the real pack reads the case system's lists. The source id comes from the
+// A438 and the ruling on noema#773 ("pass WithScope plus fin.src.case_system"): the evidence mapping the start builds from a pack with lists (the frozen SYNTHETIC one with work items) reads them. The source id comes from the
 // pack's own evidence_sources (never a literal in core) and the case and complaint_ref entities are typed by the scope the pack's descriptors give. A start that omitted either would refuse the
 // version 2 mapping, so this pins that the built Mapping answers for that source, and that the list is concluded from a page marked complete only (INV-19).
-func TestTheMappingBuiltFromTheRealPackServesTheCaseSystemsLists(t *testing.T) {
+func TestTheMappingBuiltFromAPackWithListsServesThem(t *testing.T) {
 	m := newModelStub(t)
-	root := filepath.Join("..", "..", "..", "..", "packs")
+	root := workItemsRoot()
 	p, err := buildUnd(t, undSettings(root, m), undFakeRecorder(t, "ten_aa"))
 	if err != nil {
 		t.Fatal(err)
@@ -411,7 +428,7 @@ func TestTheMappingBuiltFromTheRealPackServesTheCaseSystemsLists(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("the real pack does not name %s as an evidence source", caseSystem)
+		t.Fatalf("the pack does not name %s as an evidence source", caseSystem)
 	}
 	for _, entity := range []string{"case", "complaint_ref"} {
 		rows, err := p.Mapping.ListRows(caseSystem, entity, map[string]any{"items": []any{}, "complete": true})
@@ -441,13 +458,28 @@ func TestAPackFileChangedAfterTheManifestStopsStartup(t *testing.T) {
 	}
 }
 
+// nextVersionOf is the manifest's own id with its version raised by one (`name@N` becomes `name@N+1`), so the "other" id can never be the id the manifest holds now.
+func nextVersionOf(t *testing.T, id any) string {
+	t.Helper()
+	s, ok := id.(string)
+	at := strings.LastIndex(s, "@")
+	if !ok || at < 0 {
+		t.Fatalf("the manifest's id %v has no @version", id)
+	}
+	n, err := strconv.Atoi(s[at+1:])
+	if err != nil {
+		t.Fatalf("the manifest's id %q has no numeric version: %v", s, err)
+	}
+	return s[:at+1] + strconv.Itoa(n+1)
+}
+
 // A333 acceptance: an id other than the manifest's is refused. The manifest is edited to expect another id, with every digest still right.
 func TestAnIdOtherThanTheManifestsIsRefusedAtStartup(t *testing.T) {
 	m := newModelStub(t)
 	rec := undFakeRecorder(t, "ten_aa")
 	for name, edit := range map[string]func(exp map[string]any){
-		"the mapping":  func(exp map[string]any) { exp["evidence_mapping_id"] = "fin.map.v1@4" },
-		"the rule set": func(exp map[string]any) { exp["recon_rule_set_id"] = "fin.recon.rules@3" },
+		"the mapping":  func(exp map[string]any) { exp["evidence_mapping_id"] = nextVersionOf(t, exp["evidence_mapping_id"]) },
+		"the rule set": func(exp map[string]any) { exp["recon_rule_set_id"] = nextVersionOf(t, exp["recon_rule_set_id"]) },
 	} {
 		dir := copyPack(t)
 		man := readJSON(t, filepath.Join(dir, undManifestRel))
@@ -481,7 +513,7 @@ func TestAPackThatIsNotWhatTheManifestPinsStopsStartup(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v1.json"))
 			must(t, os.WriteFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v2.json"), b, 0o644))
 		}, packload.ErrUnlisted},
-		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v1.json" }, packload.ErrPath},
+		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v3.json" }, packload.ErrPath},
 		"no manifest":                  {func(dir string, _ envMap) { must(t, os.Remove(filepath.Join(dir, undManifestRel))) }, packload.ErrManifest},
 		"no directory":                 {func(dir string, e envMap) { e[EnvPackDir] = filepath.Join(dir, "absent") }, packload.ErrConfig},
 	}
@@ -547,6 +579,8 @@ const (
 	undRequestID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
 	undCorr      = "corr_01ARZ3NDEKTSV4RRFFQ69G5FAA"
 	undText      = "Why is my transfer still pending?"
+
+	undSpokenTurn = "TEST_THE_TURN_WAS_SPOKEN" // a key of the world's settings, not of the core's
 )
 
 var undSesRe = regexp.MustCompile(`^ses_[0-9a-f]{32}$`)
@@ -566,6 +600,7 @@ type undWorld struct {
 type undProbe struct {
 	port   orchestrator.Interpreter
 	mutate func(orchestrator.Session) orchestrator.Session
+	text   string // what the person writes; undText when empty
 	in     orchestrator.Interpretation
 	err    error
 	ctxErr error
@@ -595,12 +630,12 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records)
 	must(t, err)
 	t.Cleanup(func() { closeRec(); closeRecords() })
-	parts, err := buildUnderstanding(env, clk, rec, undTurnAdmissions{})
+	parts, err := buildUnderstanding(env, clk, rec, undTurnAdmissions{spoken: more[undSpokenTurn] != ""})
 	if err != nil {
 		t.Fatal(err)
 	}
 	probe := &undProbe{port: parts.Interpreter}
-	route := edge.Route{Pattern: "GET /v1/investigations/probe", Roles: []session.Role{session.RoleCustomer, session.RoleOps}, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	route := edge.Route{Pattern: "GET /v1/investigations/probe", Roles: []session.Role{session.RoleEndUser, session.RoleOps}, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		p, _ := session.FromContext(r.Context())
 		s := orchestrator.Session{TenantID: p.Tenant, PrincipalID: p.ID, Role: string(p.Role), AuthnRef: p.AuthnRef, PrincipalType: p.PrincipalType, AssertedBy: p.AssertedBy} // a route that fills every member from the verified session (A514)
 		if probe.mutate != nil {
@@ -608,7 +643,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		probe.in, probe.err = probe.port.Interpret(ctx, s, orchestrator.Turn{InvestigationID: "inv_01ARZ3NDEKTSV4RRFFQ69G5FAA", CorrelationID: undCorr, Text: undText, RequestID: undRequestID, InputReceivedRef: "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+		probe.in, probe.err = probe.port.Interpret(ctx, s, orchestrator.Turn{InvestigationID: "inv_01ARZ3NDEKTSV4RRFFQ69G5FAA", CorrelationID: undCorr, Text: cmp.Or(probe.text, undText), RequestID: undRequestID, InputReceivedRef: "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
 		probe.ctxErr = ctx.Err()
 		rw.WriteHeader(http.StatusNoContent)
 	})}
@@ -659,7 +694,7 @@ func authnRefOf(kid, sub string, iat int64) string {
 func TestATurnIsCompiledAdmittedAndSavedAsTheSessionsTenant(t *testing.T) {
 	u := newUndWorld(t, nil)
 	for _, tenant := range []string{"ten_aa", "ten_bb"} {
-		if code := u.as(t, session.RoleCustomer, tenant, "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
+		if code := u.as(t, session.RoleEndUser, tenant, "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
 			t.Fatalf("%s: %d, %v", tenant, code, u.probe.err)
 		}
 		if u.probe.in.Kind != orchestrator.Admitted || !regexp.MustCompile(`^int_[0-9A-Za-z]+@1$`).MatchString(u.probe.in.IntentRef) {
@@ -694,7 +729,7 @@ func TestAProposalTheGateRefusesIsRecordedAndNotSaved(t *testing.T) {
 	u.model.respond = func(ci map[string]any, n int) (int, []byte) {
 		return http.StatusOK, compiled(ci, intentFor(ci, n, func(m map[string]any) { m["intent_node"] = "fin.not.in.the.pack" }))
 	}
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.GateFailed {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.GateFailed {
 		t.Fatalf("%d, %+v, %v; want a gate failure and no error", code, u.probe.in, u.probe.err)
 	}
 	if got := u.events(t, "ten_aa", "INTENT_REJECTED_AT_GATE"); got != 1 {
@@ -711,7 +746,7 @@ func TestAProposalThatNamesAnotherPrincipalIsSavedAsTheSessions(t *testing.T) {
 	u.model.respond = func(ci map[string]any, n int) (int, []byte) {
 		return http.StatusOK, compiled(ci, intentFor(ci, n, func(m map[string]any) { m["principal"].(map[string]any)["principal_id"] = "usr_other" }))
 	}
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.Admitted {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.Admitted {
 		t.Fatalf("%d, %+v, %v", code, u.probe.in, u.probe.err)
 	}
 	if got := u.events(t, "ten_aa", "SECURITY_EVENT"); got != 1 {
@@ -744,7 +779,7 @@ func TestWithoutAWholeSessionNothingIsCompiled(t *testing.T) {
 		"no principal type":   func(s orchestrator.Session) orchestrator.Session { s.PrincipalType = ""; return s },
 	} {
 		u.probe.mutate = mutate
-		u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+		u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 		if !errors.Is(u.probe.err, ErrSessionUnavailable) {
 			t.Errorf("%s: got %v; want ErrSessionUnavailable", name, u.probe.err)
 		} else if msg := u.probe.err.Error(); strings.Contains(msg, "ten_") || strings.Contains(msg, "usr_") {
@@ -763,7 +798,7 @@ func TestWithoutAWholeSessionNothingIsCompiled(t *testing.T) {
 // error (A347).
 func TestAnUnknownTenantIsRefusedWithNoFallback(t *testing.T) {
 	u := newUndWorld(t, nil) // the verified tenants include ten_cc; the orchestrator's directory has ten_aa and ten_bb only
-	if code := u.as(t, session.RoleCustomer, "ten_cc", "usr_88213"); code != http.StatusNoContent {
+	if code := u.as(t, session.RoleEndUser, "ten_cc", "usr_88213"); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}
 	if !errors.Is(u.probe.err, ErrNoInterpreterForTenant) || strings.Contains(u.probe.err.Error(), "ten_cc") {
@@ -782,7 +817,7 @@ func TestAnUnknownTenantIsRefusedWithNoFallback(t *testing.T) {
 func TestAModelServiceThatNeverAnswersIsAbandonedAtTheCompileBound(t *testing.T) {
 	u := newUndWorld(t, envMap{EnvCompileTimeoutMS: "150", EnvStoreTimeoutMS: "30000"})
 	u.model.hold = true
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u.probe.err)
@@ -813,7 +848,7 @@ func TestASaveThatCannotProceedGivesUpAtTheStoreBound(t *testing.T) {
 	must(t, err)
 	_, err = lock.Exec(deadline(t), `LOCK TABLE admitted_intent IN ACCESS EXCLUSIVE MODE`)
 	must(t, err)
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	must(t, lock.Rollback(deadline(t)))
 	if !errors.Is(u.probe.err, interpreter.ErrSave) {
 		t.Fatalf("got %v; want ErrSave", u.probe.err)
@@ -830,7 +865,7 @@ func TestASaveThatCannotProceedGivesUpAtTheStoreBound(t *testing.T) {
 func TestAModelServiceErrorIsACompileFailureAndNothingIsSaved(t *testing.T) {
 	u := newUndWorld(t, nil)
 	u.model.respond = func(map[string]any, int) (int, []byte) { return http.StatusInternalServerError, []byte(`{}`) }
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u.probe.err)
@@ -844,7 +879,7 @@ func TestAModelServiceErrorIsACompileFailureAndNothingIsSaved(t *testing.T) {
 func TestAModelServiceFromAnotherCAIsNeverCalled(t *testing.T) {
 	other := newModelStub(t) // its own CA: the core's CA file (the world's own stub's) does not sign it
 	u2 := newUndWorld(t, envMap{EnvModelURL: other.srv.URL})
-	u2.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u2.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u2.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u2.probe.err)
@@ -960,7 +995,7 @@ func TestARefusalThatCannotBeRecordedGivesUpAtTheStoreBound(t *testing.T) {
 	must(t, err)
 	_, err = lock.Exec(deadline(t), `LOCK TABLE record_event IN ACCESS EXCLUSIVE MODE`)
 	must(t, err)
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	must(t, lock.Rollback(deadline(t)))
 	if !errors.Is(u.probe.err, interpreter.ErrRecord) {
 		t.Fatalf("got %v; want ErrRecord", u.probe.err)

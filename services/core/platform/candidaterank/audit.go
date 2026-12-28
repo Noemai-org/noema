@@ -1,5 +1,7 @@
 package candidaterank
 
+import "strconv"
+
 // AuditPayload is the payload of the CANDIDATES_RESOLVED Record event (PERD 32.2; REQ-AMB-002: "IDs and scores, masked"; REQ-AMB-003: "Scores and feature values recorded"). It is a
 // typed value so that nothing but the keys below can reach the Record from the ranker: identifiers, scores in basis points and the ranking's own result. It has no name, no amount, no
 // time, no account digit and no direction of a candidate (AGENT-13, A676), and every number in it is an integer, as PERD 32.1 requires of a payload; a score is whole basis points
@@ -21,20 +23,32 @@ type AuditPayload struct {
 	Candidates          []AuditCandidate `json:"candidates"`
 }
 
-// AuditCandidate is one candidate's identifier, reported score and the five feature values it was made from, all in basis points, in the ranked order.
+// AuditCandidate is one candidate's identifier, reported score and the feature values it was made from, all in basis points, in the ranked order.
 type AuditCandidate struct {
 	CandidateID string        `json:"candidate_id"`
 	ScoreBP     int64         `json:"score_bp"`
 	Features    AuditFeatures `json:"features"`
 }
 
-// AuditFeatures are the five feature values of one candidate in basis points (10000 is a full match).
-type AuditFeatures struct {
-	AmountBP        int64 `json:"amount_bp"`
-	RecipientBP     int64 `json:"recipient_bp"`
-	TemporalBP      int64 `json:"temporal_bp"`
-	RelationshipBP  int64 `json:"relationship_bp"`
-	TypeDirectionBP int64 `json:"type_direction_bp"`
+// AuditFeatures are the feature values of one candidate in basis points (10000 is a full match). It is written as one object with a member `<feature id>_bp` for each, in the pack's order.
+type AuditFeatures []FeatureValue
+
+// MarshalJSON writes the members in order. An id is a plain identifier (Config.Validate refuses any other), and any other is refused here too, so no free text reaches the Record.
+func (f AuditFeatures) MarshalJSON() ([]byte, error) {
+	out := []byte{'{'}
+	for i, v := range f {
+		if !featureID.MatchString(v.ID) {
+			return nil, ErrConfig
+		}
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = append(out, '"')
+		out = append(out, v.ID...)
+		out = append(out, `_bp":`...)
+		out = strconv.AppendInt(out, v.BP, 10)
+	}
+	return append(out, '}'), nil
 }
 
 // AuditPayload makes the CANDIDATES_RESOLVED payload of this resolution. It is a copy: it shares no slice with the resolution, and an empty list is an empty slice, never nil, so the
@@ -61,10 +75,7 @@ func (r Resolution) AuditPayload() AuditPayload {
 		p.Candidates = append(p.Candidates, AuditCandidate{
 			CandidateID: s.ID,
 			ScoreBP:     s.ScoreBP,
-			Features: AuditFeatures{
-				AmountBP: s.Features.AmountBP, RecipientBP: s.Features.RecipientBP, TemporalBP: s.Features.TemporalBP,
-				RelationshipBP: s.Features.RelationshipBP, TypeDirectionBP: s.Features.TypeDirectionBP,
-			},
+			Features:    append(AuditFeatures{}, s.Features...),
 		})
 	}
 	return p

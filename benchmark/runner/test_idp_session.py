@@ -55,6 +55,32 @@ class IdpSession(unittest.TestCase):
         for part in ("issue", f"-key={self.key}", "-kid=idp-k1", "-aud=noema-core", "-tenant=tnt_a", "-principal=cust_1", "-role=customer", "-ttl=600s"):
             self.assertIn(part, args.split(), part)
 
+    def test_the_approver_session_is_minted_by_the_approver_audience_with_auth_time_now_and_the_given_methods_and_never_reused(self) -> None:
+        """A1356: auth_time is the moment of issue (-auth-ago 0), the methods are the ones given, the audience is the issuer's approver audience."""
+        binary = stub(self.dir, COUNTING)
+        p = self.provider(binary)
+        self.assertEqual(p.approval_token_for("cust_1", ["otp", "hwk"]), "SYNTHETIC.token.1")
+        args = Path(str(binary) + ".args").read_text().split()
+        for part in ("-aud=approver", "-role=approver", "-auth-ago=0s", "-amr=otp", "-amr=hwk", "-tenant=tnt_a", "-principal=cust_1"):
+            self.assertIn(part, args, part)
+        p.approval_token_for("cust_1", ["otp"])
+        self.assertEqual(self.count(binary), 2)
+        for bad in ([], ["OTP"], ["-x"]):
+            with self.assertRaises(EnvironmentUnavailable):
+                p.approval_token_for("cust_1", bad)
+
+    def test_an_approval_token_is_bound_to_one_decision_packet_and_request_and_lives_as_long_as_told(self) -> None:  # US-18, A2274
+        binary = stub(self.dir, COUNTING)
+        self.provider(binary).approval_token_for("cust_1", ["hwk"], bound=("dec_1", "sha256:a", "sha256:b"), ttl_s=300)
+        args = Path(str(binary) + ".args").read_text().split()
+        for part in ("-decision-id=dec_1", "-packet-hash=sha256:a", "-binding-hash=sha256:b", "-ttl=300s", "-aud=approver"):
+            self.assertIn(part, args, part)
+
+    def test_a_provider_for_another_tenant_issues_for_that_tenant(self) -> None:
+        binary = stub(self.dir, COUNTING)
+        self.provider(binary).for_tenant("tnt_b").token_for("cust_1", ["customer"])
+        self.assertIn("-tenant=tnt_b", Path(str(binary) + ".args").read_text().split())
+
     def test_a_token_is_reused_until_shortly_before_it_expires_then_replaced(self) -> None:
         binary = stub(self.dir, COUNTING)
         p = self.provider(binary, ttl_s=600, refresh_margin_s=60)
@@ -65,6 +91,32 @@ class IdpSession(unittest.TestCase):
         self.clock.t += 1  # 60 s left: inside the margin
         self.assertNotEqual(p.token_for("cust_1", ["customer"]), first)
         self.assertEqual(self.count(binary), 2)
+
+    def test_a_token_s_life_is_measured_on_the_wall_clock_the_core_checks_its_expiry_on(self) -> None:
+        """gw1-run-97: the issuer dates a token by the wall clock and the core checks its expiry against the wall clock, which a GW1 run moves forward (A1248, A1663, A1668). A cache
+        timed on the monotonic clock kept a token whose expiry had passed on the wall clock, and case 5's fifth fill was refused (HTTP 401 SESSION_INVALID). The TTL and margin are unchanged."""
+        import time
+        p = IdpSessionProvider(stub(self.dir, COUNTING), self.key, kid="idp-k1", audience="noema-core", tenant_id="tnt_a")
+        self.assertIs(time.time, p._now)
+        self.assertIs(time.time, p.for_tenant("tnt_b")._now, "a variant's tenant times its tokens the same way")
+
+    def test_signing_in_again_is_another_session_at_a_later_second(self) -> None:
+        """REQ-AMB-006, US-11: the core tells sessions apart by the token's subject and the second it was issued in, so the new token is asked for in a later second than the old one."""
+        binary, clock, slept = stub(self.dir, COUNTING), Clock(), list[float]()
+
+        def sleep(seconds: float) -> None:
+            slept.append(seconds)
+            clock.t += seconds
+        p = self.provider(binary)
+        p._now = clock
+        first = p.token_for("cust_1", ["customer"])
+        again = p.sign_in_again("cust_1", ["customer"], sleep=sleep)
+        self.assertNotEqual(again, first)
+        self.assertEqual(p.token_for("cust_1", ["customer"]), again, "the later calls travel with the new session")
+        self.assertGreaterEqual(int(clock.t), 1001)
+        clock.t += 5
+        p.sign_in_again("cust_1", ["customer"], sleep=sleep)
+        self.assertEqual(len(slept), 1, "no wait when the second has passed")
 
     def test_a_token_is_not_shared_between_principals_or_role_sets(self) -> None:
         binary = stub(self.dir, COUNTING)

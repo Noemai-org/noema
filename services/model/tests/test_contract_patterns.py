@@ -69,7 +69,8 @@ def schema_patterns() -> set[str]:
             for v in o:
                 walk(v)
 
-    for path in sorted((ROOT / "contracts" / "schemas").glob("*.json")):
+    # The schemas codegen reads: /contracts/schemas, and the one pack component schema that is a contract too (A1151; tools/codegen/generate.py PACK_CONTRACTS).
+    for path in [*sorted((ROOT / "contracts" / "schemas").glob("*.json")), ROOT / "packs" / "schemas" / "explanation_vocabulary.v1.json"]:
         walk(json.loads(path.read_text()))
     return out
 

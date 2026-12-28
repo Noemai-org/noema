@@ -16,6 +16,7 @@ import (
 // the same version with another public key is a refusal. Tenant rows are not written here: they have one creator, create-tenants.sh (A353, A489). Everything is written in one
 // transaction, so a refusal keeps nothing.
 
+// keyIdentity is the identity registered when --identity is absent.
 const keyIdentity = "core-trust"
 
 // The sentinels carry the cause of a refusal for errors.Is. None of their texts is printed (A347): failure() chooses the public sentence.
@@ -28,8 +29,9 @@ var (
 
 // registeredKey is the public half of one core-trust signing key, by version. It never holds private bytes.
 type registeredKey struct {
-	version int
-	public  []byte
+	identity string // the Record identity the key belongs to (A810)
+	version  int
+	public   []byte
 }
 
 // counts is the one line of output: how many rows were written and how many were already as wanted.
@@ -83,10 +85,10 @@ func apply(ctx context.Context, conn *pgx.Conn, keys []registeredKey) (counts, e
 func ensureKey(ctx context.Context, tx pgx.Tx, k registeredKey) (registered bool, err error) {
 	var stored []byte
 	var status string
-	err = tx.QueryRow(ctx, `SELECT public_key, status FROM signing_key WHERE identity = $1 AND version = $2`, keyIdentity, int32(k.version)).Scan(&stored, &status)
+	err = tx.QueryRow(ctx, `SELECT public_key, status FROM signing_key WHERE identity = $1 AND version = $2`, k.identity, int32(k.version)).Scan(&stored, &status)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if _, err := tx.Exec(ctx, `SELECT public.key_register($1, $2, $3)`, keyIdentity, int32(k.version), k.public); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT public.key_register($1, $2, $3)`, k.identity, int32(k.version), k.public); err != nil {
 			var pg *pgconn.PgError
 			if errors.As(err, &pg) && strings.HasPrefix(pg.Code, sqlStateIntegrityClass) {
 				return false, fmt.Errorf("%w: %w", errKeyRefused, err)

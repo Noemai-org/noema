@@ -116,3 +116,14 @@ func TestReadChangesNothing(t *testing.T) {
 		t.Errorf("row before %q, after %q (%v)", before, after, err)
 	}
 }
+
+// RCV-06, gap 4 (A1434; REQ-STM-001): the read also says the row's version and correlation, so the end of an escalation case can move the row by a change made against that version, for that
+// correlation only.
+func TestA1434ReadReturnsTheRowsVersionAndCorrelation(t *testing.T) {
+	w := newStoreWorld(t)
+	w.seedRow(t, tenantA, "inv_AA11", "recev_AA11", "ESCALATING", "usr_01")
+	got, err := w.storeA.Read(ctx(t), sessA, "inv_AA11")
+	if err != nil || got.State != "ESCALATING" || got.Version != 1 || got.CorrelationID != "corr_AA11" {
+		t.Fatalf("got %+v, %v; want ESCALATING at version 1 for corr_AA11", got, err)
+	}
+}

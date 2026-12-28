@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // The harness: the recorded exchanges of the real hostility proxy are replayed to the real StandinClient, which feeds the real portread.Reader. The replay
@@ -168,7 +169,7 @@ func sources() portread.Sources {
 	mk := func(id, fact string) portread.Source {
 		return portread.Source{ID: id, Fact: fact, Authority: layer.AuthAuthoritative, Limit: 300 * time.Second, Sensitivity: "S3_financial_pii", ResourceKind: "fin.transaction"}
 	}
-	return portread.Sources{Ledger: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
+	return portread.Sources{Primary: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
 		Destination: mk("fin.src.destination", "beneficiary_credited")}
 }
 
@@ -177,11 +178,13 @@ func readOnce(t testing.TB, rp *replay, readTimeout time.Duration) []layer.Obser
 	t.Helper()
 	c := newClient(t, rp)
 	rec := &recorder{}
-	r := &portread.Reader{Ledger: c, Switch: c, Destination: c, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: readTimeout,
+	s := sources()
+	r := &portread.TransactionReader{Source: synthetic_tushe.TransactionSource{Primary: c, Switch: c, Destination: c, PrimaryID: s.Primary.ID, SwitchID: s.Switch.ID, DestinationID: s.Destination.ID},
+		Sources: s, Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: readTimeout,
 		DataSource: "stand-in", Synthetic: true}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	items, err := r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1")
+	items, err := r.ReadTransaction(ctx, sourceread.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, "corr_synthetic", "TX1")
 	if err != nil || len(items) != 3 || len(rec.got) != 3 {
 		t.Fatalf("items %d, observations %d, err %v: a fault on one read must not stop the others", len(items), len(rec.got), err)
 	}

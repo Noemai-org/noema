@@ -1,7 +1,7 @@
 // Package investigations stores the investigation projection of PERD 28.2 (STM-01 slice 2): one row per investigation, unique per recorded input, moved by a
 // compare-and-swap on its version in the same transaction that appends the Record event INVESTIGATION_STATE_CHANGED (the Record comes first, PERD 32.4, EC-E16).
 //
-// May import: the standard library, pgx, internal packages, orchestrator, record/chain.
+// May import: the standard library, pgx, internal packages, orchestrator, orchestrator/lapse, platform/clock, record/chain, edge/session (the role constants only, A1072).
 //
 // Must never: decide a state (the machine does), take a tenant from anything but the login (the database binds it), or write a row without its Record event.
 package investigations
@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -25,6 +25,10 @@ const (
 	errPrefix       = "investigations: "
 	emitter         = "core-workflows" // the orchestrator's Record identity (migration 0004)
 	eventType       = "INVESTIGATION_STATE_CHANGED"
+	eventOpsAlert   = "OPS_ALERT_RAISED"
+	// reasonContradicted is the fixed reason of the alert of a contradicted evaluation: the Record holds another decision for the same input (INV-21).
+	reasonContradicted  = "RECORD_CONFLICT"
+	stateBlockedUnknown = "BLOCKED_UNKNOWN"
 )
 
 var (
@@ -109,8 +113,9 @@ func (s *Store) ready() error {
 	return nil
 }
 
-// roles are the four roles of A1; a session names exactly one.
-var roles = map[string]bool{"customer": true, "ops": true, "approver": true, "audit": true}
+// roles are the four roles of A1; a session names exactly one. They are the edge's own constants, so the store spells none (A1072); their values are what migration 0036's CHECK on
+// principal_role lists, which role_check_test.go reads.
+var roles = map[string]bool{string(session.RoleEndUser): true, string(session.RoleOps): true, string(session.RoleApprover): true, string(session.RoleAudit): true}
 
 // checkVerified is checkSession plus what a NEW row must carry (migration 0036): the role of the verified session and the reference of the session; and, when the session carries one, a verified
 // issuer in its form (migration 0039; an absent issuer is allowed and stored as NULL). Nothing of a request is read.
@@ -204,6 +209,12 @@ func (s *Store) AppendChange(ctx context.Context, sess orchestrator.Session, ch 
 	if !investigationRe.MatchString(ch.ID) || ch.FromVersion < 0 || ch.ToVersion != ch.FromVersion+1 || ch.From == "" || ch.To == "" {
 		return fmt.Errorf("%w: a change names an investigation, two states and the next version", ErrRequest)
 	}
+	if !ch.WaitUntil.IsZero() && ch.To != stateWaiting {
+		return fmt.Errorf("%w: only a move to %s names a time", ErrRequest, stateWaiting)
+	}
+	if ch.Contradicted && ch.To != stateBlockedUnknown {
+		return fmt.Errorf("%w: only a move to %s is contradicted", ErrRequest, stateBlockedUnknown)
+	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("%sbegin: %w", errPrefix, err)
@@ -222,21 +233,8 @@ func (s *Store) AppendChange(ctx context.Context, sess orchestrator.Session, ch 
 	if version != ch.FromVersion || state != string(ch.From) {
 		return fmt.Errorf("%w: the row is %s at version %d", orchestrator.ErrStaleVersion, state, version)
 	}
-	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: sess.TenantID, CorrelationID: corr, WrittenBy: emitter, Actor: emitter, EventType: eventType, ObjectRef: ch.ID,
-		Payload: map[string]any{"investigation_id": ch.ID, "from": string(ch.From), "to": string(ch.To), "from_version": ch.FromVersion, "to_version": ch.ToVersion}}); err != nil {
-		return fmt.Errorf("%sappend %s: %w", errPrefix, eventType, err)
-	}
-	tag, err := tx.Exec(ctx, `UPDATE investigation SET state = $1, state_version = $2, updated_at = now() WHERE tenant_id = $3 AND investigation_id = $4 AND state_version = $5`,
-		string(ch.To), ch.ToVersion, sess.TenantID, ch.ID, ch.FromVersion)
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23000" {
-		return fmt.Errorf("%w: the database refused the move: %s", orchestrator.ErrStaleVersion, pe.Message)
-	}
-	if err != nil {
-		return fmt.Errorf("%smove: %w", errPrefix, err)
-	}
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("%w: the row moved first", orchestrator.ErrStaleVersion)
+	if err := s.move(ctx, tx, sess.TenantID, corr, ch); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("%scommit: %w", errPrefix, err)
@@ -286,6 +284,9 @@ func (s *Store) PrincipalOf(ctx context.Context, sess orchestrator.Session, inve
 type Snapshot struct {
 	State     orchestrator.State
 	Principal string
+	// Version and CorrelationID are the row's own (RCV-06, gap 4): the end of an escalation moves the row by a change made against this version, for this correlation only.
+	Version       int64
+	CorrelationID string
 }
 
 // Read is the read-only method of the investigation route (A243): the state and the principal of one investigation of the session's tenant, in a read-only transaction. It
@@ -309,15 +310,17 @@ func (s *Store) Read(ctx context.Context, sess orchestrator.Session, investigati
 		return Snapshot{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
 	}
 	defer rollback(ctx, tx)
-	var state, principal string
-	err = tx.QueryRow(ctx, `SELECT state, principal_ref FROM investigation WHERE tenant_id = $1 AND investigation_id = $2`, sess.TenantID, investigationID).Scan(&state, &principal)
+	var state, principal, corr string
+	var version int64
+	err = tx.QueryRow(ctx, `SELECT state, principal_ref, state_version, correlation_id FROM investigation WHERE tenant_id = $1 AND investigation_id = $2`, sess.TenantID, investigationID).
+		Scan(&state, &principal, &version, &corr)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Snapshot{}, ErrNoInvestigation
 	}
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("%sread: %w", errPrefix, err)
 	}
-	return Snapshot{State: orchestrator.State(state), Principal: principal}, nil
+	return Snapshot{State: orchestrator.State(state), Principal: principal, Version: version, CorrelationID: corr}, nil
 }
 
 // ErrNoRecordedSession marks an investigation whose row carries no principal role and authn reference (a row from before migration 0036): recovery refuses it.

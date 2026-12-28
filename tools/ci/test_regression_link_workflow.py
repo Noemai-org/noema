@@ -30,7 +30,7 @@ class Shape(unittest.TestCase):
             self.assertRegex(on, rf"types:\s*\[[^\]]*\b{event}\b", event)
 
     def test_it_follows_the_workflow_concurrency_convention(self) -> None:
-        self.assertIn("group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}", text())
+        self.assertIn("group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}", text())
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text())
 
     def test_it_holds_the_least_permissions_and_no_secret(self) -> None:
@@ -76,7 +76,12 @@ class Shape(unittest.TestCase):
         self.assertIn("python-version:", t)
 
     def test_no_condition_skips_the_check_on_a_label_or_description_event(self) -> None:
-        self.assertNotIn("if:", text())
+        # A2231: the only conditions are on the event NAME (a merge group has no pull request to read); none looks at the action, the label or the body, so no pull request event is ever skipped.
+        conditions = re.findall(r"^\s+if: (.*)$", text(), flags=re.M)
+        self.assertTrue(conditions)
+        for cond in conditions:
+            self.assertIn(cond.strip(), ("github.event_name == 'pull_request'", "github.event_name == 'merge_group'"), cond)
+        self.assertNotIn("github.event.action", "\n".join(conditions))
 
     def test_the_safeguards_workflow_runs_the_script_tests_and_these_ones(self) -> None:
         """The 27 script tests merged with noema#452 ran nowhere; they and this file run on every pull request."""

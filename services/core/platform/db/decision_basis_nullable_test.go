@@ -23,7 +23,7 @@ var earlyOutcomes = []string{"REJECT", "CLARIFY", "WAIT", "ESCALATE", "UNKNOWN"}
 var actionOutcomes = []string{"ALLOW", "CONFIRM"}
 
 // realBasis is the JSON value of each basis key for a decision that evaluated them.
-var realBasis = map[string]string{"evidence_snapshot_id": `"evs_synth01"`, "policy_version": `"fin.pol@3.2"`, "evidence_freshness": `[]`}
+var realBasis = map[string]string{"evidence_snapshot_id": `"evs_synth01"`, "policy_version": `"sim.pol@3.2"`, "evidence_freshness": `[]`}
 
 // basisDoc is a bound-complete Decision Record document as JSON text. basis maps each basis key to its JSON value; a key that is not in the map is omitted from the document.
 func basisDoc(id, tenant, outcome, intentID string, basis map[string]string) string {

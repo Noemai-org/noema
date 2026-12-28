@@ -275,3 +275,25 @@ func TestATemporaryTenantLoginTableDoesNotCaptureAnEmitterMapping(t *testing.T) 
 		t.Fatalf("the mapping went to the temporary table (%d rows) instead of the real one (%d rows)", inTemp, inReal)
 	}
 }
+
+// A787, A798 (migration 0046): the explainer's login is bound to core-explainer as a record_emitter login, like admin's, and is not a power: the identity of a power is refused here, and
+// a key of the identity can be registered.
+func TestProvisionEmitterLoginAcceptsCoreExplainerAndAKeyOfItCanBeRegistered(t *testing.T) {
+	w := newTenantWorld(t)
+	login := "emit_expl_" + w.suffix
+	createEmitterRole(t, w, login, "record_emitter")
+	if _, err := w.admin.Exec(ctx(t), `SELECT provision_emitter_login($1, 'ten_a', 'core-explainer')`, login); err != nil {
+		t.Fatalf("the core-explainer login was refused: %v", err)
+	}
+	var power, emitter string
+	if err := w.admin.QueryRow(ctx(t), `SELECT power, emitter FROM tenant_login WHERE login_role = $1`, login).Scan(&power, &emitter); err != nil || power != "record_emitter" || emitter != "core-explainer" {
+		t.Fatalf("mapping = %q, %q, %v", power, emitter, err)
+	}
+	var ok bool
+	if err := w.admin.QueryRow(ctx(t), `SELECT noema_sig.signing_identity('core-explainer')`).Scan(&ok); err != nil || !ok {
+		t.Fatalf("core-explainer does not hold a signing key identity: %v, %v", ok, err)
+	}
+	if err := w.admin.QueryRow(ctx(t), `SELECT noema_sig.signing_identity('core-nobody')`).Scan(&ok); err != nil || ok {
+		t.Fatalf("an identity that is not on the list was accepted: %v, %v", ok, err)
+	}
+}

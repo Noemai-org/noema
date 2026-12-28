@@ -28,8 +28,13 @@ class CoreImageCommands(unittest.TestCase):
     def test_the_image_still_starts_the_core_as_the_nonroot_user_from_the_pinned_bases(self) -> None:
         self.assertRegex(DOCKERFILE, r'(?m)^ENTRYPOINT \["/usr/local/bin/core"\]$')
         self.assertRegex(DOCKERFILE, r"(?m)^USER nonroot:nonroot$")
-        self.assertEqual(len(re.findall(r"(?m)^FROM \S+@sha256:[0-9a-f]{64}", DOCKERFILE)), 2, "both bases are pinned by digest")
-        self.assertNotRegex(DOCKERFILE, r"(?m)^ENTRYPOINT .*(grantdrill|policypublish)")
+        # Every base is pinned by digest, however many stages the Dockerfile has (the bench-only `bench-tools` stage of BEN-03 is the third); a stage that is not pinned fails here.
+        bases = re.findall(r"(?m)^FROM \S+", DOCKERFILE)
+        pinned = re.findall(r"(?m)^FROM \S+@sha256:[0-9a-f]{64}", DOCKERFILE)
+        self.assertGreaterEqual(len(pinned), 2, "the build and the final base are pinned by digest")
+        self.assertEqual(len(bases), len(pinned), "every base is pinned by digest")
+        # `policypublisher` (BEN-03, the bench-only stage) is another command from `policypublish`: the lookahead keeps this guard on the two commands that must never be an image's entrypoint.
+        self.assertNotRegex(DOCKERFILE, r"(?m)^ENTRYPOINT .*(grantdrill|policypublish)(?![a-z])")
 
     def test_the_build_is_static_and_reproducible_as_before(self) -> None:
         self.assertIn("CGO_ENABLED=0", DOCKERFILE)

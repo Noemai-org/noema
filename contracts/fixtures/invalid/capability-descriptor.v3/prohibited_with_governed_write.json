@@ -1,0 +1,19 @@
+{
+  "capability_id": "fin.cap.transfer_funds",
+  "business_meaning": "Move funds (prohibited in the POC)",
+  "risk_class": "PROHIBITED",
+  "prohibited": true,
+  "governed_write": {
+    "archetype": "COMPENSATING",
+    "slot_key": {
+      "family": "fin.slot.transaction",
+      "subject": "original_transaction"
+    },
+    "magnitude_bound": {
+      "parameter": "amount",
+      "at_most": "ORIGINAL"
+    },
+    "min_connector_tier": "A",
+    "blind_spot": "A reversal posted by another writer after our last read is not seen until the next read."
+  }
+}

@@ -12,10 +12,11 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from noema_model.platform.config import ConfigError
-from noema_model.understanding.resolution import RecipientMatcher
+from noema_model.understanding.resolution import PartyMatcher
+from tests.support_candidates import matcher_file
 
-SEED = Path(__file__).resolve().parents[3] / "packs" / "fintech" / "lexicons" / "recipient_matcher.json"
-M = RecipientMatcher.from_file(SEED)
+SEED = matcher_file()
+M = PartyMatcher.from_file(SEED)
 F = Fraction
 
 
@@ -120,18 +121,18 @@ def test_a_malformed_or_unmarked_matcher_file_is_refused(mutate: Any) -> None:
     data = raw()
     mutate(data)
     with pytest.raises(ConfigError):
-        RecipientMatcher(data)
+        PartyMatcher(data)
 
 
 def test_a_missing_file_is_a_config_error(tmp_path: Path) -> None:
     with pytest.raises(ConfigError):
-        RecipientMatcher.from_file(tmp_path / "nope.json")
+        PartyMatcher.from_file(tmp_path / "nope.json")
 
 
 def test_the_digest_changes_with_the_data() -> None:
     changed = raw()
     changed["nicknames"].append({"nickname": "zed", "full_names": ["zedekiah"], "locale": "en-NG", "mark": "[synthetic seed]"})
-    assert RecipientMatcher(changed).digest != M.digest
+    assert PartyMatcher(changed).digest != M.digest
 
 
 NAME = st.text(st.sampled_from(list("abcdefghijklmnopqrstuvwxyz ẹọṣɓɗƙ'-.ÁÉ")), min_size=0, max_size=30)

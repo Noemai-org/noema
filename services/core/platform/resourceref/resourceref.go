@@ -14,7 +14,7 @@ import (
 // ErrRef is returned for a string that is not a resource reference, <vertical>.<kind>:<id>.
 var ErrRef = errors.New("resourceref: not a resource reference, <vertical>.<kind>:<id>")
 
-// resourceRefRe is common.v1.json#ResourceRef, `<vertical>.<kind>:<id>` (for example fin.transaction:TX88213), with the three parts in groups. `\A` and `\z` anchor the whole string, so a
+// resourceRefRe is common.v1.json#ResourceRef, `<vertical>.<kind>:<id>` (for example demo.item:A0001), with the three parts in groups. `\A` and `\z` anchor the whole string, so a
 // trailing newline is not accepted (the contract's `$` would accept one).
 var resourceRefRe = regexp.MustCompile(`\A([a-z][a-z0-9]*)\.([a-z][a-z0-9_]*):([A-Za-z0-9_.-]{1,64})\z`)
 

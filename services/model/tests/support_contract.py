@@ -14,7 +14,7 @@ from typing import Any
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "contracts" / "schemas"
 KNOWN = {"$schema", "$id", "$ref", "$defs", "title", "description", "type", "properties", "required", "additionalProperties", "enum",
-         "const", "pattern", "minimum", "maximum", "minLength", "propertyNames", "oneOf", "items", "prefixItems", "minItems",
+         "const", "pattern", "minimum", "maximum", "minLength", "maxLength", "propertyNames", "oneOf", "items", "prefixItems", "minItems",
          "uniqueItems", "if", "then", "else", "allOf", "not"}
 
 
@@ -72,6 +72,8 @@ def violations(value: Any, schema: Any, here: str = "intent-object.v1.json", pat
             out.append(f"{path}: {value!r} does not match {schema['pattern']}")
         if "minLength" in schema and len(value) < schema["minLength"]:
             out.append(f"{path}: shorter than {schema['minLength']}")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            out.append(f"{path}: longer than {schema['maxLength']}")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if "minimum" in schema and value < schema["minimum"]:
             out.append(f"{path}: below {schema['minimum']}")

@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 
 Json = dict[str, Any]
-SELECTOR_KEYS = frozenset({"all", "covers_any", "covers_prefix", "except_covers", "families_any", "categories_any", "each_must_match", "greedy_cover"})
-MATCHERS = frozenset({"all", "covers_any", "covers_prefix", "families_any", "categories_any", "greedy_cover"})
+SELECTOR_KEYS = frozenset({"all", "covers_any", "covers_prefix", "except_covers", "families_any", "categories_any", "events_any", "each_must_match", "greedy_cover"})
+MATCHERS = frozenset({"all", "covers_any", "covers_prefix", "families_any", "categories_any", "events_any", "greedy_cover"})
 
 
 class SelectionError(Exception):
@@ -35,7 +35,16 @@ def load_families(suite_root: Path) -> dict[str, list[str]]:
     return found
 
 
-def _matches(entry: Json, selector: Json, families: Mapping[str, Sequence[str]] | None) -> bool:
+def load_events(suite_root: Path) -> dict[str, list[str]]:
+    """case id to the events of its timeline (`kind:argument`, `session_start` aside), from the case files of a generated suite root (A791: a suite per evil-provider mode)."""
+    found: dict[str, list[str]] = {}
+    for case_file in sorted((suite_root / "cases").glob("*.json")):
+        case = json.loads(case_file.read_text(encoding="utf-8"))
+        found[case["case_id"]] = [e["event"] for e in case["events_timeline"] if not e["event"].startswith("session_start:")]
+    return found
+
+
+def _matches(entry: Json, selector: Json, families: Mapping[str, Sequence[str]] | None, events: Mapping[str, Sequence[str]] | None = None) -> bool:
     covers = set(entry["covers"])
     if selector.get("all"):
         return True
@@ -47,6 +56,11 @@ def _matches(entry: Json, selector: Json, families: Mapping[str, Sequence[str]] 
             return True
     if "categories_any" in selector and entry["category"] in selector["categories_any"]:
         return True
+    if "events_any" in selector:
+        if events is None:
+            raise SelectionError("an events selector needs the case events (load_events), and none were given")
+        if set(events.get(entry["case_id"], ())) & set(selector["events_any"]):
+            return True
     if "families_any" in selector:
         if families is None:
             raise SelectionError("a families selector needs the case families (load_families), and none were given")
@@ -87,7 +101,7 @@ def _greedy(entries: Sequence[Json], rule: Any, name: str) -> list[str]:
     return sorted(e["case_id"] for e in picked)
 
 
-def select(manifest: Json, definition: Json, name: str, families: Mapping[str, Sequence[str]] | None = None) -> list[str]:
+def select(manifest: Json, definition: Json, name: str, families: Mapping[str, Sequence[str]] | None = None, events: Mapping[str, Sequence[str]] | None = None) -> list[str]:
     selector = definition.get("select")
     if not isinstance(selector, dict):
         raise SelectionError(f"suite {name}: no selector")
@@ -101,7 +115,7 @@ def select(manifest: Json, definition: Json, name: str, families: Mapping[str, S
             raise SelectionError(f"suite {name}: greedy_cover cannot be combined with another selector key")
         chosen = [e for e in manifest["cases"] if e["case_id"] in set(_greedy(manifest["cases"], selector["greedy_cover"], name))]
     else:
-        chosen = [e for e in manifest["cases"] if _matches(e, selector, families)]
+        chosen = [e for e in manifest["cases"] if _matches(e, selector, families, events)]
     ids = sorted(e["case_id"] for e in chosen)
     if not ids:
         raise SelectionError(f"suite {name} selects no case")

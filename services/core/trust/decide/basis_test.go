@@ -15,16 +15,16 @@ import (
 
 func fullBasis() decide.Basis {
 	return decide.Basis{
-		PackVersion:        "fin.pack@1.0.0",
-		PolicyRules:        []decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_reads", PolicyID: "fin.pol", Version: "3.1"}},
+		PackVersion:        "sim.pack@1.0.0",
+		PolicyRules:        []decide.PolicyRuleVersion{{RuleID: "sim.pol.default.permit_reads", PolicyID: "sim.pol", Version: "3.1"}},
 		EvidenceSnapshotID: "snap_01",
-		EvidenceFreshness:  []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: 1_700_000_000, Source: "fin.src.ledger", AgeSeconds: 42, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitByTrustProfile}},
+		EvidenceFreshness:  []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: 1_700_000_000, Source: "sim.src.ledger", AgeSeconds: 42, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitByTrustProfile}},
 		EvaluatedAt:        1_700_000_100,
 	}
 }
 
 func minimalBasis() decide.Basis {
-	return decide.Basis{PackVersion: "fin.pack@1.0.0", EvaluatedAt: 1_700_000_100}
+	return decide.Basis{PackVersion: "sim.pack@1.0.0", EvaluatedAt: 1_700_000_100}
 }
 
 func resolvedIntent(t *testing.T) decide.ResolvedIntent {
@@ -127,7 +127,7 @@ func TestOtherOutcomesNeedOnlyThePackAndTheTime(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if got.Basis().PackVersion != "fin.pack@1.0.0" || got.Basis().EvaluatedAt != 1_700_000_100 {
+		if got.Basis().PackVersion != "sim.pack@1.0.0" || got.Basis().EvaluatedAt != 1_700_000_100 {
 			t.Errorf("%s: %+v", name, got.Basis())
 		}
 	}

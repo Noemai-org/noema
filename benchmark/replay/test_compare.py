@@ -358,5 +358,25 @@ class Refusals(unittest.TestCase):
             go(pa, pb)
 
 
+class PinnedVersions(unittest.TestCase):
+    """A1317: replay identity is the same recorded inputs replaying to the same outputs under the versions pinned in each run's Record, not identity across pack versions. Old recordings stay valid under their old pins."""
+
+    def test_two_runs_under_a_new_pack_pin_replay_identical(self) -> None:
+        a, b = pair()
+        ma, mb = run_manifest("run_a"), run_manifest("run_b")
+        for m in (ma, mb):
+            m["pack_version"] = "fin@1.0.1"
+        report = compare(suite_manifest(), ma, a, mb, b, ("US-01", "US-06"), open_exclusions=REGISTRY)
+        self.assertEqual("IDENTICAL", report["verdict"])
+        self.assertEqual(0, report["counts"]["different"])
+
+    def test_runs_under_two_different_pack_pins_are_not_compared_as_identical(self) -> None:
+        a, b = pair()
+        mb = run_manifest("run_b")
+        mb["pack_version"] = "fin@1.0.1"
+        with self.assertRaises(ReplayInputError):
+            compare(suite_manifest(), run_manifest("run_a"), a, mb, b, ("US-01", "US-06"), open_exclusions=REGISTRY)
+
+
 if __name__ == "__main__":
     unittest.main()

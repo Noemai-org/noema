@@ -1,0 +1,10 @@
+{
+  "locale_underscore.json": "pattern",
+  "locale_upper_case_language.json": "pattern",
+  "locale_name_not_tag.json": "pattern",
+  "locale_empty.json": "pattern",
+  "locale_trailing_newline.json": "pattern",
+  "missing_outcome_id.json": "required",
+  "carries_policy_threshold.json": "additionalProperties",
+  "major_2_document.json": "pattern"
+}

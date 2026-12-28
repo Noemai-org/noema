@@ -4,7 +4,7 @@ import unittest
 
 from benchmark.generator import catalogue
 from benchmark.generator.coverage import PackCapabilities, load_pack_capabilities, report
-from benchmark.generator.generate import Suite, generate
+from benchmark.generator.generate import Suite, generate, gw1_covers
 
 SEED = 20261020
 
@@ -19,7 +19,7 @@ class Coverage(unittest.TestCase):
         cls.pack = load_pack_capabilities()
 
     def test_default_suite_has_no_gaps(self) -> None:
-        result = report(self.suite.manifest, self.pack, self.suite.cases)
+        result = report(self.suite.manifest, self.pack, self.suite.cases, gw1_covers(SEED))
         self.assertEqual(result.gaps, [], "\n".join(result.gaps))
 
     def test_the_rule_names_what_it_checks(self) -> None:
@@ -57,7 +57,7 @@ class Coverage(unittest.TestCase):
     def test_pack_capabilities_come_from_the_pack(self) -> None:
         self.assertIsInstance(self.pack, PackCapabilities)
         self.assertIn("fin.cap.transfer_funds", self.pack.prohibited)
-        self.assertIn("fin.cap.create_escalation_case", self.pack.allowed)
+        self.assertLessEqual({"fin.cap.reverse_failed_debit", "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"}, set(self.pack.allowed))
 
 
 if __name__ == "__main__":

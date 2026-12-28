@@ -1,10 +1,50 @@
-# Model qualification (UND-13)
+# benchmark/qualification
 
-REQ-INT-006 (model-drift canary; DEC-2026-10-31 D25, AGENT-28; ruling A17 of 6 Nov 2026): every model and speech provider version is pinned, and a version or provider change is used only after the
-qualification subset, including pass^k, has run, the drift check has passed and the result is recorded. This module is the benchmark's half: the formats, how a record is made, and the lookup that
-refuses an unqualified ID. The model service's drift canary and its configuration check (C2) are the other half and are not built here.
+Date: 2026-12-06 · Status: built (formats, record maker, lookup); no record committed; model-service half is separate
 
-## The two contracts
+## What this is for
+A model or speech-provider version may be used only after it is pinned, run through a fixed test subset (including pass^k, "correct on all five repeats"), checked for drift against the previous version, and the result is written down. This folder holds the benchmark's half: the formats, how a qualification record is made from a scorecard and a drift run, and the lookup that refuses any unqualified ID. The model service's drift canary and its configuration check are the other half (model-service code).
+
+## Tasks and requirements
+- UND-13 – Model-drift canary – In progress, blocked = true per tasks.csv (REQ-INT-006). `status/UND-13.md` and `status/UND-13-model-side.md` record the work.
+- BEN-38 – Qualification kit for connector tiers A, B and C – Unassessed per tasks.csv (a different "qualification"; not claimed for this folder).
+- REQ-INT-006; DEC-2026-10-31 D25; AGENT-28; ruling A17 (interim), A43 and `DEC-2026-11-06-model-qualification-floor`; DEBT-17 (unsigned records); INV-22; REQ-AGT-005.
+
+## What is done
+- `run.py` (subset, baseline, `compare`, run-record validation), `record.py` (`build_record`, `validate_record`, `check_model`), `pins.py`, `__main__.py` (`subset`, `baseline`, `compare`, `record`, `check`), tests `test_qualification.py`, `test_run.py`.
+- Two contracts: `contracts/schemas/qualification-run.v1.json` and `qualification-record.v1.json`.
+- The model service's own port of the lookup is tested against records this module produces (`services/model/noema_model/qualification/README.md`).
+
+## What is not done
+- No qualification record is committed (see [records](records/README.md)). A first qualification waits for a founder-set floor; first-qualification floor must be at least 0.90 on at least 40 cases (A43).
+- Records and provenance are unsigned (DEBT-17): this module checks consistency, not authenticity.
+- `check_model(..., kind=None)` does not fail closed on kind; the CLI requires `--kind` and the model service's check must pass it.
+
+## Blockers and constraints
+- Nothing is chosen here beyond what the founders fixed (REQ-AGT-005, AGENT-16). A PASS in a drift run is not a qualification.
+- Subset cases are generated only; a held-out or partner case is refused (INV-22).
+- `/benchmark/qualification/records/` needs both founders (CODEOWNERS).
+
+## What it needs
+A founder-set floor and its decision record; five scored repeat runs per version; the model service's canary to send the subset through the real adapters.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| records | Where qualification records are committed | [README](records/README.md) |
+| benchmark/scoring | Scorecards with pass^k | [README](../scoring/README.md) |
+| services/model | Drift canary and configuration check (the other half) | [README](../../services/model/noema_model/qualification/README.md) |
+| contracts | Run and record schemas | [qualification-run.v1.json](../../contracts/schemas/qualification-run.v1.json), [qualification-record.v1.json](../../contracts/schemas/qualification-record.v1.json) |
+| CI | Tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+`make bench-test`, or `python -m unittest discover -s benchmark/qualification -t . -p 'test_*.py'` (old README).
+
+## Sources and gaps
+Read: the old README, folder listing, tasks.csv, services/model qualification README (head). Not recorded: a task ID for the benchmark half beyond UND-13; the status of DEBT-17 removal.
+
+## Details kept from the earlier README
+
 
 | Contract | File | Meaning |
 |---|---|---|

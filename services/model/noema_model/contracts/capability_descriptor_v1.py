@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate, CommonV1SlotName
@@ -96,6 +96,7 @@ class CapabilityDescriptorV1(ContractModel):
     audit: list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]] | None = Field(default=None)
     limits: CapabilityDescriptorV1Limits | None = Field(default=None)
     prohibited: bool
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['audit', 'authority', 'blast_radius', 'compensation', 'concurrency_control', 'consequence_profile', 'expected_outcome', 'idempotency', 'input_schema', 'limits', 'policy_templates', 'preconditions', 'recovery', 'retry', 'retry_safety', 'revalidation_reads', 'side_effect_class', 'verification'])
 
 
 CapabilityDescriptorV1Authority.model_rebuild()

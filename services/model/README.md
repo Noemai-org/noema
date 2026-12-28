@@ -1,35 +1,83 @@
 # services/model
 
-The Python model service (the Go core is the other deployable). It hosts Understanding, Explanation and Voice, and is the only place with a model or speech provider SDK or credential (INV-29; SoT §35.6, PERD §64.2).
+Date: 2026-12-06 · Status: the Python model service (Understanding built, voice library built, Explanation empty)
 
-**Status (T5 and T6.3 of DEC-2026-10-20).** Built: the model harness (`harness/`: `generate`, `decide`, templates, masking, accounting, failover, breaker), the `generate` provider adapters (`providers/llm/`: OpenAI Chat, OpenAI Responses, Anthropic, Google, over the standard library, no vendor SDK), the understanding pipeline and its six decision tasks (`understanding/pipeline/`), deterministic ranking and the D5 recipient matcher (`understanding/resolution/`), and the platform pieces they use (`platform/{clock,config,redaction,telemetry}`). The Evidence API client (`evidence/`, to the candidate-read contract of #42) is built. The OpenAI Decisions adapter (`providers/llm/openai_decisions.py`) is built for synthetic data only. Not built, and why, is in `status/`: the schema gate, the lexicon normaliser, `explanation/` and `voice/`. `noema_model/main.py` builds the harness from its mounted configuration (`harness/assemble.py`) and serves only `/healthz` and `/readyz`; no request endpoint exists yet. There is no database driver, Temporal client or vendor SDK.
+## What this is for
 
-- **Python:** 3.13, pinned by `requires-python` in `pyproject.toml`. Dependencies are pinned with `==`, and `requirements.lock` / `requirements-dev.lock` carry every file hash (`pip install --require-hashes`). Regenerate with `make lock-model`.
-- **Build context:** this folder only (DEC-2026-10-13 R2): `docker build services/model`.
-- **Tests and types:** `make test` (pytest, including the Hypothesis property tests) and `mypy --strict` through `make lint`. Provider contract tests read synthetic fixtures; no vendor key existed, so no live provider run has happened (`tests/fixtures/providers/README.md`). `tests/test_proposer_swap.py` writes the proposals of the proposer swap test to `synthetic/proposer_swap/` (see its README); no network.
-- **Why `noema_model/`.** The PERD §64.2 tree shows `understanding/` and `platform/` directly under `services/model/`. A top-level package named `platform` would shadow the standard library's `platform` module for anything that runs with this folder on `sys.path`, so the same packages sit one level down. See the PR for the recorded decision.
+This is the second deployable of Noema: the Python service that reads a customer's words with a model and proposes what they mean. It is the only place in the system that holds a model or speech provider SDK or credential (INV-29). The Go core calls it over mutual TLS and treats everything it returns as untrusted data until the core's own schema gate has checked it. It has three packages of work: Understanding (read the request), Explanation (put verified facts into words) and Voice (speech in and out). See the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md) (Appendix A) for terms.
 
-## Constraints
+## Tasks and requirements
 
-- **Readiness.** `/readyz` is 200 only when the harness was built from the file named by `NOEMA_MODEL_HARNESS_CONFIG`. A missing, unreadable, invalid or credential-less configuration leaves no harness and a reason (never a value from the file or a credential), and emits a `HARNESS_CONFIG_REJECTED` event. Credentials are read only from the files the configuration names (INV-29).
-- **Decisions adapter: synthetic data only, not for Record-relevant use.** OpenAI documents one model name for the Decisions API (`gpt-6-luna`) and no dated snapshot, so the harness's pinned-version rule is not met and a reply is not reproducible (INV-21). It is public beta; abuse-monitoring retention is up to 30 days unless zero data retention is approved. No non-synthetic data goes to it until the data terms are reviewed (PERD R-18). Nothing routes to it unless a founder-approved config names it.
-- **A request with no usable time window** is neither refused nor given a default window (A535, interim; AGENT-16). The Evidence read needs a window, so nothing is read; the proposal carries the resource slot `UNRESOLVED` and the time slot as the lexicon read it (`UNRESOLVED` with the customer's words, or no slot when none were said), and Trust asks the customer (CLARIFY). `NO_TRANSACTION_MATCH` is only for a search that ran and came back empty (REQ-AMB-002).
-- **A counterparty filter** that is empty or over 64 characters is refused (`INPUT_INVALID`); it is never truncated or dropped.
-- **Bench cost files are not in this service.** The service reads no benchmark variable and writes no cost file (Architect's ruling A55 of 8 Nov 2026 on noema#293; SR's condition). `main.py`'s `build_telemetry()` takes no environment. `make model-bench-up` adds `deploy/compose/bench-model.yml`, which mounts `benchmark/model_cost` read-only as the package `model_cost`, sets `BENCH_OUT=/bench-out` (a bind mount of the Makefile's `BENCH_OUT`, with the invoking user's uid) and starts `model_cost.model_app:app`; that entry point hands `create_app` a `CostFileTelemetry` from outside. `make up` and CI mount nothing writable and no benchmark code.
-- No threshold, margin, floor, TTL or provider default is set here (AGENT-16); ranking numbers are pack data.
+Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `current_status` can lag the code.
 
-## Open
+- PLT-01 – Create the noema skeleton per DEC-2026-10-13 R1 and PERD v1.5 §64.2 – tasks.csv says Done, blocked: false
+- UND-01 – Model service skeleton (FastAPI) – tasks.csv says In progress, blocked: false
+- UND-05 – Intent Compiler on the pack – tasks.csv says In progress, blocked: true
+- UND-14 – The compile route (the intent route of noema#484) – tasks.csv says In progress, blocked: false
+- UND-16 – The live compile acceptance run (A198) – tasks.csv says In review, blocked: true
+- UND-13 – Model-drift canary – tasks.csv says In progress, blocked: true
+- UND-12 – Async-safety check of the provider transport – tasks.csv says Done, blocked: false
+- CON-03 – Codegen to Go and Pydantic – tasks.csv says Done, blocked: false
+- VOI-16 – Voice latency in isolation – tasks.csv says In progress, blocked: true
 
-- No request endpoint: `POST /internal/v1/understanding:compile` (PERD §39.3) needs the lexicon normaliser, a mounted pack and the compiler, none built (the schema gate, `understanding/gate/`, is built; four decisions the route needs are asked in noema#484). The `Harness` exists on `app.state.harness` once configured, so a call made by a later endpoint would write its cost file under a bench run.
-- **Blocking calls (UND-12).** The standard-library HTTP clients block, so each transport runs its calls on its own bounded pool of worker threads (`noema_model/platform/blocking`), never on the event loop and never on the shared default executor. A call that finds every worker busy is refused at once and not sent: `ProviderError(UNAVAILABLE)` on the provider transport (the harness can fail over), `CandidateSourceError` on the evidence link. A slot stays taken until its thread returns. The sizes are configuration the service must be given: `NOEMA_MODEL_LLM_POOL_SIZE` and `NOEMA_MODEL_EVIDENCE_POOL_SIZE` (an integer of at least 1; a missing or invalid one refuses to start and the reason names the variable). Compose sets the Architect's initial value 16 for the provider transport; the code holds no default (AGENT-16). The value in effect is the `TRANSPORT_POOL_CONFIGURED` start-up event. **The evidence link's variable is not read by the service yet:** nothing in the service composes the evidence transport (only tests do), so its initial value 8 is recorded in compose as a comment; whoever composes the evidence link calls `evidence_pool_size(environ)` at start-up, so that a missing or invalid value refuses to start, and sets the variable in compose.
-- No harness configuration is mounted by compose; its values (providers, pins, routes, rates) are founder decisions (AGENT-16). `NOEMA_MODEL_HARNESS_CONFIG` names the file, and `NOEMA_MODEL_MASKING_LIMITS_FILE` names the pack's `masking_limits.json` (masking-limits.v1, the file the longest unmasked digit run, 4, is read from; the run's separators and digit alphabet are not in it yet; compose will mount it with the harness configuration, a protected path); until both are set `/readyz` is 503 with the reason.
-- `make model-bench-up` (compose override `deploy/compose/bench-model.yml`) was checked with `docker compose config`; no container was started here, so the bind mount and the uid mapping are untested end to end (not run: no Docker daemon).
-- A dated snapshot or an accepted alias for the Decisions API, `native_yes_threshold` and any choice-confidence threshold: founders.
-- Data-terms review (PERD R-18) before any non-synthetic data reaches a provider.
-- Live-provider runs: not run, no access.
-- OpenAI Responses adapter: fixtures only, from the reference of 2026-10-27; no live call. The model selection that uses it is frozen in `benchmark/decisions/2026-10-27-model-selection.md`. Multi-provider support is not complete: Anthropic and Google have fixtures only.
+- PERD REQs: REQ-INT-001, REQ-INT-002, REQ-INT-005, REQ-API-005, REQ-SEC-002, REQ-NFR-007, REQ-TST-010 (each sub-folder lists its own).
+- SoT IDs cited by the code: INV-01, INV-02, INV-12, INV-21, INV-29, AGENT-13, AGENT-16, AGENT-28; SoT §35.6; PERD §64.2.
 
-## mTLS on the listener (noema#555)
+## What is done
 
-The image sets `UVICORN_SSL_CERTFILE`, `UVICORN_SSL_KEYFILE`, `UVICORN_SSL_CA_CERTS` (files under `/run/tls`, mounted at run time, never in the image) and `UVICORN_SSL_CERT_REQS=2` (`CERT_REQUIRED`), so every way of starting uvicorn in this image requires a client certificate signed by the CA; without the files uvicorn does not start. `tests/test_mtls_listener.py` starts the real service with exactly the Dockerfile's settings and proves, over real sockets, that the core's certificate reaches `/healthz` and that no certificate, a certificate from another CA and plain HTTP are all refused. Running it by hand needs `openssl` and `sh`.
+- `noema_model/main.py` builds the FastAPI app: `/healthz` (alive), `/readyz` (200 only when the harness was built from `NOEMA_MODEL_HARNESS_CONFIG`; otherwise 503 with a reason that never carries a value) and the mounted compile route `POST /internal/v1/understanding:compile` (answers 503 `DEPENDENCY_UNAVAILABLE` unless `NOEMA_MODEL_COMPILE_CONFIG` names a configuration and the listener requires a client certificate).
+- `Dockerfile`: Python 3.13 slim image, uvicorn started with `UVICORN_SSL_*` settings that require a client certificate (`CERT_REQUIRED`); files under `/run/tls` are mounted at run time. `tests/test_mtls_listener.py` starts the real service with those settings.
+- `pyproject.toml`, `requirements.lock`, `requirements-dev.lock`: dependencies pinned with `==` and hashes (`pip install --require-hashes`); regenerate with `make lock-model`. Runtime dependencies are FastAPI, uvicorn, Pydantic, the OpenTelemetry API and `websockets` (the Intron client, approved under AGENT-14 by A249).
+- The packages under `noema_model/`: `harness`, `providers`, `understanding` (gateway, gate, pipeline, resolution, compiler), `qualification`, `evidence`, `voice`, `platform`, `contracts` (generated). Each has its own README.
+- `bench/`: settings and proposed manifests for the live voice baseline run. `tests/`: the pytest suite (see its README).
+- Why the package is `noema_model/` and not the PERD §64.2 layout directly under `services/model/`: a top-level package called `platform` would shadow the standard library module of that name.
 
+## What is not done
+
+- No request path other than the compile route exists. The voice and explanation features have no route (`explanation/` is an empty boundary package; `voice/` is a library with no endpoint).
+- UND-01's session introspection call to the core was not found in the code (no module under `noema_model/` calls a session endpoint). The mutual-TLS listener and the evidence client exist.
+- No harness configuration is mounted by `deploy/compose/docker-compose.yml` (its `model` service sets only `NOEMA_MODEL_ADDR`, `NOEMA_MODEL_LLM_POOL_SIZE` and `NOEMA_MODEL_PROVIDER_PROFILE`), so a plain `make up` leaves `/readyz` at 503 with the reason. The values (providers, pins, routes, rates) are founder decisions (AGENT-16).
+- `NOEMA_MODEL_EVIDENCE_POOL_SIZE` is a comment only in compose; `understanding/compiler/wiring.py` reads it when a compile configuration is given, so nothing sets it yet.
+- No live provider run has happened: the provider adapters are tested against synthetic fixtures (`tests/fixtures/providers/README.md`, kept as written by the session that created it).
+- `make model-bench-up` (compose override `deploy/compose/bench-model.yml`) was only checked with `docker compose config` by the earlier README author; whether the bind mount and uid mapping work end to end is not recorded here.
+
+## Blockers and constraints
+
+- INV-29 and PERD §41.1: no core database driver, Temporal client or grant key here; checked by the `manifest-model-db` and `py-cross-service` rules of `tools/lint/pyrules.py`. Only `harness/` may import `providers/` (rule `harness-only-providers`).
+- INV-14 and AGENT-04: no industry or country terms in this service; packs are data.
+- AGENT-16 and AGENT-28: no threshold, margin, TTL, retry budget or provider default is set here. A model version must be pinned and recorded.
+- Bench cost files are not written by this service (Architect ruling A55 as recorded in the earlier README): `build_telemetry()` takes no environment; `benchmark/model_cost` supplies a cost-file telemetry from outside under `make model-bench-up`.
+- A request with no usable time window is neither refused nor given a default window (A535, interim); the time slot stays unresolved so Trust can ask. A counterparty filter that is empty or over 64 characters is refused as `INPUT_INVALID`, never truncated.
+- The OpenAI Decisions adapter is for synthetic data only: it has no dated snapshot (pinned-version rule unmet) and its data terms are not reviewed (PERD R-18).
+- Blocking HTTP calls run on bounded worker pools (`NOEMA_MODEL_LLM_POOL_SIZE`, `NOEMA_MODEL_EVIDENCE_POOL_SIZE`); a missing or invalid value refuses to start (UND-12).
+- `.github/CODEOWNERS` lists no path under `services/model/`; the protected paths it does list (`/contracts/`, `/packs/`, `/benchmark/qualification/records/`, `/.github/`) are inputs to this service, not part of it.
+
+## What it needs
+
+- Founders: a dated snapshot or accepted alias for the Decisions API, `native_yes_threshold`, any choice-confidence threshold, the harness configuration and provider selection.
+- Provider data-terms review (PERD R-18) before any non-synthetic data reaches a provider; a live provider key to record real responses.
+- The core's side of the schema gate and the compile client (`services/core/understanding`).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| Core service | the other deployable; it calls this service over mutual TLS | [services/core](../core) |
+| deploy/compose | runs the `model` service and the bench overrides | [deploy/compose/docker-compose.yml](../../deploy/compose/docker-compose.yml) |
+| benchmark/model_cost | cost-file telemetry handed to `create_app` under `make model-bench-up` | [benchmark/model_cost](../../benchmark/model_cost) |
+| Contracts | the JSON Schemas the generated models in this service are built from | [contracts/README.md](../../contracts/README.md) |
+| Packs | data the service reads (never imports as code) | [packs/README.md](../../packs/README.md) |
+| Qualification records | model qualification records the gate reads | [benchmark/qualification](../../benchmark/qualification) |
+| CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../.github/workflows/model.yml) |
+| CI `arch-lint` | enforces the import boundaries of this service (`tools/lint/pyrules.py`) | [.github/workflows/arch-lint.yml](../../.github/workflows/arch-lint.yml) |
+| Import rules | the lint rules that bind this package | [tools/lint/pyrules.py](../../tools/lint/pyrules.py) |
+| CI `bench-model-up` | brings the model up for bench runs | [.github/workflows/bench-model-up.yml](../../.github/workflows/bench-model-up.yml) |
+| UI | the customer page is served separately and talks to the core, never to this service | [ui](../../ui) |
+
+## How to run its tests
+
+From `services/model/`: `python -m pytest` and `python -m mypy` (the `model` job in `.github/workflows/model.yml` runs both with the hash-locked `requirements-dev.lock`; `make test` and `make lint` at the repository root run them in a `.venv`). Provider contract tests read synthetic fixtures; no live provider run exists.
+
+## Sources and gaps
+
+Read: the old README, `main.py`, `Dockerfile`, `pyproject.toml`, `deploy/compose/docker-compose.yml` (model service), `.github/workflows/model.yml`, `tools/lint/pyrules.py`, tasks.csv rows, `git log`. The old README's "Status (T5 and T6.3)" paragraph said the schema gate, lexicon, voice and the compile route were not built; the code shows them built, so it was replaced. tasks.csv says UND-12 and CON-03 are Done and UND-01 In progress; the code has no session introspection. Not recorded: whether `make model-bench-up` works end to end; whether any live provider was ever called.

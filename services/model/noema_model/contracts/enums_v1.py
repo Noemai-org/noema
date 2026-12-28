@@ -75,6 +75,7 @@ class EnumsV1CoreReasonCode(StrEnum):
     DISPATCH_BUDGET_EXHAUSTED = 'DISPATCH_BUDGET_EXHAUSTED'
     NO_RUNNABLE_CAPABILITY = 'NO_RUNNABLE_CAPABILITY'
     MISSING_SLOT = 'MISSING_SLOT'
+    ROUNDS_EXHAUSTED = 'ROUNDS_EXHAUSTED'
 
 
 # EnumsV1DataSensitivity. Source: enums.v1.json#$defs/DataSensitivity

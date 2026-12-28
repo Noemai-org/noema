@@ -11,11 +11,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/evidence/entityread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -24,9 +26,9 @@ type Intents interface {
 	Get(ctx context.Context, intentID string, version int) (intentstore.Admitted, error)
 }
 
-// Transactions reads one transaction through the read ports and records the evidence; portread.Reader is the real one.
+// Transactions reads one transaction through the read ports and records the evidence; portread.TransactionReader is the real one.
 type Transactions interface {
-	ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error)
+	ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
 // Classified is the state reconciliation of one evidence set, as the snapshot records it.
@@ -35,6 +37,8 @@ type Classified struct {
 	// WaitUntil is the Unix second the answer waits until when every disagreement is still inside its convergence window (reconcile.Result.Wait.Until, REQ-RES-005): the classification
 	// is then the fallback and the answer is neither a verdict nor a freeze. Zero means the answer does not wait.
 	WaitUntil int64
+	// Freeze is the rule set and the result of a classification that freezes the target (REQ-RES-002), for the freeze row; nil for any other.
+	Freeze *reconcile.FreezeBasis
 }
 
 // Reconciler classifies the evidence items just read. It has no default: an adapter without one is not wired.
@@ -129,7 +133,7 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, err
 	}
-	items, err := a.Transactions.ReadTransaction(ctx, adapters.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+	items, err := a.Transactions.ReadTransaction(ctx, scopeOf(s), admitted.CorrelationID, txRef)
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
@@ -147,7 +151,7 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	for i, it := range items {
 		ids[i] = it.EvidenceID
 		switch it.Status {
-		case contracts.EnumsV1FactStatusUNAVAILABLE, contracts.EnumsV1FactStatusUNKNOWN, contracts.EnumsV1FactStatusUNAUTHORIZED:
+		case contracts.EnumsV1FactStatusUNAVAILABLE, contracts.EnumsV1FactStatusUNAUTHORIZED: // UNKNOWN is Trust's to handle: T9 reads it, T10 gives the pack's outcome-unknown reason (A1254, A3)
 			unavailable = true
 		}
 	}
@@ -228,3 +232,19 @@ func (a *Adapter) seal(ctx context.Context, in snapshot.Input) (sealed snapshot.
 }
 
 var _ orchestrator.Evidence = (*Adapter)(nil)
+
+// EntityReads is Transactions over an entity reader, for a pack whose subject is one record of a connector (A1396; REQ-CTX-004): the port's scope is the reader's own, and the subject is the
+// id the adapter took from the intent's resolved slot.
+type EntityReads struct{ Reader *entityread.Reader }
+
+var _ Transactions = EntityReads{}
+
+// ReadTransaction reads every entity of the subject as the session and records one item for each.
+func (e EntityReads) ReadTransaction(ctx context.Context, s sourceread.Scope, correlationID, subjectID string) ([]layer.Item, error) {
+	return e.Reader.ReadTransaction(ctx, entityread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, correlationID, subjectID)
+}
+
+// scopeOf is whose read this is: the session's tenant and principal (INV-12).
+func scopeOf(s orchestrator.Session) sourceread.Scope {
+	return sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}
+}

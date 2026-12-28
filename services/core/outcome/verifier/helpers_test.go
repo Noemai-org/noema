@@ -49,20 +49,20 @@ func (w *waiter) Wait(_ context.Context, d time.Duration) error {
 }
 
 type step struct {
-	page verifier.CasePage
+	page verifier.TargetPage
 	err  error
 }
 
 // reader plays a scripted sequence per kind of query. It is used for decision-logic tables, including answers the real
-// mock-case cannot produce (two cases for one key); fault evidence comes from the end-to-end tests with real FaultPlans.
+// a real target cannot produce (two effects for one key); fault evidence comes from the end-to-end tests with real FaultPlans.
 type reader struct {
 	mu      sync.Mutex
 	byKey   []step
 	byTx    []step
-	queries []verifier.CaseQuery
+	queries []verifier.TargetQuery
 }
 
-func (r *reader) FindCases(_ context.Context, q verifier.CaseQuery) (verifier.CasePage, error) {
+func (r *reader) FindRecords(_ context.Context, q verifier.TargetQuery) (verifier.TargetPage, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.queries = append(r.queries, q)
@@ -71,7 +71,7 @@ func (r *reader) FindCases(_ context.Context, q verifier.CaseQuery) (verifier.Ca
 		script = &r.byKey
 	}
 	if len(*script) == 0 {
-		return verifier.CasePage{}, &verifier.ReadError{Kind: verifier.ReadUnavailable}
+		return verifier.TargetPage{}, &verifier.ReadError{Kind: verifier.ReadUnavailable}
 	}
 	s := (*script)[0]
 	if len(*script) > 1 {
@@ -80,7 +80,7 @@ func (r *reader) FindCases(_ context.Context, q verifier.CaseQuery) (verifier.Ca
 	return s.page, s.err
 }
 
-func (r *reader) transactionQuery() (verifier.CaseQuery, bool) {
+func (r *reader) transactionQuery() (verifier.TargetQuery, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, q := range r.queries {
@@ -88,18 +88,24 @@ func (r *reader) transactionQuery() (verifier.CaseQuery, bool) {
 			return q, true
 		}
 	}
-	return verifier.CaseQuery{}, false
+	return verifier.TargetQuery{}, false
+}
+
+func (r *reader) queriesSeen() []verifier.TargetQuery {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]verifier.TargetQuery(nil), r.queries...)
 }
 
 func (r *reader) reads() int { r.mu.Lock(); defer r.mu.Unlock(); return len(r.queries) }
 
-func complete(cs ...verifier.Case) step {
-	return step{page: verifier.CasePage{Items: cs, Complete: true}}
+func complete(cs ...verifier.TargetRecord) step {
+	return step{page: verifier.TargetPage{Items: cs, Complete: true}}
 }
 func down() step { return step{err: &verifier.ReadError{Kind: verifier.ReadUnavailable}} }
 
-func theCase() verifier.Case {
-	return verifier.Case{CaseID: "case_1", TenantID: tenant, PrincipalID: princ, IdempotencyKey: key, TransactionRef: subject, Status: "OPEN", OwnerQueue: "PAYMENTS_OPERATIONS", CreatedByIntent: intent, Epoch: 1}
+func theCase() verifier.TargetRecord {
+	return verifier.TargetRecord{ID: "case_1", TenantID: tenant, PrincipalID: princ, IdempotencyKey: key, SubjectRef: subject, Status: "OPEN", Attributes: map[string]string{"owner_queue": "PAYMENTS_OPERATIONS"}, CreatedByIntent: intent, Epoch: 1}
 }
 
 type memStore struct {
@@ -184,6 +190,7 @@ type world struct {
 	auth  authenticity
 	v     *verifier.Verifier
 	req   verifier.Request
+	pack  predicate.Pack
 	// boundary is the crash harness's hook (TST-05); nil in production and in every test that does not inject a crash.
 	boundary func(verifier.Point) error
 }
@@ -192,9 +199,10 @@ type world struct {
 // benchmark configuration would supply it.
 var budget = verifier.ReadBudget{Backoffs: []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}, MaxPages: 3}
 
+// newWorld reads the frozen SYNTHETIC work-item pack: its outcomes count rows by the intent and the epoch (A2309). The shipped outcomes are verified on a real target in adapters/outcome_e2e.
 func newWorld(t *testing.T, mutate ...func(*world)) *world {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,12 +228,21 @@ func newWorld(t *testing.T, mutate ...func(*world)) *world {
 
 func (w *world) build(t *testing.T, pack predicate.Pack) {
 	t.Helper()
-	v, err := verifier.New(verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Cases: w.read, Store: w.store, Signer: w.sign,
-		Authenticity: authenticityPort{w.auth}, Scope: pack.Scope, Budget: budget, Boundary: w.boundary})
+	w.pack = pack
+	v, err := verifier.New(w.config())
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.v = v
+}
+
+// targetEntity is the pack's evidence entity the test reader serves: pack data, given to the verifier by its configuration.
+const targetEntity = "case"
+
+// config is the verifier's configuration for this world and the pack it was built with.
+func (w *world) config() verifier.Config {
+	return verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Targets: map[string]verifier.TargetReader{targetEntity: w.read}, Store: w.store, Signer: w.sign,
+		Authenticity: authenticityPort{w.auth}, Scope: w.pack.Scope, Budget: budget, Boundary: w.boundary}
 }
 
 type authenticityPort struct{ authenticity }
@@ -251,7 +268,7 @@ func (w *world) decided(t *testing.T) (verifier.Result, verifier.Write) {
 func cfgWithout(t *testing.T, cut func(*verifier.Config)) verifier.Config {
 	t.Helper()
 	w := newWorld(t)
-	c := verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Cases: w.read, Store: w.store, Signer: w.sign, Authenticity: authenticityPort{w.auth}, Budget: budget}
+	c := verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Targets: map[string]verifier.TargetReader{targetEntity: w.read}, Store: w.store, Signer: w.sign, Authenticity: authenticityPort{w.auth}, Budget: budget}
 	cut(&c)
 	return c
 }

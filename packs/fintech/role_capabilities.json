@@ -7,32 +7,30 @@
     "approver": [],
     "audit": [],
     "customer": [
-      "fin.cap.create_escalation_case",
       "fin.cap.evaluate_sla_status",
-      "fin.cap.log_complaint_reference",
       "fin.cap.lookup_account",
       "fin.cap.lookup_beneficiary",
       "fin.cap.lookup_transaction",
       "fin.cap.lookup_transaction_history",
+      "fin.cap.place_dispute_hold",
       "fin.cap.query_settlement_status",
       "fin.cap.query_switch_status",
       "fin.cap.reconcile_transaction_state",
-      "fin.cap.record_investigation_evidence",
-      "fin.cap.route_to_internal_owner"
+      "fin.cap.refund_unmatched_charge",
+      "fin.cap.reverse_failed_debit"
     ],
     "ops": [
-      "fin.cap.create_escalation_case",
       "fin.cap.evaluate_sla_status",
-      "fin.cap.log_complaint_reference",
       "fin.cap.lookup_account",
       "fin.cap.lookup_beneficiary",
       "fin.cap.lookup_transaction",
       "fin.cap.lookup_transaction_history",
+      "fin.cap.place_dispute_hold",
       "fin.cap.query_settlement_status",
       "fin.cap.query_switch_status",
       "fin.cap.reconcile_transaction_state",
-      "fin.cap.record_investigation_evidence",
-      "fin.cap.route_to_internal_owner"
+      "fin.cap.refund_unmatched_charge",
+      "fin.cap.reverse_failed_debit"
     ]
   },
   "prohibited": [

@@ -29,7 +29,7 @@ const (
 	subject  = "TX1"
 	planHash = "sha256:" + "aaaa"
 	intHash  = "sha256:" + "bbbb"
-	capID    = "fin.cap.create_escalation_case"
+	capID    = "sim.cap.create_escalation_case"
 	verifyID = "evt_0001"
 	ack      = "case_77"
 )
@@ -52,7 +52,7 @@ func good() request.Inputs {
 		Expect:           request.Expect{TenantID: tenant, IntentID: intent, IntentHash: intHash, PlanHash: planHash},
 		StepCapabilityID: capID,
 		Capability:       request.Capability{ID: capID, RetrySafety: "QUERYABLE_BY_KEY"},
-		Outcome:          request.Definition{OutcomeID: "fin.outcome.exception.case_opened", SuccessPredicate: "exists(case where case.subject == subject_resource)", SettleWindowSeconds: 30},
+		Outcome:          request.Definition{OutcomeID: "sim.outcome.exception.case_opened", SuccessPredicate: "exists(case where case.subject == subject_resource)", SettleWindowSeconds: 30},
 		SubjectVariable:  "subject_resource",
 		Bindings: map[string]request.Source{
 			"subject_resource": {Kind: request.FromPlanParam, Name: "transaction_ref"},
@@ -79,7 +79,7 @@ func TestAValidInputBuildsTheVerifierRequest(t *testing.T) {
 	if r.TenantID != tenant || r.ReceiptID != rcpt || r.VerificationID != verifyID {
 		t.Errorf("identity members wrong: %+v", r)
 	}
-	if r.Definition.OutcomeID != "fin.outcome.exception.case_opened" || r.Definition.SettleWindowSeconds != 30 || !strings.Contains(r.Definition.SuccessPredicate, "case.subject") {
+	if r.Definition.OutcomeID != "sim.outcome.exception.case_opened" || r.Definition.SettleWindowSeconds != 30 || !strings.Contains(r.Definition.SuccessPredicate, "case.subject") {
 		t.Errorf("definition wrong: %+v", r.Definition)
 	}
 	if r.Definition.Pending != nil {
@@ -248,11 +248,11 @@ func TestABindingTheInputsCannotSupplyIsRefused(t *testing.T) {
 
 // The plan step is the one of the capability the receipt executed: none, or two, is refused.
 func TestThePlanStepMustBeUnique(t *testing.T) {
-	refuses(t, "no such step", func(in *request.Inputs) { in.StepCapabilityID = "fin.cap.other" }, request.ErrPlanStep)
+	refuses(t, "no such step", func(in *request.Inputs) { in.StepCapabilityID = "sim.cap.other" }, request.ErrPlanStep)
 	refuses(t, "two steps of the capability", func(in *request.Inputs) {
 		in.Plan.Steps = append(in.Plan.Steps, request.Step{CapabilityID: capID, Params: map[string]string{"transaction_ref": "TX2", "owner_queue": "DISPUTES"}})
 	}, request.ErrPlanStep)
-	refuses(t, "capability and step disagree", func(in *request.Inputs) { in.Capability.ID = "fin.cap.other" }, request.ErrPlanStep)
+	refuses(t, "capability and step disagree", func(in *request.Inputs) { in.Capability.ID = "sim.cap.other" }, request.ErrPlanStep)
 }
 
 // The definition and the identifiers the verifier needs are all present.

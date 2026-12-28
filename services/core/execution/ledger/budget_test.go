@@ -137,7 +137,7 @@ func TestTheSpendOfAKeyWithTwoDispatchesInTheRecordIsRefusedByTheDatabase(t *tes
 		}
 	}
 	g := w.issue(t, 1)
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"})
 	if err != nil || !res.BudgetSpent || res.Spent {
 		t.Fatalf("spend: %+v %v, want BudgetSpent", res, err)
 	}
@@ -166,7 +166,7 @@ func TestOnlyTheKeysOwnDispatchesCountTowardItsBudget(t *testing.T) {
 	}{
 		{w.exec, tenant, corr, map[string]any{"capability": capab, "target_ref": "TX9"}},                // another target
 		{w.exec, tenant, "corr_other1", map[string]any{"capability": capab, "target_ref": "TX1"}},       // another correlation
-		{w.exec, tenant, corr, map[string]any{"capability": "fin.cap.other", "target_ref": "TX1"}},      // another capability
+		{w.exec, tenant, corr, map[string]any{"capability": "sim.cap.other", "target_ref": "TX1"}},      // another capability
 		{other, "ten_bb", corr, map[string]any{"capability": capab, "target_ref": "TX1"}},               // another tenant
 		{other, "ten_bb", corr, map[string]any{"capability": capab, "target_ref": "TX1", "attempt": 2}}, // another tenant, a second time
 	}
@@ -196,7 +196,7 @@ func TestAnEarlierDispatchWithAnUnreadableKeyCountsAgainstEveryKeyOfItsCorrelati
 		t.Fatal(err)
 	}
 	g := w.issue(t, 1)
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"})
 	if err != nil || !res.BudgetSpent {
 		t.Fatalf("spend with two unreadable dispatches in the correlation: %+v %v, want BudgetSpent", res, err)
 	}
@@ -224,7 +224,7 @@ func TestAGrantWhoseKeyCannotBeReadIsRefusedAtTheSpend(t *testing.T) {
 	if _, err := w.admin.Exec(ctx(t), `UPDATE decision_grant SET json = json - 'target_ref' WHERE grant_id = $1`, g.GrantID); err != nil {
 		t.Fatal(err)
 	}
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"})
 	if err != nil || !res.BudgetSpent {
 		t.Fatalf("spend of a grant with no target: %+v %v, want BudgetSpent", res, err)
 	}

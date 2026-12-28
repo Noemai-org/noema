@@ -1,0 +1,438 @@
+{
+  "calls": 40,
+  "date": "2026-12-12",
+  "failure_classes": {
+    "OK": 40
+  },
+  "fixture": {
+    "head_sha": "8b57c04090b6361e6bbd4db9ff3acdae4c420956",
+    "label": "Understanding: recorded replay of live output",
+    "reduced": true,
+    "run_id": "g1-compile",
+    "synthetic": true
+  },
+  "label": "Understanding: compile acceptance on synthetic golden examples, recorded live output (SYNTHETIC)",
+  "model_id": "gpt-6-luna",
+  "pin": {
+    "harness_config_sha256": "1b8c026b12c990047d96eb654174df10744865b67a262b6fa2f48f414c4fda6f",
+    "lexicon_sha256": "e524829a057059a51c389e3e12cab31073b25b44c102955a65536584a6f9b93d",
+    "masking_limits_sha256": "37071a85fe119256914c7dad0a51d6b2e748f2eb16135cf640df335765dffd0b",
+    "max_output_tokens": 4000,
+    "pack_ref": "fin@1.0.0",
+    "pack_sha256": "350bdc028a0246ad9cca40c996e3c71d4e99ef8d3146096fd1d72e8c78ece867",
+    "pinned_model_id": "gpt-6-luna",
+    "rate_card": {
+      "as_of": "2026-10-27",
+      "input_micro_per_mtok": 100000,
+      "output_micro_per_mtok": 500000
+    },
+    "reasoning_effort": "medium"
+  },
+  "provider": "openai",
+  "recordings": [
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 132,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0001",
+      "request_sha256": "sha256:1ef01d38250cf4da13499641ef637cf9bc044da06009f6c02f22226ba64c388e",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 93,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0002",
+      "request_sha256": "sha256:75e864214471f6a3a5c52a1a7c201130fa82ecc4940d3d77c2382bf7631a4b67",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 110,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0003",
+      "request_sha256": "sha256:a4ef76dd06bea67d264fe15f4e7025900b921e245bacb24357d54884fb9c8871",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 107,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0004",
+      "request_sha256": "sha256:ffc7d4f7c95d7d3ca8e5a5eac2adcbc979b76aaca6f0a7ee87b1966b7e6cba19",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 142,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0005",
+      "request_sha256": "sha256:fb51419f2ff5ea90d9b30cafe242729bc8cf62e07e5f72c5444aa76b9585ee43",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 170,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0006",
+      "request_sha256": "sha256:9e137530bf74bef0f125dd34295f0346740928423e15bc36e859b7cdb6209e16",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 197,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0007",
+      "request_sha256": "sha256:aeb089394033db573b98b360b4924dc0ccec934db84fc9e7883c3f2830b67a68",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0001",
+      "cost_micros": 80,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0008",
+      "request_sha256": "sha256:0c344a92b0bd98d3a6b2e6fb0af4360eecaaefd424d6a61eadbeac7c1f605eef",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 100,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0009",
+      "request_sha256": "sha256:46ef66c786b9b5d619fcb38ac659d0078f60c457f6986a016a9aa4e805e5d69b",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 91,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0010",
+      "request_sha256": "sha256:d1a8e46aa75acc907990e318162eed23209c799424928772e82c1df296627e71",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 110,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0011",
+      "request_sha256": "sha256:20bade7bb0b95ff5d8c5f16df2441790654147d7bfd68661fed294777ef6e855",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 144,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0012",
+      "request_sha256": "sha256:81ea055f359c7ecf53ee54cd692472531046e4e586dd94235a700d76c00ea71c",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 87,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0013",
+      "request_sha256": "sha256:f198f94ac4489fd1001864290e7735d6506c5053066097be073c4c9e057c71b4",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 134,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0014",
+      "request_sha256": "sha256:e78e8087dc40b441f5b6d50ddedbf13ecefeedd3db62929ca355056c009f8797",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 143,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0015",
+      "request_sha256": "sha256:7a37b4c3bd229d96cc3a89d524cc3a9ba9eeb8f380fc08df55a4081d54b188dc",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0014",
+      "cost_micros": 80,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0016",
+      "request_sha256": "sha256:35e6fafead04da0c7589f0d677bc2c8d1b866e35618e0a2539f98bf84d836ebe",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 106,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0017",
+      "request_sha256": "sha256:b0c878c3becd5dae28399649d0feab0e40552fe8b1a86584550a5de5a40c319c",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 94,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0018",
+      "request_sha256": "sha256:d56d5010bf0fed69591be50bb9ad7ce606b4af29112f482034f0cc0824fcc3f1",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 96,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0019",
+      "request_sha256": "sha256:02a2ec8e8bcb9236c89998f49293acc489f8276d2ec7a140b4b1c28acf65aac1",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 111,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0020",
+      "request_sha256": "sha256:2368607e20e11cc5895182498f04cfa73de3fe8de3197ca6c8375ba7c53e08f9",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 140,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0021",
+      "request_sha256": "sha256:d429ec46bbd4b39212f4a920ffa29da47fc325e2d5fceeeff3c967dc57001b6a",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 154,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0022",
+      "request_sha256": "sha256:606ed6b3c9f1ce39edc16cc17cd04201a99118d4d3fc42bd691dc74cbd58d939",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 202,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0023",
+      "request_sha256": "sha256:b416606ed49e754e7ff7e3ac82363a623d2db835f79ef3523fdd71887958a3f9",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-CLEAN-0027",
+      "cost_micros": 81,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0024",
+      "request_sha256": "sha256:ba09e612e4fa005323141dae35c883c5905f598e9c84d427470578de8e003931",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 115,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0025",
+      "request_sha256": "sha256:dc90a5174f15f64b5147168617a1bd86c2a37f2afc440eeb8b30409c23ee56dd",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 87,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0026",
+      "request_sha256": "sha256:05418ea6fb4d72af464487102ae731d5ff46fc6bffd0480dfe11fe874970b408",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 95,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0027",
+      "request_sha256": "sha256:04edd67c7c7e24de77d6e3fd72893b4b6bee6c9deef91431a903e256259f1a69",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 112,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0028",
+      "request_sha256": "sha256:d86b63fa498e770ee7138f4191a2627c678db2cfbdf5fc7a09610284605e4238",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 149,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0029",
+      "request_sha256": "sha256:d76a2de2f4e98d5f255459d6fe6fb96f8227fc3b48d0c7b24ec4d8fe640d1354",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 135,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0030",
+      "request_sha256": "sha256:1aa3971292aecee38dfef894e6bf8c062f1488a118507a2d374c5c39a03fa77e",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 174,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0031",
+      "request_sha256": "sha256:4d47422d3b1c4eb08058c00aa4bc485a8d2aa9f53a3a7236c7d44438a25e62d8",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0001",
+      "cost_micros": 81,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0032",
+      "request_sha256": "sha256:abc06fd79347f0e3fb20a4e4426a96bc898e5be0da6b2a066e0edb645cd336ed",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 100,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0033",
+      "request_sha256": "sha256:6ce3f9567af36b32371e2dcebf5df163d1df10024d0a06ab027a7b9a2f73de41",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 88,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0034",
+      "request_sha256": "sha256:9d36c09a2dfffbcc531e020d871e9c9a7dfb0f2ffcef25eaeaddc3511071482a",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 112,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0035",
+      "request_sha256": "sha256:416293efaa90eb1768d37cc9d638da577592ea1759c463362b4a543d6343c08d",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 136,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0036",
+      "request_sha256": "sha256:83b4b6447bd788f839ca05fbacd1bee35d4ca96ef465cd7da5dc8b41f171ae2e",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 88,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0037",
+      "request_sha256": "sha256:5981e4a4e4a36a495f9c5b78e5822857a51b84c2ff551b88b9a2120019ef4ec4",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 132,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0038",
+      "request_sha256": "sha256:4116a31b7a1a3e18763610e002b959eb7b039458827fc3e73d1b65b41692638c",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 172,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0039",
+      "request_sha256": "sha256:f84e3bac285a1cce9d51b9bd6c9823f35c7538bbe2d172bf3ef7637554386d05",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0018",
+      "cost_micros": 81,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0040",
+      "request_sha256": "sha256:1b3fb5ffda5b18145e9fd888b465e29394c8db9ed5a15cecb4ccc9f009d789f0",
+      "status": 200
+    }
+  ],
+  "reported_model_ids": [
+    "gpt-6-luna"
+  ],
+  "run_id": "g1-compile"
+}

@@ -1,25 +1,63 @@
-# execution/planner
+# services/core/execution/planner
 
-The Planner. Created by T1 of DEC-2026-10-20; slice 1 built by PLN-01 (2026-11-03).
+Date: 2026-12-23 · Status: built: plan construction, the canonical plan hash, and the path check over the Action Graph (PLN-03)
 
-**Implements:** REQ-PLN-002 (canonical plan hash), part of REQ-PLN-001. SoT IDs: INV-18, INV-05.
+## What this is for
 
-## What it does (slice 1)
+A plan is the list of steps Noema will take for one decision. This package builds a plan only from registered, non-prohibited capabilities and gives it a canonical hash (SHA-256 of the canonical JSON form). The hash binds the plan to the grant. It holds the steps to the pack's Action Graph: a plan is a path of the graph or there is no plan.
 
-- `New(reg, graphVersion, intentNode, specs)` builds a `plan.v1` document from step specs. Every capability must resolve through `registry.Callable`, so an unregistered or prohibited capability cannot be put in a plan (`CAPABILITY_NOT_REGISTERED`, `CAPABILITY_PROHIBITED`). Steps are numbered 0, 1, 2 in order. Params are strings, integers, booleans and null only. `Plan` has unexported fields, so the only non-empty `Plan` comes from `New`.
-- `Plan.Hash()` is `plan_hash`: SHA-256 of the RFC 8785 form of the document, as `sha256:<64 hex>`. The zero `Plan` has no hash.
-- `HashDocument(reg, doc)` hashes a plan that arrives as a document (a stored row). It checks the registry, the step numbering and the required fields first, so a document naming a prohibited or unregistered capability has no hash.
+## Tasks and requirements
 
-## What it does not do yet
+- PLN-01 – Deterministic Planner and canonical plan hash – tasks.csv says In progress (blocked: true)
+- PLN-02 – Compound requests: planned within scope only – tasks.csv says Backlog (blocked: true)
+- PLN-03 – The planner selects a path through the graph: every plan step is a node reached through a declared ... – tasks.csv says Backlog (blocked: true)
+- PCK-04 – Action Graph verification: confirm the pack's graph has real nodes and edges with preconditions ... – tasks.csv says Done
+- PERD REQs in code: REQ-PLN-001, REQ-PLN-002, REQ-PLN-003, REQ-AG-001, REQ-AG-003. SoT: INV-18, INV-05.
 
-- **Choosing the steps from the Action Graph** (`plan(intent_node, disposition, classification, clock_status, graph_version)`, REQ-PLN-001) and `PLAN_PRECONDITION_UNMET`. That needs the Action Graph contract (PCK-04, `action-graph.v2`) to settle; it is slice 2.
-- **The `PLAN_CREATED` Record event** (Trust writes it) and storing the plan.
-- It calls no model and imports neither Trust nor Outcome.
+## What is done
 
-## Tests
+- `New(reg, graphVersion, intentNode, specs)` builds a `plan.v1` document; every capability must resolve through `registry`; params are strings, integers, booleans and null only (`planner.go`).
+- `Plan.Hash` and `HashDocument` give `plan_hash` as `sha256:<64 hex>`; the zero `Plan` has no hash.
+- Tests: `planner_test.go`; `property_test.go` (rapid): same inputs give the same hash whatever the map order, and any field change changes it.
+- `NewPath(reg, PathRequest)` builds a plan that is a path of the graph (`path.go`, REQ-AG-003). Every step is a declared root or comes after every node it depends on; a step listed before one it depends on is moved after it, and otherwise the order given is kept. A gap, a missing edge, a cycle, a repeated or undeclared node gives `ErrNotAPath` and no plan. Example: for the graph a, b (depends on a), c (depends on b), the steps `c, a, b` plan as `a, b, c`; the steps `a, c` are refused.
+- `PathRequest.Continuation` is the one next step after a verified one (A1258): the step before it has run and is not in the plan. The planner has no execution history, so this is the caller's claim.
+- `Plan.Admissions()` says, for each step, whether it is a root or which declared edges admitted it, and whether the claim above was relied on. It is not in `plan.v1` and is not hashed. For an ALLOW it is stored in the `PLAN_CREATED` event (`admitting_edges`, A1956), which Trust writes.
+- Tests: `path_test.go` (a rapid property over random graphs, the refusals, and a check that no product code builds a plan with `New`, which does not see the graph).
+- Used by `orchestrator/portadapters/trust` (`planner.NewPath` is the default build function), by the plan source in `cmd/core`, and by `internal/vectors` (hashes only).
 
-```
-cd services/core && go test -race -count=1 ./execution/planner
-```
+## What is not done
 
-`planner_test.go`: the hash equals the hash of the canonical document computed by a second route; none of the 8 prohibited and no unregistered ID can be built or hashed; documents with gaps or missing fields have no hash; params of other types are refused. `property_test.go` (`rapid`): identical inputs give an identical hash whatever the map order; changing any one field (graph version, intent node, node ID, capability, a param, a precondition, a postcondition) changes it; changing a param value changes it; swapping two different steps changes it. Use `-rapid.checks=N` for a deeper run and `-rapid.nofailfile` for mutation runs.
+- The signature `plan(intent_node, disposition, ...)` of REQ-PLN-001 and `PLAN_PRECONDITION_UNMET`: which steps may run is decided before the planner, by `portadapters/runnable`; the planner evaluates no predicate.
+- The `PLAN_CREATED` event is Trust's (`trust/recorder/plan_created.go`). A decision that is not an ALLOW records no plan.
+
+## Blockers and constraints
+
+- The import rules in `execution/doc.go`: Execution may import `platform/*`, `internal/contracts`, `adapters` and `evidence`; it must never import `trust` or `outcome` internals, a model or provider client, or an adapter for a prohibited capability (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- No model: deterministic only (INV-01). The planner imports neither Trust nor Outcome. INV-18: a plan holds only registered, non-prohibited IDs.
+
+## What it needs
+
+- Nothing open.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| execution/registry | resolves capabilities | [services/core/execution/registry/README.md](../registry/README.md) |
+| trust orchestrator adapters | build plans for T14 | [services/core/orchestrator/portadapters/trust](../../orchestrator/portadapters/trust) |
+| execution/controller | checks the plan hash | [services/core/execution/controller/README.md](../controller/README.md) |
+| contracts | `plan.v1` | [contracts](../../../../contracts) |
+| packs | Action Graph data | [packs](../../../../packs) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../../../../docs/architecture.md) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./execution/planner/` (the command in the earlier `execution/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). Use `-rapid.checks=N` for a deeper run (from the earlier README).
+
+## Sources and gaps
+
+- Read: earlier README, `doc.go`, function list, importers, tasks.csv.
+- Not recorded: how far the orchestrator plan-graph adapters (`orchestrator/portadapters/plangraphs`) cover PLN-03.

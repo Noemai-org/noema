@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1PrincipalId, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp
@@ -42,6 +42,7 @@ class CandidatesRequestV1Filters(ContractModel):
     time_window: CandidatesRequestV1FiltersTimeWindow
     counterparty_surface: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = Field(default=None)
     expected_direction: CandidatesRequestV1FiltersExpectedDirection | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['amount_range', 'counterparty_surface', 'expected_direction'])
 
 
 class CandidatesRequestV1(ContractModel):

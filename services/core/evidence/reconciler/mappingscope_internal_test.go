@@ -10,7 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 )
 
-// caseScope is the option a composition gives the mapping so that its list entities (the case system's, fin.map.v1@2, A438) are typed by the pack's own evidence descriptors. These
+// caseScope is the option a composition gives the mapping so that its list entities (the case system's, sim.map.v1@2, A438) are typed by the pack's own evidence descriptors. These
 // tests classify the reconciliation rows only; the list entities are not read here.
 func caseScope(t *testing.T, packFile string) mapping.Option {
 	t.Helper()

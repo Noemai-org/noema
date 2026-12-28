@@ -1,0 +1,109 @@
+{
+  "schema_version": "3.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "candidates": [
+    {
+      "candidate_id": "cand_001",
+      "resource_ref": "fin.transaction:tx_1",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "a0",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a1",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a2",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a3",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a4",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a5",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a6",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a7",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a8",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a9",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a10",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a11",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a12",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a13",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a14",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a15",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "a16",
+          "value_type": "BOOLEAN",
+          "value": true
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    }
+  ]
+}

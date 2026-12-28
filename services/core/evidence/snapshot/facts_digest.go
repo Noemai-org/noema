@@ -54,7 +54,7 @@ type Fact struct {
 // No facts, an empty entity, status, field name or kind, a kind outside the seven above, a value that is not canonical, an empty enum or reference, or two facts of one entity is
 // ErrFactsInput. A fact may have no field (an item whose status is not KNOWN has none). The input is not modified.
 //
-// Example: the one fact {debit, KNOWN, state=enum POSTED} digests to the value pinned in facts_digest_test.go.
+// Example: the one fact {item, KNOWN, state=enum POSTED} digests to the value pinned in facts_digest_test.go.
 func FactsDigest(facts []Fact) (string, error) {
 	if len(facts) == 0 {
 		return "", fmt.Errorf("%w: no fact", ErrFactsInput)

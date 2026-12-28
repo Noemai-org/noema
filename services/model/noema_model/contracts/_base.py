@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 # JSON types are not coerced: "1" is not an integer and 1.0 is not an integer. Patterns use the Python regex engine because some
 # contract patterns use look-ahead. Patterns are emitted whole-string anchored (\\A...\\Z, tools/codegen/anchors.py): Python's `$` also matches before
@@ -15,6 +15,17 @@ CONFIG = ConfigDict(strict=True, regex_engine="python-re", populate_by_name=True
 
 class ContractModel(BaseModel):
     model_config = CONFIG
+    # The optional members of the class that are not nullable (their contract names and attribute names): absent is allowed, a present null is not (A816).
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_a_present_null(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for name in cls.__contract_nonnull__:
+                if name in data and data[name] is None:
+                    raise ValueError(f"{name}: an optional member that is present is never null")
+        return data
 
     @classmethod
     def from_json(cls, data: str | bytes) -> Self:

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -23,6 +24,7 @@ var errEpochNotPositive = errors.New(prefix + "the epoch port answered an epoch 
 
 var (
 	errBadPrior = errors.New(prefix + "the prior's document is not an object")
+	errNoResume = errors.New(prefix + "the saver cannot record a resume, so a follow-up is not saved")
 	errBadFlags = errors.New(prefix + "the follow-up's ambiguity_flags are not a list of text")
 )
 
@@ -41,6 +43,8 @@ var (
 	// ErrEpoch means the logical resolution epoch of the intent's subject could not be named (the epoch port could not answer, or answered with something that is not a positive
 	// epoch): nothing was saved, because a guessed epoch would reuse an earlier epoch's idempotency key (PERD 28.2).
 	ErrEpoch = errors.New(prefix + "the logical resolution epoch could not be named")
+	// ErrHeld means a slot the pack resolves from what the principal holds could not be resolved because the list could not be read, or named a reference that is not of the slot's kind (A1396).
+	ErrHeld = errors.New(prefix + "what the principal holds could not be listed")
 )
 
 // CompileFailure is a compile call that failed in one of the model service client's four classes. It is an ErrCompile.
@@ -82,29 +86,62 @@ type Recorder interface {
 	OverrideAttempt(ctx context.Context, s Subject, fields []string) error
 }
 
+// FailoverRecorder appends PROVIDER_FAILOVER for one provider failover of a compile (A790, A798, REQ-INT-002, PUS-04). The reason is one of the Record's three and the providers are ids,
+// never text. An error means nothing was appended.
+type FailoverRecorder interface {
+	Failover(ctx context.Context, s Subject, f understanding.Failover) error
+}
+
 // Saver stores an admitted intent and appends INTENT_ADMITTED with it (intentstore.Store implements it).
 type Saver interface {
 	Save(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
 }
 
-// Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). The Evidence
-// reader's case list, read without recording, implements it in the composition (evidence/portread.Reader.NextEpoch). An error means no epoch can be named.
+// Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). An error means no epoch can be named.
 type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }
 
-// Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional and come together: with neither, an admitted intent is
-// saved with no subject and epoch 1 (the G1 path); with both, the subject of the intent is read from the pack's subject slot and its epoch from the case list.
+// ResumingSaver is a Saver that also appends a follow-up's INVESTIGATION_RESUMED in the same transaction as the save (A816, like CLARIFICATION_ANSWERED, A795 item 3): the resume, then the admission,
+// then the row, or none of them. intentstore.Store implements it. A follow-up is saved only through it.
+type ResumingSaver interface {
+	SaveResuming(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
+}
+
+// HeldSubjects lists the subjects of one resource kind the principal of a session holds, each as `<kind>:<id>` (A1396). Trust's read of what a principal holds implements it in the composition.
+// An error means no list can be named: the turn stops, and the Interpreter guesses nothing.
+type HeldSubjects interface {
+	Held(ctx context.Context, tenantID, principalID, kind string) ([]string, error)
+}
+
+// Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional: with neither, an admitted intent is
+// saved with no subject and epoch 1; with a Subject alone, the subject is read from the pack's subject slot and the epoch is 1, the strictest one (a later intent about it keeps the first one's
+// key, A2309); with both, the epoch is the port's answer. An epoch port with no subject reader is refused.
 type Config struct {
 	Compiler Compiler
 	Gate     Admitter
 	Recorder Recorder
 	Saver    Saver
-	Subject  func(understanding.AdmittedIntent) (subjectRef string, ok bool) // understanding.SubjectOf(pack view)
-	Epochs   Epochs
+	// Failovers is optional: with it, the failovers the model service reported for the turn are recorded before the gate and the save; without it they are not recorded (the metric of the
+	// model service stays), and nothing else changes.
+	Failovers FailoverRecorder
+	Subject   func(understanding.AdmittedIntent) (subjectRef string, ok bool) // understanding.SubjectOf(pack view)
+	Epochs    Epochs
 	// ContradictionFlag is the pack's ambiguity flag for a follow-up that contradicts the turn before it (the pack lists it as proposable; the core names none, INV-14). Empty: the core applies no rule
 	// and the model's flags stand. With a flag and a Prior the core decides it (A320, A404, A712): present exactly when a slot the prior had resolved now holds a different value; the model's flag is advisory.
 	ContradictionFlag string
+	// Pack and Held come together (A1396). Pack names, for each intent node, the Resource slots the pack says Trust resolves from what the principal holds, and their kinds (`Node.Held`);
+	// Held lists what the session's principal holds of a kind. For such a slot the model's value is never kept: exactly one held subject resolves it and anything else leaves it unresolved.
+	Pack understanding.PackView
+	Held HeldSubjects
+	// Named and Owner come together (AMB-01): for each intent node, the slot a person can name by its written reference, and who owns what was named. SettledFlags are the pack's flags that say the
+	// reference of an intent is not settled. Empty: a name in a message is read by the model alone, as before.
+	Named        map[string]namedref.Slot
+	Owner        Owner
+	SettledFlags []string
+	// KeySlotThresholdBP is the pack's threshold for the speech confidence of a key slot, in basis points (REQ-AMB-007). The core holds no value of its own (AGENT-16). Zero means none is
+	// configured: every spoken turn then reads as low confidence.
+	KeySlotThresholdBP int
 }
 
 // Interpreter compiles, admits, records and saves.
@@ -115,11 +152,20 @@ func New(c Config) (*Interpreter, error) {
 	if c.Compiler == nil || c.Gate == nil || c.Recorder == nil || c.Saver == nil {
 		return nil, errors.New(prefix + "a compiler, a gate, a recorder and a saver are all required")
 	}
+	if (c.Pack == nil) != (c.Held == nil) {
+		return nil, errors.New(prefix + "the pack view and the list of what a principal holds come together")
+	}
+	if (len(c.Named) == 0) != (c.Owner == nil) {
+		return nil, errors.New(prefix + "the slots a person can name and the read of their owner come together")
+	}
 	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
 		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
 	}
-	if (c.Subject == nil) != (c.Epochs == nil) {
-		return nil, errors.New(prefix + "a subject reader and an epoch port come together")
+	if c.KeySlotThresholdBP < 0 || c.KeySlotThresholdBP > maxConfidenceBP {
+		return nil, errors.New(prefix + "the key-slot threshold is not a confidence in basis points")
+	}
+	if c.Subject == nil && c.Epochs != nil {
+		return nil, errors.New(prefix + "an epoch port needs a subject reader")
 	}
 	return &Interpreter{c: c}, nil
 }
@@ -135,6 +181,8 @@ type Input struct {
 	// first turn. The turn is compiled alone (A404, A712); with a Prior the core, never the model, names the identity of the new version: the prior's intent id, its version plus one,
 	// and a `supersedes` link to it.
 	Prior *intentstore.Admitted
+	// Spoken says the turn came in as speech (REQ-AMB-007, REQ-VOI-003). It is the core's own fact, read from the recorded INPUT_RECEIVED, never from the model's answer (INV-02).
+	Spoken bool
 }
 
 // Result is an admitted and saved intent: the admitted intent and the reference of its INTENT_ADMITTED event.
@@ -198,15 +246,22 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 		var ce *understanding.CompileError
 		if errors.As(err, &ce) {
 			if ce.Failure == understanding.FailureProviderUnavailable {
-				return Result{}, i.providerUnavailable(ctx, in)
+				return Result{}, i.providerUnavailable(ctx, in, ce.Failovers)
 			}
 			return Result{}, &CompileFailure{Failure: ce.Failure}
 		}
 		return Result{}, wrap(ErrCompile, err)
 	}
+	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
+	if err := i.recordFailovers(ctx, subject, compiled.Failovers); err != nil {
+		return Result{}, err
+	}
 	doc, err := withRawRef(compiled.IntentObject, in.RawRef)
 	if err != nil {
 		return Result{}, wrap(ErrCompile, err)
+	}
+	if doc, err = i.resolveNamed(ctx, in, doc); err != nil {
+		return Result{}, err
 	}
 	if in.Prior != nil {
 		if doc, err = withChain(doc, in.Prior); err != nil {
@@ -218,8 +273,15 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			}
 		}
 	}
+	if in.Spoken {
+		if doc, err = withSpeechConfidence(doc, i.c.KeySlotThresholdBP); err != nil {
+			return Result{}, wrap(ErrCompile, err)
+		}
+	}
+	if doc, err = i.resolveHeld(ctx, in, doc); err != nil {
+		return Result{}, err
+	}
 	compiled.IntentObject = doc
-	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
 	adm, err := i.c.Gate.Admit(compiled.IntentObject, in.Session, in.CorrelationID)
 	if err != nil {
 		var rej *understanding.Rejection
@@ -244,28 +306,61 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	saved := admitted(adm.Intent)
 	if i.c.Subject != nil {
 		if subject, ok := i.c.Subject(adm.Intent); ok { // an intent whose subject is not resolved has no subject: epoch 1, nothing to ask
-			epoch, err := i.c.Epochs.EpochOf(ctx, in.Session.TenantID, in.Session.PrincipalID, subject)
-			if err != nil {
-				return Result{}, wrap(ErrEpoch, err)
-			}
-			if epoch < 1 {
-				return Result{}, wrap(ErrEpoch, errEpochNotPositive)
+			epoch := intentstore.CreationEpoch
+			if i.c.Epochs != nil {
+				var err error
+				if epoch, err = i.c.Epochs.EpochOf(ctx, in.Session.TenantID, in.Session.PrincipalID, subject); err != nil {
+					return Result{}, wrap(ErrEpoch, err)
+				}
+				if epoch < intentstore.CreationEpoch {
+					return Result{}, wrap(ErrEpoch, errEpochNotPositive)
+				}
 			}
 			saved.SubjectRef, saved.LogicalResolutionEpoch = subject, epoch
 		}
 	}
-	ref, err := i.c.Saver.Save(ctx, in.Actor, saved)
+	ref, err := i.save(ctx, in, saved)
 	if err != nil {
 		return Result{}, wrap(ErrSave, err)
 	}
 	return Result{Intent: adm.Intent, Ref: ref}, nil
 }
 
+// recordFailovers appends one PROVIDER_FAILOVER per failover the model service reported, in the order they happened, before anything else of the turn (the Record comes first, EC-E16).
+// Without a configured FailoverRecorder nothing is recorded and nothing fails; a Record that cannot take one is ErrRecord and the compile stops. The failovers decide nothing (INV-02).
+func (i *Interpreter) recordFailovers(ctx context.Context, subject Subject, failovers []understanding.Failover) error {
+	if i.c.Failovers == nil {
+		return nil
+	}
+	for _, f := range failovers {
+		if err := i.c.Failovers.Failover(ctx, subject, f); err != nil {
+			return wrap(ErrRecord, err)
+		}
+	}
+	return nil
+}
+
+// save stores the admitted intent. A follow-up (an Input with a Prior) goes through the Saver's SaveResuming, which appends INVESTIGATION_RESUMED in the same transaction (A816); a Saver that cannot
+// do that does not save a follow-up at all, so a follow-up is never stored without its event. A first turn is saved by Save.
+func (i *Interpreter) save(ctx context.Context, in Input, saved intentstore.Admitted) (intentstore.Ref, error) {
+	if in.Prior == nil {
+		return i.c.Saver.Save(ctx, in.Actor, saved)
+	}
+	rs, ok := i.c.Saver.(ResumingSaver)
+	if !ok {
+		return intentstore.Ref{}, errNoResume
+	}
+	return rs.SaveResuming(ctx, in.Actor, saved)
+}
+
 // providerUnavailable ends a compile in which every provider failed (REQ-INT-002, PUS-04): REJECTED_AT_GATE with the reason PROVIDER_UNAVAILABLE, recorded first and then returned as the
 // gate's rejection. Nothing is guessed and nothing is saved. A Record that cannot take the event is ErrRecord, never an answer (EC-E16).
-func (i *Interpreter) providerUnavailable(ctx context.Context, in Input) error {
+func (i *Interpreter) providerUnavailable(ctx context.Context, in Input, failovers []understanding.Failover) error {
 	rej := &understanding.Rejection{Reasons: []understanding.Reason{understanding.ReasonProviderUnavailable}}
 	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
+	if err := i.recordFailovers(ctx, subject, failovers); err != nil {
+		return err
+	}
 	if err := i.c.Recorder.Rejected(ctx, subject, rej.Reasons); err != nil {
 		return wrap(ErrRecord, err)
 	}
@@ -401,3 +496,7 @@ func withRawRef(doc []byte, rawRef string) ([]byte, error) {
 }
 
 var errBadSource = errors.New("the compiled intent has no usable source")
+
+var errHeldRef = errors.New("a held subject is not a reference of the slot's kind")
+
+var _ ResumingSaver = (*intentstore.Store)(nil)

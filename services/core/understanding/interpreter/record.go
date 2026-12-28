@@ -17,14 +17,19 @@ const (
 	emitter        = "core-workflows" // what the orchestrator's login is bound to write (migration 0004), as for the admitted-intent store
 	eventRejected  = "INTENT_REJECTED_AT_GATE"
 	eventSecurity  = "SECURITY_EVENT"
+	eventFailover  = "PROVIDER_FAILOVER"
 	kindOverride   = "PRINCIPAL_OVERRIDE_ATTEMPT"
+	kindCrossScope = "CROSS_SCOPE_ATTEMPT"
 	objectRefStart = "gat_"
 )
 
 var (
-	reasonRe   = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
-	overridden = map[string]bool{"tenant_id": true, "principal_id": true, "authn_ref": true} // the identity members the gate reports by name
-	suffixRe   = regexp.MustCompile(`^corr_([0-9A-Za-z]{2,32})$`)
+	reasonRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+	// providerRe is the shape of a provider name in a failover (the same the client reads), and failoverReasons the Record's three reasons of PROVIDER_FAILOVER.
+	providerRe      = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9_.-]{0,63}\z`)
+	failoverReasons = map[string]bool{"PROVIDER_ERROR": true, "TIMEOUT": true, "REFUSED_REPLY": true}
+	overridden      = map[string]bool{"tenant_id": true, "principal_id": true, "authn_ref": true} // the identity members the gate reports by name
+	suffixRe        = regexp.MustCompile(`^corr_([0-9A-Za-z]{2,32})$`)
 )
 
 // RecordRecorder appends the Interpreter's two events as the orchestrator's emitter, one transaction per event. Its Pool must log in as the tenant's own orchestrator
@@ -73,6 +78,22 @@ func (r *RecordRecorder) Rejected(ctx context.Context, s Subject, reasons []unde
 		Payload: map[string]any{"reason_codes": codes}})
 }
 
+// Failover appends PROVIDER_FAILOVER for one failover of a compile (A790, A798): the reason is the event's own, the two provider ids are its payload, and nothing else of the turn is.
+func (r *RecordRecorder) Failover(ctx context.Context, s Subject, f understanding.Failover) error {
+	if err := r.ready(); err != nil {
+		return err
+	}
+	ref, err := r.subject(s)
+	if err != nil {
+		return err
+	}
+	if !failoverReasons[f.Reason] || !providerRe.MatchString(f.FromProvider) || !providerRe.MatchString(f.ToProvider) {
+		return errors.New(prefix + "a failover names a reason of the Record and two provider ids")
+	}
+	return r.append(ctx, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: emitter, Actor: s.Actor, EventType: eventFailover, ObjectRef: ref, Reason: f.Reason,
+		Payload: map[string]any{"from_provider": f.FromProvider, "to_provider": f.ToProvider}})
+}
+
 // OverrideAttempt appends SECURITY_EVENT of kind PRINCIPAL_OVERRIDE_ATTEMPT with the NAMES of the identity members the model service returned and the gate overwrote
 // (REQ-INP-002). A name outside the three the gate reports is refused, and a value is never recorded.
 func (r *RecordRecorder) OverrideAttempt(ctx context.Context, s Subject, fields []string) error {
@@ -114,4 +135,22 @@ func (r *RecordRecorder) append(ctx context.Context, ev chain.Event) error {
 	return nil
 }
 
+// Denied appends SECURITY_EVENT of kind CROSS_SCOPE_ATTEMPT for a follow-up that named another principal's investigation (REQ-INP-004; understanding/resume.Denials): for the session's tenant and the
+// asking actor, with the chain it asked for as the subject. The payload names the scope only, never a principal or a reference of the other customer (AGENT-13). A missing tenant, actor or chain is
+// refused and nothing is appended.
+func (r *RecordRecorder) Denied(ctx context.Context, tenantID, actor, correlationID string) error {
+	if err := r.ready(); err != nil {
+		return err
+	}
+	s := Subject{TenantID: tenantID, Actor: actor, CorrelationID: correlationID}
+	ref, err := r.subject(s)
+	if err != nil {
+		return err
+	}
+	return r.append(ctx, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: emitter, Actor: s.Actor, EventType: eventSecurity, Kind: kindCrossScope, ObjectRef: ref,
+		Payload: map[string]any{"scope": "PRINCIPAL"}})
+}
+
 var _ Recorder = (*RecordRecorder)(nil)
+
+// Denied has the shape of understanding/resume.Denials; this package does not import resume, so the composition in cmd/core is where the assignment is checked.

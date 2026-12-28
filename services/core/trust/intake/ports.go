@@ -47,6 +47,9 @@ type AdmittedIntent struct {
 	// TargetRef is the target the stored intent names, resolved by the adapter from the intent store (never from the request): the target T8 checks the principal owns and the
 	// only target a plan step may act on. Empty for an intent that names none.
 	TargetRef string
+	// NamedRef is the resource the person named by its written reference (AMB-01): the words of the node's searched slot when they are a whole reference in the pack's format, which only the core
+	// writes there. It says what was named, not that it exists or is theirs. Empty for an intent that names none.
+	NamedRef string
 	// RequestedCapability is the capability the stored intent asks for (A370): the value of the node's capability Reference slot, read by the adapter from the stored document and the pack,
 	// never from the request. Empty for an intent that asks for none. T4 and the authorized set read it; Verify holds it to the stored one.
 	RequestedCapability string
@@ -54,7 +57,21 @@ type AdmittedIntent struct {
 	// slot that is absent, unresolved or ambiguous has no entry, which a pack predicate reads as null. The adapter reads them from the stored document, never from the request (AGENT-09),
 	// and the intake passes the intent to the Writes port as it read it, so the node's `write_when` is evaluated over exactly these values.
 	Slots map[string]string
-	View  decide.IntentView
+	// SlotOrder is the required slots of the intent in the pack's declaration order, as the stored document lists them (A803 item 4). The adapter reads it from the stored document; the intake
+	// asks about the first of them that is not resolved. Empty for an adapter that does not give it.
+	SlotOrder []string
+	// LogicalResolutionEpoch is the epoch stored with the intent (A345 S1, A520), read by the adapter from the intent store's column and never from the request or a step (A1303). Zero means the adapter
+	// gave none; a stored epoch is at least one.
+	LogicalResolutionEpoch int
+	View                   decide.IntentView
+	// Agent is set for an intent a third-party agent proposed (Mode 2; A1490 D5, BEN-39 P5b): the delegation the agent acted under, read by the adapter from the stored, hashed document and
+	// never from the request (AGENT-09). Every grant of the intent's ALLOW is issued as the agent's, so Execution's last check before the commit reads it (A1490 D13, S4). nil for every other intent.
+	Agent *AgentActor
+}
+
+// AgentActor is the agent an admitted intent was proposed by, as Trust carries it into the grant: the delegation reference (dlg_...), which the grant signs.
+type AgentActor struct {
+	DelegationRef string
 }
 
 // Intents reads admitted intents. Get returns ErrNotFound for an unknown intent and for another tenant's, the same answer for both.
@@ -86,9 +103,9 @@ type Capability struct {
 // prohibited. present is false when the intent names none.
 type Capabilities interface {
 	Requested(ctx context.Context, a AdmittedIntent) (c Capability, present bool, err error)
-	// Check is the registry's answer for one capability ID and the role of the session: the capabilities of a plan's steps are checked here at T14, one by one, not only the
+	// Check is the registry's answer for one capability ID, the tenant and the role of the session (the tenant is the session's, A1174: a router answers from the pack of that tenant): the capabilities of a plan's steps are checked here at T14, one by one, not only the
 	// one the intent names, and each for the role (A255, the safer reading: the role of the session is never assumed to be allowed).
-	Check(ctx context.Context, capabilityID, role string) (Capability, error)
+	Check(ctx context.Context, tenantID, capabilityID, role string) (Capability, error)
 	// Authorized is the set of capability IDs the intent and the tenant's policy authorize for this intent node, as pack data (the capabilities of the pack's action graph the
 	// intent's capability roots, reads included; a pack names them, the core holds no capability ID, INV-14). The intake adds the intent's own capability and reads the set once per
 	// evaluation, at T11 for a write. For a write it is what the evaluation checks, each capability of it: T11 asks the tenant's policy about every one (A306: a capability the
@@ -103,9 +120,9 @@ type Scope interface {
 	InScope(ctx context.Context, tenantID, intentNode string) (bool, error)
 }
 
-// Authority answers T6: may a session with this role act on this intent node (the trust profile's `roles_allowed`).
+// Authority answers T6: may a session of this tenant with this role act on this intent node (the trust profile's `roles_allowed`; the tenant is the session's, A1174).
 type Authority interface {
-	RoleAllowed(ctx context.Context, intentNode, role string) (bool, error)
+	RoleAllowed(ctx context.Context, tenantID, intentNode, role string) (bool, error)
 }
 
 // Ports are the adapters the intake needs: ports.go for T1 to T6, ports_t7_t9.go (Candidates, Ownership and Evidence, the only ports that read about a target, held only by

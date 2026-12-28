@@ -1,27 +1,58 @@
-# noema_model/providers
+# services/model/noema_model/providers
 
-**What it does.** The only place in the model service that talks to a model, speech or text-to-speech provider (GPT, Gemini, Claude; Aethex AI, Indigenius, N-ATLAS) behind neutral interfaces, with failover (BD-16; PERD §36.1). Provider SDKs and credentials live here and nowhere else (INV-29).
+Date: 2026-12-06 · Status: container for the two provider families; llm adapters built, speech adapters partly built
 
-**REQs.** REQ-INT-002, REQ-VOI-002.
+## What this is for
 
-**Status.** `llm/` holds the text-model adapters for the harness (T5): `openai_chat`, `anthropic_messages`, `gemini_generate`, the neutral types in `base.py`, the standard-library `UrllibTransport` (https only, no redirects, size cap, hard deadline) and the kind registry. No vendor SDK is used; each adapter is one HTTP call. `speech/` holds the neutral streaming types, the stream-order check, the capability matrix (`capability_matrix.json`, every cell UNVERIFIED) and three refusing scaffolds for Aethex AI, Indigenius and N-ATLAS (VOI-01); no wire format is written because no vendor document or sample has been read. `openai_decisions` is the decision-model adapter (predicate, choice and score questions; see the harness README for the mapping, the limits and the snapshot gap). The import rules and prohibitions are in `__init__.py`.
+This is the only place in the model service that talks to a model, speech or text-to-speech vendor, behind neutral interfaces (BD-16; PERD §36.1). Vendor SDKs and credentials live here and nowhere else (INV-29). Two child folders hold the code: `llm/` for text and decision models and `speech/` for speech in and out. Only the harness may import `llm/`; the voice package may import only `speech/` (ruling A9).
 
-**Tests.** `pytest` from `services/model/`: `tests/test_providers_contract.py` (fixtures; not run against a live endpoint: no access) and `tests/test_transport.py` (a real local socket).
+## Tasks and requirements
 
-## OpenAI Responses (`llm/openai_responses.py`)
+Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `current_status` can lag the code.
 
-Kind `openai_responses`: `POST /v1/responses` with `instructions`, `input`, a strict `json_schema` text format, `max_output_tokens`, `store: false` and `reasoning.effort` from the provider configuration (the adapter holds no effort of its own). The reply is one `message` item with one `output_text` or one `refusal`; reasoning items are dropped unread; reasoning tokens are part of `usage.output_tokens`. `incomplete` with `max_output_tokens` is a truncation and with `content_filter` a refusal; any other status, or no message, or more than one, is malformed. Written from the endpoint reference read on 2026-10-27; the fixtures are synthetic: not run against a live endpoint (no access).
+- UND-03 – Provider adapters for GPT, Gemini and Claude – tasks.csv says In progress, blocked: true
+- UND-15 – Recorded-replay Understanding provider under providers/ – tasks.csv says Backlog, blocked: true
+- VOI-01 – SpeechProvider interface (audio in – tasks.csv says In progress, blocked: true
+- VOI-04 – TTS options per provider for all five locales – tasks.csv says In progress, blocked: true
+- VOI-18 – Modular voice pipeline guard – tasks.csv says Done, blocked: false
 
+- PERD REQs: REQ-INT-002, REQ-BEN-005, REQ-VOI-002, REQ-VOI-003, REQ-VOI-006.
+- SoT IDs cited by the code: INV-29, BD-16, AGENT-05, AGENT-28.
 
-## Recorded replay (`llm/replay.py`, A619)
+## What is done
 
-`ReplayTransport` stands where `UrllibTransport` stands and answers a request from a committed, SYNTHETIC recording instead of the network, so the real adapter (`openai_decisions` for a choice and a yes/no gate, or the text adapters) and the real harness run unchanged above it. The key is the SHA-256 of the exact request bytes, as the recorder stored it in the manifest (A261); one byte of difference is a miss. A request with no recording raises `ReplayMiss` (a `ProviderError` of kind REJECTED, code `UNKNOWN_REQUEST`); a recorded failure is evidence and is refused as `EVIDENCE_ONLY` (A320); nothing falls through to a live call and nothing is answered by default. The directory is given at construction and read once: a manifest and one `rec-NNNN.json` per row, regular files only, at most 1 MiB each, strict JSON, labelled SYNTHETIC (AGENT-25), no extra entry. The module imports no network, process, clock or random module and reads no credential header. Not built here: the profile switch and the refusal to start in the demo profile (UND-15's other piece), and the G1 fixtures (reduced from the next passing live run). Tests: `tests/test_replay_transport.py`.
+- `llm/`: text-model and decision-model adapters, transport, replay and profile switch. See [llm/README.md](llm/README.md).
+- `speech/`: neutral streaming speech types, capability matrix, guard, Intron speech-to-text and text-to-speech adapters. See [speech/README.md](speech/README.md).
+- `__init__.py` states the import rules and prohibitions.
 
-## Provider profile (`llm/profile.py`, UND-15, A635, A679)
+## What is not done
 
-`NOEMA_MODEL_PROVIDER_PROFILE` (A679) is exactly `live` or `replay`. Absent refuses the start, and so does any other value (empty, padded, upper-case, unlisted); nothing defaults to either. `NOEMA_PROFILE` stays the environment profile, a closed set (`dev`, `ci`, `bench`, `demo`, `test`; if set, any other value refuses the start) and is how the demo profile is identified.
+No live vendor call has been made for any adapter in this folder; all contract tests use synthetic fixtures. See the child READMEs for per-adapter gaps.
 
-- `live` builds the live transport (`UrllibTransport`, which still needs `NOEMA_MODEL_LLM_POOL_SIZE`). It refuses `NOEMA_MODEL_REPLAY_FIXTURES_DIR` if that is also set: a contradictory configuration (`LIVE_REFUSES_REPLAY_FIXTURES`).
-- `replay` serves the recorded, SYNTHETIC set named by `NOEMA_MODEL_REPLAY_FIXTURES_DIR` (A679 does not rename it) and builds no live transport and no pool. It is allowed only when `NOEMA_PROFILE` is `bench` or `test`: the demo profile refuses it (`DEMO_REFUSES_REPLAY`, A679), `dev` and `ci` refuse it (`REPLAY_ONLY_IN_BENCH_AND_TEST`; A679 is silent on them, so the earlier bench-and-test-only rule stands), and no environment profile refuses it (`PROFILE_REQUIRED_FOR_REPLAY`). A missing fixtures setting (`REPLAY_FIXTURES_REQUIRED`) or fixtures that cannot be read (`REPLAY_FIXTURES_REFUSED`) refuse the start and never fall back to a live transport.
+## Blockers and constraints
 
-A refusal is a `ConfigError` carrying a closed code and no value: the harness assembly then leaves no harness, `/readyz` answers 503 with the code, and a requested compile service does not start. The check runs where the transport is chosen, that is when `NOEMA_MODEL_HARNESS_CONFIG` names a configuration; a service with no harness configuration is not ready as before. The label `Understanding: recorded replay of live output` is `REPLAY_EVIDENCE_LABEL`; a replay emits one `TRANSPORT_PROFILE_SELECTED` event (profile and `replay`, closed words). Any deployment that mounts a harness configuration must set `NOEMA_MODEL_PROVIDER_PROFILE` (the compose files do not set it yet; see the PR). Tests: `tests/test_provider_profile.py`.
+INV-29: no credential for the core database, Temporal, adapters or grant keys. BD-16: no single-provider dependence. Only `harness/` imports `providers/llm`; `voice/` imports only `providers/speech` (tools/lint/pyrules.py).
+
+## What it needs
+
+Provider keys, dated model snapshots and data-terms review (PERD R-18), all founder or Architect decisions.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| llm | text and decision adapters | [services/model/noema_model/providers/llm/README.md](llm/README.md) |
+| speech | speech adapters | [services/model/noema_model/providers/speech/README.md](speech/README.md) |
+| Harness | the only importer of `llm/` | [services/model/noema_model/harness/README.md](../harness/README.md) |
+| Voice | the only importer of `speech/` besides the harness | [services/model/noema_model/voice/README.md](../voice/README.md) |
+| Import rules | the lint rules that bind this package | [tools/lint/pyrules.py](../../../../tools/lint/pyrules.py) |
+| CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../../../.github/workflows/model.yml) |
+| CI `arch-lint` | enforces the import boundaries of this service (`tools/lint/pyrules.py`) | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+
+## How to run its tests
+
+From `services/model/`: `python -m pytest` and `python -m mypy` (the `model` job in `.github/workflows/model.yml` runs both with the hash-locked `requirements-dev.lock`; `make test` and `make lint` at the repository root run them in a `.venv`).
+
+## Sources and gaps
+
+Read: the old README (its llm sections moved to `llm/README.md`), the `__init__.py` docstrings, the child folders. The old README said `speech/` had only refusing scaffolds; the Intron adapters now exist, see `speech/README.md`.

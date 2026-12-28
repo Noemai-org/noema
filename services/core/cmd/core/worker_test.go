@@ -1,7 +1,7 @@
 package main
 
 // STM-04 (the core's Temporal worker; card status/STM-04.md; REQ-EXE-006, REQ-RCV-002, REQ-EXE-005, REQ-OPS-003; INV-30, INV-03, INV-07, AGENT-16). The worker polls one task queue and runs
-// the EscalateCase workflow and its activities. Nothing about it has a default: the address, namespace, task queue and activity timeout are the deployment's. With no Temporal setting
+// the clarification timer (AMB-05) and its activities. Nothing about it has a default: the address, namespace, task queue and activity timeout are the deployment's. With no Temporal setting
 // there is no worker and no error (as for every optional component); with some, or any bad one, the process does not start and the error names the setting. The registration is exactly
 // what `workflows` declares, so an activity with no retry declaration cannot be registered. Every value here is SYNTHETIC.
 
@@ -91,9 +91,9 @@ func TestEveryMissingOrBadTemporalSettingIsRefusedByName(t *testing.T) {
 	}
 }
 
-// A310 (relayed; DEBT-46): a configured worker always uses TLS and verifies the server with the CA, so the CA file is required and a plain connection is refused (Codex P2 on #676). The
-// bench Temporal does not authenticate its clients for now, so the client certificate and key are an optional PAIR: both or neither, never one without the other.
-func TestAConfiguredWorkerRequiresTheCAAndAClientCertificateOnlyAsAPair(t *testing.T) {
+// STM-04 (DEBT-46 closed on the bench): a configured worker always uses mutual TLS, so the CA, the client certificate and its key are all required and a plain connection is refused (Codex P2 on
+// #676). A310 let the CA stand alone while the bench Temporal asked for no client certificate; it asks for one now.
+func TestAConfiguredWorkerRequiresTheCAAndItsClientCertificate(t *testing.T) {
 	const cert, key, ca = "NOEMA_TEMPORAL_TLS_CERT_FILE", "NOEMA_TEMPORAL_TLS_KEY_FILE", "NOEMA_TEMPORAL_TLS_CA_FILE"
 	// no CA: a plain connection (or one that would trust nothing) is refused, with or without a client pair
 	for name, drop := range map[string][]string{"no TLS at all": {cert, key, ca}, "a pair and no CA": {ca}} {
@@ -105,13 +105,12 @@ func TestAConfiguredWorkerRequiresTheCAAndAClientCertificateOnlyAsAPair(t *testi
 			t.Errorf("%s: %+v, %v; want a refusal naming the CA file", name, cfg, err)
 		}
 	}
-	// the CA alone is allowed: server-verified TLS with no client authentication (the bench Temporal, A310)
+	// the CA alone would connect with no client certificate
 	set := goodWorker()
 	delete(set, cert)
 	delete(set, key)
-	cfg, err := LoadWorkerConfig(workerEnv(set))
-	if err != nil || cfg == nil || cfg.TLS.CAFile == "" || cfg.TLS.CertFile != "" || cfg.TLS.KeyFile != "" {
-		t.Fatalf("the CA alone: %+v, %v", cfg, err)
+	if cfg, err := LoadWorkerConfig(workerEnv(set)); cfg != nil || err == nil || !strings.Contains(err.Error(), cert) {
+		t.Errorf("the CA alone: %+v, %v; want a refusal naming the client certificate", cfg, err)
 	}
 	// a certificate without its key, or a key without its certificate, is refused naming the missing one
 	for _, missing := range []string{cert, key} {
@@ -134,17 +133,17 @@ func (r *recorder) RegisterWorkflowWithOptions(_ any, o workflow.RegisterOptions
 }
 func (r *recorder) RegisterActivity(a any) { r.activities = append(r.activities, a) }
 
-// The worker registers exactly one workflow, EscalateCase, and the activities object whose methods the `workflows` table declares: each method has a row, and the row's kind decides its
+// The worker registers exactly one workflow, the clarification timer, and the activities object whose methods the `workflows` table declares: each method has a row, and the row's kind decides its
 // retry (a write is one attempt, D8). A method with no row, or a row with no method that is registered, fails here.
 func TestTheWorkerRegistersExactlyWhatTheWorkflowsPackageDeclares(t *testing.T) {
 	r := &recorder{}
-	acts := &workflows.EscalateActivities{}
-	registerWorker(r, acts)
-	if !reflect.DeepEqual(r.workflows, []string{workflows.EscalateWorkflowName}) {
-		t.Fatalf("workflows %v, want only %s", r.workflows, workflows.EscalateWorkflowName)
+	acts := &workflows.LapseActivities{}
+	registerWorker(r, timerOf(acts))
+	if !reflect.DeepEqual(r.workflows, []string{workflows.LapseWorkflowName}) {
+		t.Fatalf("workflows %v, want only %s", r.workflows, workflows.LapseWorkflowName)
 	}
 	if len(r.activities) != 1 || r.activities[0] != acts {
-		t.Fatalf("activities %v, want the one EscalateActivities value", r.activities)
+		t.Fatalf("activities %v, want the one LapseActivities value", r.activities)
 	}
 	var methods []string
 	ty := reflect.TypeOf(acts)
@@ -163,6 +162,6 @@ func TestTheWorkerRegistersExactlyWhatTheWorkflowsPackageDeclares(t *testing.T) 
 		}
 	}
 	if len(methods) == 0 {
-		t.Fatal("EscalateActivities has no methods: nothing would run")
+		t.Fatal("LapseActivities has no methods: nothing would run")
 	}
 }

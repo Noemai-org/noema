@@ -111,7 +111,7 @@ func runWith(args []string, out, errw io.Writer, dial dialFunc) int {
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	// The keys are read before the database is opened: a key file the loader refuses stops the run with nothing touched.
-	keys, err := loadPublicKeys(s.keyDir, s.keyMaxActive)
+	keys, err := loadPublicKeys(s.identity, s.keyDir, s.keyMaxActive)
 	if err != nil {
 		return fail(err)
 	}
@@ -140,10 +140,10 @@ func runWith(args []string, out, errw io.Writer, dial dialFunc) int {
 	return exitDone
 }
 
-// loadPublicKeys reads the core-trust keys with the signing package's own loader (mode, name, owner, link and size checks) and returns their public halves in ascending version. The loader's
+// loadPublicKeys reads the keys of the identity with the signing package's own loader (mode, name, owner, link and size checks) and returns their public halves in ascending version. The loader's
 // errors never repeat a key's contents; none is printed either way.
-func loadPublicKeys(dir string, maxActive int) ([]registeredKey, error) {
-	ring, err := signing.LoadRing(keyIdentity, dir, signing.Options{MaxActive: maxActive})
+func loadPublicKeys(identity, dir string, maxActive int) ([]registeredKey, error) {
+	ring, err := signing.LoadRing(identity, dir, signing.Options{MaxActive: maxActive})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errKeysUnusable, err)
 	}
@@ -153,7 +153,7 @@ func loadPublicKeys(dir string, maxActive int) ([]registeredKey, error) {
 		if err != nil {
 			return nil, errKeysUnusable
 		}
-		keys = append(keys, registeredKey{version: v, public: pub})
+		keys = append(keys, registeredKey{identity: identity, version: v, public: pub})
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i].version < keys[j].version })
 	return keys, nil

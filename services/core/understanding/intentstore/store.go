@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -73,6 +74,10 @@ type Store struct {
 // Save appends INTENT_ADMITTED and stores the row in one transaction, the event first (REQ-AUD-001, EC-E16). actor is the principal the intent belongs to, "<kind>:<id>"
 // from the authenticated session. An error means neither the event nor the row stands.
 func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error) {
+	return s.save(ctx, actor, a, nil, nil)
+}
+
+func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answered, res *resumed) (Ref, error) {
 	if s == nil || s.Pool == nil || s.Appender == nil || s.Timeout <= 0 {
 		return Ref{}, errors.New(prefix + "the store needs a pool, an appender and a positive timeout")
 	}
@@ -105,6 +110,27 @@ func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error)
 		_ = tx.Rollback(rb)
 		return Ref{}, err
 	}
+	if ans != nil {
+		if ans.Resumed { // before the answer: the answer's event is the one directly before the admission (AnsweredBy)
+			if _, err := s.Appender.Append(ctx, tx, resumedEvent(actor, a, resumed{intentID: a.IntentID, version: a.Version - 1})); err != nil {
+				return fail(err)
+			}
+		}
+		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventAnswered,
+			ObjectRef: ans.ClarificationID, Payload: map[string]any{"clarification_id": ans.ClarificationID}}); err != nil {
+			return fail(err)
+		}
+		if ans.StateVersion > 0 {
+			if err := stillAt(ctx, tx, a.TenantID, a.CorrelationID, ans.StateVersion); err != nil {
+				return fail(err)
+			}
+		}
+	}
+	if res != nil {
+		if _, err := s.Appender.Append(ctx, tx, resumedEvent(actor, a, *res)); err != nil {
+			return fail(err)
+		}
+	}
 	st, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventAdmitted,
 		ObjectRef: a.IntentID, Payload: map[string]any{"intent_node": a.IntentNode, "intent_id": a.IntentID, "version": a.Version, "intent_hash": a.IntentHash}})
 	if err != nil {
@@ -124,12 +150,83 @@ func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, supersedes, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch, subject_ref)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)`, a.TenantID, a.IntentID, a.Version, sup, a.IntentNode, a.IntentHash, a.CorrelationID, string(a.JSON), epoch, subject); err != nil {
+		var pe *pgconn.PgError
+		if ans != nil && errors.As(err, &pe) && pe.Code == "23505" { // another answer made this version first
+			return fail(ErrMoved)
+		}
 		return fail(fmt.Errorf("%sinsert: %w", prefix, err))
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Ref{}, fmt.Errorf("%scommit: %w", prefix, err)
 	}
 	return Ref{EventID: st.EventID, Seq: st.Seq, Hash: st.Hash}, nil
+}
+
+// Answered is what an answer to a clarification adds to a save: the clarification it answers (A795 item 3, interim, relayed; A563, A743).
+type Answered struct {
+	ClarificationID string // `clr_<id>`, common.v1 ClarificationId
+	// StateVersion, when above zero, is the version of the investigation's row the answer was accepted at: if the investigation has moved since, for a message or a lapse, nothing is saved (ErrMoved).
+	StateVersion int64
+	// Resumed says that the person answered in another session than the investigation's own: INVESTIGATION_RESUMED is appended first, in the same transaction (US-11, REQ-AMB-006).
+	Resumed bool
+}
+
+// ErrMoved is an answer whose investigation moved between its reading and its saving. Neither the events nor the row stand.
+var ErrMoved = errors.New(prefix + "the investigation moved before the answer was saved")
+
+// stillAt says whether the investigation is at the version, inside the save's transaction. It is asked after the first append, which holds the tenant's Record head: every move appends too, so none can
+// come between this read and the commit.
+func stillAt(ctx context.Context, tx pgx.Tx, tenantID, correlationID string, version int64) error {
+	var at int64
+	if err := tx.QueryRow(ctx, `SELECT state_version FROM investigation WHERE tenant_id = $1 AND correlation_id = $2`, tenantID, correlationID).Scan(&at); err != nil {
+		return fmt.Errorf("%sread the investigation: %w", prefix, err)
+	}
+	if at != version {
+		return ErrMoved
+	}
+	return nil
+}
+
+const eventAnswered = "CLARIFICATION_ANSWERED"
+
+// clarificationRe is common.v1 ClarificationId.
+var clarificationRe = regexp.MustCompile(`^clr_[0-9A-Za-z]{2,32}$`)
+
+// SaveAnswering is Save for the intent version an answered clarification makes (A795 item 3): it appends CLARIFICATION_ANSWERED, then INTENT_ADMITTED, and stores the row, in one
+// transaction. The Record comes first; if any append or the row fails, none of the three stands. The answer's event carries the clarification's id and nothing of what the person
+// said (AGENT-13); its actor is the same session principal as the admission's.
+func (s *Store) SaveAnswering(ctx context.Context, actor string, a Admitted, ans Answered) (Ref, error) {
+	if !clarificationRe.MatchString(ans.ClarificationID) {
+		return Ref{}, errors.New(prefix + "the answer names no clarification")
+	}
+	if ans.Resumed && a.Version < 2 {
+		return Ref{}, errors.New(prefix + "an answer resumes a version that is there")
+	}
+	return s.save(ctx, actor, a, &ans, nil)
+}
+
+const eventResumed = "INVESTIGATION_RESUMED"
+
+// resumed is the investigation a follow-up resumes: the intent id and the version before the one saved.
+type resumed struct {
+	intentID string
+	version  int
+}
+
+func resumedEvent(actor string, a Admitted, r resumed) chain.Event {
+	return chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventResumed, ObjectRef: r.intentID,
+		Payload: map[string]any{"prior_intent_id": r.intentID, "prior_version": r.version}}
+}
+
+// SaveResuming is Save for the intent version a follow-up makes (A816, interim, relayed; REQ-INP-004, REQ-AUD-001; EC-E16): it appends INVESTIGATION_RESUMED, then INTENT_ADMITTED, and stores the
+// row, in one transaction, as SaveAnswering does for an answer. The Record comes first; if any append or the row fails, none of the three stands. The resume names the investigation by the intent
+// id and the version before the saved one, both taken from the saved version itself (it must be version 2 or more and `supersedes` must be `<intent id>@<version - 1>`), so the event cannot
+// disagree with the row; it carries nothing of the request (AGENT-13). A version that is not a follow-up is refused before anything is written.
+func (s *Store) SaveResuming(ctx context.Context, actor string, a Admitted) (Ref, error) {
+	if a.Version < 2 || a.Supersedes != fmt.Sprintf("%s@%d", a.IntentID, a.Version-1) {
+		return Ref{}, errors.New(prefix + "a resume is the version after one of the same intent, linked by supersedes")
+	}
+	return s.save(ctx, actor, a, nil, &resumed{intentID: a.IntentID, version: a.Version - 1})
 }
 
 // Reader reads admitted intents. Its Pool is the tenant login of the reader's own power (Trust or Execution; the orchestrator can read too): the tenant is the

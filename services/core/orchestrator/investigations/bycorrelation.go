@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 )
 
 // ErrAmbiguousInvestigation: more than one investigation of the tenant carries the correlation. The unique keys of the table (the investigation and the recorded input) do not
@@ -59,4 +61,64 @@ func (s *Store) SessionByCorrelation(ctx context.Context, tenantID, correlationI
 	} else {
 		return RecordedSession{PrincipalID: f.principal, PrincipalRole: *f.role, AuthnRef: *f.ref}, nil
 	}
+}
+
+// Waiting is what the continuation of an answered confirmation needs of one investigation: the stored row, the recorded input it began with and the session it recorded.
+type Waiting struct {
+	Investigation    orchestrator.Investigation
+	InputReceivedRef string
+	Session          orchestrator.Session
+}
+
+// WaitingOf reads the investigation of a correlation for the continuation of an answered confirmation (case 8; STM-01 AWAITING_CONFIRMATION to EVALUATING; INV-12). It runs in a read-only
+// transaction of the orchestrator's own login, names the tenant, and returns the stored state and version, the recorded input and the session the row holds, written at Start from the
+// verified session. It says what the row says and decides nothing: whether the state may be continued is the runner's. None, another tenant's, several, or a row with no recorded session
+// are errors, as SessionByCorrelation's, and nothing is returned.
+func (s *Store) WaitingOf(ctx context.Context, tenantID, correlationID string) (Waiting, error) {
+	if err := needDeadline(ctx); err != nil {
+		return Waiting{}, err
+	}
+	if s == nil || s.Pool == nil {
+		return Waiting{}, fmt.Errorf("%w: the store is not configured", ErrRequest)
+	}
+	if !tenantRe.MatchString(tenantID) || !correlationRe.MatchString(correlationID) {
+		return Waiting{}, fmt.Errorf("%w: a tenant or correlation is outside its pattern", ErrRequest)
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return Waiting{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
+	}
+	defer rollback(ctx, tx)
+	type row struct {
+		id, state, input, principal string
+		version                     int64
+		role, ref, issuer           *string
+	}
+	rows, err := tx.Query(ctx, `SELECT investigation_id, state, state_version, input_received_ref, principal_ref, principal_role, authn_ref, asserted_by FROM investigation WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY investigation_id LIMIT 2`, tenantID, correlationID)
+	if err != nil {
+		return Waiting{}, fmt.Errorf("%sread: %w", errPrefix, err)
+	}
+	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.id, &x.state, &x.version, &x.input, &x.principal, &x.role, &x.ref, &x.issuer)
+	})
+	if err != nil {
+		return Waiting{}, fmt.Errorf("%sread: %w", errPrefix, err)
+	}
+	switch len(found) {
+	case 0:
+		return Waiting{}, ErrNoInvestigation
+	case 1:
+	default:
+		return Waiting{}, ErrAmbiguousInvestigation
+	}
+	f := found[0]
+	if f.role == nil || f.ref == nil || f.issuer == nil || f.principal == "" {
+		return Waiting{}, ErrNoRecordedSession
+	}
+	return Waiting{
+		Investigation:    orchestrator.Investigation{ID: f.id, State: orchestrator.State(f.state), Version: f.version},
+		InputReceivedRef: f.input,
+		Session:          orchestrator.Session{TenantID: tenantID, PrincipalID: f.principal, Role: *f.role, AuthnRef: *f.ref, AssertedBy: *f.issuer},
+	}, nil
 }

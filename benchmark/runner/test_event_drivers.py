@@ -11,7 +11,7 @@ from typing import Any
 
 from benchmark.runner.drivers import driven
 from benchmark.runner.run import run_case
-from benchmark.runner.env import RunEnv
+from benchmark.runner.env import RunEnv, WebhookSender
 from benchmark.runner.test_run import Rig, Sessions, errors, plain_case, with_timeline
 from benchmark.runner.testdata import ADMIN_TOKEN, USER_TOKEN, Script
 
@@ -25,6 +25,8 @@ class Sender:
         self.delivered: list[tuple[str, str]] = []
         self.fail, self.log = fail, log if log is not None else []
 
+    kinds = frozenset({"settlement_updated", "reversal_posted", "destination_credited", "replayed"})
+
     def deliver(self, case_id: str, event: str) -> None:
         self.log.append(f"webhook:{event}")
         if self.fail is not None:
@@ -32,17 +34,17 @@ class Sender:
         self.delivered.append((case_id, event))
 
 
-def with_sender(env: RunEnv, sender: Sender | None) -> RunEnv:
+def with_sender(env: RunEnv, sender: WebhookSender | None) -> RunEnv:
     return RunEnv(**{**env.__dict__, "webhooks": sender})
 
 
 class Driven(unittest.TestCase):
-    def test_only_the_two_named_webhook_kinds_are_driven_and_only_with_a_sender(self) -> None:
+    def test_a_webhook_kind_is_driven_only_with_a_sender_and_no_unknown_kind_is(self) -> None:
         for name in ("settlement_updated", "reversal_posted"):
             self.assertTrue(driven(f"webhook:{name}", webhooks=True), name)
             self.assertFalse(driven(f"webhook:{name}"), name)
             self.assertFalse(driven(f"webhook:{name}", webhooks=False), name)
-        for other in ("webhook:destination_credited", "webhook:forged_signature", "webhook:replayed", "webhook:", "webhook:settlement_updated:x", "webhook:Settlement_Updated"):
+        for other in ("webhook:forged_signature", "webhook:", "webhook:settlement_updated:x", "webhook:Settlement_Updated"):
             self.assertFalse(driven(other, webhooks=True), other)
 
     def test_a_resume_on_the_same_channel_is_driven_and_no_other_resume_is(self) -> None:
@@ -83,14 +85,14 @@ class Webhooks(unittest.TestCase):
         with Rig() as rig:
             real_advance = rig.env.control.advance
 
-            def advance(by: str) -> Json:
-                log.append(f"clock_advance:{by}")
-                return real_advance(by)
+            def advance(seconds: int) -> None:
+                log.append(f"clock_advance:{seconds}")
+                real_advance(seconds)
 
             rig.env.control.advance = advance  # type: ignore[method-assign]
             result = run_case(with_sender(rig.env, sender), lc)
         self.assertEqual(result["status"], "COMPLETED", result["error"])
-        self.assertEqual(log, ["webhook:settlement_updated", "clock_advance:PT31S", "webhook:reversal_posted"])
+        self.assertEqual(log, ["webhook:settlement_updated", "clock_advance:31", "webhook:reversal_posted"])
 
     def test_a_failing_sender_is_an_error_naming_the_class_and_never_a_skip(self) -> None:
         sender = Sender(fail=RuntimeError("secret detail that must not travel"))
@@ -103,7 +105,7 @@ class Webhooks(unittest.TestCase):
 
     def test_one_unsupported_event_among_driven_ones_still_fails_the_whole_case(self) -> None:
         sender = Sender()
-        lc = with_timeline(plain_case(), ["webhook:settlement_updated", "webhook:destination_credited"])
+        lc = with_timeline(plain_case(), ["webhook:settlement_updated", "webhook:forged_signature"])
         with Rig() as rig:
             result = run_case(with_sender(rig.env, sender), lc)
             self.assertEqual(rig.noema.requests, [])
@@ -125,11 +127,12 @@ class Resume(unittest.TestCase):
     def test_a_resume_asks_for_the_same_principal_again_and_sends_the_later_turn_with_that_token(self) -> None:
         lc = with_timeline(plain_case(), ["session_resume:same_channel"], turns=["The one ending 1234"])
         with Rig() as rig:
-            tokens = iter([USER_TOKEN, ADMIN_TOKEN, USER_TOKEN, USER_TOKEN])
+            own = (lc.case["principal"]["principal_id"], tuple(lc.case["principal"]["roles"]))
+            tokens = iter([USER_TOKEN, ADMIN_TOKEN])  # the case's principal: once to start, once for the resume; an audit read (A1293 reads the Record while settling) is the user token
 
             def token_for(principal_id: str, roles: list[str]) -> str:
                 rig.sessions.asked.append((principal_id, tuple(roles)))
-                return next(tokens)
+                return next(tokens) if (principal_id, tuple(roles)) == own else USER_TOKEN
 
             rig.sessions.token_for = token_for  # type: ignore[method-assign]
             result = run_case(rig.env, lc)
@@ -145,11 +148,10 @@ class Resume(unittest.TestCase):
         """A682: a resume does not move the simulated clock (offsets order events and are not waited for; only `clock_advance` moves it)."""
         lc = with_timeline(plain_case(), ["session_resume:same_channel"], turns=["The one ending 1234"], at="+02:00:00")
         with Rig() as rig:
-            moved: list[str] = []
+            moved: list[int] = []
 
-            def advance(by: str) -> Json:
-                moved.append(by)
-                return {}
+            def advance(seconds: int) -> None:
+                moved.append(seconds)
 
             rig.env.control.advance = advance  # type: ignore[method-assign]
             result = run_case(rig.env, lc)

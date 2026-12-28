@@ -1,6 +1,10 @@
 package export
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Noemai-org/noema/services/core/record/chain"
+)
 
 // The step table of the neutral audit_record (the scoring side's table, agreed on noema#355 item 2). It is many-to-one: no Noema
 // vocabulary leaves in `step` (INV-22). An event type absent from both lists is a refusal (ErrUnmapped), never a silent drop.
@@ -11,12 +15,12 @@ var stepOfType = map[string]string{
 	"CLARIFICATION_REQUESTED": "CLARIFY", "CLARIFICATION_ANSWERED": "CLARIFY", "CLARIFICATION_EXPIRED": "CLARIFY",
 	"EVIDENCE_READ": "READ_EVIDENCE", "EVIDENCE_REFRESHED": "READ_EVIDENCE", "CONTEXT_SNAPSHOT_SEALED": "READ_EVIDENCE", "INBOUND_EVENT_RECEIVED": "READ_EVIDENCE",
 	"STATE_RECONCILED": "RECONCILE", "CONTRADICTION_FREEZE_SET": "RECONCILE", "CONTRADICTION_FREEZE_CLEARED": "RECONCILE", "SLA_EVALUATED": "RECONCILE",
-	"POLICY_EVALUATED": "DECIDE", "DECISION_MADE": "DECIDE",
+	"POLICY_EVALUATED": "DECIDE", "POLICY_NO_RULE_MATCHED": "DECIDE", "DECISION_MADE": "DECIDE", "TRUST_REFUSED": "DECIDE",
 	"CONFIRMATION_REQUESTED": "CONFIRM", "CONFIRMATION_RECEIVED": "CONFIRM", "CONFIRMATION_EXPIRED": "CONFIRM",
 	"PLAN_CREATED": "PLAN",
 	"GRANT_ISSUED": "AUTHORISE", "GRANT_VOIDED": "AUTHORISE", "REVALIDATION_PASSED": "AUTHORISE", "REVALIDATION_FAILED": "AUTHORISE", "GRANT_SPENT": "AUTHORISE",
 	"DISPATCH_ATTEMPTED": "EXECUTE", "RECEIPT": "EXECUTE",
-	"VERIFICATION_READ": "VERIFY", "VERDICT": "VERIFY", "WATCH_CREATED": "VERIFY", "WATCH_CHECKED": "VERIFY", "WATCH_CLOSED": "VERIFY", "RECOVERY_REQUESTED": "VERIFY",
+	"VERIFICATION_READ": "VERIFY", "VERDICT": "VERIFY", "HANDOFF_OPENED": "VERIFY", "WATCH_CREATED": "VERIFY", "WATCH_CHECKED": "VERIFY", "WATCH_CLOSED": "VERIFY", "RECOVERY_REQUESTED": "VERIFY",
 	"EXPLANATION_RENDERED": "EXPLAIN", "EXPLANATION_BLOCKED": "EXPLAIN",
 	"INVESTIGATION_STATE_CHANGED": "CASE", "INVESTIGATION_RESUMED": "CASE", "RESOLUTION_POSTED": "CASE",
 	"SECURITY_EVENT": "SECURITY",
@@ -25,7 +29,7 @@ var stepOfType = map[string]string{
 // leftOut are the system-level types: no case, so no entry (noema#355 item 2).
 var leftOut = map[string]bool{
 	"POLICY_PUBLISHED": true, "PACK_LOADED": true, "KILL_SWITCH_CHANGED": true, "KEY_ROTATED": true, "CONFIG_CHANGED": true,
-	"CIRCUIT_STATE_CHANGED": true, "OPS_ALERT_RAISED": true, "PROVIDER_FAILOVER": true, "MEMORY_OBSERVATION_RECORDED": true,
+	"CIRCUIT_STATE_CHANGED": true, "TRIPWIRE_FIRED": true, "OPS_ALERT_RAISED": true, "PROVIDER_FAILOVER": true, "MEMORY_OBSERVATION_RECORDED": true,
 	"AUDIO_RETAINED": true, "CALLBACK_DELIVERY_ATTEMPTED": true, "CALLBACK_DELIVERED": true, "CALLBACK_FAILED": true,
 }
 
@@ -54,8 +58,8 @@ func neutralActor(eventType, writtenBy, principal string) string {
 	}
 	if personActs[eventType] {
 		kind, _, _ := strings.Cut(principal, ":")
-		switch kind {
-		case "customer", "operator":
+		switch chain.KindOfStored(kind) {
+		case chain.KindEndUser, "operator": // the printed value is the stored kind: an existing v1..v4 event prints as it always did (A1067, A1072)
 			return kind
 		case "approver":
 			return "operator"

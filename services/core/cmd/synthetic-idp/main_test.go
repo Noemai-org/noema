@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"os"
@@ -204,5 +206,68 @@ func TestTheIssuerMintsUsrIDsOfTheContractAndNothingElse(t *testing.T) {
 		if err != nil || p.ID != id {
 			t.Errorf("%s: verified as %q, %v", id, p.ID, err)
 		}
+	}
+}
+
+// A828 item 4: the approval token has its own audience, carries auth_time and amr, and is for the role approver only.
+func claimsOf(t *testing.T, tok string) map[string]any {
+	t.Helper()
+	parts := strings.Split(tok, ".")
+	if len(parts) != 3 {
+		t.Fatalf("not a token: %q", tok)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestTheApprovalTokenCarriesAuthTimeAmrAndItsOwnAudience(t *testing.T) {
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	tok, err := mintToken(t, dir, clk, "-aud", "approver", "-role", "approver", "-auth-ago", "90s", "-amr", "pwd", "-amr", "otp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := claimsOf(t, tok)
+	if c["aud"] != "approver" || c["auth_time"] != float64(epoch.Add(-90*time.Second).Unix()) || len(c["amr"].([]any)) != 2 || c["amr"].([]any)[0] != "pwd" || c["amr"].([]any)[1] != "otp" {
+		t.Fatalf("claims %v", c)
+	}
+	if _, err := verifierFor(t, dir, "idp-k1", clk).Verify(tok); err == nil {
+		t.Fatal("the core's session verifier accepted an approval token: the audiences are not separate")
+	}
+}
+
+func TestOnlyTheApprovalTokenMayCarryAuthTimeAndAmr(t *testing.T) {
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	for name, extra := range map[string][]string{
+		"an ordinary token with auth-ago":        {"-auth-ago", "1m"},
+		"an ordinary token with amr":             {"-amr", "pwd"},
+		"the approver audience for a customer":   {"-aud", "approver", "-role", "customer", "-auth-ago", "1m", "-amr", "pwd"},
+		"the approver audience for ops":          {"-aud", "approver", "-role", "ops", "-auth-ago", "1m", "-amr", "pwd"},
+		"the approver audience without auth-ago": {"-aud", "approver", "-role", "approver", "-amr", "pwd"},
+		"the approver audience without amr":      {"-aud", "approver", "-role", "approver", "-auth-ago", "1m"},
+		"a negative auth-ago":                    {"-aud", "approver", "-role", "approver", "-auth-ago", "-1m", "-amr", "pwd"},
+		"an auth-ago over a day":                 {"-aud", "approver", "-role", "approver", "-auth-ago", "25h", "-amr", "pwd"},
+		"an amr that is not a method name":       {"-aud", "approver", "-role", "approver", "-auth-ago", "1m", "-amr", "PWD 1"},
+		"the same amr twice":                     {"-aud", "approver", "-role", "approver", "-auth-ago", "1m", "-amr", "pwd", "-amr", "pwd"},
+		"five amr values":                        {"-aud", "approver", "-role", "approver", "-auth-ago", "1m", "-amr", "aa", "-amr", "bb", "-amr", "cc", "-amr", "dd", "-amr", "ee"},
+	} {
+		if tok, err := mintToken(t, dir, clk, extra...); err == nil || tok != "" {
+			t.Errorf("%s: issued %q, err %v", name, tok, err)
+		}
+	}
+	tok, err := mintToken(t, dir, clk, "-role", "approver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := claimsOf(t, tok); c["auth_time"] != nil || c["amr"] != nil {
+		t.Fatalf("an ordinary token carries %v", c)
 	}
 }

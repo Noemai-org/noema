@@ -17,11 +17,11 @@ import re
 
 _MONEY = re.compile(r"[A-Z]{3} [0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{2})?")
 MAX_MONEY_INTEGER_DIGITS = 9
-_PREFIX_LENGTH = len("NGN ")
+_PREFIX_LENGTH = len("XXX ")
 
 
 def is_money(text: str) -> bool:
-    """True when the whole of `text` is a money string. `fullmatch` has no end-of-line leniency: "NGN 12,345.00\\n" is not one."""
+    """True when the whole of `text` is a money string. `fullmatch` has no end-of-line leniency: "XXX 12,345.00\\n" is not one."""
     if _MONEY.fullmatch(text) is None:
         return False
     integer_part = text[_PREFIX_LENGTH:].partition(".")[0]

@@ -1,4 +1,27 @@
-# noema_model/understanding/gate
+# services/model/noema_model/understanding/gate
+
+Date: 2026-12-06 · Status: built; the model service's side of the schema gate
+
+## What this is for
+
+The gate checks the proposal an Intent Compiler produced before anything trusts it. `SchemaGate.check(raw, Context)` returns either a validated object or a sorted list of reasons. It repairs nothing, signs nothing, has no clock and never raises. The core has its own second gate.
+
+## Tasks and requirements
+
+Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `current_status` can lag the code.
+
+- UND-04 – Schema gate in the model service and again in core – tasks.csv says Done, blocked: false
+- UND-05 – Intent Compiler on the pack – tasks.csv says In progress, blocked: true
+- PCK-01 – Pack v1 rewritten to SoT §15.3 shapes against the CON-01 pack schema (DEC C2, C3) – tasks.csv says Done, blocked: false
+
+- PERD REQs: REQ-INT-001, REQ-INT-002, REQ-INP-002.
+- SoT IDs cited by the code: INV-02, INV-12; rulings A166, A173, A195 (named in the code).
+
+## What is done
+
+`gate.py` (`SchemaGate`, `Reason`, `Context`); `tests/test_intent_gate.py`.
+
+### Detail kept from the earlier README
 
 The model service's side of the schema gate (UND-04; REQ-INT-001, REQ-INT-002, REQ-INP-002; INV-02, INV-12). The core has the second gate (noema#453, `services/core/understanding`); this is the first. Updated 13 Nov 2026.
 
@@ -30,3 +53,33 @@ The value of `sig` in a validated proposal is the marker `UNSIGNED` (the contrac
 **Contract version, and what this gate validates.** The model half validates the proposal as an **`intent-object.v3`-shaped document** (`IntentObjectV3`, slots by `intent-slot.v2`; confidence is an integer in basis points, 0 to 10000, ruling A173, because the canonical JSON the Record signs refuses non-integers) whose two identity members carry the neutral marker `UNSET`. It is the proposal, not the object the core admits: **the core builds the object** (the core's gate still decodes v1 until its own move to v3, a separate change), writes the identity from the session, then hashes and signs it (ruling A166, items 1 and 5). A dedicated proposal contract would be a contract change (AGENT-15) with C1 as co-owner; none is proposed.
 
 **Tests.** `pytest tests/test_intent_gate.py` from `services/model/`: a 30-row rejection table, every member missing, unknown members at five depths, a 10,000-case unknown-member fuzz, totality and determinism over arbitrary bytes, pathological input, and "no reason carries text of the object". `mypy --strict` is clean.
+
+## What is not done
+
+The prompt, the provider call and object assembly are in other folders. `PackView` is a protocol; the pack's intent nodes folder `packs/fintech/intents/` is empty on 2026-12-06. A dedicated proposal contract was not proposed (would need AGENT-15 steps).
+
+## Blockers and constraints
+
+The model service never signs; `sig` in a proposal is refused. A reason names the rule and never quotes the object. The core builds, hashes and signs the object (ruling A166).
+
+## What it needs
+
+The core's own move to `intent-object.v3` (a separate change per the earlier README); PCK-01's pack nodes.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| Compiler | calls the gate | [services/model/noema_model/understanding/compiler/README.md](../compiler/README.md) |
+| Contracts | intent-object schema | [contracts/README.md](../../../../../contracts/README.md) |
+| Core understanding | the second gate | [services/core](../../../../core) |
+| Packs | pack nodes the gate checks against | [packs/README.md](../../../../../packs/README.md) |
+| CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../../../../.github/workflows/model.yml) |
+
+## How to run its tests
+
+From `services/model/`: `python -m pytest tests/test_intent_gate.py`. The full suite is `python -m pytest`; CI runs it in `.github/workflows/model.yml`.
+
+## Sources and gaps
+
+Read: the old README (kept), tasks.csv. UND-04 is Done in tasks.csv.

@@ -26,7 +26,7 @@ const leakyText = "boom for ten_aa at host=db.internal password=hunter2 /etc/noe
 var errLeaky = errors.New(leakyText)
 
 // commonLeaks is what no error text of the package may hold. The lower-cased text is searched.
-var commonLeaks = []string{"ten_aa", "fin.pol", "@3.1", "sqlstate", "error:", "fatal", "pgx", "pq", "postgres://", "host=", "password", "/etc/", "/tmp", ".pem", "127.0.0.1", "localhost",
+var commonLeaks = []string{"ten_aa", "sim.pol", "@3.1", "sqlstate", "error:", "fatal", "pgx", "pq", "postgres://", "host=", "password", "/etc/", "/tmp", ".pem", "127.0.0.1", "localhost",
 	"policy_publication", "core-trust", "permission denied", "terminating", "closed pool", "duplicate key", "unique", "hunter2", "db.internal", "adm_synth01"}
 
 func assertFixedText(t *testing.T, err error, extra ...string) {
@@ -54,7 +54,7 @@ func pgCause(t *testing.T, err error, code string) {
 }
 
 func request() policystore.Request {
-	return policystore.Request{TenantID: tenantA, CorrelationID: "corr_pub0001", PolicyID: "fin.pol", Version: "3.1", DocumentHash: testDocHash}
+	return policystore.Request{TenantID: tenantA, CorrelationID: "corr_pub0001", PolicyID: "sim.pol", Version: "3.1", DocumentHash: testDocHash}
 }
 
 type leakySigner struct{}
@@ -82,10 +82,10 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 			}},
 		{name: "a version that is not higher: ErrNotNewer, with no policy and no version in the text",
 			run: func(t *testing.T, w *world) error {
-				if err := w.publish(t, w.trustA, tenantA, "fin.pol", "3.1"); err != nil {
+				if err := w.publish(t, w.opA, tenantA, "sim.pol", "3.1"); err != nil {
 					t.Fatal(err)
 				}
-				return w.publish(t, w.trustA, tenantA, "fin.pol", "3.1")
+				return w.publish(t, w.opA, tenantA, "sim.pol", "3.1")
 			},
 			check: func(t *testing.T, err error) {
 				if !errors.Is(err, policystore.ErrNotNewer) {
@@ -97,13 +97,13 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 				}
 			}},
 		{name: "insert: the login may not publish",
-			run: func(t *testing.T, w *world) error { return w.publish(t, w.execA, tenantA, "fin.pol", "3.1") },
+			run: func(t *testing.T, w *world) error { return w.publish(t, w.execA, tenantA, "sim.pol", "3.1") },
 			check: func(t *testing.T, err error) {
 				pgCause(t, err, "42501")
 			}},
 		{name: "insert: the session is terminated",
 			run: func(t *testing.T, w *world) error {
-				tx, err := w.trustA.Begin(ctx(t))
+				tx, err := w.opA.Begin(ctx(t))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -122,7 +122,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 					t.Errorf("the cause is not kept: %v", err)
 				}
 			}},
-		{name: "append: there is no signer for core-trust",
+		{name: "append: there is no signer for admin",
 			run: func(t *testing.T, w *world) error {
 				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: map[string]chain.Signer{}}})
 			},
@@ -134,7 +134,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 		{name: "append: the signer fails with a leaky text",
 			extra: []string{"boom"},
 			run: func(t *testing.T, w *world) error {
-				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: map[string]chain.Signer{"core-trust": leakySigner{}}}})
+				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: map[string]chain.Signer{"admin": leakySigner{}}}})
 			},
 			check: func(t *testing.T, err error) {
 				if !errors.Is(err, errLeaky) {
@@ -143,7 +143,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 			}},
 		{name: "append: the database refuses the signature",
 			run: func(t *testing.T, w *world) error {
-				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: recordsig.Local("another world", nil, "core-trust")}})
+				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: recordsig.Local("another world", nil, "admin")}})
 			},
 			check: func(t *testing.T, err error) {
 				pgCause(t, err, "")
@@ -162,10 +162,10 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 	}
 }
 
-// publishWith publishes the request with another store, in a transaction of the tenant's Trust login that is rolled back.
+// publishWith publishes the request with another store, in a transaction of the tenant's admin login that is rolled back.
 func (w *world) publishWith(t *testing.T, s *policystore.Store) error {
 	t.Helper()
-	tx, err := w.trustA.Begin(ctx(t))
+	tx, err := w.opA.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,11 +177,11 @@ func (w *world) publishWith(t *testing.T, s *policystore.Store) error {
 func TestEveryErrorOfTheReadsHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 	reads := map[string]func(q any) error{
 		"Active": func(q any) error {
-			_, err := policystore.Active(ctx(t), q.(policystore.Queryer), tenantA, "fin.pol")
+			_, err := policystore.Active(ctx(t), q.(policystore.Queryer), tenantA, "sim.pol")
 			return err
 		},
 		"Published": func(q any) error {
-			_, err := policystore.Published(ctx(t), q.(policystore.Querier), tenantA, "fin.pol")
+			_, err := policystore.Published(ctx(t), q.(policystore.Querier), tenantA, "sim.pol")
 			return err
 		},
 	}
@@ -234,8 +234,8 @@ func TestEveryErrorOfTheReadsHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 	// The remaining sites cannot be reached by closing, refusing or terminating a connection: the query is accepted and the failure is in the result. They are provoked on a real
 	// connection all the same: a pool of the tenant's real Trust login whose search_path puts a test-owned view named policy_publication before the table, so the unchanged query
 	// runs on the real server and the real driver and the failure is a value the destination cannot take, or an error the server raises while the rows are read.
-	const nullVersion = `SELECT 'ten_aa'::text AS tenant_id, 'fin.pol'::text AS policy_id, NULL::text AS version, ARRAY[1] AS version_key, now() AS published_at, NULL::text AS document_hash`
-	const divides = `SELECT 'ten_aa'::text AS tenant_id, 'fin.pol'::text AS policy_id, (CASE WHEN n = 2 THEN 1 / (n - 2) ELSE n END)::text AS version, ARRAY[n] AS version_key, now() AS published_at, NULL::text AS document_hash FROM generate_series(1, 3) AS n`
+	const nullVersion = `SELECT 'ten_aa'::text AS tenant_id, 'sim.pol'::text AS policy_id, NULL::text AS version, ARRAY[1] AS version_key, now() AS published_at, NULL::text AS document_hash`
+	const divides = `SELECT 'ten_aa'::text AS tenant_id, 'sim.pol'::text AS policy_id, (CASE WHEN n = 2 THEN 1 / (n - 2) ELSE n END)::text AS version, ARRAY[n] AS version_key, now() AS published_at, NULL::text AS document_hash FROM generate_series(1, 3) AS n`
 	t.Run("Active: a row cannot be scanned: the server's version is NULL", func(t *testing.T) {
 		w := newWorld(t)
 		err := reads["Active"](w.shadowedPublications(t, nullVersion))

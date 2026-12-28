@@ -11,11 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/classname"
 	"github.com/Noemai-org/noema/services/core/platform/masking"
 )
 
@@ -42,14 +44,54 @@ func (t Templates) WithMaskingLimits(l masking.Limits) Templates {
 	return t
 }
 
+// ErrTemplateCollision is returned by Merge when two packs hold a template under the same locale and key: the merge never picks one (A1538).
+var ErrTemplateCollision = errors.New("explanation: two packs hold a template under one locale and key")
+
+// Merge returns the templates of both packs, merged by locale. Each entry keeps the version of the bytes it came from. A key both hold is ErrTemplateCollision, never an override. The masking
+// limit is the receiver's; the caller compares the packs' limits and refuses a difference. Neither argument is changed.
+func (t Templates) Merge(o Templates) (Templates, error) {
+	out := Templates{byLocale: make(map[string]map[string]entry, len(t.byLocale)+len(o.byLocale)), masking: t.masking}
+	for loc, m := range t.byLocale {
+		out.byLocale[loc] = make(map[string]entry, len(m))
+		for k, e := range m {
+			out.byLocale[loc][k] = e
+		}
+	}
+	for loc, m := range o.byLocale {
+		if out.byLocale[loc] == nil {
+			out.byLocale[loc] = make(map[string]entry, len(m))
+		}
+		for k, e := range m {
+			if _, dup := out.byLocale[loc][k]; dup {
+				return Templates{}, ErrTemplateCollision
+			}
+			out.byLocale[loc][k] = e
+		}
+	}
+	return out, nil
+}
+
 // LoadTemplates reads <dir>/<locale>.json for each locale. A missing file, a file that is not a JSON object of strings, or an empty text is an error.
 func LoadTemplates(dir string, locales []string) (Templates, error) {
-	t := Templates{byLocale: map[string]map[string]entry{}}
+	raws := make(map[string][]byte, len(locales))
 	for _, loc := range locales {
 		raw, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf(templatePath, loc))) // #nosec G304 -- the directory is configuration
 		if err != nil {
 			return Templates{}, fmt.Errorf("explanation: template file for %s: %w", loc, err)
 		}
+		raws[loc] = raw
+	}
+	return ParseTemplates(raws)
+}
+
+// ParseTemplates reads the template file of each locale from its bytes, the way LoadTemplates reads the files (A1046: the manifest pins the bytes, and nothing is read a second time). No locale, a
+// document that is not a JSON object of strings, and an empty text are an error. The version of a template is the hash of the bytes it was read from.
+func ParseTemplates(raws map[string][]byte) (Templates, error) {
+	if len(raws) == 0 {
+		return Templates{}, errors.New("explanation: no template file")
+	}
+	t := Templates{byLocale: map[string]map[string]entry{}}
+	for loc, raw := range raws {
 		var doc map[string]string
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			return Templates{}, fmt.Errorf("explanation: %s is not an object of strings: %w", loc, err)
@@ -79,6 +121,11 @@ func LoadForbidden(dir, locale string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("explanation: forbidden-claim file for %s: %w", locale, err)
 	}
+	return ParseForbidden(locale, raw)
+}
+
+// ParseForbidden reads a locale's forbidden-claim patterns from the bytes of its file, with the rules of LoadForbidden.
+func ParseForbidden(locale string, raw []byte) ([]string, error) {
 	var patterns []string
 	if err := json.Unmarshal(raw, &patterns); err != nil {
 		return nil, fmt.Errorf("explanation: the forbidden-claim file for %s is not an array of strings: %w", locale, err)
@@ -152,11 +199,14 @@ func selects(want, id string) bool {
 func (r Rendered) FromRenderer() bool { return r.sealed }
 
 // Fallback renders the pack template for the facts' locale, outcome and classification. The whole text is one template-bound claim.
-func Fallback(t Templates, f contracts.ExplanationFactsV2) (Rendered, error) {
-	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification)
+func Fallback(t Templates, f contracts.ExplanationFactsV3) (Rendered, error) {
+	return fallback(t, f, t.summaryKey(f))
 }
 
-// Part is one part of the customer's answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
+// Answer is the contract's answer in parts (A1957), under this package's own name for it.
+type Answer = contracts.CustomerAnswerV1
+
+// Part is one part of the answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
 // two-segment key.
 type Part string
 
@@ -178,7 +228,7 @@ func Parts() []Part {
 
 // FallbackPart renders the pack template of one part for the facts' locale, outcome and classification. A part outside the closed list, or one the pack does not hold, is
 // ErrNoTemplate: nothing is borrowed from the summary, another part or another class. The text is one template-bound claim, like the summary's, and goes through Validate.
-func FallbackPart(t Templates, f contracts.ExplanationFactsV2, p Part) (Rendered, error) {
+func FallbackPart(t Templates, f contracts.ExplanationFactsV3, p Part) (Rendered, error) {
 	ok := false
 	for _, known := range Parts() {
 		ok = ok || known == p
@@ -186,10 +236,27 @@ func FallbackPart(t Templates, f contracts.ExplanationFactsV2, p Part) (Rendered
 	if !ok {
 		return Rendered{}, fmt.Errorf("%w: %q is not a part of the answer", ErrNoTemplate, string(p))
 	}
-	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification+"/"+string(p))
+	return fallback(t, f, t.summaryKey(f)+"/"+string(p))
 }
 
-func fallback(t Templates, f contracts.ExplanationFactsV2, key string) (Rendered, error) {
+// summaryKey is the key of the summary template the facts select: `<outcome_id>/<classification>`. Where the pack holds none for a renamed classification (A1067), the key is the one the pack
+// holds under the other name of the same class, so a pack and a snapshot may each use either name (A1544; the packs' keys are not renamed, DEBT-77). Nothing else is tried: a verdict, a reject
+// reason and a class with no template keep their own key.
+func (t Templates) summaryKey(f contracts.ExplanationFactsV3) string {
+	outcome, held := string(f.OutcomeId)+"/", t.byLocale[string(f.Locale)]
+	if _, ok := held[outcome+f.Classification]; ok {
+		return outcome + f.Classification
+	}
+	for _, name := range []func(string) (string, bool){classname.Old, classname.Current} {
+		other, _ := name(f.Classification)
+		if _, ok := held[outcome+other]; ok && other != "" {
+			return outcome + other
+		}
+	}
+	return outcome + f.Classification
+}
+
+func fallback(t Templates, f contracts.ExplanationFactsV3, key string) (Rendered, error) {
 	locale := string(f.Locale)
 	e, ok := t.byLocale[locale][key]
 	if !ok {
@@ -218,7 +285,7 @@ var openers = map[string]bool{"a": true, "an": true, "the": true, "this": true, 
 	"was": true, "were": true, "has": true, "have": true, "had": true, "will": true, "can": true, "could": true, "may": true, "about": true, "for": true, "on": true, "at": true,
 	"in": true, "to": true, "of": true, "as": true, "by": true, "with": true, "do": true, "does": true, "did": true}
 
-func factStrings(f contracts.ExplanationFactsV2) []string {
+func factStrings(f contracts.ExplanationFactsV3) []string {
 	var out []string
 	for _, fact := range f.Facts {
 		out = append(out, fact.ValueMasked, fact.SourceLabel, string(fact.AsOf))
@@ -267,7 +334,7 @@ func (t Templates) vocabulary(locale string) map[string]bool {
 // Validate runs the four checks of PERD 31.2 and the forbidden-claim patterns (pack data, passed in). It returns every problem; none means the text may be shown.
 // 1. every sentence is covered by a claim bound to a fact of the input or to the rendered template; 2. every figure, time or masked identifier in the text appears in
 // the facts; 3. no forbidden pattern matches; 4. no unmasked digit run longer than the pack's masking limit (4 in the fintech pack, PERD 31.2).
-func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden []string) []string {
+func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
 	var out []string
 	known := map[string]bool{}
 	for _, fact := range f.Facts {
@@ -276,9 +343,9 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden
 			known[fact.FactId] = false // fail closed: a duplicated id supports no claim
 			continue
 		}
-		known[fact.FactId] = fact.FactStatus == contracts.ExplanationFactsV2FactsItemFactStatusKNOWN
+		known[fact.FactId] = fact.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN
 	}
-	want := string(f.Locale) + "/" + string(f.OutcomeId) + "/" + f.Classification
+	want := string(f.Locale) + "/" + t.summaryKey(f)
 	covered := make([]string, 0, len(r.Claims))
 	for i, c := range r.Claims {
 		if !strings.Contains(r.Text, c.Span) || strings.TrimSpace(c.Span) == "" {
@@ -335,7 +402,24 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden
 		}
 		covered = append(covered, c.Span)
 	}
-	for _, s := range sentences(r.Text) {
+	return append(out, textProblems(t, r.Text, covered, []Rendered{r}, f, forbidden)...)
+}
+
+// validateJoined runs the checks of a text over parts that each passed Validate, joined as a person reads them: a claim or a figure that only the parts together make is found here.
+func validateJoined(t Templates, text string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+	var spans []string
+	for _, r := range parts {
+		for _, c := range r.Claims {
+			spans = append(spans, c.Span)
+		}
+	}
+	return textProblems(t, text, spans, parts, f, forbidden)
+}
+
+// textProblems is checks 1 to 4 of a text, whose valid claims cover the spans and whose parts are rendered templates.
+func textProblems(t Templates, text string, covered []string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+	var out []string
+	for _, s := range sentences(text) {
 		ok := false
 		for _, span := range covered {
 			if strings.Contains(span, s) {
@@ -348,8 +432,8 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden
 		}
 	}
 	allowed := figureSet(factStrings(f))
-	for _, fig := range figure.FindAllString(r.Text, -1) {
-		if !allowed[normalFigure(fig)] && !coveredByTemplateOnly(t, r, f, fig) {
+	for _, fig := range figure.FindAllString(text, -1) {
+		if !allowed[normalFigure(fig)] && !slices.ContainsFunc(parts, func(r Rendered) bool { return coveredByTemplateOnly(t, r, f, fig) }) {
 			out = append(out, fmt.Sprintf("check 2: %q is not a figure of the facts", fig))
 		}
 	}
@@ -362,7 +446,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden
 			vocab[w] = true
 		}
 	}
-	for _, w := range words.FindAllString(r.Text, -1) {
+	for _, w := range words.FindAllString(text, -1) {
 		if lw := strings.ToLower(w); !vocab[lw] && !openers[lw] {
 			out = append(out, fmt.Sprintf("check 2: the word %q is not in the facts or the pack's reviewed vocabulary (a name or an invented term)", w))
 		}
@@ -373,17 +457,17 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden
 			out = append(out, fmt.Sprintf("check 3: the forbidden pattern %q is invalid", p))
 			continue
 		}
-		if re.MatchString(r.Text) {
+		if re.MatchString(text) {
 			out = append(out, fmt.Sprintf("check 3: matches the forbidden pattern %q", p))
 		}
 	}
-	if strings.ContainsAny(r.Text, "{}") {
+	if strings.ContainsAny(text, "{}") {
 		out = append(out, "check 2: the text holds a brace, so a placeholder was not filled or a value was injected")
 	}
 	if !t.masking.Loaded() {
 		return append(out, "check 4: the masking limit is not loaded")
 	}
-	for _, run := range digitRun.FindAllString(r.Text, -1) {
+	for _, run := range digitRun.FindAllString(text, -1) {
 		if n := utf8.RuneCountInString(run); n > t.masking.MaxUnmaskedRun() {
 			out = append(out, fmt.Sprintf("check 4: an unmasked digit run of %d", n))
 		}
@@ -392,7 +476,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV2, forbidden
 }
 
 // coveredByTemplateOnly reports whether a figure sits only inside spans bound to the rendered template: pack text is reviewed data and not a model's claim.
-func coveredByTemplateOnly(t Templates, r Rendered, f contracts.ExplanationFactsV2, fig string) bool {
+func coveredByTemplateOnly(t Templates, r Rendered, f contracts.ExplanationFactsV3, fig string) bool {
 	for _, c := range r.Claims {
 		text, ok := t.text(c.TemplateID)
 		if !ok || c.TemplateID != r.TemplateID {
@@ -448,5 +532,56 @@ func (t Templates) Locales() []string {
 		out = append(out, l)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// ErrNoQuestion is returned for a question key or a locale the templates do not hold, or a key that is not a question key.
+var ErrNoQuestion = errors.New("explanation: no question text for this key and locale")
+
+// Question is the text of a declared question key in one locale (A757): the pack's own words, fixed, with nothing of the customer's in them. It never falls back to another locale and never
+// returns the key. A key of the form `<outcome>/<classification>` names an explanation template and is not a question.
+func (t Templates) Question(locale, key string) (string, error) {
+	if locale == "" || key == "" || strings.Contains(key, "/") {
+		return "", ErrNoQuestion
+	}
+	e, found := t.byLocale[locale][key]
+	if !found || strings.TrimSpace(e.text) == "" {
+		return "", ErrNoQuestion
+	}
+	return e.text, nil
+}
+
+// ExplainedByVerdict is the set of outcome ids whose templates the pack keys by an Outcome verdict, `<outcome>/<VERDICT>` with the verdict one of the contract's (A1649). It is read from the
+// pack's own keys: core names no outcome. An outcome whose keys are all classifications is not in the set.
+func (t Templates) ExplainedByVerdict() map[string]bool {
+	verdicts := map[string]bool{}
+	for _, v := range []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictACHIEVED, contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED, contracts.EnumsV1VerdictPENDINGEXTERNAL,
+		contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED} {
+		verdicts[string(v)] = true
+	}
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			outcome, variant, ok := strings.Cut(key, "/")
+			if ok && verdicts[variant] {
+				out[outcome] = true
+			}
+		}
+	}
+	return out
+}
+
+// ExplainableRejects is the set of reason codes of a Trust REJECT the pack declares explainable for the outcome (A1650, A1655): the pack keys a template `<outcome>/REJECT_<REASON>` for each. It
+// is read from the pack's own keys: core names no reason and no outcome.
+func (t Templates) ExplainableRejects(outcome string) map[string]bool {
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			o, variant, ok := strings.Cut(key, "/")
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" && !strings.Contains(reason, "/") { // a key with a further "/" is a part of that refusal's text
+				out[reason] = true
+			}
+		}
+	}
 	return out
 }

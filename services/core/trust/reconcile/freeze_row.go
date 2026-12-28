@@ -32,6 +32,49 @@ type FreezeSet struct {
 	RuleID        string
 	Evidence      []string
 	Labels        []string
+	// Cause is why the target is frozen (A794): a contradiction or a confirmed compensation. Empty reads as CONTRADICTION, which is what every row written before the member existed is.
+	Cause FreezeCause
+	// EvidenceContentHash is the content digest of the sealed evidence the freeze was found on (A435, A1966): the same facts give the same value under new evidence IDs. Empty when it is not known.
+	EvidenceContentHash string
+}
+
+// FreezeCause says why a freeze row exists (A794, A800): the payload member `cause` of both freeze events. A contradiction freeze is lifted by a Trust resolution or escalation; a
+// compensation freeze is never lifted automatically, only by an operator-resolved decision.
+type FreezeCause string
+
+// The two causes.
+const (
+	CauseContradiction FreezeCause = "CONTRADICTION"
+	CauseCompensation  FreezeCause = "REVERSAL"
+)
+
+// Valid reports whether the cause is one of the two.
+func (c FreezeCause) Valid() bool { return c == CauseContradiction || c == CauseCompensation }
+
+// OrDefault returns the cause, reading an empty one as CONTRADICTION. Any other value is returned as it is: a caller that must not accept an unknown cause checks Valid.
+func (c FreezeCause) OrDefault() FreezeCause {
+	if c == "" {
+		return CauseContradiction
+	}
+	return c
+}
+
+// NewCompensationFreeze builds the row for a confirmed compensation (A794, A789): the same facts as a contradiction's, with the cause REVERSAL. The evidence is sorted and without duplicates. A
+// compensation freeze has no matrix pairs, so it has no labels.
+func NewCompensationFreeze(tenantID, target, rulesetID, ruleID string, evidence []string) (FreezeSet, error) {
+	if tenantID == "" || target == "" || rulesetID == "" {
+		return FreezeSet{}, ErrFreezeFacts
+	}
+	seen := map[string]bool{}
+	var ev []string
+	for _, id := range evidence {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ev = append(ev, id)
+		}
+	}
+	sort.Strings(ev)
+	return FreezeSet{TenantID: tenantID, Target: target, RulesetID: rulesetID, RuleID: ruleID, Evidence: ev, Cause: CauseCompensation}, nil
 }
 
 // NewFreezeSet builds the row for a contradictory result. Anything else is ErrNotContradictory: a waiting result, an unknown outcome or a converged state never freezes. The row is built from
@@ -112,11 +155,13 @@ func NewFreezeCleared(tenantID, target string, by ClearedBy, decisionID string) 
 type RecordedFreeze int
 
 // The recorded states. FreezeNone: no freeze row ever; FreezeRecorded: a SET with no later CLEARED; FreezeCleared: the latest row is a CLEARED.
+// FreezeCompensated: a SET for a confirmed compensation is open, whatever else is; no write is made to the target until an operator clears it (A1965).
 const (
 	FreezeUnknown RecordedFreeze = iota
 	FreezeNone
 	FreezeRecorded
 	FreezeCleared
+	FreezeCompensated
 )
 
 // EffectiveFrozen is whether the target is frozen now: the derived freeze (the classification is CONTRADICTORY_STATE) or a recorded freeze never cleared. A changed classification does not lift a
@@ -125,9 +170,18 @@ func EffectiveFrozen(derived bool, rec RecordedFreeze) bool {
 	switch rec {
 	case FreezeNone, FreezeCleared:
 		return derived
-	default: // FreezeRecorded, FreezeUnknown and any value out of range
+	default: // FreezeRecorded, FreezeCompensated, FreezeUnknown and any value out of range
 		return true
 	}
+}
+
+// RecordedAllowance is the capabilities that may still write to a target once the Record has been asked: none while a confirmed compensation is on it, whatever is read now (A1965, REQ-RES-004). A
+// compensation does not stop being true because a later reading is older or contradicts it.
+func RecordedAllowance(rec RecordedFreeze, allowed []string) []string {
+	if rec == FreezeCompensated {
+		return nil
+	}
+	return allowed
 }
 
 // FreezeRecorder is the Recorder's side of the freeze row, a consumer-side port: it appends CONTRADICTION_FREEZE_SET and CONTRADICTION_FREEZE_CLEARED, Record first, in the same transaction as the
@@ -153,7 +207,7 @@ func ReadFreeze(ctx context.Context, r FreezeReader, tenantID, target string) Re
 		return FreezeUnknown
 	}
 	switch rec {
-	case FreezeNone, FreezeRecorded, FreezeCleared:
+	case FreezeNone, FreezeRecorded, FreezeCleared, FreezeCompensated:
 		return rec
 	}
 	return FreezeUnknown

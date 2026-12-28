@@ -133,7 +133,7 @@ func TestTheReconstructionRouteIsMountedForAuditOnlyBehindTheSessionAndTheRoleGa
 		status int
 	}{
 		"ops":                 {bearer(iss, session.RoleOps, "tnt_other"), http.StatusNotFound},
-		"customer":            {bearer(iss, session.RoleCustomer, edgetest.Tenant), http.StatusNotFound},
+		"customer":            {bearer(iss, session.RoleEndUser, edgetest.Tenant), http.StatusNotFound},
 		"approver":            {bearer(iss, session.RoleApprover, edgetest.Tenant), http.StatusNotFound},
 		"no session":          {"", http.StatusUnauthorized},
 		"a bad token":         {"Bearer junk", http.StatusUnauthorized},

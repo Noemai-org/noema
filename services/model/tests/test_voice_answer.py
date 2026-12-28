@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Sequence
 
 import pytest
 
+from noema_model.providers.speech.locales import LOCALES as CONFIGURED
 from noema_model.providers.speech.base import (
     AudioChunk,
     AudioCodec,
@@ -22,11 +23,11 @@ from noema_model.providers.speech.tts import SpeechSynthesizer, SynthesisRequest
 from noema_model.voice.answer import DeliveryMode, deliver_answer, plan_delivery
 from tests.support import MASKING, run
 
-LOCALES = tuple(Locale)
+LOCALES = tuple(map(Locale, CONFIGURED))
 
 
-def caps(tts: Support, locale: Locale = Locale.PCM, name: str = "fake") -> ProviderCapabilities:
-    cells = tuple((item, tts if item is locale else Support.UNVERIFIED) for item in LOCALES)
+def caps(tts: Support, locale: Locale = Locale("pcm"), name: str = "fake") -> ProviderCapabilities:
+    cells = tuple((item, tts if item == locale else Support.UNVERIFIED) for item in LOCALES)
     return ProviderCapabilities(name, PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), cells, None, Support.YES, "v1", True)
 
 
@@ -54,7 +55,7 @@ class FakeSynth:
             await asyncio.Event().wait()
 
 
-REQUEST = SynthesisRequest(text="We found your transfer.", locale=Locale.PCM, model_version="pinned-1")
+REQUEST = SynthesisRequest(text="We found your transfer.", locale=Locale("pcm"), model_version="pinned-1")
 
 
 def test_the_fake_satisfies_the_interface() -> None:
@@ -64,19 +65,19 @@ def test_the_fake_satisfies_the_interface() -> None:
 @pytest.mark.parametrize("support,expected", [(Support.YES, DeliveryMode.SPEAK), (Support.NO, DeliveryMode.TEXT_ONLY),
                                               (Support.UNVERIFIED, DeliveryMode.TEXT_ONLY)])
 def test_speech_is_planned_only_where_the_matrix_says_yes(support: Support, expected: DeliveryMode) -> None:
-    assert plan_delivery(Locale.PCM, caps(support)) is expected
+    assert plan_delivery(Locale("pcm"), caps(support)) is expected
 
 
 def test_a_locale_missing_from_the_matrix_is_text_only() -> None:
-    partial = ProviderCapabilities("p", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), ((Locale.EN_NG, Support.YES),), None,
+    partial = ProviderCapabilities("p", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), ((Locale("en-NG"), Support.YES),), None,
                                    Support.YES, "v1", True)
-    assert plan_delivery(Locale.YO, partial) is DeliveryMode.TEXT_ONLY
+    assert plan_delivery(Locale("yo"), partial) is DeliveryMode.TEXT_ONLY
 
 
 def test_an_unqualified_provider_is_never_used_for_speech_even_if_a_cell_says_yes() -> None:
-    unqualified = ProviderCapabilities("p", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), ((Locale.PCM, Support.YES),), None,
+    unqualified = ProviderCapabilities("p", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), ((Locale("pcm"), Support.YES),), None,
                                        Support.UNVERIFIED, None, False)
-    assert plan_delivery(Locale.PCM, unqualified) is DeliveryMode.TEXT_ONLY
+    assert plan_delivery(Locale("pcm"), unqualified) is DeliveryMode.TEXT_ONLY
 
 
 def test_where_tts_is_not_covered_the_text_is_delivered_and_the_synthesizer_is_not_called() -> None:
@@ -130,4 +131,4 @@ def test_a_chunk_with_no_bytes_is_malformed_not_silence() -> None:
 @pytest.mark.parametrize("text", ["", "   "])
 def test_an_answer_with_no_text_is_refused(text: str) -> None:
     with pytest.raises(ValueError):
-        SynthesisRequest(text=text, locale=Locale.PCM, model_version="v1")
+        SynthesisRequest(text=text, locale=Locale("pcm"), model_version="v1")

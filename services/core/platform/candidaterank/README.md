@@ -1,25 +1,60 @@
-# platform/candidaterank
+# services/core/platform/candidaterank
 
-Date: 2026-11-23 · Owner: Core Engineer 2 (C2) · Task: TRU-15 · All data is SYNTHETIC.
+Date: 2026-12-06 · Status: built library (ranker and comparators); the Trust adapter exists but `cmd/core` does not compose it
 
-**What it does.** The deterministic candidate ranker of REQ-AMB-003 for the Trust side (rulings A555, A559 and A560, interim, relayed): integer basis points (10000 is the best there is), no float; the tie, the margin and the floor are decided on the exact unrounded sums in scaled integers and floor division applies only to the reported scores (A566). `Config.Rank` scores each candidate (`ScoreBP`: the weighted sum of five features, floored once, as reported; `scaledScore` is the exact sum the thresholds are compared with), orders them (score, then the newer time, then the ID: REQ-AMB-004), and applies the auto-resolve rule. `ParseBP` reads a pack's decimal or fraction ("0.35", "7/20") as an exact number of basis points; it reads the text and never makes a float, so a pack's JSON number must be passed as the text it is written in (`json.Decoder.UseNumber`).
+## What this is for
 
-**REQs.** REQ-AMB-003, REQ-AMB-004. **SoT.** INV-01 (no model), INV-14 (no industry or country term), INV-21 (replayable), AGENT-16 (no default for any threshold, weight or tolerance).
+When a customer's words match several possible targets (for example several transactions), Trust must decide whether one is clearly the right one or whether to ask. This package is that decision, with no model involved: it scores each candidate in whole basis points (10000 is the best), orders them, and applies the auto-resolve rule. Every number it compares comes from the caller (the pack), never from this package (AGENT-16). The Trust side calls it through `orchestrator/portadapters/trust/ranker`.
 
-**Where it is, and why.** `platform/` and not `trust/`: the lint forbids a numeric literal other than 0 and 1 in decision code under `trust/`, and the unit of a basis point is 10000 (the same reason as `platform/trustlimits` and `platform/ceilings`). Trust reads the result through the `CandidateRanker` port of `orchestrator/portadapters/trust` (scores in basis points, the unit of the pack's floor). The adapter that implements that port is not built here: it needs the recipient matcher (below).
+## Tasks and requirements
 
-**Every threshold is an input.** `Config` carries the five weights (they total 10000), the floor (7000 in the pack), the margin (3500), the most candidates above the floor (4), the amount and time tolerances and the raw bound. A zero `Config` is refused (`ErrConfig`). The two thresholds are read from the pack: the floor from `understanding.ranking.absolute_floor` (and `limits/trust_limits.json` carries the same 7000 as a platform minimum), the margin and the cap from the intent node's `disambiguation`. `TestThePacksOwnThresholdsAreTheOnesTheVectorsUse` reads the pack and fails if a value is not the one the vectors were built for.
+- AMB-01 – Deterministic ranking (pack weights, tie-breaks), the margin, the floor and the audit payload – Backlog, blocked=true (tasks.csv says; the code and `amb01_*_test.go` exist, see section 10)
+- PLT-10 – Go and Python candidate rankers and the shared comparators – Unassessed (comparators slice 1 is in this folder)
+- UND-19 – the Python side of the same conversion – Unassessed
+- TRU-15 – the old README names this task; tasks.csv's TRU-15 is "N2 · Approval evidence", so the link is not confirmed
+- CON-10 – contracts part 1 (part 2 pending) – Unassessed
+- PERD: REQ-AMB-002, REQ-AMB-003, REQ-AMB-004, REQ-UND-001. SoT: INV-01, INV-14, INV-21, AGENT-16. Rulings A555, A559, A560, A566, A676, A725.
 
-**The rule.** Auto-resolve only if exactly one candidate has the top score (a tie is never broken), top minus second is at least the margin (the second is 0 for a single candidate), the top is at least the floor, and there is no material flag and no low ASR confidence. More than the cap above the floor is TOO_MANY_CANDIDATES, whatever else holds. A feature with nothing to compare scores 0, which only lowers a score.
+## What is done
 
-**Shared vectors.** `contracts/fixtures/candidate_ranking_vectors.json` is loaded by this package's tests and by the Python reference's (`services/model/tests/test_ranking_vectors.py`), with each threshold one basis point below, at and above (margin 3499, 3500, 3501; floor 6999, 7000, 7001; four and five candidates above the floor) and, since A566, with fractional scores at the thresholds (top 9000.00 against 5500.25 is a margin of 3499.75 and is AMBIGUOUS although the floored scores differ by exactly 3500; 5499.75 resolves; 6999.75 and 7000.25 at the floor; two scores that floor alike are no tie). See `contracts/fixtures/README.md`.
+- `rank.go`: `Config.Rank` scores (five weighted features, floored once), orders (score, newer time, ID) and applies the rule: auto-resolve only if exactly one top score, margin and floor met, no material flag, no low ASR confidence; more than the cap above the floor is `TOO_MANY_CANDIDATES`. Decisions use exact scaled integers (A566).
+- `parse.go`: `ParseBP` reads "0.35" or "7/20" as exact basis points without a float. `share.go`: `ShareBP`.
+- `comparators.go`: four generic comparators (quantity tolerance, time window, boolean, enum equality).
+- `audit.go`: `Resolution.AuditPayload()` is the payload of the `CANDIDATES_RESOLVED` Record event; it writes nothing.
+- Tests: `rank_test.go`, `amb01_boundary_test.go`, `amb01_audit_test.go`, `amb01_a725_test.go`, `comparators_test.go`, `vectors_test.go` (shared vectors `contracts/fixtures/candidate_ranking_vectors.json` and `comparator_vectors.json`).
 
-**Python.** `understanding/resolution/ranking.py` has a production caller (`understanding/pipeline/run.py`, in the compile pipeline of the model service), so it is non-authoritative: its answer is a proposal that Trust does not rely on. It uses exact fractions and, like the Go ranker since A566, decides the margin, the floor and the tie on the exact sums, so both give the same answer on every vector, the fractional ones included. It stays the reference: where they could differ the Go value is the authority.
+## What is not done
 
-**The audit payload (AMB-01).** `Resolution.AuditPayload()` is the payload of the `CANDIDATES_RESOLVED` Record event (REQ-AMB-002, REQ-AMB-003): the state, the reasons, the counts, the top, second and margin in basis points, and for each candidate in ranked order its ID, reported score and five feature values; a resolved ID and `resolved_target` (the resolved candidate's own `resource_ref`, A725) only for AUTO_RESOLVED; integers and strings only (PERD 32.1); no name, amount, time, digit or direction (A676). It writes nothing: the caller that appends the event marshals it (not built: the append is EL's composition; A725 fixes the identity as `core-trust`, the constants `WrittenBy` and `EventType` are pinned by a test). The Done-when tests of AMB-01 are in `amb01_boundary_test.go` (margin 0.349/0.35/0.351, floor 0.699/0.70/0.701, four and five above the floor, exactness to one scaled unit, 1,000-run determinism) and `amb01_audit_test.go`.
+- No caller composes the ranker in production: `grep` finds `candidaterank` imported only by `orchestrator/portadapters/trust/ranker` (and a test); `cmd/core` does not import the adapter.
+- Slice 2 of PLT-10: the pack declaring which attribute feeds which comparator, and the candidate as a pack-typed attribute map (depends on CON-10 part 2).
+- The Record append of `CANDIDATES_RESOLVED` is the composition's job, not this package's.
+- The recipient matcher is not here: it is `evidence/partymatch` (no non-test importer found).
 
-**The recipient share (A725).** `ShareBP(numerator, denominator)` floors the exact share of `candidates-response.v2` (`recipient_match`) to the recipient feature in basis points: integer division, never rounded, no float; a share outside [0, 1] or a zero denominator is `ErrShare`.
+## Blockers and constraints
 
-**Not built here.** The recipient matcher (the fifth feature is an input, `Candidate.RecipientBP`): its Python version needs Unicode NFKD and case folding, and a Go version needs `golang.org/x/text` promoted from an indirect to a direct dependency of the core (AGENT-14: an [OPEN] entry and approval first). The `CandidateRanker` adapter and its wiring are EL's.
+- No numeric literal other than 0 and 1 in `trust/` decision code, which is why this lives in `platform/`.
+- A zero `Config` is refused (`ErrConfig`); thresholds are pack data and provisional until GOV-06 (tasks.csv: In progress, blocked).
+- INV-14: no industry or country term. INV-01: no model.
 
-**Tests.** `go test -race -count=1 ./platform/candidaterank/` from `services/core/`; `python -m pytest tests/test_ranking_vectors.py` from `services/model/`.
+## What it needs
+
+GOV-06 adoption of the thresholds; CON-10 part 2 for slice 2; EL's composition of the adapter in `cmd/core`.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `orchestrator/portadapters/trust/ranker` | the adapter that implements Trust's `CandidateRanker` port | [ranker](../../orchestrator/portadapters/trust/ranker/) |
+| `platform/ceilings` | bounds on options shown | [ceilings](../ceilings/) |
+| `evidence/partymatch` | produces the recipient share fed to `ShareBP` | [partymatch](../../evidence/partymatch/) |
+| Python reference | `services/model/noema_model/understanding/resolution/ranking.py`, same vectors | [model](../../../model/) |
+| Shared vectors | `contracts/fixtures/` | [fixtures](../../../../contracts/fixtures/) |
+| CI | `core` workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test -race -count=1 ./platform/candidaterank/` (from the old README; the Python side: `python -m pytest tests/test_ranking_vectors.py` from `services/model/`).
+
+## Sources and gaps
+
+Read: all `.go` file headers, the old README, tasks.csv rows, import grep. Gaps: whether AMB-01 should be Done is for the Steward; TRU-15 link not confirmed.

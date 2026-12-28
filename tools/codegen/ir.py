@@ -131,7 +131,7 @@ def pascal(s: str) -> str:
 
 
 def root_name(file: str) -> str:
-    m = re.match(r"^(?P<n>[a-z0-9-]+)\.v(?P<v>[0-9]+)\.json$", file)
+    m = re.match(r"^(?P<n>[a-z0-9_-]+)\.v(?P<v>[0-9]+)\.json$", file)
     if not m:
         raise GenerationError(f"{file}: not named <name>.v<major>.json")
     return pascal(m["n"]) + "V" + m["v"]
@@ -180,6 +180,9 @@ class Builder:
             if m:
                 # A property of another schema's root. A hoisted property type is named <Root><Property>; whether it exists is
                 # checked once every file is built.
+                prop = self.files[f].get("properties", {}).get(m[1])
+                if isinstance(prop, dict) and str(prop.get("$ref", "")).startswith(ID_PREFIX):
+                    return self.resolve(prop["$ref"], path)  # the property is itself a reference: its type is the one it names, and none is hoisted for it
                 target = Ref(f, root_name(f) + pascal(m[1]))
                 self.pending.append((self.cur, path, ref, target))
                 return target

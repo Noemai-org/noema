@@ -8,11 +8,13 @@ package events_test
 // tokens are SYNTHETIC, made per test (AGENT-25).
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -114,7 +116,7 @@ func newRigWith(t *testing.T, feed *fakeFeed, wait func(context.Context, time.Du
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle(events.Route, session.Middleware(v, idg)(session.RequireRole(idg, session.RoleCustomer)(h)))
+	mux.Handle(events.Route, session.Middleware(v, idg)(session.RequireRole(idg, session.RoleEndUser)(h)))
 	return rig{iss: iss, feed: feed, h: mux, waits: waits}
 }
 
@@ -166,7 +168,7 @@ const path = "/v1/conversations/inv_AA11/events"
 func TestAStreamIsServerSentEventsFromTheFeedAndEndsWhenTheConversationIsDone(t *testing.T) {
 	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{ev(1, kindProgress), ev(2, kindProgress)}}, {Events: []events.Event{ev(3, kindAnswer)}, Done: true}}}
 	r := newRig(t, f, nil)
-	rec := r.get(path, edgetest.Tenant, session.RoleCustomer, nil)
+	rec := r.get(path, edgetest.Tenant, session.RoleEndUser, nil)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%d %v", rec.Code, rec.Header())
 	}
@@ -187,7 +189,7 @@ func TestAStreamIsServerSentEventsFromTheFeedAndEndsWhenTheConversationIsDone(t 
 func TestTheFeedIsAskedWithTheSessionsPrincipalAndTenantNeverTheRequests(t *testing.T) {
 	f := &fakeFeed{}
 	r := newRig(t, f, nil)
-	rec := r.get(path+"?tenant_id=tnt_x&principal_id=prn_x", "tnt_other", session.RoleCustomer, map[string]string{"Noema-Tenant-Id": "tnt_x", "X-Principal": "prn_x"})
+	rec := r.get(path+"?tenant_id=tnt_x&principal_id=prn_x", "tnt_other", session.RoleEndUser, map[string]string{"Noema-Tenant-Id": "tnt_x", "X-Principal": "prn_x"})
 	if rec.Code != http.StatusOK || len(f.calls) != 1 {
 		t.Fatalf("%d, calls %+v", rec.Code, f.calls)
 	}
@@ -199,12 +201,12 @@ func TestTheFeedIsAskedWithTheSessionsPrincipalAndTenantNeverTheRequests(t *test
 func TestLastEventIdResumesAfterThatCursorAndAMalformedOneIsRefused(t *testing.T) {
 	f := &fakeFeed{}
 	r := newRig(t, f, nil)
-	if rec := r.get(path, edgetest.Tenant, session.RoleCustomer, map[string]string{"Last-Event-ID": "41"}); rec.Code != http.StatusOK || f.calls[0].after != 41 {
+	if rec := r.get(path, edgetest.Tenant, session.RoleEndUser, map[string]string{"Last-Event-ID": "41"}); rec.Code != http.StatusOK || f.calls[0].after != 41 {
 		t.Fatalf("%d, calls %+v", rec.Code, f.calls)
 	}
 	n := len(f.calls)
 	for _, bad := range []string{"abc", "-1", "4 1", "1.5", "99999999999999999999", "0x10", "+5"} {
-		rec := r.get(path, edgetest.Tenant, session.RoleCustomer, map[string]string{"Last-Event-ID": bad})
+		rec := r.get(path, edgetest.Tenant, session.RoleEndUser, map[string]string{"Last-Event-ID": bad})
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "INPUT_INVALID") {
 			t.Errorf("Last-Event-ID %q: %d %s", bad, rec.Code, rec.Body.String())
 		}
@@ -218,9 +220,9 @@ func TestLastEventIdResumesAfterThatCursorAndAMalformedOneIsRefused(t *testing.T
 func TestAConversationThatIsNotTheCallersLooksLikeOneThatDoesNotExist(t *testing.T) {
 	f := &fakeFeed{errs: []error{events.ErrNotFound, events.ErrNotFound}}
 	r := newRig(t, f, nil)
-	a := r.get(path, edgetest.Tenant, session.RoleCustomer, nil)
-	b := r.get("/v1/conversations/inv_ZZ99/events", edgetest.Tenant, session.RoleCustomer, nil)
-	c := r.get("/v1/conversations/not-an-id/events", edgetest.Tenant, session.RoleCustomer, nil)
+	a := r.get(path, edgetest.Tenant, session.RoleEndUser, nil)
+	b := r.get("/v1/conversations/inv_ZZ99/events", edgetest.Tenant, session.RoleEndUser, nil)
+	c := r.get("/v1/conversations/not-an-id/events", edgetest.Tenant, session.RoleEndUser, nil)
 	for name, rec := range map[string]*deadlineRec{"foreign": a, "missing": b, "malformed": c} {
 		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "NOT_FOUND_OR_NOT_AUTHORIZED") {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
@@ -234,12 +236,12 @@ func TestAConversationThatIsNotTheCallersLooksLikeOneThatDoesNotExist(t *testing
 func TestAFeedFailureBeforeTheStreamIs503AndAfterItIsASafeErrorEvent(t *testing.T) {
 	f := &fakeFeed{errs: []error{errors.New("pq: password authentication failed for user secret_user")}}
 	r := newRig(t, f, nil)
-	rec := r.get(path, edgetest.Tenant, session.RoleCustomer, nil)
+	rec := r.get(path, edgetest.Tenant, session.RoleEndUser, nil)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "DEPENDENCY_UNAVAILABLE") || strings.Contains(rec.Body.String(), "secret_user") {
 		t.Fatalf("before the stream: %d %s", rec.Code, rec.Body.String())
 	}
 	f2 := &fakeFeed{batches: []events.Batch{{Events: []events.Event{ev(1, kindProgress)}}}, errs: []error{nil, errors.New("connection to 10.0.0.7 refused")}}
-	rec = newRig(t, f2, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil)
+	rec = newRig(t, f2, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil)
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.HasPrefix(body, "id: 1\nevent: progress\n") || !strings.Contains(body, "event: error\ndata: {\"event\":\"error\"") || !strings.Contains(body, `"code":"DEPENDENCY_UNAVAILABLE","message":"The service is not available now.","retryable":true`) || strings.Contains(body, "10.0.0.7") {
 		t.Fatalf("after the stream began: %d %q", rec.Code, body)
@@ -250,11 +252,11 @@ func TestAFeedFailureBeforeTheStreamIs503AndAfterItIsASafeErrorEvent(t *testing.
 // by their contract shape and are exempt (a ULID may hold a long digit run).
 func TestATextThatBreaksTheDigitRuleIsABadEventAndACardsIdsAreNotMasked(t *testing.T) {
 	bad := &fakeFeed{batches: []events.Batch{{Events: []events.Event{clarification(1, "Is account 0123456789 the one?", "clr_AA11")}, Done: true}}}
-	if body := newRig(t, bad, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String(); !isFault(body, "INTERNAL_SAFETY_BLOCK") {
+	if body := newRig(t, bad, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String(); !isFault(body, "INTERNAL_SAFETY_BLOCK") {
 		t.Fatalf("an unmasked digit run: %q", body)
 	}
 	good := &fakeFeed{batches: []events.Batch{{Events: []events.Event{clarification(1, "Which payment do you mean?", "clr_0123456789ABCDEF")}, Done: true}}}
-	body := newRig(t, good, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	body := newRig(t, good, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	if !strings.HasPrefix(body, "id: 1\nevent: clarification\n") || !strings.Contains(body, `"clarification_id":"clr_0123456789ABCDEF"`) {
 		t.Fatalf("%q", body)
 	}
@@ -286,18 +288,18 @@ func TestAnEventTheFeedGotWrongEndsTheStreamWithAnErrorEventAndIsNeverWritten(t 
 	bad["an event over the byte bound"] = e
 	for name, b := range bad {
 		f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{b}, Done: true}}}
-		body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+		body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 		if !isFault(body, "INTERNAL_SAFETY_BLOCK") {
 			t.Errorf("%s: %q", name, body)
 		}
 	}
 	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{ev(3, kindProgress), ev(3, kindProgress)}, Done: true}}}
-	body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	if !strings.HasPrefix(body, "id: 3\n") || strings.Count(body, "id: 3\n") != 1 || !strings.Contains(body, "event: error\n") {
 		t.Errorf("a repeated cursor: %q", body)
 	}
 	f = &fakeFeed{batches: []events.Batch{{Events: []events.Event{ev(5, kindProgress)}, Done: true}}}
-	if body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleCustomer, map[string]string{"Last-Event-ID": "5"}).Body.String(); !strings.HasPrefix(body, "event: error") {
+	if body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleEndUser, map[string]string{"Last-Event-ID": "5"}).Body.String(); !strings.HasPrefix(body, "event: error") {
 		t.Errorf("a cursor not above the one asked after: %q", body)
 	}
 }
@@ -307,7 +309,7 @@ func TestTheEventNameComesFromThePayloadAndNothingInternalCanBeAdded(t *testing.
 	e := ev(1, kindProgress)
 	e.Progress.Event = "answer"
 	e.Progress.SchemaVersion = "9.9"
-	body := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{e}, Done: true}}}, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	body := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{e}, Done: true}}}, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	if !strings.HasPrefix(body, "id: 1\nevent: progress\ndata: {\"event\":\"progress\",\"schema_version\":\"1.0\",") {
 		t.Fatalf("%q", body)
 	}
@@ -333,7 +335,7 @@ func TestTheStreamKeepsAliveStopsWhenTheClientLeavesAndCarriesItsDeadline(t *tes
 	}
 	r := newRig(t, f, wait)
 	req := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
-	c := edgetest.Good(epoch, session.RoleCustomer)
+	c := edgetest.Good(epoch, session.RoleEndUser)
 	req.Header.Set("Authorization", "Bearer "+r.iss.Token(edgetest.Kid, c))
 	rec := newRec()
 	r.h.ServeHTTP(rec, req)
@@ -394,7 +396,7 @@ func TestAWriterThatCannotFlushIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 	f := &fakeFeed{}
 	r := newRig(t, f, nil)
 	h, _ := events.New(baseOptions(f, func(context.Context, time.Duration) error { return nil }))
-	c := edgetest.Good(epoch, session.RoleCustomer)
+	c := edgetest.Good(epoch, session.RoleEndUser)
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.SetPathValue("conversation_ref", "inv_AA11")
 	req.Header.Set("Authorization", "Bearer "+r.iss.Token(edgetest.Kid, c))
@@ -452,7 +454,7 @@ func TestAStreamEndsWhenTheSessionsTokenExpires(t *testing.T) {
 		o.MaxStream = time.Hour
 	})
 	done := make(chan *deadlineRec, 1)
-	go func() { rec := newRec(); r.request(rec, session.RoleCustomer); done <- rec }()
+	go func() { rec := newRec(); r.request(rec, session.RoleEndUser); done <- rec }()
 	select {
 	case rec := <-done:
 		if !strings.Contains(rec.Body.String(), "id: 1\n") || rec.Code != http.StatusOK {
@@ -468,7 +470,7 @@ func TestATokenAlreadyExpiredByTheHandlersClockGetsNoStream(t *testing.T) {
 	f := &fakeFeed{}
 	r := newRigWith(t, f, nil, func(o *events.Options) { o.Clock = clock.NewManual(epoch.Add(5 * time.Minute)) })
 	rec := newRec()
-	r.request(rec, session.RoleCustomer)
+	r.request(rec, session.RoleEndUser)
 	if rec.Code != http.StatusUnauthorized || len(f.calls) != 0 {
 		t.Fatalf("%d %s, calls %+v", rec.Code, rec.Body.String(), f.calls)
 	}
@@ -479,7 +481,7 @@ func TestAFailedWriteEndsTheStreamAndEveryWriteHasADeadline(t *testing.T) {
 	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{ev(1, kindProgress), ev(2, kindProgress)}}, {Events: []events.Event{ev(3, kindProgress)}}}}
 	r := newRig(t, f, nil)
 	w := &failWriter{ResponseRecorder: httptest.NewRecorder(), okWrites: 1}
-	r.request(w, session.RoleCustomer)
+	r.request(w, session.RoleEndUser)
 	if w.writes != 2 {
 		t.Errorf("%d writes attempted; want 2 (the second failed and ended the stream)", w.writes)
 	}
@@ -505,7 +507,7 @@ func TestABatchOverTheCapEndsTheStreamAndNothingOfItIsWritten(t *testing.T) {
 	f := &fakeFeed{batches: []events.Batch{{Events: evs}}}
 	r := newRigWith(t, f, nil, func(o *events.Options) { o.MaxBatch = 3 })
 	rec := newRec()
-	r.request(rec, session.RoleCustomer)
+	r.request(rec, session.RoleEndUser)
 	if strings.Contains(rec.Body.String(), "id: ") || !strings.Contains(rec.Body.String(), "INTERNAL_SAFETY_BLOCK") {
 		t.Errorf("%q", rec.Body.String())
 	}
@@ -529,19 +531,19 @@ func TestStreamsAreBoundedPerPrincipalAndOverallAndAFinishedStreamFreesItsPlace(
 	var wg sync.WaitGroup
 	open := func() {
 		wg.Add(1)
-		go func() { defer wg.Done(); r.request(newRec(), session.RoleCustomer) }()
+		go func() { defer wg.Done(); r.request(newRec(), session.RoleEndUser) }()
 		<-started
 	}
 	open() // prn_1 holds its one place
 	rec := newRec()
-	r.request(rec, session.RoleCustomer)
+	r.request(rec, session.RoleEndUser)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "DEPENDENCY_UNAVAILABLE") {
 		t.Errorf("a second stream of the same principal: %d %s", rec.Code, rec.Body.String())
 	}
 	close(hold)
 	wg.Wait()
 	rec = newRec()
-	r.request(rec, session.RoleCustomer)
+	r.request(rec, session.RoleEndUser)
 	if rec.Code != http.StatusOK {
 		t.Errorf("after the first stream ended: %d %s", rec.Code, rec.Body.String())
 	}
@@ -577,7 +579,7 @@ func TestTheHandlerItselfRefusesANonCustomerWithTheSame404(t *testing.T) {
 func TestTheStreamTellsProxiesNotToBuffer(t *testing.T) {
 	r := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{ev(1, kindAnswer)}, Done: true}}}, nil)
 	rec := newRec()
-	r.request(rec, session.RoleCustomer)
+	r.request(rec, session.RoleEndUser)
 	if got := rec.Header().Get("X-Accel-Buffering"); got != "no" {
 		t.Errorf("X-Accel-Buffering = %q, want no", got)
 	}
@@ -600,9 +602,9 @@ func TestTheGlobalStreamCapHoldsAcrossPrincipals(t *testing.T) {
 	r := newRigWith(t, f, wait, func(o *events.Options) { o.MaxStreams = 1; o.MaxStreamsPerPrincipal = 1 })
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() { defer wg.Done(); r.request(newRec(), session.RoleCustomer) }()
+	go func() { defer wg.Done(); r.request(newRec(), session.RoleEndUser) }()
 	<-started
-	c := edgetest.Good(epoch, session.RoleCustomer)
+	c := edgetest.Good(epoch, session.RoleEndUser)
 	c.Sub = "prn_2"
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set("Authorization", "Bearer "+r.iss.Token(edgetest.Kid, c))
@@ -620,8 +622,31 @@ func TestAWriterThatCannotTakeAWriteDeadlineGetsNoStream(t *testing.T) {
 	f := &fakeFeed{}
 	r := newRig(t, f, nil)
 	rec := httptest.NewRecorder() // a ResponseRecorder has no SetWriteDeadline
-	r.request(rec, session.RoleCustomer)
+	r.request(rec, session.RoleEndUser)
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "INTERNAL_SAFETY_BLOCK") || len(f.calls) != 0 {
 		t.Fatalf("%d %s, calls %+v", rec.Code, rec.Body.String(), f.calls)
+	}
+}
+
+// A1612: the stream's own failure names its class in the core's log, a fixed word and never the event, its text or the cause (AGENT-13, A1310): "text" for a free text the masker would change, "kind" for an event with
+// no single payload, "feed" for a Feed that cannot answer. Seen failing first: the handler has no logger (SetLogger does not compile).
+func TestAStreamFailureIsLoggedWithItsClassAndNothingElse(t *testing.T) {
+	cases := map[string]struct {
+		feed  *fakeFeed
+		class string
+	}{
+		"a text with a digit run": {&fakeFeed{batches: []events.Batch{{Events: []events.Event{clarification(1, "Is account 0123456789 the one?", "clr_AA11")}, Done: true}}}, "text"},
+		"no payload":              {&fakeFeed{batches: []events.Batch{{Events: []events.Event{{Cursor: 1}}, Done: true}}}, "kind"},
+	}
+	for name, c := range cases {
+		var buf bytes.Buffer
+		r := newRigWith(t, c.feed, nil, func(o *events.Options) { o.Logger = slog.New(slog.NewJSONHandler(&buf, nil)) })
+		if body := r.get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String(); !isFault(body, "INTERNAL_SAFETY_BLOCK") {
+			t.Fatalf("%s: %q", name, body)
+		}
+		line := buf.String()
+		if !strings.Contains(line, `"msg":"events stream failed"`) || !strings.Contains(line, `"class":"`+c.class+`"`) || strings.Contains(line, "0123456789") || strings.Contains(line, "clr_AA11") {
+			t.Errorf("%s: the log line is %q, want the class %q and no value", name, line, c.class)
+		}
 	}
 }

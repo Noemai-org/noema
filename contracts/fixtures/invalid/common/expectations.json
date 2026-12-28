@@ -7,5 +7,6 @@
   "Ratio__over_one.json": "maximum",
   "RecordEventId__sot_example_prefix.json": "pattern",
   "ResourceRef__no_kind.json": "pattern",
+  "SlotName__65_characters.json": "maxLength",
   "Timestamp__offset_not_z.json": "pattern"
 }

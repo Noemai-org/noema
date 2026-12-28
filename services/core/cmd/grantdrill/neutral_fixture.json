@@ -1,0 +1,8 @@
+{
+  "pack_version": "fixture.pack@1.0.0",
+  "policy_id": "fixture.pol",
+  "policy_rule_id": "fixture.pol.default.permit_writes",
+  "source": "fixture.src.store",
+  "capability_id": "fixture.cap.create_item",
+  "target_ref": "fixture.item:A0001"
+}

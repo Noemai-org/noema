@@ -11,8 +11,8 @@ import (
 // REQ-CTX-005, INV-21, INV-23 (Security Reviewer's note 2 and EL's P2 on noema#663): the reconciliation id names what was classified. The classification also depends on the clock
 // reading it was computed at, and on each item's read time, effective time, freshness limit and source, so each of them changes the id; the same inputs give the same id.
 func TestTheReconciliationIDFollowsEveryInputOfTheClassification(t *testing.T) {
-	base := classify(t, build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))).ReconciliationID
-	if again := classify(t, build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))).ReconciliationID; again != base {
+	base := classify(t, build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))).ReconciliationID
+	if again := classify(t, build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))).ReconciliationID; again != base {
 		t.Fatalf("the same inputs gave two ids: %s and %s", base, again)
 	}
 	cases := map[string]func(*world){
@@ -26,7 +26,7 @@ func TestTheReconciliationIDFollowsEveryInputOfTheClassification(t *testing.T) {
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+			w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 			mutate(w)
 			got, err := w.rec.Classify(ctx(t), tenant, w.items)
 			if err != nil {
@@ -42,12 +42,12 @@ func TestTheReconciliationIDFollowsEveryInputOfTheClassification(t *testing.T) {
 // A read time after the clock's reading would push the item's expiry out and keep it fresh longer than its limit allows: it is refused whole, like any item that cannot be used. A read at
 // exactly the reading is a read made now and is used.
 func TestAReadTimeAfterTheClockIsRefusedAndOneAtTheClockIsUsed(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	w.items[0].ReadAt = now.Add(time.Nanosecond)
 	if _, err := w.rec.Classify(ctx(t), tenant, w.items); !errors.Is(err, reconciler.ErrItem) {
 		t.Fatalf("a read after the clock: err %v, want ErrItem", err)
 	}
-	w = build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w = build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	w.items[0].ReadAt = now
 	if _, err := w.rec.Classify(ctx(t), tenant, w.items); err != nil {
 		t.Fatalf("a read at the clock was refused: %v", err)

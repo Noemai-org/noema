@@ -3,12 +3,13 @@ package ledger_test
 import (
 	"context"
 	"fmt"
-	"github.com/Noemai-org/noema/services/core/execution/signing"
-	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/signing"
+	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,12 +20,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 const (
 	tenant    = "ten_aa"
-	keyID     = "k_test"
+	keyID     = "trust.ed25519.1" // Trust's key ID: the test signs grants the way Trust does (SEC-20)
 	principal = "usr_100"
 	capab     = "fin.cap.create_escalation_case"
 	corr      = "corr_abc123"
@@ -106,7 +108,7 @@ func (b *binder) DecisionStillAllowed(context.Context, controller.Grant) (bool, 
 }
 func (b *binder) Plan(_ context.Context, g controller.Grant) (controller.PlanStep, error) {
 	return controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: true, AdapterExists: true,
-		Params: b.params, KeyFields: b.fields, TimeoutMS: int64(time.Second / time.Millisecond), Conditional: true}, nil
+		Params: b.params, KeyFields: b.fields, ConnectorRef: "sim-conn", ConnectorCommand: "sim.cmd", MinConnectorTier: "B", TimeoutMS: int64(time.Second / time.Millisecond), Conditional: true}, nil
 }
 func (b *binder) WritesEnabled(ctx context.Context, tenantID string) (bool, error) {
 	ok, err := b.l.WritesEnabled(ctx, tenantID)
@@ -129,10 +131,11 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 }
 
 type world struct {
+	dsn    string
 	admin  *pgxpool.Pool
 	exec   *pgxpool.Pool
 	clk    *tickClock
-	keys   *crypto.KeyRing
+	keys   *sigtest.Ring
 	led    *ledger.Ledger
 	target *fakeTarget
 	bind   *binder
@@ -142,6 +145,13 @@ type world struct {
 }
 
 func newWorld(t *testing.T) *world {
+	t.Helper()
+	w, _ := newWorldDSN(t)
+	return w
+}
+
+// newWorldDSN is newWorld with the database's own address, for a test that opens another login of the tenant.
+func newWorldDSN(t *testing.T) (*world, string) {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
@@ -153,23 +163,30 @@ func newWorld(t *testing.T) *world {
 	exec := testpg.TenantLogin(t, admin, dsn, "execution_rw", tenant) // the tenant's own login (DEBT-04)
 	clk := &tickClock{now: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)}
 	gen := ids.New(clk, nil)
-	keys := crypto.NewKeyRing(map[string][]byte{keyID: []byte("synthetic-test-key-not-a-secret")})
-	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
+	keys := sigtest.Synthetic("exec", keyID)
+	quals := qualified{until: clk.Now().Add(365 * 24 * time.Hour)} // SYNTHETIC: every write needs a current qualification (EXE-16)
+	led := &ledger.Ledger{Quals: quals, Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
 	params := map[string]any{"transaction_ref": "TX1", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "epoch": int64(1)}
-	b := &binder{l: led, params: params, fields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
+	b := &binder{l: led, params: params, fields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
 		PolicyScope: "pol_escalate", LogicalResolutionEpoch: "1"}}
 	target := &fakeTarget{admin: admin, answer: controller.TransportResult{Class: controller.TransportAck2xx, ExternalAck: "CASE-1", RawCode: "201"}}
-	w := &world{admin: admin, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
+	w := &world{admin: admin, dsn: dsn, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
 	ring := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, ring)
 	w.ring = ring
 	led.Rec.Signers = recordsig.All(t, admin, "ledger", map[string]chain.Signer{"core-execution": ring})
-	w.ctl = &controller.Controller{Clock: clk, Keys: keys, Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
-	return w
+	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen, Quals: quals}
+	return w, dsn
 }
 
 // issue plays Trust: it signs a grant for the plan in the binder and stores it, as trust_rw would.
 func (w *world) issue(t *testing.T, n int, mutate ...func(*controller.Grant)) controller.Grant {
+	t.Helper()
+	return w.issueSigned(t, n, crypto.GrantSigningMessage, mutate...)
+}
+
+// issueSigned is issue under the signing label of the grant's own major (A889): a test that runs a decision-grant.v2 grant through the Controller signs it with the v2 label.
+func (w *world) issueSigned(t *testing.T, n int, label func([]byte) []byte, mutate ...func(*controller.Grant)) controller.Grant {
 	t.Helper()
 	ph, err := crypto.HashOf(w.bind.params)
 	if err != nil {
@@ -184,11 +201,16 @@ func (w *world) issue(t *testing.T, n int, mutate ...func(*controller.Grant)) co
 	for _, m := range mutate {
 		m(&g)
 	}
+	if g.IntentHash == "sha256:"+fmt.Sprintf("%064d", 1) { // the intent of every grant but those whose test stores its own
+		if err := testpg.AdmitIntent(ctx(t), w.admin, g.TenantID, g.CorrelationID, g.IntentHash); err != nil {
+			t.Fatal(err)
+		}
+	}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig, err := w.keys.SignWith(keyID, crypto.GrantSigningMessage(canon))
+	sig, err := w.keys.SignWith(keyID, label(canon))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,4 +250,9 @@ func (w *world) count(t *testing.T, query string, args ...any) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (c *tickClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
 }

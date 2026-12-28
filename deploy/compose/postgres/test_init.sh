@@ -7,7 +7,7 @@ pg_bin="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/post
 work="$(mktemp -d)"
 trap '"$pg_bin/pg_ctl" -D "$work/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 mkdir -p "$work/secrets"
-for n in noema_core_password temporal_password noema_migrator_password noema_verify_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+for n in noema_core_password temporal_password noema_migrator_password noema_verify_password noema_verify_result_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, one file per tenant and emitter.
 mkdir -p "$work/secrets/emitter_logins"
 echo "synthetic-emitter-ten_aa-core-edge" > "$work/secrets/emitter_logins/ten_aa__core-edge"
@@ -79,9 +79,28 @@ psql -X -q -U postgres -d noema -c "update tenant set kill_switch = true where t
 PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" >/dev/null
 [ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) || '/' || bool_and(kill_switch) || '/' || min(name || '|' || created_at) from tenant")" = "1/true/$before" ] || { echo "a second create-tenants.sh run changed the tenant"; exit 1; }
 psql -X -q -U postgres -d noema -c "update tenant set kill_switch = false where tenant_id = 'ten_aa'" >/dev/null
+# GOV-08 (A2172, INV-14): the zone of a tenant is that tenant's data, given by the deployment. A name the database does not know stops the run and creates nothing; a tenant that exists keeps its own; with none given the column's default stands.
+zone_of() { psql -X -q -tA -U postgres -d noema -c "select coalesce((select timezone from tenant where tenant_id = '$1'), 'none')"; }
+if out="$(NOEMA_TENANTS="ten_zz" NOEMA_TENANT_TIMEZONE="Nowhere/Synthetic" PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" 2>&1)"; then echo "create-tenants.sh accepted a time zone that does not exist"; exit 1; fi
+[ "$(zone_of ten_zz)" = "none" ] || { echo "a tenant was created with a time zone that does not exist"; exit 1; }
+NOEMA_TENANTS="ten_aa ten_zz" NOEMA_TENANT_TIMEZONE="Africa/Lagos" PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" >/dev/null 2>&1
+[ "$(zone_of ten_aa)/$(zone_of ten_zz)" = "UTC/Africa/Lagos" ] || { echo "time zones: ten_aa $(zone_of ten_aa), ten_zz $(zone_of ten_zz); want UTC (never rewritten) and Africa/Lagos"; exit 1; }
+psql -X -q -U postgres -d noema -c "delete from tenant where tenant_id = 'ten_zz'" >/dev/null
 PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema sh "$here/provision-tenants.sh" >/dev/null
 mapped="$(psql -X -q -tA -U postgres -d noema -c "select count(*) from tenant_login where tenant_id = 'ten_aa'")"
 [ "$mapped" = "7" ] || { echo "tenant_login rows for ten_aa: $mapped, want 7 (six tenant logins and core-edge)"; exit 1; }
+# A1174: the pack set of the tenant is bound by provision-tenants.sh, with the manifest's SHA-256 and the tenant's locale, as the migration login. A second run is a no-op; a changed manifest or locale stops it.
+packroot="$(mktemp -d)"; mkdir -p "$packroot/va@1"; printf 'synthetic manifest a' > "$packroot/va@1/m.json"
+bind_packs() { PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema NOEMA_TENANT_PACKS="ten_aa=va@1" NOEMA_TENANT_LOCALES="ten_aa=${1:-yo}" NOEMA_PACK_SET_ROOT="$packroot" NOEMA_PACK_SET_MANIFESTS="va@1=m.json" sh "$here/provision-tenants.sh" >/dev/null 2>&1; }
+bind_packs || { echo "provision-tenants.sh did not bind the pack set"; exit 1; }
+want="va@1|sha256:$(printf 'synthetic manifest a' | sha256sum | cut -d' ' -f1)|yo"
+[ "$(psql -X -q -tA -U postgres -d noema -c "select pack_ref || '|' || manifest_sha256 || '|' || locale from tenant_pack_set where tenant_id = 'ten_aa'")" = "$want" ] || { echo "the bound pack is not '$want'"; exit 1; }
+bind_packs || { echo "a second provisioning run of the pack set failed"; exit 1; }
+[ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) from tenant_pack_set where tenant_id = 'ten_aa'")" = "1" ] || { echo "a second run bound the pack again"; exit 1; }
+if bind_packs ha; then echo "a changed locale was accepted"; exit 1; fi
+printf 'synthetic manifest changed' > "$packroot/va@1/m.json"
+if bind_packs; then echo "a changed manifest was accepted"; exit 1; fi
+rm -rf "$packroot"
 as_edge() { PGPASSWORD="synthetic-emitter-ten_aa-core-edge" psql -X -q -tA -U record_emitter__ten_aa__core-edge -d noema -c "$1" 2>&1; }
 case "$(as_edge 'select count(*) from record_lock_head_t()')" in 1) ;; *) echo "the core-edge login cannot lock its head"; exit 1 ;; esac
 for stmt in "select * from record_event" "select * from decision_grant" "select * from execution_receipt"; do
@@ -110,7 +129,19 @@ as_ev() { PGPASSWORD="synthetic-evidence_verify_password" psql -X -q -tA -U evid
 for stmt in "delete from context_snapshot" "delete from evidence_item" "select * from evidence_payload" "select * from record_event" "select * from tenant_login" "create temp table t(i int)" "create table t(i int)" "set role trust_rw"; do
   if as_ev "$stmt" | grep -q "^ERROR"; then :; else echo "evidence_verify was allowed: $stmt"; exit 1; fi
 done
+# After 0228 (REC-07, A2240): the verification result is written by a login of its own. The reader holds no INSERT on the result table, the writer holds INSERT on it and nothing it could read.
+as_vr() { PGPASSWORD="synthetic-noema_verify_result_password" psql -X -q -tA -U noema_verify_result -d noema -c "$1" 2>&1; }
+as_vf() { PGPASSWORD="synthetic-noema_verify_password" psql -X -q -tA -U noema_verify -d noema -c "$1" 2>&1; }
+[ "$(as_vr "select has_table_privilege('record_verification_result', 'INSERT')")" = "t" ] || { echo "noema_verify_result cannot insert a verification result"; exit 1; }
+[ "$(as_vf "select has_table_privilege('record_verification_result', 'INSERT')")" = "f" ] || { echo "noema_verify can insert a verification result"; exit 1; }
+[ "$(as_vf "select has_table_privilege('record_verification_result', 'SELECT')")" = "t" ] || { echo "noema_verify cannot read the verification results"; exit 1; }
+for stmt in "select * from record_event" "select * from record_verification_result" "select * from tenant" "update tenant set kill_switch = true" "delete from record_verification_result" "create temp table t(i int)"; do
+  if as_vr "$stmt" | grep -q "^ERROR"; then :; else echo "noema_verify_result was allowed: $stmt"; exit 1; fi
+done
 # The evidence_verify secret must differ from every other login's (Security Reviewer, noema#268, non-blocking a): init.sh refuses a shared one before it touches the cluster.
 mkdir "$work/secrets_dup"; cp -r "$work/secrets"/. "$work/secrets_dup"/; cp "$work/secrets/noema_verify_password" "$work/secrets_dup/evidence_verify_password"
 if NOEMA_SECRETS_DIR="$work/secrets_dup" sh "$here/init.sh" 2>&1 | grep -q "evidence_verify_password"; then :; else echo "init.sh accepted an evidence_verify secret equal to another login's"; exit 1; fi
+# The result writer's secret must differ from every other login's, the verifier's above all (A2240): init.sh refuses a shared one before it touches the cluster.
+mkdir "$work/secrets_dup2"; cp -r "$work/secrets"/. "$work/secrets_dup2"/; cp "$work/secrets/noema_verify_password" "$work/secrets_dup2/noema_verify_result_password"
+if NOEMA_SECRETS_DIR="$work/secrets_dup2" sh "$here/init.sh" 2>&1 | grep -q "noema_verify_result_password"; then :; else echo "init.sh accepted a result writer secret equal to the verifier's"; exit 1; fi
 echo "init.sh: ok"

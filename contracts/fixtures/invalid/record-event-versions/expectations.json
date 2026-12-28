@@ -1,0 +1,16 @@
+{
+  "no_versions.json": "required",
+  "no_description.json": "required",
+  "wrong_table_version.json": "const",
+  "unknown_member.json": "additionalProperties",
+  "empty_versions.json": "minProperties",
+  "event_type_lower_case.json": "pattern",
+  "entry_without_version.json": "required",
+  "version_major_five.json": "pattern",
+  "version_without_minor.json": "pattern",
+  "payload_lower_case.json": "pattern",
+  "payload_not_a_payload.json": "pattern",
+  "also_written_as_empty.json": "minItems",
+  "also_written_as_repeats.json": "uniqueItems",
+  "entry_unknown_member.json": "additionalProperties"
+}

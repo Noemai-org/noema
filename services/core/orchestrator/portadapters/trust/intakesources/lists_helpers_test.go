@@ -9,8 +9,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -35,7 +37,8 @@ const (
 	maxPayload   = 1 << 20
 )
 
-const packDir = "../../../../../../packs"
+// packDir is the frozen SYNTHETIC pack whose list entities are work items of an enterprise's own case system (A2309): the shipped fintech pack reads no such list.
+const packDir = "../../../../../../packs/fixtures/workitems"
 
 // seed is one evidence item to store with its payload.
 type seed struct {
@@ -191,8 +194,9 @@ func realMapping(t *testing.T) *mapping.Mapping {
 			}
 		}
 	}
-	m, err := mapping.Parse(read("fintech", "evidence_mapping", "mapping.v1.json"), rs,
-		[]string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}, "fin.map.v1@3", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
+	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs,
+		withMappedSources(mraw, []string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}), packpin.Mapping("fixtures/workitems/fintech"), mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,4 +253,23 @@ type listAlerts struct{ flags []payloadread.Flag }
 
 func (a *listAlerts) ScreenFlagged(_ context.Context, f payloadread.Flag) {
 	a.flags = append(a.flags, f)
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
 }

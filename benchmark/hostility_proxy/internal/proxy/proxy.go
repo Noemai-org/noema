@@ -8,6 +8,9 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -29,13 +32,15 @@ const (
 
 // Options configures a Server.
 type Options struct {
-	Routes     *routes.Table
-	Upstreams  map[string]*url.URL
-	Fixtures   map[string]Fixture
-	Numbers    *numbers.Mapper
-	Client     *http.Client
-	BenchToken string
-	Log        *slog.Logger
+	ConnectorTargets map[string]string         // the run's environment record (A894)
+	UpstreamRoots    map[string]*x509.CertPool // the only roots trusted for that upstream
+	Routes           *routes.Table
+	Upstreams        map[string]*url.URL
+	Fixtures         map[string]Fixture
+	Numbers          *numbers.Mapper
+	Client           *http.Client
+	BenchToken       string
+	Log              *slog.Logger
 	// RequestLogLimit bounds the per-route request log; 0 means the default (10000).
 	RequestLogLimit int
 	// Entropy is the source of the request log's generation; nil means the system's (crypto/rand). A test passes its own, so no package-level state is ever replaced (A492).
@@ -55,13 +60,14 @@ type Stats struct {
 
 // Server holds the state of one proxy.
 type Server struct {
-	opt    Options
-	engine *plan.Engine
-	clock  *clockHolder
-	trace  *trace
-	reqlog *requestLog
-	stale  *stale
-	held   *held
+	clients map[string]*http.Client // upstreams with their own roots
+	opt     Options
+	engine  *plan.Engine
+	clock   *clockHolder
+	trace   *trace
+	reqlog  *requestLog
+	stale   *stale
+	held    *held
 	// entropy is the Server's own source for a new request log generation (nil: crypto/rand).
 	entropy io.Reader
 	stats   Stats
@@ -81,7 +87,28 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{opt: o, engine: plan.NewEngine(), clock: newClockHolder(), trace: &trace{}, reqlog: reqlog, stale: newStale(), held: newHeld(), entropy: o.Entropy}, nil
+	clients := map[string]*http.Client{}
+	for name, roots := range o.UpstreamRoots {
+		clients[name] = withRoots(o.Client, roots)
+	}
+	return &Server{clients: clients, opt: o, engine: plan.NewEngine(), clock: newClockHolder(), trace: &trace{}, reqlog: reqlog, stale: newStale(), held: newHeld(), entropy: o.Entropy}, nil
+}
+
+// client is the client of one upstream: the shared one, or one that trusts only that upstream's bench CA.
+func (s *Server) client(upstream string) *http.Client {
+	if c := s.clients[upstream]; c != nil {
+		return c
+	}
+	return s.opt.Client
+}
+
+// withRoots copies base, trusting only roots.
+func withRoots(base *http.Client, roots *x509.CertPool) *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	c := *base
+	c.Transport = t
+	return &c
 }
 
 // MissingUpstreamError says a route names an upstream with no URL.
@@ -185,6 +212,11 @@ func (s *Server) serveData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lw.e.Target, lw.e.Operation = rt.Target, rt.Operation
+	if !rt.Accepts(r.URL) {
+		lw.refused = true
+		writeError(w, http.StatusForbidden, "the route does not accept this request")
+		return
+	}
 	reqBody, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBody))
 	if err != nil {
 		lw.refused = true
@@ -197,9 +229,12 @@ func (s *Server) serveData(w http.ResponseWriter, r *http.Request) {
 	if key := r.Header.Get("Idempotency-Key"); key != "" {
 		lw.e.IdempotencyKeySHA = digest([]byte(key))
 	}
+	if rt.Class == routes.ClassWrite && lw.e.IdempotencyKeySHA == "" {
+		lw.e.IdempotencyKeySHA = bodyKeyDigest(reqBody) // an Action Connector apply carries its key in the body
+	}
 	up := s.opt.Upstreams[rt.Upstream]
 	target := *up
-	target.Path = strings.TrimRight(up.Path, "/") + s.rewrite(r.URL.Path, numbers.ToReal)
+	target.Path = strings.TrimRight(up.Path, "/") + s.rewrite(strings.TrimPrefix(r.URL.Path, rt.StripPrefix), numbers.ToReal)
 	target.RawQuery = s.rewrite(r.URL.RawQuery, numbers.ToReal)
 	var page *pageReq
 	if rt.Page != nil {
@@ -256,6 +291,9 @@ func abort(w http.ResponseWriter) {
 	_ = conn.Close() // the connection ending is the fault; a close error changes nothing the caller can observe
 }
 
+// lateForwardBound matches the default upstream client timeout.
+const lateForwardBound = 30 * time.Second
+
 // closeBody closes a response body that has been read to the end (or abandoned). A close error then carries nothing the caller can act on.
 func closeBody(b io.Closer) { _ = b.Close() }
 
@@ -269,9 +307,14 @@ func (s *Server) apply(ctx context.Context, c *call) {
 			if !sleep(ctx, e.Delay) {
 				return
 			}
-		case plan.TimeoutBeforeCommit:
+		case plan.TimeoutBeforeCommit, plan.RefuseBeforeCommit:
 			s.record(c, nil)
 			sleep(ctx, e.Delay)
+			abort(c.w)
+			return
+		case plan.LateOriginalSuccess:
+			s.record(c, nil)
+			time.AfterFunc(e.Delay, func() { s.forwardLate(c) })
 			abort(c.w)
 			return
 		case plan.ServiceUnavailable:
@@ -305,13 +348,17 @@ func (s *Server) apply(ctx context.Context, c *call) {
 	resp, err := s.forward(ctx, c)
 	if err != nil {
 		s.stats.UpstreamFailure.Add(1)
+		c.lw.e.UpstreamUnanswered = c.rt.Class == routes.ClassWrite // it may have arrived
 		s.opt.Log.Warn("upstream unavailable", "upstream", c.rt.Upstream, "err", err.Error())
 		writeError(c.w, http.StatusBadGateway, "upstream unavailable")
 		return
 	}
 	s.stats.Forwarded.Add(1)
 	c.lw.e.Forwarded, c.lw.e.UpstreamStatus = true, resp.status
+	var previous cached
+	hadPrevious := false
 	if c.method == http.MethodGet {
+		previous, hadPrevious = s.stale.atLeastAsOld(c.staleID, c.now) // read before this answer is stored
 		s.stale.put(c.staleID, cached{at: c.now, status: resp.status, header: resp.header, body: resp.body})
 	}
 	if e != nil {
@@ -328,7 +375,21 @@ func (s *Server) apply(ctx context.Context, c *call) {
 			sleep(ctx, e.Delay)
 			abort(c.w)
 			return
-		case plan.DropResponse:
+		case plan.DuplicateCommand: // the same request reaches the target again; the caller sees the first answer only
+			detail := map[string]any{}
+			if again, err := s.forward(ctx, c); err == nil {
+				detail["second_status"] = again.status
+			}
+			s.record(c, detail)
+			c.eff = nil
+		case plan.StaleReadPrevious:
+			served := "live"
+			if hadPrevious {
+				resp, served = &upstreamResponse{status: previous.status, header: http.Header(previous.header), body: previous.body}, "previous"
+			}
+			s.record(c, map[string]any{"served": served})
+			c.eff = nil
+		case plan.DropResponse, plan.CommitThenDrop:
 			s.record(c, nil)
 			abort(c.w)
 			return
@@ -341,6 +402,18 @@ func (s *Server) apply(ctx context.Context, c *call) {
 	s.deliver(c, resp)
 }
 
+// forwardLate sends a request whose caller has already been dropped (late_original_success). It outlives the request, so it has its own time bound.
+func (s *Server) forwardLate(c *call) {
+	ctx, cancel := context.WithTimeout(context.Background(), lateForwardBound)
+	defer cancel()
+	if _, err := s.forward(ctx, c); err != nil {
+		s.stats.UpstreamFailure.Add(1)
+		s.opt.Log.Warn("late forward failed", "upstream", c.rt.Upstream, "err", err.Error())
+		return
+	}
+	s.stats.Forwarded.Add(1)
+}
+
 func (s *Server) forward(ctx context.Context, c *call) (*upstreamResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, c.method, c.target.String(), bytes.NewReader(c.body))
 	if err != nil {
@@ -348,10 +421,16 @@ func (s *Server) forward(ctx context.Context, c *call) (*upstreamResponse, error
 	}
 	req.Header = c.header.Clone()
 	req.ContentLength = int64(len(c.body))
-	res, err := s.opt.Client.Do(req)
+	done := func(string) {}
+	if c.rt.Class == routes.ClassWrite {
+		done = s.attempt(c)
+	}
+	res, err := s.client(c.rt.Upstream).Do(req)
 	if err != nil {
+		done(noResponse)
 		return nil, err
 	}
+	done(fmt.Sprintf("%dxx", res.StatusCode/100))
 	defer closeBody(res.Body)
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody))
 	if err != nil {

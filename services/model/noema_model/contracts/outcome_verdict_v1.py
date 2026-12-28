@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
 from pydantic import ConfigDict, Field
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1EvidenceId, CommonV1ExplanationId, CommonV1PackId, CommonV1ReceiptId, CommonV1SchemaVersion, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
@@ -35,6 +36,7 @@ class OutcomeVerdictV1(ContractModel):
     explanation_ref: CommonV1ExplanationId | None = Field(default=None)
     watch: OutcomeVerdictV1Watch | None = Field(default=None)
     sig: CommonV1Sig
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['watch'])
 
 
 OutcomeVerdictV1Watch.model_rebuild()

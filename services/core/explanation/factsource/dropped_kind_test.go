@@ -60,11 +60,14 @@ func TestNoTemplateOrInventoryRowNamesTheDroppedKind(t *testing.T) {
 			t.Errorf("template %s names %s", key, dropped)
 		}
 	}
-	inv, err := os.ReadFile(filepath.Join("..", "facts-inventory.md"))
+	if _, err := os.Stat(filepath.Join("..", "facts-inventory.md")); err == nil {
+		t.Errorf("the slot inventory names the pack's fact kinds, so it lives with the pack (NEU-05), not in the core's explanation directory")
+	}
+	inv, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", "fintech", "explanation", "facts-inventory.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(inv), dropped) {
-		t.Errorf("facts-inventory.md still names %s", dropped)
+		t.Errorf("the slot inventory still names %s", dropped)
 	}
 }

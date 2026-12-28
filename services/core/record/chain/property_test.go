@@ -62,12 +62,12 @@ func (p *propDB) pool(tenant, emitter string) *pgxpool.Pool {
 
 func newPropDB(t *testing.T) *propDB {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
-	if _, err := db.Migrate(c, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(c, pool, migrations.FS)
+		return err
+	})
 	clk := clock.NewManual(time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC))
 	return &propDB{t: t, ctx: c, admin: admin, dsn: dsn, pools: map[string]*pgxpool.Pool{}, clk: clk, app: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "property", nil)}}
 }
@@ -82,7 +82,7 @@ func (p *propDB) tenant(t *rapid.T) string {
 }
 
 var (
-	securityKinds    = []string{"INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED", "KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED"}
+	securityKinds    = []string{"INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED", "KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED", "ANCHOR_CORRECTED"}
 	failoverReasons  = []string{"PROVIDER_ERROR", "TIMEOUT", "REFUSED_REPLY"}
 	noNulCharacters  = `[^\x00]{0,30}`
 	maxSafeInteger   = int64(1)<<53 - 1

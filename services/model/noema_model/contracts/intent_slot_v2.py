@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, TypeAlias, Union
+from typing import Annotated, Any, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CandidateSetId, CommonV1ResourceRef, CommonV1Timestamp
@@ -46,6 +46,7 @@ class IntentSlotV2TimeRefSlot(ContractModel):
     status: IntentSlotV2SlotStatus | None = Field(default=None)
     surface_form: Annotated[str, StringConstraints(min_length=1)]
     confidence: IntentSlotV2BasisPoints | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confidence', 'status', 'window'])
 
 
 # IntentSlotV2. Source: intent-slot.v2.json
@@ -60,6 +61,7 @@ class IntentSlotV2PartySlot(ContractModel):
     status: IntentSlotV2SlotStatus | None = Field(default=None)
     surface_form: Annotated[str, StringConstraints(min_length=1)]
     confidence: IntentSlotV2BasisPoints | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confidence', 'status'])
 
 
 class IntentSlotV2QuantitySlot(ContractModel):
@@ -72,6 +74,7 @@ class IntentSlotV2QuantitySlot(ContractModel):
     status: IntentSlotV2SlotStatus | None = Field(default=None)
     surface_form: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
     confidence: IntentSlotV2BasisPoints | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confidence', 'status', 'surface_form'])
 
 
 class IntentSlotV2ReferenceSlot(ContractModel):
@@ -83,6 +86,7 @@ class IntentSlotV2ReferenceSlot(ContractModel):
     status: IntentSlotV2SlotStatus | None = Field(default=None)
     surface_form: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
     confidence: IntentSlotV2BasisPoints | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confidence', 'status', 'surface_form'])
 
 
 class IntentSlotV2ResourceSlot(ContractModel):
@@ -95,6 +99,7 @@ class IntentSlotV2ResourceSlot(ContractModel):
     status: IntentSlotV2SlotStatus
     surface_form: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
     confidence: IntentSlotV2BasisPoints | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confidence', 'resolved_ref', 'surface_form'])
 
 
 # IntentSlotV2Slot: one of several shapes. Source: intent-slot.v2.json#$defs/Slot

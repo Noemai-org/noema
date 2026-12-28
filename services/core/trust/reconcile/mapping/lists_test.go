@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -355,11 +356,11 @@ func TestThePackDeclaresTheClockAnchorOfAComplaintRef(t *testing.T) {
 }
 
 func TestTheRealMappingKeepsTheCaseAndComplaintRowsOfVersion2(t *testing.T) {
-	m, err := mapping.Parse(realFile(t), ruleSet(t), sources(t), "fin.map.v1@3", limits, mapping.WithScope(packScope(t)))
+	m, err := mapping.Parse(realFile(t), ruleSet(t), sources(t), expected, limits, mapping.WithScope(packScope(t)))
 	if err != nil {
-		t.Fatalf("the pack's mapping must be fin.map.v1@3 (which keeps the version 2 list entities) and load with the pack's own scope: %v", err)
+		t.Fatalf("the pack's mapping must be the one its manifest expects (which keeps the version 2 list entities) and load with the pack's own scope: %v", err)
 	}
-	if m.ID() != "fin.map.v1@3" || m.RuleSet() != ruleSet(t).ID() {
+	if m.ID() != expected || m.RuleSet() != ruleSet(t).ID() {
 		t.Errorf("ID %q, rule set %q", m.ID(), m.RuleSet())
 	}
 	rows, err := m.ListRows(caseSystem, "case", casePage(true, aCase("case_1", "ROUTED")))
@@ -370,43 +371,16 @@ func TestTheRealMappingKeepsTheCaseAndComplaintRowsOfVersion2(t *testing.T) {
 	if err != nil || len(c) != 1 || c[0]["effective_at"] != predicate.Time(time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC).Unix()) {
 		t.Errorf("the real mapping's clock anchor must be clock_started_at (the target's own clock), not logged_at: %v, %v", c, err)
 	}
-	// the three reconciliation rows are unchanged by the bump
+	// the three reconciliation rows are unchanged by the bump, and the first source gains the row of a never-posted entry (GW1, A1320: version 5), which a posted entry leaves without a state; A1441 adds the row of the scalar a pack rule reads, so that source gives three rows
 	for src, payload := range map[string]map[string]any{ledger: entries(entry("DEBIT", "POSTED")), switchSrc: {"semantic_status": "SUCCESS"}, destination: {"credit_state": "CREDITED"}} {
-		if rows, err := m.Rows(src, payload); err != nil || len(rows) != 1 {
+		want := 1
+		if _, listed := payload["entries"]; listed {
+			want = 3
+		}
+		rows, err := m.Rows(src, payload)
+		rows = slices.DeleteFunc(rows, func(r mapping.Row) bool { return r.Entity == quantified && len(r.Fields) == 0 }) // a pack may also read this entity (A1965); with no matching entry its row says nothing
+		if err != nil || len(rows) != want {
 			t.Errorf("%s: %v, %v", src, rows, err)
-		}
-	}
-}
-
-// --- the stand-in's lists already carry the marker (A438: "the stand-in's case list gets that marker") ---------------------------------------
-
-func TestTheMockCasePagesCarryTheCompletenessMarkerTheMappingReads(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "synthetic", "mock_case", "internal", "api", "openapi.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Components struct {
-			Schemas map[string]struct {
-				Required []string `json:"required"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"CasePage", "ComplaintPage"} {
-		req := doc.Components.Schemas[name].Required
-		has := func(k string) bool {
-			for _, r := range req {
-				if r == k {
-					return true
-				}
-			}
-			return false
-		}
-		if !has("items") || !has("complete") {
-			t.Errorf("%s requires %v: the mapping reads `items` and the marker `complete`", name, req)
 		}
 	}
 }

@@ -18,6 +18,7 @@ const (
 	RecordEventV3EmitterCoreOutcome     RecordEventV3Emitter = "core-outcome"
 	RecordEventV3EmitterCoreRecord      RecordEventV3Emitter = "core-record"
 	RecordEventV3EmitterCoreEvidence    RecordEventV3Emitter = "core-evidence"
+	RecordEventV3EmitterCoreExplainer   RecordEventV3Emitter = "core-explainer"
 	RecordEventV3EmitterCoreWorkflows   RecordEventV3Emitter = "core-workflows"
 	RecordEventV3EmitterModelService    RecordEventV3Emitter = "model-service"
 	RecordEventV3EmitterAdmin           RecordEventV3Emitter = "admin"
@@ -36,7 +37,7 @@ func (e *RecordEventV3Emitter) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV3Emitter: %w", err)
 	}
 	switch v := RecordEventV3Emitter(s); v {
-	case RecordEventV3EmitterCoreEdge, RecordEventV3EmitterCoreTrust, RecordEventV3EmitterCoreExecution, RecordEventV3EmitterCoreOutcome, RecordEventV3EmitterCoreRecord, RecordEventV3EmitterCoreEvidence, RecordEventV3EmitterCoreWorkflows, RecordEventV3EmitterModelService, RecordEventV3EmitterAdmin, RecordEventV3EmitterMockLedger, RecordEventV3EmitterMockSwitch, RecordEventV3EmitterMockDestination, RecordEventV3EmitterMockCustomer, RecordEventV3EmitterMockPolicy, RecordEventV3EmitterMockCase, RecordEventV3EmitterMockClock:
+	case RecordEventV3EmitterCoreEdge, RecordEventV3EmitterCoreTrust, RecordEventV3EmitterCoreExecution, RecordEventV3EmitterCoreOutcome, RecordEventV3EmitterCoreRecord, RecordEventV3EmitterCoreEvidence, RecordEventV3EmitterCoreExplainer, RecordEventV3EmitterCoreWorkflows, RecordEventV3EmitterModelService, RecordEventV3EmitterAdmin, RecordEventV3EmitterMockLedger, RecordEventV3EmitterMockSwitch, RecordEventV3EmitterMockDestination, RecordEventV3EmitterMockCustomer, RecordEventV3EmitterMockPolicy, RecordEventV3EmitterMockCase, RecordEventV3EmitterMockClock:
 		*e = v
 		return nil
 	}
@@ -257,6 +258,7 @@ const (
 	RecordEventV3SecurityKindKILLSWITCHCLEARED        RecordEventV3SecurityKind = "KILL_SWITCH_CLEARED"
 	RecordEventV3SecurityKindKILLSWITCHCLEARREFUSED   RecordEventV3SecurityKind = "KILL_SWITCH_CLEAR_REFUSED"
 	RecordEventV3SecurityKindFIELDTRUNCATED           RecordEventV3SecurityKind = "FIELD_TRUNCATED"
+	RecordEventV3SecurityKindANCHORCORRECTED          RecordEventV3SecurityKind = "ANCHOR_CORRECTED"
 )
 
 func (e *RecordEventV3SecurityKind) UnmarshalJSON(b []byte) error {
@@ -265,7 +267,7 @@ func (e *RecordEventV3SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV3SecurityKind: %w", err)
 	}
 	switch v := RecordEventV3SecurityKind(s); v {
-	case RecordEventV3SecurityKindINJECTIONDETECTED, RecordEventV3SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV3SecurityKindSIGNATUREINVALID, RecordEventV3SecurityKindCROSSSCOPEATTEMPT, RecordEventV3SecurityKindREQUESTIDREUSED, RecordEventV3SecurityKindIDEMPOTENCYCOLLISION, RecordEventV3SecurityKindCHAINBREAK, RecordEventV3SecurityKindCONFIRMATIONREFUSED, RecordEventV3SecurityKindKILLSWITCHCLEARED, RecordEventV3SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV3SecurityKindFIELDTRUNCATED:
+	case RecordEventV3SecurityKindINJECTIONDETECTED, RecordEventV3SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV3SecurityKindSIGNATUREINVALID, RecordEventV3SecurityKindCROSSSCOPEATTEMPT, RecordEventV3SecurityKindREQUESTIDREUSED, RecordEventV3SecurityKindIDEMPOTENCYCOLLISION, RecordEventV3SecurityKindCHAINBREAK, RecordEventV3SecurityKindCONFIRMATIONREFUSED, RecordEventV3SecurityKindKILLSWITCHCLEARED, RecordEventV3SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV3SecurityKindFIELDTRUNCATED, RecordEventV3SecurityKindANCHORCORRECTED:
 		*e = v
 		return nil
 	}

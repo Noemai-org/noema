@@ -79,7 +79,7 @@
       ]
     },
     "CoreReasonCode": {
-      "description": "The core (tier 1) reason codes, a closed list. The three added by ruling A254 (TARGET_FROZEN, CLOCK_BREACHED_UNROUTED, DISPATCH_BUDGET_EXHAUSTED), NO_RUNNABLE_CAPABILITY added by ruling A531, MISSING_SLOT added by ruling A795 and the last three of the original list are [REC] until the founders confirm them. Pack codes (<vertical>.reason.<name>) are the second tier and live in the pack's catalogue.",
+      "description": "The core (tier 1) reason codes, a closed list. The three added by ruling A254 (TARGET_FROZEN, CLOCK_BREACHED_UNROUTED, DISPATCH_BUDGET_EXHAUSTED), NO_RUNNABLE_CAPABILITY added by ruling A531, MISSING_SLOT added by ruling A795, ROUNDS_EXHAUSTED added by ruling A814 and the last three of the original list are [REC] until the founders confirm them. Pack codes (<vertical>.reason.<name>) are the second tier and live in the pack's catalogue.",
       "type": "string",
       "enum": [
         "PROHIBITED_CAPABILITY",
@@ -103,7 +103,8 @@
         "CLOCK_BREACHED_UNROUTED",
         "DISPATCH_BUDGET_EXHAUSTED",
         "NO_RUNNABLE_CAPABILITY",
-        "MISSING_SLOT"
+        "MISSING_SLOT",
+        "ROUNDS_EXHAUSTED"
       ]
     },
     "LimitSetBy": {

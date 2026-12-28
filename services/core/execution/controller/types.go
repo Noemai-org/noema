@@ -1,9 +1,14 @@
 package controller
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
 
 // Grant is the signed part of a Decision Grant that Execution reads (contracts/schemas/decision-grant.v1.json).
-// Its canonical JSON, without the signature, is what the HMAC covers (REQ-TRU-008). Only trust/grants builds one.
+// Its canonical JSON, without the signature, is what Trust's Ed25519 signature covers (REQ-TRU-008, SEC-20). Only trust/grants builds one.
 type Grant struct {
 	SchemaVersion   string          `json:"schema_version"`
 	GrantID         string          `json:"grant_id"`
@@ -25,6 +30,16 @@ type Grant struct {
 	SingleUse       bool            `json:"single_use"`
 	TenantID        string          `json:"tenant_id,omitempty"`
 	CorrelationID   string          `json:"correlation_id,omitempty"`
+	// SlotKey and SlotEpoch are the effect slot of a governed write (decision-grant.v2, A890, A943). They exist only on a grant of schema major 2.
+	SlotKey   string `json:"slot_key,omitempty"`
+	SlotEpoch int64  `json:"slot_epoch,omitempty"`
+	// The other optional members of decision-grant.v2 (A987), typed as the generated contract types: Execution reads and verifies them (the signature covers them) and acts on none yet.
+	// ConfirmationEventID is also a member of decision-grant.v1.
+	ConfirmationEventID *contracts.CommonV1ConfirmationEventId `json:"confirmation_event_id,omitempty"`
+	ActorKind           *contracts.EnumsV2ActorKind            `json:"actor_kind,omitempty"`
+	DelegationRef       *contracts.CommonV2DelegationId        `json:"delegation_ref,omitempty"`
+	Assurance           *contracts.EnumsV2Assurance            `json:"assurance,omitempty"`
+	ApprovalPacketHash  *contracts.CommonV1Hash                `json:"approval_packet_hash,omitempty"`
 }
 
 // TargetVersion is an expected version token of a target (INV-27).
@@ -34,7 +49,7 @@ type TargetVersion struct {
 	VersionToken string `json:"version_token"`
 }
 
-// Sig is a key ID and the lower-case hex HMAC-SHA-256 (contracts common Sig).
+// Sig is a key ID and the lower-case hex signature (Ed25519 for a new grant; contracts common Sig).
 type Sig struct {
 	KeyID string `json:"key_id"`
 	Value string `json:"value"`
@@ -47,8 +62,8 @@ type SignedGrant struct {
 }
 
 // VoidReason is the reason a grant is void (PERD section 27.1). A void grant produces a RecoveryRequest
-// addressed to Trust and is never retried locally (REQ-EXE-001). Eight reasons void a grant before its write; the
-// ninth, REJECTED_STALE_VERSION, voids it after the one write, in the same step as the receipt (REQ-EXE-004).
+// addressed to Trust and is never retried locally (REQ-EXE-001). Nine reasons void a grant before its write; the
+// tenth, REJECTED_STALE_VERSION, voids it after the one write, in the same step as the receipt (REQ-EXE-004).
 type VoidReason string
 
 // The reasons of PERD section 27.1 and REQ-EXE-003.
@@ -59,6 +74,7 @@ const (
 	VoidPolicySuperseded   VoidReason = "POLICY_SUPERSEDED"
 	VoidBindingMismatch    VoidReason = "BINDING_MISMATCH"
 	VoidWritesDisabled     VoidReason = "WRITES_DISABLED"
+	VoidCircuitOpen        VoidReason = "CIRCUIT_OPEN" // the capability's circuit allows no call (REQ-CAP-003; record-event minor 4.14): the target is failing, the switch is off
 	VoidStateChanged       VoidReason = "STATE_CHANGED"
 	VoidRevalidationFailed VoidReason = "REVALIDATION_UNAVAILABLE"
 	VoidTargetVersionStale VoidReason = "REJECTED_STALE_VERSION"
@@ -73,6 +89,7 @@ const (
 	receiptSchemaVersion      = "1.0"
 	kindIdempotencyCollision  = "IDEMPOTENCY_COLLISION"
 	kindSignatureInvalid      = "SIGNATURE_INVALID"
+	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
 )
 
 // The cause carried by the SECURITY_EVENT SIGNATURE_INVALID of a receipt that did not verify (DEC-2026-10-28 section 7).
@@ -117,8 +134,8 @@ const (
 	TransportAck2xx          TransportClass = "ACK_2XX"
 	TransportVersionConflict TransportClass = "VERSION_CONFLICT_409_412"
 	TransportDuplicate409    TransportClass = "DUPLICATE_409_SAME_KEY"
-	// TransportDuplicateCreate: a create conditional on absence was refused because the target already holds a case (or a
-	// complaint for the case) for the subject and epoch under another key. The string is the error code DUPLICATE_CREATE of contracts/schemas/errors.v2.json.
+	// TransportDuplicateCreate: a create conditional on absence was refused because the target already holds one for the subject under another key. The string is the error code
+	// DUPLICATE_CREATE of contracts/schemas/errors.v2.json.
 	TransportDuplicateCreate TransportClass = "DUPLICATE_CREATE"
 	TransportRejected4xx     TransportClass = "REJECTED_4XX"
 	TransportTimeout         TransportClass = "TIMEOUT"
@@ -167,6 +184,15 @@ type Outcome struct {
 	// BudgetSpent: the database refused the spend because the key's dispatch budget is used up (ruling A153). Nothing was written, the grant is not spent
 	// and nothing was dispatched; the caller escalates, and no new dispatch of the key is authorised (REQ-RCV-003).
 	BudgetSpent bool
+	// AgentKeysInvalid: the agent key list was INVALID at the spend (BEN-39 P4; OD-P-228 point 4). Nothing was written, the grant is not spent and nothing was dispatched; it is never
+	// OUTCOME_UNKNOWN, and nothing is retried (Q7): a new attempt needs a new proposal.
+	AgentKeysInvalid bool
+	// SlotHeld: the effect slot of a governed write is not free for this grant (A888): REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED or SLOT_EPOCH_STALE (A1005). Nothing was written, the grant is not spent
+	// and nothing was dispatched (INV-37). It is an internal typed result, not a contract error code.
+	SlotHeld string
+	// Connector is the tier gate's verdict when it refused the write (REQ-EXE-010): a CONFIRM (the connector is tier B and the write has no recorded approval) or a hand-off (tier C, or no current
+	// qualification, or a tier below the capability's minimum). It is set together with Void, which sends the grant back to Trust as a RecoveryRequest; nothing was written. Zero when the gate did not refuse.
+	Connector connector.Verdict
 }
 
 // Point is a step boundary of the protocol. A crash can be injected at every one (D7).

@@ -1,0 +1,12 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "acct",
+  "label": "SYNTHETIC",
+  "fact_kinds": [
+    {"id": "profile.identifier", "grouping": "subject.identifier_suffix"},
+    {"id": "profile.changed_at", "grouping": "subject.time"}
+  ],
+  "identifier_suffix_word": {
+    "en-NG": "ending"
+  }
+}

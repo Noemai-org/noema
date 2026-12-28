@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
   "pack_id": "tel",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "name": "Telecom conformance pack (SYNTHETIC, ILLUSTRATIVE)",
   "intent_nodes": [
     {
       "node_id": "tel.bundle.not_received.investigate",
       "pack": "tel",
-      "pack_version": "1.0.0",
+      "pack_version": "1.1.0",
       "parent": null,
       "display_name": "Investigate a data bundle that was not received",
       "slots": [
@@ -30,7 +30,7 @@
         "max_candidates_before_escalate": 4
       },
       "lexicon_refs": [],
-      "trust_profile": "tel.trust.bundle.read",
+      "trust_profile": "tel.trust.bundle.recredit",
       "outcome_definitions": [
         "tel.outcome.bundle.provisioned_or_case_exists"
       ],
@@ -41,8 +41,8 @@
   ],
   "trust_profiles": [
     {
-      "profile_id": "tel.trust.bundle.read",
-      "risk_class": "R0_read",
+      "profile_id": "tel.trust.bundle.recredit",
+      "risk_class": "R2_non_monetary_write",
       "authority": {
         "principal_must_own": [
           "subject_resource"
@@ -52,7 +52,8 @@
         ]
       },
       "policy_templates": [
-        "tel.pol.default.permit_reads"
+        "tel.pol.default.permit_reads",
+        "tel.pol.bundle.permit_recredit"
       ],
       "clocks": [],
       "approvals": [],
@@ -151,6 +152,79 @@
           "window_s": 60
         }
       }
+    },
+    {
+      "capability_id": "tel.cap.recredit_bundle",
+      "business_meaning": "CI conformance profile only (SoT 15.4): credit again a data bundle that failed to arrive, a quantity in gigabytes, on the synthetic reference target (SYNTHETIC; limits are synthetic placeholders)",
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one bundle for one principal",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "revalidation_reads": [
+        "bundle.status"
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "NONE",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "tel.outcome.bundle.provisioned_or_case_exists",
+      "verification": {
+        "method": "independent_read",
+        "source": "tel.src.charging"
+      },
+      "prohibited": false,
+      "input_schema": "schemas/tel/recredit_bundle.v1.json",
+      "preconditions": [
+        "exists(bundle where bundle.id == subject_resource and bundle.status == 'FAILED')"
+      ],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "subscriber"
+        ]
+      },
+      "policy_templates": [
+        "tel.pol.bundle.permit_recredit"
+      ],
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "subject_ref",
+          "logical_action"
+        ],
+        "lookup": "charging.find_by_idempotency_key"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      }
     }
   ],
   "evidence_sources": [
@@ -170,7 +244,7 @@
   ],
   "policy": {
     "policy_id": "tel.pol",
-    "version": "1.0",
+    "version": "1.1",
     "rules": [
       {
         "rule_id": "tel.pol.default.permit_reads",
@@ -180,6 +254,17 @@
           "tel.cap.lookup_bundle"
         ],
         "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "tel.reason.permitted"
+      },
+      {
+        "rule_id": "tel.pol.bundle.permit_recredit",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "tel.cap.recredit_bundle"
+        ],
+        "condition": "exists(bundle where bundle.id == subject_resource and bundle.status == 'FAILED')",
         "effect": "PERMIT",
         "reason_code": "tel.reason.permitted"
       }

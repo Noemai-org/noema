@@ -8,12 +8,19 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/execution/signing"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/handoffbind"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -62,7 +69,7 @@ type decisionInputs struct {
 	Clock   clock.Clock
 	Pools   trustport.TenantPools
 	Pack    *trustpack.Pack
-	Keys    *grants.Keys
+	Signer  grants.Signer // Trust's signer from trust/custody (SEC-20): the issuer of grants and the signer of Decision Records
 	Begin   trustport.TxBeginner
 	Facts   trustport.RecordFactSource
 	Entropy io.Reader
@@ -70,14 +77,28 @@ type decisionInputs struct {
 	PlanTextMaxBytes int
 	// ConfirmationTTLCeiling is the pack's confirmation_ttl_ceiling_ms as a duration (A561). Zero: the Writer writes no CONFIRM request.
 	ConfirmationTTLCeiling time.Duration
+	// RequestPools are the Trust logins of the tenants as pools: the confirmation store is the Trust login of one tenant (A710). Empty: the store is not built.
+	RequestPools map[string]*pgxpool.Pool
+	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
+	// RecordReads is the Record's per-tenant read login, through which the Recorder reads a target's freeze row (RES-02). Nil: a decision that freezes its target is refused.
+	RecordReads reconstruct.TenantDBs
+	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
+	Unopenable *unopenableHandoffs
+	// TenantPacks are the packs of each tenant's set (GW1, A1359): a handoff about no capability is open when any of them is live (EXE-18, A2121). A nil one could not be decoded. Empty for the process's one pack.
+	TenantPacks map[string][]*trustpack.Pack
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
 type decisionParts struct {
-	Intents  intake.Intents
-	Recorder intake.Recorder
-	Planner  intake.Planner
-	Gaps     []decisionGap
+	Intents       intake.Intents
+	Recorder      intake.Recorder
+	Planner       intake.Planner
+	Confirmations intake.Confirmations
+	// RequestStores is each tenant's confirmation store, over that tenant's own Trust login, with the Record events of the store (A710, A724). It is not the Confirmations adapter, which
+	// still lacks the request read and the confirm policy. Nil when a part it needs is absent.
+	RequestStores map[string]*trustpg2.Requests
+	Gaps          []decisionGap
 }
 
 // buildDecisions builds the adapters of the lane from its inputs and returns them with the gaps. A setting or an input that is absent is a gap (A486: the process starts, /readyz names
@@ -89,23 +110,31 @@ func buildDecisions(in decisionInputs) (decisionParts, error) {
 	if err != nil {
 		return decisionParts{}, err
 	}
-	rec, recMissing, err := decisionRecorder(in)
+	rec, stores, recMissing, err := decisionRecorderAndStores(in)
 	if err != nil {
 		return decisionParts{}, err
 	}
-	p.Intents, p.Recorder = intents, rec
+	p.Intents, p.Recorder, p.RequestStores = intents, rec, stores
 	add := func(adapter string, missing []string) {
 		if len(missing) > 0 {
 			p.Gaps = append(p.Gaps, decisionGap{Adapter: adapter, Missing: missing})
 		}
 	}
 	add("Intents", intentsMissing)
-	add("Confirmations", []string{needRequestRead, needRequestEvents, needConfirmPolicy})
 	planner, plannerMissing, err := decisionPlanner(in, intents)
 	if err != nil {
 		return decisionParts{}, err
 	}
 	p.Planner = planner
+	confirmations, confirmMissing, err := decisionConfirmations(in, p.RequestStores, planner)
+	if err != nil {
+		return decisionParts{}, err
+	}
+	p.Confirmations = confirmations
+	if len(p.RequestStores) == 0 {
+		confirmMissing = append([]string{needRequestEvents}, confirmMissing...) // no store means no Record events of the store either
+	}
+	add("Confirmations", confirmMissing) // the gaps follow the order of the TrustAdapters fields: Confirmations before Planner
 	add("Planner", plannerMissing)
 	add("Recorder", recMissing)
 	add(gapServiceRunnable, []string{needRunnableAdapt})
@@ -123,6 +152,9 @@ func (p decisionParts) fill(a TrustAdapters) TrustAdapters {
 	}
 	if p.Planner != nil {
 		a.Planner = p.Planner
+	}
+	if p.Confirmations != nil {
+		a.Confirmations = p.Confirmations
 	}
 	return a
 }
@@ -165,7 +197,7 @@ func decisionIntents(in decisionInputs) (intake.Intents, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the admitted-intent store adapter: %w", err)
 	}
-	return si, nil, nil
+	return si.WithOwnCapability(in.Pack.OwnCapability), nil, nil // GW1 (A1390): a write node that names no capability slot asks for its own graph's write
 }
 
 // decisionPlanner builds the Planner (compose_planner.go) from the pack, the Intents adapter above and the tenant's Trust login with the same read bound; the text bound has no
@@ -184,20 +216,38 @@ func decisionPlanner(in decisionInputs, intents intake.Intents) (intake.Planner,
 	return buildPlanner(plannerInputs{Pack: in.Pack, Intents: intents, Docs: docs, MaxTextBytes: in.PlanTextMaxBytes})
 }
 
-// decisionRecorder builds the Decision Record writer (REQ-TRU-008, REQ-TRU-010) from decisionRecorderConfig. The DeclinedRequestID mapping is noema#892's: nothing here touches it.
-func decisionRecorder(in decisionInputs) (intake.Recorder, []string, error) {
+// decisionRecorderAndStores builds the Decision Record writer (REQ-TRU-008, REQ-TRU-010) from decisionRecorderConfig and, over the same core-trust appender, each tenant's confirmation
+// store with the Record events of the store (A710, A724): the store appends in its own transaction, so a row and its event commit together (PERD 32.4). The DeclinedRequestID mapping
+// is noema#892's: nothing here touches it. With the configuration incomplete there is no Recorder and no store (fail closed); with no tenant logins there are no stores.
+func decisionRecorderAndStores(in decisionInputs) (intake.Recorder, map[string]*trustpg2.Requests, []string, error) {
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
-		return nil, missing, err
+		return nil, nil, missing, err
 	}
 	ra, err := trustport.NewRecorderAdapter(cfg)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: the Recorder: %w", err)
+		return nil, nil, nil, fmt.Errorf("cmd/core: the Recorder: %w", err)
 	}
-	return ra, nil, nil
+	gen, ok := cfg.IDs.(*ids.Generator)
+	if !ok || len(in.RequestPools) == 0 {
+		return ra, nil, nil, nil
+	}
+	// A2276: the stores verify the signature Trust put on a request, with Trust's public key directory. A store without the two settings is not built (the answers would all be refused).
+	verifier, verr := newRequestVerifier(in.Env)
+	if verr != nil {
+		return ra, nil, []string{"the request verifier: " + verr.Error()}, nil
+	}
+	stores := make(map[string]*trustpg2.Requests, len(in.RequestPools))
+	for tenant, pool := range in.RequestPools {
+		if pool == nil {
+			continue
+		}
+		stores[tenant] = &trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: cfg.Appender}, Verifier: verifier}
+	}
+	return ra, stores, nil, nil
 }
 
-// decisionRecorderConfig is the Recorder's configuration: the three lifetimes of loadRecorderSettings, the escalation set of the pack's escalation graph, and the seams no adapter on
+// decisionRecorderConfig is the Recorder's configuration: the three lifetimes of loadRecorderSettings and the seams no adapter on
 // main fills. With anything absent it returns the names of what is absent and no configuration.
 func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []string, error) {
 	var missing []string
@@ -217,21 +267,10 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 		return trustport.RecorderConfig{}, nil, err
 	}
 	var cfg trustport.RecorderConfig
-	graph := in.Env.Getenv(EnvTrustEscalationGraph)
-	switch {
-	case graph == "":
-		missing = append(missing, EnvTrustEscalationGraph)
-	case in.Pack != nil:
-		set, err := trustpack.EscalationSetFromPack(in.Pack, graph)
-		if err != nil {
-			return trustport.RecorderConfig{}, nil, fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
-		}
-		cfg.Escalation = set
-	}
 	for _, need := range []struct {
 		absent bool
 		text   string
-	}{{in.Pack == nil, needPack}, {absent(in.Keys), needGrantKeys}, {absent(in.Begin), needRecordLogin}, {absent(in.Facts), needSealedFacts}} {
+	}{{in.Pack == nil, needPack}, {absent(in.Signer), needGrantKeys}, {absent(in.Begin), needRecordLogin}, {absent(in.Facts), needSealedFacts}} {
 		if need.absent {
 			missing = append(missing, need.text)
 		}
@@ -254,9 +293,28 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if entropy == nil {
 		entropy = rand.Reader
 	}
-	cfg.Begin, cfg.Facts, cfg.Keys, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Keys, in.Clock, ids.New(in.Clock, entropy), entropy
+	cfg.Begin, cfg.Facts, cfg.Signer, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Signer, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
-	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+	cfg.RateLimits = trustport.OnePackLimits{Pack: in.Pack} // T11's limit counted again in the grant-issue transaction (TRU-11, A1675): this decisions instance's own pack, the tenant's under routing
+	cfg.Appender = in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}})
+	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender} // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
+	if in.Unopenable == nil {                         // a matter that is lost to every operator must not be lost in silence
+		return trustport.RecorderConfig{}, nil, errors.New("cmd/core: the Recorder needs the counter of the handoffs nobody can open: it is not configured")
+	}
+	cfg.Unopenable = in.Unopenable
+	cfg.Handoffs = handoffbind.Binder{} // EXE-18: each ESCALATE is bound to the tenant's handoff setting
+	gate, err := modeGateOf(in.Pack, in.Clock)
+	if err != nil { // TRU-21: no Recorder is built without the mode gate
+		return trustport.RecorderConfig{}, nil, err
+	}
+	cfg.Modes = gate
+	if cfg.HandoffModes, err = handoffGateOf(gate, in.TenantPacks, in.Clock); err != nil { // EXE-18: an ESCALATE names the mode in force, by the same rules
+		return trustport.RecorderConfig{}, nil, err
+	}
+	cfg.Holds = modegate.HoldRecorder{Appender: cfg.Appender} // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision
+	if !isNilValue(in.RecordReads) {
+		cfg.Freezes = trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: in.Begin, Reads: recordReadsOf(in.RecordReads), Appender: cfg.Appender})
+	}
 	return cfg, nil, nil
 }
 

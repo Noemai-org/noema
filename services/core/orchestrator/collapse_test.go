@@ -17,7 +17,8 @@ import (
 
 var terminal = map[orchestrator.State]bool{"COMPLETED": true, "REJECTED": true, "ESCALATED": true, "EXPIRED": true}
 
-// REQ-STM-002: the only verdict that may end in COMPLETED is ACHIEVED; PENDING_EXTERNAL stays AWAITING_EXTERNAL_OUTCOME; UNKNOWN and COMPENSATED stay RECOVERING;
+// REQ-STM-002: the only verdict that may end in COMPLETED is ACHIEVED; PENDING_EXTERNAL stays AWAITING_EXTERNAL_OUTCOME; COMPENSATED stays RECOVERING; UNKNOWN goes back to
+// Trust and nothing is executed after it (A1432);
 // no run passes through a terminal state on the way to a pending or unknown one; and a verdict that is not ACHIEVED never reaches the explanation.
 func TestNoOrderOfVerdictsCollapsesAPendingOrUnknownOutcomeIntoATerminalState(tt *testing.T) {
 	retry := []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED}
@@ -49,8 +50,13 @@ func TestNoOrderOfVerdictsCollapsesAPendingOrUnknownOutcomeIntoATerminalState(tt
 			if got != "AWAITING_EXTERNAL_OUTCOME" || err != nil {
 				t.Fatalf("PENDING_EXTERNAL ended in %s (err %v), trail %v", got, err, trail)
 			}
+		case contracts.EnumsV1VerdictUNKNOWN:
+			// A1432: UNKNOWN goes back to Trust; the scripted decision is a new write, which the runner never executes after an UNKNOWN verdict (it stays in EVALUATING).
+			if got != "EVALUATING" || !errors.Is(err, orchestrator.ErrOutcomeUnknown) || !containsInOrder(trail, "RECOVERING", "EVALUATING") {
+				t.Fatalf("UNKNOWN ended in %s (err %v), trail %v", got, err, trail)
+			}
 		default:
-			if got != "RECOVERING" || !(errors.Is(err, orchestrator.ErrOutcomeUnknown) || errors.Is(err, orchestrator.ErrCompensated)) {
+			if got != "RECOVERING" || !errors.Is(err, orchestrator.ErrCompensated) {
 				t.Fatalf("%s ended in %s (err %v), trail %v", final, got, err, trail)
 			}
 		}
@@ -67,8 +73,8 @@ func TestNoOrderOfVerdictsCollapsesAPendingOrUnknownOutcomeIntoATerminalState(tt
 	})
 }
 
-// The table itself: the only arrows from a pending or unknown state into a terminal one are the listed ones, each on a verified ACHIEVED or a handoff, never on
-// a timeout, silence or an unknown (REQ-STM-002).
+// The table itself: the only arrows from a pending or unknown state into a terminal one are the listed ones, each on a verified ACHIEVED, never on
+// a handoff that is not verified (A1882), a timeout, silence or an unknown (REQ-STM-002).
 func TestTheTableLeavesAPendingOrUnknownStateOnlyByTheListedArrows(t *testing.T) {
 	tab, err := orchestrator.LoadTable()
 	if err != nil {
@@ -77,13 +83,30 @@ func TestTheTableLeavesAPendingOrUnknownStateOnlyByTheListedArrows(t *testing.T)
 	pending := []orchestrator.State{"AWAITING_EXTERNAL_OUTCOME", "BLOCKED_UNKNOWN", "RECOVERING"}
 	allowed := map[orchestrator.Transition]bool{
 		{From: "AWAITING_EXTERNAL_OUTCOME", To: "COMPLETED"}: true, // on ACHIEVED
-		{From: "BLOCKED_UNKNOWN", To: "ESCALATED"}:           true, // a handoff, not a result
 	}
 	for _, p := range pending {
 		for s := range terminal {
 			if tab.Allowed(p, s) && !allowed[orchestrator.Transition{From: p, To: s}] {
 				t.Errorf("%s to %s is allowed and is not on the list of arrows that carry a verified result or a handoff", p, s)
 			}
+		}
+	}
+}
+
+// A1882 (EXE-18; REQ-STM-001, REQ-TRU-010): no path reaches ESCALATED except from ESCALATING. What used to hand off directly goes to ESCALATING first, where the handoff is delivered and verified.
+func TestOnlyEscalatingReachesEscalated(t *testing.T) {
+	tab, err := orchestrator.LoadTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range tab.States() {
+		if got, want := tab.Allowed(s, "ESCALATED"), s == "ESCALATING"; got != want {
+			t.Errorf("%s to ESCALATED allowed: %v; want %v", s, got, want)
+		}
+	}
+	for _, s := range []orchestrator.State{"REJECTED_AT_GATE", "AWAITING_CLARIFICATION", "BLOCKED_UNKNOWN", "EXPLAINING", "EVALUATING", "EXPLAINING_BLOCKED"} {
+		if !tab.Allowed(s, "ESCALATING") {
+			t.Errorf("%s has no way to ESCALATING", s)
 		}
 	}
 }

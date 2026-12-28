@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate
@@ -37,6 +37,7 @@ class OutcomeDefinitionV1(ContractModel):
     compensation: Annotated[str, StringConstraints(min_length=1)]
     explanation_templates: list[CommonV1PackId]
     sla: OutcomeDefinitionV1Sla | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['sla'])
 
 
 OutcomeDefinitionV1Sla.model_rebuild()

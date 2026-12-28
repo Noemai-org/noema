@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -36,9 +37,11 @@ type Event struct {
 	Cursor        int64 // above 0 and increasing; the SSE id and what Last-Event-ID resumes after
 	Progress      *contracts.SseEventV1Progress
 	Clarification *contracts.SseEventV1Clarification
-	Confirmation  *contracts.SseEventV1Confirmation
-	Answer        *contracts.SseEventV1Answer
-	Error         *contracts.SseEventV1Error
+	// ClarificationView is the clarification of sse-event.v2 (A998): the view of clarification-view.v1 in place of a card. Exactly one of Clarification and ClarificationView may be set.
+	ClarificationView *contracts.SseEventV2ClarificationView
+	Confirmation      *contracts.SseEventV1Confirmation
+	Answer            *contracts.SseEventV1Answer
+	Error             *contracts.SseEventV1Error
 }
 
 // Batch is what the Feed returns: the committed events after a cursor, and whether the conversation is finished (no event will follow).
@@ -68,14 +71,25 @@ type Options struct {
 	MaxStreams             int                                              // the most streams open at once
 	MaxStreamsPerPrincipal int                                              // the most streams one principal of one tenant has open
 	MaxBatch               int                                              // the most events one Feed answer may hold
+	Logger                 *slog.Logger                                     // optional (A1612): where a stream's own failure is named by its class; nil logs nothing
 }
 
-// Handler serves Route. Mount it behind session.Middleware and session.RequireRole(customer); it checks the role itself too.
+// Handler serves Route. Mount it behind session.Middleware and session.RequireRole(session.RoleEndUser); it checks the role itself too.
 type Handler struct {
 	o     Options
 	mu    sync.Mutex
 	total int
 	per   map[string]int // open streams by tenant and principal
+}
+
+// SetLogger names a stream's own failure in the core's log by its class (A1612): a fixed word, never the event, its text or the cause (AGENT-13, A1310). Call it before the route serves.
+func (h *Handler) SetLogger(l *slog.Logger) { h.o.Logger = l }
+
+// failed logs the class of a stream failure. The class is one of a fixed set of words the handler itself chooses.
+func (h *Handler) failed(class string) {
+	if h.o.Logger != nil {
+		h.o.Logger.Warn("events stream failed", "class", class)
+	}
 }
 
 // New refuses an Options that is missing anything.
@@ -132,7 +146,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, contracts.ErrorsV3ErrorCodeUNAUTHENTICATED, "A session is required.")
 		return
 	}
-	if p.Role != session.RoleCustomer {
+	if p.Role != session.RoleEndUser {
 		fail(w, http.StatusNotFound, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "Not found.")
 		return
 	}
@@ -190,12 +204,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	last := after
 	for {
 		if len(batch.Events) > h.o.MaxBatch {
+			h.failed("batch")
 			_ = out.write(h.errorFrame(contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)) // the stream ends either way
 			return
 		}
 		for _, e := range batch.Events {
 			frame, err := h.frame(e, last)
 			if err != nil {
+				h.failed(err.Error())
 				_ = out.write(h.errorFrame(contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)) // the stream ends either way
 				return
 			}
@@ -216,6 +232,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		batch, err = h.o.Feed.Since(ctx, p, ref, last)
 		if err != nil {
 			if ctx.Err() == nil {
+				h.failed("feed")
 				_ = out.write(h.errorFrame(contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)) // the stream ends either way
 			}
 			return
@@ -259,6 +276,12 @@ func (h *Handler) payload(e Event) (name string, raw []byte, err error) {
 		c := *e.Clarification // a copy: the Feed keeps its payload, which the route never writes to
 		c.Event, c.SchemaVersion = "clarification", SchemaVersion
 		name, v, back = "clarification", &c, new(contracts.SseEventV1Clarification)
+	}
+	if e.ClarificationView != nil {
+		set++
+		c := *e.ClarificationView // a copy: the Feed keeps its payload, which the route never writes to
+		c.Event, c.SchemaVersion = "clarification", SchemaVersion
+		name, v, back = "clarification", &c, new(contracts.SseEventV2ClarificationView)
 	}
 	if e.Confirmation != nil {
 		set++

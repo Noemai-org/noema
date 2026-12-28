@@ -1,10 +1,13 @@
 # packs/fintech/routing
 
-**Implements:** REQ-CAP-001, REQ-AG-001, REQ-AG-002, REQ-NFR-005.
-**Owning task:** PCK-01 (the rewrite of the fintech pack) and, for `graph/`, T2 of DEC-2026-10-20; PCK-09 for `priority_routing.v1.json`.
+Date: 2026-12-26 · Status: empty (README only); the routing allowlist and `handoff_routes` are inside `fintech_v1.json`
 
-Will hold the fintech pack's routing allowlist. Packs are data, loaded and never imported as code (SoT §51). The allowlist is still in `packs/fintech_v1.json` until PCK-01 replaces it.
+## What this is for
+A pack that has a clock may map each phase of that clock to a priority and an owner queue (kind `priority_routing`, at most one file). The fintech pack has no clock: its only one started from a record of the enterprise's case system, and the POC has no case system (ruling A2309, 26 Dec 2026). So this folder holds no table and the manifest lists none.
 
-**`priority_routing.v1.json` (PCK-09; ruling A644, interim, relayed, not yet committed).** The pack's priority routing member: for each SLA phase the pack names (`predicate_variables.sla_phase`), a `priority` (`HIGH`, `NORMAL` or `LOW`) and an `owner_queue` (a queue of `routing_allowlist`). Every phase must have an entry: packcheck fails a pack that misses one (A660, interim, relayed, not yet committed), and `Lookup` for an unlisted phase gives the zero entry and false, never a silent `NORMAL`. Schema: `packs/schemas/priority_routing.v1.json`. Pinned in the manifest with kind `priority_routing` (at most one). Checked by `tools/packcheck manifest`; read through `platform/priorityrouting` from the bytes `platform/packload` verified. All values are SYNTHETIC and are not a Founder-approved policy.
+## What still routes
+A handoff goes to Noema's own console (A2043). Which team it is shown to comes from `handoff_routes` in [`../../fintech_v1.json`](../../fintech_v1.json), and only a queue of the pack's `routing_allowlist` may be named.
 
-Created by T1 of DEC-2026-10-20.
+## If a table is added again
+- Schema: [`../../schemas/priority_routing.v1.json`](../../schemas/priority_routing.v1.json). Every phase of the pack's clock needs an entry, and packcheck fails a pack that misses one (`tools/packcheck/test_priority_routing.py`, on the fixture pack in [`../../fixtures/workitems/`](../../fixtures/workitems/README.md)).
+- The values are a Founder's (AGENT-16), and the file is pinned in [`../manifest.v3.json`](../manifest.v3.json).

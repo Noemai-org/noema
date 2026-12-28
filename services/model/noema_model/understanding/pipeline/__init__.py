@@ -15,6 +15,7 @@ from noema_model.understanding.pipeline.binding import BindingProposal, propose_
 from noema_model.understanding.pipeline.catalogue import NodeCatalogue
 from noema_model.understanding.pipeline.run import build_query, run_pipeline
 from noema_model.understanding.pipeline.types import (
+    AmountFilter,
     CandidateQuery,
     CandidateRequestInvalid,
     CandidateScopeError,
@@ -26,16 +27,19 @@ from noema_model.understanding.pipeline.types import (
     MentionProposal,
     NormalisedSlots,
     Outcome,
+    PartyReading,
     PipelineConfig,
     PipelineInput,
     PipelineResult,
     Proposal,
+    QuantityReading,
     ScreenStage,
+    WindowReading,
 )
 
 __all__ = (
-    "BindingProposal", "CandidateQuery", "CandidateRequestInvalid", "CandidateScopeError", "CandidateSource",
+    "AmountFilter", "BindingProposal", "CandidateQuery", "CandidateRequestInvalid", "CandidateScopeError", "CandidateSource",
     "CandidateSourceError", "FlagSpec", "InputInvalidReason", "LocaleOption",
-    "MentionProposal", "NodeCatalogue", "NormalisedSlots", "Outcome", "PipelineConfig", "PipelineInput",
-    "PipelineResult", "Proposal", "ScreenStage", "build_query", "propose_binding", "run_pipeline",
+    "MentionProposal", "NodeCatalogue", "NormalisedSlots", "Outcome", "PartyReading", "PipelineConfig", "PipelineInput",
+    "PipelineResult", "Proposal", "QuantityReading", "ScreenStage", "WindowReading", "build_query", "propose_binding", "run_pipeline",
 )

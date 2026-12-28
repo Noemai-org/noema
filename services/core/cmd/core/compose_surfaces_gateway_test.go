@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -167,5 +168,17 @@ func TestAnInvalidGatewaySettingIsFatalAndNamesItNotItsValue(t *testing.T) {
 				t.Errorf("%s=%q (absent %q): service %v, gaps %v, error %v; want a fatal error naming the setting only", name, value, absent, svc, gaps, err)
 			}
 		}
+	}
+}
+
+// A run failure also names WHERE it failed: the static wrap text each layer added, outermost first, and the class of the innermost error. The innermost error's own text is never in the line
+// (AGENT-13), so request data in a leaf stays out of the log.
+func TestARunFailureNamesTheWrappingLayersAndNeverTheLeafText(t *testing.T) {
+	var buf bytes.Buffer
+	report := surfaceRunFailed(slog.New(slog.NewJSONHandler(&buf, nil)))
+	report("inv_AA11", fmt.Errorf("orchestrator: interpret: %w", fmt.Errorf("model call: %w", errors.New("synthetic secret text 1234567890123456"))))
+	line := buf.String()
+	if !strings.Contains(line, "orchestrator: interpret") || !strings.Contains(line, "model call") || !strings.Contains(line, "errors.errorString") || strings.Contains(line, "secret") || strings.Contains(line, "1234567890") {
+		t.Fatalf("log line %q; want the layers and the leaf's class, and no leaf text", line)
 	}
 }

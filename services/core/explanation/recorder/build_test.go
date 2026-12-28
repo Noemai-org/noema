@@ -16,7 +16,7 @@ func pl(ev chain.Event) map[string]any { return ev.Payload.(map[string]any) }
 
 const (
 	version = "sha256:" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	tplID   = "en-NG/fin.outcome.exception.status_explained/SUCCESS_CONFIRMED"
+	tplID   = "en-NG/sim.outcome.exception.status_explained/SUCCESS_CONFIRMED"
 )
 
 var subj = explanation.Subject{TenantID: "ten_aa", PrincipalID: "usr_88213"}
@@ -26,15 +26,15 @@ func ok(text string, facts ...string) explanation.Event {
 }
 
 func TestTheRenderedEventIsTheOneTheReconstructionReads(t *testing.T) {
-	ev, err := build(subj, ok("Your transfer of NGN 5,000 has settled.", "f1"))
+	ev, err := build(subj, ok("Your transfer of XTA 5,000 has settled.", "f1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.EventType != "EXPLANATION_RENDERED" || ev.WrittenBy != "core-edge" || ev.Actor != "core-edge" || ev.ObjectRef != "exp_c1" || ev.TenantID != "ten_aa" || ev.CorrelationID != "corr_c1" {
+	if ev.EventType != "EXPLANATION_RENDERED" || ev.WrittenBy != "core-explainer" || ev.Actor != "core-explainer" || ev.ObjectRef != "exp_c1" || ev.TenantID != "ten_aa" || ev.CorrelationID != "corr_c1" {
 		t.Fatalf("event %+v", ev)
 	}
 	claim := pl(ev)["claims"].([]any)[0].(map[string]any)
-	want := map[string]any{"text": "Your transfer of NGN 5,000 has settled.", "disclosed_refs": []string{}, "bound_fact_status": "KNOWN", "fact_ids": []string{"f1"}, "fact_id": "f1"}
+	want := map[string]any{"text": "Your transfer of XTA 5,000 has settled.", "disclosed_refs": []string{}, "bound_fact_status": "KNOWN", "fact_ids": []string{"f1"}, "fact_id": "f1"}
 	if !reflect.DeepEqual(claim, want) {
 		t.Fatalf("claim %v, want %v", claim, want)
 	}
@@ -54,7 +54,7 @@ func TestAnEventBoundToNoFactOrToSeveralFacts(t *testing.T) {
 			t.Errorf("no fact: %s present", k)
 		}
 	}
-	two, _ := build(subj, ok("Your transfer of NGN 5,000 to the account ending 0001 has settled.", "f1", "f2"))
+	two, _ := build(subj, ok("Your transfer of XTA 5,000 to the account ending 0001 has settled.", "f1", "f2"))
 	c = pl(two)["claims"].([]any)[0].(map[string]any)
 	if _, has := c["fact_id"]; has || c["bound_fact_status"] != "KNOWN" || !reflect.DeepEqual(c["fact_ids"], []string{"f1", "f2"}) {
 		t.Errorf("two facts: %v", c)

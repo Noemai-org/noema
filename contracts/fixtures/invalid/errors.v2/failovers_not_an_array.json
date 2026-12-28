@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "PROVIDER_UNAVAILABLE",
+    "message": "No provider gave a usable answer.",
+    "retryable": true,
+    "correlation_id": "corr_4c21f9"
+  },
+  "failovers": {}
+}

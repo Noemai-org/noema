@@ -18,6 +18,8 @@ type RunnableQuery struct {
 	IntentVersion int
 	IntentNode    string
 	SnapshotID    string
+	// CapabilityID is the step's capability, set only by a continuation (A1258): the step is asked about its own node, never about the whole graph. Empty for a first evaluation.
+	CapabilityID string
 	// Facts are the caller's facts for the continuation (for example case_id), the same ones the plan request carries.
 	Facts map[string]string
 	// EvidencePacket is the evidence packet hash a graph precondition may read (A694). Optional: empty means none. It is the continuation's own packet, the value the plan request carries
@@ -39,9 +41,6 @@ type ContinuationRequest struct {
 	Facts          map[string]string
 	EvidencePacket string
 	Runnable       Runnable
-	// DispositionDecisionID is the ESCALATE decision this step follows, as the Recorder returned it when the escalation was recorded (A534). Optional: it is passed into the Decision
-	// Record's request unchanged; the Recorder checks that it names an ESCALATE decision of the tenant.
-	DispositionDecisionID string
 }
 
 // stepScope is what a continuation evaluation holds: the one capability it decides and the inputs of its plan request.
@@ -50,7 +49,6 @@ type stepScope struct {
 	facts        map[string]string
 	packet       string
 	runnable     Runnable
-	disposition  string
 }
 
 // EvaluateStep runs T1 to T15 for the one next step of an action graph (A335: the step is its own action decision with its own grant). Everything of Evaluate holds: the same
@@ -73,7 +71,7 @@ func (s *Service) EvaluateStep(ctx context.Context, r ContinuationRequest) (Resu
 
 // scopeOf is the step a continuation request names; the facts are copied, so the caller cannot change them during the evaluation.
 func scopeOf(r ContinuationRequest) *stepScope {
-	return &stepScope{capabilityID: r.CapabilityID, facts: cloneStrings(r.Facts), packet: r.EvidencePacket, runnable: r.Runnable, disposition: r.DispositionDecisionID}
+	return &stepScope{capabilityID: r.CapabilityID, facts: cloneStrings(r.Facts), packet: r.EvidencePacket, runnable: r.Runnable}
 }
 
 func cloneStrings(m map[string]string) map[string]string {

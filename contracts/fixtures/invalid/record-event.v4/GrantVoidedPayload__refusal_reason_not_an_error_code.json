@@ -1,0 +1,8 @@
+{
+  "grant_id": "grt_synth0001",
+  "reason": "BINDING_MISMATCH",
+  "from_status": "ISSUED",
+  "to_status": "VOID",
+  "refusal_reason": "CONNECTOR_TIER_C",
+  "capability_id": "syn.cap.write"
+}

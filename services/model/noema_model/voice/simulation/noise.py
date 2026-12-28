@@ -1,7 +1,7 @@
 """Synthetic ambient noise and mixing at a requested signal-to-noise ratio (VOI-17, REQ-VOI-007).
 
 The profiles are stand-ins for a street, a market and a generator, built from sums of noise and tones. They are not
-measurements of Lagos; the dB-meter readings of the field protocol (VOI-08) are the measurements.
+field measurements; the dB-meter readings of the field protocol (VOI-08) are the measurements.
 """
 
 import math
@@ -11,13 +11,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+from noema_model.voice.parameters import PARAMETERS
+
 _INT16_MAX = 32767
 _INT16_MIN = -32768
 _BYTES_PER_SAMPLE = 2
-_MARKET_VOICES = 6
-_GENERATOR_HARMONICS = (100.0, 200.0, 300.0)
-_HORN_HZ = 400.0
-_HORN_MS = 300
+_MARKET_VOICES = PARAMETERS.market_voices
+_GENERATOR_HARMONICS = PARAMETERS.generator_harmonics_hz
+_HORN_HZ = PARAMETERS.horn_hz
+_HORN_MS = PARAMETERS.horn_ms
 _LITTLE_ENDIAN_ONE = b"\x01\x00"
 
 

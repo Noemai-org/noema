@@ -1,5 +1,59 @@
 # contracts/schemas
 
+Date: 2026-12-06 · Status: the schema files of the contract set, built; includes the table of how pack schemas cover SoT 15.1
+
+## What this is for
+
+One JSON Schema (draft 2020-12) file per object that crosses a boundary in Noema: API bodies, Record events, decision records, packs, benchmark documents and so on. Every service validates against these files and generates its types from them. This README states the conventions the files follow and holds the table that shows which SoT 15.1 minimum properties the pack schemas carry and which are still gaps.
+
+## Tasks and requirements
+
+- CON-01 – Draft JSON Schemas for every PERD §39 and SoT §43 object, each with positive and negative fixtures – tasks.csv says Done
+- CON-06 – Distinct enum types per field in /contracts, with negative contract tests – tasks.csv says Done
+- CON-03 – Codegen to Go and Pydantic – tasks.csv says Done
+- PCK-01, PCK-02 – the pack schema `pack.v1.json` is what the reference pack and packcheck validate against – tasks.csv says Done for both
+- Requirements cited: REQ-API-001, REQ-API-002 (CON-01, CON-06); SoT §15.1 (the taxonomy minimums in the table below); OD-P-10 (a value list is its own named type); DEC-2026-10-16 money-and-value-lists M1 to M4.
+
+## What is done
+
+- The schema files exist as `<name>.v<major>.json`, each with a row in [../INVENTORY.md](../INVENTORY.md) and fixtures in [../fixtures](../fixtures/README.md).
+- The coverage table below is checked by `packs/tests/test_taxonomy_coverage.py`: a `covered` row names paths that resolve through `properties` in the named schema, a `gap` row names none, and the counts in the sentence above the table must match the rows.
+
+## What is not done
+
+- Five of the 40 SoT 15.1 minimum properties are gaps, open decisions and not silently dropped (AGENT-02): urgency, model and prompt version, fraud and risk signals, consent, acceptable uncertainty (see the table below).
+- Later contract versions are tracked in [../README.md](../README.md); CON-10 part 1 is not finished (tasks.csv says In progress).
+
+## Blockers and constraints
+
+- `/contracts/` is a protected path in `.github/CODEOWNERS` and a Tier 1 path for review (AGENTS.md section 11). A change needs both Founders and follows AGENT-15.
+- Hand-written Go or Python contract types are not allowed; types are generated.
+- No industry or country terms in a contract (INV-14, AGENT-04).
+
+## What it needs
+
+- Founder decisions on the five gap rows before a schema field is added for them.
+- Founder approval and a migration note for every schema change.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| contracts | parent, with the dated change history | [contracts/README.md](../README.md) |
+| INVENTORY | one row per schema file | [contracts/INVENTORY.md](../INVENTORY.md) |
+| fixtures | valid and invalid examples | [contracts/fixtures/README.md](../fixtures/README.md) |
+| coverage test | resolves the table's paths | [packs/tests/test_taxonomy_coverage.py](../../packs/tests/test_taxonomy_coverage.py) |
+| contract tests | per-contract unit tests | [tools/contracts](../../tools/contracts) |
+| codegen | generates Go, Pydantic and TypeScript types | [tools/codegen/README.md](../../tools/codegen/README.md) |
+| Contracts CI | runs `make contracts-validate` | [.github/workflows/contracts.yml](../../.github/workflows/contracts.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../.github/CODEOWNERS) |
+
+## How to run its tests
+
+`python3 -m unittest packs.tests.test_taxonomy_coverage` (the table), and `make contracts-validate` from the repository root for every schema and fixture (the command `contracts.yml` runs).
+
+## Conventions and the pack coverage table (kept from the earlier README)
+
 JSON Schema 2020-12, one file per object, `<name>.v1.json`. `$id` is `https://contracts.noema.invalid/<name>.v1.json` (a reserved, never-resolvable host), and `$ref` uses the same base. The row for each file is in [`../INVENTORY.md`](../INVENTORY.md).
 
 Conventions:
@@ -60,3 +114,9 @@ Result: Intent 9 of 11 covered, Trust 16 of 18, Outcome 10 of 11. Five gaps: urg
 | Outcome | Recovery and compensation state | covered | `outcome-definition#/compensation`, `capability-descriptor#/recovery`, `recovery-request#/reason` |  |
 | Outcome | Acceptable uncertainty | gap | — | Only a settle window; no tolerance field. Open decision |
 | Outcome | Escalation outcomes | covered | `action-graph#/nodes`, `recovery-request#/reason` | `escalation_ref` on a graph node |
+
+## Sources and gaps
+
+- Read: the earlier `contracts/schemas/README.md`, `packs/tests/test_taxonomy_coverage.py`, `Makefile` target `contracts-validate`, tasks.csv rows CON-01, CON-03, CON-06, PCK-01, PCK-02.
+- `packs/tests/test_taxonomy_coverage.py` reads this README from the heading "Pack schema coverage of SoT 15.1" to the end of the file, so that heading and its table must stay, and this closing section holds no table rows.
+- Not recorded: a per-schema description; the row for each file is in INVENTORY.md.

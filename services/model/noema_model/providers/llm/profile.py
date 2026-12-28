@@ -30,6 +30,7 @@ ENV_REPLAY_FIXTURES = "NOEMA_MODEL_REPLAY_FIXTURES_DIR"  # the recorder's output
 PROFILES = frozenset({"dev", "ci", "bench", "demo", "test"})
 PROVIDER_PROFILES = frozenset({"live", "replay"})
 REPLAY_PROFILES = frozenset({"bench", "test"})
+HTTP_ENDPOINT_PROFILES = frozenset({"bench", "test"})  # A812: the only profiles in which a provider endpoint may be plain http (the evil provider); demo, dev and ci refuse it
 REPLAY_EVIDENCE_LABEL = "Understanding: recorded replay of live output"  # the row's Done-when: the evidence says it is a replay
 
 
@@ -74,7 +75,8 @@ def select_transport(environ: Mapping[str, str], live: Callable[[], Transport]) 
     if ENV_REPLAY_FIXTURES not in environ:
         raise ProfileRefused("REPLAY_FIXTURES_REQUIRED")
     try:
-        transport = ReplayTransport(_directory(environ[ENV_REPLAY_FIXTURES]))
+        first, *rest = (_directory(part) for part in environ[ENV_REPLAY_FIXTURES].split(":"))  # one directory per recorded run; a stack with more than one run names each (GW1)
+        transport = ReplayTransport(first, *rest)
     except ReplayFixturesRefused as exc:  # never a live transport instead
         raise ProfileRefused("REPLAY_FIXTURES_REFUSED") from exc
     return Selection(transport, True, profile, REPLAY_EVIDENCE_LABEL)

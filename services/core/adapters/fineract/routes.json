@@ -1,0 +1,54 @@
+{
+  "label": "SYNTHETIC",
+  "note": "The Fineract connector mapping (A925): every request the adapter sends, with the Fineract permission it needs. connector-mapping.v1 cannot name a query, so this is its own document; a test holds it equal to what the adapter sends. Releasing a hold is prohibited (A878) and has no route. find_effect reads the first route; it sends nothing of its own.",
+  "routes": [
+    {
+      "operation": "read_state",
+      "method": "GET",
+      "path": "/v1/savingsaccounts/{id}",
+      "query": "associations=transactions",
+      "permission": "READ_SAVINGSACCOUNT",
+      "class": "read"
+    },
+    {
+      "operation": "read_state",
+      "method": "GET",
+      "path": "/v1/clients/{id}",
+      "query": "",
+      "permission": "READ_CLIENT",
+      "class": "read"
+    },
+    {
+      "operation": "hold",
+      "method": "POST",
+      "path": "/v1/savingsaccounts/{id}/transactions",
+      "query": "command=holdAmount",
+      "permission": "HOLDAMOUNT_SAVINGSACCOUNT",
+      "class": "write"
+    },
+    {
+      "operation": "deposit",
+      "method": "POST",
+      "path": "/v1/savingsaccounts/{id}/transactions",
+      "query": "command=deposit",
+      "permission": "DEPOSIT_SAVINGSACCOUNT",
+      "class": "write"
+    },
+    {
+      "operation": "undo",
+      "method": "POST",
+      "path": "/v1/savingsaccounts/{id}/transactions/{transaction_id}",
+      "query": "command=undo",
+      "permission": "UNDOTRANSACTION_SAVINGSACCOUNT",
+      "class": "write"
+    },
+    {
+      "operation": "client_update",
+      "method": "PUT",
+      "path": "/v1/clients/{id}",
+      "query": "",
+      "permission": "UPDATE_CLIENT",
+      "class": "write"
+    }
+  ]
+}

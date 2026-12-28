@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,20 +23,31 @@ import (
 )
 
 // Identities are the identities that hold a signing key (migration 0013, D2).
-var Identities = []string{"core-execution", "core-outcome", "core-trust", "core-evidence", "core-workflows", "core-edge", "core-record", "admin"}
-
-const tag = "noema/record-event/v1\n"
+var Identities = []string{"core-execution", "core-outcome", "core-trust", "core-evidence", "core-explainer", "core-workflows", "core-edge", "core-record", "admin"}
 
 type signer struct {
 	keyID string
 	priv  ed25519.PrivateKey
 }
 
-// SignRecordEvent signs the RFC 8785 bytes of the body under the record-event domain tag (D6).
+// The record-event domain tags (D6). A1680: a body of major 6 is signed under tagV6, every other version under tagV1, the rule of execution/signing.RecordEventTagFor
+// and of migration 0072. This package does not import execution/signing: the import boundary lint counts a test helper's imports against every package whose tests use
+// it. record/chain's signing_label_db_test.go checks that what this signer stores verifies under its own label only.
+const (
+	tagV1 = "noema/record-event/v1\n"
+	tagV6 = "noema/record-event/v6\n"
+)
+
+// SignRecordEvent signs the RFC 8785 bytes of the body under the record-event domain tag of its schema_version (D6; A1680).
 func (s signer) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
 	jcs, err := crypto.CanonicalJSON(body)
 	if err != nil {
 		return "", "", nil, err
+	}
+	version, _ := body["schema_version"].(string)
+	tag := tagV1
+	if strings.HasPrefix(version, "6.") {
+		tag = tagV6
 	}
 	return s.keyID, hex.EncodeToString(ed25519.Sign(s.priv, append([]byte(tag), jcs...))), jcs, nil
 }
@@ -80,6 +92,17 @@ func For(t testing.TB, admin *pgxpool.Pool, label string, base map[string]chain.
 		out[id] = signer{keyID: keyID, priv: priv}
 	}
 	return out
+}
+
+// SignDoc signs jcs under tag with the SYNTHETIC key of an identity in a world named label (the key All or For registered), as a signer of a document that is not a Record event would:
+// the domain tag, then the bytes. It returns the key ID and the signature in hex. A test aid for documents the Record's own signers do not sign (REC-07, A2241).
+func SignDoc(label, identity, tag string, jcs []byte) (keyID, sigHex string) {
+	return identity + ".ed25519.1", hex.EncodeToString(ed25519.Sign(synthKey(label, identity), append([]byte(tag), jcs...)))
+}
+
+// Public is the SYNTHETIC public key of an identity in a world named label (the key All or For registered): a test aid for a verifier that pins keys outside the database.
+func Public(label, identity string) ed25519.PublicKey {
+	return synthKey(label, identity).Public().(ed25519.PublicKey)
 }
 
 // synthKey is the SYNTHETIC private key of an identity in a world named label. The seed is fixed by label and identity, so a second process of the same test (the crash

@@ -42,14 +42,37 @@ type TxBeginner interface {
 // transaction it reads the tenant's whole chain once, verifies it from genesis, and builds the body from those same
 // rows, so what is served is exactly what was verified. Every element comes from Record events and the payloads
 // stored with them, and cites its record_event_id. The same Record gives the same bytes (INV-10, INV-21): the body
-// holds nothing from the clock, the request or the chain beyond this correlation's last event.
+// holds nothing from the clock, the request or the chain beyond this correlation's last event. (Options.Policies adds the control references of an applied rule, from a document the chain proves.)
 func Build(ctx context.Context, db TxBeginner, tenantID, correlationID string) ([]byte, error) {
+	res, err := BuildWith(ctx, db, tenantID, correlationID, Options{})
+	return res.Body, err
+}
+
+// Options say what the body carries beyond the view of Build. Payloads adds the contract-defined payload of each event that has one (A1110, reconstruction.v4): the handler sets it for the
+// audit principal only.
+type Options struct {
+	Payloads bool
+	// Policies are the policy documents the core holds: the control references of a rule are shown from the one the Record proves was published (PCK-06, A1958), and from no other.
+	Policies []PolicyDocument
+}
+
+// Result is the body and, when payloads were asked for, the counts of what was not served: the stored members dropped because their value is not of the contract's shape, and the payloads
+// omitted whole because a required member was missing or dropped. The counts carry no value (AGENT-13).
+type Result struct {
+	Body    []byte
+	Dropped int
+	Omitted int
+}
+
+// BuildWith is Build with Options. Everything Build says holds: one read-only transaction, the chain verified from genesis (the payload hash of every event with it, so a payload edited
+// after it was hashed serves nothing), and the body built from those same rows.
+func BuildWith(ctx context.Context, db TxBeginner, tenantID, correlationID string, opts Options) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
-		return nil, errors.New("reconstruct: the context needs a deadline")
+		return Result{}, errors.New("reconstruct: the context needs a deadline")
 	}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return nil, fmt.Errorf("reconstruct: begin: %w", err)
+		return Result{}, fmt.Errorf("reconstruct: begin: %w", err)
 	}
 	defer func() {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
@@ -58,10 +81,15 @@ func Build(ctx context.Context, db TxBeginner, tenantID, correlationID string) (
 	}()
 	rows, err := chain.ReadChain(ctx, tx)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
+	return buildFromRows(tenantID, correlationID, rows, opts)
+}
+
+// buildFromRows verifies the tenant's chain and builds the body of one correlation from the rows that were verified.
+func buildFromRows(tenantID, correlationID string, rows []chain.Row, opts Options) (Result, error) {
 	if _, err := chain.VerifyRows(tenantID, rows); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrIntegrity, err)
+		return Result{}, fmt.Errorf("%w: %w", ErrIntegrity, err)
 	}
 	var span []chain.Row
 	for _, r := range rows {
@@ -70,17 +98,21 @@ func Build(ctx context.Context, db TxBeginner, tenantID, correlationID string) (
 		}
 	}
 	if len(span) == 0 {
-		return nil, ErrNotFound
+		return Result{}, ErrNotFound
 	}
-	body, err := assemble(tenantID, correlationID, span)
+	docs, err := heldAsPublished(rows, opts.Policies)
+	if err != nil {
+		return Result{}, fmt.Errorf("reconstruct: a policy event's payload: %w", err)
+	}
+	res, err := assemble(tenantID, correlationID, span, docs, opts)
 	if err != nil {
 		var pe *errProjection
 		if errors.As(err, &pe) {
-			return nil, fmt.Errorf("%w: %w", ErrUnprojectable, err)
+			return Result{}, fmt.Errorf("%w: %w", ErrUnprojectable, err)
 		}
-		return nil, err
+		return Result{}, err
 	}
-	return body, nil
+	return res, nil
 }
 
 func decode(s string) (any, error) {
@@ -93,27 +125,30 @@ func decode(s string) (any, error) {
 	return v, nil
 }
 
-func assemble(tenantID, correlationID string, span []chain.Row) ([]byte, error) {
+func assemble(tenantID, correlationID string, span []chain.Row, docs map[string]PolicyDocument, opts Options) (Result, error) {
+	var res Result
+	var payloads []any
 	events := make([]stored, 0, len(span))
 	contractEvents := make([]any, 0, len(span))
 	timeline := make([]any, 0, len(span))
 	for _, r := range span {
 		b, err := decode(r.Body)
 		if err != nil {
-			return nil, fmt.Errorf("reconstruct: event %s body: %w", r.EventID, err)
+			return Result{}, fmt.Errorf("reconstruct: event %s body: %w", r.EventID, err)
 		}
 		body, ok := b.(map[string]any)
 		if !ok {
-			return nil, projErr("event %s body is not an object", r.EventID)
+			return Result{}, projErr("event %s body is not an object", r.EventID)
 		}
 		payload := map[string]any{}
+		var rawPayload map[string]any // nil when the event stores none, or one that is not an object
 		if r.Payload != nil {
 			p, err := decode(*r.Payload)
 			if err != nil {
-				return nil, fmt.Errorf("reconstruct: event %s payload: %w", r.EventID, err)
+				return Result{}, fmt.Errorf("reconstruct: event %s payload: %w", r.EventID, err)
 			}
 			if m, ok := p.(map[string]any); ok {
-				payload = m
+				payload, rawPayload = m, m
 			}
 		}
 		at, _ := body["at"].(string)
@@ -128,10 +163,18 @@ func assemble(tenantID, correlationID string, span []chain.Row) ([]byte, error) 
 		full["hash"] = r.Hash
 		contractEvents = append(contractEvents, full)
 		timeline = append(timeline, map[string]any{"record_event_id": r.EventID, "at": at, "event_type": r.EventType, "text": timelineText(ev)})
+		if opts.Payloads {
+			if entry, ok := payloadEntry(r, rawPayload, &res); ok {
+				payloads = append(payloads, entry)
+			}
+		}
 	}
 	items, err := project(events)
 	if err != nil {
-		return nil, err
+		return Result{}, err
+	}
+	if items, err = withControlRefs(items, docs); err != nil {
+		return Result{}, err
 	}
 	bySection := map[string][]any{}
 	for _, it := range items {
@@ -157,9 +200,28 @@ func assemble(tenantID, correlationID string, span []chain.Row) ([]byte, error) 
 		"sections":       sections,
 		"timeline":       timeline,
 	}
+	if len(payloads) > 0 {
+		doc["payloads"] = payloads // absent, never empty: the v3 parsers of the UI refuse a member they do not know
+	}
 	out, err := crypto.CanonicalJSON(doc)
 	if err != nil {
-		return nil, fmt.Errorf("reconstruct: canonical json: %w", err)
+		return Result{}, fmt.Errorf("reconstruct: canonical json: %w", err)
 	}
-	return out, nil
+	res.Body = out
+	return res, nil
+}
+
+// payloadEntry is the entry of one event in the payloads of the body (reconstruction.v4): the payload as its contract defines it, or nothing when the type has none or the stored payload
+// cannot be served. It adds what was not served to the counts of res.
+func payloadEntry(r chain.Row, stored map[string]any, res *Result) (map[string]any, bool) {
+	out, defined := servePayload(r.EventType, stored)
+	if !defined {
+		return nil, false
+	}
+	res.Dropped += out.dropped
+	if out.omitted {
+		res.Omitted++
+		return nil, false
+	}
+	return map[string]any{"record_event_id": r.EventID, "event_type": r.EventType, "payload": out.payload}, true
 }

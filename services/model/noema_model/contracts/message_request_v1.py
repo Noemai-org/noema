@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1ClarificationId, CommonV1ClientRequestId
@@ -17,6 +17,7 @@ class MessageRequestV1(ContractModel):
     locale_hint: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,3}(-[A-Za-z0-9]{2,8})*\\Z')] | None = Field(default=None)
     option_id: Annotated[str, StringConstraints(pattern='\\A(?![a-z_]*(?:[0-9][a-z_]*){5})[a-z0-9_]{1,32}\\Z')] | None = Field(default=None)
     clarification_id: CommonV1ClarificationId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'locale_hint', 'option_id', 'text'])
 
 
 MessageRequestV1.model_rebuild()

@@ -326,11 +326,20 @@ func TestEachTenantSeesOnlyItsOwnIntents(t *testing.T) {
 			t.Errorf("%s of tenant B counts %d rows (%v)", group, n, err)
 		}
 	}
-	// outcome_rw and evidence_rw have no privilege at all.
-	for _, group := range []string{"outcome_rw", "evidence_rw"} {
-		if _, err := w.as(group, tenantA).Exec(ctx(t), `SELECT count(*) FROM admitted_intent`); err == nil {
-			t.Errorf("%s can read the table", group)
-		}
+	// evidence_rw has no privilege at all.
+	if _, err := w.as("evidence_rw", tenantA).Exec(ctx(t), `SELECT count(*) FROM admitted_intent`); err == nil {
+		t.Error("evidence_rw can read the table")
+	}
+	// outcome_rw (A798, migration 0048) reads the epoch of its own tenant's intents through four columns and no other: not the document, and no row of another tenant.
+	if _, err := w.as("outcome_rw", tenantA).Exec(ctx(t), `SELECT json FROM admitted_intent`); err == nil {
+		t.Error("outcome_rw can read the intent document")
+	}
+	var n int
+	if err := w.as("outcome_rw", tenantA).QueryRow(ctx(t), `SELECT count(logical_resolution_epoch) FROM admitted_intent`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("outcome_rw of the tenant counts %d epochs (%v), want its own 1", n, err)
+	}
+	if err := w.as("outcome_rw", tenantB).QueryRow(ctx(t), `SELECT count(logical_resolution_epoch) FROM admitted_intent`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("outcome_rw of tenant B counts %d epochs (%v), want 0", n, err)
 	}
 }
 

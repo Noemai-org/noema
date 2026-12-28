@@ -103,7 +103,7 @@ func TestAValidTokenGivesThePrincipalFromSubAndNothingElse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.ID != "cust_1" || p.Tenant != tenantA || p.Role != session.RoleCustomer ||
+	if p.ID != "cust_1" || p.Tenant != tenantA || p.Role != session.RoleEndUser ||
 		!p.IssuedAt.Equal(epoch) || !p.ExpiresAt.Equal(epoch.Add(5*time.Minute)) {
 		t.Fatalf("%+v", p)
 	}
@@ -371,7 +371,7 @@ func TestParsePublicKeyPEMAcceptsOnlyAP256PublicKey(t *testing.T) {
 func TestEachOfTheFourRolesIsAcceptedAlone(t *testing.T) {
 	k := newKeys(t)
 	v, _ := verifier(t, k, epoch)
-	for _, r := range []session.Role{session.RoleCustomer, session.RoleOps, session.RoleApprover, session.RoleAudit} {
+	for _, r := range []session.Role{session.RoleEndUser, session.RoleOps, session.RoleApprover, session.RoleAudit} {
 		c := goodClaims(epoch)
 		c["roles"] = []string{string(r)}
 		p, err := v.Verify(mint(t, k.priv, goodHeader(), c))
@@ -402,5 +402,29 @@ func TestAHighSRespellingOfAValidTokenIsRefused(t *testing.T) {
 	}
 	if _, err := v.Verify(respelled); err == nil {
 		t.Fatal("the high-S respelling of a valid token was accepted: one token has two spellings")
+	}
+}
+
+// REQ-SEC-001, INV-12, SEC-22 (found by the Authenticator conformance suite, authtest): one token has exactly one spelling. Go's base64 decoder skips carriage returns and
+// line feeds, so a token with one added anywhere would verify as the same bytes; the verifier refuses any token that holds one.
+func TestACarriageReturnOrNewlineInATokenIsRefused(t *testing.T) {
+	k := newKeys(t)
+	v, _ := verifier(t, k, epoch)
+	good := mint(t, k.priv, goodHeader(), goodClaims(epoch))
+	if _, err := v.Verify(good); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(good, ".")
+	for name, tok := range map[string]string{
+		"newline at the end":           good + "\n",
+		"carriage return at the end":   good + "\r",
+		"CRLF at the end":              good + "\r\n",
+		"newline inside the header":    parts[0][:5] + "\n" + parts[0][5:] + "." + parts[1] + "." + parts[2],
+		"newline inside the claims":    parts[0] + "." + parts[1][:5] + "\n" + parts[1][5:] + "." + parts[2],
+		"newline inside the signature": parts[0] + "." + parts[1] + "." + parts[2][:5] + "\r\n" + parts[2][5:],
+	} {
+		if _, err := v.Verify(tok); !errors.Is(err, session.ErrInvalid) {
+			t.Errorf("%s: got %v, want ErrInvalid", name, err)
+		}
 	}
 }

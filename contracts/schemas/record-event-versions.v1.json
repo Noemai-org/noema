@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/record-event-versions.v1.json",
+  "title": "Record event versions",
+  "description": "The one table from every Record event type to the schema_version a writer puts on an event of that type, the minor that defines its payload (A1136, D8; OD-P-187; [REC]; AGENT-15). The table itself is the data file contracts/record-event-versions.json, kept at the root of contracts/ as the table of currency exponents (currencies.json) is; this schema gives it its shape. Its entries are checked against record-event.v4 (the types, the payload definitions) by tools/contracts/drift.py and test_rec18_record_event_versions.py, the Go lookup (contracts.EventMinor, contracts.EventSchemaVersions) and the Python twin are generated from it by tools/codegen, and services/core/record/chain/writer_versions_test.go checks every writer of the core against it. A new file, so no existing contract changes meaning (AGENT-15 migration note: additive).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "description": {
+      "description": "What the table is for and how it is checked.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "versions": {
+      "description": "Event type to its entry. The keys are exactly the event types of record-event.v4 (checked by the drift guard, not by this schema).",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Entry"
+      },
+      "minProperties": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "description",
+    "versions"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Entry": {
+      "description": "One event type. schema_version is what a writer puts on the event (the one the writer checks). payload names the record-event.v4 definition that defines the payload, absent when no minor defines it. served names the served subset of 4.4 (Part B), the members the reconstruction view serves of a payload a writer already stores; it is not a version of the writer. also_written_as lists an earlier version a writer still puts on an earlier payload form of the same type.",
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "description": "The version a Record event of this type is written with: 3.0 for a type of record-event.v3 whose payload no later minor defines (its hashed bytes do not change, A1089), 4.0 for a type only record-event.v4 has and whose payload no minor defines, or the 4.x minor that defines the payload.",
+          "type": "string",
+          "pattern": "^(3|4)\\.[0-9]+$"
+        },
+        "payload": {
+          "description": "The $defs name in record-event.v4 of the payload definition.",
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]*Payload$"
+        },
+        "served": {
+          "description": "The $defs name in record-event.v4 of the served subset (minor 4.4, Part B).",
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]*ServedPayload$"
+        },
+        "also_written_as": {
+          "description": "Earlier versions still written for an earlier payload form of the same type.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(3|4)\\.[0-9]+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "schema_version"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,4 @@
+# benchmark/matrix (BEN-35, REQ-TST-012)
+
+The adversarial matrix of plan revision 3 section 8, with the fault kinds and crash points of section 7, as data. A row lists the case ids that implement it; `matrix.uncovered` names the rows with none.
+No row has a case yet. Run: `python -m unittest benchmark.matrix.test_governed_writes_matrix`. SYNTHETIC; no oracle or held-out material.

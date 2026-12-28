@@ -1,0 +1,11 @@
+{
+  "view_with_confidence.json": "additionalProperties",
+  "view_with_question_key.json": "additionalProperties",
+  "view_question_with_digit_run.json": "pattern",
+  "view_without_clarification_id.json": "required",
+  "card_and_view_together.json": "oneOf",
+  "clarification_without_card_or_view.json": "oneOf",
+  "event_named_clarification_view.json": "const",
+  "view_accepted_input_unknown.json": "enum",
+  "view_with_candidate_set.json": "additionalProperties"
+}

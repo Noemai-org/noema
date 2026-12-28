@@ -56,14 +56,14 @@ func TestAReferenceThatIsNotOneIsStillRefused(t *testing.T) {
 
 // Money keeps its exemption in customer-visible text only: the claim's `text` fact is served as it is, every other fact, a plain scalar and a list item included, is masked.
 func TestMoneyIsServedAsItIsInTheClaimTextOnly(t *testing.T) {
-	const amount = "NGN 12,345.00"
+	const amount = "UAA 12,345.00"
 	if got, err := fact("text", amount, nil); err != nil || got != amount {
 		t.Errorf("the text fact served %v (%v) for %q, want it as it is", got, err, amount)
 	}
-	if got, err := fact("amount_text", amount, nil); err != nil || got != "NGN 12,*45.00" {
+	if got, err := fact("amount_text", amount, nil); err != nil || got != "UAA 12,*45.00" {
 		t.Errorf("a plain scalar fact served %v (%v) for %q, want it masked", got, err, amount)
 	}
-	if got, err := fact("reason_codes", []any{amount}, nil); err != nil || got.([]string)[0] != "NGN 12,*45.00" {
+	if got, err := fact("reason_codes", []any{amount}, nil); err != nil || got.([]string)[0] != "UAA 12,*45.00" {
 		t.Errorf("a list fact served %v (%v) for %q, want it masked", got, err, amount)
 	}
 }

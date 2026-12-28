@@ -201,8 +201,8 @@ func TestTheSameMemberGivesTheSameTable(t *testing.T) {
 
 // A644, A333: the committed member is pinned by the manifest, loads through the verified loader and routes every SLA phase the pack names (and no other), to a queue the pack allows.
 func TestTheCommittedMemberCoversThePacksSLAPhases(t *testing.T) {
-	packs := filepath.Join("..", "..", "..", "..", "packs")
-	p, err := packload.Load(packs, "fintech/manifest.v1.json", 1<<22)
+	packs := filepath.Join("..", "..", "..", "..", "packs", "fixtures", "workitems")
+	p, err := packload.Load(packs, "fintech/manifest.v3.json", 1<<22)
 	if err != nil {
 		t.Fatalf("the committed pack does not load: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestTheCommittedMemberCoversThePacksSLAPhases(t *testing.T) {
 // A551, A644: a pack that fails verification yields no member: Load returns nothing, and nothing is left to parse.
 func TestAPackThatFailsVerificationYieldsNoTable(t *testing.T) {
 	dir := t.TempDir()
-	copyTree(t, filepath.Join("..", "..", "..", "..", "packs"), dir)
+	copyTree(t, filepath.Join("..", "..", "..", "..", "packs", "fixtures", "workitems"), dir)
 	member := filepath.Join(dir, "fintech", "routing", "priority_routing.v1.json")
 	b, err := os.ReadFile(member)
 	if err != nil {
@@ -252,7 +252,7 @@ func TestAPackThatFailsVerificationYieldsNoTable(t *testing.T) {
 	if err := os.WriteFile(member, []byte(strings.Replace(string(b), `"HIGH"`, `"LOW"`, 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := packload.Load(dir, "fintech/manifest.v1.json", 1<<22)
+	p, err := packload.Load(dir, "fintech/manifest.v3.json", 1<<22)
 	if !errors.Is(err, packload.ErrHash) {
 		t.Fatalf("got %v; want ErrHash", err)
 	}

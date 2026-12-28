@@ -28,13 +28,21 @@ import (
 
 // Pack is a verified pack: the bytes each digest covers and the ids the manifest names (`<id>@<version>`, as the files carry them).
 type Pack struct {
+	// ManifestSHA256 is `sha256:` and the 64 lower-case hex digits of the manifest bytes that were read and verified: the value a tenant's pack binding names (TRU-19). It is empty for a refused load.
+	ManifestSHA256 string
+	// ManifestID is the id the verified manifest names, `<name>.manifest` (manifest.v2, A1190). It is empty for a refused load.
+	ManifestID      string
 	Pack            []byte
 	EvidenceMapping []byte
 	ReconRules      []byte
 	// PriorityRouting is the verified bytes of the priority routing member (PCK-09), nil when the manifest lists none.
 	PriorityRouting []byte
 	// RecipientMatcher is the verified bytes of the recipient matcher's data (A710), nil when the manifest below version 5 lists none. The matcher is built from these bytes and never from a second read.
-	RecipientMatcher  []byte
+	RecipientMatcher []byte
+	// ExplanationVocabulary is the verified bytes of the explanation vocabulary (A1151), nil when the manifest lists none. factsource.ConfigFromPack names that gap.
+	ExplanationVocabulary []byte
+	// PacketLabels is the verified bytes of the approval packet's labels file (A1336), nil when the manifest lists none.
+	PacketLabels      []byte
 	EvidenceMappingID string
 	ReconRuleSetID    string
 	// ActionGraphs holds the verified bytes of each action graph the pack names (A510), by the path the manifest pins. A graph that is not pinned is never here.
@@ -47,6 +55,9 @@ type Pack struct {
 	// Limits holds the verified bytes of each limits file the manifest pins (A544), by the path the manifest pins. Which file is which, and what it holds, is the caller's: this package
 	// names none of them. A limits file that is not pinned is never here, and a folder of limits files with one unpinned refuses the pack (ErrUnlisted).
 	Limits map[string][]byte
+	// ExplanationTemplates holds the verified bytes of each explanation template file and forbidden-claim file the manifest pins (A1046), by the path the manifest pins. The caller knows
+	// which file is which; this package names none. A manifest that lists none gives an empty map, and a file that is not pinned is never here.
+	ExplanationTemplates map[string][]byte
 }
 
 // The kinds of refusal. Callers compare with errors.Is.
@@ -60,9 +71,11 @@ var (
 	ErrUnlisted = errors.New("packload: a file of a listed kind is not listed")
 	ErrID       = errors.New("packload: a file carries another id than the manifest expects")
 	ErrGraph    = errors.New("packload: the action graphs the pack names are not the ones the manifest pins")
+	// ErrManifestID is a manifest that verifies but names another pack than the one the caller expects (A1201: the tenant's binding names it).
+	ErrManifestID = errors.New("packload: the manifest names another pack than the one expected")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing` or `recipient_matcher`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher`, `party_matcher`, `explanation_templates`, `explanation_vocabulary` or `packet_labels`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -77,6 +90,14 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
+// canonicalKind folds the matcher's two spellings into one, so every rule about the matcher holds for either (A1210).
+func canonicalKind(kind string) string {
+	if kind == kindMatcherV3 {
+		return kindMatcher
+	}
+	return kind
+}
+
 func refuse(err error, kind string) error { return &Error{Err: err, Kind: kind} }
 
 // The kinds of file a manifest lists, as manifest.v1 spells them, and the one name of the manifest itself in a refusal.
@@ -89,6 +110,14 @@ const (
 	kindPatterns = "injection_patterns"
 	kindPriority = "priority_routing"
 	kindMatcher  = "recipient_matcher"
+	// kindMatcherV3 is the matcher's kind as manifest.v3 spells it (PCK-07, A1051, A1210). It is the same one matcher as kindMatcher: the two names count together, and a refusal names the kind as listed.
+	kindMatcherV3 = "party_matcher"
+	// kindTemplates is the explanation templates and each locale's forbidden-claim list (A1046; the packet_labels precedent): additive, no version gate, any number of files.
+	kindTemplates = "explanation_templates"
+	// kindVocabulary is the explainer's vocabulary (A1151): listed at most once, and a manifest that lists none serves none.
+	kindVocabulary = "explanation_vocabulary"
+	// kindPacketLabels is the approval packet's labels and the approve, decline and derivation texts of each governed capability (A1336): listed at most once, and a manifest that lists none serves none, so no packet can be built from it.
+	kindPacketLabels = "packet_labels"
 
 	// limitsFromVersion is the first manifest version that must list the limits files (A579, interim).
 	limitsFromVersion = 3
@@ -105,9 +134,9 @@ var (
 	pathRe = regexp.MustCompile(`\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\z`)
 	// digestRe is a SHA-256 in lower-case hex.
 	digestRe = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
-	// idRe is `<id>@<version>`, as manifest.v1 spells the ids the core expects; manifestIDRe is the id of the manifest itself.
+	// idRe is `<id>@<version>`, as the manifest spells the ids the core expects; manifestIDRe is the id of the manifest itself, `<name>.manifest` (manifest.v2, A1190).
 	idRe         = regexp.MustCompile(`\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*@[1-9][0-9]{0,8}\z`)
-	manifestIDRe = regexp.MustCompile(`\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\z`)
+	manifestIDRe = regexp.MustCompile(`\A[a-z][a-z0-9_]*\.manifest\z`)
 	// versionRe is a file's own version as an integer literal: a string, a fraction and a boolean are not one.
 	versionRe = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
 	// familyRe splits the name of a listed file that sits in the pack directory itself into the part that names its family and a version: `x_v1.json` is of the family `x_v`.
@@ -164,6 +193,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	bytesOf := map[string][]byte{}
 	graphs := map[string][]byte{}
 	limits := map[string][]byte{}
+	templates := map[string][]byte{}
 	for _, f := range doc.Files {
 		listed[*f.Path] = true
 	}
@@ -181,8 +211,10 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 			graphs[*f.Path] = data
 		case kindLimits:
 			limits[*f.Path] = data
+		case kindTemplates:
+			templates[*f.Path] = data
 		default:
-			bytesOf[*f.Kind] = data
+			bytesOf[canonicalKind(*f.Kind)] = data
 		}
 	}
 	for _, f := range doc.Files {
@@ -190,7 +222,8 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 			return Pack{}, err
 		}
 	}
-	p := Pack{Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
+	manifestSum := sha256.Sum256(raw)
+	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), ManifestID: *doc.ManifestID, Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher], ExplanationVocabulary: bytesOf[kindVocabulary], PacketLabels: bytesOf[kindPacketLabels],
 		EvidenceMappingID: *doc.Expected.MappingID, ReconRuleSetID: *doc.Expected.RulesID}
 	if err := checkIDs(p); err != nil {
 		return Pack{}, err
@@ -210,10 +243,37 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	p.InjectionPatterns, p.InjectionPatternsID = bytesOf[kindPatterns], patternsID
 	p.ActionGraphs = graphs
 	p.Limits = limits
+	p.ExplanationTemplates = templates
 	return p, nil
 }
 
-// decodeManifest reads the manifest exactly as manifest.v1 has it: every required member, none unknown, none repeated, the label SYNTHETIC, a positive version, the expected ids in
+// LoadAs is Load for a caller that knows which pack it is loading (A1201): the tenant's binding names it, and manifestID is that pack's `<name>.manifest`. A manifest that verifies but names
+// another id, or that pins a pack file whose own `pack_id` is not that `<name>` (Codex P1 on noema#1507), is refused (ErrManifestID) and nothing of it is returned. An expected id off the shape is the caller's configuration (ErrConfig), refused before anything is read. The expected id is
+// always the caller's; this package fixes none.
+func LoadAs(dir, manifest, manifestID string, maxBytes int64) (Pack, error) {
+	if !manifestIDRe.MatchString(manifestID) {
+		return Pack{}, refuse(ErrConfig, "")
+	}
+	p, err := Load(dir, manifest, maxBytes)
+	if err != nil {
+		return Pack{}, err
+	}
+	if p.ManifestID != manifestID {
+		return Pack{}, refuse(ErrManifestID, kindManifest)
+	}
+	var head struct {
+		PackID *string `json:"pack_id"`
+	}
+	if json.Unmarshal(p.Pack, &head) != nil || head.PackID == nil || *head.PackID+manifestIDSuffix != manifestID {
+		return Pack{}, refuse(ErrManifestID, kindPack)
+	}
+	return p, nil
+}
+
+// manifestIDSuffix ends every manifest id: a pack named `acct` has the manifest id `acct.manifest` (A1190).
+const manifestIDSuffix = ".manifest"
+
+// decodeManifest reads the manifest exactly as manifest.v2 has it (manifest.v1 with any `<name>.manifest` as its id, A1190): every required member, none unknown, none repeated, the label SYNTHETIC, a positive version, the expected ids in
 // their shape, exactly one file of each of the three single kinds, any number of action graphs (the pack file's own list decides which, in Load), each with its digest and a path that is not listed twice.
 func decodeManifest(raw []byte) (manifestDoc, error) {
 	bad := refuse(ErrManifest, kindManifest)
@@ -246,16 +306,16 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		if f.Kind == nil || f.Path == nil || f.Sha256 == nil || !digestRe.MatchString(*f.Sha256) {
 			return manifestDoc{}, bad
 		}
-		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher {
+		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindMatcherV3 && k != kindTemplates && k != kindVocabulary && k != kindPacketLabels {
 			return manifestDoc{}, bad
 		}
-		perKind[*f.Kind]++
+		perKind[canonicalKind(*f.Kind)]++
 		if paths[*f.Path] {
 			return manifestDoc{}, bad
 		}
 		paths[*f.Path] = true
 	}
-	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 {
+	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 || perKind[kindVocabulary] > 1 || perKind[kindPacketLabels] > 1 {
 		return manifestDoc{}, bad
 	}
 	// A579 (interim; SOT-C-33): a manifest of version 3 or later lists its limits files, and a pack whose manifest does not is refused. There is no opt-in.
@@ -363,7 +423,7 @@ func noUnlisted(root *os.Root, rel, kind string, listed map[string]bool) error {
 		}, false)
 	}
 	ext := path.Ext(name)
-	if kind == kindMatcher {
+	if canonicalKind(kind) == kindMatcher {
 		// A710: the matcher's data sits among other files of its kind of folder (the pack's other lexicons), so a second matcher is a second file of the listed file's own name stem in that folder: the stem is
 		// read from the listed file, and the core names no file.
 		stem := strings.TrimSuffix(name, ext)

@@ -10,12 +10,27 @@ This module holds only the strict readers every config parser uses. A missing fi
 is a ConfigError: nothing is defaulted, because a default here would be a threshold written in code.
 """
 
+import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
+
+CONFIG_ROOT_ENV = "NOEMA_CONFIG_ROOT"  # the directory that holds deploy/ and benchmark/ when the code does not run from a repository checkout
 
 
 class ConfigError(ValueError):
     """The configuration is missing, malformed or unsafe. The service must not start on it."""
+
+
+def config_dir(*parts: str) -> Path:
+    """A configuration directory that lives outside the package: under `NOEMA_CONFIG_ROOT` if it is set, else under the repository the package is run from."""
+    root = os.environ.get(CONFIG_ROOT_ENV)
+    if root:
+        return Path(root).joinpath(*parts)
+    above = Path(__file__).resolve().parents
+    if len(above) < 6:
+        raise ConfigError(f"config: set {CONFIG_ROOT_ENV}; there is no repository above the package")
+    return above[5].joinpath(*parts)
 
 
 def require_mapping(source: Any, where: str) -> Mapping[str, Any]:

@@ -8,11 +8,13 @@ What the live Intron baseline run is made of. There is no network and no key her
 - `plan_budget`: the audio budget counted in three parts (generated, sent to speech-to-text, spoken), trimmed from the END of the manifest and never by shortening an item.
 - `pause_s`: the pause between sessions, the larger of the minimum and what the vendor's published connections-per-minute limit allows.
 - `downsample_pcm16`: text-to-speech answers arrive at 48 kHz and speech-to-text takes 16 kHz only (A191), so synthetic fixtures are reduced by a whole-number ratio.
+- `resample_pcm16`: the same reduction for a downward ratio that is not a whole number, for example 22,050 Hz text-to-speech audio to 16 kHz (A1621): a polyphase windowed-sinc low-pass filter.
 - `word_error_rate`: counted inside the core stand-in against the script, so no transcript is ever kept.
 - `build_report`: counts, stages and failures; never audio, transcript text or a key.
 """
 
 import math
+import operator
 import os
 import re
 import stat
@@ -294,6 +296,83 @@ def downsample_pcm16(data: bytes, src_hz: int, dst_hz: int) -> bytes:
     out = bytearray()
     for start in range(0, len(samples) - len(samples) % ratio, ratio):
         out += (sum(samples[start:start + ratio]) // ratio).to_bytes(2, "little", signed=True)
+    return bytes(out)
+
+
+# The resampler's filter (A1621). Not thresholds of the study: they fix the filter's shape, and the tests of A1622 hold its level, its length and its rejection above the new Nyquist limit.
+_SINC_LOBES = 16  # half-length of the filter in lobes of the low-pass sinc: 16 a side reach 23 input samples a side at 22,050 to 16,000 Hz (320/441), 45 at 44,100 Hz
+_KAISER_BETA = 8.6  # the window's shape: its side lobes are far below the 40 dB the tests require
+MAX_FILTER_COEFFICIENTS = 1 << 20  # a ceiling on the polyphase table (phases times taps) that refuses a rate the provider declared but cannot have meant (Codex on #1577); 22,050 Hz needs 320 × 47 = 15,040 and 44,100 Hz 160 × 91 = 14,560. Not a threshold of the study
+
+
+def _bessel_i0(x: float) -> float:
+    """The modified Bessel function of the first kind, order zero, by its power series, which converges for every finite x; the Kaiser window needs it."""
+    total, term, k = 1.0, 1.0, 1
+    while term > total * 1e-17:
+        term *= (x / (2 * k)) ** 2
+        total += term
+        k += 1
+    return total
+
+
+def _phase_filters(up: int, down: int) -> tuple[int, list[list[float]]]:
+    """The coefficients of every phase of the polyphase filter, each normalised to sum to one so that a constant keeps its level exactly.
+
+    Output sample n sits at input position n * down / up, whose whole part is (n * down) // up and whose fraction is phase / up with phase = (n * down) % up. Phase p weighs input sample
+    (whole part + j) by h(p / up - j) for j in [-half, half], where h is a sinc whose cut-off is the lower Nyquist limit (up / down of the input's), under a Kaiser window."""
+    cutoff = up / down  # the output's Nyquist limit as a fraction of the input's
+    width = _SINC_LOBES / cutoff  # the window's half-width in input samples
+    half = math.ceil(width)
+    norm = _bessel_i0(_KAISER_BETA)
+    filters = []
+    for phase in range(up):
+        offset = phase / up
+        taps = []
+        for j in range(-half, half + 1):
+            t = offset - j
+            if abs(t) >= width:
+                taps.append(0.0)
+                continue
+            sinc = 1.0 if t == 0 else math.sin(math.pi * cutoff * t) / (math.pi * cutoff * t)
+            window = _bessel_i0(_KAISER_BETA * math.sqrt(1.0 - (t / width) ** 2)) / norm
+            taps.append(cutoff * sinc * window)
+        total = math.fsum(taps)
+        filters.append([tap / total for tap in taps])
+    return half, filters
+
+
+def resample_pcm16(data: bytes, src_hz: int, dst_hz: int) -> bytes:
+    """Reduce 16-bit little-endian mono PCM from src_hz to dst_hz for any downward ratio, by a polyphase windowed-sinc low-pass filter (A1621).
+
+    The ratio is reduced by the greatest common divisor (22,050 to 16,000 is 320/441; 44,100 to 16,000 is 160/441), the output holds exactly floor(N * up / down) samples, each rounded half away from zero and clamped to the
+    16-bit range. Samples beyond either end of the input are read as zero. Plain float arithmetic in a fixed order: identical input gives identical bytes (INV-21). The same rate returns the input;
+    an upward ratio is refused, and so is a pair whose table of phases and taps would exceed MAX_FILTER_COEFFICIENTS, before any of it is built. `downsample_pcm16` stays the path for a whole-number
+    ratio."""
+    for rate in (src_hz, dst_hz):
+        if isinstance(rate, bool) or not isinstance(rate, int) or rate < 1:
+            raise ValueError("a sample rate must be a positive whole number")
+    if len(data) % _BYTES_PER_SAMPLE:
+        raise ValueError("PCM16 data must be a whole number of samples")
+    if dst_hz > src_hz:
+        raise ValueError("only a ratio downwards is supported")
+    if dst_hz == src_hz:
+        return data
+    common = math.gcd(src_hz, dst_hz)
+    up, down = dst_hz // common, src_hz // common
+    if up * (2 * math.ceil(_SINC_LOBES * down / up) + 1) > MAX_FILTER_COEFFICIENTS:
+        raise ValueError("the filter for this pair of rates would be too large to build")
+    count = len(data) // _BYTES_PER_SAMPLE
+    length = count * up // down
+    if not length:
+        return b""
+    half, filters = _phase_filters(up, down)
+    padded = [0] * half + [int.from_bytes(data[i:i + 2], "little", signed=True) for i in range(0, len(data), 2)] + [0] * (half + 1)
+    out = bytearray()
+    for n in range(length):
+        whole, phase = divmod(n * down, up)
+        value = math.fsum(map(operator.mul, filters[phase], padded[whole:whole + 2 * half + 1]))  # padded[whole + half + j] is input sample whole + j
+        rounded = math.floor(value + 0.5) if value >= 0 else -math.floor(-value + 0.5)
+        out += max(-32768, min(32767, rounded)).to_bytes(2, "little", signed=True)
     return bytes(out)
 
 

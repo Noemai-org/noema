@@ -37,7 +37,7 @@ class ActionGraphV2(unittest.TestCase):
             self.assertEqual(v1["properties"][name], v2["properties"][name], name)
 
     def test_a_graph_is_v1_or_v2_never_both(self):
-        self.assertEqual(len(GRAPHS), 3)
+        self.assertEqual(len(GRAPHS), 4)  # the shipped pack binds no case-system graph (A2309); the frozen work-item pack keeps six
         for path in GRAPHS:
             doc = json.loads(path.read_text())
             with self.subTest(path.name):

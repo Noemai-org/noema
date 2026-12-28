@@ -2,7 +2,7 @@
 """Contracts validator (CON-01; SoT §43, DEC-2026-10-16 money-and-value-lists M4 and §2.4).
 
   validate.py                       check every schema, every fixture and the inventory
-  validate.py --pack FILE           validate one pack file against pack.v1.json and list every error
+  validate.py --pack FILE           validate one pack file against the pack schema of its own major version (pack.v1, pack.v2 or pack.v3) and list every error
   validate.py --instance NAME FILE  validate one document against contracts/schemas/NAME.v1.json
 
 What the default run checks:
@@ -329,7 +329,19 @@ def check_inventory(schemas: dict[str, dict]) -> list[str]:
 
 import drift  # noqa: E402  (sits next to this file)
 
-CHECKS = [("enum drift (state-registry.md, currencies.json)", drift.check)]  # (label, callable(schemas, registry) -> list[str])
+def check_event_versions_file(schemas: dict[str, dict], registry: Registry) -> list[str]:
+    """contracts/record-event-versions.json (A1136) is a document of record-event-versions.v2.json (A1732; v1 before BEN-39 P1d); drift.py then holds its content to record-event.v4 and v6."""
+    path = CONTRACTS / "record-event-versions.json"
+    try:
+        document = load_strict(path)
+    except (OSError, ValueError) as exc:
+        return [f"record-event-versions.json: {exc}"]
+    return [f"record-event-versions.json: {'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:120]}"
+            for e in sorted(validator_for("record-event-versions.v2", schemas, registry).iter_errors(document), key=lambda e: list(map(str, e.absolute_path)))[:5]]
+
+
+CHECKS = [("record-event-versions.json against its schema", check_event_versions_file),
+          ("enum drift (state-registry.md, currencies.json, record-event-versions.json)", drift.check)]  # (label, callable(schemas, registry) -> list[str])
 
 
 def run_all() -> int:
@@ -363,13 +375,22 @@ def run_instance(name: str, file: Path) -> int:
     return 1 if errors else 0
 
 
+def pack_schema_name(path: Path) -> str:
+    """The pack's own major version names its schema (pack.v1, pack.v2, pack.v3): a pack is read at the version it declares (PCK-07, AGENT-15)."""
+    try:
+        major = str(json.loads(path.read_text(encoding="utf-8")).get("schema_version", "")).split(".", 1)[0]
+    except (OSError, ValueError, AttributeError):
+        return "pack"
+    return {"2": "pack.v2", "3": "pack.v3"}.get(major, "pack")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pack", type=Path)
     parser.add_argument("--instance", nargs=2, metavar=("NAME", "FILE"))
     args = parser.parse_args()
     if args.pack:
-        return run_instance("pack", args.pack)
+        return run_instance(pack_schema_name(args.pack), args.pack)
     if args.instance:
         return run_instance(args.instance[0], Path(args.instance[1]))
     return run_all()

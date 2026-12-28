@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "change": "LOWER",
+  "capability_id": "tst.cap.example_write",
+  "segment": "",
+  "changed_by": "operator:op_synthetic_1",
+  "after": {
+    "read_enabled": false,
+    "write_mode": "OFF",
+    "config_version": 2
+  },
+  "effective_mode": "OFF",
+  "capped_by": [],
+  "before": {
+    "read_enabled": true,
+    "write_mode": "GOVERNED",
+    "config_version": 1
+  }
+}

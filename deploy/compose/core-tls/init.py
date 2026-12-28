@@ -6,15 +6,19 @@ runs once, as root, in a container with no network: it reads the key from CORE_T
 mode 0400 owned by CORE_TLS_UID:CORE_TLS_GID (the core's user, never root), and checks the result by reading it as that user. A directory that holds anything else is refused. Any problem exits
 non-zero and leaves no file behind. It prints only the file name, never the key. SYNTHETIC local material."""
 import os
+import re
 import stat
 import sys
 
 SRC = os.environ.get("CORE_TLS_SRC", "/in/core-client.key")
 OUT = os.environ.get("CORE_TLS_OUT", "/out")
-NAME = "core-client.key"
+NAME = os.environ.get("CORE_TLS_NAME", "core-client.key")  # the ops listener's key step (A804, Codex on noema#1063) names its own file; the default is the core's
 MAX_BYTES = 16384  # the core's reader bound is the same order; a private key PEM is far smaller
 BEGIN, END = b"-----BEGIN ", b"-----END "
 DST = os.path.join(OUT, NAME)
+if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", NAME):
+    print("core-tls-init: CORE_TLS_NAME is not a plain file name", file=sys.stderr)
+    sys.exit(1)
 
 
 def fail(message: str) -> None:

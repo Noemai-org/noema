@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1ResourceRef, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp
@@ -30,6 +30,7 @@ class CandidatesResponseV1Candidate(ContractModel):
     account_last4: Annotated[str, StringConstraints(pattern='\\A[0-9]{4}\\Z')]
     direction: CandidatesResponseV1CandidateDirection
     beneficiary_alias_match: bool | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['beneficiary_alias_match'])
 
 
 class CandidatesResponseV1(ContractModel):

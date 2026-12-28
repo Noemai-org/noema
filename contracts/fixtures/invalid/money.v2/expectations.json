@@ -1,0 +1,13 @@
+{
+  "CurrencyCode__digit.json": "pattern",
+  "CurrencyCode__four_letters.json": "pattern",
+  "CurrencyCode__lower_case.json": "pattern",
+  "CurrencyCode__trailing_newline.json": "pattern",
+  "CurrencyCode__two_letters.json": "pattern",
+  "Money__currency_missing.json": "required",
+  "Money__float_literal.json": "type",
+  "Money__negative.json": "minimum",
+  "Money__over_ceiling.json": "maximum",
+  "Quantity__unit_missing.json": "required",
+  "Quantity__unknown_unit_shape.json": "pattern"
+}

@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, pretty_bytes
+from benchmark.rehearsal.label import RehearsalError, refuse as refuse_rehearsal
 from benchmark.replay.compare import ReplayInputError, compare
 from benchmark.replay.report import render_markdown
+from benchmark.runner.frozen import problem as frozen_problem
 
 Json = dict[str, Any]
 FORBIDDEN = "benchmark-heldout"
@@ -32,14 +34,27 @@ def _load(path: Path, schema: str, contracts: Contracts) -> Json:
     return document  # type: ignore[no-any-return]
 
 
+def _result_schema(path: Path) -> str:
+    """A GW1 run writes benchmark-case-result.v5 (A1447: v2 and the governed-write `gate_trips`); every other run writes v2. The schema is chosen by the member the result carries, and each is validated whole."""
+    try:
+        document = load_strict(path)
+    except (OSError, ValueError, StrictJsonError) as exc:
+        raise ReplayInputError(f"{path}: {exc}") from exc
+    return "benchmark-case-result.v5" if isinstance(document, dict) and "gate_trips" in document else "benchmark-case-result.v2"
+
+
 def _load_run(run_dir: Path, contracts: Contracts) -> tuple[Json, dict[str, Json]]:
     manifest = _load(run_dir / "run-manifest.json", "benchmark-run-manifest", contracts)
+    try:
+        refuse_rehearsal([manifest["run_id"]])
+    except RehearsalError as error:
+        raise ReplayInputError(str(error)) from None
     results_dir = run_dir / "results"
     if manifest["status"] != "NOT_RUN" and not results_dir.is_dir():
         raise ReplayInputError(f"{results_dir} does not exist")
     results: dict[str, Json] = {}
     for path in sorted(results_dir.glob("*.json")) if results_dir.is_dir() else []:
-        result = _load(path, "benchmark-case-result.v2", contracts)
+        result = _load(path, _result_schema(path), contracts)
         results[result["case_id"]] = result
     return manifest, results
 
@@ -82,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     contracts = Contracts()
     try:
         suite = _load(Path(args.suite) / "manifest.json", "benchmark-suite-manifest", contracts)
+        frozen = frozen_problem(Path(args.suite), suite["suite_id"], for_replay=True)
+        if frozen:
+            raise ReplayInputError(frozen)
         first_manifest, first_results = _load_run(Path(args.first), contracts)
         second_manifest, second_results = _load_run(Path(args.second), contracts)
         not_run = [m for m in (first_manifest, second_manifest) if m["status"] == "NOT_RUN"]

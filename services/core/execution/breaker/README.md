@@ -1,24 +1,58 @@
-# execution/breaker
+# services/core/execution/breaker
 
-Per-capability limits from the descriptor. Built by CAP-01 (slice 1, 2026-11-05).
+Date: 2026-12-06 · Status: built (slice 1): per-capability circuit breaker and rate limit
 
-**Implements:** REQ-CAP-003 (limits, timeouts and circuit breakers per capability). SoT IDs: ASI08, SoT §43.8.
+## What this is for
 
-## What it does
+This package protects a target system from Noema. For each capability it can open a circuit when too many recent calls failed, refuse every call while open, allow one probe after a cooldown, and limit calls per principal per hour. The numbers come from the capability descriptor and pack data; none is a default in code.
 
-- `ParamsOf(descriptor.limits)` reads `timeout_ms`, `rate_per_principal_per_hour` and `circuit_breaker.{error_rate, window_s}`. `error_rate` must be a plain decimal in (0, 1] (kept exact, no float); anything else is refused.
-- `New(clock, params, policy, onChange)` builds one circuit. It opens when, in the last `window_s` seconds, there are at least `MinSamples` outcomes and the failure ratio is at or above `error_rate`. While it is open, `Allow` refuses every call with an `*OpenError` (the caller returns UNKNOWN or ESCALATE, never a guess; dispatches are 0). After `Cooldown` one probe is allowed (`HALF_OPEN`); a good probe closes the circuit with an empty window, a bad one reopens it. A `Permit` settles once, and a permit from before a state change is ignored. `onChange` (a `Notify`, which returns an error) is where the caller records `CIRCUIT_STATE_CHANGED`. Notifications are queued under the lock and delivered one at a time, in transition order, outside it, and **the caller that caused a change waits for its own notification before `Allow` or `Done` returns**, so no call is let through on a state that has not been recorded. If recording fails, the error is returned; a change that would let calls through (to `HALF_OPEN` or `CLOSED`) is undone and the circuit returns to `OPEN`; a failed record of opening leaves it open. `Done` returns that error. `Flush` waits for the queue to drain.
-- `NewRateLimiter(clock, params).Allow(principal)` allows at most `rate_per_principal_per_hour` calls per principal in any sliding hour; an empty principal is refused.
-- `Breaker.Timeout()` is the descriptor's timeout; the caller applies it as a context deadline.
+## Tasks and requirements
 
-## Not decided here
+- CAP-01 – Per-capability limits, timeouts and circuit breakers from descriptor data – tasks.csv says In progress (blocked: true)
+- CAP-03 – Legacy-API protection: honour Retry-After, jittered exponential backoff on reads, per-target ... – tasks.csv says Backlog (blocked: true)
+- PERD REQ: REQ-CAP-003. SoT: ASI08, SoT §43.8, INV-07.
 
-`MinSamples` and `Cooldown` are not in the descriptor, so they are required inputs with no default (a threshold is a policy decision, AGENT-16). The descriptor's illustrative values are 0.5 over 60 s; the pack's own are data.
+## What is done
 
-## Not built yet
+- `ParamsOf(descriptor.limits)` reads timeout, rate per principal per hour and the circuit parameters; `error_rate` is a plain decimal, no float.
+- `New(clock, params, policy, onChange)` builds a circuit (CLOSED, OPEN, HALF_OPEN); `Allow` refuses with `*OpenError` while open; `NewRateLimiter(...).Allow(principal)`.
+- Tests: `breaker_test.go`, `probe_storm_test.go` (a rapid property: no call is allowed while open and before the cooldown).
 
-Per-tenant keying of breakers (one `Breaker` per tenant and capability is the intended use), recording `CIRCUIT_STATE_CHANGED`, wiring into the Execution Controller (an open circuit gives UNAVAILABLE evidence), and EC-E08 end to end.
+## What is not done
 
-## Tests
+- Wired (24 Dec 2026, CAP-01): `cmd/core` builds one circuit for each tenant and capability from the served packs, for the four write capabilities (`execution/controller`) and for the evidence reads. An open circuit voids a write's grant before it is dispatched, with the reason `CIRCUIT_OPEN` (record-event minor 4.14; `WRITES_DISABLED` stays for the switch, and for a capability with no circuit), and gives UNAVAILABLE evidence on a read. Each change of state is a `CIRCUIT_STATE_CHANGED` event.
+- **The state lives in one process, in memory.** Two core processes each have their own circuits: one can refuse while the other still calls, so a target that is down is called up to `MinSamples` times by each. A restart starts every circuit CLOSED with an empty window, even when it was OPEN a moment before. The Record keeps the changes; nothing reads them back into a circuit. To see the state of a running fleet, read each process's latest `CIRCUIT_STATE_CHANGED` event, not one of them.
+- When a served pack lacks its limits, that side runs with no circuit and the core says so once at start-up: `no circuit guards some or all calls`, with `side` (writes or reads) and `part` (served_pack, descriptor_limits or execution_limits_file).
+- What counts (25 Dec 2026): a call that met its own timeout counts against the target; a call the caller cancelled is given back and counts neither way, so a user who hangs up cannot open the tenant's circuit; a call that panicked is given back, so a probe that panicked leaves the probe slot free. Example: a probe is in flight, the caller closes the page, and the next call is the new probe.
+- Not guarded: the case reads, the read of a target's version and the reads of held nodes.
+- CAP-03 (Retry-After, backoff) is another task.
 
-`go test -race ./execution/breaker/` (no database; simulated clock). A `rapid` property: whatever the calls, results and clock steps, no call is allowed while the circuit is open and its cooldown has not passed.
+## Blockers and constraints
+
+- The import rules in `execution/doc.go`: Execution may import `platform/*`, `internal/contracts`, `adapters` and `evidence`; it must never import `trust` or `outcome` internals, a model or provider client, or an adapter for a prohibited capability (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- `MinSamples` and `Cooldown` have no default: a threshold is a policy decision (AGENT-16, REQ-AGT-005).
+- Time only through the clock interface; no float.
+
+## What it needs
+
+- Nothing in code. The numbers are the packs' (`MinSamples`, `Cooldown` and the window are the Architect's: AGENT-16).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| execution/limits | loads the policy that feeds it | [services/core/execution/limits/README.md](../limits/README.md) |
+| execution/registry | holds descriptors with the limits | [services/core/execution/registry/README.md](../registry/README.md) |
+| execution/controller | caller on the write side | [services/core/execution/controller/README.md](../controller/README.md) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../../../../docs/architecture.md) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./execution/breaker/` (the command in the earlier `execution/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). No database; a simulated clock.
+
+## Sources and gaps
+
+- Read: earlier README, `doc.go`, function list, importer grep, tasks.csv.

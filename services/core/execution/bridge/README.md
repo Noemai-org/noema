@@ -1,11 +1,65 @@
-# execution/bridge
+# services/core/execution/bridge
 
-**What it does.** Joins the controller's ports to `adapters.Case` for mock-case: `CaseDispatcher` (E9) and `CaseRevalidator` (E7). It carries an adapter `WriteResult` across as the controller's `TransportResult` (class, acknowledgement, raw code beside the class, key-collision flag) and decides nothing.
+Date: 2026-12-24 · Status: built: joins the controller to a connector
 
-**REQs.** REQ-EXE-004 (a route is a conditional write: no expected version, no call), REQ-EXE-006 (one call, never a retry), REQ-EXE-007 (raw status next to the class), REQ-EXE-003 (revalidation reads), REQ-CAP-002, INV-03 (a capability with no mapping, or a parameter the descriptor does not name, makes no call).
+## What this is for
 
-**Mapped capabilities.** `fin.cap.create_escalation_case` to `CreateCase` (the controller's idempotency key, the grant's principal, the plan's parameters) and `fin.cap.route_to_internal_owner` to `RouteCase` (the grant's target version as the expected token). With `Records` set (`adapters.CaseRecords`, EXE-05 slice 2, A157): `fin.cap.record_investigation_evidence` to `AppendEvidence` (parameters `case_id`, `payload`). `case_id` must be the grant's target (`TARGET_MISMATCH` otherwise, no call), an unknown or missing parameter is a defect, and with no `Records` the capability has no mapping. With `Records` set, `fin.cap.log_complaint_reference` to `LogComplaint` (parameter `case_id`, the same rules), sent as a create **conditional on the case having no complaint** (`If-None-Match: *`; EXE-09, ruling A185, noema#537): the capability is `CONDITIONAL_WRITE` and irreversible, E7 alone cannot close the race between two executions, and the target's atomic create is the guard. A rival under another key is refused by the target (412, class `DUPLICATE_CREATE`, REJECTED_BY_TARGET) and never adopted as an acknowledgement. noema#491 had removed the mapping until then (the Security Reviewer's P1). Nothing else is callable.
+The controller talks to the outside world only through ports. This package implements two of them over any connector of `action-connector.v1`: the Dispatcher (the one write) and the Revalidator (the fresh read before the write). The served pack's descriptor names the command, the parameters and the reads; this package names no capability. It carries the connector's answer across with the raw status code beside the class, and decides nothing.
 
-**Revalidation.** For a route: the case is read fresh and must be open or routed and hold the grant's version token. For a create: no open or routed case for the principal and transaction in this epoch (an incomplete page is an error, never a pass). For evidence: the case is open or routed (`case_status`). For a complaint: the case is open or routed and holds no complaint (`case_status`, `existing_complaint_reference`; an incomplete page or an unreadable list is an error, never a pass). This is the first line only; the target's conditional create is the guard. `subject_resource.status` of the create is a ledger read: Tushe-dependent, paused (25 Oct 2026), not built.
+## Tasks and requirements
 
-**Tests.** `go test ./execution/bridge/...` from `services/core/`. They use a recording stand-in for `adapters.Case` to check what is sent and how the answer is reported; the adapter's behaviour under faults is covered by its own contract tests and by the end-to-end run against the real mock-case.
+- EXE-03 – Idempotency key exactly as PERD §27.2: "idk_v1_" + hex(SHA-256(LP(tenant_id) ‖ LP(principal_id) ‖ ... – tasks.csv says Done
+- EXE-04 – Conditional writes with expected version – tasks.csv says Done
+- EXE-05 – ROUTE_TO_INTERNAL_OWNER, RECORD_INVESTIGATION_EVIDENCE and LOG_COMPLAINT_REFERENCE end to end, each ... – tasks.csv says In progress (blocked: true)
+- EXE-09 – EXE-05 complaint follow-up: restore the log_complaint_reference mapping with the condition carried ... – tasks.csv says In progress (blocked: true)
+- CAP-01 – Per-capability limits, timeouts and circuit breakers from descriptor data – tasks.csv says In progress (blocked: true)
+- PERD REQs in the earlier README: REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-CAP-002. SoT: INV-03.
+
+## What is done
+
+- `ConnectorDispatcher` and `ConnectorRevalidator` (`connector_dispatch.go`, `connector_revalidate.go`, `scoped_connector.go`; EXE-16). A governed write goes through a connector that takes the reservation; any other write through a `Scope`, which makes the connector of one planned write.
+- A capability the pack does not bind, or a parameter its `param_map` does not know, makes no call and is a defect (REQ-CAP-002). The revalidation of such a capability is an error, so E7 voids its grant.
+- A declared read is judged from the connector's answer; a read that nobody makes is listed by the connector (`Unread`), never passed in silence. Two versions of one target are refused, because which of them the write is conditional on would be a guess.
+- The per-capability case switch (`dispatch.go`, `revalidate.go`) is retired (24 Dec 2026). `neutrality_ratchet_test.go` asserts that no capability id is left in execution code.
+- The connectors run under faults, against the real target, in `adapters/outcome_e2e`. The case system's connector, its site and its source left with the case system on 26 Dec 2026 (A2309).
+
+## What is not done
+
+- The earlier README says the revalidation is the first line only and the target's conditional create is the guard.
+
+## Blockers and constraints
+
+- The import rules in `execution/doc.go`: Execution may import `platform/*`, `internal/contracts`, `adapters` and `evidence`; it must never import `trust` or `outcome` internals, a model or provider client, or an adapter for a prohibited capability (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- Execution carries out exactly what a grant allows, once. It has no discretion: no retry without a new grant (AGENT-08), a timeout, a 5xx or silence is `OUTCOME_UNKNOWN` (INV-07), an HTTP 200 is not an outcome (INV-04, AGENT-21), and it cannot declare success (Outcome does).
+- No write without a valid, unspent, revalidated grant (INV-03, INV-17). No float anywhere in the money path (arch-lint `money-float-area`).
+- `/services/core/execution/` is a protected path in `.github/CODEOWNERS` and a Tier 1 path for review (AGENTS.md section 11): SR READY, green CI, a Founder approval.
+- INV-14 / AGENT-04: no industry or country term and no hard-coded pack identifier in core code. Limits, budgets and thresholds come from pack data (AGENT-16, REQ-AGT-005).
+
+## What it needs
+
+- A connector of the target system (under `adapters/`).
+- Pack capability descriptors.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| execution/controller | owns the ports | [services/core/execution/controller/README.md](../controller/README.md) |
+| adapters/native | a connector of a target that speaks the contract itself | [services/core/adapters/native](../../adapters/native) |
+| adapters/outcome_e2e | exercises it end to end | [services/core/adapters/outcome_e2e.md](../../adapters/outcome_e2e.md) |
+| execution/registry | capability descriptors | [services/core/execution/registry/README.md](../registry/README.md) |
+| cmd/core | builds the site | [services/core/cmd/core](../../cmd/core) |
+| mock-ledger | the reference target | [synthetic/mock_ledger](../../../../synthetic/mock_ledger) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../../../../docs/architecture.md) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./execution/bridge/...` (the command in the earlier `execution/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). 
+
+## Sources and gaps
+
+- Read: earlier README, `doc.go`, file list, importers, tasks.csv.
+- Not recorded: the exact capability IDs (they are pack data and kept out of core text).

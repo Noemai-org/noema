@@ -3,8 +3,11 @@ package intake
 import (
 	"context"
 	"errors"
+	"regexp"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // evaluation holds what one Evaluate call learns as it goes: the admitted intent T1 read, the capability T4 saw, the evaluation's one clock reading (Unix
@@ -17,18 +20,48 @@ type evaluation struct {
 	intent     *AdmittedIntent
 	capability *Capability
 	snapshotID string
-	now        int64
-	bb         *decide.BasisBuilder
+	// askedSlot is the slot a SLOT question of T7 names (A1971); empty for a question about candidates.
+	askedSlot string
+	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
+	candidateSetID string
+	// candidateRefs is the resource of each candidate of that read, by candidate ID, for what the question's event says it showed (A2318).
+	candidateRefs map[string]string
+	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
+	resolution     *RecordResolution
+	reconciliation *RecordReconciliation
+	freeze         *reconcile.FreezeSet // the freeze row T10 asks for (freeze_set.go); nil when it asks for none
+	classification reconcile.Classification
+	sealedFacts    map[string]string // the facts the pack declares from sealed evidence (A1377); nil when the reconciliation gave none
+	original       *PlanMagnitude    // the sealed original's magnitude (GW1); nil when the reconciliation gave none // T10: the classification the reconciliation derived, for the governed gate of T11
+	now            int64
+	bb             *decide.BasisBuilder
 	// policyVersions are the policy versions T11 used, kept for the Decision Input (REQ-TRU-007).
 	policyVersions []decide.PolicyVersionRef
 	// confirmationBindingEvidenceHash is the content hash (A365) of the sealed snapshot T9 read, kept for the binding T13 passes to the Confirmations port (INV-25). Empty when the Evidence port gave none.
 	confirmationBindingEvidenceHash string
-	late                            lateState // what T3 and T13 to T15 learn
+	// failedBecause is the name of the intake error that failed a step, from a fixed vocabulary (never error text), for the caller's report.
+	failedBecause string
+	// failedErr is the error behind failedBecause, for the caller to describe by its type and static wrapper text only, never by its message (A1310).
+	failedErr error
+	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
+	slaPhase string
+	// slaEvaluations is what T12 made of each clock, kept for the SLA_EVALUATED events of the decision (TRU-06). nil while T12 has evaluated none.
+	slaEvaluations []clocks.Status
+	// notTheirs is what T7 read about a resource the person named by its reference (AMB-01): it is not theirs, or there is none. T8 then refuses.
+	notTheirs bool
+	late      lateState // what T3 and T13 to T15 learn
+
+	// targetConfirmed is that the principal owns the target (T8) and its evidence was read (T9), both in this evaluation, and that the record is not unclear about it (T10): only then may a handoff name it (A2044).
+	targetConfirmed bool
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.
 	waitUntil          int64
 	allowedUnderFreeze []string
+	// lateAccept is the refusal T10 found owed to a person who accepted this write before a confirmed compensation froze its target (US-18); T13 gives it, with the layers
+	// the policy left. Nil on every other path.
+	lateAccept *Confirmation
+	lateLayers decide.Authority
 	// authorized is the capabilities the intent and the tenant's policy authorize (Capabilities.Authorized plus the intent's own capability), sorted, read once per evaluation
 	// by the first step that needs it (T11 for a write): T11 asks the policy about each (A306), T12 asks the dispatch budget for each, T14 refuses a plan step outside it
 	// (Codex P1 and P2 on noema#572). nil until first read.
@@ -40,10 +73,12 @@ type evaluation struct {
 	// first is the capabilities a first evaluation of a write plans (A511: authorized and runnable, sorted), valid once firstRead is true. Read once, by firstCapabilities.
 	first     []string
 	firstRead bool
+	// firstWhy names which side of an empty first set was empty (A1390), a fixed vocabulary: none_authorized, none_runnable or none_both. For the reader of the stop only; it changes no decision.
+	firstWhy string
 }
 
 func (e *evaluation) steps() decide.Steps {
-	return decide.Steps{
+	return e.noting(decide.Steps{
 		decide.T1AdmittedIntent - 1:     e.t1,
 		decide.T2Session - 1:            e.t2,
 		decide.T3WritesEnabled - 1:      e.t3,
@@ -59,7 +94,7 @@ func (e *evaluation) steps() decide.Steps {
 		decide.T13Confirmation - 1:      e.t13,
 		decide.T14Plan - 1:              e.t14,
 		decide.T15DecisionRecorded - 1:  e.t15,
-	}
+	})
 }
 
 // refuse is the one decision a failed gate step produces (decide.FailAtGate fixes the outcome and the core reason code of each step, PERD 23.3).
@@ -96,9 +131,6 @@ func (e *evaluation) t1(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if latest != e.version {
-		return e.refuse(decide.T1AdmittedIntent)
-	}
 	switch err := e.svc.Ports.Intents.Verify(ctx, a); {
 	case errors.Is(err, ErrInvalid):
 		return e.refuse(decide.T1AdmittedIntent)
@@ -106,6 +138,9 @@ func (e *evaluation) t1(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	e.intent = &a
+	if latest != e.version {
+		return e.refuse(decide.T1AdmittedIntent) // it verifies, so the REJECT can name it and is recorded (A1955)
+	}
 	return decide.Continue()
 }
 
@@ -174,7 +209,7 @@ func (e *evaluation) t6(ctx context.Context) decide.StepResult {
 	if role == "" {
 		return e.refuse(decide.T6TechnicalAuthority)
 	}
-	ok, err := e.svc.Ports.Authority.RoleAllowed(ctx, e.intent.IntentNode, role)
+	ok, err := e.svc.Ports.Authority.RoleAllowed(ctx, e.req.Session.TenantID, e.intent.IntentNode, role)
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -182,4 +217,51 @@ func (e *evaluation) t6(ctx context.Context) decide.StepResult {
 		return e.refuse(decide.T6TechnicalAuthority)
 	}
 	return decide.Continue()
+}
+
+// noting wraps each step so that the name of an error that fails it is kept (a fixed vocabulary, never error text): the evaluation turns the error into UNKNOWN INTERNAL_ERROR and the
+// caller otherwise cannot tell which defect it was.
+func (e *evaluation) noting(steps decide.Steps) decide.Steps {
+	for i, f := range steps {
+		f := f
+		steps[i] = func(ctx context.Context) decide.StepResult {
+			r := f(ctx)
+			if err := r.Err(); err != nil && e.failedBecause == "" {
+				e.failedBecause, e.failedErr = failureName(err), err
+			}
+			return r
+		}
+	}
+	return steps
+}
+
+var failureClassRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,40}$`)
+
+// failureName names the intake error an error is, or OTHER.
+func failureName(err error) string {
+	var c interface{ FailureClass() string }
+	if errors.As(err, &c) && failureClassRe.MatchString(c.FailureClass()) {
+		return c.FailureClass() // a port's own class, from its fixed vocabulary (never error text)
+	}
+	for name, target := range map[string]error{"NOT_READY": errNotReady, "NO_SNAPSHOT": errNoSnapshot, "NO_MAPPING": errNoMapping, "ANSWER": errAnswer, "STEP_NOT_WRITE": errStepNotWrite,
+		"STEP_NOT_ALLOWED": errStepNotAllowed, "NO_HANDOFF": errNoHandoff, "NO_INTENT": errNoIntent, "NOT_BUILT": ErrNotBuilt} {
+		if errors.Is(err, target) {
+			return name
+		}
+	}
+	return "OTHER"
+}
+
+// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made, the reconciliation T10 made with its freeze row, and the clocks T12 evaluated, each only when its step ran, so a
+// decision reached before a step carries no event for it.
+func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
+	r.Resolution, r.Reconciliation, r.SLAEvaluations, r.Freeze = e.resolution, e.reconciliation, e.slaEvaluations, e.freeze
+	res, err := e.svc.Ports.Recorder.Record(ctx, r)
+	if err != nil && e.failedErr == nil {
+		if e.failedBecause == "" {
+			e.failedBecause = "RECORD"
+		}
+		e.failedErr = err // so the caller's report names where the append failed, by type and static text only (A1310)
+	}
+	return res, err
 }

@@ -27,20 +27,20 @@ cp "$here/secrets_local.sh" "$here/tls_local.sh" "$work/"
 ( cd "$work" && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null && cp secrets/emitter_logins/ten_aa__core-edge first && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null )
 cmp -s "$work/first" "$work/secrets/emitter_logins/ten_aa__core-edge" || fail "a second run changed an existing secret"
 [ "$(cat "$work"/secrets/emitter_logins/* | sort -u | wc -l)" = "2" ] || fail "two logins share a secret"
-# The two Decision Grant HMAC key files (SEC-09) are made, distinct, and kept on a second run.
-for f in grant_hmac_key_a grant_hmac_key_b; do
+# Trust's two Ed25519 signing seeds (SEC-09, SEC-20) are made, distinct, and kept on a second run.
+for f in grant_signing_seed_a grant_signing_seed_b; do
   [ -s "$work/secrets/$f" ] || fail "secrets/$f was not made"
 done
-[ "$(cat "$work/secrets/grant_hmac_key_a")" != "$(cat "$work/secrets/grant_hmac_key_b")" ] || fail "the two grant keys are the same"
+[ "$(cat "$work/secrets/grant_signing_seed_a")" != "$(cat "$work/secrets/grant_signing_seed_b")" ] || fail "the two grant keys are the same"
 # Only root in the init container reads them, so they are not world-readable (mode 600).
-for f in grant_hmac_key_a grant_hmac_key_b; do
+for f in grant_signing_seed_a grant_signing_seed_b; do
   [ "$(stat -c %a "$work/secrets/$f")" = "600" ] || fail "secrets/$f is not mode 600"
 done
 # The core-trust signing seed (A445; LoadRing reads core-trust.ed25519.<version>.key holding the seed as 64 lower-case hexadecimal characters): made, distinct from the grant keys, mode 600 so only the
 # one-shot step that will set its mode and owner reads it, and kept on a second run (a regenerated seed would orphan the public key C1's tenant-init registers).
 [ -s "$work/secrets/core_trust_ed25519_seed_1" ] || fail "secrets/core_trust_ed25519_seed_1 was not made"
 printf '%s' "$(cat "$work/secrets/core_trust_ed25519_seed_1")" | grep -Eq '^[0-9a-f]{64}$' || fail "the core-trust seed is not 64 lower-case hexadecimal characters"
-[ "$(cat "$work/secrets/core_trust_ed25519_seed_1")" != "$(cat "$work/secrets/grant_hmac_key_a")" ] || fail "the core-trust seed is a grant key"
+[ "$(cat "$work/secrets/core_trust_ed25519_seed_1")" != "$(cat "$work/secrets/grant_signing_seed_a")" ] || fail "the core-trust seed is a grant key"
 [ "$(stat -c %a "$work/secrets/core_trust_ed25519_seed_1")" = "600" ] || fail "secrets/core_trust_ed25519_seed_1 is not mode 600"
 grep -q 'umask 077; python3 -c .*core_trust_ed25519_seed_1' "$here/secrets_local.sh" || fail "the core-trust seed is not written under umask 077 (SR on noema#790): it could be wider than 600 before the chmod"
 cp "$work/secrets/core_trust_ed25519_seed_1" "$work/seed.first"
@@ -48,16 +48,16 @@ cp "$work/secrets/core_trust_ed25519_seed_1" "$work/seed.first"
 cmp -s "$work/seed.first" "$work/secrets/core_trust_ed25519_seed_1" || fail "a second run replaced the core-trust seed"
 # The core's other key files (A506): the orchestrator's and the gateway's signing seeds and the input hash key, each 64 lower-case hexadecimal characters (the form the loaders read), mode 600 (a
 # one-shot step sets 0400 and the core's owner), all different from each other and from the other keys, written under umask 077, and kept on a second run.
-for f in core_workflows_ed25519_seed_1 core_edge_ed25519_seed_1 input_hash_key core_execution_ed25519_seed_1 core_outcome_ed25519_seed_1 core_evidence_ed25519_seed_1 core_explainer_ed25519_seed_1; do
+for f in core_workflows_ed25519_seed_1 core_edge_ed25519_seed_1 input_hash_key core_execution_ed25519_seed_1 core_outcome_ed25519_seed_1 core_evidence_ed25519_seed_1 core_explainer_ed25519_seed_1 core_qualification_hmac_1; do
   [ -s "$work/secrets/$f" ] || fail "secrets/$f was not made"
   printf '%s' "$(cat "$work/secrets/$f")" | grep -Eq '^[0-9a-f]{64}$' || fail "secrets/$f is not 64 lower-case hexadecimal characters"
   [ "$(stat -c %a "$work/secrets/$f")" = "600" ] || fail "secrets/$f is not mode 600"
   grep -q "umask 077; python3 -c .*$f" "$here/secrets_local.sh" || fail "secrets/$f is not written under umask 077"
   cp "$work/secrets/$f" "$work/$f.first"
 done
-[ "$(cat "$work"/secrets/core_workflows_ed25519_seed_1 "$work"/secrets/core_edge_ed25519_seed_1 "$work"/secrets/input_hash_key "$work"/secrets/core_trust_ed25519_seed_1 "$work"/secrets/grant_hmac_key_a "$work"/secrets/core_execution_ed25519_seed_1 "$work"/secrets/core_outcome_ed25519_seed_1 "$work"/secrets/core_evidence_ed25519_seed_1 "$work"/secrets/core_explainer_ed25519_seed_1 | sort -u | wc -l)" = "9" ] || fail "two of the core's keys are the same"
+[ "$(cat "$work"/secrets/core_workflows_ed25519_seed_1 "$work"/secrets/core_edge_ed25519_seed_1 "$work"/secrets/input_hash_key "$work"/secrets/core_trust_ed25519_seed_1 "$work"/secrets/grant_signing_seed_a "$work"/secrets/core_execution_ed25519_seed_1 "$work"/secrets/core_outcome_ed25519_seed_1 "$work"/secrets/core_evidence_ed25519_seed_1 "$work"/secrets/core_explainer_ed25519_seed_1 "$work"/secrets/core_qualification_hmac_1 | sort -u | wc -l)" = "10" ] || fail "two of the core's keys are the same"
 ( cd "$work" && sh secrets_local.sh >/dev/null )
-for f in core_workflows_ed25519_seed_1 core_edge_ed25519_seed_1 input_hash_key core_execution_ed25519_seed_1 core_outcome_ed25519_seed_1 core_evidence_ed25519_seed_1 core_explainer_ed25519_seed_1; do
+for f in core_workflows_ed25519_seed_1 core_edge_ed25519_seed_1 input_hash_key core_execution_ed25519_seed_1 core_outcome_ed25519_seed_1 core_evidence_ed25519_seed_1 core_explainer_ed25519_seed_1 core_qualification_hmac_1; do
   cmp -s "$work/$f.first" "$work/secrets/$f" || fail "a second run replaced secrets/$f"
 done
 # The migration password's private copy (A536): migrate and tenants-provision hold it, run as the host user that made it, and read it as a regular file of that user at mode 0400 (cmd/migrate refuses
@@ -91,4 +91,15 @@ done
 [ ! -e "$rel/certs/ca.key" ] || fail "a relative directory: the CA's private key was left behind"
 [ -z "$(find "$rel" -name 'ca.key' -o -name '.work.*' | head -n 1)" ] || fail "a relative directory: a work area or a CA key remains"
 rm -rf "$rel"
+# A799: the policy publisher's login secrets are made only when asked, one file per tenant, and kept on a second run; the folder always exists (postgres mounts it).
+pw_work="$(mktemp -d)"; cp "$here/secrets_local.sh" "$here/tls_local.sh" "$pw_work/"
+( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null ) || fail "publisher: the script failed without the setting"
+[ -d "$pw_work/secrets/policy_publisher_logins" ] && [ -z "$(ls "$pw_work/secrets/policy_publisher_logins")" ] || fail "publisher: files were made without NOEMA_POLICY_PUBLISHER, or the folder is missing"
+( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null ) || fail "publisher: the script failed with the setting"
+[ "$(ls "$pw_work/secrets/policy_publisher_logins" | tr '\n' ' ')" = "ten_aa ten_bb " ] || fail "publisher: one secret per tenant was not made"
+[ "$(cat "$pw_work"/secrets/policy_publisher_logins/ten_aa "$pw_work"/secrets/policy_publisher_logins/ten_bb "$pw_work"/secrets/noema_tenant_login_password | sort -u | wc -l)" = "3" ] || fail "publisher: two of its secrets, or one and the tenant password, are equal"
+first="$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")"
+( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null )
+[ "$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")" = "$first" ] || fail "publisher: an existing secret was replaced"
+rm -rf "$pw_work"
 echo "secrets_local.sh: ok"

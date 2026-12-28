@@ -1,0 +1,29 @@
+{
+  "fault_plan_id": "fp_gov_connector_target",
+  "scenario_id": "SCN-GOV-002",
+  "seed": 22,
+  "deterministic": true,
+  "source": "PROXY",
+  "faults": [
+    {
+      "target": "connector-target",
+      "connector_ref": "core_ledger.v1",
+      "operation": "post_adjustment",
+      "kind": "apply_partial"
+    },
+    {
+      "target": "connector-target",
+      "connector_ref": "core_ledger.v1",
+      "operation": "post_adjustment",
+      "kind": "status_lag",
+      "params": {
+        "delay_ms": 45000
+      }
+    },
+    {
+      "target": "mock-record",
+      "operation": "post_adjustment",
+      "kind": "contradictory_settlement"
+    }
+  ]
+}
