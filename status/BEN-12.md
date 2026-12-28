@@ -159,3 +159,11 @@ Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argu
 
 ## Pre-work for the next agent
 - Exact next step: a decision on the two points above; then the run, once TST-02 is released.
+
+---
+
+# Session 2026-12-28 · BEN-12 (IO findings pass, #1643)
+
+## Session summary
+- EL P2 (#1643): the readiness report's JSON key `webhooks` became `drivers`. Said in `benchmark/runner/README.md` now, with how to read the old key. Documentation only; no code or test changed.
+- Not done, not IO's: Codex's NOT READY asks for tests of retries, rate-limit reset timing and a present-but-unusable helper counted as runnable (design scope, benchmark owner).

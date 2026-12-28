@@ -22,6 +22,7 @@ The runner plays the part of a partner app. It takes a generated benchmark suite
 - Drivers exist for `session_start`, `clock_advance`, `confirm`, `kill_switch`, `session_resume:same_channel`, webhook delivery through mock-case's control route, provider modes and policy publication (details below).
 - Cost is read from the model service's bench cost files; it is null when unavailable and is never estimated.
 - Tests exist for the API client, drivers, fault plans, cost, evidence, policy, reconstruction, request log, webhooks, suites and artifacts (`test_*.py` in this folder).
+- The G2 readiness report (`benchmark/suites/g2_readiness.py`) names the drivers a run really has under the key `drivers` (`webhooks`, `policy`, `proxy`, `standin`, and `evil` and `governed` when on). Before BEN-12 (A1554) the report held one boolean `webhooks`; a script or a saved readiness file that reads that key must read `drivers.webhooks` now. No reader of the old key was found in the repository.
 
 ## What is not done
 
