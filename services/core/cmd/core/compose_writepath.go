@@ -65,7 +65,7 @@ func completeWriteSeams(s writePathSeams, parts *executionParts) writePathSeams 
 type placeholderJournal struct{ orchestrator.Journal }
 
 func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
-	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs, AgentKeys: in.AgentKeys}
+	s := executionSeams{AgentKeys: in.AgentKeys, Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}
 	if in.Clock != nil {
 		s.Clock = in.Clock
 	}

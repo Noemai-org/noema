@@ -894,8 +894,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog, Obs: d.Obs,
-		AgentKeys: agentKeysOf(ingress)})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, AgentKeys: agentKeysOf(ingress), Log: c.AccessLog, Obs: d.Obs})
 	if err != nil {
 		closeExec()
 		closeComponents()
