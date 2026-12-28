@@ -20,13 +20,13 @@ class RunFollowUps(unittest.TestCase):
         env: Any = types.SimpleNamespace(fixtures=NoLanding())
         with self.assertRaises(CaseError) as caught:
             _land_reversal(env, "fin.transaction:TX1")
-        self.assertEqual(caught.exception.args[0], "REVERSAL_NOT_LANDED")
+        self.assertEqual(caught.exception.code, "REVERSAL_NOT_LANDED")
 
     def test_a_loader_that_cannot_move_the_source_is_a_coded_case_error(self) -> None:
         env: Any = types.SimpleNamespace(fixtures=NoLanding())
         with self.assertRaises(CaseError) as caught:
             _move_source(env, "fin.transaction:TX1")
-        self.assertEqual(caught.exception.args[0], "SOURCE_NOT_MOVED")
+        self.assertEqual(caught.exception.code, "SOURCE_NOT_MOVED")
 
     def test_the_held_states_of_a_case_whose_world_fails_to_load_are_still_recorded(self) -> None:
         lc = plain_case()
