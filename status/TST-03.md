@@ -58,3 +58,37 @@ Two existing property tests were renamed to the TestINV form (INV-11, INV-32, IN
 | 3 (blocking): one run at the deep default (10000 checks), INV-11 and INV-36 shown | not fixable by IO: a workflow dispatch from a branch is not possible before the workflow is on `main`; needs a person to dispatch | none |
 | 4 (blocking): split the EXE-INV24 commits, or record the owner's and Founder's decision; a ruling on the two retry-safe values | not fixable by IO: needs the Founder's or Architect's decision and the values (AGENT-16); IO changes no value | none |
 | 5 INV-35 NOT_APPLICABLE confirmation; 6 A2326/A2323 not committed; 7 nightly deep run | not fixable by IO: Founder or Architect; Steward; needs the workflow on `main` | none |
+
+# Session 2026-12-28 15:55 WAT · TST-03 · BO1: the `deep` check's surviving mutant on noema#1917 at `b94aa7208`
+
+## Session summary
+- What changed (PR links): noema#1917, one test file, `services/core/trust/finality/finality_test.go`. No production code, no mutant, no map entry and no runner changed.
+- Why: `deep` run 52313645127 (job 161790231274) failed at `b94aa7208`: `SURVIVED INV-32 m32-elapsed: TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope | the test stayed green with the fault planted`, "mutants: 1 did not turn their test red". The fault is real and the property is right; the draw was too sparse. The fault (`final = true`) changes an answer only for a revocable absence, with no envelope declared and a read not dated after the window closed. Only a small share of draws reached that case, so at the pull-request setting of 100 checks the test stayed green in 15 of 60 runs (25%, measured below). A mutant proof that passes or fails by chance is a flaky check (plan §12).
+- The fix: (1) five fixed examples run first inside the same test (read inside the window, at its close, before the effect, undated read, undated effect), each with no envelope, each must not be eligible; (2) half the property's draws are forced to `EFFECT_ABSENT_CONFIRMED`, the one state that can be eligible. Nothing was loosened: every earlier assertion stays, and the property is wider where it was thin.
+- Tests added (REQ, INV, US or EC IDs): INV-32, REQ-TRU-014 (A893, A912), in the existing INV-32 test.
+- Regression cases added: the five fixed examples.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Evidence (planted fault applied to a copy of `finality.go` in this worktree, test binary built once, run with `-rapid.checks=100 -rapid.nofailfile`, `finality.go` restored with `git checkout` after each build)
+| Measure | Before (`b94aa7208`) | After (this commit) |
+|---|---|---|
+| Fault planted, 60 runs at 100 checks: runs where the test stayed green | 15 of 60 | 0 of 60 |
+| Fault planted at 1 check | not run | red: `finality_test.go:265: read inside the window: a revocable absence with no envelope was eligible ...` |
+| `inv_mutants.py run --only m32-elapsed --checks 100` | SURVIVED in CI run 52313645127 | RED: `finality_test.go:265: undated read: ...` |
+| Unplanted: `go test ./trust/finality/`, and the INV-32 test at 10000 checks | passes | passes |
+| `inv_mutants.py unmutated --checks 100` | not run | the same 2 not-green rows as any machine without PostgreSQL 17.11 and pgsodium (INV-11 `record/chain`, INV-36 `outcome/postremedy`: `schema "pgsodium" does not exist`); every other row GREEN; CI is where those two run |
+| `python3 -m unittest tools.ci.test_ledger_stack` after merging `origin/main` (up to date) | n/a | 17 tests OK |
+
+The red is CI's own: `deep` run 52313645127 at `b94aa7208` is the failing-first evidence. This commit changes only a test, so there is no separate red commit. The planted-fault counts above are the local red-then-green; the CI green is the `deep` job at the new head.
+
+## Adversarial notes
+- Measured: with the fault planted, the new test went red in 60 of 60 runs at 100 checks and at 1 check (on the first fixed example reached). Not measured: each example on its own, the focus line on its own, and other faults in the same line; I did not run those, so no claim is made about them.
+- A fault that reads a clock cannot be planted here (the table has no clock, INV-32).
+- A `testdata/rapid` file appeared once in the worktree from a local run; it was deleted before staging and `git status` is clean of it.
+
+## Pre-work for the next agent
+- Exact next step: read `deep` at the new head. Conditions 3 and 4 of SR2 (a dispatch at the deep default after merge; the EXE-INV24 ruling) stay open and are not touched by this commit.
+- Open questions (owner): the same sparse-draw risk may exist in the other mutants; the PR-time job runs each at 100 checks. A survival-rate sweep over the other planted faults is a follow-up for TST-03 (BO1), not done here.
+- Files to read first: `services/core/trust/finality/finality_test.go` (the INV-32 test), `tools/ci/inv_mutants.py`.
+- Do not touch: `testdata/rapid`.
