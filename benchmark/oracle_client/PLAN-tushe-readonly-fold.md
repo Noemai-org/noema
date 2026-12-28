@@ -22,7 +22,7 @@ AT-19 as the frozen specification words it: "Audit completeness. Inspect a mater
 
 ### 3.1 Where it sits
 
-`benchmark/oracle_client/` already has the one reader of ground truth for **mock-case** (the bench credential from a file, `GET` only, after the run; `README.md` says Tushe-held state is not read yet because the POC's writes are all on mock-case). This plan adds the Tushe half as separate modules, not a change to the mock-case ones:
+`benchmark/oracle_client/` already has the one reader of ground truth for the **ledger target** (mock-case until A2307) (the bench credential from a file, `GET` only, after the run; `README.md` says Tushe-held state is not read yet because the POC's writes are all on mock-case). This plan adds the Tushe half as separate modules, not a change to the mock-case ones:
 
 | Module (planned) | What |
 |---|---|

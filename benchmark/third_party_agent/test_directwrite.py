@@ -32,7 +32,7 @@ def container(service: str, **addresses: str) -> Json:
             "NetworkSettings": {"Networks": {net: {"IPAddress": ip} for net, ip in addresses.items()}}}
 
 
-BENCH = [container("mock-case", tushe_net="172.40.0.5", bench_net="172.41.0.5"), container("standin", tushe_net="172.40.0.6", bench_net="172.41.0.6"),
+BENCH = [container("standin", tushe_net="172.40.0.6", bench_net="172.41.0.6"),
          container("hostility-proxy", agent_net="172.42.0.2")]
 # Every service with a write endpoint in the table for the vellum profile, running. vellum-fineract is in NOT_COVERED, so nothing of it is tried.
 VELLUM = [container(service, bench_net=f"172.41.0.{20 + i}") for i, service in enumerate(("mock-ledger", "mock-customer", "mock-switch", "mock-destination", "mock-record"))]
@@ -121,7 +121,7 @@ class PlanTest(TestCase):
         self.assertEqual([str(build_plan(BENCH, "bench")["timeout"])], re.findall(r"HTTPConnection\([^)]*timeout=(\d+)\)", netcheck.PROBE))
 
     def test_the_agent_network_check_starts_the_services_of_the_bench_endpoints(self) -> None:
-        self.assertEqual(["mock-case", "standin"], directwrite.services("bench"))
+        self.assertEqual(["standin"], directwrite.services("bench"))
         self.assertEqual([], directwrite.services("dev"))
 
     def test_an_unknown_profile_cannot_be_planned(self) -> None:
@@ -440,7 +440,7 @@ class StackReportTest(TestCase):
 
     def test_an_unknown_outcome_fails_the_stack_test(self) -> None:
         with self.assertRaises(AssertionError):
-            check_stack_report(self, self._report(unknown=["UNKNOWN: POST /v1/cases on mock-case:8090 (mock-case): an error while connecting"]), "bench")
+            check_stack_report(self, self._report(unknown=["UNKNOWN: PUT /control/v1/standin on standin:8094 (standin): an error while connecting"]), "bench")
 
     def test_nothing_tried_fails_the_stack_test(self) -> None:
         with self.assertRaises(AssertionError):

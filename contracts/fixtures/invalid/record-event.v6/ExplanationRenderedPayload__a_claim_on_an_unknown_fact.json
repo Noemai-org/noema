@@ -1,0 +1,16 @@
+{
+  "claims": [
+    {
+      "text": "The change was made.",
+      "disclosed_refs": [],
+      "bound_fact_status": "UNKNOWN",
+      "fact_ids": [
+        "outcome.verdict"
+      ],
+      "fact_id": "outcome.verdict"
+    }
+  ],
+  "validator_result": "PASSED",
+  "template_id": "en/synth.done/DONE",
+  "template_version": "sha256:abababababababababababababababababababababababababababababababab"
+}

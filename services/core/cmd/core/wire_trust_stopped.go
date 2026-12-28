@@ -41,18 +41,17 @@ var recordSentinels = []struct {
 	err  error
 }{
 	{"RECORD_REQUEST", trustport.ErrRecordRequest}, {"RECORD_CONFLICT", trustport.ErrRecordConflict}, {"BASIS_DIGEST", trustport.ErrBasisDigest}, {"PLAN_HASH", trustport.ErrPlanHash},
-	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig},
+	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig}, {"RATE_LIMITED", trustport.ErrRateLimited},
 	{"WRITER_REQUEST", trustrecorder.ErrRequest}, {"RESERVATION", trustrecorder.ErrReservation}, {"GRANTS_NEED_ALLOW", trustrecorder.ErrGrantsNeedAllow},
 	{"NO_EVALUATED_BASIS", trustrecorder.ErrNoEvaluatedBasis}, {"UNSUPPORTED", trustrecorder.ErrUnsupported}, {"DECISION_CONFLICT", trustrecorder.ErrDecisionConflict},
-	{"DISPOSITION_REQUIRED", trustrecorder.ErrDispositionRequired}, {"DISPOSITION_WITHOUT_STEPS", trustrecorder.ErrDispositionWithoutSteps}, {"DISPOSITION_NOT_VALID", trustrecorder.ErrDispositionNotValid},
-	{"STEP_OUTSIDE_ESCALATION", trustrecorder.ErrStepOutsideEscalation}, {"DECLINED_REQUEST_NOT_VALID", trustrecorder.ErrDeclinedRequestNotValid},
+	{"DECLINED_REQUEST_NOT_VALID", trustrecorder.ErrDeclinedRequestNotValid},
 	{"RESERVATION_NOT_WIRED", trustrecorder.ErrReservationNotWired}, {"WRITES_DISABLED", trustrecorder.ErrWritesDisabled}, {"CONFIRMATION_NOT_VALID", trustrecorder.ErrConfirmationNotValid},
 	{"CONFIRMATION_PLAN_MISMATCH", trustrecorder.ErrConfirmationPlanMismatch}, {"CONFIRMATION_SPENT", trustrecorder.ErrConfirmationSpent}, {"CONFIRMATION_REQUEST_OPEN", trustrecorder.ErrConfirmationRequestOpen},
 	{"ENVELOPE_EXCEEDED", exposure.ErrEnvelopeExceeded}, {"NO_ENVELOPE", exposure.ErrNoEnvelope}, {"NO_RESERVATION", exposure.ErrNoReservation}, {"EXPOSURE_CONFIG", exposure.ErrConfig},
 	{"EXPOSURE_REQUEST", exposure.ErrRequest}, {"EXPOSURE_RECORD", exposure.ErrRecord},
 	{"EXPOSURE_MALFORMED", exposure.ErrMalformed}, {"EXPOSURE_CONFLICT", exposure.ErrConflict}, {"EXPOSURE_UNIT_MISMATCH", exposure.ErrUnitMismatch}, {"EXPOSURE_NO_TENANT", exposure.ErrNoTenant},
 	{"EXPOSURE_NOT_READ_COMMITTED", exposure.ErrNotReadCommitted}, {"EXPOSURE_NOT_ALLOW", exposure.ErrNotAllowDecision}, {"EXPOSURE_RELEASED_REPLAY", exposure.ErrReleasedReplay},
-	{"EXPOSURE_UNREADABLE_RECORD", exposure.ErrUnreadableRecord}, {"PACKET", trustrecorder.ErrPacket},
+	{"EXPOSURE_UNREADABLE_RECORD", exposure.ErrUnreadableRecord}, {"PACKET", trustrecorder.ErrPacket}, {"MODE_REFUSED", trustrecorder.ErrModeRefused},
 	{"PACK_ROUTE_UNKNOWN", errPackRouteUnknown}, {"PACK_ROUTE_AMBIGUOUS", errPackRouteAmbiguous}, {"PACK_ROUTE_LOAD", errPackRouteLoad}, {"PACK_ROUTE_NO_TRUSTPACK", errPackRouteNoTrustPack},
 	{"NO_INTENT_NODE", errNoIntentNode}, {"PACK_INTENTS_NOT_BUILT", errPackIntentsNotBuilt}, {"PACK_PLANNER_NOT_BUILT", errPackPlannerNotBuilt}, {"PACK_CONFIRMATIONS_NOT_BUILT", errPackConfirmationsNotBuilt},
 	{"PACK_RECORDER_NOT_BUILT", errPackRecorderNotBuilt}, {"PACK_RUNNABLE_NOT_BUILT", errPackRunnableNotBuilt},
@@ -75,16 +74,6 @@ func recordSentinel(err error) string {
 		}
 	}
 	return "OTHER"
-}
-
-// routeStopped is the same report for a step decision of the escalation that was not recorded (A1310); a nil logger reports nothing.
-func routeStopped(l *slog.Logger) func(outcome, stoppedAt string, reasons []string, cause error) {
-	if l == nil {
-		return nil
-	}
-	return func(outcome, stoppedAt string, reasons []string, cause error) {
-		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
-	}
 }
 
 // reportStalledTurns makes the Interpreter port say, once per turn that needs the user, which required slots of which node are not resolved and how many ambiguity flags there are: slot and node names

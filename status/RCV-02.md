@@ -68,6 +68,63 @@ Updated 2026-11-06. Plan task RCV-02: owner C1+AG; REQ-RCV-003, REQ-RCV-002; Nee
 - Note 3: `Outcome.BudgetSpent` is the signal; nothing in the POC escalates on it yet, because the recovery workflow (Temporal, US-16) is not built. The controller test asserts the signal.
 
 
+# Session 2026-12-23 · RCV-02 · G2
+
+Part D-2 of ruling A1549 only: the PERD 30.2 row for an acknowledged write whose postcondition is not verified. All data is synthetic.
+
+## What the sources say (exact text)
+- Ruling A1549 (DEC-2026-12-19-rulings-a1543-a1559): "**D-2:** the §30.2 row that sends `POSTCONDITION_UNVERIFIED` to ESCALATE with an alert is Trust's. C1 adds it after GW1, red first." GW1 passed on 21 December 2026 (its gate record in the docs repository), so the condition holds.
+- PERD section 30.2: "| NOT_ACHIEVED (POSTCONDITION_UNVERIFIED after an ACKNOWLEDGED receipt) | any | any | ESCALATE plus a security/defect alert (the target lied) |". The two "any" columns are the retry safety and the attempts so far.
+- REQ-RCV-001: "Every RecoveryRequest is evaluated by Trust as a fresh evaluation: re-read evidence, reconcile, check policy, then decide using the §30.2 table."
+
+## Session summary
+- What changed (PR links): no pull request yet; branch `feat/RCV-02-postcondition-unverified`. The reader of the dispatch count (`orchestrator/portadapters/trustpg`) also answers whether a write of the key was acknowledged and then found without its effect: from the verdict on the Record to its receipt, its grant and its dispatch. Trust's T12 (`trust/intake`) decides ESCALATE when it was, before it looks at the budget, and issues no grant.
+- Why: the verdict and the missing completion claim were already right. The gap was in recovery: Trust saw only how many dispatches the key had, so with one of two used it could allow a second write to a target that had just given a false acknowledgement.
+- Risks, and how they are contained: a verdict that cannot be read or traced to a dispatch counts against every key of its correlation, and a failed read ends the evaluation without a decision to act. This can only stop a write, never allow one. The chain is read a second time when the key has a dispatch; the time was not measured.
+- Tests added (REQ-RCV-001, REQ-RCV-002, REQ-SEC-004, US-16, EC-E04, INV-04, INV-12, AGENT-08): `trust/intake/postcondition_test.go`, `orchestrator/portadapters/trust/postcondition_test.go`, `orchestrator/portadapters/trustpg/postcondition_test.go` (real PostgreSQL), `cmd/core/rcv02_postcondition_test.go` (real controller, verifier and Record, with the target's own `lying_ack` fault).
+- Regression cases added: none in the benchmark; the tests above are the regression tests.
+- Debt entries: none filed. Proposed for the Steward: the alert below.
+- Conflicts raised: the two under "Open questions".
+
+## Audit
+| Item | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| done_when: "US-16 passes": the verdict | `outcome/verifier` gives NOT_ACHIEVED, POSTCONDITION_UNVERIFIED; never ACHIEVED (`verifier_test.go`, `ten02_test.go`) | the same with a real fault on a governed write | US-16 is a case creation. The mock case system has no "acknowledged, nothing created" fault (D-4), so **US-16 end to end is not proven** |
+| US-16: no completion claim | `orchestrator/runwrite.go` gives an answer only after ACHIEVED | the run's answer is asserted empty | the customer's text for the case path, with D-4 |
+| US-16: a RecoveryRequest | `outcome/store` writes RECOVERY_REQUESTED with the verdict | asserted once on the Record | nothing here |
+| PERD 30.2: ESCALATE, any attempts | only when the budget was spent | T12 decides ESCALATE for any count, with no grant | nothing for this row |
+| PERD 30.2: the alert | nothing raises one | nothing | **not built**, see below |
+| done_when: "no third dispatch ever" | the database guard (migration 0023) and T12 | unchanged | the restart property is in noema#1543 |
+
+## Not built: the alert
+(Superseded on 24 December 2026 by A1964: see the session of that date at the end of this file.)
+
+No contract says what this alert is. `OPS_ALERT_RAISED` is a listed Record event with no payload contract and no writer; the kinds of `SECURITY_EVENT` are a closed list with none that fits; the recipient and channel are open (OD-P-71, DEBT-02). None was invented. The Record keeps the facts an alert would need: VERDICT and RECOVERY_REQUESTED with the reason POSTCONDITION_UNVERIFIED.
+
+## Limits
+- The reason on the ESCALATE is `INSUFFICIENT_EVIDENCE`. The closed list of core reason codes has no POSTCONDITION_UNVERIFIED, and adding it is a contract change (AGENT-15). It is one constant, `reasonUnverifiedWrite`.
+- The dispatch budget is per correlation (A3). Since 25 December 2026 the "acknowledged and not made" question is not: see that session.
+- An evaluation that ends before T12 gives that step's outcome, not this ESCALATE; it issues no grant either.
+- In the `cmd/core` test Trust is the rig's stand-in with the real count, and a held effect slot already ends that governed run in ESCALATING. That test proves the verdict and the fact handed to T12; the decision itself is proven in `trust/intake`.
+
+## Overlaps with open pull requests
+- noema#1543 (`test/RCV-02-restart-property`): adds tests and its own text to this file. No shared code file; this section is appended and that branch is not touched.
+- noema#1590, noema#1591: `trust/intake/steps_t10_t12.go`, another function (rates). `trust/intake/ports_t13_t15.go` and the intake README are also changed by the open BEN-39, SEC-19, SEC-20, TRU-23, TRU-24 and GW1 template branches. A trial merge with every open branch gave no conflict in a file of this change.
+
+## QA
+- Red first, seen failing locally on assertions (not yet in CI: nothing is pushed): `postcondition_test.go:26: an unverified postcondition: UNKNOWN [INTERNAL_ERROR], want ESCALATE [INSUFFICIENT_EVIDENCE]`, with trace step 12 PASSED. The red commit holds compile stubs only.
+- Hand mutants: 14. 13 are killed, each by a named test. Two of those (only the last verdict kept; an unreadable verdict ignored) survived at first, and a case was added for each. One survives and is equivalent: without the deadline check in the reader, `record/chain/verify.go` refuses the call itself.
+- Boundary cases run: attempts under, at and over the limit; no limit and a negative count; an empty Record; another target, capability and correlation; another tenant and an unknown tenant; a closed database; no deadline; a later verdict that says something else.
+- Crash and replay: the answer is computed from the Record each time and nothing is kept in memory, so a restart reads the same rows. No crash test was written here; noema#1543 has the restart property. Concurrent: the read is one REPEATABLE READ snapshot; no concurrent test was written. Huge: not measured.
+- Try to break: a later good or unknown verdict does not clear the fact; a receipt that is not on the Record does not hide it.
+- Packages run and passing: `trust/intake`, `trust/intakeadapters`, `orchestrator`, every `orchestrator/portadapters` package that imports the changed ones, `record/replay`, `execution/recovery`, `cmd/core`. Also passing: vet, gofmt, the lint script, the neutrality guard, the pack-id guard, gitleaks over the range with a local copy whose checksum was not compared with the pin. Not run: the full CI.
+
+## Pre-work for the next agent
+- Exact next step: push, watch the red and the green in CI, then an independent review.
+- Open questions (Architect): (1) the alert: its event, payload, recipient and channel; (2) whether POSTCONDITION_UNVERIFIED joins the core reason codes; (3) TST-09 describes the lying-acknowledgement run with "a new grant", and `execution/recovery`'s `Handler` (not wired in production) and its tests accept an ALLOW for this reason, while PERD 30.2 says ESCALATE. The PERD row is followed; the Handler and its tests are unchanged.
+- Files to read first: `services/core/orchestrator/portadapters/trustpg/postcondition.go`, `services/core/trust/intake/steps_t10_t12.go` (`dispatchBudget`).
+- Do not touch: the dispatch budget, noema#1543's branch, the fault-plan contract (D-4, IL).
+
 ## Session 2026-12-18 17:36 WAT · RCV-02 · audit and the restart property (A1477), Voice Engineer
 
 ### Audit: done_when "US-16 passes; property test: no third dispatch ever" (REQ-RCV-003, REQ-RCV-002; the card's "every retry needs a non-ACHIEVED verdict and a new ALLOW" is REQ-RCV-001's AC)
@@ -140,3 +197,108 @@ Boundary: the crash point ranges over every state change (1 to 32), including be
 - Open questions (owner): none new.
 - Files to read first: `cmd/core/rcv02_evidence_packet_test.go`, `adapters/outcome_e2e/ec_e02_test.go`, `record/reconstruct/build.go`.
 - Do not touch: `record/reconstruct` production code (REC-19's).
+
+# Session 2026-12-24 · RCV-02 · G2
+
+## Session summary
+- What changed (PR links): noema#1659. (1) The branch now holds the commits of noema#1543: its base branch had already merged, so it could no longer reach `main` alone (the A941 case); noema#1543 can be closed once this merges. (2) `outcome/store/store.go`: an outcome nobody could prove raises the operator alert the Record already names, `OPS_ALERT_RAISED`, in the verdict's transaction. (3) Two tests in `cmd/core/rcv02_postcondition_test.go`: the alert end to end, and the property that a lying target is never sent the write again.
+- Why: A1954 (an acknowledged write with no effect is handed off and never resent) and A1964 (unproved outcomes use the existing operator alert).
+- Risks, and how they are contained: a second alert for one verdict: the verdict is stored once per receipt, so a redelivery or a concurrent verification writes none (tested). A handoff writer that raises its own `OPS_ALERT_RAISED` (`feat/EXE-18-handoff-delivery`) may alert for the same failed delivery: two alerts about two objects, never a missing one.
+- Tests added (REQ, INV, US or EC IDs): `outcome/store/ops_alert_test.go` (REQ-VER-001, REQ-VER-003, EC-E16, PERD 30.2); `cmd/core/rcv02_postcondition_test.go` (REQ-RCV-001, REQ-RCV-002, REQ-RCV-003, INV-03, AGENT-08). Two exact event lists in `flow_test.go` gained the alert after UNKNOWN; no assertion was removed.
+- Regression cases added: none.
+- Debt entries: none. DEBT-60 (the cost of the whole-chain read) covers the second read below.
+- Conflicts raised: none. The CONFLICT of 23 December is closed by A1954: the PERD row stands, ESCALATE and never a new grant.
+
+## Audit
+| done_when item | what `main` satisfied | what this adds | what is missing |
+|---|---|---|---|
+| "property test: no third dispatch ever" | `orchestrator/runwrite_budget_property_test.go`; the database budget (`execution/ledger/budget_test.go`) | the same with a crash and a resume (`runwrite_budget_restart_property_test.go`); with a lying target and a Trust that always allows, not even a second dispatch (`TestRCV02ALyingTargetAnAllowingTrustAndEveryRestartNeverSendTheWriteAgain`, PostgreSQL) | nothing |
+| "US-16 passes" | the verifier's verdict, in memory | the real runner, controller, ledger, verifier and store on PostgreSQL with a target that acknowledges and does nothing: no claim, one dispatch, one recovery request, one alert, a handoff (`TestRCV02A1964TheLyingTargetRaisesOneOperatorAlertThatNamesTheVerdict`) | the handoff's own create write on the real mock case system is a separate, stacked, test-only pull request (`test/RCV-02-us16`), because a connector file and a core file may not change together (A1053). The benchmark fault (D-4) is IL's |
+| PERD 30.2: the alert, for POSTCONDITION_UNVERIFIED and for UNKNOWN | the event name, no writer | one writer | a recipient and a channel (OD-P-71, DEBT-02) |
+
+## The reviewer's conditions (SR2)
+1. The conflict: closed by A1954. 2. The alert: built (A1964). 3. US-16: above. 4. The owner: G2 (A1947).
+5. The second whole-chain read for a key already dispatched: kept. It runs only for a key that has a dispatch, so never on a first write, and the second snapshot is never older than the first, so it can only add a reason to stop. One read for both answers would change the port and its three implementations for a path that ends with a person; DEBT-60 owns the cost.
+
+Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in production, still accepts an ALLOW for this reason.
+
+## QA
+- Red first, seen failing locally, not in CI (nothing is pushed): `ops_alert_test.go:54: events = [VERIFICATION_READ VERIFICATION_READ VERDICT RECOVERY_REQUESTED]`, `ops_alert_test.go:80: operator alerts = 0, want 1`, `rcv02_postcondition_test.go:55: operator alerts 0, want 1`. The never-resent property passed at once: the governed write already behaved.
+- Hand mutants of the alert, 5 of 5 killed: UNKNOWN only (`TestAnAcknowledgedWriteWithNoEffectRaisesOneOperatorAlert`); the lying target only (`TestAnUnknownOutcomeRaisesOneOperatorAlert`); every verdict that is not ACHIEVED (`TestAProvedOutcomeRaisesNoOperatorAlert`); a failed append ignored (`TestAFailedAlertAppendStoresNoVerdict`); an alert that names something else than the verdict (`TestAnAcknowledgedWriteWithNoEffectRaisesOneOperatorAlert`).
+- Faults: each of the five appends fails in turn and nothing is stored; six verifications at once give one alert.
+- Run and passing: `cmd/core`, `adapters/outcome_e2e`, `record/...`, `orchestrator/...`, `outcome/...` on PostgreSQL; vet, gofmt, the lint script, the neutrality guard, the pack-id guard. gitleaks: clean over the range. Not run: the full CI.
+
+## Pre-work for the next agent
+- Exact next step: push, read the red and the green in CI, close noema#1543 as contained here.
+- Open questions (owner): the alert's recipient and channel (Architect; OD-P-71).
+- Files to read first: `services/core/outcome/store/store.go` (`unproved`), `services/core/cmd/core/rcv02_postcondition_test.go`.
+- Do not touch: the dispatch budget; the fault-plan contract (D-4, IL).
+
+# Session 2026-12-24 · RCV-02 · G2 · US-16 on the real case system
+
+## Session summary
+- What changed (PR links): one test file, `services/core/adapters/outcome_e2e/us16_test.go`; stacked on noema#1659; not yet a pull request of its own.
+- Why: "US-16 passes" needs an acknowledged create that created nothing where the core looks. A connector file may not change with the core (A1053), so it is separate.
+- How: two real, SYNTHETIC case systems behind one address; the create goes to one and the reads to the other. Nothing is mocked and no fault effect is added.
+- Risks, and how they are contained: tests only.
+- Tests added (REQ, INV, US or EC IDs): `TestUS16AnAcknowledgedCreateThatHoldsNothingIsNeverASuccessAndNeverResent` (US-16, REQ-VER-001, REQ-RCV-001, REQ-RCV-002, INV-04, AGENT-08, AGENT-21).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Audit
+| done_when item | what the base satisfied | what this adds | what is missing |
+|---|---|---|---|
+| "US-16 passes" | the governed write (`cmd/core/rcv02_postcondition_test.go`) | the handoff's create: ACKNOWLEDGED, then NOT_ACHIEVED with POSTCONDITION_UNVERIFIED; one recovery request; one operator alert that names the verdict; no second create after a second verification and a second delivery of the spent grant | the benchmark's own case: its fault (D-4) is IL's. Trust is this harness's stand-in; the real Trust answers in `cmd/core` |
+
+## QA
+- No red: the behaviour is in the base. The base without its last commit has no alert and fails the event list.
+- Replay: the receipt verified twice, the spent grant delivered twice. Tenant and identity: unchanged by this file.
+- Hand mutant: the alert switched off in `outcome/store/store.go`: this test fails. gitleaks: clean over the range. Not run: the full CI.
+
+## Pre-work for the next agent
+- Exact next step: open it stacked on noema#1659.
+- Open questions (owner): D-4, the benchmark fault (IL).
+- Files to read first: `services/core/adapters/outcome_e2e/us16_test.go`.
+- Do not touch: the fault-plan contract.
+# Session 2026-12-25 00:40 WAT · RCV-02 · G2 (never resent, in any conversation)
+
+## Session summary
+- What changed: `KeyDispatches.PostconditionUnverified` looks in every correlation of the tenant for a write of the same capability and target that the target acknowledged and did not make. Before, it looked in the asking correlation only.
+- Why: found by G2's adversarial review. A1954 says such a write is handed off and never resent. A follow-up or a new conversation about the same target has a new correlation, so the same write could be granted again to a target that had already lied about it.
+- Reading, for the Architect to confirm (AGENT-20, the safer one): PERD's dispatch key (A3) has the correlation in it, and the dispatch budget stays per correlation. A1954's "never resent" is read as tenant, capability and target. The effect is that a person handles every later request for that write; nothing lifts it automatically.
+- Risks, and how they are contained: a verdict of another correlation counts only when its reason, receipt, grant, capability and target are all read. A doubtful one counts in its own correlation only, as before, so one unreadable event cannot stop a tenant.
+- Tests added (A1954, REQ-RCV-001): one assertion added to `TestA1549AnAcknowledgedDispatchWithNoEffectIsFoundForItsOwnKeyOnly`; the clause that said another correlation is not covered is replaced by it (the ruling changed the behaviour), and two clauses are added for another target and another capability there.
+- Hand mutants, four, each caught: other correlations not read; doubt not counted in its own correlation; a doubtful reason counted elsewhere; an untraceable verdict counted elsewhere.
+- Regression cases added: `services/core/orchestrator/portadapters/trustpg/postcondition_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of this push (Trust's fact, non-test logic).
+- Open questions (owner): the reading above (Architect).
+- Files to read first: `postcondition.go`.
+- Do not touch: the dispatch budget's key (migration 0023).
+
+# Session 2026-12-25 10:35 WAT · RCV-02, OBS-04 · G2 · a handoff's verdict is about no write (SR and SR2 on noema#1830)
+
+## Session summary
+- What was wrong: Outcome writes a VERDICT when a person opens a handoff. It names the handoff and no receipt. `PostconditionUnverified` read it as a doubtful verdict on a receipt, so a valid write later in the same conversation went to a person. The correlation check (`platform/telemetry/corrcheck`, used by tests only today) read it as a broken link, and as the verdict that a completed case needs.
+- What changed: both readers use `chain.Row.AboutHandoff`, as the recovery order, the slot settlement and the completeness check did already.
+- Tests added (REQ-RCV-001, REQ-AUD-004; INV-04): `TestTheVerdictOnAHandoffIsNoVerdictOnAWrite`, `TestTheVerdictOnAHandoffIsNoBrokenLinkAndNoVerdictOnAWrite`; both seen failing first, locally. They hold too that a handoff's verdict hides no unverified write, and that the same payload under another reference still counts.
+- Also fixed: since the RES-04 test of A2153, the US-18 rig and one EDG-02 test each made a login of the same name, so that test failed. The rig now has one login that reads the Record.
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 16:04 WAT · RCV-02 (A2209, EL's first finding on noema#1659; A1954)
+
+## Session summary
+- What changed: what Trust is told about a write (how often it was sent, and whether the target acknowledged it and never made it) comes from one reading of the Record, for every conversation.
+- Why: EL found that the whole Record is read twice for one answer. While fixing that, G2 found a defect of its own: the reader looked in every conversation, but the adapter in front of it asked only when this conversation had already sent the write. So a new conversation was not told, and could send again a write that A1954 says is never sent again. The session of 24 December said this was closed; it was not.
+- Risks, and how they are contained: a new conversation about such a target and capability now always goes to a person. That is what A1954 asks for.
+- Tests added: `TestA1954ANewConversationIsToldOfTheWriteThatWasNeverMade` (REQ-RCV-001, INV-07, AGENT-08), through the real adapter and the real Record. `TestA1549AFailedReadIsAnErrorAndAKeyNeverDispatchedCarriesAnEarlierWrite` was `…IsNotAsked`: it stated the gap as the rule, and now states the rule.
+- Regression cases added: the same tests.
+- Debt entries: DEBT-60 stays: each decision still reads the tenant's whole chain once, and no time was measured against the PERD 47 budget.
+- Conflicts raised: none.
+- Red: `ced97b8cb`, seen failing locally only; green: `cd6423f20`.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `orchestrator/portadapters/trust/dispatches.go` and `trustpg/dispatches.go` again.
+- Open questions (owner): the reason on the decision is the generic INSUFFICIENT_EVIDENCE; a code of its own is a contract change (Architect).
+- Files to read first: `orchestrator/portadapters/trustpg/postcondition.go`.
+- Do not touch: the dispatch budget (A153).

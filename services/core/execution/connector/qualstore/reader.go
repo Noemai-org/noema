@@ -28,7 +28,22 @@ type Reader struct {
 // Qualification returns the qualification of the command's latest record: nil with no error when there is no row or the newest row does not verify, an error when the read cannot be made.
 // The context must carry a deadline (INV-03: a read the controller waits on is bounded).
 func (r *Reader) Qualification(ctx context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error) {
-	if r == nil || r.Pool == nil || r.Verifier == nil {
+	if r == nil || r.Pool == nil {
+		return nil, errors.New("qualstore: the reader has no database or no verifier")
+	}
+	return r.read(ctx, r.Pool, tenantID, connectorRef, command)
+}
+
+// QualificationIn is Qualification read in the caller's transaction, by the same rules: the spend asks it in the transaction that spends the grant (REQ-EXE-010, INV-34).
+func (r *Reader) QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	if r == nil || tx == nil {
+		return nil, errors.New("qualstore: the reader has no transaction or no verifier")
+	}
+	return r.read(ctx, tx, tenantID, connectorRef, command)
+}
+
+func (r *Reader) read(ctx context.Context, db Queryer, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	if r.Verifier == nil {
 		return nil, errors.New("qualstore: the reader has no database or no verifier")
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -38,7 +53,7 @@ func (r *Reader) Qualification(ctx context.Context, tenantID, connectorRef, comm
 		return nil, errors.New("qualstore: a tenant, a connector and a command are required")
 	}
 	var raw []byte
-	err := r.Pool.QueryRow(ctx, latestSQL, tenantID, connectorRef, command).Scan(&raw)
+	err := db.QueryRow(ctx, latestSQL, tenantID, connectorRef, command).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

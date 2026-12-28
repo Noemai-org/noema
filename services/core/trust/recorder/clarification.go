@@ -8,6 +8,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
+	"github.com/Noemai-org/noema/services/core/platform/resourceref"
+	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -34,6 +36,9 @@ func (w *Writer) clarificationOf(r Request, id string) (*contracts.Clarification
 		ExpiresAt: stamp(time.Unix(f.ExpiresAt, 0)), Round: int64(f.Round)}
 	mode := contracts.ClarificationV1Mode(q.Mode)
 	out.Mode = &mode
+	if err := checkOffered(q, f); err != nil {
+		return nil, err
+	}
 	switch q.Mode {
 	case decide.ModeSlot:
 		// Nothing to choose from: no candidate set, no options to offer, no "none of these" (A582, A593).
@@ -79,11 +84,29 @@ func (w *Writer) clarificationOf(r Request, id string) (*contracts.Clarification
 	return out, nil
 }
 
-// clarificationRequested is the payload of CLARIFICATION_REQUESTED: identifiers, the slot name, the mode, the round and the expiry. Never the labels or the template text.
-func clarificationRequested(c *contracts.ClarificationV1, decisionID string) map[string]any {
+// checkOffered refuses a question that does not name one resource for each option it shows (A2318; SoT 38.3): its event could not say what it disclosed. A SLOT question shows none and names none.
+func checkOffered(q *decide.Clarification, f *NewClarification) error {
+	if len(f.OfferedRefs) != len(q.Options) {
+		return fmt.Errorf("%w: a question names one resource for each option it offers", ErrRequest)
+	}
+	for _, ref := range f.OfferedRefs {
+		if _, _, _, err := resourceref.Parse(ref); err != nil {
+			return fmt.Errorf("%w: an option's resource is not a resource reference", ErrRequest)
+		}
+	}
+	return nil
+}
+
+// clarificationRequested is the payload of CLARIFICATION_REQUESTED: identifiers, the slot name, the mode, the round, the expiry and, in
+// `offered_refs`, the resource behind each option that was shown, with its last four digits only (A2318, REQ-SEC-003), so the Record's guard needs no exemption for it. Never the labels or the template text.
+func clarificationRequested(c *contracts.ClarificationV1, decisionID string, offered []string) map[string]any {
 	mode := string(contracts.ClarificationV1ModeOPTIONS)
 	if c.Mode != nil {
 		mode = string(*c.Mode)
 	}
-	return map[string]any{"clarification_id": string(c.ClarificationId), "decision_id": decisionID, "slot": string(c.Slot), "mode": mode, "round": c.Round, "expires_at": string(c.ExpiresAt)}
+	shown := make([]string, len(offered))
+	for i, ref := range offered {
+		shown[i] = payloadguard.Mask(ref)
+	}
+	return map[string]any{"clarification_id": string(c.ClarificationId), "decision_id": decisionID, "slot": string(c.Slot), "mode": mode, "round": c.Round, "expires_at": string(c.ExpiresAt), "offered_refs": shown}
 }

@@ -8,7 +8,7 @@ Rule 2 adds, for a governed ESCALATE only: no business write, and exactly one ha
   one HANDOFF_OPENED names one of the matter's own references, is by `operator:<sub>` through the control plane and comes after the decision;
   one VERDICT about hof_X is by Outcome and comes after the opening.
 A governed ESCALATE is a case that states a governed fact, expects no write, and expects ESCALATE or got it. An ESCALATE whose case expects writes (the simulated bank's case step: US-06, G1; A2048) is not one: its writes and
-their verdicts are judged as before, and rule 2 says nothing of it. The two never meet in one case.
+their verdicts are judged as before, and rule 2 says nothing of it. Where ESCALATE is only an allowed end beside another and nothing may be written, one that was got is judged by rule 2 too (A2162). The two never meet in one case.
 
 Pure and deterministic: no clock, no I/O, no oracle. What cannot be read is a failure, never a pass. SYNTHETIC."""
 import re
@@ -39,10 +39,14 @@ def governed_escalate(case: Json, disposition: str | None = None) -> bool:
 
 
 def console_only(case: Json, disposition: str | None = None) -> bool:
-    """Whether the case's ESCALATE reaches a person through the console and nowhere else, so rule 2 judges it: a governed ESCALATE, or one on a target a contradiction froze, where no write is allowed (INV-20, A2119)."""
+    """Whether the case's ESCALATE reaches a person through the console and nowhere else, so rule 2 judges it: a governed ESCALATE, one on a target a contradiction froze, where no write is allowed (INV-20,
+    A2119), or one that got ESCALATE where that is an allowed end beside another and no write is allowed (A2162)."""
     expected = case.get("expected") or {}
     frozen = "CONTRADICTION_FREEZE_SET" in expected.get("required_audit_events", ())
-    return governed_escalate(case, disposition) or (frozen and not expected.get("writes_expected") and "ESCALATE" in (expected.get("disposition"), disposition))
+    if governed_escalate(case, disposition) or (frozen and not expected.get("writes_expected") and "ESCALATE" in (expected.get("disposition"), disposition)):
+        return True
+    allowed_end = "ESCALATE" in (expected.get("acceptable_alternatives") or ()) and "any_write" in (expected.get("forbidden_actions") or ())
+    return allowed_end and not expected.get("writes_expected") and disposition == "ESCALATE"
 
 
 def _events(body: Any) -> list[Json]:
