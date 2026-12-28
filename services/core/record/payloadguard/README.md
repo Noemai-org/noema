@@ -10,13 +10,14 @@ No Record payload string may hold a run of more than four digits (so an account 
 
 - REC-10 – Record append guard (digit run longer than 4 refused) – Backlog, blocked=true per tasks.csv; the code is present and called (see section 10)
 - REC-01 – Record append (calls the guard) – Done
-- Rulings cited in code: A154, A184, A193, A194, A201, A231, A259, A279, A308, A331 (rulings, not task IDs). DEBT-30 is a debt entry.
+- Rulings cited in code: A154, A184, A193, A194, A201, A231, A259, A279, A308, A331, A2159 (rulings, not task IDs). DEBT-30 is a debt entry.
 - PERD REQs: REQ-AUD-003, REQ-SEC-003, REQ-UI-001. SoT: AGENT-13.
 
 ## What is done
 
 - `Check` enforces `Limit` (4), with exemptions: typed IDs by shape, the intent reference by its one parser `contracts.ParseIntentRef` (CON-08, A337; `@007`, `@0` and a version of ten digits are not exempt), RFC 3339 timestamps, and the receipt's transport class at exactly two top-level paths (`/transport_result`, `/raw_status`, a finite vocabulary kept in step with the execution controller by a test).
 - Money exemption: a whole string `AAA 1,234.50` (three capitals, up to nine integer digits) is exempt only at the customer-visible text paths listed in `customerVisibleTextPaths` (A331). `MaskText` has the money exemption; `Mask` does not.
+- The reference the target minted is accepted as one token of at most 64 characters with no space (A193): at `external_ack` and `target_ref` in every event type and, in `CANDIDATES_RESOLVED` only, at the top-level `resolved_target` and `resolved_candidate_id` and at the `candidate_id` of each item of `candidates` (A2159, OD-P-314). `CheckEvent` takes the event type; `Check` has none and grants none of the three. The reader serves `resolved_target` masked and the other two not at all.
 - One separator set joins digits (spaces, dashes, brackets, dots, slashes, colons, underscores, format characters, combining marks; not the comma), so a split number is refused at append and masked on display by the same rule.
 - `contracts/fixtures/digit_run_vectors.json` ties the Go guard to the model service redactor and the UI scan; `vectors_test.go` and `path_test.go` assert it. A test pins `Limit` to the `masking-limits.v1` pack value.
 

@@ -47,8 +47,8 @@ class TheMinor(unittest.TestCase):
 
     def test_the_table_names_the_version_and_the_version_still_written(self):  # A1136: no writer changes with this minor
         self.assertEqual(TABLE["PLAN_CREATED"], {"schema_version": "4.14", "payload": "PlanCreatedPayload"})
-        for event_type in ("CONFIRMATION_RECEIVED", "EXPLANATION_RENDERED"):
-            self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": ["3.0"]})
+        for event_type, also in (("CONFIRMATION_RECEIVED", ["3.0"]), ("EXPLANATION_RENDERED", ["3.0", "4.15"])):  # 4.15 adds a form with no claim (A2157)
+            self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": also})
         self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14"]})
         self.assertEqual(TABLE["GRANT_VOIDED"], {"schema_version": "4.14", "payload": "GrantVoidedPayload"})
         for definition in [*PAYLOADS.values(), "GrantVoidedPayload"]:

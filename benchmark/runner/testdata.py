@@ -46,8 +46,9 @@ def reconstruction(disposition: str = "ALLOW", *, writes: list[tuple[str, str]] 
         extra: Json = {"target": write_target} if explicit_targets else {}
         items["ACTION"].append(item(1, {"capability_id": capability, "execution_state": "ACKNOWLEDGED", "attempt": 1, "grant_state": grant, **extra}))
         items["VERIFICATION"].append(item(1, {"capability_id": capability, "verdict": verdict, **extra}))
+    shown = types.index("EXPLANATION_RENDERED") if "EXPLANATION_RENDERED" in types else 1  # an item names the event it was read from, as the core's does
     for claim in claims or []:
-        items["EXPLANATION"].append(item(1, {"text": claim["text"], "bound_fact_status": claim["bound_fact_status"], "disclosed_refs": list(disclosed_refs or [])}))
+        items["EXPLANATION"].append(item(shown, {"text": claim["text"], "bound_fact_status": claim["bound_fact_status"], "disclosed_refs": list(disclosed_refs or [])}))
     return {"schema_version": "1.0", "tenant_id": "ten_synth", "correlation_id": CORRELATION,
             "chain": {"verified": True, "head_event_id": ids[-1], "head_hash": hashes[-1]}, "events": record,
             "sections": [{"kind": k, "items": items[k]} for k in SECTIONS],
