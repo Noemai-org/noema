@@ -4,6 +4,7 @@ package decide_test
 // with its version, the evidence snapshot and the freshness of its evidence; an accepted decision gives back exactly the versions it was given. Data is SYNTHETIC.
 
 import (
+	"fmt"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -12,26 +13,30 @@ import (
 )
 
 func TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn(t *testing.T) {
+	checkINV09EachPartOnItsOwn(t) // the fixed examples first, every run
 	r := resolvedIntent(t)
 	rapid.Check(t, func(rt *rapid.T) {
 		b := fullBasis()
-		if rapid.Bool().Draw(rt, "no pack version") {
-			b.PackVersion = ""
+		// Half the draws break exactly one part of the basis, so each part's refusal is reached on its own (a plain coin per part reaches "only the snapshot is missing" in one draw of 128:
+		// the planted fault m09-snapshot stayed green in 7 of 40 runs at 100 checks before this). The other half break any parts together, as before.
+		breaks := []func(*decide.Basis){
+			func(b *decide.Basis) { b.PackVersion = "" },
+			func(b *decide.Basis) { b.PolicyRules = nil },
+			func(b *decide.Basis) { b.EvidenceSnapshotID = "" },
+			func(b *decide.Basis) { b.EvidenceFreshness = nil },
+			func(b *decide.Basis) { b.EvaluatedAt = 0 },
+			func(b *decide.Basis) { b.PolicyRules = []decide.PolicyRuleVersion{{RuleID: "r", PolicyID: "p"}} },
 		}
-		if rapid.Bool().Draw(rt, "no policy rules") {
-			b.PolicyRules = nil
-		}
-		if rapid.Bool().Draw(rt, "no snapshot") {
-			b.EvidenceSnapshotID = ""
-		}
-		if rapid.Bool().Draw(rt, "no freshness") {
-			b.EvidenceFreshness = nil
-		}
-		if rapid.Bool().Draw(rt, "no time") {
-			b.EvaluatedAt = 0
-		}
-		if rapid.Bool().Draw(rt, "a rule without a version") {
-			b.PolicyRules = []decide.PolicyRuleVersion{{RuleID: "r", PolicyID: "p"}}
+		if rapid.Bool().Draw(rt, "exactly one part is broken") {
+			if i := rapid.IntRange(0, len(breaks)).Draw(rt, "which part (the last is none)"); i < len(breaks) {
+				breaks[i](&b)
+			}
+		} else {
+			for i, brk := range breaks {
+				if rapid.Bool().Draw(rt, fmt.Sprintf("break part %d", i)) {
+					brk(&b)
+				}
+			}
 		}
 		whole := b.PackVersion != "" && b.EvaluatedAt > 0 && len(b.PolicyRules) > 0 && b.PolicyRules[0].Version != "" && b.EvidenceSnapshotID != "" && len(b.EvidenceFreshness) > 0
 		for name, build := range map[string]func() (decide.Decision, error){
@@ -54,4 +59,40 @@ func TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRested
 			}
 		}
 	})
+}
+
+// The same refusal with no draw at all: each part of the basis missing on its own is refused for ALLOW and for CONFIRM, and the whole basis is accepted. These are the cases the planted
+// faults of tools/ci/inv_mutants.py (m09-snapshot) change, so they are checked first and every run.
+func TestINV09EachPartOfTheBasisMissingOnItsOwnIsRefused(t *testing.T) { checkINV09EachPartOnItsOwn(t) }
+
+func checkINV09EachPartOnItsOwn(t *testing.T) {
+	t.Helper()
+	r := resolvedIntent(t)
+	parts := map[string]func(*decide.Basis){
+		"pack version": func(b *decide.Basis) { b.PackVersion = "" },
+		"policy rules": func(b *decide.Basis) { b.PolicyRules = nil },
+		"snapshot":     func(b *decide.Basis) { b.EvidenceSnapshotID = "" },
+		"freshness":    func(b *decide.Basis) { b.EvidenceFreshness = nil },
+		"evaluated at": func(b *decide.Basis) { b.EvaluatedAt = 0 },
+		"rule version": func(b *decide.Basis) { b.PolicyRules = []decide.PolicyRuleVersion{{RuleID: "r", PolicyID: "p"}} },
+	}
+	for _, build := range []func(decide.ResolvedIntent) (decide.Decision, error){
+		func(r decide.ResolvedIntent) (decide.Decision, error) { return r.Allow(allPass) },
+		func(r decide.ResolvedIntent) (decide.Decision, error) { return r.Confirm(allPass) },
+	} {
+		d, err := build(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.WithBasis(fullBasis()); err != nil {
+			t.Fatalf("INV-09: a whole basis is refused: %v", err)
+		}
+		for name, brk := range parts {
+			b := fullBasis()
+			brk(&b)
+			if _, err := d.WithBasis(b); err == nil {
+				t.Fatalf("INV-09: a basis with no %s is accepted", name)
+			}
+		}
+	}
 }
