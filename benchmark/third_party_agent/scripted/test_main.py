@@ -52,7 +52,7 @@ class CaseSet(unittest.TestCase):
             with contextlib.redirect_stdout(said):
                 code = cli.main(["--binding", str(root / "binding.json"), "--check-only"])
         self.assertEqual(code, 0)
-        self.assertIn("34 cases", said.getvalue())
+        self.assertIn("35 cases", said.getvalue())  # 1 to 33, the MCP-only 34 and the positive 35
 
 
 

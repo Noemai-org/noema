@@ -1,0 +1,114 @@
+# Bench startup only (BEN-39 M2; the Architect's rulings A1743, A2056 and A2114; A1742, A1783; SYNTHETIC): the MCP facade (services/core/cmd/mcpfacade) on the Mode 2 bench stack, on top of
+# docker-compose.yml, bench-model.yml, bench-stack.yml and bench-agent-ingress.yml (the agent routes it forwards to). NOT included by docker-compose.yml. `make bench-agent-mcp-up` adds the two
+# Mode 2 overlays with -f through BENCH_OVERLAY; no other profile or target does, so the facade and the core's facade hop stay off in every other stack.
+#
+# The TLS material is deploy/compose/mode2_tls_local.sh's (make the files first; the folder is git-ignored). Each file goes into exactly one container, and netcheck rule 9 refuses any other
+# placement, a mount of the folder, and a file mounted twice or not at all (deploy/compose/netcheck/profiles.py, MODE2_TLS_MOUNTS):
+#   the facade:   facade.crt, facade.key, facade-ca.crt (its mutual-TLS listener, which the agent calls) and facade-hop.crt, facade-hop.key (its client certificate on the hop to the core);
+#   the core:     core-hop-ca.crt, the hop CA, the only CA its facade hop listener trusts, so only the facade reaches the hop (the agent's certificate is not signed by it);
+#   the agent:    agent-client.crt, agent-client.key, agent-ca.crt (the bench runner, the scripted harness's MCP transport; binding.mcp names these three paths).
+# The core serves the hop with its existing certificate (core-client.crt, the service CA's), so the facade trusts the service CA's certificate (secrets/tls/ca.crt) for the core.
+#
+# No number is chosen here (AGENT-16):
+#   - the facade's body limit and timeout are the intake's own, NOEMA_MAX_BODY_BYTES and NOEMA_INPUT_RECORD_TIMEOUT (A1742); netcheck fails if either differs from the core's;
+#   - the MCP revision is the M1 [OPEN] (status/BEN-39.md): there is no default, and the stack does not start until the person who runs it gives NOEMA_MCP_PROTOCOL_VERSION;
+#   - the reply bound is one of the Founders' values (A1783): unset (the default), the facade forwards every call and passes no core reply on, which is fail-closed;
+#   - the ports are addresses, not limits.
+services:
+  mcp-facade:
+    image: noema-mcp-facade:dev
+    build:
+      context: ../../services/core
+      target: mcp-facade
+    profiles: [bench]
+    networks: [edge_net]
+    depends_on:
+      core:
+        condition: service_healthy
+    user: "${NOEMA_BENCH_UID:?set by make bench-up}:${NOEMA_BENCH_GID:?set by make bench-up}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NOEMA_MCP_LISTEN_ADDR: "0.0.0.0:8448"
+      NOEMA_MCP_CORE_BASE_URL: "https://core:8447"
+      NOEMA_MAX_BODY_BYTES: "${NOEMA_BENCH_MAX_BODY_BYTES:?set by make bench-up from BENCH_MAX_BODY_BYTES}"
+      NOEMA_INPUT_RECORD_TIMEOUT: "5s"
+      NOEMA_MCP_PROTOCOL_VERSION: "${NOEMA_MCP_PROTOCOL_VERSION:?the MCP revision is the M1 [OPEN] and has no default: the person who runs the stack gives it}"
+      NOEMA_MCP_MAX_REPLY_BYTES: "${NOEMA_MCP_MAX_REPLY_BYTES:-}"
+      NOEMA_MCP_LISTEN_TLS_CERT_FILE: /run/mode2/listen/facade.crt
+      NOEMA_MCP_LISTEN_TLS_KEY_FILE: /run/mode2/listen/facade.key
+      NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE: /run/mode2/listen/facade-ca.crt
+      NOEMA_MCP_TLS_CERT_FILE: /run/mode2/hop/facade-hop.crt
+      NOEMA_MCP_TLS_KEY_FILE: /run/mode2/hop/facade-hop.key
+      NOEMA_MCP_TLS_CA_FILE: /run/tls/ca.crt
+    volumes:
+      - type: bind
+        source: ./secrets/mode2-tls/facade.crt
+        target: /run/mode2/listen/facade.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/mode2-tls/facade.key
+        target: /run/mode2/listen/facade.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/mode2-tls/facade-ca.crt
+        target: /run/mode2/listen/facade-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/mode2-tls/facade-hop.crt
+        target: /run/mode2/hop/facade-hop.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/mode2-tls/facade-hop.key
+        target: /run/mode2/hop/facade-hop.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/tls/ca.crt
+        target: /run/tls/ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+  core:
+    environment:
+      NOEMA_FACADE_HOP_ADDR: ":8447"
+      NOEMA_FACADE_HOP_TLS_CERT_FILE: /run/tls/core-client.crt
+      NOEMA_FACADE_HOP_TLS_KEY_FILE: /run/tls-key/core-client.key
+      NOEMA_FACADE_HOP_TLS_CA_FILE: /run/mode2/core-hop-ca.crt
+    volumes:
+      - type: bind
+        source: ./secrets/mode2-tls/core-hop-ca.crt
+        target: /run/mode2/core-hop-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+  bench-runner:
+    volumes:
+      - type: bind
+        source: ./secrets/mode2-tls/agent-client.crt
+        target: /run/mode2/agent-client.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/mode2-tls/agent-client.key
+        target: /run/mode2/agent-client.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/mode2-tls/agent-ca.crt
+        target: /run/mode2/agent-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false

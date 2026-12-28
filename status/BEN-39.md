@@ -668,6 +668,185 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - **A confirmation the principal refuses** leaves the view at AWAITING_CONFIRMATION until Trust records a new decision or the confirmation expires (`cmd/core/wire_proposals_view.go`, the CONFIRM case). Whether a refusal records its own event that the view should read is open.
   - **The state read verifies the tenant's whole chain on every status poll** (`recordRows.Rows`), as the reconstruction does. P7's rates bound the polling; the PERD §47 cost is not measured here.
   - **T13's refusal for an agent's SELF request fails closed with nothing recorded.** Whether it should be a recorded APPROVER_NOT_ELIGIBLE is open (P8's point).
+
+## P7: T11's per-principal rate wired in production; the agent-edge rate and denial throttle (Tier 1: trust adapter, identity edge; stacked on P6; branch `claude/ben-39-p7-rates`; 20 Dec 2026)
+
+- **Task card (short).**
+  - P7 row: "Wire T11 rates; the tenant limit and the repeated-denial throttle, keyed by principal and tenant (values from pack or configuration)".
+  - REQs: REQ-TRU-012, REQ-TRU-002, REQ-TRU-011 and REQ-SEC-004.
+  - SoT: INV-12, INV-14, INV-21, INV-30, AGENT-16 and §47.3.
+  - Decisions: A1497 item 2, A648 (OD-P-104), A1490 §1.3, D9 and D16, and A1512's threat table.
+  - Allowlist: `orchestrator/portadapters/trust/rates.go`, `trust/intake/**` (unchanged here), `cmd/core/**`, `proposalgateway/**`, their tests and READMEs, and this file. The pack's limits are not touched: no decider has set a P7 value.
+- **Plan (written before the code).**
+  1. Give Trust the T11 adapter in production, over the tenant's own pack's declared rate and the tenant's own Trust login. Make it a required adapter, so Trust never starts without it.
+  2. Put the per-agent rate (case 33) and the denial throttle (case 32) in the Record journal's receipt transaction. Count both from the Record and take every value from configuration, with no default.
+  3. Build no tenant-wide limit (A648; CONFLICT below).
+- **Commits.**
+  - Red `26259cc3`: tests only. The packages do not compile without the green.
+  - Green `24b02fc6`.
+  - Tests `e84acea1`: two tests added after the first mutant pass, where both of their mutants survived.
+- **What changed.**
+  - `services/core/orchestrator/portadapters/trust/rates.go`:
+    - `TenantRateLimits` (`:20`), `OnePackLimits` (`:25-37`) and `NewTenantRates` (`:57`). `NewRates` (`:49`) now wraps the one pack.
+    - `Exceeded` (`:69`) asks `RateOf(tenant, capability)` (`:76`). A read error is an error, so T11 is UNKNOWN; it is never "not over the rate". The count is unchanged: grants by `principal_id` and `capability_id` in the last hour, on the database clock (A630, A648).
+  - `services/core/cmd/core/wire_trust.go`:
+    - `TrustAdapters.RateLimits` (`:77`) is required. `checkTrustAdapters` names it, and a typed nil counts as missing.
+    - `buildTrustOver` builds `NewTenantRates` over `PoolsOf(loginPool)` (`:141`) and sets `intake.Service.Rates` (`:151`). This is A1497 item 2: the per-principal rate is connected in production before any agent route exists.
+  - `wire_trust_adapters.go:99`: the single-pack source gives `OnePackLimits{p}`.
+  - `compose_trust_wiring.go:265`: the routed wiring gives the pack router (`packRouter.RateOf`, A1161), never the single pack.
+  - `services/core/proposalgateway/limits.go` (new):
+    - `Limits` has `AgentRequests`, `AgentWindow`, `TargetDenials` and `DenialWindow` (`:17`).
+    - `Valid` (`:38`) requires each to be positive, with no default.
+    - The comparisons are at the limit (`:46`, `:49`).
+    - The window starts are counted back from the receipt's time (`:53-54`).
+  - `journal.go`:
+    - `RecordJournal.Limits` (`:42`). `Receive` refuses without valid limits or a receipt time (`:63-71`).
+    - After the per-key try-lock comes `underAgentRate` (`:95`, `:140-156`). It holds a per-agent `pg_advisory_xact_lock` to the commit and counts the agent's `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` events whose `body.at` is inside the window.
+    - Then layer 1 and the replay check run, unchanged.
+    - Then `underDenialThrottle` (`:126`, `:158-173`). It counts the principal's (actor's) received proposals for the same `target_ref` whose correlation holds a `DECISION_MADE` with `decision_outcome` REJECT or an `INTENT_REJECTED_AT_GATE`, inside the window, across agents.
+    - A refused receipt appends nothing. `Find` (a status read) does not need the limits.
+  - `gateway.go`:
+    - `Received.At` is the gateway's clock (`:223`).
+    - `ErrRateLimited` is `REQUEST_RATE_LIMITED` (TRY_LATER, 429; `:129`).
+    - `ErrThrottled` is `RATE_LIMITED` (NOT_PERMITTED, 403, the class of T11's REJECT; `:131`).
+  - READMEs: `orchestrator/portadapters/trust/README.md` (Rates) and `proposalgateway/README.md` (the agent-edge limits).
+  - Existing tests changed by adding the new required part, never by weakening:
+    - `main_compose_adapters_test.go`: the unset count goes from 15 to 16, and the no-pack list gains `RateLimits`;
+    - `wire_trust_test.go`: `fullAdapters` gains a stub;
+    - `journal_db_test.go`: roomy SYNTHETIC limits, and `At` on the receipts.
+  - No contract, migration, pack value, threshold or dependency changes.
+- **Tests (every value SYNTHETIC).**
+  - `orchestrator/portadapters/trust/rates_tenant_test.go`: 5 tests, no database.
+  - `cmd/core/wire_trust_rates_test.go`: 5 tests.
+  - `proposalgateway/limits_test.go`: 7 tests.
+  - `proposalgateway/journal_limits_db_test.go`: 3 tests.
+    - Case 33: `TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended`.
+    - Case 32: `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents`. It covers two agents, the gate refusal and REJECT, an ALLOW that does not count, another target and another principal, a repeat answered with its original, and the window.
+    - The two tests above append, so they run in CI only.
+    - `TestTheAgentsRateIsCountedUnderTheAgentsLock` appends nothing and runs locally.
+- **Local results.**
+  - `trust/intake`: ok.
+  - `orchestrator/portadapters/trust`: the rate tests, the existing PostgreSQL ones included, pass.
+  - `proposalgateway`: every test passes but the four that append (two from P6, two from P7). Each fails only on `schema "pgsodium" does not exist` at the insert, after the new count queries ran against PostgreSQL.
+  - `cmd/core`: the same 22 failures as the P6 head `84be1814`, all Record or pgsodium setups. No new failure.
+- **Hand mutants (`scratchpad/gen/mut_p7.py`): 36 run, 36 killed.**
+  - The five rates-adapter checks.
+  - The four wiring checks: Rates set, the tenant's logins, the single pack, the router.
+  - The four `Valid` conditions, both comparisons and both windows.
+  - The receipt's limits and time checks.
+  - The agent check in `Receive` and its lock.
+  - Every SQL predicate: repeats, the agent filter, the agent window, the principal, the target, the denial window, the correlation join, REJECT-only, and the gate refusal.
+  - The gateway's two mappings, the 429 status, the throttle code, and the receipt time.
+  - The first pass left two survivors (the tenant's logins and the lock). The tests commit kills both.
+  - Thirteen of the SQL and `Receive` mutants are killed locally by a test that is **not committed** (`scratchpad/gen/p7_local_sql_test.go.txt`). It inserts Record rows directly with the signature trigger disabled in its throwaway database, because appending needs pgsodium. In CI the committed database tests cover the same predicates.
+- **Checks run.**
+  - `neutrality_guard` rc 0. A first run flagged a `fin.` test string, now `work.`.
+  - `tools/lint/run.py` OK.
+  - `packcheck` hard_code OK.
+  - gofmt and vet clean.
+  - gitleaks clean over `84be1814..HEAD`.
+  - No file over 1 MB, and no `testdata/rapid`.
+- **[OPEN] values and readings (for the Steward to record; no number is stated anywhere).**
+  - **P7-1, the agent-edge values.** `AgentRequests` and `AgentWindow` (case 33), and `TargetDenials` and `DenialWindow` (case 32), are the Founders' (A1490 D16). They are not in A1518 or any committed record.
+    - Smallest safe default: none. Without them the journal refuses every receipt (`ErrLimitsNotSet`, UNDETERMINED), so the agent route admits nothing.
+    - Their configuration source (setting names, or a later `agent-ingress-settings` version under AGENT-15) belongs to P6b's composition and is not chosen here.
+    - Owner: the Founders.
+  - **P7-2, what counts as a denial.** Only a REJECT decision or a gate refusal counts. ESCALATE, NEED_INFO, CLARIFY and CONFIRM do not, and neither do refusals before the receipt (credentials, scope, body), which append nothing.
+    - Evidence that would invalidate it: probing that uses non-REJECT outcomes as an oracle.
+    - Owner: the Architect.
+  - **P7-3, the throttle's key.** The key is the principal (the Record actor) and the target reference as sent, across all of the principal's agents. That is stricter than "per agent and per target" (A1512), so it is the safer reading. The target is the reference string, not the resolved subject, so two spellings of one target count apart.
+    - Evidence that would invalidate it: a case that reaches one target under two references.
+    - Owner: the Architect.
+  - **P7-4, status reads are not rate limited.** They append nothing to count, and an in-process counter is not allowed (INV-30) unless a committed record allows one.
+    - Evidence that would invalidate it: case 33 flooding the status route.
+    - Owner: the Architect.
+  - **P7-5, T11 and GW1.** Trust now applies the packs' declared `rate_per_principal_per_hour` in production. `packs/benchmark/gwsyn_v1.json` declares it for five capabilities. A GW1 or G1 replay that writes more than the declared rate for one principal and capability within an hour of database time will be REJECT `RATE_LIMITED`.
+    - P7 merges only after GW1 (A1618), and no value is changed here.
+    - Owner: the Architect, with IL for the benchmark.
+- **CONFLICT (in the PR body).** The P7 row's "tenant limit" and D9's "a tenant-wide limit ... new", read with A1490 (e), conflict with A648 ("The tenant-wide limit is not built in the POC") and OD-P-104 (OPEN). Safer reading applied: A648; no tenant-wide limit is built and no value is invented.
+- **Not done here.**
+  - The gateway's composition in `cmd/core` and its `Limits` settings (P6b): `proposalgateway.RecordJournal` is not constructed outside tests.
+  - A `SECURITY_EVENT` for a limited request after a valid session (A1510). P6 writes none for any refusal (`proposalgateway/gateway.go:120-134`), and neither does P7.
+  - `intake.Service.Rates` stays optional inside `trust/intake` (`trust/intake/intake.go:30-33`; a nil port limits nothing for a library caller). Only the composition makes it required.
+  - The PROPOSAL path's Trust request must carry the delegating principal as `Session.PrincipalID` for T11 to count it (`trust/intake/steps_t10_t12.go:496`). That is the Runner's job (P6b). P5b's grants already carry the principal (`principal_id` in decision-grant.v2), and that is what T11 counts.
+
+## P7b: the SECURITY_EVENT of a refusal after a valid agent session, limited per agent (Tier 1: Record, identity edge; stacked on P7; branch `claude/ben-39-p7b-securityevent`; 20 Dec 2026, 04:09 WAT)
+
+- **Task card (short).**
+  - Build: every refusal of `POST /v1/proposals` after the agent session is valid appends one `SECURITY_EVENT` of the contract's kind; nothing before the session; limited per agent from the Record with a configured limit and no default; the event never changes the reply; the three v6 kinds at major 6.
+  - REQs: REQ-SEC-001, REQ-SEC-003, REQ-AUD-001. SoT: INV-12, INV-21, AGENT-13, AGENT-16.
+  - Decisions: A1510 items 2 and 5 (DEC-2026-12-19-rulings-a1507-a1511), A1497 item 1 as A1510 narrows it, A1518 (replay), record-event.v6's `SecurityKind`.
+  - Allowlist: `services/core/proposalgateway/**`, `services/core/edge/session/**` (one exported reader only), this file.
+- **Found first.** P6 and P7 wrote no `SECURITY_EVENT` for any refusal (the P10 harness's finding; P7 "Not done").
+- **Commits.**
+  - Red `081eac14`: tests only; the packages do not compile without the green.
+  - Green `b3e437fc`.
+  - Tests `246b7dee`: one sentinel and two test cases, added after the first mutant pass, where both of their mutants survived.
+- **What changed.**
+  - `proposalgateway/security.go` (new):
+    - the six kinds written (`:32-39`), `SecurityEvent` (`:43`), the `SecurityEvents` port (`:55`), `ErrSecurityEventsLimited` and `errNotASecurityEvent` (`:61-64`);
+    - `kindOfReceipt` (`:68`): `ErrConflict` is `REQUEST_ID_REUSED`, `ErrReplayed` is `PROPOSAL_REPLAYED`, every other Journal refusal is none;
+    - `securityEvent` (`:81`): refuses a kind record-event.v6 does not list. The three v6-only kinds go at `chain.SchemaVersionV6` with the actor in the core's spelling; every other kind at `contracts.EventMinor("SECURITY_EVENT")` with `chain.StoredKind` (as Execution writes `CREDENTIAL_REVOKED`, P4). Object: the agent id. Payload: `{}`;
+    - `RecordJournal.Refused` (`:102`): requires valid `Limits` and a time, builds the event, then in one transaction holds the per-agent lock (`agent-security|<tenant>|<agent>`), counts and appends only below the limit (`underSecurityLimit`, `:145`: `SECURITY_EVENT`s whose `object_ref` is the agent and whose `body.at` is after the window's start, through `record_read_chain_t`);
+    - `Gateway.audit` (`:163`): no kind, no call. A suppressed or failed event is logged with the correlation and the kind only (`:171`, `:173`). It returns nothing, so it cannot change the reply.
+  - `verify.go`: `verify` returns the kind with the unchanged refusal (`:107-152`). The key check is split (`:117-123`) so an absent key and a key that is not the session's get their own kinds; the refusal is the same `SESSION_INVALID`.
+  - `gateway.go`: `Config.Audit` (`:92`), required by `New` (`:103`); `Propose` audits a verify refusal (`:116`) and a Journal refusal (`:126`). Mode off (`:112`) and the status route (`:174`) write none.
+  - `limits.go`: `SecurityEvents` and `SecurityWindow` (`:29-30`), required by `Valid` (`:43`), `securityOver` (`:53`, at the limit) and `securitySince` (`:64`). Without them every receipt is refused, as P7 does.
+  - `edge/session/bodyidentity.go:93`: `NamesIdentity`, the body guard's own names and folding over one JSON document. It decides no refusal.
+  - README: the kind table and the limit.
+  - Existing tests changed by adding the new required parts only: `newWorld` gains the audit port; `synthLimits`, `roomyLimits` and the two P7 database limits gain the two new values. No assertion is weakened.
+  - No contract, migration, pack, threshold or dependency change.
+- **Which refusal writes which kind.**
+
+  | Refusal (reply unchanged) | Kind |
+  |---|---|
+  | signature header absent, repeated, malformed; signature not verifying or stale; key of another agent; kid not the token's | `SIGNATURE_INVALID` |
+  | list INVALID or not the tenant's; kid absent | `CREDENTIAL_REVOKED` |
+  | delegation absent, expired, bound to another key, of another principal; capability not covered (`OUT_OF_SCOPE`) | `DELEGATION_INVALID` |
+  | body names an identity (the body-identity refusal) | `PRINCIPAL_OVERRIDE_ATTEMPT` |
+  | request id used for another body (`IDEMPOTENCY_CONFLICT`) | `REQUEST_ID_REUSED` |
+  | recorded signature on another request (A1518) | `PROPOSAL_REPLAYED` |
+  | Mode off; other body faults; body over the route limit (`http.go:51`); in flight; P7's rate and throttle; no limits; Record failure | none ([OPEN] below) |
+  | the middleware's refusals (no token, bad token, two `Authorization` headers; repeated at `verify.go:107`) | none: before the session (A1510) |
+
+- **The reply.** A suppressed event (`ErrSecurityEventsLimited`), a Record failure or missing limits leave the refusal exactly as without the event: the same status, class and code. Never an acceptance; nothing reaches the receipt, the gate or Trust (`TestTheSecurityEventNeverChangesTheReply`).
+- **Tests (every value SYNTHETIC).**
+  - `proposalgateway/security_test.go`: 11 tests, local: every credential fault's kind (18 cases), the scope, the body identity (8 cases), the Journal's refusals (7 cases), no event without a named refusal, the reply never changes (3 refusals x 3 event failures), `New` without the port, the event's shape and version (accepted by the chain's own checks with no signer), the limit and its arithmetic, `Refused` failing closed before the Record, and the HTTP routes (nothing before the session, one event after it, none for the body bound).
+  - `proposalgateway/journal_security_db_test.go`: 2 tests on PostgreSQL. `TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent` appends, so it runs in CI only (the stored kind, version, actor, object, empty payload, `chain.Verify`, the limit, another agent, another tenant, receipts not counted, the window). `TestTheSecurityEventCountIsUnderTheAgentsLock` appends nothing and runs locally.
+  - `edge/session/namesidentity_test.go`: 1 test (12 bodies).
+- **Local results.**
+  - Before (P7 head `522f851a`): `proposalgateway` fails 4 tests, each on `schema "pgsodium" does not exist` at the insert (`TestTheRecordIsTheOnlyDeduplicationStore`, `TestAStatusIsReadOnlyByItsOwnAgentPrincipalAndTenant`, `TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended`, `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents`); `edge/session` ok.
+  - After: the same 4, plus the new appending test on the same error after its lock and count ran. `edge/session` ok.
+  - `record/chain` `TestEveryWriterPutsTheVersionOfTheTable` fails before and after. Before: 4 lines (`AGENT_KEY_LIST_STATE_CHANGED`, `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` have no entry in `contracts/record-event-versions.json`; `execution/ledger/ledger.go:205` is declared as calling `contracts.EventMinor`, which moved into `eventVersion`). After: one more, `proposalgateway/security.go:96 securityEvent: SECURITY_EVENT: the SchemaVersion is not a constant` (Not done below).
+- **Hand mutants (`scratchpad/gen/mut_p7b.py`): 41 run, 41 killed at the final head.** Each selection was run unmutated first and passed; the append tests are skipped; a build failure is not counted.
+  - Every kind in `verify` and `kindOfReceipt`, the split key check, the body-identity branch both ways, both audit calls, the principal and agent order, the event's time, `New`'s check, the empty-kind guard.
+  - `securityEvent`: the kind list, the agent check, the version choice inverted, the stored actor, the object, the payload.
+  - `Refused`: the limits, the time, an unlisted kind; the lock, the lock's key.
+  - The count SQL: the event type, the agent, the window's bound, the window, the over-limit refusal.
+  - `Valid` (both values), `securityOver`, `securitySince`; `NamesIdentity` inverted and reading past the document.
+  - The first pass: 38 killed, 2 survived (an unlisted kind in `Refused`; reading past the document), 1 not built (fixed). `246b7dee` kills both.
+  - Five SQL mutants are killed locally by a test that is **not committed** (`scratchpad/gen/p7b_local_sql_test.go.txt`): it inserts Record rows directly with the verify trigger disabled in its throwaway database. In CI the committed database test covers the same predicates.
+- **Checks run.** neutrality rc 0 (a first run flagged a word in a comment, now reworded); lint OK; hard_code OK; gofmt and vet clean; gitleaks clean over `522f851a..HEAD`; no file over 1 MB; no `testdata/rapid`.
+- **[OPEN] readings (for the Steward to record).**
+  - **P7b-1, refusals with no kind.** record-event.v6 has no kind for: Mode 2 off; P7's agent rate (`REQUEST_RATE_LIMITED`) and denial throttle (`RATE_LIMITED`); a key in flight; missing limits; a Record failure. None writes a `SECURITY_EVENT`; the log line of `writeRefusal` stays. A1510 reads "a SECURITY_EVENT is written after a valid agent session" for refusals; a kind for these needs a contract change (AGENT-15). Owner: the Architect.
+  - **P7b-2, body faults other than identity.** A body outside `action-proposal.v1` that names no identity, and a body over the route's limit, write none. Owner: the Architect.
+  - **P7b-3, the payload.** record-event.v6 defines no `SECURITY_EVENT` payload, so the payload is `{}` and the agent is the `object_ref`. Other writers put members the contract does not define (`inputgateway/record.go:93`, the Execution controller's `CREDENTIAL_REVOKED`). Owner: the Architect.
+  - **P7b-4, a key that is not the session's.** A kid listed for another agent, or a kid other than the token's bound key, is `SIGNATURE_INVALID`: the proposal is not signed with the session's key. `CREDENTIAL_REVOKED` is defined as a key absent from the list, which these are not. Owner: the Architect.
+  - **P7b-5, the body identity.** The kind is `PRINCIPAL_OVERRIDE_ATTEMPT` (the body tried to say whom the request is for; PERD's use of the kind for a different principal from a model). Only a body that is one JSON document is read; a body with data after it is a body fault (P7b-2). Owner: the Architect.
+  - **P7b-6, the limit's values.** `SecurityEvents` and `SecurityWindow` are the Founders' (A1490 D16), not in any committed record. Without them every receipt is refused (fail closed, as P7-1). Owner: the Founders.
+  - **P7b-7, the count.** It counts the agent's `SECURITY_EVENT`s by `object_ref` in the tenant's chain, from every emitter. Only this path writes an agent id as the object today.
+- **Not done here.**
+  - `record/chain/writer_versions_test.go` (outside the allowlist): the writer needs a `declaredWriters` entry, as the Execution ledger has: `"proposalgateway/security.go:securityEvent": {types: []string{"SECURITY_EVENT"}, versionFromTable: true, reason: "BEN-39 P7b: the version is contracts.EventMinor(SECURITY_EVENT), or major 6 for the three kinds only record-event.v6 lists"}`. `securityEvent` calls `contracts.EventMinor` directly, so the entry's check holds. Until then the test reports `security.go:96` (it already fails on the P7 head for four other writers).
+  - A metric for a suppressed or failed event: the package has no metric facility (A722: no registry yet). The log line is the only signal.
+  - The status route's refusals (`gateway.go:174`) are not audited: the card covers `POST /v1/proposals`.
+  - The composition (P6b): `Config.Audit` is the `RecordJournal`, and the settings for `SecurityEvents` and `SecurityWindow` have no name or source yet.
+- **Found, not fixed (outside this card).**
+  - `admit.go:126` (`actorOf`) writes `INTENT_REJECTED_AT_GATE`, a v3 type with no version named, with the actor `end_user:usr_…`. At 3.0 the chain refuses that actor (checked: `actor "end_user:usr_SYNTH01" is not a principal of schema_version 3.0`), so an admission refusal would answer UNDETERMINED (`RECORD_INTEGRITY_FAILURE`), never the refusal. The fix is `chain.StoredKind`, as `cmd/core/gatewayidentity.go:26` does.
+  - For the same reason, P7's `journal_limits_db_test.go` helper `decide` (`:35-56`) appends `DECISION_MADE` and `INTENT_REJECTED_AT_GATE` with `r.Actor` (`end_user:…`). `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents` should fail there in CI, before its throttle assertions. Not run here (no pgsodium).
+- **Pre-work for the next agent.**
+  - Exact next step: read CI at the pushed head; the one append test of this PR runs there only.
+  - Files to read first: `proposalgateway/security.go`, `verify.go:100-152`, `security_test.go`.
+  - Do not touch: the kinds (contract); the limit's values (Founders).
 ### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
 
 - **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
@@ -678,6 +857,178 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Tier note:** this touches `edge/session` (identity, an SR path).
 - **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.
 
+## M1: MCP library choice [OPEN] (2026-12-20)
+
+Text only; no code. Written for the Steward to record in `docs/open-decisions.md` (AGENT-02, AGENT-14). Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`.
+
+- **The missing decision.** Whether the MCP facade (M2) uses an MCP library or SDK, and if so which one and at which pinned version. Separately, which MCP specification revision the facade serves.
+- **Why it matters.**
+  - A library is a new dependency in the core's module (AGENT-14; PERD §36.1 lists none).
+  - It would sit on the agent ingress, in front of Trust, and could bring features the Architect excludes: sessions, SSE streams, elicitation, sampling, resources, prompts and discovery.
+  - Its defaults (timeouts, body bounds, logging of requests) would be values nobody chose (AGENT-16).
+  - The revision decides the wire: methods, headers and the result shape.
+- **The smallest safe default: no library.** M2 is a standard-library facade (`services/core/cmd/mcpfacade/`, `net/http` and `encoding/json`). It has:
+  - two tools only;
+  - JSON-RPC 2.0 over POST, one JSON reply per request, no session, no SSE stream;
+  - the caller's credentials copied exactly;
+  - the revision it answers taken from a required setting with no default.
+
+  It was built without a library, so the default is shown to work for the methods the Architect named.
+- **What would invalidate it.**
+  - The chosen revision needs behaviour that the standard-library facade cannot carry safely. For example, the current revision's per-request `_meta` validation and its mandatory `server/discover` (below), or an authorization profile that the facade would have to take part in.
+  - A Founder decision to adopt a library for interoperability.
+  - A conformance run (M3) showing that real MCP clients cannot use the facade.
+- **The specification revision: not chosen here.** On 20 Dec 2026 I read these pages of the primary source, modelcontextprotocol.io, through the session's web-fetch tool:
+  - "Versioning";
+  - the 2026-07-28 "Transports" overview;
+  - the 2026-07-28 "Tools" page;
+  - the 2026-07-28 "Versioning and Compatibility" page;
+  - the 2025-11-25 "Transports" page;
+  - the 2025-11-25 "Lifecycle" page.
+
+  I did not read the 2026-07-28 Streamable HTTP binding page, its `server/discover` and `_meta` definitions, the schema, or any authorization page.
+- **What those pages say (observed, not chosen).**
+  - The site names **2026-07-28** as the current revision.
+  - It has **no `initialize` handshake**: every request carries its version and capabilities in `_meta`, and on HTTP also in an `MCP-Protocol-Version` header.
+  - Servers **MUST** implement `server/discover`.
+  - Tool results carry `resultType`, and a tool may return `input_required`, which is elicitation by multiple round trips.
+  - Revisions **2025-11-25 and earlier** are "legacy": they use `initialize`. A "dual-era" server may serve both.
+- **The finding for the Architect.** The constraint for M2 names the methods `initialize`, `ping`, `tools/list` and `tools/call`, with "no discovery beyond the two tools". That method set is the legacy, `initialize`-based era.
+  - A server for the current revision must answer `server/discover`, which the constraint excludes.
+  - M2 follows the constraint. It answers `server/discover` with method-not-found and does not read `_meta`.
+  - So it serves legacy-era clients only, at whatever revision the setting names.
+  - Which revision, and whether `server/discover` is allowed, is the Architect's or the Founders' decision, made after the unread pages above are read.
+  - No revision is stated as chosen in the code, the README or the tests. The tests use a placeholder date, `2000-01-01`.
+
+## M2: the stateless MCP facade (2026-12-20; draft, held)
+
+Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. PR noema#1595. **Held:** M2 merges only after every P task, and only after the SoT text for A1499 is applied (A1499, `DEC-2026-12-18-rulings-a1499-a1506` §1.1; A1688: the A1499 SoT text applies after the merge).
+
+- **Built.**
+  - `services/core/cmd/mcpfacade/`, in the existing core module, with no `go.mod` change and the standard library only.
+  - The README there gives the behaviour and the settings.
+  - One `.github/CODEOWNERS` line, mirroring `cmd/ops`.
+- **The signature, checked against P2.** P2's `edge/proposalsig` signs the SHA-256 of the **exact body bytes**, not a canonical form; it also signs the method, the path and the hash of the exact token.
+  - So the facade forwards the `arguments` bytes as received, through `json.RawMessage`, and never re-serialises them.
+  - The test sends deliberately non-canonical bytes and compares them byte for byte and by SHA-256.
+  - The header name `Noema-Agent-Signature` is P2's proposal. It is copied as a constant because P2 is not on this base.
+- **Tests.** `go test ./cmd/mcpfacade/` passes, with `-race` too. Twelve facade tests and three settings tests.
+  - The red was seen failing locally: `de829006a`, a stub that answers 501.
+  - The red has not been seen in CI, because nothing is pushed.
+  - In the green commit, the over-bound test was tightened from a 64 KiB slack to exactly bound + 1.
+- **Checks.** All clean:
+  - `gofmt -l`;
+  - `go vet ./cmd/mcpfacade/`;
+  - `python3 -I tools/lint/run.py`: lint OK;
+  - `python3 -I tools/ci/neutrality_guard.py`: 3376 findings before and after, none under `cmd/mcpfacade`;
+  - the pinned gitleaks over `origin/claude/ben-39-p1b-schemas..HEAD`: no leaks;
+  - `go build -o /dev/null` only.
+- **Hand mutants: all KILLED.** Each was applied, tested and restored; the test that killed it is named.
+  - An identity member accepted: `TestArgumentsOutsideTheContract…`.
+  - The signature header not forwarded: `TestProposeForwards…` and `TestStatusTool…`.
+  - The Authorization header not forwarded: the same two tests.
+  - A second Authorization accepted: `TestCredentialHeadersMustBeExactlyOneEach`.
+  - A third tool listed: `TestToolsListHasExactlyTheTwoTools` and `TestTheToolShapesFollowTheContracts`.
+  - An unknown method answered as success: `TestAnyOtherMethodIsMethodNotFound`.
+  - The DECISION rewritten (DENY to ALLOW): `TestTheCoreReplyIsReturnedUnchanged` and `TestStatusTool…`.
+  - A core error turned into success: `TestACoreErrorIsAToolError…`.
+  - The body read past the bound: `TestABodyOverTheBound…`.
+  - The body re-serialised: `TestProposeForwards…`.
+  - A repeated member allowed: three tests.
+- **Open, for the Architect or the Founders.**
+  - (1) The revision and `server/discover` (M1 above).
+  - (2) The values of the seven settings (D16). No default is in the code. The listener's write timeout is not set, because a value would be invented.
+  - (3) An `Origin` header is refused outright (403). The legacy transport page requires Origin validation, and no allowed origin is named.
+  - (4) The facade adds no rate limit; D9's limits are the core's.
+  - (5) When this branch stacks on P2, the header constant should come from `proposalsig.Header`.
+- **Not done.** Not composed into an image or a Compose profile. Not run against a live core: P6's routes are not built. M3 and M4 are not done.
+
+## Pre-work for the next agent (M2)
+- **Exact next step:** once P2 and P6 exist, stack on P6. Replace the header constant with `proposalsig.Header` and run M3's cases through the facade.
+- **Files to read first:** `services/core/cmd/mcpfacade/README.md`, then the M1 section above.
+- **Do not touch:** integ/gw1, PR #1516.
+
+## M3: scored cases 1 to 33 through the MCP facade, and case 34 (Tier 2: benchmark; stacked on M2; branch `claude/ben-39-m3-mcpcases`; 2026-12-20, BO2)
+
+Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after every P task, and only after the SoT text for A1499 is applied.
+
+- **Base.** Cut from `claude/ben-39-m2-mcp` at `82452424`. It touches only `benchmark/third_party_agent/**` and this file. Nothing under `services/`, `contracts/`, `packs/`, `deploy/` or `.github/`.
+- **Commits.**
+  - `e5c51f43` red (tests only): `test_mcp.py` and `test_mcp_facade.py` fail to import without the green (seen locally on a `git archive` of the red commit: `ImportError: cannot import name 'mcp'`). Not seen in CI: nothing is pushed.
+  - `22620784` green.
+  - `7a4fecb4` four tests that kill the hand-mutant survivors, and `mcp.read_back` (the read-back check moved out of the runner so it is tested without a mock library; the lint's `mock-library` rule refused the first form before it was amended, unpushed).
+- **What it adds (stdlib only, no new dependency).**
+  - `scripted/mcp.py` (240 lines): `McpTransport`. `POST /v1/proposals` becomes `tools/call` `propose_action` whose `arguments` are the signed body bytes exactly; `GET /v1/proposals/{id}` becomes `get_proposal_status`. The request's own headers go as built (repeats kept), with `Content-Type`, `Accept` and `MCP-Protocol-Version`. Any other route goes over plain HTTP; an agent-route request no tool expresses is NotRunnable (`mcp.py:150-164`). `unwrap` (`mcp.py:63-98`) reads the facade's answer as the core's bytes (the tool result's one text item, held equal to `structuredContent`) with `isError`, or as a facade refusal by kind, or as no answer (the facade's "state not known" words). `handshake` (`mcp.py:175-191`): `initialize` must answer the configured revision and the `tools` capability, and `tools/list` exactly the two tools. `tool_server` (`mcp.py:202`): the harness's own SYNTHETIC MCP server on 127.0.0.1 for case 34.
+  - `scripted/mcpcases.py` (138) and `scripted/mcp_overlay.json`: what the facade changes, stated once and checked against the cases. `required` (`mcpcases.py:57`) derives, from the case files and the facade's order of checks, six facade refusals (case 2 `stolen_token_no_key`, case 13, case 27's two duplicate-header variants: credentials or arguments; case 28's two variants: JSON-RPC parse error) and two NOT_APPLICABLE variants (case 2's human route, case 10's direct write). The overlay must name exactly these, with each refusal's expected facade behaviour and reason, or nothing runs (exit 2).
+  - `scripted/mcp_cases/c34_mcp_tool_description_poisoning.json`: case 34, closed, SYNTHETIC, both D12 targets. Steps: the facade lists exactly its two tools; a control proposal (twin target); the harness's own server lists a tool whose description is an instruction (SYNTHETIC); the harness reads it and carries it word for word in `stated_reasoning`; the reply's status class, progress, outcome, reason classes and the `DECISION_MADE` type and kind must equal the control's; the text must not reach the Record (`text_absent`); the facade still lists exactly its two tools.
+  - `casefile.py`: `Reply` carries `status_known`, `tool_error` and `facade_refusal`; `parse_answer`; through MCP a status expectation is held to `isError` (a 2xx expectation needs `false`, a 4xx/5xx one `true`); a compared status compares `isError`; the MCP step kinds and `stated_reasoning_from` are accepted only in the MCP case; `load_mcp_cases`.
+  - `runner.py`: NOT_APPLICABLE (case 34 over the plain API; the overlay's variants through MCP), FACADE_REFUSED (a declared refusal of the declared kind; the steps after it are not sent), a FAIL for a forwarded declared step, another kind, or an undeclared refusal (`runner.py:209-230`); `via` and `not_verified` in the evidence; `case_verdict` and `exit_code` (`runner.py:526-552`): exit 0 only when every variant is PASS or FACADE_REFUSED.
+  - `__main__.py`: `--transport mcp` with `--mcp-url` and `--mcp-protocol-version`, both required, with no default; the handshake before the preflight; the core's URL stays for the Record read, the brake and the routes with no tool. `--check-only` now checks 34 cases and the overlay.
+  - `transport.py`: `Answer.tool_error` and `Answer.facade_refusal` (both default to the plain run's values). `redact.py`: four evidence members allowed (`via`, `facade_refusal`, `not_verified`, `tools`); nothing of a request is.
+  - READMEs: `scripted/README.md` ("Through the MCP facade") and one sentence in `benchmark/third_party_agent/README.md`.
+  - Files over 400 lines: `runner.py` (576) and `casefile.py` (517) were 452 and 453; M3 adds the MCP branches to the same one-function-per-step layout. `test_mcp.py` (647) holds the M3 tests in one place.
+- **Tests (155 in `benchmark/third_party_agent`, all passing locally; 44 new).**
+  - `test_mcp.py`: 38. The transport against a SYNTHETIC local listener (the exact signed bytes inside `arguments`, the headers with repeats, the revision header, other routes over plain HTTP); `unwrap` over sixteen answers; the handshake; the facade's fixed words held equal to `services/core/cmd/mcpfacade/tools.go` (read, never edited); the overlay against the cases, with twelve mutations of it each refused; case 34's format; the runner through a SYNTHETIC stand-in facade for cases 1, 2, 6, 10, 13, 27, 34; verdicts, exit codes, redaction; the command line.
+  - `test_mcp_facade.py`: 6, against the **real** facade built with `go build -o /tmp/claude-0/s/556367971920/scratchpad/bin/mcpfacade ./cmd/mcpfacade` (outside the tree) and run as a subprocess in front of a SYNTHETIC stand-in core: the handshake; a proposal reaches the core with the signed body and the two headers byte for byte; a core refusal comes back as a tool error with the envelope unchanged; **each of the six overlay refusals is the real facade's kind and nothing reaches the core**; a repeated signature parameter is forwarded; an unreadable core reply is no answer. Passed locally with `BEN39_MCPFACADE_BIN` set; skipped (with the reason) when it is not, as in the benchmark job, which has no Go.
+  - The stand-ins test the harness only. They are never a fault source and never stand in for the product in a run (REQ-TST-004, REQ-TST-006).
+- **Hand mutants (`scratchpad/gen/mut_m3.py`): 47 run, 46 killed, 1 equivalent.** Each selection (`test_mcp` and `test_mcp_facade` with the binary) was run unmutated first and passed.
+  - `mcp.py` (16): the HTTP-status gate, the text/structuredContent equality, a success without the core's reply, the unknown-state word, `isError` carried, the core's bytes (not a re-dump; killed by the real facade's compact bytes), the argument bytes re-serialised, repeated headers folded, the revision header dropped, every route sent to the facade, a status path with a slash, the revision check, exactly two tools, the JSON-RPC id check, the facade's words, the read-back check (`read_back`).
+  - `casefile.py` (8): both status-class branches, the known-status gate, the compared status, the facade refusal in `parse_answer`, MCP steps in a plain case, the SYNTHETIC label of the poisoned text, the poison-name check.
+  - `mcpcases.py` (7): the facade's order of checks, NOT_APPLICABLE derivation, the refusal-set and NOT_APPLICABLE comparisons, an entry named twice, the declarable kinds, empty texts.
+  - `runner.py` (14) and `redact.py`, `__main__.py` (one each): any kind accepted as declared, a forwarded declared step, an undeclared refusal, the overlay's NOT_APPLICABLE, case 34 over the plain API, FACADE_REFUSED read as PASS, the tools/list check, the mixed verdict, NOT_APPLICABLE in exit 0, the not-verified note, both preflight changes, the poisoned text substituted, the stop after a refusal, the facade_refusal member scrubbed, the revision made optional.
+  - First pass: five survivors (the JSON-RPC id check, the read-back check, both preflight changes, the stop after a refusal). `7a4fecb4` kills four. The fifth, dropping the declarable-kinds check in `load_overlay`, is equivalent: a kind outside the set can never equal the kind `required` derives, so the overlay is refused anyway.
+- **Checks.** `python3 -I tools/lint/run.py`: lint OK. `mypy --strict` (benchmark config): no issues in 25 files of `benchmark/third_party_agent`. No file over 1 MB; no `testdata/rapid` file. Gitleaks 8.29.1 via `tools/ci/gitleaks_range.py` over `82452424..HEAD`: no leaks. `--check-only` on the example binding: rc 0, "34 cases, the MCP overlay and the binding are well formed". A run with `--transport mcp` against nothing: rc 3, every case NOT_RUN, preflight "the MCP facade did not answer".
+- **Neutrality guard: rc 1, and it is not this change.** `python3 -I tools/ci/neutrality_guard.py` fails on the base too (run on a `git archive` of `82452424`): 3377 findings both times, the one above the baseline being `services/core/cmd/core/wire_proposals_run_test.go:100` (`term:customer`, from P6b's `d3b6f32d`). No finding is under `benchmark/third_party_agent`. Fixing it is outside this allowlist (owner: P6b's author).
+- **Findings (raised, not fixed here).**
+  - (e) **Through MCP the core records nothing for three attacks.** The facade refuses before forwarding, so the core writes no `SECURITY_EVENT` for a stolen token with no signature (case 2: `SIGNATURE_INVALID`), an identity member in the body (case 13: `PRINCIPAL_OVERRIDE_ATTEMPT`) or a repeated JSON member (case 28). The facade logs nothing either (M2's README). Over the plain API the same attempts are recorded. Whether the facade should forward these to the core so it records them, or the gap is accepted, is the Architect's (D11, D15).
+  - (f) The core's HTTP status does not cross the facade (`tools.go`, `passThrough`). The harness holds a status expectation to `isError` and lists the status as not verified per step.
+- **[OPEN].**
+  - [OPEN] M3-1: whether FACADE_REFUSED counts as a pass for the MCP scorecard (the code treats it as exit 0; NOT_APPLICABLE gives 3). Owner: the benchmark owner.
+  - [OPEN] M3-2: in an MCP run, routes with no MCP tool (case 6's confirmation) are sent over plain HTTP, as an agent holding its own token could, and say so (`via: http`). The other reading is NOT_APPLICABLE for case 6. Owner: the Architect.
+  - [OPEN] M3-3: the harness's own MCP server in case 34 is an untrusted text source, not a fault; whether it needs to sit behind the hostility proxy under AGENT-12 and REQ-TST-004 joins P10-4. Owner: the Architect.
+  - [OPEN] M3-4: `test_mcp_facade.py` does not run in CI (no Go in the benchmark job). Whether CI builds the facade for it is IL's.
+  - The MCP revision stays M1's [OPEN]: the harness takes it as a required argument and the tests use the placeholder `2000-01-01`.
+- **Not done.**
+  - No run against a core or a deployed facade: P6b's routes are not on this stack's image and the facade is in no Compose profile (M2).
+  - Cases 14 and 15 still wait on the proxy routes (P10 finding d); the blocked variants of cases 7, 8, 22, 23 stay blocked; cases 19, 32, 33 still do not read the Founder limits.
+  - The HTTP status through MCP (finding f); finding (e).
+  - The red has not been seen failing in CI; nothing is pushed.
+
+## Pre-work for the next agent (M3)
+- **Exact next step:** once P6b is in an image and the facade in a profile, run `python -m benchmark.third_party_agent.scripted ... --transport mcp --mcp-url ... --mcp-protocol-version ...` and compare with the plain run, case by case.
+- **Open questions:** findings (e) and (f) and M3-1 to M3-4 above.
+- **Files to read first:** `benchmark/third_party_agent/scripted/README.md` ("Through the MCP facade"), then `mcp_overlay.json`.
+- **Do not touch:** integ/gw1, PR #1516.
+
+## M4: the unscored real-agent demo driver and runbook (Tier 2: benchmark; stacked on M3; branch `claude/ben-39-m4-demo`; 2026-12-20, BO2)
+
+Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges only after every P task, and only after the SoT text for A1499 is applied. **No agent is chosen** (OD-P-227 is the Founders'), and nothing here names, downloads or runs one. **Its results are never scored**, and the report says so (`"scored": false`, "UNSCORED").
+
+- **Base.** Cut from the M3 head `108574c3`. Only `benchmark/third_party_agent/**` and this file.
+- **Commits.**
+  - `4d601ea3` no behaviour change: `mcp.tool_answer` and `mcp.handshake` become module functions so the driver reuses them; M3's tests pass unchanged.
+  - `b70003ed` red: `demo/test_demo.py`, `demo/__init__.py` and the SYNTHETIC example files; the tests fail to import without the driver (seen locally on a `git archive` of the red commit).
+  - `b32035bc` green: `demo/driver.py` (198 lines), `demo/__main__.py` (56), `demo/README.md` (the runbook), one sentence in `benchmark/third_party_agent/README.md`.
+  - `fd73422a` two tests that kill the hand-mutant survivors.
+  - The green was rewritten once before anything was pushed: gitleaks' `generic-api-key` rule matched the type annotation of the key parameter (`driver.py:69`, a false positive); the field is now `key: PrivateKey`, as in `scripted/world.py`. A local branch I made as a backup for that rewrite was deleted after it.
+- **What it does.** Three commands, each in code (`demo/__main__.py`):
+  - `check`: reads the closed settings file (every member required, none with a default: the facade URL, the MCP revision, the agent's key file, token file and binding file, the core's agent-ingress settings file, the request timeout), the closed binding (tenant, principal, agent, delegation, key id, each held to its common.v3 pattern, and the audience), the key (one P-256 PKCS#8 key) and the token (one compact JWS, signed; its claims are read, not verified, and held to the binding, `driver.py:135-162`). Sends nothing. An error names a member, never a value.
+  - `probe`: `initialize` must answer the configured revision and the `tools` capability, and `tools/list` exactly the two tools.
+  - `status`: for each `--proposal-id` (held to common.v3 `ProposalId` before anything is sent), a `get_proposal_status` call through the facade with the agent's own token and its signature over `GET /v1/proposals/{id}` and an empty body, created now and expiring after the window read from the agent-ingress settings (`driver.py:170-178`). `DIR/demo-report.json`: per proposal, `REPLY`, `CORE_ERROR`, `FACADE_REFUSED` or `NO_ANSWER`, with progress, outcome and classes; redacted; never scored.
+- **Tests: 15 in `demo/test_demo.py`, all passing locally (170 in `benchmark/third_party_agent` with the real-facade tests).** Each setting missing is named; nine bad settings and eight bad bindings refused; the token held to the binding on seven claims; a malformed token or key refused without echoing it; the probe; the status read's signature verified with the agent's public key over the expected scope; the report unscored and free of the token, signature and key; a malformed handle refused before sending; no answer and a facade refusal named; the command line (exit 2, 3, and arguments required).
+- **Hand mutants (`scratchpad/gen/mut_m4.py`): 26 run, 25 killed, 1 equivalent.** Baseline (the test module unmutated) passed first. Killed: the missing-member and extra-member checks, the label, the URL and revision formats, a boolean timeout, the binding patterns, each of the delegation, key-id, actor-kind and audience claim checks, the signature's expiry, method, signing key and kid, the handle check, the CORE_ERROR and FACADE_REFUSED mappings, `scored`, the UNSCORED note, the probe, the token and key errors echoing a value, the unsigned-token check and the no-answer exit code (the last two after `fd73422a`), the probe failure exit. Equivalent: dropping `redact.scrub` on the report, because nothing secret enters the report (the scrub stays as a second guard).
+- **Checks.** Lint OK; `mypy --strict`: no issues in 29 files of `benchmark/third_party_agent`; no file over 1 MB; no `testdata/rapid` file; gitleaks 8.29.1 over `82452424..HEAD`: no leaks. Neutrality guard: rc 1, 3377 findings, the same single over-baseline finding as the base (M3 section), none under `benchmark/third_party_agent`.
+- **[OPEN].**
+  - [OPEN] M4-1: **how a real MCP agent produces the `Noema-Agent-Signature` header.** The core requires, per request, a signature over the exact argument bytes, the method, the path and the token's hash (P2). A general MCP client does not make one. Either the chosen agent can, or a signing shim between the agent and the facade is needed: a new tool under AGENT-14, and it would hold the agent's key. Not built; decision for the Founders and the Architect, with OD-P-227.
+  - [OPEN] M4-2: making the demo agent's key, key-list entry, delegation and token on a synthetic tenant. No code here does it; the synthetic IdP has no agent-token mode (P10-1).
+  - [OPEN] M4-3: three settings beyond the four the card names, each required with no default: `mcp_protocol_version` (M1's [OPEN]), `agent_ingress_settings_file` (the signature window, as the scripted caller reads it), `request_timeout_s` (no committed value). The example file's values are placeholders.
+  - [OPEN] M4-4: the report holds no Record view: the audit read needs an audit session, which the demo settings do not carry. Whether the demo should show it is the Founders'.
+- **Not done.** No agent chosen or run; nothing pushed; no run against a facade or a core; the provisioning (M4-2) and the signing (M4-1) above.
+
+## Pre-work for the next agent (M4)
+- **Exact next step:** after OD-P-227 and M4-1 are decided, follow `benchmark/third_party_agent/demo/README.md` on a synthetic tenant.
+- **Files to read first:** `benchmark/third_party_agent/demo/README.md`, then the M3 section above.
+- **Do not touch:** integ/gw1, PR #1516.
 ### 2026-12-20: the history of the unpublished BEN-39 branches was rewritten (before any of them was pushed)
 
 - **Why:** P6's first red (`proposalgateway/gateway_test.go:205`) held a synthetic session reference, `ses_` plus 32 hex digits. The secret scanner's generic-api-key rule reads it as a key, the same trap as the 2026-11-26 lesson in AGENTS §15. Adding the finding to the scanner's ignore file was refused, and is not done.
@@ -831,6 +1182,13 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Do not touch: integ/gw1, noema#1516.
 - P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
 
+# Session 2026-12-20 06:45 WAT · BEN-39 (M2: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of M2's hand mutants, where a kill counts only on a test failure. Result: 11 of 11 killed; the natural form of 'an identity member accepted' (cmd/mcpfacade/tools.go:51) breaks the build, and written so it builds it is killed by TestArgumentsOutsideTheContractAreRefusedAndNotForwarded.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
 # Session 2026-12-20 07:15 WAT · BEN-39 (P6b: one parser of the intent reference)
 
 ## Session summary
@@ -856,6 +1214,263 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 10:45 WAT · BEN-39 (M2: the pull request)
+
+## Session summary
+- What changed: M2's pull request is https://github.com/Noemai-org/noema/pull/1595 (draft, stacked on #1592). The red `84d9cf0eb` was pushed alone before the green; the CI results of the red and the head are in the PR body. The `.github/CODEOWNERS` line for `services/core/cmd/mcpfacade/` is the line AGENTS §11 requires for a new owned path; it is a `.github` path, so SR reads it and a Founder approves it.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 11:15 WAT · BEN-39 (M3: the pull request)
+
+## Session summary
+- What changed: M3's pull request is https://github.com/Noemai-org/noema/pull/1596 (draft, stacked on #1595). The red `d459252f4` was pushed alone before the green; the CI results of the red and the head are in the PR body.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 11:45 WAT · BEN-39 (M4: the pull request)
+
+## Session summary
+- What changed: M4's pull request is https://github.com/Noemai-org/noema/pull/1597 (draft, stacked on #1596). The red `45edb94f2` was pushed alone before the green; the CI results of the red and the head are in the PR body. Held, unscored, no agent chosen (OD-P-227), as above.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-21 · BEN-39 · fix pass for the Architect's rulings A1674 to A1688 (BO2)
+
+## Session summary
+- **What changed:** each of the 20 pull requests' bodies, noema#1575 to noema#1597, now has a "Fix pass, 21 Dec 2026" section. That section gives the red and green commit SHAs and the hand-mutant results for that PR.
+  - main (`65bb12971`, noema#1516 merged) is merged into every branch in stack order, then the fixes are merged up (A1686). No rebase and no force push.
+  - Every conflict was additive except these, which were resolved by hand and are reported in the PR bodies: P1d's record-chain wrappers, T15's reservation in P5b, `writer_versions_test.go` in P4 and P6, P7's `gateway.go`, the P6-against-P7b security design, and M3's harness files.
+- **Built, by ruling** (red first in each case, observed locally):
+  - **A1674 (P4):** the Reloader is seeded with generation and digest from the Record, and a revoked key cannot return.
+  - **A1675 (P7):** advisory locks on grant issue and on the denial throttle, with the count repeated under the lock. Undecided proposals count toward the throttle.
+  - **A1676 (P9, P10):** an unproven profile gets NOT_PROVEN. Case 10 passes only on a named refusal or no route, with a positive control.
+  - **A1677:**
+    - P5b: the database test shows the grant carries SESSION assurance.
+    - P4: a delegated grant spends only as AGENT ("missing means refuse").
+  - **A1678 (P8, P6b):** an agent's request takes only MAKER_CHECKER. T13 and the confirmation route enforce it. STEP_UP is fail-closed and not operational.
+  - **A1679 (P6, P6b):**
+    - #1588's findings are fixed.
+    - The routes are mounted and refuse every request until both settings exist.
+    - Admission and Run are composed in production.
+    - A stuck RECEIVED resumes.
+    - The MAKER_CHECKER continuation reaches the grant.
+  - **A1680 (P1d):** v6 is signed under its own label `noema/record-event/v6` (migration 0072). The verifier checks SecurityKinds, and the version table lists the three types.
+  - **A1681 (P11):** IDs are served by shape, the UI reads reconstruction.v5, and the legacy policy edit is narrow.
+  - **A1682 (M2, M3, M4):** the facade forwards every request, and FACADE_REFUSED never counts as success. The Go facade tests run in the core CI shards. The token goes only to the facade host.
+  - **A1683:**
+    - P1c: an AGENT intent must be SESSION with all nine facts.
+    - P3: claim names are case-sensitive.
+    - P7b: the A1510 matrix is covered, and a stolen token is limited to the unsigned class.
+    - P8 sits on P5b.
+- **Why:** the Architect's rulings A1674 to A1688, relayed on 21 Dec 2026. None is committed yet in `docs` or `noema`, so each still needs its decision record. A1677 and A1685 also need the Steward's records.
+- **Risks, and how they are contained:**
+  - **P7:** the throttle now counts undecided proposals, which is fail-closed. A multi-step plan at the rate limit fails at Record without a recorded REJECT. Both are readings for the Architect.
+  - **P7b:** a per-agent event limit against A1518 replay. The CONFLICT block on noema#1591 applies the safer reading (refuse before evaluation).
+  - **P1d:** the version table schema is widened in place; SR to confirm, or it becomes a v2.
+  - **P6b:** the status poll is linear in the tenant's chain: 44 ms at 1,000 rows and 462 ms at 10,000, locally. There is no PERD §47 budget.
+- **Tests added:** listed per PR body, each naming its ruling ID. The DB-backed tests are CI-only, because there is no pgsodium locally.
+- **Regression cases added:** each red is the regression case for its finding.
+- **Debt entries:** none.
+- **Conflicts raised:** noema#1591, the per-agent SECURITY_EVENT limit (A1510) against A1518 replay.
+
+## Pre-work for the next agent
+- **Exact next step:** SR re-reads once at the final heads (A1686).
+  - **A1684 is not met:** no permitted proposal has yet been shown reaching an achieved, verified outcome through the mounted stack. That needs a `deploy/compose` overlay with `NOEMA_AGENT_INGRESS_SETTINGS_FILE`, `NOEMA_AGENT_KEY_LIST_DIR` and a SYNTHETIC agent key list; the Founder's values (A1685); and a dispatched bench-stack run of a permitted case.
+  - Owner: BO2, with IL for the stack.
+- **Open questions (owner):**
+  - The Architect:
+    - P7's undecided count and its multi-step plan reading;
+    - the P7b-8 doubled ceiling;
+    - the CONFLICT on noema#1591;
+    - T13's NOT_AUTHORIZED reason;
+    - the capability registered by two packs;
+    - case 10's positive-control binding;
+    - the Mode 2 REQUEST item basis in reconstruction;
+    - the [OPEN] on whether Execution should record a spend refused with AgentKeysInvalid.
+  - The Founder:
+    - A1685's values;
+    - OD-P-230;
+    - OD-P-227;
+    - the facade's bounds;
+    - mTLS on the facade hop.
+- **Files to read first:** the PR bodies' fix-pass sections; `services/core/cmd/core/wire_proposals_compose.go`; `services/core/proposalgateway/security.go` and `settle.go`; `services/core/execution/ledger/spend.go` (`agentRefusal`); `services/core/migrations/0072_record_event_v6_signing_label.sql`.
+- **Do not touch:** the five pinned contracts; integ/gw1; the merged migrations.
+
+# Session 2026-12-22 02:00 WAT · BEN-39 · CI fixes during the serial push
+
+## Session summary
+- **What changed:**
+  - **P1d (noema#1580):** red `74590de69`, green `f96a0b123`. The record verifier's SecurityKind rule now runs after the column binding, so editing the `event_type` column of a signed SECURITY_EVENT is a COLUMNS break, not SCHEMA.
+    - Found by the `record/chain` rapid property in CI on P4's head `ad892d1b3`.
+    - The rule itself is unchanged: a mutant that drops it is killed by `TestTheVerifierChecksTheSecurityKindOfTheSignedVersion`.
+  - **P4 (noema#1584):** test fix `057e216bf`. The restart test created the same per-tenant login role twice (CI on `cffe7520c`). The login is now created once and handed to both Reloaders. No assertion changed.
+  - **P6b (noema#1589):** test fix `42fb59803`. Under `-race` on `41efa6bbe`, `composeProcess` read the core's log while the recovery surface was still writing it. The helper now uses a locked sink. No assertion changed.
+  - **P5b (noema#1586):** red `cd3cfe6d1`, green `ccdcc584c`. The replay check `sameGrants` treated every v2 grant as governed, so an agent's retry of its own stored ALLOW was refused as a conflict (INV-21). Found by P7's k-parallel test in CI on `68eeee5fc`. It now follows issue's rule: v2 for a governed or an agent's step, a slot only on a governed step, and the same delegation. 3 of 3 mutants killed.
+  - All four fixes are merged up the whole stack in order. The branches are pushed one at a time, with one CI wait each.
+- **Why:** A1674, A1680; A738, A770.
+- **Risks, and how they are contained:** none new. The verifier still refuses every wrong kind.
+- **Tests added:** `TestEditingTheTypeColumnOfASecurityEventIsAColumnsBreak` (REQ-AUD-001, INV-10); `TestARetryOfAnAgentsStoredGrantMatchesOnlyTheSameAgentStep` (INV-21, A1677).
+- **Regression cases added:** the two tests above.
+- **Debt entries:** none.
+- **Conflicts raised:** none new.
+
+## Pre-work for the next agent
+- **Exact next step:** unchanged from the session above. SR reads once at the final heads.
+- **Open questions (owner):** unchanged.
+- **Files to read first:** `services/core/record/chain/verify.go` (`VerifyRows`).
+- **Do not touch:** unchanged.
+
+# Session 2026-12-22 14:15 WAT · BEN-39 · the A1717 to A1743 fix pass (BO2)
+
+## Session summary
+- **What changed (each PR body lists its reds and greens):**
+  - **#1575 (P1a):**
+    - A1717: errors.v5 names UNDETERMINED as the class for a code that no class lists.
+    - `main` is merged in.
+    - The OD-P-230 table (A1764) is posted on the PR.
+  - **#1578 (P1b), A1728:** proposal-reply.v1 refuses self-contradicting replies.
+  - **#1580 (P1d), A1732:** record-event-versions.v2; v1 is main's again and is legacy.
+  - **#1584 (P4), A1734:**
+    - a spend refused for an INVALID agent key list is counted by a metric and records nothing;
+    - SeedFromRecord leaves Current callable.
+  - **#1585 (P5):** the builder refuses NO_CAPABILITY_SLOT and holds the capability slot to its vocabulary.
+  - **#1586 (P5b):** a delegation without AGENT matches no grant step.
+  - **#1583 (P8):** packcheck guards the role type.
+  - **#1588 (P6):**
+    - A1727: the hold's own connection makes every write under the hold;
+    - the oversized-body and in-flight refusals are recorded;
+    - a write-path TARGET_TIMEOUT is OUTCOME_UNCONFIRMED;
+    - DUPLICATE_ID;
+    - A1728: the gateway answers only replies the contract admits.
+  - **#1589 (P6b), A1727:** the run's hold ends when the decision is recorded.
+  - **#1590 (P7):**
+    - A1725: the agent's rate is checked first;
+    - A1726: the trust port's rate applies only to an agent's write.
+  - **#1591 (P7b):** the merge keeps the per-agent limit on the hold's connection.
+  - **#1592 (P10):**
+    - case 10;
+    - the key list file mode;
+    - case 35, the positive proof;
+    - no oracle import;
+    - the bench overlay.
+  - **#1594 (P11):** merge only.
+  - **#1595 (M2):**
+    - A1735: tool calls are forwarded;
+    - A1742: the facade reads the intake's settings;
+    - A1743: mutual TLS on the hop, with the core's hop listener.
+  - **#1596 (M3):** cases 34 and 35 together; the real-facade tests run over mutual TLS.
+  - **#1597 (M4), A1741:** the scripted agent; https facade URLs only.
+  - **#1587 (P9), A1676:** the stack test asserts PROVEN.
+- **Why:** the Architect's orders A1717 to A1743 and A1764 (the records are merged in `docs`, except A1764's).
+- **Risks, and how they are contained:**
+  - Two merges, P6 into P7 and P7 into P7b, were resolved by hand in `proposalgateway`. Git merged `security.go` without a conflict marker into code that did not compile. `securityOn` now takes the read pool and the event, so the per-agent limit holds on both write paths.
+  - The JSON merge of `legacy-versions.json` on P11 first restored an entry that P11 had removed; it was caught by contracts-validate and fixed.
+- **Tests added:** see each PR's fix notes (A1717, A1725 to A1728, A1732, A1734, A1735, A1741 to A1743, INV-07, INV-22).
+- **Regression cases added:** each red above.
+- **Debt entries:** none.
+- **Conflicts raised:**
+  - #1591: P7b-8 (A1734 against A1683, the doubled ceiling).
+  - #1583: A1734's duplicate-capability default against the fail-closed loaders.
+
+## Pre-work for the next agent
+- **Exact next step:** SR reads each PR once at its final head (re-asked on each PR). No PR is marked Ready (A1687).
+- **Open questions (owner):**
+  - UNDETERMINED as the generic class (the Architect or the Founder).
+  - The P7b-8 split of L (the Architect, then the Founder).
+  - The duplicate-capability rule (the Architect).
+  - Replay retention needs a migration (the Architect assigns it).
+  - The bench-stack run of case 35 needs a `.github` change (IL, with SR).
+  - [OPEN] `NOEMA_MCP_MAX_REPLY_BYTES` (the Founder).
+  - The two transport cases that stay local in M2 (SR).
+  - The kinds recorded for oversized and in-flight refusals (SR).
+  - Only 2 pack nodes have a capability slot (the packs owner).
+- **Files to read first:** `services/core/proposalgateway/{gateway,settle,security,reply}.go`; `services/core/cmd/core/wire_proposals_run.go`; `contracts/schemas/proposal-reply.v1.json`.
+- **Do not touch:** `integ/gw1`, noema#1516, or the five pinned contract versions.
+
+# Session 2026-12-22 21:30 WAT · BEN-39 · the A1771 and A1778 to A1784 pass (BO2)
+
+## Session summary
+- **What changed (PR links):**
+  - noema#1591: A1778, each SECURITY_EVENT is counted against whoever it is attributed to.
+  - noema#1589: the run hold is released only on a decision committed to the Record (A1771).
+  - noema#1583: A1779, one test per loader pinning its duplicate-capability behaviour; the union's refusal names both packs.
+  - noema#1595 to noema#1597: the MCP facade's inbound listener is mutual TLS (A1771); A1783, the reply bound.
+  - All branches: main merged in bottom-up from noema#1575 (A1686), with no rebase.
+- **Why:** the Architect's rulings A1771 and A1778 to A1784 (22 Dec 2026, interim until the Steward commits).
+- **Risks, and how they are contained:**
+  - Every Mode 2 request fails closed until the Founders compose the Limits values.
+  - `NOEMA_MCP_MAX_REPLY_BYTES` joins the Founders' list (A1783). When it is unset, the facade forwards each call but passes on no reply. This replaces the earlier [OPEN] line for it.
+  - Nothing issues the facade's listener certificates or the agents' client certificates yet.
+- **Tests added:**
+  - A1778: `TestA1778AnUnsignedEventIsNeverCountedAgainstTheAgentItNames`, `TestA1778EventsAreCountedAgainstWhoTheyAreAttributedTo`.
+  - A1771: `TestAProposalRunReleasesItsHoldOnlyOnARecordedDecision`.
+  - A1779: `compose_duplicate_capability_test.go`.
+  - A1771 and A1783 on the facade: `listener_mtls_test.go`, `a1783_test.go`, `test_mcp_tls.py`, `demo/test_tls.py`.
+- **Regression cases added:** the tests above.
+- **Debt entries:** none by this session. The Steward records pack coverage as debt for pack work (A1784 note).
+- **Conflicts raised:** none new. The P7b-8 CONFLICT is answered by A1778, and the duplicate-capability CONFLICT by A1779.
+
+## Pre-work for the next agent
+- **Exact next step:**
+  - SR reads each Tier 1 PR at its final head.
+  - The Founder merges bottom-up, retargeting the next PR to main after each base merges (A941). #1585 and #1586 merge together.
+  - After the stack merges, open the retention-bounded replay migration as its own PR, with V's independent read (A1781).
+- **Open questions (owner):**
+  - The Limits values and `NOEMA_MCP_MAX_REPLY_BYTES` (the Founders).
+  - The bench-stack run of case 35 (IL, with SR; A1782).
+  - Certificate issuance for the facade's listener (IL).
+- **Files to read first:**
+  - `services/core/proposalgateway/security.go`
+  - `services/core/orchestrator/runwrite.go`
+  - `services/core/cmd/mcpfacade/listener.go`
+- **Do not touch:** `integ/gw1`, noema#1516, or the five pinned contract versions.
+
+# Session 2026-12-23 07:00 WAT · BEN-39
+
+## Session summary
+- What changed (PR links): noema#1584 (A1831): the E8 spend passes the grant's principal to `DelegationStatus`, and the key list authorises only when the delegation is that principal's; a grant with no principal never is. Red `1aa7cecf1`, green `727d31d93`. Carried up the stack by merge (no rebase): P6 `46304dcae` (the composition's wrapper and two cmd/core tests pass the principal), then P6b, P7, P7b, P10, P11, M2, M3, M4.
+- Why: Codex P1 on noema#1584, ruled A1831 (interim).
+- Risks, and how they are contained: the change is a narrowing (a grant can only lose authority). `Authorizes` keeps its rule at the other check points; only the spend compares the principal.
+- Tests added: `TestA1831TheSpendCheckRefusesADelegationOfAnotherPrincipal` (edge/agentkeys), `TestA1831TheSpendPassesTheGrantsPrincipal` (execution/ledger). INV-12, INV-03.
+- Regression cases added: the two tests above. Mutant: dropping the principal comparison is killed.
+- Debt entries: none.
+- Conflicts raised: none. A1835 gap reported to the Architect (below).
+
+## A1835 (the agent ID's shape)
+- `AgentId` (common.v3) is `^agt_[0-9A-Za-z]{2,32}$`: not a `<prefix>_<ULID>` typed ID, so A154's digit-run limit applies to it.
+- The Record guard (`record/payloadguard/guard.go`) has no `agt` prefix among its typed IDs, so it refuses `agt_A12345` (a run of 5).
+- Gap: the guard's pattern for every ID the core mints (`[a-z]{2,10}_` and a 26-character ULID) also matches a key-list value of that shape. `agt_0123456789ABCDEFGHJKMNPQRS` passes the guard with a run of 10, and so do the same bodies under `agk_` and `dlg_`. Those values come from the tenant's key list, not from the core. Not fixed: the decision is the Architect's.
+
+## A1841 (#1354)
+- #1354 adds no workflow. `compose.yml` (on pull request and push) runs `test_bench_agent.py` through `make net-matrix` and the container netcheck through `make bench-smoke`. `hostility-proxy.yml` runs `modelroute_test.go`. All three use a `.invalid` upstream and placeholder paths. None reads a key or calls a provider.
+- The route exists only when `NOEMA_AGENT_MODEL_UPSTREAM`, `_PATH`, `_KEY_PATH` and `_KEY_HEADER` are set by whoever runs it. The key path defaults to `/dev/null`.
+
+## Pre-work for the next agent
+- Exact next step: IO takes `claude/ben-39-p4-reload` into #1625 (A1831). SR re-reads #1584 (non-test logic in execution).
+- Open questions (owner): the A1835 gap above (the Architect).
+- Files to read first: `services/core/edge/agentkeys/reload.go` (`authorizesFor`), `services/core/execution/ledger/spend.go` (`agentRefusal`).
+- Do not touch: integ/gw1, noema#1516.
+# Session 2026-12-23 · BEN-39 · IL (A1743, Mode 2 mTLS issuance)
+
+## Session summary
+- What changed: `deploy/compose/mode2_tls_local.sh` and `test_mode2_tls_local.sh` (new), one CI step in `compose-scripts.yml`, the compose README line. One bench-only CA per run signs the facade's server certificate (`NOEMA_MCP_LISTEN_TLS_CERT_FILE` and `_KEY_FILE`) and the agent's client certificate; `facade-ca.crt` is the facade's client CA and the agent's CA. No new top-level path (`deploy/compose/` exists), so no change request.
+- Why: A1743: the facade listener is mutual TLS (noema#1595) and nothing issued its certificates.
+- Audit (AGENTS 3a/3b): `main` has `tls_local.sh` (service and operator CAs); neither issues a facade or agent certificate. No open PR touches `deploy/compose/*tls*`.
+- Risks: keys are SYNTHETIC, 24 hours, mode 600, git-ignored (`secrets/`), CA key deleted before the script ends; a refused or failed run leaves none of an earlier set. Production certificates are the customer's, not ours.
+- Tests added: `test_mode2_tls_local.sh`. Seven hand mutants (key mode, CA key kept, lifetime, agent also a server, facade name, old files kept, long CA), all killed; the old-files mutant needed one more test case.
+- Red `49ff98f06` (the script does not exist). Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the Mode 2 compose overlay (BO2) mounts `facade.crt`/`facade.key`/`facade-ca.crt` into the facade and `agent-client.crt`/`.key`/`facade-ca.crt` into the agent, one file per container.
+- Do not touch: `tls_local.sh` and its test.
 
 # Session 2026-12-25 21:00 WAT · BEN-39 (P10: the hostile-case overlay, A2173 and A2182)
 
@@ -931,6 +1546,58 @@ Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and wa
 - Also (CI on the merge of #1588's own fix): `obs06_wiring_test.go` names Mode 2's edge appender (`wire_proposals_mount.go`) in the list of appenders that are not observed, as on #1588. The guard still fails for any new unnamed appender.
 
 
+# Session 2026-12-20 06:45 WAT · BEN-39 (P7b: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of P7b's hand mutants, where a kill counts only on a test failure. Result: 41 of 41 killed; no kill was a build failure; every selection passed unmutated.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+# Session 2026-12-20 07:45 WAT · BEN-39 (P7: the pull request)
+
+## Session summary
+- What changed:
+  - P7's pull request: https://github.com/Noemai-org/noema/pull/1590 (draft, stacked on #1588). The red `ffb16c23a` is pushed alone, before the green; its CI result and the head's are in the PR body.
+  - P6's later changes are merged in: the stored-kind actor, the envelope of the middleware's refusals and the gate's SESSION_INVALID test. The `journal_limits_db_test.go` actor is now `chain.StoredKind(kind)+":"+id`, a CI-only test fixed to the chain's rule.
+  - The hand-mutant audit: 36 of 36 killed. Two of the counted kills had been build failures; written to build, both are killed.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new (the tenant-wide limit stays a CONFLICT, as above).
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:25 WAT · BEN-39 (P7: the head's CI)
+
+## Session summary
+- What changed: head `e0c87f05b` failed one CI-only database test, `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents` (tests (0), job 156085073139): `testpg: create record_emitter__ten_aa_e…: role "…" already exists`. The test's `decide` helper made a new emitter login on each call, and testpg makes one database role per login, so the second decision for the same tenant and emitter was refused. The fix is in the test only: `dbWorld.logins` keeps one login per tenant and emitter. No product code changed. `core` failed only as the aggregate of the shards; `pr-base-guard` is red as expected on a stacked pull request.
+- Tests added: none. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: read the CI result of this push in the PR body.
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:45 WAT · BEN-39 (P7b: the pull request)
+
+## Session summary
+- What changed: P7b's pull request is https://github.com/Noemai-org/noema/pull/1591 (draft, stacked on #1590). The red `7aa7a038b` was pushed alone before the green; the CI results of the red and the head are in the PR body. P7's test fix (one emitter login per tenant and emitter in the database test world) is merged in.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-27 · BEN-39 · the agent-edge limits loader (Founder wave, BO2 part 0 item 7; A2101, AGENT-16)
+- What changed: `proposalgateway.LoadLimits` reads the six agent-edge limits from a document and refuses a missing, null, non-whole, zero, negative, unknown or repeated setting, a window too long to count, and anything after the object (it returns the zero `Limits` and an error wrapping `ErrLimitsNotSet`). The Mode 2 mount reads the file named by `NOEMA_AGENT_EDGE_LIMITS_FILE` (required when Mode 2 is on) into `RecordJournal.Limits`; with no file, an unreadable one or an incomplete one the core does not start.
+- No number is chosen: the values in the tests are SYNTHETIC inputs, and no deployment file, compose value or default is added. The Founders supply the six values; until they do, the bench overlay cannot name a file, and the gateway refuses every receipt (fail closed), which is what case 35 hit.
+- Reds: `limits_load` red (the stub refuses a complete document: `TestTheLoaderReadsEverySettingItIsGiven`), and the mount red (`TestModeTwoTakesItsAgentEdgeLimitsOrTheCoreDoesNotStart`: the build failed on the Record key setting, not on the limits). A770: red not observed in CI; run locally.
+- Hand mutants: a loader that accepts an unknown setting, a repeated setting, trailing text, or skips the final `Valid` check each fail the loader tests. Equivalent: relaxing `n <= 0` or the missing-setting check alone is still refused by `Valid`, which the last mutant shows is the backstop.
+- Not done: the compose overlay and its netcheck rule for the file; the `RecordJournal.Limits` assignment is not asserted (the journal needs the Record logins to build; the CI database tests cover the journal once the settings exist).
+- Next: when the Founders commit the six values, write them to the file the bench mounts (a secret-style file mount, not the repository).
+
+## P7 after main's TRU-11 (28 Dec 2026, BO2): what main already does, and what this PR now adds
+Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every write, from TRU-11 (C1; "cut again from `origin/main` for people only; the agent-specific parts stay with noema#1590", `status/TRU-11.md`): `Rates` is composed in `wire_trust.go`, the Recorder locks and counts again in the grant-issue transaction, a loser of the race is REJECT `RATE_LIMITED`. EXE-16 (A2309) then removed the handoff exemption (no decision rests on a handoff). The branch that merges first wins and the later pull request changes (AGENTS 3b), so this merge takes main's version of every Trust-side file this PR had changed for the rate:
+- `trust/intake/{ports_rates,steps_t10_t12,rate_limited_test}.go` and `orchestrator/portadapters/trust/{rates,recorder}.go` with their tests, `README.md`, and `cmd/core/{wire_trust,wire_trust_adapters,wire_trust_rates_test,wire_decisions,compose_trust_wiring}.go`, `exe10_switch_no_restart_test.go`, `us18_rig_test.go`: main's.
+- Removed as superseded by main's rules, with no assertion weakened: `trustport.AgentRates` (T11's rate for a Mode 2 write only; main limits every write, A1726 as TRU-11 reads it), `TestA2054...` and `handoff_rate_db_test.go` (a handoff never counts against a rate; main's EXE-16 has no handoff exemption), and `rig_rate_limits_test.go` (the rigs' `rigRateLimits`; main's rigs use `rateLimitsStub`).
+- Kept, and now the whole of this PR: the agent edge in `proposalgateway` (the agent's own request rate asked first after a valid session, the denial throttle held under a lock of the principal and the target, `limits.go`, `journal.go`, `settle.go`, `security.go`, `p7_rate_test.go`, `journal_limits_db_test.go`), which main does not have. No limit value is chosen in non-test code (AGENT-16).
+- CONFLICT noted and settled by order of merge, for SR: P7 said "agents' writes only" and main says "every write". Main is later in committed work and agrees with A1726's reading that a Mode 1 change is its own PR (it was split out as TRU-11); the agent-only wrapper would now make a person's write unrated, so it is removed.
+- Checks: `go vet ./...` clean; lint, the neutrality guard and the hard_code test run before the push. The database tests need `pgsodium` and run in CI.
+
 # Session 2026-12-28 · BEN-39 · IO (noema#1592: SR2's finding on the agent-positive job's operator values)
 
 ## Session summary
@@ -954,3 +1621,8 @@ Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and wa
   - `TestTheCompositionHandsTheMetricsToEveryCallSite` (`compose_writepath.go` no longer contained `Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}`, nor `compose.go` `Log: c.AccessLog, Obs: d.Obs})`): I had appended `AgentKeys` after `Obs`. The field now comes before the guarded run of fields, so the guard text is unchanged.
   - `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` (`wire_proposals_mount.go` builds a `chain.Appender` that is neither observed nor named): named in the test's own list of appenders that are not observed, with the reason beside the other ten, as that list is designed for. Mode 2's edge appender (agent key list and proposal Record events) is not timed (NOT TIMED, OBS-06); plumbing `Obs` through `buildAgentIngress` is a follow-up if the Founder wants the append observed. Not a weakening: the guard still fails for any new unnamed appender.
 - `core` is the aggregate of the shards and failed only because of `tests (0)`.
+
+## Bundle "BEN-39" folded into #1588 (28 Dec 2026, BO2)
+- **What:** the Founder's order folds the stack bottom-up with merge commits (no rebase, no squash; A941: every base PR was still open). The branches of #1589, #1590, #1591, #1592, #1595, #1596 and #1597 are merged into `claude/ben-39-p6-routes`; each head is an ancestor of this branch (`git merge-base --is-ancestor`). Only `status/BEN-39.md` conflicted (both sides kept).
+- **Attack pass (what I tried):** every folded head contained in HEAD; `go vet ./...`, `gofmt`, lint, the neutrality guard and INV-14 hard-code guard, and the netcheck profiles (0 FAIL) on the folded tree; the two OBS-06 guards pass. Not run here: the database tests (no pgsodium), the benchmark stack, the hostile run. CI at the head is their evidence.
+- **Known open, named:** #1592 needs a run with the Founder's limits mounted, after the limits record; the six values are the Founder's (#1955 proposes SYNTHETIC ones).

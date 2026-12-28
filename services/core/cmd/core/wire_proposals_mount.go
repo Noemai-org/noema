@@ -42,6 +42,9 @@ const (
 	// EnvPublicAddress is Noema's public address for this deployment: one origin, such as https://noema.example. With Mode 2 it is required, with no default,
 	// and the agent request signature is checked against it, never against the address a request claims (A2214, A2245; ING-01 release 2).
 	EnvPublicAddress = "NOEMA_PUBLIC_ADDRESS"
+	// EnvAgentEdgeLimits is the file of the agent-edge limits (proposalgateway.LoadLimits): the per-agent rate, the per-target denial throttle and the security-event rate,
+	// each with its window. Required when Mode 2 is on; no value has a default (A2101, AGENT-16).
+	EnvAgentEdgeLimits = "NOEMA_AGENT_EDGE_LIMITS_FILE"
 )
 
 // proposalRoutes is the two agent routes: c.Proposals when Mode 2 is composed, otherwise a handler that refuses every request (A1679).
@@ -154,6 +157,10 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	if err != nil {
 		return nil, nil, err
 	}
+	edgeLimits, err := agentEdgeLimitsOf(env)
+	if err != nil {
+		return nil, nil, err
+	}
 	verifier, tenants, err := agentVerifierOf(env, clk, settings)
 	if err != nil {
 		return nil, nil, err
@@ -177,7 +184,7 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		return nil, nil, err
 	}
 	return &agentIngress{Keys: keys, Verifier: verifier, Checker: checker, Requests: requests, Audience: env.Getenv(edge.EnvAudience), MaxBody: maxBody, Timeout: timeout,
-		Journal: &proposalgateway.RecordJournal{Append: pools, Read: readers, Appender: appender, Timeout: timeout}}, closer, nil
+		Journal: &proposalgateway.RecordJournal{Append: pools, Read: readers, Appender: appender, Timeout: timeout, Limits: edgeLimits}}, closer, nil
 }
 
 // agentRequestVerifiers is the RFC 9421 check of each tenant (ING-01 release 2): the configured public address, the settings' signature window and skew, and that
@@ -225,6 +232,24 @@ func agentVerifierOf(env Env, clk clock.Clock, s agentkeys.Settings) (*session.A
 		return nil, nil, fmt.Errorf("cmd/core: the agent verifier: %w", err)
 	}
 	return v, tenants, nil
+}
+
+// agentEdgeLimitsOf reads the agent-edge limits file Mode 2 requires. An unset name, an unreadable file or a document that is not complete is an error naming the setting,
+// and the core does not start: there is no default (A2101, AGENT-16).
+func agentEdgeLimitsOf(env Env) (proposalgateway.Limits, error) {
+	path := env.Getenv(EnvAgentEdgeLimits)
+	if path == "" {
+		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: Mode 2 needs %s: the agent-edge limits have no default", EnvAgentEdgeLimits)
+	}
+	raw, err := env.ReadFile(path)
+	if err != nil {
+		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: %s: cannot read the file", EnvAgentEdgeLimits)
+	}
+	l, err := proposalgateway.LoadLimits(strings.NewReader(string(raw)))
+	if err != nil {
+		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: %s: %w", EnvAgentEdgeLimits, err)
+	}
+	return l, nil
 }
 
 // edgeAppender is the core-edge Record writer of every tenant: the edge's ring and its per-tenant logins, as the Input Gateway's.

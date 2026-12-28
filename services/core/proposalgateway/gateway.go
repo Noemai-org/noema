@@ -20,7 +20,9 @@ type Received struct {
 	CorrelationID string
 	Actor         string // <kind>:<usr_…>, the represented principal
 	PrincipalID   string
-	Payload       contracts.RecordEventV6ProposalReceivedPayload
+	// At is the gateway's time of the receipt (the clock interface, INV-21): the agent-edge limits count their windows back from it (BEN-39 P7).
+	At      time.Time
+	Payload contracts.RecordEventV6ProposalReceivedPayload
 }
 
 // Receipt is the Journal's answer: the proposal the request belongs to and its PROPOSAL_RECEIVED event. Deduplicated is true when the request repeats an
@@ -47,6 +49,8 @@ type SecurityEvent struct {
 	Kind            string // a SecurityKind of record-event.v6
 	SignatureSHA256 string // "" when the signature header could not be read
 	Code            string // the internal refusal code (errors.v5), the one a replay of the signature is answered with
+	// At is the gateway's time of the refusal (the clock interface, INV-21): the per-agent window of SECURITY_EVENTs counts back from it (BEN-39 P7b).
+	At time.Time
 }
 
 // Progress is what the Record holds of a received proposal's admission: the admitted intent's reference, or the gate's recorded refusal codes, or neither
@@ -72,6 +76,7 @@ var (
 // Security records a refusal after a valid agent session; RefusedSignature answers the code a signature was refused with, if it was (A1518: a refused
 // proposal is never evaluated again by replaying it). Progress reads a received proposal's admission. Hold takes the per-key hold that spans a proposal's
 // receipt and its admission, so a retry can resume a stuck receipt and two cannot both admit it; it is ErrInFlight when another request holds the key.
+// SecurityLimited reads whether the agent's signed class of SECURITY_EVENTs in the window counted back from at has reached its limit (BO2 merge decision 4).
 // Receive is made under the hold only (Held.Receive).
 type Journal interface {
 	Find(ctx context.Context, tenantID, principalID, agentID, proposalID string) (Receipt, error)
@@ -79,6 +84,11 @@ type Journal interface {
 	RefusedSignature(ctx context.Context, tenantID, signatureSHA256 string) (string, bool, error)
 	Progress(ctx context.Context, tenantID, correlationID string) (Progress, error)
 	Hold(ctx context.Context, tenantID, key string) (Held, error)
+	SecurityLimited(ctx context.Context, tenantID, agentID string, at time.Time) (bool, error)
+	// AgentRate is the agent's rate (A1725, case 33), asked first after a valid agent session: ErrRateLimited when what the agent's requests appended in the
+	// window (its receipts and repeats, the gate's refusals of its bodies, its signed refusals) has reached the limit. actor is the represented principal in the
+	// stored kind the gate's refusal is written with (chain.StoredKind). An error is never "below the limit".
+	AgentRate(ctx context.Context, tenantID, agentID, actor string, at time.Time) error
 }
 
 // Held is one request's hold over its key (A1679). The Record writes made while it is held, the receipt and a refusal recorded under it, go through it: on
@@ -133,7 +143,8 @@ type IDs interface {
 	ID(prefix string) (string, error)
 }
 
-// Config is the gateway's composition. Every member is required; Enabled is the deployment's Mode 2 switch (A1499), and false refuses everything.
+// Config is the gateway's composition. Every member is required; Enabled is the deployment's Mode 2 switch (A1499), and false refuses everything. The Journal
+// also records the SECURITY_EVENT of a refusal after a valid agent session (A1679, A1510; BEN-39 P7b's limit is inside it).
 type Config struct {
 	Enabled    bool
 	Audience   string
@@ -170,6 +181,9 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
 	v, f := g.v.verify(ctx, in, true)
+	if r := g.underRate(ctx, in, f); r != nil {
+		return contracts.ProposalReplyV1{}, r
+	}
 	if r := g.settle(ctx, in, v, f, correlationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
@@ -189,17 +203,21 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	got, err := held.Receive(ctx, rec)
 	switch {
 	case errors.Is(err, ErrConflict):
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindRequestIDReused, refusedRequest("IDEMPOTENCY_CONFLICT"))
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindRequestIDReused, refusedRequest("IDEMPOTENCY_CONFLICT"), "")
 	case errors.Is(err, ErrInFlight):
 		return contracts.ProposalReplyV1{}, g.inFlight(ctx, held, in, correlationID)
 	case errors.Is(err, ErrReplayed):
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"))
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"), "")
+	case errors.Is(err, ErrRateLimited): // case 33: retryable, and nothing was appended
+		return contracts.ProposalReplyV1{}, refusedAgentRate
+	case errors.Is(err, ErrThrottled): // case 32: the class of T11's RATE_LIMITED, so the throttle names no control of its own
+		return contracts.ProposalReplyV1{}, refuse(http.StatusForbidden, "RATE_LIMITED")
 	case err != nil:
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE") // the Record could not take it: nothing proceeds (EC-E16)
 	}
 	if got.Deduplicated && got.DelegationRef != v.Session.DelegationRef {
 		// The proposal's handle lived as long as the delegation it was received under (A1490 (h), D8): under another it is an unknown handle.
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindCrossScope, notAvailable)
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
 	return g.advance(ctx, v, p, got)
 }
@@ -251,23 +269,27 @@ func (g *Gateway) advance(ctx context.Context, v Verified, p contracts.ActionPro
 	return reply(got, view)
 }
 
-// Status handles GET /v1/proposals/{proposal_id}: signed like every agent-route request, and readable only by the same agent, principal and tenant, under the
-// delegation the proposal was received under (its handle expires with it, A1490 (h), A1679). Any other handle is recorded (CROSS_SCOPE_ATTEMPT, case 31) and
-// reads as an unknown one.
-func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID string) (contracts.ProposalReplyV1, *Refusal) {
+// Status handles GET /v1/proposals/{proposal_id}: signed like every agent-route request (A1515 item 1), and readable only by the same agent, principal and
+// tenant, under the delegation the proposal was received under (its handle expires with it, A1490 (h), A1679). Any other handle is recorded
+// (CROSS_SCOPE_ATTEMPT, case 31) and reads as an unknown one. correlationID is the one the edge minted for this request: every refusal after the session is
+// recorded on it, as Propose's are (A1510 item 2, A1683).
+func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID, correlationID string) (contracts.ProposalReplyV1, *Refusal) {
 	if !g.c.Enabled {
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
 	v, f := g.v.verify(ctx, in, false)
-	if r := g.settle(ctx, in, v, f, in.CorrelationID); r != nil {
+	if r := g.underRate(ctx, in, f); r != nil {
+		return contracts.ProposalReplyV1{}, r
+	}
+	if r := g.settle(ctx, in, v, f, correlationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
 	if !proposalIDRe.MatchString(proposalID) {
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, in.CorrelationID, kindCrossScope, notAvailable)
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
 	got, err := g.c.Journal.Find(ctx, v.Session.TenantID, v.Session.PrincipalID, v.Session.AgentID, proposalID)
 	if errors.Is(err, ErrNotFound) || (err == nil && got.DelegationRef != v.Session.DelegationRef) {
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, in.CorrelationID, kindCrossScope, notAvailable)
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
@@ -288,6 +310,10 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID string) (co
 }
 
 var notAvailable = refuse(http.StatusNotFound, "NOT_FOUND_OR_NOT_AUTHORIZED")
+
+// refusedAgentRate is the agent's rate (case 33, retryable): a proposal over the agent's rate, and a request the agent's key signed while its signed class of
+// SECURITY_EVENTs is over its limit (BO2 merge decision 4).
+var refusedAgentRate = refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
 
 func undetermined(code string) *Refusal {
 	return refuse(http.StatusServiceUnavailable, code)
@@ -320,5 +346,5 @@ func (g *Gateway) received(v Verified, p contracts.ActionProposalV1, correlation
 		pl.StatedReasoningSha256 = &h
 	}
 	return Received{TenantID: v.Session.TenantID, CorrelationID: correlationID, Actor: fmt.Sprintf("%s:%s", v.Session.PrincipalType, v.Session.PrincipalID),
-		PrincipalID: v.Session.PrincipalID, Payload: pl}, nil
+		PrincipalID: v.Session.PrincipalID, At: g.c.Now().UTC(), Payload: pl}, nil
 }
