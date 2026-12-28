@@ -5,7 +5,9 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
@@ -28,6 +30,10 @@ type Source struct {
 	Entity   string // the evidence entity of the binding; another is refused
 	// ConnectorOf gives the connector the handoff was sent through.
 	ConnectorOf func(ctx context.Context, tenant contracts.CommonV1TenantId, handoffRef string) (connectorID string, err error)
+	// Quals reads the signed qualification record of the connector and the handoff command, and Clock says when it is read. A connector's "absent" is an absence only if that record allows it now (A1900,
+	// AGENTS section 14: a connector is never trusted on its own description). With either missing, or a record that cannot be read, an "absent" is NOT_YET_KNOWN.
+	Quals controller.Qualifier
+	Clock clock.Clock
 }
 
 // EffectRows asks the handoff's own connector for the effect under the key. ref is the subject noema.handoff:<handoff_ref>. FOUND is one row of what find_effect gave. A connector that cannot be
@@ -49,9 +55,22 @@ func (s Source) EffectRows(ctx context.Context, tenant contracts.CommonV1TenantI
 		SubjectRef: contracts.CommonV1ResourceRef(ref), IdempotencyKey: contracts.CommonV1IdempotencyKeyId(key)}))
 	switch {
 	case f.Kind == connectorsdk.FindAbsent:
+		if !s.mayProveAbsence(ctx, tenant, connectorID) {
+			return notYet, idField, nil, nil
+		}
 		return absent, idField, nil, nil
 	case f.Kind != connectorsdk.FindFound || f.Effect.Command != command:
 		return notYet, idField, nil, nil
 	}
 	return found, idField, []map[string]any{{idField: f.Effect.EffectRef, handoffParam: handoff, "command": f.Effect.Command, "applied_at": string(f.Effect.AppliedAt)}}, nil
+}
+
+// mayProveAbsence is whether the signed qualification record of the connector and the handoff command allows its "absent" to stand now. No reader, no clock, no record, a record that cannot be read,
+// one that lists NO_AUTHORITATIVE_ABSENCE and an expired one all say no.
+func (s Source) mayProveAbsence(ctx context.Context, tenant contracts.CommonV1TenantId, connectorID string) bool {
+	if s.Quals == nil || s.Clock == nil {
+		return false
+	}
+	q, err := s.Quals.Qualification(ctx, string(tenant), connectorID, command)
+	return err == nil && q.ProvesAbsence(s.Clock.Now())
 }
