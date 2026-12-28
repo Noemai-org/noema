@@ -119,7 +119,8 @@ func rawDigestMessage(t *testing.T, w *sigWorld, keyID string) []any {
 }
 
 // The signed message the trigger checks is chosen by one function from the document's own schema_version, and it is testable without a signature: a major 2 document is checked over the digest
-// label, a newline and the SHA-256 of its bytes; every other version is checked over the full tag and the bytes, as migration 0013 did.
+// label, a newline and the SHA-256 of its bytes; a major 1 document is checked over the full tag and the bytes, as migration 0013 did; any other version is refused (NS001), so that a signature of one
+// form never verifies as the other (EL on noema#1835: a version that is neither used to fall through to the full form).
 func TestTheReceiptMessageIsChosenByTheDocumentsSchemaVersion(t *testing.T) {
 	w := newSigWorld(t)
 	jcs := []byte(`{"schema_version":"2.0","receipt_id":"rcp_1"}`)
@@ -128,10 +129,7 @@ func TestTheReceiptMessageIsChosenByTheDocumentsSchemaVersion(t *testing.T) {
 		"2.0":  append([]byte(receiptDigestTag), sum[:]...),
 		"2.14": append([]byte(receiptDigestTag), sum[:]...),
 		"1.0":  append([]byte(receiptTag), jcs...),
-		"3.0":  append([]byte(receiptTag), jcs...),
-		"20.0": append([]byte(receiptTag), jcs...),
-		"2":    append([]byte(receiptTag), jcs...),
-		"":     append([]byte(receiptTag), jcs...),
+		"1.23": append([]byte(receiptTag), jcs...),
 	} {
 		var got []byte
 		if err := w.pool.QueryRow(ctx(t), `SELECT noema_sig.receipt_message($1, $2)`, version, jcs).Scan(&got); err != nil {
@@ -141,6 +139,13 @@ func TestTheReceiptMessageIsChosenByTheDocumentsSchemaVersion(t *testing.T) {
 			t.Errorf("version %q: the message is %x, want %x", version, got, want)
 		}
 	}
+	for _, version := range []string{"3.0", "20.0", "2", "1", "", "0.0", "2.", ".0", "2.x", "v2.0", " 2.0", "2.0 ", "2.0.1", "02.0", "1.0\n"} {
+		var got []byte
+		err := w.pool.QueryRow(ctx(t), `SELECT noema_sig.receipt_message($1, $2)`, version, jcs).Scan(&got)
+		wantCode(t, err, ns001, "version "+version)
+	}
+	var nullVersion []byte
+	wantCode(t, w.pool.QueryRow(ctx(t), `SELECT noema_sig.receipt_message(NULL, $1)`, jcs).Scan(&nullVersion), ns001, "a NULL version")
 	var digestLen int
 	if err := w.pool.QueryRow(ctx(t), `SELECT octet_length(noema_sig.receipt_message('2.0', $1))`, make([]byte, 1<<20)).Scan(&digestLen); err != nil || digestLen != len(receiptDigestTag)+32 {
 		t.Errorf("the digest form's message for a 1 MiB document is %d bytes (%v), want %d", digestLen, err, len(receiptDigestTag)+32)
