@@ -9,7 +9,7 @@ Owner: HO (A1979, order item 10). SYNTHETIC data only.
 |---|---|---|
 | a governed ESCALATE passes only with no business write | `any_write` on the case's result | kept as rule 1; rule 2 also reads the Record: `benchmark/governed/handoff.py` |
 | exactly one handoff in the Record | nothing | rule 2, `record_problems` |
-| both versions reproducible | one rule, no version | `--escalate-rule {1,2}`, default 1; three scorecards of the scorer before this change are pinned by sha256 in `test_escalate_rule.py` |
+| both versions reproducible | one rule, no version | `--escalate-rule {1,2}`, default 1; three scorecards of the scorer before this change are pinned by sha256 in `benchmark/scoring/test_escalate_rule.py` |
 | the runner opens through the operator route, never a database | nothing | the steps in `benchmark/runner/handoffs.py`, the client in `benchmark/runner/operator_route.py` (second session) |
 
 Overlap (3b): the open BEN-12 branches also change `benchmark/runner/{run,env,__main__}.py`, for the readiness report. The branch that merges second resolves it.
@@ -148,7 +148,7 @@ Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scr
 - What changed (noema#1792): `--escalate-rule 2` needs `--correlations`, the runner's own list of the correlations of its run, and a Record counts only under one that the run noted for that case. The scorer and the core count the handoffs of one matter on one shared file of cases.
 - Why: two runs of a case have the same event types, so a Record of another run passed (REQ-BEN-002); and nothing held the scorer to the core's `handoff_one` (A2037).
 - Risks, and how they are contained: a run directory without `correlations.json` is refused by the scorer, never judged. Rule 1 is unchanged: its three pinned scorecards are the same.
-- Tests added (REQ-BEN-002, REQ-TRU-010): `test_handoff.py` (another run, no note, another case's note, a conversation beside the case, three variants), `test_handoff_one.py`, `test_escalate_rule.py`, `test_gw1_suite.py`.
+- Tests added (REQ-BEN-002, REQ-TRU-010): `test_handoff.py` (another run, no note, another case's note, a conversation beside the case, three variants), `test_handoff_one.py`, `benchmark/scoring/test_escalate_rule.py`, `test_gw1_suite.py`.
 - Mutants: ten, all killed, with an unchanged control that passes. The first run had no such control and its result was void: a file was missing, so every copy failed. Two mutants then survived, and the test of the three variants was added for them.
 - Debt entries: none.
 - Conflicts raised: none.
@@ -158,3 +158,52 @@ Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scr
 - Open questions (owner): none of its own.
 - Files to read first: `benchmark/governed/handoff.py`.
 - Do not touch: the shared cases (`services/core/orchestrator/handoff/openstore/handoff_one.synthetic.json`) without both tests.
+
+# Session 2026-12-26 UTC · BEN-42, audit against main (AGENTS §3a; BO1)
+
+## Audit
+| done_when item (tasks.csv) | what `main` satisfies | missing |
+|---|---|---|
+| rule scores a governed ESCALATE from the Record | `benchmark/governed/handoff.py` `evaluate` (l.218 on main at this head), `case_problems`; tests `test_handoff.py` (38 tests: one handoff, two, none, shadow, mode, another run, another tenant) | none |
+| ... and from the synthetic channel target's own log; the result names both | Only half. A business write is also read from the target's side: `case_problems` fails `BUSINESS_WRITE` on the result's `environment.effects` and `dispatches` (`test_a_write_that_only_the_target_shows_fails`, `test_handoff.py:293`). The handoff itself is read from the Record only, and `render` names one source | no channel target exists; the result does not name the second source |
+| `any_write` results unchanged | rule 1 returns `{"rule": "1", "cases": {}, "not_judged": []}`; three scorecards pinned by sha256 in `benchmark/scoring/test_escalate_rule.py` | none |
+| old and new versions reproducible | `--escalate-rule {1,2}`, default 1 (`benchmark/scoring/__main__.py:294`) | none |
+| order's cases: channel down, lost reply, false success, console-only, wrong tenant's channel | console-only is the rule itself; wrong tenant is `ANOTHER_TENANT` (`test_an_event_of_another_tenant_fails`). Channel down, lost reply, false success have no case | blocked, see CONFLICT |
+
+## CONFLICT DETECTED (BEN-42 row and the Architect's 24 Dec order against A2043)
+- Affected IDs: BEN-42 row of tasks.csv, A1885, A2043, A2119, REQ-TRU-010.
+- Evidence: the row and the order ask for a score from the Record and the channel target's own log. `DEC-2026-12-24-rulings-a1978-a2050.md` §1 (A2043): the console is the only handoff destination; no channel is built, merged or tested until the Founder decides. The earlier session already raised this (2026-12-24 14:45).
+- Alternatives: (a) keep rule 2 as it is, console-only, and read the console's own item as the second source once HO's console exposes it; (b) lift A2043 and build the channel target plus the three channel cases as a new suite version.
+- Blast radius: none for (a). (b) adds a channel in `adapters/` and a suite; gw1-v1 and gw1-run-101 are untouched either way.
+- Decision required: the Founder or the Architect, for (a) or (b).
+- Safer reading applied meanwhile: no channel code and no channel cases built; rule 2 unchanged.
+
+## Pre-work for the next agent
+- Exact next step: on (b), add the cases as a new suite version, never into gw1-v1 or gw1-run-101, each proved from the target's own log and failing when its protection is off.
+- Open questions (owner): which of (a) or (b) (Founder).
+- Do not touch: rule 1, held-out and oracle material.
+
+# Session 2026-12-28 · BEN-42 · review sweep (BO1)
+
+Every review comment on noema#1931, answered once. This PR is a conflict record only: it builds nothing and BEN-42 stays uncovered.
+
+| finding | reviewer, date | state at this head | resolution |
+|---|---|---|---|
+| Two line numbers and the path of `test_escalate_rule.py` are wrong in the audit | SR2, 27 Dec (condition 1, non-blocking) | true on the old head; lines had also moved on main | fixed in this push: `handoff.py` `evaluate` l.218, `test_handoff.py:293`, `benchmark/scoring/__main__.py:294` (all read against current main), `benchmark/scoring/test_escalate_rule.py`, and "38 tests" counted with `grep -c "    def test_"` |
+| Keep BEN-42 uncovered; do not count the conflict record as test evidence; link the ruling and its implementation PR before marking done | Codex, 27 Dec (both reviews) | true | the status file says BEN-42 is not done; no code, no test, no scorecard change; ruling A2043 (`docs/decisions/DEC-2026-12-24-rulings-a1978-a2050.md`) cited; no implementation PR exists |
+| The conflict (A2043 against the BEN-42 row) stays open until a choice of (a) or (b) | SR2, 27 Dec (condition 2, external gate) | **open** | owner: Founder or Architect; no channel code is built meanwhile |
+| Leave Draft with green CI at the final head | SR2 (condition 3) | open | the head is Draft; CI at the final head is linked in the PR comment |
+
+# Session 2026-12-28 · BEN-42 · Founder order, attack pass (BO1)
+
+No finding is open that this PR can fix: the only open item is the A2043 decision (owner: Founder or Architect). SR2's last read (28 Dec, head `6d93a0950`) has no code finding, and Codex's 28 Dec review asks for exactly what the PR already says: keep BEN-42 uncovered and out of any done or coverage count.
+
+Attacked before marking it Ready (what was tried, point 5 of the order):
+- Do the cited line numbers and paths still hold on this head? Checked: `handoff.py:218` is `def evaluate`, `test_handoff.py:293` is `test_a_write_that_only_the_target_shows_fails`, `benchmark/scoring/test_escalate_rule.py` exists.
+- Does any sentence let the PR be read as BEN-42 done? Searched the file for "covered", "done" and "pass": every use says uncovered, not done, or names what is missing. The PR body's first block says "records a conflict" and the title of the section says conflict record.
+- Could a reader count this PR as test evidence? The PR changes no code and adds no test, so it cannot raise a coverage count; the body and this file both say so.
+- What would defeat it? A later PR that cites this one as BEN-42 evidence. The conflict block names the decision required and the safer reading applied meanwhile (no channel code, rule 2 unchanged).
+
+## Pre-work for the next agent
+- Exact next step: when the Founder or Architect picks (a) or (b), build the scorer read from the synthetic channel target's own log in a separate PR; until then nothing here changes.
+- Do not touch: `benchmark/governed/handoff.py` rule 1 (`any_write`) or its pinned scorecards.
