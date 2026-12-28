@@ -90,7 +90,7 @@ def _rejection_note(request_items: list[Json]) -> str:
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    problems = _contracts.located("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
+    problems = _contracts.located("reconstruction.v5" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v5, the next version of v4, (payloads beside the events) to the audit principal
     if problems:
         raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(*problems[0])}")
     if not body["chain"]["verified"]:
