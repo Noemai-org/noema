@@ -64,3 +64,52 @@ Overlap: two new test files, this file and one README line. No non-test code is 
 - Open questions (owner): is a replay enough for the card's restart fault, or is the live restart needed for Done (Engineering Lead).
 - Files to read first: `services/core/workflows/replay_test.go`, `services/core/cmd/core/rcv04_g2_partial_test.go`.
 - Do not touch: the retry options.
+
+# Session 2026-12-24 · STM-04 · G2 · mutual TLS on the bench
+
+## Session summary
+- What changed (PR links): branch `feat/STM-04-temporal-mtls`, not yet a pull request.
+  - Core: the CA, the client certificate and its key are one set. A worker is not built, and nothing is dialled, unless all three are given (`cmd/core/worker.go`, `worker_dial.go`, `compose.go`).
+  - Bench: Temporal requires a client certificate signed by a CA of its own; `tls_local.sh` makes that CA and two client certificates (the core's, and the one the server image's own CLI shows) at bench start, for 24 hours at most, in the git-ignored folder. The internal frontend is split from the public one, because the server's own worker cannot show a client certificate to the public one. A one-shot, `core-temporal-tls-init`, gives the core its key at mode 0400.
+  - `netcheck/profiles.py` requires all of it by value.
+- Why: PERD 36.1, INV-29, DEBT-46 (A310, A323). The card orders the split that A310 left to the Engineering Lead and the Architect.
+- Risks, and how they are contained: a stack left up for a day refuses new Temporal connections (health goes red); `tls_local.sh` keeps a client set with 12 hours or more left, so a second `make bench-up` does not shut a running core out. After that, `make bench-down` first (README). Residual: the server's internal ports accept any client certificate of the service CA, which the core's model-client certificate is; the core is the only holder on that network.
+- Tests added (REQ, INV, US or EC IDs): `cmd/core/worker_mtls_test.go` (INV-29, INV-30, REQ-EXE-006): `TestTheWorkerConnectsToATemporalThatRequiresItsCertificate`, `TestTemporalRefusesAClientWithoutItsCertificateAndTheCoreRefusesAnotherServer`, `TestAHalfSetTemporalTLSConfigurationStartsNoWorker`; `deploy/compose/test_tls_local.sh`; 23 netcheck mutations.
+- Regression cases added: none. Debt entries: DEBT-46 can close once a bench run has been seen with this.
+- Conflicts raised: none.
+
+## Assertions that changed, old and new
+| Old | New | Why |
+|---|---|---|
+| `TestAConfiguredWorkerRequiresTheCAAndAClientCertificateOnlyAsAPair`: the CA alone builds a worker | `TestAConfiguredWorkerRequiresTheCAAndItsClientCertificate`: the CA alone is refused; every other case is unchanged | A310's exception lasted while the bench asked for no client certificate |
+| `TestTheTemporalTLSConfigWithNoClientPairStillVerifiesTheServer`: a configuration with no certificate | `TestTheTemporalTLSConfigWithNoClientPairIsRefused` | the same |
+| netcheck: the client pair is never set (A506) | the client pair has exactly its two values | the same |
+
+## Audit
+| done_when item | what `main` satisfied, and the test | what this adds | what is missing |
+|---|---|---|---|
+| The worker starts and runs EscalateCase against a Temporal test environment | `TestEscalateRunsCreateReadBackAndRouteInOrder` (`workflows`), `TestMainStartsTheConfiguredWorkerOnTheConfiguredQueueAndStopsItOnce` (`cmd/core`) | nothing | nothing known |
+| The D8 retry options are set | `TestWriteActivitiesRunOnceAndReadsAreBounded`, `TestNoMaximumAttemptsBreaksTheRuleAnywhereInCore`, `TestReadOptionsMatchTheDeclaredPolicy` | nothing | nothing known |
+| An unknown outcome stops the workflow with no retry | `TestAWriteThatIsNotAcknowledgedStopsTheCase`, `TestExecuteGrantIsNeverRetriedByTemporal` | nothing | nothing known |
+| Workflow code does no wall-clock read or I/O | `TestWorkflowCodeImportsNothingThatDoesIO`, `TestEscalateCaseReplaysFromEveryStepOfItsHistory` | nothing | nothing known |
+| The worker connects over mutual TLS | the client could show a certificate; the server did not ask | the server requires it, the core cannot start without it | a full `make bench-up` |
+| Its client holds no credential it does not need | the worker's options hold an address, a namespace and TLS | a certificate that opens Temporal and nothing else | nothing known |
+| Fault: a timeout and a 5xx on the create | `TestSTM04A5xxOnTheCreateIsUnknownAndIsNeverCreatedAgain`; the timeout in `workflows` | nothing | nothing known |
+| Fault: a worker restart in the middle of a case | by replay, `workflows/replay_test.go` | nothing | a live restart (the question of 23 December is open) |
+| Fault: Temporal unavailable at start | `TestADialThatFailsBuildsNoWorker`, `TestAProcessWithAWorkerThatDoesNotStartIsNotComposed` | nothing | nothing known |
+
+Overlaps (conflicts when merged, both ways): `cmd/core/compose.go` and `main_compose_worker_test.go` with EXE-19's branches (`feat/EXE-19-live-worker-protections`); `bench-stack.yml`, `netcheck/profiles.py` and the compose README with `fix/SEC-04-publish-revoke`. A test on those branches that builds a worker from the CA alone needs the client pair.
+
+## QA
+- Red first, seen locally, not in CI: `worker_mtls_test.go:103: without [NOEMA_TEMPORAL_TLS_CERT_FILE NOEMA_TEMPORAL_TLS_KEY_FILE]: ... want a refusal that names a TLS setting`; `test_tls_local.sh: the Temporal client CA is missing`; netcheck, the bench profile. The two endpoint tests passed at once: the client side existed.
+- Live, on the pinned Temporal image, from this branch's own Compose files (Temporal, PostgreSQL and the key step only): Temporal became healthy; the core's own dial, as user 65532 with the key from the volume, connected; with the CA alone the core refused to start a worker; with the core's model-client certificate the server answered `tls: certificate required`. The whole bench was not started.
+- Hand mutants: 9 of 9 killed, besides the netcheck mutations. The loader accepts no certificate, or no key; readiness forgets the certificate (`TestAHalfSetTemporalTLSConfigurationStartsNoWorker`); the certificate is not shown (`TestTheWorkerConnectsToATemporalThatRequiresItsCertificate`); the server is not verified (`TestTemporalRefusesAClientWithoutItsCertificateAndTheCoreRefusesAnotherServer`); a client certificate for a year, one from another issuer, an old set kept, a server-only server certificate kept (`test_tls_local.sh`).
+- netcheck: every profile and overlay passes; its self-test catches 508 of 508 mutations.
+- Wrong identity: a certificate of another CA. Expired or half a day old: made again (`test_tls_local.sh`). Wrong tenant, replay, concurrency: not applicable to a transport.
+- gitleaks: clean over the range. Not run: the full CI, a live `make bench-up`.
+
+## Pre-work for the next agent
+- Exact next step: one `make bench-up` and a handoff through the worker; then close DEBT-46.
+- Open questions (owner): is a replay enough for the restart fault (Engineering Lead); a CA of its own for the server's internal ports (Architect).
+- Files to read first: `deploy/compose/tls_local.sh`, the `temporal` service in `deploy/compose/bench-stack.yml`, `services/core/cmd/core/worker_dial.go`.
+- Do not touch: the retry options.

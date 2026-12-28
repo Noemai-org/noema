@@ -45,6 +45,7 @@ func routedIn(t *testing.T, graph string) trustWiringIn {
 }
 
 func TestWithNoPackSetsTheTrustPortsAreNotRouted(t *testing.T) {
+	t.Parallel()
 	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), nil, time.Second)
 	if err != nil || rt != nil {
 		t.Fatalf("no sets: %v, %v; want no routed ports and no error", rt, err)
@@ -52,6 +53,7 @@ func TestWithNoPackSetsTheTrustPortsAreNotRouted(t *testing.T) {
 }
 
 func TestRoutingNeedsTheEscalationGraphAndTheDatabaseDeadlineAndNamesNoValue(t *testing.T) {
+	t.Parallel()
 	sets := routeWorld(t)
 	_, err := buildRoutedTrust(routedIn(t, ""), sets, time.Second)
 	if err == nil || !strings.Contains(err.Error(), EnvTrustEscalationGraph) {
@@ -73,6 +75,7 @@ func TestRoutingNeedsTheEscalationGraphAndTheDatabaseDeadlineAndNamesNoValue(t *
 }
 
 func TestTwoPacksOfOneTenantThatDeclareTheSameCapabilityStopTheRouting(t *testing.T) {
+	t.Parallel()
 	members := routeFinMembers(t)
 	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{routeFinRef: members, "alt@1": members})}
 	_, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), sets, time.Second)
@@ -82,6 +85,7 @@ func TestTwoPacksOfOneTenantThatDeclareTheSameCapabilityStopTheRouting(t *testin
 }
 
 func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing.T) {
+	t.Parallel()
 	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), routeWorld(t), time.Second)
 	if err != nil || rt == nil {
 		t.Fatalf("routed ports: %v, %v", rt, err)
@@ -97,6 +101,7 @@ func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing
 // SR on noema#1501 (37949340): with NOEMA_PACK_SET_ROOT given and no tenant bound, the sets are an EMPTY map, not no map. The Trust ports are still routed, and the router refuses every tenant; the
 // single pack never serves one (A1161, INV-12, INV-16). Only "no sets asked for" (a nil map) leaves the single pack.
 func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTenant(t *testing.T) {
+	t.Parallel()
 	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), map[string]packset.Set{}, time.Second)
 	if err != nil || rt == nil {
 		t.Fatalf("an empty map of sets: %v, %v; want routed ports that refuse everyone", rt, err)
@@ -110,6 +115,7 @@ func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTen
 }
 
 func TestBuildPackSetsWithTheRootAndNoBoundTenantGivesAnEmptyMapNotNil(t *testing.T) {
+	t.Parallel()
 	in := packSetsIn{Env: ldEnv(ldRoot(t, routeFinRef)), Clock: clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)), Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t)}, Timeout: time.Second}
 	sets, err := buildPackSets(context.Background(), in)
 	if err != nil || sets == nil || len(sets) != 0 {

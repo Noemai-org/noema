@@ -42,6 +42,7 @@ func routeCtx(t *testing.T) context.Context {
 
 // T14: the registry's answer for a capability comes from the pack of the session's tenant that declares it.
 func TestTheRegistryAnswersFromThePackOfTheSessionsTenantThatDeclaresTheCapability(t *testing.T) {
+	t.Parallel()
 	rt, _ := routedPorts(t)
 	c, err := rt.Check(routeCtx(t), "ten_bb", routeFinCap, routeRole)
 	if err != nil || !c.Registered {
@@ -58,6 +59,7 @@ func TestTheRegistryAnswersFromThePackOfTheSessionsTenantThatDeclaresTheCapabili
 
 // A tenant with no set is refused by every port, never served the single pack (SR's note on noema#1165; INV-12, INV-16).
 func TestATenantWithNoSetIsRefusedByEveryTrustPort(t *testing.T) {
+	t.Parallel()
 	rt, sw := routedPorts(t)
 	ctx := routeCtx(t)
 	a := intake.AdmittedIntent{TenantID: "ten_zz", IntentNode: routeFinNode}
@@ -81,6 +83,7 @@ func TestATenantWithNoSetIsRefusedByEveryTrustPort(t *testing.T) {
 
 // T5 and T6: a node is in scope, and a role allowed on it, only through the pack of the tenant's set that declares the node.
 func TestScopeAndAuthorityAnswerFromThePackOfTheTenantThatDeclaresTheNode(t *testing.T) {
+	t.Parallel()
 	rt, _ := routedPorts(t)
 	ctx := routeCtx(t)
 	if ok, err := rt.InScope(ctx, "ten_bb", routeFinNode); err != nil || !ok {
@@ -102,6 +105,7 @@ func TestScopeAndAuthorityAnswerFromThePackOfTheTenantThatDeclaresTheNode(t *tes
 
 // T3: the write rule is the one of the pack that declares the intent's node; the kill switch is the tenant's, and only a tenant with a set is asked.
 func TestTheWriteRuleIsThatOfThePackThatDeclaresTheNodeAndTheSwitchIsAskedForTheTenantOnly(t *testing.T) {
+	t.Parallel()
 	rt, sw := routedPorts(t)
 	ctx := routeCtx(t)
 	fin := intake.AdmittedIntent{TenantID: "ten_bb", IntentNode: routeFinNode, Slots: map[string]string{"subject_resource": "txn_synth0001", "question_type": "ESCALATION_REQUEST"}}
@@ -122,6 +126,7 @@ func TestTheWriteRuleIsThatOfThePackThatDeclaresTheNodeAndTheSwitchIsAskedForThe
 
 // The composition fills the four ports of the Trust adapters from the router and drops the single pack's (the adapters of the one pack stay for a composition without sets).
 func TestTheRoutedPortsReplaceTheSinglePackPortsInTheTrustAdapters(t *testing.T) {
+	t.Parallel()
 	rt, _ := routedPorts(t)
 	a := trustWired{Routed: rt}.fill(TrustAdapters{})
 	if a.Capabilities != intake.Capabilities(rt) || a.Scope != intake.Scope(rt) || a.Authority != intake.Authority(rt) {

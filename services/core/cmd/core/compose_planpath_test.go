@@ -102,6 +102,7 @@ func ppGolden(t *testing.T) map[string]string {
 // Every graph an intent node of a shipped pack names: every start of the chain as a first evaluation asks for it, and each later step alone as a continuation (A1258)
 // does. The steps come in the same order and the plan has the same hash.
 func TestThePlansOfTheShippedPacksAreUnchanged(t *testing.T) {
+	t.Parallel()
 	golden, seen := ppGolden(t), map[string]bool{}
 	for _, file := range []string{"fintech_v1.json", "acct_v1.json"} {
 		for _, w := range ppPlanners(t, file) {
@@ -159,6 +160,7 @@ func ppEscalation(t *testing.T) ppPlanner {
 // REQ-AG-003, the G2 escalate path: the plan is the create, evidence and route chain, and the planner says of each step which edge admitted it; as a continuation (A1258) the same edge admits
 // the step alone, and the admission says that what it depends on is not in the plan.
 func TestTheEscalatePathSaysWhichEdgeAdmittedEachStep(t *testing.T) {
+	t.Parallel()
 	w := ppEscalation(t)
 	var built planner.Plan
 	w.adapter.Build = func(reg *execreg.Registry, r planner.PathRequest) (planner.Plan, error) {
@@ -189,6 +191,7 @@ func TestTheEscalatePathSaysWhichEdgeAdmittedEachStep(t *testing.T) {
 
 // REQ-AG-003, the negatives over the shipped escalation graph: with an edge removed, with a step in the middle not planned, and with a later step alone on a first evaluation, there is no plan.
 func TestTheEscalateGraphGivesNoPlanThatIsNotAPath(t *testing.T) {
+	t.Parallel()
 	whole := ppEscalation(t)
 	var all []string
 	for _, s := range whole.np.Steps {
@@ -216,6 +219,7 @@ func TestTheEscalateGraphGivesNoPlanThatIsNotAPath(t *testing.T) {
 
 // REQ-AG-003, A868, A1258: Execution's plan source recomputes the plan of a grant on a later step of the escalation, which the stored inputs name alone, to the hash Trust planned.
 func TestThePlanSourceRecomputesALaterStepOfTheEscalation(t *testing.T) {
+	t.Parallel()
 	w := ppEscalation(t)
 	w.req.Capabilities, w.req.Continuation = []string{w.np.Steps[1].CapabilityID}, true
 	trust, err := w.adapter.Plan(t.Context(), w.req)

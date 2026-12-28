@@ -39,7 +39,7 @@ func (w *swtWorld) withMode(t *testing.T, g swtGate) *trustport.RecorderAdapter 
 	t.Helper()
 	signers := recordsig.Local("rcv04", nil, trustRecordIdentity, "admin")
 	gen := ids.New(w.trust.clk, nil)
-	a, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: w.trust.keys,
+	a, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: w.trust.keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second, Modes: g})
 	if err != nil {
@@ -108,7 +108,7 @@ func TestTheSameWriteUnderGovernedIsGrantedAndDispatchedAndRecordsTheMode(t *tes
 	if err != nil || res.Shadow || len(res.GrantIDs) != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if err := w.trust.bindToMode(g2pCtx(t), wr.plan.CapabilityID, res.GrantIDs[0]); err != nil {
+	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil {
 		t.Fatal(err)
 	}
 	w.trust.mu.Lock()

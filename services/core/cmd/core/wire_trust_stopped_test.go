@@ -54,6 +54,7 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{fmt.Errorf("%w: secret 1234567890", exposure.ErrEnvelopeExceeded), `"error_sentinel":"ENVELOPE_EXCEEDED"`},
 		{exposure.ErrNoEnvelope, `"error_sentinel":"NO_ENVELOPE"`},
 		{trustrecorder.ErrWritesDisabled, `"error_sentinel":"WRITES_DISABLED"`},
+		{fmt.Errorf("x: %w", trustport.ErrRateLimited), `"error_sentinel":"RATE_LIMITED"`}, // BEN-39 P7, A1675: the grant-issue transaction's hard limit
 		{fmt.Errorf("%w: secret 1234567890", trustrecorder.ErrConfirmationSpent), `"error_sentinel":"CONFIRMATION_SPENT"`},
 		{trustrecorder.ErrConfirmationNotValid, `"error_sentinel":"CONFIRMATION_NOT_VALID"`},
 		{fmt.Errorf("%w: secret 1234567890", exposure.ErrMalformed), `"error_sentinel":"EXPOSURE_MALFORMED"`},

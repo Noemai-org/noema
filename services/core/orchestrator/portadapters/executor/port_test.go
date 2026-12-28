@@ -111,3 +111,14 @@ func TestASpentDispatchBudgetIsItsOwnReceiptClass(t *testing.T) {
 		t.Fatalf("got %+v, %v; want a BUDGET_SPENT receipt for the grant", got, err)
 	}
 }
+
+// EXE-05, INV-37, A986: a grant refused because the effect slot is held was not dispatched and stays unspent. The runner is told so, in a class of its own, and asks Trust again; an error here would leave the
+// run in PLANNED with nobody asked.
+func TestAGrantTheHeldSlotRefusedIsAReceiptClassAndNotAnError(t *testing.T) {
+	for _, answer := range []string{"VERIFY_BY_KEY", "ALREADY_CORRECTED", "REMEDY_SLOT_TAKEN", "SLOT_EPOCH_STALE"} {
+		got, err := port(&ctl{out: controller.Outcome{SlotHeld: answer}}).Execute(context.Background(), sess, "grt_AA11")
+		if err != nil || got.Class != orchestrator.ReceiptSlotHeld || got.GrantID != "grt_AA11" {
+			t.Errorf("%s: got %+v, %v; want the class SLOT_HELD of the grant", answer, got, err)
+		}
+	}
+}
