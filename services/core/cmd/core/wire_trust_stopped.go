@@ -41,7 +41,7 @@ var recordSentinels = []struct {
 	err  error
 }{
 	{"RECORD_REQUEST", trustport.ErrRecordRequest}, {"RECORD_CONFLICT", trustport.ErrRecordConflict}, {"BASIS_DIGEST", trustport.ErrBasisDigest}, {"PLAN_HASH", trustport.ErrPlanHash},
-	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig},
+	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig}, {"RATE_LIMITED", trustport.ErrRateLimited},
 	{"WRITER_REQUEST", trustrecorder.ErrRequest}, {"RESERVATION", trustrecorder.ErrReservation}, {"GRANTS_NEED_ALLOW", trustrecorder.ErrGrantsNeedAllow},
 	{"NO_EVALUATED_BASIS", trustrecorder.ErrNoEvaluatedBasis}, {"UNSUPPORTED", trustrecorder.ErrUnsupported}, {"DECISION_CONFLICT", trustrecorder.ErrDecisionConflict},
 	{"DISPOSITION_REQUIRED", trustrecorder.ErrDispositionRequired}, {"DISPOSITION_WITHOUT_STEPS", trustrecorder.ErrDispositionWithoutSteps}, {"DISPOSITION_NOT_VALID", trustrecorder.ErrDispositionNotValid},

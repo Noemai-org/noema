@@ -2,14 +2,17 @@
 SYNTHETIC inputs. The renderer never says MET for anything it cannot tie to a link the Benchmark Owner opened and says it read; rows 5, 8, 9, 10 and 11 are computed from the run's artifacts (A355), not attested;
 the headline never drops the stand-in label (Founder, 4 Nov 2026). It reads no oracle (INV-22)."""
 import copy
+import io
+import tempfile
 import unittest
 from collections.abc import Callable
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
 
 import json
 
-from benchmark.suites.g1_package import ROWS, PackageError, render
+from benchmark.suites.g1_package import ROWS, PackageError, main, render
 
 Json = dict[str, Any]
 SHA = "a" * 40
@@ -183,6 +186,15 @@ class UnderstandingLabel(unittest.TestCase):
         for bad in bads:
             with self.assertRaises(PackageError, msg=repr(bad)):
                 make(artifacts=art(recordings=bad))
+
+    def test_a_rehearsal_is_never_packaged_as_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.files(Path(tmp)) + ["--graph", str(Path(__file__).resolve().parents[2] / "packs/fintech/graph/g2_escalate.json")]
+            (Path(tmp) / "b-score").write_text(json.dumps(leg(card(), "rehearsal-1")), encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(main(args), 2)
+            self.assertEqual((True, False), ("SYNTHETIC REHEARSAL" in err.getvalue(), (Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").exists()))
 
     @staticmethod
     def files(tmp: Path) -> list[str]:

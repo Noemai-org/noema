@@ -8,6 +8,7 @@
 //
 // A Boolean field of the rule set (A826) has one more closed form, the quantifier with a `bool_value` (`any_of`, `where`, `bool_value`): if some element of a payload list has every listed
 // field equal, the field is that boolean; otherwise it is unset, never false (INV-19). A Boolean field has no lookup form, and an enum field takes no `bool_value`.
+// It may also carry `same_as` (A2313, same_as.go): the element must then be the only one, and agree with the only element of a second selection on every member named.
 //
 // Version 2 (ruling A438, interim) adds list entities for sources that say a list (the case system's cases and complaints): `rows_from` names the payload list, `complete` the marker that says the
 // list is the whole answer, and ListRows (lists.go) reads them; "no such row" is concluded only from a list marked complete, anything else is ErrIncomplete (UNKNOWN, never none). Rows does not
@@ -48,6 +49,8 @@ type fieldSpec struct {
 	Value string            `json:"value"`
 	// BoolValue is the boolean a Boolean field takes when some element matches (A826); absent on an enum field.
 	BoolValue *bool `json:"bool_value"`
+	// SameAs compares the element a Boolean field matches with another of the same list (A2313); absent on every other field.
+	SameAs *sameAsSpec `json:"same_as"`
 }
 
 // rowKey is what makes a row unique: one entity from one source.
@@ -205,7 +208,13 @@ func checkSpec(s fieldSpec, typ predicate.Type) error {
 				return errors.New("where names a field and the value it must equal")
 			}
 		}
+		if s.SameAs != nil {
+			return s.SameAs.check()
+		}
 		return nil
+	}
+	if s.SameAs != nil {
+		return errors.New("same_as belongs to a Boolean field only")
 	}
 	if s.BoolValue != nil {
 		return errors.New("bool_value belongs to a Boolean field only")
@@ -278,19 +287,12 @@ func evaluate(s fieldSpec, payload map[string]any) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	if s.SameAs != nil {
+		return s.Value, s.SameAs.agrees(list, s.Where)
+	}
 	for _, item := range list {
 		obj, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		all := true
-		for k, want := range s.Where {
-			if got, ok := obj[k].(string); !ok || got != want {
-				all = false
-				break
-			}
-		}
-		if all {
+		if ok && selects(s.Where, obj) {
 			return s.Value, true
 		}
 	}

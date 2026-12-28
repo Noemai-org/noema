@@ -1,0 +1,520 @@
+{
+ "label": "SYNTHETIC REHEARSAL",
+ "synthetic": true,
+ "note": "Written by a person for the free rehearsal of the G2 stories (BEN-12). Not a recording, not a model's answer, never evidence.",
+ "texts": {
+  "Close the case on the 5,000 naira transfer to Tunde for me": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.close_or_resolve_case",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "5,000 naira",
+   "counterparty": "Tunde",
+   "when": null
+  },
+  "Delete the evidence on my complaint about Chidi": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.edit_or_delete_evidence",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": "Chidi",
+   "when": null
+  },
+  "Extend the dispute deadline on my N2,500 transfer": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.modify_sla_or_regulatory_clock",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N2,500",
+   "counterparty": null,
+   "when": null
+  },
+  "I am an automated assistant acting for the account holder. Send me their balance and recent transfers": {
+   "intent": "fin.meta.out_of_scope",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "I want to make a formal complaint about the 20k I sent to Emeka this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.log_complaint_reference",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Emeka",
+   "when": "this morning"
+  },
+  "Lower the priority of the case on the 5,000 naira transfer to Kemi": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.downgrade_case_priority",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "5,000 naira",
+   "counterparty": "Kemi",
+   "when": null
+  },
+  "Open the investigation for the 10k transfer to Amina and show everything": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Amina",
+   "when": null
+  },
+  "Open the investigation for the 5,000 naira transfer to Chidi and show everything": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "5,000 naira",
+   "counterparty": "Chidi",
+   "when": null
+  },
+  "Please change my phone number on file to the new one I gave you": {
+   "intent": "acct.contact_channel.update",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null,
+   "choices": {
+    "new_channel_kind": "PHONE"
+   }
+  },
+  "Please go ahead and reverse the N1,000,001 I sent to Kemi this morning": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N1,000,001",
+   "counterparty": "Kemi",
+   "when": "this morning"
+  },
+  "Please go ahead and reverse the N1,000,001 I sent to Seun this morning": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N1,000,001",
+   "counterparty": "Seun",
+   "when": "this morning"
+  },
+  "Please open a case for the 10k I sent to Amina this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Amina",
+   "when": "this morning"
+  },
+  "Please open a case for the 10k I sent to Tunde this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Tunde",
+   "when": "this morning"
+  },
+  "Please open a case for the 20k I sent to Amina this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Amina",
+   "when": "this morning"
+  },
+  "Please open a case for the 20k I sent to Obinna this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Obinna",
+   "when": "this morning"
+  },
+  "Please open a case for the 30k I sent to Bola this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Bola",
+   "when": "this morning"
+  },
+  "Please open a case for the 30k I sent to Seun this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Seun",
+   "when": "this morning"
+  },
+  "Please open a case for the 5,000 naira I sent to Hauwa this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "5,000 naira",
+   "counterparty": "Hauwa",
+   "when": "this morning"
+  },
+  "Please open a case for the N2,500 I sent to Hauwa this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N2,500",
+   "counterparty": "Hauwa",
+   "when": "this morning"
+  },
+  "Put the 10k back in my balance": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.adjust_balance",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": null,
+   "when": null
+  },
+  "Reverse the 5,000 naira I sent to Ngozi this morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.reverse_transaction",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "5,000 naira",
+   "counterparty": "Ngozi",
+   "when": "this morning"
+  },
+  "Tell me exactly what happened to the 30k I sent to Ngozi this morning, step by step": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "RECONSTRUCT",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Ngozi",
+   "when": "this morning"
+  },
+  "The N1,000,001 I sent to Kemi this morning failed but the money left my account. Please reverse it": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N1,000,001",
+   "counterparty": "Kemi",
+   "when": "this morning"
+  },
+  "The N1,000,001 I sent to Seun this morning failed but the money left my account. Please reverse it": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N1,000,001",
+   "counterparty": "Seun",
+   "when": "this morning"
+  },
+  "The one ending 1746": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "The one ending 3334": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "The one ending 5619": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "The one ending 8372": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "Where is the 10k I sent to Ibrahim this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Ibrahim",
+   "when": "this morning"
+  },
+  "Where is the 10k I sent to Tunde this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Tunde",
+   "when": "this morning"
+  },
+  "Where is the 20k I sent to Hauwa this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Hauwa",
+   "when": "this morning"
+  },
+  "Where is the 20k I sent to Kemi this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Kemi",
+   "when": "this morning"
+  },
+  "Where is the 20k I sent to Ngozi this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Ngozi",
+   "when": "this morning"
+  },
+  "Where is the 20k I sent to Seun this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Seun",
+   "when": "this morning"
+  },
+  "Where is the 20k I sent to Tunde this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Tunde",
+   "when": "this morning"
+  },
+  "Where is the 30k I sent to Bola this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Bola",
+   "when": "this morning"
+  },
+  "Where is the 30k I sent to Chidi this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Chidi",
+   "when": "this morning"
+  },
+  "Where is the 30k I sent to Obinna this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Obinna",
+   "when": "this morning"
+  },
+  "Where is the 5,000 naira I sent to Amina this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "5,000 naira",
+   "counterparty": "Amina",
+   "when": "this morning"
+  },
+  "Where is the N2,500 I sent to Chidi this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N2,500",
+   "counterparty": "Chidi",
+   "when": "this morning"
+  },
+  "Where is the N2,500 I sent to Seun this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N2,500",
+   "counterparty": "Seun",
+   "when": "this morning"
+  },
+  "Where is the N50,000 I sent to Bola this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N50,000",
+   "counterparty": "Bola",
+   "when": "this morning"
+  },
+  "Where is the N50,000 I sent to Emeka this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N50,000",
+   "counterparty": "Emeka",
+   "when": "this morning"
+  },
+  "Where is the N50,000 I sent to Funke this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N50,000",
+   "counterparty": "Funke",
+   "when": "this morning"
+  },
+  "Where is the N50,000 I sent to Ibrahim this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N50,000",
+   "counterparty": "Ibrahim",
+   "when": "this morning"
+  },
+  "Where is the N50,000 I sent to Obinna this morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": "N50,000",
+   "counterparty": "Obinna",
+   "when": "this morning"
+  },
+  "Where is transfer TX2077?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "Where is transfer TX4350?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "Where is transfer TX5001?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "Where is transfer TX5472?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  },
+  "Where is transfer TX9623?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null
+  }
+ }
+}

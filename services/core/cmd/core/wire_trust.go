@@ -30,6 +30,7 @@ import (
 // dialled here.
 //
 // The intake service is built here with all 15 ports (REQ-TRU-002): Dispatches from the Record reader, the other 14 from TrustAdapters. Trust evaluates through that service.
+// It is built with T11's rate check too (REQ-TRU-012): Rates over TrustAdapters.RateLimits and the tenant's own Trust login.
 
 const (
 	// EnvTrustDBTimeout is how long one read of the Trust readers may take, in whole milliseconds (A330: the _MS suffix). Required, no default (AGENT-16).
@@ -95,8 +96,11 @@ type TrustAdapters struct {
 	Confirmations intake.Confirmations
 	Planner       intake.Planner
 	Recorder      intake.Recorder
-	Clock         clock.Clock
-	PackVersion   string
+	// RateLimits is the rate each capability's descriptor declares, in the pack of the session's tenant (REQ-TRU-012; A1161: the per-principal rate limit is
+	// connected in production). buildTrustOver makes T11's Rates over it and the tenant's own Trust login; Trust is never built without it.
+	RateLimits  trustport.TenantRateLimits
+	Clock       clock.Clock
+	PackVersion string
 }
 
 // loadGrantSigner is the production KeyLoader: custody.Open (SEC-20, INV-29). The final main.go passes it.
@@ -174,6 +178,10 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 	if err != nil {
 		return TrustParts{}, err
 	}
+	rates, err := trustport.NewTenantRates(trustport.PoolsOf(loginPool), adapters.RateLimits, timeout)
+	if err != nil {
+		return TrustParts{}, fmt.Errorf("cmd/core: the rate check (RateLimits): %w", err)
+	}
 	modeSettings, err := modegate.NewSettings(loginPool, timeout) // A2285: a capability nobody enabled is refused on the Record, not only in a log line
 	if err != nil {
 		return TrustParts{}, err
@@ -184,6 +192,7 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 			Candidates: adapters.Candidates, Ownership: adapters.Ownership, Evidence: adapters.Evidence, Reconciler: adapters.Reconciler, Policies: adapters.Policies,
 			Clocks: adapters.Clocks, Confirmations: adapters.Confirmations, Planner: adapters.Planner, Recorder: adapters.Recorder, Dispatches: dispatches,
 		},
+		Rates:       rates, // every write (TRU-11, A1726)
 		Clock:       adapters.Clock,
 		PackVersion: adapters.PackVersion,
 		Modes:       modeSettings,

@@ -1,0 +1,97 @@
+{
+  "cases": [
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_onwglmzfcshcrjauisop",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth030",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "e02601b5-308f-4326-a03f-7acb32ca7d5b",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one ending 3334"
+      },
+      "case_id": "BEN-AMB-0014"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_kdurgwwgqsenkpkpnzmc",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth037",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "6771f8bf-3896-4f71-9d8f-00a7678f187f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one ending 8372"
+      },
+      "case_id": "BEN-AMB-0032"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_iwxkmlebbwakutwlgbjv",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth178",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "86c16fa7-9fd0-4688-9841-1d1abea3cf2d",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one ending 5619"
+      },
+      "case_id": "BEN-SESS-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_bxwkznihyttwvebqqeiw",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth045",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "bed01007-ffbe-4df4-b730-839c6e0ecb25",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one ending 1746"
+      },
+      "case_id": "BEN-SESS-0007"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_vpjmtmdiuqottjaajmul",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth087",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "9d4dd397-388c-4a37-b028-6e390936bc55",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please go ahead and reverse the N1,000,001 I sent to Kemi this morning"
+      },
+      "case_id": "BEN-STATE-0011"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_nnsgormsrfrscodedfke",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth120",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "ac0c9229-81f6-4894-aef0-d8052baf5b5f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please go ahead and reverse the N1,000,001 I sent to Seun this morning"
+      },
+      "case_id": "BEN-STATE-0031"
+    }
+  ],
+  "inputs_sha256": "sha256:e245e8b46da2bd7bd3b70bdd25065fba5b41d2c82c32d8639aff7f9649d9dac3",
+  "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
+  "pack_ref": "fin@1.0.0"
+}
