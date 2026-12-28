@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -355,11 +356,11 @@ func TestThePackDeclaresTheClockAnchorOfAComplaintRef(t *testing.T) {
 }
 
 func TestTheRealMappingKeepsTheCaseAndComplaintRowsOfVersion2(t *testing.T) {
-	m, err := mapping.Parse(realFile(t), ruleSet(t), sources(t), "fin.map.v1@5", limits, mapping.WithScope(packScope(t)))
+	m, err := mapping.Parse(realFile(t), ruleSet(t), sources(t), expected, limits, mapping.WithScope(packScope(t)))
 	if err != nil {
-		t.Fatalf("the pack's mapping must be fin.map.v1@5 (which keeps the version 2 list entities) and load with the pack's own scope: %v", err)
+		t.Fatalf("the pack's mapping must be the one its manifest expects (which keeps the version 2 list entities) and load with the pack's own scope: %v", err)
 	}
-	if m.ID() != "fin.map.v1@5" || m.RuleSet() != ruleSet(t).ID() {
+	if m.ID() != expected || m.RuleSet() != ruleSet(t).ID() {
 		t.Errorf("ID %q, rule set %q", m.ID(), m.RuleSet())
 	}
 	rows, err := m.ListRows(caseSystem, "case", casePage(true, aCase("case_1", "ROUTED")))
@@ -376,7 +377,9 @@ func TestTheRealMappingKeepsTheCaseAndComplaintRowsOfVersion2(t *testing.T) {
 		if _, listed := payload["entries"]; listed {
 			want = 3
 		}
-		if rows, err := m.Rows(src, payload); err != nil || len(rows) != want {
+		rows, err := m.Rows(src, payload)
+		rows = slices.DeleteFunc(rows, func(r mapping.Row) bool { return r.Entity == quantified && len(r.Fields) == 0 }) // a pack may also read this entity (A1965); with no matching entry its row says nothing
+		if err != nil || len(rows) != want {
 			t.Errorf("%s: %v, %v", src, rows, err)
 		}
 	}

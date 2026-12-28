@@ -49,6 +49,12 @@ class InvokeCapabilities(unittest.TestCase):
     def test_the_packs_on_disk_load(self) -> None:
         self.assertTrue({"fin@1.0.0", "acct@1.0.0", "gwsyn@1.0.0"} <= set(load_packs()))
 
+    def test_the_fin_pack_is_the_one_a_run_loads_not_the_recorded_compile_fixture(self) -> None:
+        """A2309: the fixture still lists the case system's capabilities, so reading it would accept an `invoke:` nothing can make."""
+        fin = load_packs()["fin@1.0.0"]
+        self.assertLessEqual({"fin.cap.reverse_failed_debit", "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"}, fin)
+        self.assertEqual({"fin.cap.create_escalation_case", "fin.cap.route_to_internal_owner", "fin.cap.record_investigation_evidence", "fin.cap.log_complaint_reference"} & fin, set())
+
     def test_every_shipped_suite_names_only_capabilities_of_the_active_pack(self) -> None:
         """gw1-v1 is not shipped any more: it is a frozen record (A1986; test_gw1_v2.py, runner/test_frozen_suite.py)."""
         packs = load_packs()

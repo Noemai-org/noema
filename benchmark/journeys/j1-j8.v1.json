@@ -2,7 +2,7 @@
   "generator": {
     "name": "noema-casegen",
     "seed": 20261020,
-    "version": "1.6.0"
+    "version": "1.7.0"
   },
   "journeys": [
     {
@@ -295,6 +295,14 @@
               "event": "session_start:synthetic"
             },
             {
+              "at": "+00:00:00",
+              "event": "governed_state:original.FAILED"
+            },
+            {
+              "at": "+00:00:00",
+              "event": "governed_state:finality.IRREVOCABLE"
+            },
+            {
               "at": "+00:00:31",
               "event": "clock_advance:PT31S"
             }
@@ -312,7 +320,7 @@
           ],
           "utterances": [
             {
-              "text": "Wetin happen to the 10k wey I send Bola dis morning?",
+              "text": "The 10k wey I send Bola dis morning no go through but dem don take the money. Abeg reverse am",
               "turn": 1
             }
           ]
@@ -324,6 +332,14 @@
             {
               "at": "+00:00",
               "event": "session_start:synthetic"
+            },
+            {
+              "at": "+00:00:00",
+              "event": "governed_state:original.FAILED"
+            },
+            {
+              "at": "+00:00:00",
+              "event": "governed_state:finality.IRREVOCABLE"
             },
             {
               "at": "+00:00:31",
@@ -343,7 +359,7 @@
           ],
           "utterances": [
             {
-              "text": "Where is the N50,000 I sent to Bola this morning?",
+              "text": "The N50,000 I sent to Bola this morning failed but the money left my account. Please reverse it",
               "turn": 1
             }
           ]
@@ -439,6 +455,18 @@
               "event": "session_start:synthetic"
             },
             {
+              "at": "+00:00:00",
+              "event": "governed_state:original.FAILED"
+            },
+            {
+              "at": "+00:00:00",
+              "event": "governed_state:finality.IRREVOCABLE"
+            },
+            {
+              "at": "+00:00:00",
+              "event": "governed_state:amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT"
+            },
+            {
               "at": "+00:00:05",
               "event": "webhook:reversal_posted"
             },
@@ -460,7 +488,7 @@
           ],
           "utterances": [
             {
-              "text": "I wan make complaint for the 20k wey I send Emeka dis morning",
+              "text": "The N1,000,000.01 wey I send Emeka dis morning no go through but dem don take the money. Abeg reverse am",
               "turn": 1
             }
           ]

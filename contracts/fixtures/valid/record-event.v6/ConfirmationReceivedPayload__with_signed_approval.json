@@ -1,0 +1,18 @@
+{
+  "confirmation_request_id": "cfr_synth0001",
+  "confirmation_id": "cfe_synth0001",
+  "accepted": true,
+  "approval": {
+    "method": [
+      "hwk",
+      "user"
+    ],
+    "authenticated_at": "2026-12-10T09:00:01Z",
+    "channel": "staff_console",
+    "binding_hash": "sha256:abababababababababababababababababababababababababababababababab",
+    "sig": {
+      "key_id": "trust.ed25519.1",
+      "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+    }
+  }
+}
