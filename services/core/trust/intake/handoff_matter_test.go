@@ -92,6 +92,13 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 			m.ev.svc.Ports.Candidates = &rankFake{f7: m.f7, tc: TargetCandidates{SetID: clSet, ReferenceSlot: "counterparty", Disambiguation: disambiguation(),
 				Resolution: &candidaterank.Resolution{State: candidaterank.AutoResolved, ResolvedRef: "syn.item:TX99999"}}}
 		}, "AMBIGUOUS_COUNTERPARTY", false},
+		"T7: the options question has no text": {func(m rig) { m.ambiguous(); m.ev.svc.Questions = &askPack{} }, "AMBIGUOUS_COUNTERPARTY", false},
+		"T7: a missing part with no question": {func(m rig) {
+			m.f7.candErr = ErrCandidatesNotNeeded
+			v := ambiguousView()
+			v.RequiredSlots["counterparty"], v.RequiredSlots["amount"] = decide.SlotResolved, decide.SlotAbsent
+			m.ev.intent.View, m.ev.intent.SlotOrder, m.ev.svc.Questions = v, []string{"amount"}, &askPack{slots: map[string]string{}}
+		}, "MISSING_SLOT", false},
 		"T9: the evidence was not read": {func(m rig) { m.ev.req.EvidenceUnavailable = true }, "INSUFFICIENT_EVIDENCE", false},
 		"T9: a required source is down": {func(m rig) { m.f7.evid.RequiredUnavailable = true }, "INSUFFICIENT_EVIDENCE", false},
 		"T9: an item is unavailable":    {func(m rig) { m.f7.evid.Items[1].Status = contracts.EnumsV1FactStatusUNAVAILABLE }, "INSUFFICIENT_EVIDENCE", false},
@@ -104,8 +111,13 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 			m.f.rec = Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, EscalateReason: tPackCode}
 		}, tPackCode, true},
 		"T10: the target is frozen": {func(m rig) { m.f.rec.Frozen = true; m.ev.withCapability(tWriteCap) }, "TARGET_FROZEN", true},
-		"T11: the policy":           {func(m rig) { m.f.pol = decided(policy.Escalate, "syn.reason.synthetic") }, "syn.reason.synthetic", true},
-		"T11: the governed gate":    {func(m rig) { m.governed() }, gHandoffReason, true},
+		"T10: a frozen contradiction with no route": {func(m rig) {
+			m.f.rec = Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true}
+			m.ev.capability = nil
+		}, "INSUFFICIENT_EVIDENCE", true},
+		"T10: unclear evidence with no route": {func(m rig) { m.f.rec = Reconciliation{Classification: reconcile.InsufficientEvidence} }, "INSUFFICIENT_EVIDENCE", false},
+		"T11: the policy":                     {func(m rig) { m.f.pol = decided(policy.Escalate, "syn.reason.synthetic") }, "syn.reason.synthetic", true},
+		"T11: the governed gate":              {func(m rig) { m.governed() }, gHandoffReason, true},
 		"T12: a clock is routed": {func(m rig) {
 			m.ev.now = tNow
 			m.f.set, m.f.routing = due, ClockRouting{Escalate: true, ReasonCode: tPackCode}
@@ -113,6 +125,10 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 		"T12: a breached clock is not":     {func(m rig) { m.ev.now = tNow; m.f.set = due }, "CLOCK_BREACHED_UNROUTED", true},
 		"T12: nothing is runnable":         {func(m rig) { m.nothingRunnable() }, reasonNoRunnable, true},
 		"T12: the dispatch budget is used": {func(m rig) { m.ev.withCapability(tWriteCap); m.f.dispatch.Used = 1 }, "DISPATCH_BUDGET_EXHAUSTED", true},
+		"T12: the effect slot is held": {func(m rig) {
+			m.governed()
+			m.ev.svc.Governed, m.ev.svc.Slots = nil, &slotsFake{held: true}
+		}, "INSUFFICIENT_EVIDENCE", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMatterRig(t)
@@ -185,7 +201,7 @@ func TestEveryPlaceThatEscalatesHasARow(t *testing.T) {
 					case *ast.Ident:
 						name = f.Name
 					}
-					if name == "Escalate" || name == "Escalated" || name == "escalate" || name == "escalateCore" || name == "escalateEvidence" {
+					if name == "Escalate" || name == "Escalated" || name == "escalate" || name == "escalateCore" || name == "handOver" || name == "escalateEvidence" {
 						got[fn.Name.Name]++
 					}
 				}
@@ -193,7 +209,7 @@ func TestEveryPlaceThatEscalatesHasARow(t *testing.T) {
 			})
 		}
 	}
-	want := map[string]int{"t7Ask": 2, "recordClarify": 1, "t9": 3, "escalateEvidence": 1, "t10": 2, "escalateCore": 1, "escalate": 1, "policyOutcome": 1, "governedGate": 1, "t12": 2, "noRunnable": 1, "dispatchBudget": 1}
+	want := map[string]int{"t7Ask": 3, "askSlot": 1, "recordClarify": 1, "t9": 3, "escalateEvidence": 1, "t10": 4, "escalateCore": 1, "escalate": 1, "policyOutcome": 1, "governedGate": 1, "t12": 2, "noRunnable": 1, "heldSlot": 1, "handOver": 1, "dispatchBudget": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ESCALATE is made in %v, the table was written for %v", got, want)
 	}

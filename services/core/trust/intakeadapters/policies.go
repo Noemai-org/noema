@@ -206,7 +206,7 @@ func (b *PolicyBook) inForce(published []policystore.Publication, now, admittedA
 func answer(res policy.Result, now int64) (intake.PolicyEvaluation, error) {
 	out := intake.PolicyEvaluation{Effect: res.Effect, ReasonCode: res.Reason, PermitMatched: res.PermitMatched}
 	for _, a := range res.Applied {
-		out.Rules = append(out.Rules, decide.PolicyRuleVersion{RuleID: a.RuleID, PolicyID: a.PolicyID, Version: a.Version})
+		out.Rules = append(out.Rules, decide.PolicyRuleVersion{RuleID: a.RuleID, PolicyID: a.PolicyID, Version: a.Version, ReasonCode: a.ReasonCode})
 	}
 	for _, v := range res.Versions {
 		out.Versions = append(out.Versions, decide.PolicyVersionRef{PolicyID: v.PolicyID, Version: v.Version})
