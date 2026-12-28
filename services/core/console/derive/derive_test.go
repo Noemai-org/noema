@@ -82,7 +82,10 @@ func TestAActionIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
 		// SR2 on #1904: a handed-off action is with a person; an earlier verified write never makes it "resolved"
 		"handed off after an achieved write":        {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusHandedOff},
 		"handed off by state after an achieved one": {derive.ActionFacts{State: "ESCALATING", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusHandedOff},
-		"handed off with an unknown outcome":        {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED", Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
+		// SR and SR2 on #1904 (AGENT-21, INV-04): "resolved and verified" is for an action that ended COMPLETED; an achieved verdict of the steps so far, with the action still running, is in progress
+		"achieved so far, still executing":         {derive.ActionFacts{State: "EXECUTING", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusInProgress},
+		"achieved so far, awaiting the next check": {derive.ActionFacts{State: "AWAITING_VERIFICATION", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusInProgress},
+		"handed off with an unknown outcome":       {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED", Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
 	} {
 		if got := derive.StatusOf(c.f); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
