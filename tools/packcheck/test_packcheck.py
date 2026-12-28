@@ -338,7 +338,7 @@ class TemplateCoverage(unittest.TestCase):
         pack = json.loads((PACKS / "fintech_v1.json").read_text())
         named = {n["disambiguation"]["options_key"] for n in pack["intent_nodes"] if "options_key" in n.get("disambiguation", {})}
         named |= {a["question_key"] for n in pack["intent_nodes"] for a in n.get("disambiguation", {}).get("attribute_order", [])}
-        self.assertEqual(len(named), 5)
+        self.assertEqual(len(named), 6)
         with tempfile.TemporaryDirectory() as tmp:  # allowed is not required
             self.pack_dir(Path(tmp))
             self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
@@ -466,11 +466,11 @@ class SlotQuestions(unittest.TestCase):
     def slot(pack, name, node=0):
         return next(s for s in pack["intent_nodes"][node]["slots"] if s["name"] == name)
 
-    def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
+    def test_the_real_pack_asks_for_the_amount_the_other_party_and_the_time_and_nothing_else(self):
         base, _ = real()
-        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the one question by the one key.
-        self.assertEqual(checks.slot_question_keys(base), [(n, "when", "fin.clarify.when") for n in (
-            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold")])
+        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the same questions by the same keys. A1971: each missing part has its question.
+        self.assertEqual(checks.slot_question_keys(base), [(n, slot, f"fin.clarify.{slot}") for n in (
+            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold") for slot in ("amount", "counterparty", "when")])
         self.assertEqual(self.problems(lambda d: None), [])
 
     def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
@@ -986,8 +986,21 @@ class CandidateLabels(unittest.TestCase):
 
     NODE = "fin.payments.exception.investigate"
 
-    def problems(self, mutate):
+    @staticmethod
+    def plain():
+        """The real pack without the one value a source may leave out (AMB-03: the other party's suffix), so each case below has one reason to fail. The real pack itself is checked whole."""
         base, graphs = real()
+        optional = {f["key"] for f in base["candidate_features"] if f.get("source_role") == "PARTY_CONTAINER_SUFFIX"}
+        base["candidate_features"] = [f for f in base["candidate_features"] if f["key"] not in optional]
+        for d in (n["disambiguation"] for n in base["intent_nodes"] if "disambiguation" in n):
+            if "display_template_fallback" in d:
+                d["display_template"] = d.pop("display_template_fallback")
+            if "attribute_order" in d:
+                d["attribute_order"] = [a for a in d["attribute_order"] if a["name"] not in optional]
+        return base, graphs
+
+    def problems(self, mutate):
+        base, graphs = self.plain()
         mutate(next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["disambiguation"])
         return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "disambiguation"]
 
@@ -995,12 +1008,28 @@ class CandidateLabels(unittest.TestCase):
         base, graphs = real()
         d = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["disambiguation"]
         self.assertTrue(d["options_key"] and d["display_template"])
-        self.assertEqual([a["name"] for a in d["attribute_order"]], ["occurred_at", "counterparty_ordinal", "account_last4", "amount_minor"])
+        self.assertEqual([a["name"] for a in d["attribute_order"]], ["occurred_at", "recipient_last4", "counterparty_ordinal", "account_last4", "amount_minor"])
+        self.assertIn("{attr:recipient_last4}", d["display_template"])
+        self.assertNotIn("{attr:recipient_last4}", d["display_template_fallback"])  # what a set without it reads
         self.assertEqual([c for c, _ in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs)], [])
         out = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.meta.out_of_scope")
         self.assertNotIn("disambiguation", out)
 
+    def test_the_real_packs_wording_for_a_set_without_the_account_may_not_show_it(self):
+        """AMB-03 (AGENT-13; EL on noema#1819): the shipped shape itself, both wordings together; the mutation cases below run without the optional field."""
+        for name, wording in (("it shows the account too", "to the one ending {attr:recipient_last4}"), ("there is none", None)):
+            with self.subTest(name):
+                base, graphs = real()
+                d = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["disambiguation"]
+                if wording is None:
+                    del d["display_template_fallback"]
+                else:
+                    d["display_template_fallback"] = wording
+                self.assertTrue([m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "disambiguation" and "display_template_fallback" in m])
+
     def test_a_good_change_is_accepted(self):
+        self.assertEqual(self.problems(lambda d: None), [])
+
         def good(d):
             d["attribute_order"][0]["label_template"] = "around {attr:occurred_at}"
             d["display_template"] = "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}"
@@ -1008,7 +1037,7 @@ class CandidateLabels(unittest.TestCase):
 
     def suffix_problems(self, mutate, role="PARTY_CONTAINER_SUFFIX"):
         """AMB-03: the pack with a field of the role a source may leave out, shown in the label and asked by, and the wording for a set that lacks it."""
-        base, graphs = real()
+        base, graphs = self.plain()
         base["candidate_features"].append({"key": "other_last4", "value_type": "STRING", "source_role": role})
         for n in base["intent_nodes"]:
             if "disambiguation" in n:
