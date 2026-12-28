@@ -54,3 +54,23 @@ Not done, and why: SR2's non-blocking note 5 (passwords in `psql -v pw=` and `gr
 - Red `eae02a906`: `test_rotate_logins.sh` (tests only; fails `rotate_logins.sh is not there`), wired into `compose-scripts.yml`. Green: `rotate_logins.sh` (`check` refuses mixed credentials, exit 3; `apply` is one transaction), README.
 - Local run against a real PostgreSQL 16 cluster as the `postgres` user: suite ok; `--mutants` 7 of 7 caught (no transaction, one group skipped, check not refusing, no validation, a secret printed, pending counted as clean, no-retired-file passing). CI runs both on PostgreSQL 17.11.
 - DEBT-13 stays OPEN: the rotation is proved on a throwaway old-layout cluster, not on the real Compose stack. EL closes it only on a run that brings the stack up on a fresh volume (or rotates an old one) and shows `check` exit 0.
+
+## Session 2026-12-28 · SEC-15 · BO1: review sweep (all reviewers, head at push below)
+
+Finding table. State is at this branch's head; the CI link is added to the PR body once the run at that head is read.
+
+| Finding (reviewer, date) | Claim | State at the current head | Resolution |
+|---|---|---|---|
+| SR2 12-26, 1 to 6 | netcheck crash, mounted power-login files, malformed secret, shared service secrets, old volume, docs | fixed (SR2's own re-read of 12-27 09:51 confirms) | `compose` red `160892480584` at `8a98cd04e`, green `160894579433` at `dcf7e3020` |
+| SR2 12-27 09:51, new 1 | PR body linked green jobs as the red | fixed in the PR body (the `compose` jobs `160892480584`, `160884978423` are the netcheck reds) | PR body, "Review findings" |
+| SR2 12-27 09:51, new 2 and 12-27 17:45 earlier 2 | `e1a0703ec` has no CI run | answered: it is a tests-only red; its failing result is posted in the PR comment (local run, `test_secrets_local.sh`: `power_logins: want 12 files`); the commit never got a runner (A770 queue) | PR comment; SR2 decides whether that counts |
+| SR2 12-27 17:45, new 1 | a secret whose first line is valid and whose second line is SQL passes `apply` and runs as superuser | fixed: `rotate_logins.sh` refuses any line break (exit 2) before building SQL; same gap closed in `init.sh` | red `a3e24faf3` (suite: "a valid first line with SQL after an embedded newline", plus the `injected` role check); mutant `apply-allows-a-line-break` caught |
+| SR2 12-27 17:45, new 2 | `check` and `apply` succeed with `NOEMA_TENANTS` empty or unset | fixed: both exit 2 and say nothing was probed; README says only listed tenants are probed | red `a3e24faf3`; mutant `empty-tenant-list-is-success` caught |
+| SR2 12-27 17:45, new 3 | mutant `s/exit 2/true/` caught by `cat`, not the pattern | fixed: the mutant now removes only the pattern line; 9 of 9 mutants caught | local run, PostgreSQL 16 |
+| SR2 12-27 17:45, new 4 | README does not say how to run `apply` on the stack | fixed in words (the script is not mounted; copy it in); **not proved on the stack** | README |
+| SR2 12-27 17:45, condition 5 | `core` green, out of Draft, SR2 re-read | `core` green at `28e8942ea`; Draft stays until SR2 reads | OPEN: SR2 |
+| SR2 12-27, non-blocking | argv passwords in `init.sh` | open, follow-up on the older pattern (not this PR's diff) | none |
+| Codex 12-27 00:35 and 10:46 | upgrade path, refusal on mixed credentials, tests for partial rotation and rollback, close DEBT-13 only on the real stack | answered once: https://github.com/Noemai-org/noema/pull/1922#issuecomment-8123006274 | DEBT-13 stays open: EL, real-stack run |
+| SR 12-27 20:44 | counting read | not yet read at the current head | OPEN: SR |
+
+The `init.sh` line-break case was seen failing locally (PostgreSQL 16: `init.sh created roles before refusing`) before the fix; it shares the green commit with the fix, so its red is local only (A770).

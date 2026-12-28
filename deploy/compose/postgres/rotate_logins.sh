@@ -19,6 +19,11 @@ retired_file="$secrets/noema_tenant_login_password"
 pattern='^[A-Za-z0-9._~-]{16,}$'
 export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}"
 
+# SR2 on noema#1922, finding 2: a tenant list that is empty or unset probes and rotates nothing, so it must never read as success. Only the listed tenants are ever probed (a tenant not listed is not checked).
+case "$mode" in check|apply)
+  [ -n "$(printf '%s' "${NOEMA_TENANTS:-}" | tr -d '[:space:]')" ] || { echo "rotate_logins: NOEMA_TENANTS is empty or unset; no login would be probed or changed" >&2; exit 2; } ;;
+esac
+
 retired=""
 [ -f "$retired_file" ] && retired="$(cat "$retired_file")"
 
@@ -62,6 +67,8 @@ case "$mode" in
         f="$secrets/power_logins/$login"
         [ -f "$f" ] && [ -s "$f" ] || { echo "rotate_logins: the login $login has no secret file of its own ($f)" >&2; exit 2; }
         pw="$(cat "$f")"
+        # SR2 on noema#1922, finding 1: grep matches per line, so a valid first line hid SQL on the next. Refuse any secret holding a line break, then match the whole value.
+        [ "$(printf '%s' "$pw" | wc -l)" = "0" ] && [ "$(wc -l < "$f")" -le 1 ] || { echo "rotate_logins: the secret of $login holds a line break ($f)" >&2; exit 2; }
         printf '%s' "$pw" | grep -Eq "$pattern" || { echo "rotate_logins: the secret of $login is not 16 or more of A-Za-z0-9._~- ($f)" >&2; exit 2; }
         if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "rotate_logins: the secret of $login equals another secret ($f)" >&2; exit 2; fi
         seen="$(printf '%s\n%s' "$seen" "$pw")"

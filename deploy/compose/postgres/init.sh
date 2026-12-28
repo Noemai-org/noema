@@ -58,6 +58,8 @@ for tenant in ${NOEMA_TENANTS:-}; do
     [ -f "$f" ] && [ -s "$f" ] || { echo "init: the login ${group}__${tenant} has no secret file of its own ($f)" >&2; exit 1; }
     pw="$(cat "$f")"
     # A2323: the same pattern the DSN step enforces (trust-dsn/init.py PASSWORD), so a bare newline, a short word or a value a DSN would have to quote stops here, before any role has a password it cannot use.
+    # grep matches per line: a valid first line hid anything after a line break (SR2 on noema#1922), so a secret with a line break is refused whole first.
+    [ "$(wc -l < "$f")" -le 1 ] && [ "$(printf '%s' "$pw" | wc -l)" = "0" ] || { echo "init: the secret of the login ${group}__${tenant} holds a line break ($f)" >&2; exit 1; }
     printf '%s' "$pw" | grep -Eq '^[A-Za-z0-9._~-]{16,}$' || { echo "init: the secret of the login ${group}__${tenant} is not 16 or more of A-Za-z0-9._~- ($f)" >&2; exit 1; }
     if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the login ${group}__${tenant} equals another secret ($f)" >&2; exit 1; fi
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
