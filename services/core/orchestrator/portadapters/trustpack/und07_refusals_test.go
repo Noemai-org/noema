@@ -45,7 +45,7 @@ type refusalWorld struct {
 func newRefusalWorld(t *testing.T, node, requested string, needsWrite bool) *refusalWorld {
 	t.Helper()
 	p := loadReal(t)
-	caps, err := trustpack.NewCapabilities(p, escalateGraph(t).ID)
+	caps, err := trustpack.NewCapabilities(p)
 	if err != nil {
 		t.Fatalf("NewCapabilities: %v", err)
 	}

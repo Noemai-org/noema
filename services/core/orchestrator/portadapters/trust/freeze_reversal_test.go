@@ -36,7 +36,7 @@ func TestTheCauseIsInThePayloadOfTheFreezeRow(t *testing.T) {
 func TestACompensationFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) {
 	w := newFrzWorld(t)
 	w.setCause(t, reconcile.CauseCompensation)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 70))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 70))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestARowWithNoCauseReadsAsContradictionAndStillClearsByEscalation(t *testin
 		Payload: map[string]any{"target_ref": frzTarget, "ruleset_id": "sim.recon.rules@2", "rule_id": "R4@2", "evidence": []string{"ev_A1"}, "labels": []string{"x"}}}); err != nil {
 		t.Fatal(err)
 	}
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 71))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 71))
 	if err != nil {
 		t.Fatal(err)
 	}

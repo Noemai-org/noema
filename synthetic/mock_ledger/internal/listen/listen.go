@@ -1,4 +1,4 @@
-// Package listen opens the bench listener of mock_ledger (A959). SYNTHETIC. Via and Pick are copied from synthetic/mock_case/internal/listen, not imported: each mock is its own module.
+// Package listen opens the bench listener of mock_ledger (A959). SYNTHETIC. Via and Pick are the same in each mock, copied and not imported: each is its own module.
 package listen
 
 import (

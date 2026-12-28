@@ -19,13 +19,12 @@ import (
 )
 
 // Config is the deployment's and the pack's data; nothing here has a default (AGENT-16). Units are the pack's currencies by code: money is integer minor units. Formats and Kinds are
-// the pack's words (formats.go). Zone is the zone the times are told in. OwnerQueues maps an owner queue to the team's display name (pack data).
+// the pack's words (formats.go). Zone is the zone the times are told in.
 type Config struct {
-	Units       map[string]Unit
-	Formats     Formats
-	Kinds       Kinds
-	Zone        *time.Location
-	OwnerQueues map[string]string
+	Units   map[string]Unit
+	Formats Formats
+	Kinds   Kinds
+	Zone    *time.Location
 }
 
 // Movement is the recorded evidence payload of the resolved transaction (the inventory's field names: account_ref, amount_minor with currency, occurred_at, direction)
@@ -39,22 +38,11 @@ type Movement struct {
 	Status      contracts.EnumsV1FactStatus
 }
 
-// CaseRow is what the create-case receipt and the plan hold: the target's own reference (`external_ack`), the owner queue and the time the SLA clock committed (zero when the SLA
-// event carries none, A206).
-type CaseRow struct {
-	ExternalAck string
-	OwnerQueue  string
-	CommittedBy time.Time
-	Status      contracts.EnumsV1FactStatus
-}
-
 const (
 	maxValue = 200 // value_masked, explanation-facts.v3
-	maxRef   = 64
 )
 
 var (
-	yearGroup = regexp.MustCompile(`-(?:19|20)[0-9]{2}-`)
 	// labelShape is a source label: a letter first, then letters, digits, space, dot, colon, underscore or hyphen, at most 64 characters (it goes to the end user's facts).
 	labelShape = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9 ._:-]{0,63}\z`)
 	fiveASCII  = regexp.MustCompile(`[0-9]{5}`)
@@ -145,36 +133,6 @@ func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]cont
 		b.add(cfg.Kinds.Time, v)
 	} else {
 		b.unknown(cfg.Kinds.Time, "FIELD_UNUSABLE")
-	}
-	return b.facts, b.unkn
-}
-
-// Case makes the case reference, team and committed time, under the configured kinds. A missing reference, an unknown queue and an SLA event with no committed time are unknowns (A206): nothing is invented.
-func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
-	if !cfg.Kinds.usable() {
-		return nil, nil
-	}
-	b := newBuilder(asOf, label, c.Status)
-	if !b.known() {
-		for _, k := range cfg.Kinds.ofCase() {
-			b.unknown(k, b.why())
-		}
-		return b.facts, b.unkn
-	}
-	if ref := strings.TrimSpace(yearGroup.ReplaceAllString(c.ExternalAck, "-")); ref != "" && utf8.RuneCountInString(payloadguard.Mask(ref)) <= maxRef {
-		b.add(cfg.Kinds.CaseRef, payloadguard.Mask(ref))
-	} else {
-		b.unknown(cfg.Kinds.CaseRef, "FIELD_UNUSABLE")
-	}
-	if name, ok := cfg.OwnerQueues[c.OwnerQueue]; ok && name != "" {
-		b.add(cfg.Kinds.CaseTeam, name)
-	} else {
-		b.unknown(cfg.Kinds.CaseTeam, "QUEUE_NOT_NAMED")
-	}
-	if v, ok := clockWords(cfg, c.CommittedBy, b.asOfT); ok {
-		b.add(cfg.Kinds.CaseClock, v)
-	} else {
-		b.unknown(cfg.Kinds.CaseClock, "CLOCK_NOT_COMMITTED")
 	}
 	return b.facts, b.unkn
 }
