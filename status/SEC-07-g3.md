@@ -57,3 +57,20 @@ Merged `origin/main` (no logic change). Finding table at the current head:
 | SR 12-27 20:44 | counting read not yet at this head | OPEN: SR |
 
 The scanners themselves (dependency-vulnerability and static code-security) still need Founder approval (AGENT-14): OPEN: Founder (on the Founder list, not asked again). Until then the job is red by design: the verdict is NOT_RUN, never CLEAN.
+
+# Session 2026-12-28 · SEC-07 · Founder order (BO1)
+
+The pinned scanner tools, as `tools/ci/install_tools.sh` installs them (each downloaded and checked against a SHA-256 before use):
+
+| Tool | Pin | SHA-256 of the release archive | What `g3-scanners` uses it for |
+|---|---|---|---|
+| gitleaks | v8.29.1, `gitleaks_8.29.1_linux_x64.tar.gz` | `e4eb209d04e20339d77122a3bdf9cd41351255cfb27ebcb75e85325e04f88924` | the secret scan over the whole history |
+| syft | v1.9.0, `syft_1.9.0_linux_amd64.tar.gz` | `4c7db3f86a7cd86997fc37da412ac4c6031bb8d0a319a0b152791e53cd240ac4` | installed by the same script; it builds an SBOM and is not a vulnerability scanner, so it does not stand in for the dependency scan |
+
+The two scanners the job still cannot run, and the reason: a dependency-vulnerability scanner and a static code-security scanner are a **new dependency**; AGENT-14 requires an [OPEN] entry and approval, so none is added here. The job records both as NOT_RUN and stays red by design. **Needs approval (Founder).**
+
+Attacked before marking it Ready (point 5 of the order):
+- A history with merge commits is CLEAN only because the count excludes merges as gitleaks does (red `48dd25da0`); a leak inside a merged branch is still found.
+- A shallow clone, a missing gitleaks and a partial scan are NOT_RUN, never CLEAN (the existing tests cover each).
+- Could the job go green with the two missing scanners absent? No: each is its own row and a missing one is NOT_RUN, which makes the job red.
+- Not covered: `neutrality-guard` has no planted-fault test of its own (SR2, non-blocking; owner: its owner). Not run here: the secret tests need the pinned gitleaks, which is not installed in this environment.
