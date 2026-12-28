@@ -28,7 +28,17 @@ def load_cases(directory: Path) -> list[Json]:
     lowered = str(directory.resolve()).lower()
     if "oracle" in lowered or "heldout" in lowered or "held-out" in lowered or "held_out" in lowered:
         raise ValueError("the cases directory names the oracle or the held-out set; it is never read here")
-    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(directory.glob("*.json"))]
+    cases: list[Json] = []
+    nameless: list[str] = []
+    for path in sorted(directory.glob("*.json")):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(document, dict) and isinstance(document.get("case_id"), str) and document["case_id"]:
+            cases.append(document)
+        else:
+            nameless.append(path.name)
+    if nameless:  # named by file, never by content; the run sends nothing, so a scenario with no id never counts as a skipped one
+        raise ValueError(f"{len(nameless)} scenario files have no case_id and the run is refused: {', '.join(nameless)}")
+    return cases
 
 
 def exit_code(report: Json, *, allow_partial: bool) -> int:
