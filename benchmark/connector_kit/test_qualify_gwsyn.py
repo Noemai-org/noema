@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from benchmark.connector_kit import native_live, qualify_gwsyn
 from benchmark.connector_kit.qualify_gw1 import PACKS, writes as pack_writes
@@ -33,19 +34,19 @@ class Resolution(unittest.TestCase):
         self.assertEqual(got, {("gwsyn", "gwsyn.cap.reverse_failed_entry", "A"), ("gwsyn", "gwsyn.cap.place_hold", "B"), ("gwsyn", "gwsyn.cap.update_channel", "B")})
 
     def test_a_write_with_no_adapter_binding_is_refused(self) -> None:
-        def drop(doc: dict) -> None:
+        def drop(doc: dict[str, Any]) -> None:
             next(c for c in doc["capabilities"] if c["capability_id"] == "gwsyn.cap.place_hold").pop("adapter_binding", None)
         with self.assertRaises(qualify_gwsyn.Unbound):
             qualify_gwsyn.gwsyn_writes(altered(drop))
 
     def test_a_binding_to_another_connector_is_refused(self) -> None:
-        def wrong(doc: dict) -> None:
+        def wrong(doc: dict[str, Any]) -> None:
             next(c for c in doc["capabilities"] if c["capability_id"] == "gwsyn.cap.update_channel")["adapter_binding"]["connector_ref"] = "fin_core_ledger"
         with self.assertRaises(qualify_gwsyn.Unbound):
             qualify_gwsyn.gwsyn_writes(altered(wrong))
 
     def test_a_binding_to_a_command_the_connector_does_not_have_is_refused(self) -> None:
-        def wrong(doc: dict) -> None:
+        def wrong(doc: dict[str, Any]) -> None:
             next(c for c in doc["capabilities"] if c["capability_id"] == "gwsyn.cap.update_channel")["adapter_binding"]["command"] = "gwsyn.cap.nothing"
         with self.assertRaises(qualify_gwsyn.Unbound):
             qualify_gwsyn.gwsyn_writes(altered(wrong))
