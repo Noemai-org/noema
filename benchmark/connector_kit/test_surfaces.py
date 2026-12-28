@@ -113,6 +113,10 @@ class ImportCheck(unittest.TestCase):
         "importlib with a literal": "import importlib\nimportlib.import_module('benchmark.scoring')",
         "importlib with a name it builds": "import importlib\nimportlib.import_module('benchmark.' + 'generator')",
         "dunder import": "__import__('benchmark.generator')",
+        "from importlib, aliased": "from importlib import import_module as im\nim('benchmark.scoring')",
+        "exec of an import": "exec('import benchmark.scoring')",
+        "eval of an import": "eval(\"__import__('benchmark.scoring')\")",
+        "star import from the package": "from benchmark import *",
     }
     ALLOWED = {
         "the kit itself": "from benchmark.connector_kit import live",
