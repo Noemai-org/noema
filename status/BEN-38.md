@@ -83,3 +83,46 @@
 # Session 2026-12-11 · BEN-38 · after noema#1481
 
 - The live test failed 3 of 7 on the merged tree (old expectations). Updated: every probe holds, in-flight horizon measured at 2 s, tier A, nothing missing. 31 kit tests pass locally against PostgreSQL 17.
+
+# Session 2026-12-26 UTC · BEN-38, audit against main (AGENTS §3a; BO1)
+
+## Audit against REQ-TST-012
+| item | satisfied on main by | missing |
+|---|---|---|
+| tiers A, B, C | `kit.qualify`, `B_ALLOWS` (`kit.py`), `test_tier_vectors.py`, `test_kit.py::test_the_tier_rule` | none |
+| absence authority | probes `in_flight_horizon`, `authoritative_absence`, `finality`; defects `absence_late_in_flight`, `expired_still_lands`, `absence_lapses` etc. in `test_kit.py` | none |
+| lying acknowledgement | `_independent` (INV-38); `lying_status`, `lying_find_only`, `lie_control_ignored_and_hidden` | none |
+| hold enforcement on all writers | `_fenced` runs the bench writer and each declared writer; defects `hold_ignored_by_staff`, `bench_writer_ignores_hold`, `unfenced_writer` | writers nobody declared and the bench cannot play stay uncovered (stated in the README) |
+| self-tested against the reference target | `test_live.py` against the live `mock_ledger`; in-memory double in `reference.py` | `test_live` needs PostgreSQL: one of its two tests errors here without it (environment, not a defect) |
+| oracle unreachable from runtime | nothing named it | **built here**: `test_surfaces.py` pins that the connector's calls use only the runtime surface and the read/write credentials, the harness's own view only the bench surface and credential, and that no kit module imports the oracle, scorer or generator or names the held-out set |
+| tier record for gwsyn native capabilities | `qualify_gw1.py` measures fin and acct packs with `adapter_binding` only | none can be built: those capabilities have no `adapter_binding`, so no record, so no write (INV-05). Needs a pack or decision change (Architect) |
+
+Tests: `test_surfaces.py`. They guard a property that already held, so they were green when first run; the red and green record is in the review sweep section below (A2323).
+
+## Pre-work for the next agent
+- Exact next step: the Architect decides how native-connector capabilities are qualified (OPEN proposal exists).
+- Do not touch: the oracle and held-out paths.
+
+# Session 2026-12-28 · BEN-38 · review sweep on noema#1932 (BO1)
+
+| finding | reviewer, date | state | resolution |
+|---|---|---|---|
+| No red and green record for each planted fault (A2323); status said "no mutant was run" | SR2 27 Dec, condition 1 (blocking); Codex | fixed locally, CI links below | the eight faults SR2 ran by hand are planted in one commit `1fc8c7c85` (red; edits `live.py` only) and removed in the next commit (green). Local result of each fault, in the test that caught it: find_effect with the bench credential (l.117), describe on the bench surface (l.82), apply on the bench surface (l.103): `test_the_connectors_calls_use_the_runtime_surface_and_its_own_credentials_only`; the truth read on the runtime surface (l.122): `test_the_harnesss_own_view_uses_the_bench_surface_and_the_bench_credential_only`; write credential equal to read credential (l.28): `test_the_three_credentials_are_three_different_values`; a module naming the held-out set: `test_no_kit_module_names_the_held_out_set`; `import benchmark.scoring` and `import benchmark.generator` in `live.py`: `test_no_kit_module_imports_the_oracle_the_scorer_or_the_generator`. The CI run of `1fc8c7c85` is the red link and the CI run of the green head is the green link, both in the PR comment |
+| `from benchmark import X` passes the import check | SR2, condition 2 (blocking) | fixed | `forbidden_imports` reads `from a import b` as `a.b`, resolves relative imports against the kit package, and refuses `importlib` and `__import__`; twelve planted sources (`ImportCheck.PLANTS`) must each be found and five legitimate imports (`ALLOWED`) must not; red `e1efafb32` (eight misses) then green. The oracle client is covered as `benchmark.oracle_client` by name and as `from benchmark import oracle_client`; the package was not opened and its real module layout is not checked (A2328) |
+| Tests prove the double, not the running container, network or credential mounts | SR2 finding 3; Codex | OPEN | needs a running target and PostgreSQL (`test_live`); not in this PR. Owner: Founder for a real-stack run once the stack is on `main` |
+| Symlinks and alternate mounts to the oracle | Codex | OPEN | the kit has no filesystem access to the oracle; this is a property of the deployment (compose) and not testable in these unit tests. Owner: IL (deploy) |
+| Gwsyn tier records | SR2 (non-blocking) | OPEN | Architect decision; this PR does not cover them |
+| Leave Draft with green CI at the final head | SR2, condition 4 | open | owner: BO1 |
+
+# Session 2026-12-28 · BEN-38 · Founder order, SR2's new finding (BO1)
+
+| finding | state | resolution |
+|---|---|---|
+| `forbidden_imports` misses `from importlib import import_module as im; im(...)`, `exec(...)`, `eval(...)` and `from benchmark import *` (SR2, 28 Dec, new finding 1) | fixed | red `e78009b51` (four planted sources the check returned nothing for: seen failing locally, `FAILED (failures=4)`; red not observed in CI: queue, A770), green: any `from importlib import ...` counts as a dynamic import; `exec` and `eval` count with `import_module` and `__import__`; a star import from a `benchmark` module is refused. The four sources are in `PLANTS`; the five allowed sources still pass. |
+
+Attacked before calling it done (what was tried, the Founder's order of 28 Dec, point 5):
+- `import importlib as il; il.import_module(...)`: found (the call name is `import_module`).
+- `getattr(__builtins__, "__import__")(...)`: NOT found. The check reads imports and named calls, not every way to reach the loader; the kit has no reason to touch `__builtins__`, and `test_no_kit_module_imports_...` runs it over every real module, none of which does. A residual limit of an AST check, stated here; the real fix is the container run, which is OPEN (owner: Founder).
+- `from benchmark.connector_kit import *`: refused too (stricter than needed; no kit module does it).
+- A comment or a string that only mentions `exec`: not refused (an AST check reads calls, not text); `NoOracle` keeps the text check for the held-out names.
+- Not run here: `test_live` needs PostgreSQL 17.11.
