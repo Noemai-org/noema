@@ -1,6 +1,6 @@
 # services/core/internal/predicate
 
-Date: 2026-12-06 · Status: built; no test files here (tested through `internal/corpus` and callers; `OneOf` has its own test here)
+Date: 2026-12-06 · Status: built; no test files here (tested through `internal/corpus` and callers)
 
 ## What this is for
 
