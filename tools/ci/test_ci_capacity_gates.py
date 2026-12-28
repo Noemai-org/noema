@@ -222,7 +222,7 @@ class Workflows(unittest.TestCase):
 
     def test_the_workflows_that_keep_a_workflow_level_path_filter_are_the_reviewed_ones_and_none_is_required(self) -> None:
         # None of these produces a required check. Turning one into a job-level skip would start one more runner for every push of every pull request, which is what A2207 saves.
-        expected = {"anchor-aws.yml", "anchor-store-spike.yml", "audit-tests.yml", "g3-drills.yml", "g3-record-proof.yml", "mock-race.yml", "pgsodium-spike.yml", "vellum-pin.yml", "vellum-profile.yml", "vellum-stack.yml"}
+        expected = {"anchor-aws.yml", "anchor-store-spike.yml", "audit-tests.yml", "g3-drills.yml", "g3-record-proof.yml", "mock-race.yml", "pgsodium-spike.yml", "property-deep.yml", "vellum-pin.yml", "vellum-profile.yml", "vellum-stack.yml"}
         found = set()
         for path in sorted(WORKFLOWS.glob("*.yml")):
             on = on_of(yamlload.load(path.read_text(encoding="utf-8"), path.name))

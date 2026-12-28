@@ -182,6 +182,10 @@ jobs:
       - name: Rapid-file check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_no_rapid_files.py
+      - name: The invariant-to-test map is whole and its tests exist (TST-03, PERD 45.2)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/check_inv_map.py check && python3 -I tools/ci/test_check_inv_map.py
+        # test_inv_static_proofs (the STATIC rows' planted violations) needs the Go toolchain: it runs in property-deep.yml
       - name: The core image holds no policy publisher (A813)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_core_image_has_no_publisher.py
