@@ -45,8 +45,23 @@ def uncovered(doc: dict[str, Any]) -> list[str]:
     return [row["id"] for row in _rows(doc) if not row["cases"] and not row.get("tests")]
 
 
+def _without_other_functions(text: str, keep: str) -> str:
+    """The Go source with the body of every top-level function except `keep` removed (a function runs from its `func` line to the next line that is a lone `}`), so a subtest name that appears only inside another test function does not count."""
+    kept: list[str] = []
+    skipping = False
+    for line in text.split("\n"):
+        if not skipping and line.startswith("func ") and not line.startswith(f"func {keep}("):
+            skipping = not line.rstrip().endswith("}")  # a one-line function ends on its own line
+            continue
+        if skipping:
+            skipping = line != "}"
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def missing_tests(doc: dict[str, Any], root: Path = ROOT) -> list[tuple[str, str]]:
-    """(row id, name) for each named test whose file, function or subtest is not there. The subtest must appear as a quoted string in the file."""
+    """(row id, name) for each named test whose file, function or subtest is not there. The subtest must appear as a quoted string in the named function or in the file's top-level tables, never only inside another function."""
     out: list[tuple[str, str]] = []
     for row in _rows(doc):
         for name in row.get("tests", []):
@@ -54,7 +69,7 @@ def missing_tests(doc: dict[str, Any], root: Path = ROOT) -> list[tuple[str, str
             func, _, sub = rest.partition("/")
             file = root / path
             text = file.read_text(encoding="utf-8") if file.is_file() else ""
-            if not text or not re.search(rf"^func {re.escape(func)}\(", text, re.M) or (sub and f'"{sub}"' not in text):
+            if not text or not re.search(rf"^func {re.escape(func)}\(", text, re.M) or (sub and f'"{sub}"' not in _without_other_functions(text, func)):
                 out.append((row["id"], name))
     return out
 
