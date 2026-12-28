@@ -169,3 +169,16 @@ Finding 3 is settled by the Founder's ruling 7 (option B): no production hook. W
 | Finding 2: a `chaos-allow` marker made `crash-plant.yml` fail with "unknown plant" | the scope step takes only a marker that names a patch in `tools/ci/plants` (`grep -Fx -f`); a stand-in run of that shell: chaos-allow alone gives none, chaos-allow with verdict-wrong gives verdict-wrong | `test_crash_plant.test_the_workflow_takes_only_a_marker_that_names_a_crash_plant`, red `1e828201b`, green here |
 | Condition 4: the `verdict-wrong` plant failed a database check on the row's shape, not the test's own comparison | the plant now returns `unknown(ReasonInconsistent)` (a well-formed, wrong verdict); `go vet ./outcome/verifier` passes with the patch applied | `test_crash_plant.test_the_verdict_plant_returns_a_wrong_verdict_the_database_accepts`, red `1e828201b`, green here; the plant's run in CI is still owed |
 | Finding 1 (the `recover-resend` plant needs its patch fixed and a RED run linked, then green); finding 2 (a red of the chaos plant observed in CI) | not fixable by IO: needs the marker pushed alone and a runner to execute it (A2323); no PostgreSQL 17.11 with pgsodium here | none |
+
+# Session 2026-12-28 · TST-05 · Founder order (BO1): the nightly's rows and the two plant proofs
+
+| Finding | State | Resolution |
+|---|---|---|
+| The nightly's stand-in `ALL_POINTS` named seven of the eight crash rows (SR2) | fixed | red `cbaf93ff0` (`test_the_nightly_points_are_every_row_of_the_crash_matrix`, seen failing locally), green `86b17b3cf` (`tools.ci.test_chaos_behaviour` 14 tests OK, `test_crash_plant` 8 OK locally) |
+| `verdict-wrong` and `chaos-allow` plants not proved red in CI (A2323) | OPEN until the run links below are read | red marker commit `2485dd838` (both markers, nothing else), green marker removal in the next commit. Expected: `crash-plant` fails on `verdict-wrong` and ignores `chaos-allow`; `chaos` fails on `chaos-allow`; `test_no_fault_is_planted_in_a_merged_tree` fails while a marker is committed. The runs were still queued when the green was pushed (A770: red not observed in CI: queue); the red runs are `crash-plant` https://github.com/Noemai-org/noema/actions/runs/52350921327 and `checks` https://github.com/Noemai-org/noema/actions/runs/52350921727; the reader (SR2) must read both as failing before this counts. |
+
+Run links so far: red `crash-plant` run 52266726772 (recover-resend plant, failed at `crash_test.go:382`); green `crash-plant` run 52276672122 at `cd05ca93c`; `checks` run 52276671997; guard red run 52276141532; red `checks` at `1e828201b` run 52311768724; the two runs above at `2485dd838`.
+
+Merge order: this PR merges after [#1913](https://github.com/Noemai-org/noema/pull/1913).
+
+Attacked before marking it Ready: a marker that names no patch (`crash-plant` ignores it, `grep -Fx`); both markers at once (each job takes only its own); a marker left in the tree (the guard fails; removed here in its own commit). Not done: the green of the two plant proofs at a head with the markers removed is read only after CI runs.
