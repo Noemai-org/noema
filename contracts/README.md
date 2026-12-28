@@ -570,6 +570,25 @@ Date: 2026-12-10. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Migration note (AGENT-15).** Additive for what it describes: no document is changed and none is invalid. A v3 body stays valid under v3, and a body without `payloads` is valid under both (checked over every v3 fixture whose events are 3.0 events). A body with `payloads` is not valid under v3 (its root is closed). The Go and Pydantic models and `tools/codegen/shape_refusals.json` are regenerated. Not repointed (other owners): the UI parsers of `reconstruction.v3` (`ui/src/contract_types`, `tools/codegen/ts.json`), which are closed, and `benchmark/runner/reconstruction.py`, which does not read `payloads`; until they move, the member is served to the audit principal and no UI or runner reads it. The chain writer still writes record-event 3.0, so a v4-only event type cannot be in a served chain until the writer moves; the allow-list is tested for them in memory.
 - **Tests.** `tools/contracts/test_rec19_reconstruction_v4.py`; fixtures `{valid,invalid}/reconstruction.v4` (5 valid, 21 invalid, each with its expected keyword); the golden payloads of the view, `services/core/record/reconstruct/testdata/payloads_served.json`, validated against `PayloadEntry`.
 
+## reconstruction.v4: a claim's text may have 300 characters (REC-19; US-14; AGENT-15; [REC], OD-P-184)
+
+Date: 2026-12-24. Status: [REC] until a decision record adopts it (PERD P.2).
+
+- **What changed.** A minor change in place. In `$defs/Item/properties/facts` the member `text` (one claim of the rendered explanation) has its own bound of 300 characters, with the same pattern. Every other string fact keeps 200.
+- **Why.** `ExplanationPayload` and the view (`record/reconstruct/project.go`, `maxClaimText`) already allowed 300. A claim of 201 to 300 characters was therefore served, and then refused by whoever checked the body against the contract. The free rehearsal of US-14 found it with a claim of 204 characters.
+- **Migration note.** Additive for every body the view serves. In Go and Python `facts` is now an object with the optional member `text` and the others beside it. The view never served a `text` that was not a string.
+- **Tests.** `tools/contracts/test_rec19_reconstruction_v4.py` (the fifth named change; both bounds equal the view's own); fixtures `claim_text_of_300_characters.json`, `claim_text_beyond_300_characters.json` and `another_fact_beyond_200_characters.json`.
+
+## reconstruction.v4: an observed classification may have the names of enums.v3 (REC-19; US-13; A1067; AGENT-15; [REC], OD-P-184)
+
+Date: 2026-12-25. Status: [REC] until a decision record adopts it (PERD P.2).
+
+- **What changed.** A minor change in place. In the section OBSERVED_STATE the fact `classification` is a name of `enums.v1` or of `enums.v3`. It was a name of `enums.v1` only. The payloads of TRUST_REFUSED and EXPLANATION_RENDERED are each a choice with one form, so a later form is a new branch of a union, which `docs/api/v1-compatibility.md` lists as additive.
+- **Why.** The core has written the names of `enums.v3` since A1067, and the view serves what the Record holds. For the four renamed classifications the served body was therefore refused by whoever checked it: ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED, FINALITY_PENDING, COMPENSATION_PENDING and COMPENSATION_CONFIRMED. The free rehearsal of US-13 found it.
+- **Why both.** A Record written before A1067 holds the old names, and stored history is not rewritten.
+- **Migration note.** Additive: every body that was valid stays valid. A reader that switches over the classification must know both names of each of the four. `reconstruction.v3` is pinned by digest and does not change.
+- **Tests.** `tools/contracts/test_rec19_reconstruction_v4.py` (the sixth named change; all sixteen names and four that are refused); fixtures `classification_as_the_core_records_it.json`, `classification_of_an_older_record.json` and `classification_is_a_receipt_state.json`.
+
 ## record-event.v4, minor 4.5: the reason and the capability on a refused write, and the GRANT_VOIDED release (REC-20; A1154, A1182, A1187; AGENT-15; [REC], OD-P-191)
 
 Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); the open entry is OD-P-191. Based on `main` after noema#1486; the 4.4 minor is merged.
@@ -698,6 +717,34 @@ Date: 2026-12-24. Status: ruled by A1862 (the queue and the priority leave the p
 - **Writers.** One, in the same change: `trust/recorder` `AppendSLAEvaluated` writes version 2 at 4.12, and `trust/clocks` `Evaluation.EventPayload` no longer returns the routing. They move together because `record/chain/writer_versions_test.go` refuses a writer whose version is not the table's. Nothing on `main` calls the writer; noema#1674 is its first caller.
 - **What the schema cannot say.** That the deadline is after the start, that the elapsed and remaining time agree with them, and that one decision records a clock once: the evaluation and the writer do, and their tests check it.
 - **Tests.** `tools/contracts/test_tru06_record_event_v412.py` (no version of the payload admits a queue, a priority or a re-route); `record/reconstruct/payload_sla_test.go`; `trust/recorder/sla_event_test.go` (no stored event holds a queue or a priority) and `trust/clocks/routing_test.go`; fixtures `fixtures/{valid,invalid}/sla-evaluated-payload.v2/` and `fixtures/{valid,invalid}/record-event.v{4,6}/SlaEvaluatedPayload__*.json`. The pins that list the definitions follow in `test_ben39_p1d.py`, `test_con10_record_event_v41.py`, `test_rec18_record_event_v44.py`, `test_rec18_record_event_versions.py`, `test_rec19_reconstruction_v4.py`, `internal/contracts/record_event_versions_test.go` and the reconstruction tests; the goldens gain the one event. No assertion is weakened.
+
+## record-event.v4, minor 4.14: three payloads, one event type, one security kind and one void reason (CON-10; A1956, A1957, A1960, A2303, A1062, A1828, Interim; TRU-15; CAP-01; AGENT-15)
+
+Date: 2026-12-24. Status: the rulings are **Interim**; one Founder approves this pull request (A111). One minor carries six additions, because six producers wait on the contract and each would otherwise take a minor of its own. Minor 4.14 also holds a second, independent additive change: main's TRU-21 (A2285) writes TRUST_REFUSED at 4.14 with its reason list in `enums.v5`. Both changes are additive, and `contracts/v1-public-surface.json` records each (SR2 on noema#1830).
+
+- **What changed.** A minor change in place (the file keeps its name) in `record-event.v4.json`, `record-event.v5.json` (byte for byte, A1062) and `record-event.v6.json` (references read from `common.v3`, A1828). One event type is added, `POLICY_NO_RULE_MATCHED`, last in the list (77 types).
+
+| Addition | What it is |
+|---|---|
+| `PlanCreatedPayload` (PLAN_CREATED) | `plan_id`, `decision_id`, `plan_hash`, `graph_version`, `intent_node` and `steps` (`step`, `node_id`, `capability_id`); optional `graph_id` and `admitting_edges`, in step order: `step_index`, `from_node` (the node depended on), `to_node` (the step's own node) |
+| `ConfirmationReceivedPayload` (CONFIRMATION_RECEIVED) | `confirmation_request_id`, `confirmation_id`, `accepted`, as written today; optional `approval` (`ConfirmationApproval`): `method`, `authenticated_at`, `channel`, `binding_hash`, `sig` (`ApprovalSignature`: `key_id`, `value`) |
+| `ExplanationRenderedPayload` (EXPLANATION_RENDERED) | `claims`, `validator_result`, `template_id`, `template_version`, as written today; optional `answer`: the answer document that was sent (`investigation-response.v1` `last_answer`) |
+| `POLICY_NO_RULE_MATCHED` and `PolicyNoRuleMatchedPayload` (A2303) | A new event type: a policy version was evaluated and no rule of it matched. `policy_id` and `policy_version`, the members of `PolicyEvaluatedPayload`, and nothing else |
+| `SecurityKind` `TRIPWIRE_RULES_REFUSED` | A tripwire document was refused at load (A1960) |
+| `GrantVoidReason` `CIRCUIT_OPEN` | The capability's circuit did not admit the call, told apart from the kill switch, which stays `WRITES_DISABLED` |
+
+- **Who writes PLAN_CREATED.** Trust (`core-trust`): PERD §32.2 lists it in the Trust group, and REQ-AUD-002 has a decision, its plan and its grant written together. It goes in the decision's own transaction, with the plan as its `object_ref`. `plan.v1` and its hash are unchanged. No parameter value is recorded.
+- **An evaluation that matched no rule.** `POLICY_EVALUATED` is unchanged: it names at least one rule, and a reader of 4.10 may rely on that. Dropping the bound inside a minor would break such a reader, which AGENT-15 calls a breaking change (A2303). The fact has its own type: Trust (`core-trust`) writes `POLICY_NO_RULE_MATCHED` in the decision's transaction, before DECISION_MADE, with the decision as its `object_ref`; for one decision a policy version has one of the two events, never both. A reader at an earlier minor refuses the type, as it does every type it does not list.
+- **No edge type.** An edge of `action-graph.v2` is a node, the node it depends on and a condition; the graph declares no type, so the payload names none. A step with several dependencies has one entry for each; a declared root has none. An empty list says every step is a root; an absent one says the edges were not recorded.
+- **The signature of an approval.** Ed25519, by Trust's key `trust.ed25519.<N>` (SoT §47.4), over the UTF-8 label `noema/confirmation-approval/v1`, one `0x00` byte, and the RFC 8785 (JCS) form of one object with exactly these members: `tenant_id`, `correlation_id`, `actor` (from the event); `confirmation_request_id`, `confirmation_id`, `accepted` (from the payload); `method`, `authenticated_at`, `channel`, `binding_hash` (from `approval`); `key_id` (from `sig`). All of them are in the event or its payload, so the event and Trust's public key are enough. The envelope is `sig` with `key_id` and `value`, as on every signed object: the Record's payload guard exempts a signature at `/sig/value` only. Example of the signed object: `{"accepted":true,"actor":"approver:usr_synth0001","authenticated_at":"2026-12-10T09:00:01Z","binding_hash":"sha256:…","channel":"staff_console","confirmation_id":"cfe_synth0001","confirmation_request_id":"cfr_synth0001","correlation_id":"corr_synth0001","key_id":"trust.ed25519.1","method":["hwk","user"],"tenant_id":"ten_synth01"}`.
+- **What the schema cannot say.** That `admitting_edges` are edges of the graph and name steps of the plan, that `plan_id` is the event's `object_ref`, that the signature verifies, and that `answer` says what `claims` say. The writers do and their tests check them.
+- **Text.** The text of a claim is `ShownText`: exactly what the Record's payload guard admits there (no run of five or more digits, or a whole money string, A331). The guard has no money exemption inside `answer`, and neither does the answer's own contract, which also refuses ten digits joined by commas (A317).
+- **Versions.** `record-event-versions.json`: PLAN_CREATED and POLICY_NO_RULE_MATCHED are written at 4.14. POLICY_EVALUATED stays at 4.10. CONFIRMATION_RECEIVED and EXPLANATION_RENDERED are 4.14 and also written as 3.0, because their writers do not change here. SECURITY_EVENT has no payload definition and stays 3.0; it lists 4.14, the version a writer of the new kind names. GRANT_VOIDED moves from 4.7 to 4.14; its writer reads the version from the table, so new voids carry 4.14 with the same members.
+- **The chain.** `record/chain` admits the kind and the reason at major 4 and 6 and refuses both on a "3.0" event, whose schema lists neither.
+- **Reconstruction.** `reconstruction.v4.json` binds the four payloads, and `record/reconstruct` serves them to the audit principal only, the signed approval included, because the audit principal is who checks it. An Ed25519 signature opens nothing: no signing key is derived from it.
+- **Writers.** None in this change.
+- **Migration note.** Additive for every stored event. The payload is not in the hashed body, only its hash is, so an event of the three types recorded as 3.0 still verifies, and what the two writers store today is of the new definitions, so it is served. An event of 4.7 with `GRANT_VOIDED` is unchanged. A void by an open circuit from before is `WRITES_DISABLED` and stays so. No event of the new type existed before. No migration is needed for the contract: the database constrains neither the reason nor the kind. The Go and Python types are regenerated (`make codegen`).
+- **Tests.** `tools/contracts/test_g2_record_event_v414.py`; `tools/contracts/test_a2303_policy_no_rule_matched.py`; `record/reconstruct/payload_no_rule_matched_test.go`; `record/chain/minor_414_test.go`; `record/reconstruct/payload_414_test.go` and `payload_text_test.go`; fixtures `fixtures/{valid,invalid}/record-event.v{4,6}/{PlanCreated,ConfirmationReceived,ExplanationRendered,PolicyNoRuleMatched}Payload__*.json`, `grant_voided_circuit_open.json` and `security_event_tripwire_rules_refused.json`.
 
 ## record-event.v4, minor 4.13: HANDOFF_OPENED, an operator opened a handoff (EXE-18; A1879, A1891, A1828, A1863; AGENT-15)
 
@@ -852,6 +899,27 @@ Four new schemas; no existing file is edited.
 - **Migration note.** These are new schemas: nothing is migrated and nothing produces them yet. The task named a pack field `agent_requires_step_up`; A1557 ruled "a pack rule may require STEP_UP by actor kind", so it is rule params, not a pack member, and no pack version is needed.
 - **Tests.** `tools/contracts/test_ben39_p1b.py` and `tools/contracts/test_a1728_reply_contradictions.py` (A1728: the progress and outcome matrix, one invalid fixture per contradiction); fixtures `{valid,invalid}/{action-proposal,agent-key-list,proposal-reply,assurance-requirement}`.
 
+## enums.v5: the reason of a capability with no mode setting (TRU-21; ruling A2285; AGENT-15; 26 Dec 2026)
+
+`schemas/enums.v5.json` sits beside `enums.v4.json`, which is not edited (`tools/contracts/test_a2285_enums_v5.py` pins it and v1 to v3).
+
+- **What changed.** `CoreReasonCode` gains one code at its end, `CAPABILITY_MODE_NOT_SET`: a write refused because the enterprise never set a mode for its capability, so the capability is inactive (REQ-TRU-017). Every other list, value, order and description is v4's.
+- **It is not `MODE_NOT_ENABLED`.** That code is a Mode 2 proposal refused because the deployment does not enable the mode (REQ-TRU-011). This one is about the mode of one capability of one tenant.
+- **Who reads it.** `decision-record.v2` at minor 2.1 and `decision-record.v3` at minor 3.1 (`reason_codes`), and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6` at minor 4.14. `PolicyEvaluatedPayload` keeps the list of `enums.v3`: a policy never states this reason.
+- **Compatibility.**
+
+  | Writer or stored document | Reader | Result |
+  |---|---|---|
+  | A stored record at 2.0 | The schema at 2.1 | Valid, unchanged |
+  | A new record without the code (it says 2.0) | A reader pinned to the schema at 2.0 | Valid |
+  | A new record with the code (it says 2.1) | The schema at 2.1 | Valid |
+  | A new record with the code (it says 2.1) | A reader pinned to the schema at 2.0 | **Refused**: the code is not in its list. No such reader is in this repository |
+
+- **An agent.** `errors.v5` maps no class to the code, so an agent is shown the one generic class, `UNDETERMINED` (A1717, OD-P-230), never the code. Which class it should have is the Founder's.
+- **The registry.** `state-registry.md` lists the code in the row of the Decision Record's `reason_codes`; the same line goes into the docs repository's copy.
+- **Migration note.** Additive; the note is in [INVENTORY.md](INVENTORY.md). No stored record is migrated.
+- **Tests.** `tools/contracts/test_a2285_enums_v5.py`; `services/core/trust/recorder/mode_not_set_test.go` (the stored record and its event); fixtures `{valid,invalid}/enums.v5`, `valid/decision-record.v{2,3}/reject_capability_mode_not_set.json`, `valid/record-event.v{4,6}/TrustRefusedPayload__a_capability_with_no_mode_set.json`.
+
 ## enums.v4, common.v3 and errors.v5: the Mode 2 agent's lists, ids and coarse reason classes (BEN-39 P1a; rulings A1490 and its amendments, A1512, A1618; AGENT-15)
 
 `schemas/enums.v4.json`, `schemas/common.v3.json` and `schemas/errors.v5.json` sit beside the versions they extend; `enums.v3`, `common.v2` and `errors.v4` (and every earlier version) are not edited (`tools/contracts/test_ben39_p1a.py` pins their SHA-256). Four carried descriptions are reworded in the new versions because they named a pack or an industry (`ConsequenceLevel`, `Finality`, `Vertical`, `ResourceRef`; INV-14, the neutrality guard's ratchet); every value, pattern and type is carried unchanged.
@@ -936,6 +1004,7 @@ Four new schemas; no existing file is edited.
 - **Cross-rules (packcheck, `check_ranking_features`).** The weights total exactly 1; each field is a `candidate_features` row whose value type and filter fit its kind; a unit field is a declared STRING row with a value set; a feature id is used once; each of tolerance, temporal, alias and categorical at most once; a node's expected values are rows of the table with a value of the row's set.
 - **Additions of A1087** (optional members of `3.0`, added before `pack.v3` merged, so no version bump of its own; AGENT-15). `archetype_bindings[]` `{capability_id, archetype}` with the four neutral archetypes of A1071: a capability with no entry has none and the core runs nothing for it. `outcome_bindings[].subject_variable`: the predicate variable that names the subject; absent, a reader that needs one refuses. The fintech pack declares both, and its `units[]`.
 - **Addition of A1108** (an optional member of `3.0`, added before `pack.v3` merged, so no version bump of its own; AGENT-15). `candidate_features[].source_role`: which role of the core's SourceReader port fills the field, from a closed neutral list (`platform/sourceread/roles.go`; the schema holds the same one). No two rows take one role. A row with none is not filled from a source record. The fintech pack gives every row one.
+- **Addition of AMB-03** (24 Dec 2026, AGENT-15, optional). The role `PARTY_CONTAINER_SUFFIX`: the last four digits of what the other party holds, where the source states them. A label shows it, and a question asks by it, only when every offered candidate has it; `disambiguation.display_template_fallback` (`intent-node.v2`) is the wording for a set in which one lacks it.
 - **Cross-rules of A1087, A1088 and A1097 (packcheck).** An archetype binding is of a declared, non-prohibited write capability, once, one capability per archetype. `subject_variable` is one of the binding's variables and not the EPOCH one. A currency unit is in `units[]` and in `currencies.json`, with the table's exponent; every value a unit field offers is a declared unit. A candidate field is declared once.
 - **Manifest.** `packs/schemas/manifest.v2.json` lists the matcher file as kind `party_matcher` (`party_matcher*.json`); v1 is frozen. packcheck reads a manifest named `manifest.v2.json` at v2.
 - **Migration note.** See `INVENTORY.md`. No producer or consumer reads `pack.v3` yet; the fintech pack, the core loader and the model service move in later commits of the same pull request.
@@ -945,6 +1014,7 @@ Four new schemas; no existing file is edited.
 
 - **What changed.** `schemas/candidates-request.v3.json` is new beside v2, which is not edited. It is v2 whose `filters` may be empty: the search of a resource kind with no time window. `pack.v3` (not yet released) gains an optional `resource_kinds` map whose one member is `time_bounded`.
 - **Migration note.** None for existing documents. A kind that is not listed, or has no `time_bounded`, is time-bounded and is still asked with v2.
+- **Addition (AMB-01, 24 Dec 2026; US-07, EC-A13; AGENT-15).** `resource_kinds.<kind>.reference_format` {`prefix`, `min_digits`, `max_digits`}, optional: how a person writes the reference of a resource of the kind ("Where is TX2077?"). It holds parts and no pattern. The core matches it over the words of a message; the model service does not read it. See the migration note in `INVENTORY.md`.
 
 
 ## 2026-12-16 · approval-packet.v2 (UND-GW1, ruling A1337; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
@@ -985,6 +1055,11 @@ Four new schemas; no existing file is edited.
 - **One destination.** `destination` is `CONSOLE_ONLY` and nothing else. No connector, channel, address or credential is a member.
 - **Migration note.** Nothing published reads or writes these contracts before this release, so there is nothing to migrate. A tenant set up earlier has no setting until `modeinit` runs for it again; until then its handoffs wait in the console and an opening verifies none of them.
 - **When a destination is added.** It is minor 1.1 of all three: the new value, the members it needs, and a rule that ties them together. A 1.0 reader refuses the new value rather than guess.
+## 2026-12-24 · recon-rule-set.v1 `pending_markers[]` gains `wait_seconds` (RES-05; REQ-RES-005, REQ-RES-001; A31, A160; AGENT-15)
+
+- **What changed.** A pending marker of the pack's reconciliation rule set gains an optional `wait_seconds`, a whole number of seconds of at least 0: for how long after the source's own time a fact with one of the marked values is worth waiting for. Example: `{"entity": "settlement", "field": "state", "values": ["PENDING"], "wait_seconds": 60}` (60 is an example, not a value to use). Absent, or 0, nothing waits and the answer is routed as before. It is never a verdict and permits no write.
+- **Migration note.** Additive: every rule set that validated before still does, in version 1 and version 2, and no version is bumped. The core's loader refuses an unknown member, so a pack may carry the member only once the core that reads it has merged (`trust/reconcile/pending.go`). The Go and Pydantic models are regenerated; the TypeScript set does not hold this contract. No pack value is set here: it is a decision for the pack's owner (AGENT-16).
+- **Tests.** `tools/contracts/test_recon_rule_set.py`, `tools/packcheck/test_packcheck.py::ReconRuleSet`, two valid and four invalid fixtures in `contracts/fixtures/{valid,invalid}/recon-rule-set/`.
 
 ## mode-held-payload.v1: a stored GOVERNED that runs in ASSISTED (EXE-18; A2121; REQ-TRU-017, REQ-AUD-001; AGENT-15; 25 Dec 2026)
 

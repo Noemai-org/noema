@@ -43,6 +43,9 @@ func (s *trustStandIn) issueCreateFor(ctx context.Context, ref string) (string, 
 	if err != nil {
 		return "", err
 	}
+	if err := testpg.AdmitIntent(ctx, s.admin, tenant, correlation, g.IntentHash); err != nil { // a grant whose case has no stored intent is not spent (INP-01)
+		return "", fmt.Errorf("store intent: %w", err)
+	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`, g.DecisionID, tenant, testpg.DecisionDocJSON(g.DecisionID, tenant, g.IntentHash, g.PolicyVersion, g.CorrelationID)); err != nil {
 		return "", fmt.Errorf("store decision: %w", err)
 	}

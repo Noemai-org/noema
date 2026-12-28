@@ -29,6 +29,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
 
+## Excused: `enums.v4.json` (TRU-21, A2285)
+
+`enums.v5` is v4 plus one core reason code, `CAPABILITY_MODE_NOT_SET`. Every list and value of v4 stays correct, and only the schemas that carry the reason of a Trust refusal read v5 (`decision-record.v2` and `v3`, and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6`). It becomes legacy when a ruling moves the other contracts to v5.
+
 ## Excused: `intent-object.v4.json` (BEN-39 P1c)
 
 `intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
@@ -48,6 +52,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 ## Excused: `approval-packet.v1.json` and `packet_labels.v1.json`
 
 Both are superseded by a version 2 and neither is marked legacy (A1449). The core still builds, stores and checks the approval packet as version 1 (`services/core/trust/approvalpacket`, `cmd/core/approval_packet_route.go`, migration 0053); `packet_labels.v1.json` is unread, and the ruling removed the mark. The reasons are in `legacy-versions.json`, `not_legacy`.
+
+## Excused: `packet_labels.v2.json`
+
+`packet_labels.v3.json` is version 2 plus only the optional member `confirmed`, the texts of a write that is not governed and that a rule asks a person about (TRU-07, A1967). Both packs still say 2.0, and packcheck checks each file against the version it says. Version 2 becomes legacy when the packs say 3.0.
 
 ## The legacy versions
 

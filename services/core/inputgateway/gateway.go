@@ -90,6 +90,7 @@ type Received struct {
 	Locale    string // empty when the client sent no locale_hint; the key is then left out
 	InputHash string
 	ObjectRef string // minted by the gateway before the append (A184): the object_ref of the event
+	Linked    string // the ended conversation this input continues in a new one (INP-01); empty for every other input, and the key is then left out
 }
 
 // Prior is an earlier INPUT_RECEIVED of the same tenant and principal for the same request_id, within the window.
@@ -126,6 +127,8 @@ type Config struct {
 	// an error refuses the input with ErrInvalidInput and the same fixed answer for a pack that does not exist and for one the tenant is not bound to (A1361, INV-12). The gateway
 	// reads no pack itself.
 	PackAdmission func(tenantID, declared string) error
+	// Bind, when set, says which investigation a follow-up belongs to (INP-01). Nil: a conversation_ref is read and nothing is done with it.
+	Bind Bind
 	// Logger, when set, gets one line for every 503 the handler answers: which branch refused and the correlation ID, never the body (A1103). Give it the process's redacted logger.
 	Logger *slog.Logger
 }
@@ -141,6 +144,8 @@ type Gateway struct {
 	locks   keyedLock
 	log     *slog.Logger
 	packs   func(tenantID, declared string) error
+	bind    Bind
+	packOf  PackOf
 }
 
 // New refuses a configuration with a missing part.
@@ -151,7 +156,7 @@ func New(c Config) (*Gateway, error) {
 	if len(c.HashKey) < minHashKey {
 		return nil, errors.New(prefix + "a hash key of at least 32 bytes is required")
 	}
-	return &Gateway{rec: c.Recorder, idx: c.Index, start: c.Start, ids: c.IDs, maxBody: c.MaxBody, key: append([]byte(nil), c.HashKey...), log: c.Logger, packs: c.PackAdmission}, nil
+	return &Gateway{rec: c.Recorder, idx: c.Index, start: c.Start, ids: c.IDs, maxBody: c.MaxBody, key: append([]byte(nil), c.HashKey...), log: c.Logger, packs: c.PackAdmission, bind: c.Bind}, nil
 }
 
 var (
@@ -183,6 +188,9 @@ func (g *Gateway) Accept(ctx context.Context, id Identity, raw []byte) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
+	if in.packRef, err = g.packOfFollowUp(ctx, id, in); err != nil {
+		return Result{}, err
+	}
 	if g.packs != nil {
 		if err := g.packs(id.TenantID, in.packRef); err != nil {
 			return Result{}, fmt.Errorf("%w: the pack is not one this tenant may use", ErrInvalidInput) // one answer for an unknown pack and an unbound one; the error names neither (AGENT-13)
@@ -210,7 +218,7 @@ func (g *Gateway) Accept(ctx context.Context, id Identity, raw []byte) (Result, 
 			// was stored, and nothing else would ever start it. So the retry calls Start again for the same recorded input; Start is idempotent per recorded input (the
 			// investigation store of noema#490), so a turn that did start is found, not run twice. If this Start fails too, the client is told so.
 			if err := g.start(ctx, turnOf(id, prior.CorrelationID, in, prior.Ref)); err != nil {
-				return Result{}, fmt.Errorf("%w: %v", ErrStart, err)
+				return Result{}, started(err)
 			}
 			return Result{CorrelationID: prior.CorrelationID, Input: prior.Ref, Deduplicated: true}, nil
 		}
@@ -221,23 +229,23 @@ func (g *Gateway) Accept(ctx context.Context, id Identity, raw []byte) (Result, 
 		}
 		return Result{}, ErrRequestIDReused
 	}
-	corr, err := g.ids.ID("corr")
+	corr, linked, err := g.chainOf(ctx, id, in)
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: correlation id: %v", ErrRecord, err)
+		return Result{}, err
 	}
 	// A184: the object_ref is an ID the core mints, not "req_" and the digits of the client's request id (which a client chooses). If none can be minted nothing is appended.
 	objectRef, err := g.ids.ID("req")
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: object reference: %v", ErrRecord, err)
 	}
-	ref, err := g.rec.Received(ctx, id, corr, Received{RequestID: in.requestID, Channel: in.channel, Locale: in.locale, InputHash: in.hash, ObjectRef: objectRef})
+	ref, err := g.rec.Received(ctx, id, corr, Received{RequestID: in.requestID, Channel: in.channel, Locale: in.locale, InputHash: in.hash, ObjectRef: objectRef, Linked: linked})
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
 	unlock() // a redelivery from here on finds the event in the Record; the turn can take as long as it takes
 	locked = false
 	if err := g.start(ctx, turnOf(id, corr, in, ref)); err != nil {
-		return Result{}, fmt.Errorf("%w: %v", ErrStart, err)
+		return Result{}, started(err)
 	}
 	return Result{CorrelationID: corr, Input: ref}, nil
 }
@@ -472,3 +480,9 @@ func (k *keyedLock) lock(key string) (unlock func()) {
 
 // SetLogger sets the logger of the 503 line (Config.Logger) after construction; the composition root calls it once, before the route is served. It is not safe to call while serving.
 func (g *Gateway) SetLogger(l *slog.Logger) { g.log = l }
+
+// SetBind sets how a follow-up finds its investigation (Config.Bind) after construction; the composition root calls it once, before the route is served. It is not safe to call while serving.
+func (g *Gateway) SetBind(b Bind) { g.bind = b }
+
+// SetPackOf sets how the pack of a follow-up is found, once and before the route is served, like SetBind. Without it a follow-up runs in the pack its body declares.
+func (g *Gateway) SetPackOf(p PackOf) { g.packOf = p }

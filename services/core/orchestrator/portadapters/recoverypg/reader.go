@@ -83,17 +83,17 @@ func New(pools map[string]*pgxpool.Pool, decisions Decisions, states []orchestra
 
 var tenantRe = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 
-// idleSQL takes the tenant's rows in the configured states whose last move is older than the idle age on the database's own clock, oldest first, at most the batch. The tenant is in the
+// idleSQL takes the tenant's rows in the configured states whose last move is older than the idle age on the database's own clock, oldest first, at most the batch, and only those after the place. The tenant is in the
 // WHERE and, under forced row-level security, in the login: a wrong pool and a wrong argument each stay harmless alone.
-const idleSQL = `SELECT tenant_id, investigation_id, state, state_version, input_received_ref, correlation_id, principal_ref
+const idleSQL = `SELECT tenant_id, investigation_id, state, state_version, input_received_ref, correlation_id, principal_ref, updated_at
 FROM investigation
-WHERE tenant_id = $1 AND state = ANY ($2) AND updated_at < now() - ($3::double precision * interval '1 millisecond')
+WHERE tenant_id = $1 AND state = ANY ($2) AND updated_at < now() - ($3::double precision * interval '1 millisecond') AND ($5::timestamptz IS NULL OR (updated_at, investigation_id) > ($5, $6))
 ORDER BY updated_at, investigation_id LIMIT $4`
 
 // Idle lists the tenant's idle investigations (recovery.Reader). A question that is not complete (no deadline, a tenant outside its pattern, an idle age or a limit below one) is
 // refused before any query; a tenant with no login is ErrNoPool. A read that cannot be answered, on either side, is an error and never an empty list. A correlation with no recorded
 // ALLOW gives a candidate with no decision, which the activity sends to a person.
-func (r *Reader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int) ([]recovery.Candidate, error) {
+func (r *Reader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int, after recovery.Place) ([]recovery.Candidate, error) {
 	if r == nil || r.decisions == nil {
 		return nil, ErrConfig
 	}
@@ -111,7 +111,11 @@ func (r *Reader) Idle(ctx context.Context, tenantID string, idleMS int64, limit 
 		return nil, errRead
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() // a read-only transaction has nothing to lose
-	rows, err := tx.Query(ctx, idleSQL, tenantID, r.states, float64(idleMS), limit)
+	var movedAt *time.Time                                         // none: from the first row
+	if after != (recovery.Place{}) {
+		movedAt = &after.MovedAt
+	}
+	rows, err := tx.Query(ctx, idleSQL, tenantID, r.states, float64(idleMS), limit, movedAt, after.InvestigationID)
 	if err != nil {
 		return nil, errRead
 	}
@@ -119,7 +123,7 @@ func (r *Reader) Idle(ctx context.Context, tenantID string, idleMS int64, limit 
 	for rows.Next() {
 		var c recovery.Candidate
 		var state string
-		if err := rows.Scan(&c.TenantID, &c.Investigation.ID, &state, &c.Investigation.Version, &c.InputReceivedRef, &c.CorrelationID, &c.PrincipalRef); err != nil {
+		if err := rows.Scan(&c.TenantID, &c.Investigation.ID, &state, &c.Investigation.Version, &c.InputReceivedRef, &c.CorrelationID, &c.PrincipalRef, &c.MovedAt); err != nil {
 			rows.Close()
 			return nil, errRead
 		}

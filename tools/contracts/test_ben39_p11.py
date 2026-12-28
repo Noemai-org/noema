@@ -16,7 +16,7 @@ import legacy_versions  # noqa: E402
 
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
 V5 = SCHEMA_DIR / "reconstruction.v5.json"
-V4_SHA256 = "c9ea5742e2b3d999fafda8154743e652a53c48d7a42ccaacba16c795b1995dda"
+V4_SHA256 = "3948b2f762b25ec9a46b5551d10e70cb4950d61738e541477f8dc85bb74c04be"
 PREFIX = "https://contracts.noema.invalid/"
 REQUEST_IDS = ["agent_id", "capability_id", "delegation_ref", "kid", "proposal_id", "request_id"]
 
