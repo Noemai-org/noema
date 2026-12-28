@@ -11,7 +11,7 @@ import (
 var ErrNoTarget = errors.New("orchestrator: the intent names no resolved target, so no evidence was read")
 
 // askUnresolved puts an intent that is not resolved to Trust and takes the arrow of what Trust decides (AMB-02; PERD 28.2, "an intent-level clarify via Trust"; REQ-TRU-001, REQ-AMB-004, REQ-AMB-006).
-// No evidence is read, because there is no target to read it for, and none is claimed: Trust is given an empty reference and decides before the gate that needs one. A question or a handoff
+// No evidence is read, because there is no target to read it for, and none is claimed: Trust is given an empty reference and decides before the gate that needs one. A question, a handoff or a refusal
 // is taken only under the identifier of the decision that recorded it, so nobody is said to have been asked when nobody was. Trust that cannot decide (UNKNOWN) blocks the investigation, as
 // from any evaluation. Everything else, an ALLOW, a CONFIRM, a WAIT or any grant, is not an answer an unresolved intent can have: nothing moves and nothing is handed on (INV-03).
 func (u *run) askUnresolved(intentRef string) (Result, error) {
@@ -23,11 +23,11 @@ func (u *run) askUnresolved(intentRef string) (Result, error) {
 		return u.result(""), fmt.Errorf("%w: a grant or a read for an unresolved intent", ErrBadPortAnswer)
 	}
 	switch d.Outcome {
-	case contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeESCALATE:
+	case contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeESCALATE, contracts.EnumsV1DecisionOutcomeREJECT:
 		if !plainID(d.ID) {
 			return u.result(""), fmt.Errorf("%w: %s with no recorded decision", ErrBadPortAnswer, d.Outcome)
 		}
-	case contracts.EnumsV1DecisionOutcomeREJECT, contracts.EnumsV1DecisionOutcomeUNKNOWN:
+	case contracts.EnumsV1DecisionOutcomeUNKNOWN:
 	default:
 		return u.result(""), fmt.Errorf("%w: decision outcome %q for an unresolved intent", ErrBadPortAnswer, d.Outcome)
 	}
