@@ -17,7 +17,7 @@ import (
 // matrixExercisedRoles are the roles runMatrix attacks every tenant table with (the group role of each actor). runMatrix asserts that its actors are exactly these roles.
 var matrixExercisedRoles = map[string]bool{
 	"trust_rw": true, "execution_rw": true, "outcome_rw": true, "evidence_rw": true, "orchestrator_rw": true, "record_read": true,
-	"record_emitter": true, "record_verify": true, "evidence_verify": true, "noema_migrator": true,
+	"record_emitter": true, "record_verify": true, "record_verify_result": true, "evidence_verify": true, "noema_migrator": true,
 }
 
 // assertActorsAreTheExercisedRoles fails when the matrix attacks a role that matrixExercisedRoles does not list, or lists a role that no actor attacks, so the list the catalog
