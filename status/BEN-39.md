@@ -777,3 +777,15 @@ Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every wr
 - Kept, and now the whole of this PR: the agent edge in `proposalgateway` (the agent's own request rate asked first after a valid session, the denial throttle held under a lock of the principal and the target, `limits.go`, `journal.go`, `settle.go`, `security.go`, `p7_rate_test.go`, `journal_limits_db_test.go`), which main does not have. No limit value is chosen in non-test code (AGENT-16).
 - CONFLICT noted and settled by order of merge, for SR: P7 said "agents' writes only" and main says "every write". Main is later in committed work and agrees with A1726's reading that a Mode 1 change is its own PR (it was split out as TRU-11); the agent-only wrapper would now make a person's write unrated, so it is removed.
 - Checks: `go vet ./...` clean; lint, the neutrality guard and the hard_code test run before the push. The database tests need `pgsodium` and run in CI.
+
+## Merge of main (G2-core #1830 and EXE-16 #1942), 28 Dec 2026 (BO2, A2199 standing authority)
+- `cmd/core/compose.go`: main removed the escalation plumbing (the case system left the core, EXE-16) and builds the worker with `buildComposedWorker` and `rw.plug`. This PR's Mode 2 composition stays and is placed on top of that: `buildAgentIngress` right after the components (without `plugEscalationPlan`, which no longer exists), `AgentKeys: agentKeysOf(ingress)` into `buildWritePath` beside main's `Obs`, and `proposalHandler` after `rw.plug`.
+- `compose_writepath.go` and `execution_side.go`: both sides' fields kept (`AgentKeys` with main's `Circuits` and `Obs`).
+- `wire_readiness_test.go`: main's field list plus `"Proposals"`.
+- Checked: `go vet ./...` clean; lint, neutrality guard, hard_code test, `make codegen-check` and the contracts tests pass. The database-backed tests of `cmd/core` cannot run here (no `pgsodium`; the two proposal tests that need a Record fail the same way on a clean main); CI is the evidence.
+
+## CI on the merge head `5723532cb` (28 Dec 2026, BO2)
+- `tests (0)` failed two guard tests of main (`obs06_wiring_test.go`), both caused by my merge, not by main:
+  - `TestTheCompositionHandsTheMetricsToEveryCallSite` (`compose_writepath.go` no longer contained `Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}`, nor `compose.go` `Log: c.AccessLog, Obs: d.Obs})`): I had appended `AgentKeys` after `Obs`. The field now comes before the guarded run of fields, so the guard text is unchanged.
+  - `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` (`wire_proposals_mount.go` builds a `chain.Appender` that is neither observed nor named): named in the test's own list of appenders that are not observed, with the reason beside the other ten, as that list is designed for. Mode 2's edge appender (agent key list and proposal Record events) is not timed (NOT TIMED, OBS-06); plumbing `Obs` through `buildAgentIngress` is a follow-up if the Founder wants the append observed. Not a weakening: the guard still fails for any new unnamed appender.
+- `core` is the aggregate of the shards and failed only because of `tests (0)`.
