@@ -19,6 +19,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -197,6 +198,7 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 		}
 		w.pools["admin|"+tenant] = testpg.EmitterLogin(t, admin, dsn, tenant, "admin")
 		governedModes(t, w.pools["admin|"+tenant], twCap, twOther)
+		provisionTier(t, w.pools["admin|"+tenant], twConnector, twCommand) // every write goes through the tier gate (EXE-16, A2312)
 		w.parts.ExecutionPools[tenant] = w.pools["execution_rw|"+tenant]
 		polHash := "sha256:" + strings.Repeat("4", 64)
 		if err := testpg.PublishPolicyAt(t, admin, tenant, twPolicy, "1.0", &polHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
@@ -264,7 +266,7 @@ func (w *twWorld) issue(t *testing.T, tenant, principal, capability string) stri
 		t.Fatal(err)
 	}
 	w.mu.Lock()
-	w.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: 1, CapabilityID: capability, Registered: true, AdapterExists: true, Params: params, TimeoutMS: 5000,
+	w.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: 1, CapabilityID: capability, Registered: true, AdapterExists: true, Params: params, TimeoutMS: 5000, ConnectorRef: twConnector, ConnectorCommand: twCommand, MinConnectorTier: "A",
 		KeyFields: controller.KeyFields{SubjectRef: g.TargetRef, LogicalAction: "SYNTHETIC_ACT", ReasonCode: "SYNTHETIC", PolicyScope: twPolicy, LogicalResolutionEpoch: "1"}}
 	w.mu.Unlock()
 	return g.GrantID
@@ -352,4 +354,29 @@ func eventually(t *testing.T, what string, ok func() bool) {
 		}
 	}
 	t.Fatalf("not reached: %s", what)
+}
+
+// The SYNTHETIC connector and command the tripwire world's writes go through; each tenant holds a tier A qualification of them.
+const (
+	twConnector = "syn-tripwire"
+	twCommand   = "apply"
+)
+
+// provisionTier provisions a signed tier A qualification of the command for the tenant of the login, as the operator would (REQ-EXE-010). It is signed with the key the world's seams verify with (rcvQualKeys).
+func provisionTier(t *testing.T, admin *pgxpool.Pool, connectorRef, command string) {
+	t.Helper()
+	s, _ := rcvQualKeys(t)
+	lag := int64(120)
+	now := clock.System{}.Now().UTC()
+	rec := contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: connectorRef, Command: command, Tier: contracts.ConnectorQualificationRecordV1TierA,
+		QualifiedAt: contracts.CommonV1Timestamp(now.Add(-time.Hour).Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp(now.Add(48 * time.Hour).Format(time.RFC3339)),
+		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},
+		MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("c", 64))}
+	raw, err := s.Seal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(twCtx(t), `SELECT connector_qualification_provision($1)`, raw); err != nil {
+		t.Fatalf("provision: %v", err)
+	}
 }
