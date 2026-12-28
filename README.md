@@ -20,7 +20,7 @@ Two deployables, split at the model boundary. The **Go core** (`services/core`) 
 | `services/model/` | Python 3.13 model service (FastAPI, Pydantic v2), the only home of provider code | [`services/model/README.md`](services/model/README.md) |
 | `ui/` | Thin React and TypeScript front end; shows only state the backend has verified | see the folder |
 | `benchmark/` | Case generator, runner, scoring, hostility proxy, evil provider, qualification records and suites. Held-out material is never here | [`benchmark/README.md`](benchmark/README.md) |
-| `synthetic/` | Synthetic enterprise pieces: `mock_case`, `standin`, `toolfacade`, `webhook_relay`, `proposer_swap` and the AT run records | each folder's README |
+| `synthetic/` | Synthetic enterprise pieces: `mock_ledger` (the write target), `mock_customer`, `mock_switch`, `mock_destination`, `mock_record`, `standin`, `toolfacade`, `webhook_relay`, `proposer_swap` and the AT run records | each folder's README |
 | `deploy/compose/` | Docker Compose, six networks, the connection matrix, local secrets and TLS scripts | [`deploy/compose/README.md`](deploy/compose/README.md) |
 | `deploy/vellum/` | Vellum Bank on a pinned, unmodified Apache Fineract: the pin and its verifier are built; the compose profile is not | [`deploy/vellum/README.md`](deploy/vellum/README.md) |
 | `tools/` | CI checks, architecture lint, codegen, packcheck, contract validation, vendored-copy tools | [`tools/ci/README.md`](tools/ci/README.md), [`tools/vendor/README.md`](tools/vendor/README.md), [`tools/packcheck/README.md`](tools/packcheck/README.md) |

@@ -29,8 +29,8 @@ import (
 //
 // SYNTHETIC (AGENT-25). It says nothing about how Tushe behaves.
 const (
-	standinBaseFile    = adapterTestdata + "standin_recordings.json"
-	standinFaultedFile = adapterTestdata + "standin_faulted_recordings.json"
+	standinBaseFile    = "../../../../services/core/adapters/synthetic_tushe/testdata/" + "standin_recordings.json"
+	standinFaultedFile = "../../../../services/core/adapters/synthetic_tushe/testdata/" + "standin_faulted_recordings.json"
 	standinRecordEnv   = "NOEMA_RECORD_STANDIN_FAULTED"
 )
 

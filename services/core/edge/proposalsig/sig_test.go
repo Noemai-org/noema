@@ -37,7 +37,7 @@ func key(t testing.TB) *ecdsa.PrivateKey {
 func scope() proposalsig.Scope {
 	return proposalsig.Scope{Audience: "noema-core", Tenant: "ten_SYNTH01", Method: "POST", Path: "/v1/proposals",
 		BodySHA256: "sha256:" + strings.Repeat("ab", 32), TokenSHA256: "sha256:" + strings.Repeat("cd", 32),
-		Kid: "agk_SYNTH01", Created: t0.Unix(), Expires: t0.Add(30 * time.Second).Unix(), Nonce: "bm9uY2Utc3ludGgtMDE"}
+		Kid: "agk_SYNTH01", Created: t0.Unix(), Expires: t0.Add(30 * time.Second).Unix(), Nonce: "bm9uY2Utc3ludGgtMDEyMzQ1Njc"}
 }
 
 // sign is the agent's side: ES256 over SHA-256 of the message, r||s, low-S, base64url.
@@ -110,7 +110,7 @@ func TestEveryMemberOfTheScopeIsSigned(t *testing.T) {
 		"kid":      func(x *proposalsig.Scope) { x.Kid = "agk_SYNTH02" },
 		"created":  func(x *proposalsig.Scope) { x.Created-- },
 		"expires":  func(x *proposalsig.Scope) { x.Expires-- },
-		"nonce":    func(x *proposalsig.Scope) { x.Nonce = "bm9uY2Utc3ludGgtMDI" },
+		"nonce":    func(x *proposalsig.Scope) { x.Nonce = "bm9uY2Utc3ludGgtMDIyMzQ1Njc" },
 	}
 	for name, change := range changes {
 		got := s
@@ -251,7 +251,7 @@ func TestTheHeaderIsParsedStrictly(t *testing.T) {
 		"a padded signature":          {strings.Replace(line, "sig="+sig, "sig="+sig+"==", 1)},
 		"a short signature":           {strings.Replace(line, "sig="+sig, "sig="+sig[:80], 1)},
 		"a nonce too short":           {strings.Replace(line, "nonce="+s.Nonce, "nonce=abc", 1)},
-		"a nonce of other characters": {strings.Replace(line, "nonce="+s.Nonce, "nonce=bm9uY2U/c3ludGgtMDE", 1)},
+		"a nonce of other characters": {strings.Replace(line, "nonce="+s.Nonce, "nonce=bm9uY2U/c3ludGgtMDEyMzQ1Njc", 1)},
 		"a quoted value":              {strings.Replace(line, "kid=agk_SYNTH01", `kid="agk_SYNTH01"`, 1)},
 		"no separator space":          {strings.Replace(line, ", ", ",", -1)},
 	}
@@ -273,7 +273,7 @@ func TestTheMessageIsDomainSeparated(t *testing.T) {
 		t.Fatalf("message %q", m[:40])
 	}
 	want := `{"aud":"noema-core","body_sha256":"sha256:` + strings.Repeat("ab", 32) + `","created":` + fmt.Sprint(t0.Unix()) + `,"expires":` + fmt.Sprint(t0.Add(30*time.Second).Unix()) +
-		`,"kid":"agk_SYNTH01","method":"POST","nonce":"bm9uY2Utc3ludGgtMDE","path":"/v1/proposals","tenant_id":"ten_SYNTH01","token_sha256":"sha256:` + strings.Repeat("cd", 32) + `"}`
+		`,"kid":"agk_SYNTH01","method":"POST","nonce":"bm9uY2Utc3ludGgtMDEyMzQ1Njc","path":"/v1/proposals","tenant_id":"ten_SYNTH01","token_sha256":"sha256:` + strings.Repeat("cd", 32) + `"}`
 	if got := strings.TrimPrefix(string(m), proposalsig.Label+"\x00"); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}

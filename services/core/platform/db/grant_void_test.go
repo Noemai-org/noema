@@ -31,7 +31,7 @@ import (
 const (
 	conflictClass = "VERSION_CONFLICT_409_412"
 	// conflictRaw is what the Ledger stores for the refusal the real mock-case gives: the adapter class, then the raw
-	// code "409:VERSION_MISMATCH" (services/core/adapters/synthetic_tushe/README.md).
+	// code "409:VERSION_MISMATCH".
 	conflictRaw = conflictClass + ":409:VERSION_MISMATCH"
 	voidGrant1  = `UPDATE decision_grant SET status = 'VOID' WHERE grant_id = 'grt_1'`
 )

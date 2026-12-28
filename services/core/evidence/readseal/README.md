@@ -1,6 +1,6 @@
 # services/core/evidence/readseal
 
-Date: 2026-12-06 · Status: built and tested with fakes; `Adapter` not composed in `cmd/core`
+Date: 2026-12-23 · Status: built and tested; `Adapter` composed in `cmd/core` (`compose_evidence_adapter.go`, `compose_held_evidence.go`)
 
 ## What this is for
 
@@ -16,9 +16,10 @@ The adapter for the orchestrator's Evidence port. For an intent reference `int_<
 
 `Adapter.Read(ctx, Session, intentRef)` with these refusals: not wired (`ErrNotWired`; no defaults, AGENT-16), no deadline, no session or wrong tenant, bad intent reference, an intent of another tenant or principal (answers as not found), no resolved transaction slot, an empty set (never sealed, INV-17), an incomplete reconciliation. The Record comes first: a failed record stops the run. Seal is one transaction of the tenant's Trust login. `Unavailable` is true if any item is UNAVAILABLE, UNKNOWN or UNAUTHORIZED. Tests use fakes (no database). Since EVD-07 slice 1 its read ports take `platform/sourceread.Scope`, and it imports nothing from `adapters`; `portread.PortScoped` hands it the adapter-typed reader until slice 2.
 
+`Adapter.Fresh(ctx, Session, correlationID, targetRef)` (`fresh.go`, RES-04, REQ-RES-004) reads a write's target again at E7, between the grant and the dispatch. It uses the same sources and reconciler, records each item with `read_by` `EXECUTION_REVALIDATION`, and returns the items, the classification and each source's version token. It opens and seals no snapshot. The caller (`cmd/core/compose_compensation.go`) judges what the answer means for the write.
+
 ## What is not done
 
-- No `cmd/core` file imports this package (grep). Only its `Classified` type is used, by `orchestrator/portadapters/trust/reconciler` and `evidence/reconciler`; the `Adapter` itself has no composition in the files read. The old README said the real Reconciler was missing; `evidence/reconciler` now exists.
 - A cross-tenant and cross-principal test over Postgres belongs to the first real wiring.
 
 ## Blockers and constraints
@@ -27,7 +28,7 @@ The adapter for the orchestrator's Evidence port. For an intent reference `int_<
 
 ## What it needs
 
-EL composition; the pack's slot and resource kind; EDG-01 slice 3c (as the old README says).
+The pack's slot and resource kind; EDG-01 slice 3c (as the old README says).
 
 ## Works with
 

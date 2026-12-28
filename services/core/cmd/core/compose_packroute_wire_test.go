@@ -1,7 +1,7 @@
 package main
 
 // TRU-19 (A1174, A1180, A1161; N16; REQ-TRU-016, REQ-SEC-004, REQ-OPS-003; INV-12, INV-14, INV-16; AGENT-13, AGENT-16): the composition routes the Trust ports only when it has pack sets,
-// needs the escalation graph and a Trust login for each served tenant to do it, and stops (never serves the single pack) when two packs of one tenant declare the same capability or node.
+// needs a database deadline and a Trust login for each served tenant to do it, and stops (never serves the single pack) when two packs of one tenant declare the same capability or node.
 // Every pack, tenant and login here is SYNTHETIC; the pools connect lazily and nothing is dialled.
 
 import (
@@ -27,12 +27,8 @@ func lazyLogin(t *testing.T) *pgxpool.Pool {
 	return p
 }
 
-func routedIn(t *testing.T, graph string) trustWiringIn {
+func routedIn(t *testing.T) trustWiringIn {
 	t.Helper()
-	env := envMap{}
-	if graph != "" {
-		env[EnvTrustEscalationGraph] = graph
-	}
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
@@ -41,26 +37,25 @@ func routedIn(t *testing.T, graph string) trustWiringIn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return trustWiringIn{Env: Env{Getenv: env.get}, Pack: own.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
+	return trustWiringIn{Env: Env{Getenv: envMap{}.get}, Pack: own.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
 }
 
 func TestWithNoPackSetsTheTrustPortsAreNotRouted(t *testing.T) {
-	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), nil, time.Second)
+	t.Parallel()
+	rt, err := buildRoutedTrust(routedIn(t), nil, time.Second)
 	if err != nil || rt != nil {
 		t.Fatalf("no sets: %v, %v; want no routed ports and no error", rt, err)
 	}
 }
 
-func TestRoutingNeedsTheEscalationGraphAndTheDatabaseDeadlineAndNamesNoValue(t *testing.T) {
+func TestRoutingNeedsTheDatabaseDeadlineAndTheTrustLoginsAndNamesNoValue(t *testing.T) {
+	t.Parallel()
 	sets := routeWorld(t)
-	_, err := buildRoutedTrust(routedIn(t, ""), sets, time.Second)
-	if err == nil || !strings.Contains(err.Error(), EnvTrustEscalationGraph) {
-		t.Errorf("no graph setting: %v; want an error naming %s", err, EnvTrustEscalationGraph)
-	}
-	if _, err = buildRoutedTrust(routedIn(t, syntheticEscalationGraph), sets, 0); err == nil {
+	_, err := buildRoutedTrust(routedIn(t), sets, 0)
+	if err == nil {
 		t.Errorf("no database deadline: want an error")
 	}
-	in := routedIn(t, syntheticEscalationGraph)
+	in := routedIn(t)
 	in.Pools = nil
 	if _, err = buildRoutedTrust(in, sets, time.Second); err == nil {
 		t.Errorf("no Trust login: want an error")
@@ -73,16 +68,18 @@ func TestRoutingNeedsTheEscalationGraphAndTheDatabaseDeadlineAndNamesNoValue(t *
 }
 
 func TestTwoPacksOfOneTenantThatDeclareTheSameCapabilityStopTheRouting(t *testing.T) {
+	t.Parallel()
 	members := routeFinMembers(t)
 	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{routeFinRef: members, "alt@1": members})}
-	_, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), sets, time.Second)
+	_, err := buildRoutedTrust(routedIn(t), sets, time.Second)
 	if !errors.Is(err, errPackRouteAmbiguous) {
 		t.Fatalf("one pack under two refs: %v; want errPackRouteAmbiguous (the process stops, it never serves the single pack)", err)
 	}
 }
 
 func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing.T) {
-	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), routeWorld(t), time.Second)
+	t.Parallel()
+	rt, err := buildRoutedTrust(routedIn(t), routeWorld(t), time.Second)
 	if err != nil || rt == nil {
 		t.Fatalf("routed ports: %v, %v", rt, err)
 	}
@@ -97,7 +94,8 @@ func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing
 // SR on noema#1501 (37949340): with NOEMA_PACK_SET_ROOT given and no tenant bound, the sets are an EMPTY map, not no map. The Trust ports are still routed, and the router refuses every tenant; the
 // single pack never serves one (A1161, INV-12, INV-16). Only "no sets asked for" (a nil map) leaves the single pack.
 func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTenant(t *testing.T) {
-	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), map[string]packset.Set{}, time.Second)
+	t.Parallel()
+	rt, err := buildRoutedTrust(routedIn(t), map[string]packset.Set{}, time.Second)
 	if err != nil || rt == nil {
 		t.Fatalf("an empty map of sets: %v, %v; want routed ports that refuse everyone", rt, err)
 	}
@@ -110,6 +108,7 @@ func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTen
 }
 
 func TestBuildPackSetsWithTheRootAndNoBoundTenantGivesAnEmptyMapNotNil(t *testing.T) {
+	t.Parallel()
 	in := packSetsIn{Env: ldEnv(ldRoot(t, routeFinRef)), Clock: clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)), Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t)}, Timeout: time.Second}
 	sets, err := buildPackSets(context.Background(), in)
 	if err != nil || sets == nil || len(sets) != 0 {

@@ -22,8 +22,8 @@ package decide_test
 // THE LINK TO THE EXECUTION HALF. This test computes the decision for each scenario and each proposer, requires the two
 // proposers' decisions to be equal, and requires them to equal the committed synthetic/proposer_swap/decisions.json
 // (the drift guard: it fails if the file a run would write differs from the committed one; run it with
-// NOEMA_WRITE_SWAP_DECISIONS=1 to write the file). The execution half, execution/e2e/proposer_swap_test.go, reads that
-// committed file and runs the real EscalateCase on mock-case. tools/lint keeps trust and execution apart (import-boundary), so
+// NOEMA_WRITE_SWAP_DECISIONS=1 to write the file). The execution half, adapters/outcome_e2e/proposer_swap_test.go, reads that
+// committed file and runs the real controller on the correction target. tools/lint keeps trust and execution apart (import-boundary), so
 // the two halves meet only at that file, as the two languages' halves meet only at the proposal files.
 
 import (
