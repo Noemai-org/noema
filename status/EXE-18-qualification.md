@@ -57,3 +57,15 @@ in place of `SchemaVersion: "1.0"`. Tried on a scratch merge of the two branches
 - Open questions (owner): does NOT_APPLICABLE count as passed (Architect).
 - Files to read first: `execution/connector/handoff.go`, `execution/controller/tiergate.go`.
 - Do not touch: the signed form (A1040), migration 0050.
+
+# Session 2026-12-28 · EXE-18 qualification (IO, review findings on #1705 at head `45dd9081b`)
+
+| Finding | Answer |
+|---|---|
+| EL P2 (25 Dec, `connector/handoff.go:9-18`): `GateHandoff` ignores `q.Tier`; say so in its doc | Done, in the function's doc comment: the tier is left out on purpose (A1889), a failed safety check forces tier C and `false`, and nobody should add the tier check back or drop the safety and independent-verification tests. A comment only; no behaviour changed (`go vet` and `go test ./execution/connector` pass). |
+| EL P2 and SR2 condition 2 (non-blocking): `ProvesAbsence` has no non-test caller | Not fixable in this PR: its caller is the read-back of #1713 (`handoffconn/source.go`), which is not in this allowlist. SR2 asks for the same in #1713 (the connector's own word must not become proof of absence). Owner: HO, in #1713. |
+| SR2 condition 1: out of Draft, and SR's read at this head counted | Not fixable by IO: marking Ready is the owner's after green CI at the final head (and not done here). |
+| SR (24 Dec): the meaning of `safety_checks_passed` is open (#1624 plans `passed := !NotConformant`, which counts a non-applicable check as passed) | Not fixable by IO: the Architect must answer before any record is signed `true`. |
+| SR (24 Dec): the ops route signs operator-supplied records and `connector.Check` tests only consistency, so a tenant admin could assert `safety_checks_passed:true` with no evidence | Not fixable by IO: needs a ruling on who may sign a qualification record and on what evidence (Architect). |
+| Codex (signature binds connector, tenant, command, scope, expiry; revalidation between bind and E7; cross-tenant and command substitution) | Not fixable by IO as a one-line fix: it is a review of the whole path; the record is signed by the qualification signer already (A1040) and the gate refuses a nil, expired, missing or false record (SR2 read it). The bind-to-E7 revalidation is main's EXE-16 work. |
+| **Conflict with `main` (found now, not a finding)** | `main` has moved: EXE-16 (A2312) removed the case-system tier and the `step.qualified()` branch, so `controller.go` and `tiergate.go` conflict with this branch's handoff exemption (`services/core/execution/controller/controller.go` at bind and at E7; `tiergate.go`). That conflict is in meaning (every write now passes the tier gate; the handoff exemption of A1889 has to be put back in that shape), so IO did **not** resolve it and did not merge `main`. **Needs HO or the Architect** to say how `GateHandoff` sits in the new gate; it is a Tier 1 path, so SR reads the resolution again (A1224). |
