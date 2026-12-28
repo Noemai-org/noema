@@ -127,6 +127,35 @@ class NothingToWrite(unittest.TestCase):
                     self.assertNotRegex(blob, rf"\b{word}\b")
 
 
+# The members of console-action-detail.v1 (A110 and the Architect's ruling of 28 Dec 2026 on A1901 item 6 / A1905): a masked view built from stored tables. It carries no Record event, no hash, no payload;
+# the reconstruction stays audit-only. The set is pinned exactly, so a new member fails here and is read by a person before it can merge.
+ACTION_DETAIL_MEMBERS = {"schema_version", "as_of", "action_ref", "status", "status_text", "kill_switch", "stages", "check_again", "full_record_available", "kind", "state", "at", "text", "facts"}
+RECORD_TOKENS = ["event", "hash", "payload", "signature", "digest", "prev", "sequence", "chain", "body", "raw", "key_id", "merkle", "anchor"]
+
+
+def action_detail_members():
+    """Every property name of console-action-detail.v1 and of every shared definition it references (the Fact), lower-cased."""
+    names = {k.lower() for _, node in walk(SCHEMAS[FILES["console-action-detail"]]) if isinstance(node, dict) for k in node.get("properties", {})}
+    for _, node in walk(SCHEMAS[FILES["console-common"]]):
+        if isinstance(node, dict) and "Fact" in node.get("$defs", {}):
+            names |= {k.lower() for _, n in walk(node["$defs"]["Fact"]) if isinstance(n, dict) for k in n.get("properties", {})}
+    return names
+
+
+class TheActionDetailCarriesNoRecordEvent(unittest.TestCase):
+    """A110 keeps the reconstruction audit-only; the action detail is a different, masked view and must never gain a member that carries a Record event, a hash or a payload."""
+
+    def test_no_member_of_the_action_detail_or_of_its_fact_is_a_record_event_a_hash_or_a_payload(self):
+        for member in action_detail_members():
+            with self.subTest(member):
+                for token in RECORD_TOKENS:
+                    self.assertNotIn(token, member)
+
+    def test_the_members_of_the_action_detail_are_exactly_the_ruled_set_and_a_new_one_fails(self):
+        own = {k.lower() for _, node in walk(SCHEMAS[FILES["console-action-detail"]]) if isinstance(node, dict) for k in node.get("properties", {})}
+        self.assertEqual(own, ACTION_DETAIL_MEMBERS)
+
+
 class OneVocabularyOfText(unittest.TestCase):
     """AGENT-13, PERD §40.1: every free text of every response is console-common's PlainText, Label, MaskedReference or OperatorLabel, which refuse a run of five digits."""
 
