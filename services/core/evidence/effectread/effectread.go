@@ -47,6 +47,8 @@ func (r Reader) FindRecords(ctx context.Context, q outcomeverifier.TargetQuery) 
 	switch {
 	case err != nil:
 		return outcomeverifier.TargetPage{}, &outcomeverifier.ReadError{Kind: outcomeverifier.ReadMalformed}
+	case (class == Found && len(rows) == 0) || (class == Absent && len(rows) != 0): // the class and the rows contradict each other: never read as an absence (INV-19)
+		return outcomeverifier.TargetPage{}, &outcomeverifier.ReadError{Kind: outcomeverifier.ReadMalformed}
 	case class == Absent:
 		return outcomeverifier.TargetPage{Items: []outcomeverifier.TargetRecord{}, Complete: true}, nil
 	case class != Found:

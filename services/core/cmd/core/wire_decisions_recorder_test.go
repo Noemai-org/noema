@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -46,9 +45,8 @@ func TestEachAbsentRecorderInputIsNamedAloneInFixedTextAndIsNotAnError(t *testin
 		{"grant lifetime", func(in *decisionInputs) { in.Env = decEnv(t, map[string]string{EnvTrustGrantLifetimeMS: "<unset>"}) }, EnvTrustGrantLifetimeMS},
 		{"record lifetime", func(in *decisionInputs) { in.Env = decEnv(t, map[string]string{EnvTrustRecordLifetimeMS: "<unset>"}) }, EnvTrustRecordLifetimeMS},
 		{"transaction timeout", func(in *decisionInputs) { in.Env = decEnv(t, map[string]string{EnvTrustTxTimeoutMS: "<unset>"}) }, EnvTrustTxTimeoutMS},
-		{"escalation graph", func(in *decisionInputs) { in.Env = decEnv(t, map[string]string{EnvTrustEscalationGraph: "<unset>"}) }, EnvTrustEscalationGraph},
 		{"pack", func(in *decisionInputs) { in.Pack = nil }, needPack},
-		{"grant keys", func(in *decisionInputs) { in.Keys = nil }, needGrantKeys},
+		{"grant keys", func(in *decisionInputs) { in.Signer = nil }, needGrantKeys},
 		{"record login", func(in *decisionInputs) { in.Begin = nil }, needRecordLogin},
 		{"sealed facts", func(in *decisionInputs) { in.Facts = nil }, needSealedFacts},
 		{"signing key directory", func(in *decisionInputs) { in.Env = decEnv(t, map[string]string{EnvTrustKeyDir: "<unset>"}) }, EnvTrustKeyDir},
@@ -81,13 +79,13 @@ func (*typedNilFacts) Facts(context.Context, intake.RecordRequest) (trustport.Re
 }
 
 func TestEveryAbsentRecorderInputIsNamedInTheFixedOrder(t *testing.T) {
-	in := decisionInputs{Env: decEnv(t, map[string]string{EnvTrustGrantLifetimeMS: "<unset>", EnvTrustRecordLifetimeMS: "<unset>", EnvTrustTxTimeoutMS: "<unset>", EnvTrustEscalationGraph: "<unset>", EnvTrustKeyDir: "<unset>", EnvTrustKeyMaxActive: "<unset>"})}
+	in := decisionInputs{Env: decEnv(t, map[string]string{EnvTrustGrantLifetimeMS: "<unset>", EnvTrustRecordLifetimeMS: "<unset>", EnvTrustTxTimeoutMS: "<unset>", EnvTrustKeyDir: "<unset>", EnvTrustKeyMaxActive: "<unset>"})}
 	p, err := buildDecisions(in)
 	if err != nil {
 		t.Fatalf("buildDecisions: %v", err)
 	}
 	g, _ := decGap(p, "Recorder")
-	want := []string{EnvTrustGrantLifetimeMS, EnvTrustRecordLifetimeMS, EnvTrustTxTimeoutMS, EnvTrustEscalationGraph, needPack, needGrantKeys, needRecordLogin, needSealedFacts, EnvTrustKeyDir, EnvTrustKeyMaxActive}
+	want := []string{EnvTrustGrantLifetimeMS, EnvTrustRecordLifetimeMS, EnvTrustTxTimeoutMS, needPack, needGrantKeys, needRecordLogin, needSealedFacts, EnvTrustKeyDir, EnvTrustKeyMaxActive}
 	if strings.Join(g.Missing, "|") != strings.Join(want, "|") {
 		t.Errorf("missing %q; want %q", g.Missing, want)
 	}
@@ -98,7 +96,7 @@ func TestAnInvalidRecorderSettingIsFatalAndNamesOnlyTheSetting(t *testing.T) {
 	for _, name := range []string{EnvTrustGrantLifetimeMS, EnvTrustRecordLifetimeMS, EnvTrustTxTimeoutMS} {
 		for _, bad := range []string{"0", "-5", "abc", "1.5", " 5", "007", "99999999999999999999"} {
 			in := decInputs(t, map[string]string{name: bad})
-			in.Keys, in.Facts = nil, nil // other inputs missing: the invalid value is still fatal
+			in.Signer, in.Facts = nil, nil // other inputs missing: the invalid value is still fatal
 			p, err := buildDecisions(in)
 			if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), bad) {
 				t.Errorf("%s=%q: error %v; want one that names the setting and never the value", name, bad, err)
@@ -123,21 +121,6 @@ func TestAGrantLifetimeAboveTheRecordLifetimeIsFatalAndEqualIsAccepted(t *testin
 	}
 }
 
-// INV-16: an escalation graph the pack does not hold is a startup error, never a gap and never an empty set (a decision with an escalation step would then carry no disposition).
-func TestAnEscalationGraphThePackLacksIsFatalAndNotAnEmptySet(t *testing.T) {
-	in := decInputs(t, map[string]string{EnvTrustEscalationGraph: "no.such.graph"})
-	p, err := buildDecisions(in)
-	if !errors.Is(err, trustpack.ErrEscalationGraph) {
-		t.Errorf("error %v; want ErrEscalationGraph", err)
-	}
-	if p.Recorder != nil {
-		t.Errorf("a Recorder was built with no escalation set: %T", p.Recorder)
-	}
-	if err != nil && strings.Contains(err.Error(), "no.such.graph") {
-		t.Errorf("the error repeats the setting's value: %v", err)
-	}
-}
-
 func TestNoRecorderSettingHasADefaultInCode(t *testing.T) {
 	p, err := buildDecisions(decisionInputs{Env: Env{Getenv: func(string) string { return "" }}})
 	if err != nil {
@@ -152,7 +135,7 @@ func TestNoRecorderSettingHasADefaultInCode(t *testing.T) {
 func TestAnInvalidKeyOverlapIsFatalAndNamesOnlyTheSetting(t *testing.T) {
 	for _, bad := range []string{"0", "-1", "abc", "1.5", " 2"} {
 		in := decInputs(t, map[string]string{EnvTrustKeyMaxActive: bad})
-		in.Keys = nil // another input missing: the invalid value is still fatal
+		in.Signer = nil // another input missing: the invalid value is still fatal
 		p, err := buildDecisions(in)
 		if err == nil || !strings.Contains(err.Error(), EnvTrustKeyMaxActive) || strings.Contains(err.Error(), bad) {
 			t.Errorf("%q: error %v; want one that names %s and never the value", bad, err, EnvTrustKeyMaxActive)

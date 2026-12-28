@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -269,7 +270,7 @@ func (r *run) verdict(success, pending *ip.Program) decision {
 	}
 	if ok1 && len(byKey) == 1 {
 		// The predicate was read over every case of the transaction, but only the case under our key is our effect. It must
-		// satisfy the predicate on its own: another case cannot make this one a success (INV-04, AGENT-21).
+		// satisfy the predicate on its own: another record cannot make this one a success (INV-04, AGENT-21).
 		ownEnv, ok := r.env(byKey)
 		if !ok {
 			return unknown(ReasonInconsistent)
@@ -326,8 +327,8 @@ func evalBool(p *ip.Program, env ip.Env) (value, known bool) {
 	return v.B, true
 }
 
-// consistent checks that every case read belongs to this tenant and transaction, that the key's case is the case under
-// that key, that at most one case holds the key, and that the key's case is among the transaction's cases and identical in both reads.
+// consistent checks that every record read belongs to this tenant and transaction, that the key's record is the record under
+// that key, that at most one record holds the key, and that the key's record is among the transaction's records and identical in both reads.
 func (r *run) consistent(byKey, byTx []TargetRecord) bool {
 	if len(byKey) > 1 {
 		return false
@@ -342,8 +343,8 @@ func (r *run) consistent(byKey, byTx []TargetRecord) bool {
 			return false
 		}
 	}
-	// The transaction read may show no more cases under our key than the key read found: more means the reads contradict each other
-	// (a case the key read missed, or two cases under one key).
+	// The transaction read may show no more records under our key than the key read found: more means the reads contradict each other
+	// (a record the key read missed, or two records under one key).
 	holders := 0
 	for _, c := range byTx {
 		if c.IdempotencyKey == r.rc.IdempotencyKey {
@@ -354,7 +355,7 @@ func (r *run) consistent(byKey, byTx []TargetRecord) bool {
 		return false
 	}
 	if len(byKey) == 1 {
-		// The two reads are separate. The case under our key must be the very same record in both (every field), or it changed
+		// The two reads are separate. The record under our key must be the very same record in both (every field), or it changed
 		// between them and neither read can be relied on.
 		for _, c := range byTx {
 			if c.ID == byKey[0].ID {
@@ -398,6 +399,10 @@ func variableValue(t ip.Type, s string) (ip.Value, bool) {
 		return ip.Str(s), true
 	case ip.KindEnum:
 		return ip.Enum(s), contains(t.Values, s)
+	case ip.KindInteger:
+		// The canonical decimal form only (an EPOCH binding is one, A740): a sign, a leading zero, a space or a value over the language's bound is not a number the plan or the intent wrote.
+		n, err := strconv.Atoi(s)
+		return ip.Int(int64(n)), err == nil && n >= 0 && int64(n) <= ip.MaxInteger && strconv.Itoa(n) == s
 	}
 	return ip.Value{}, false
 }

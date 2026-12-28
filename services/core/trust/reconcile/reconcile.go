@@ -3,6 +3,7 @@ package reconcile
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -54,29 +55,41 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 	for _, u := range unavailable {
 		env.Entities[entityUnavailable] = append(env.Entities[entityUnavailable], u.row)
 	}
-	matched := rs.fallback
+	matched, ruled := rs.fallback, false
 	for _, r := range rs.rules {
 		ok, err := r.prog.EvalBool(env)
 		if err != nil {
 			return Result{}, fmt.Errorf("rule %s: %w: %w", r.id, ErrRuleEval, err)
 		}
 		if ok {
-			matched = r
+			matched, ruled = r, true
 			break
 		}
 	}
 	var wait *Wait
+	var waitingFor []string
 	if len(contradictions) == 0 && len(waiting) > 0 {
 		// Every disagreement is inside its window (A642): the answer waits, and it is never a verdict. No rule may speak while evidence disagrees: a terminal one would end the
 		// question about the effect, and a settled-looking one (a pending completion) would let the Trust intake go on. The result is always INSUFFICIENT_EVIDENCE, which the intake
 		// never lets go on (A659).
-		wait = waitOf(waiting)
+		wait, waitingFor = waitOf(waiting), pairIDs(waiting)
+		matched = rs.fallback
+	} else if len(all) == 0 && !ruled {
+		wait, waitingFor = rs.pendingWait(items, now)
+	}
+	stoppedBy := contradicted(items)
+	if saysTheStateIsOpen(matched.classification) {
+		stoppedBy = nil
+	} else if len(stoppedBy) > 0 {
 		matched = rs.fallback
 	}
 	contributing := rs.contributing(matched, items, byEntity, contradictions, unavailable)
+	if len(stoppedBy) > 0 {
+		contributing = stoppedBy
+	}
 	until := validUntil(items, contributing, now)
 	if wait != nil {
-		contributing = withPairs(contributing, waiting)
+		contributing = union(contributing, waitingFor)
 		until = validUntil(items, contributing, now)
 		if wait.Until < until {
 			until = wait.Until
@@ -111,20 +124,19 @@ func waitOf(waiting []Contradiction) *Wait {
 	return w
 }
 
-func withPairs(contributing []string, waiting []Contradiction) []string {
-	set := map[string]bool{}
-	for _, id := range contributing {
-		set[id] = true
-	}
+func pairIDs(waiting []Contradiction) []string {
+	var out []string
 	for _, c := range waiting {
-		set[c.A], set[c.B] = true, true
+		out = append(out, c.A, c.B)
 	}
-	out := make([]string, 0, len(set))
-	for id := range set {
-		out = append(out, id)
-	}
-	sort.Strings(out)
 	return out
+}
+
+// union is the ids of both lists, each once, sorted.
+func union(a, b []string) []string {
+	out := append(append([]string(nil), a...), b...)
+	sort.Strings(out)
+	return slices.Compact(out)
 }
 
 func (rs *RuleSet) index(items []Evidence) (map[string][]rowRef, []rowRef, error) {

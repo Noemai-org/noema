@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE))
 import go_shards  # noqa: E402
 
 PREFIX = "github.com/Noemai-org/noema/services/core/"
-PKGS = [PREFIX + p for p in ("record/chain", "platform/db", "record/reconstruct", "trust/grants", "outcome/store", "evidence/layer", "execution/controller", "execution/e2e",
+PKGS = [PREFIX + p for p in ("record/chain", "platform/db", "record/reconstruct", "trust/grants", "outcome/store", "evidence/layer", "execution/controller", "execution/ledger",
                              "adapters", "adapters/outcome_e2e", "trust/decide", "migrations", "edge", "cmd/core", "workflows", "orchestrator")]
 
 
@@ -88,6 +88,14 @@ class Shards(unittest.TestCase):
         for args in (["--shards", "0", "--index", "0"], ["--shards", "2", "--index", "2"], ["--shards", "2", "--index", "-1"]):
             r = subprocess.run([sys.executable, "-I", str(HERE / "go_shards.py"), *args], input="a\n", capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0, args)
+
+
+class TheShardsTimeLimit(unittest.TestCase):
+    def test_the_shard_gives_each_package_twenty_minutes(self) -> None:
+        """Go stops a package after 10 minutes unless it is told otherwise, and `cmd/core` takes most of that in CI. Approved by the Founder on 26 Dec 2026."""
+        text = (HERE.parent.parent / ".github/workflows/core.yml").read_text(encoding="utf-8")
+        runs = [line.split() for line in text.splitlines() if "go test" in line and "/tmp/shard-packages.txt" in line]
+        self.assertEqual(runs, [["go", "test", "-race", "-timeout", "20m", "$(cat", "/tmp/shard-packages.txt)"]])
 
 
 if __name__ == "__main__":

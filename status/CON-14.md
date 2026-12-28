@@ -82,3 +82,24 @@ Overlap: all paths are new. noema#1689 refuses the product name in core paths ex
 - Open questions (HO): the values of Timeout, MaxAnswerBytes, PageLimit, MaxPages and Lookback; two apps for the two credentials.
 - Files to read first: `services/core/adapters/slack/README.md`.
 - Do not touch: the format of the reference in the metadata, which finds messages already posted.
+
+# Session 2026-12-28 · CON-14 (IO, review findings on #1701 at head `2f44ead08`)
+
+| Finding | Answer |
+|---|---|
+| EL P1 (25 Dec): the base `feat/CON-13-connector-sdk-conformance` merged; retarget to `main` | Done before this session (the PR targets `main`; SR2 confirms, A941). |
+| EL P2 (`cmd/mock-channel/main.go`): `fatal` logs `err.Error()` (A1310) | Fixed. `fatal` takes a fixed phrase written at the call and the names of settings, and logs nothing else; the text of an error (a parsed value, a path) is never logged. Red `TestARefusalToStartLogsNoErrorTextAndNoValue` (fails at `main_test.go:121`, "a log file that cannot be opened: the refusal carries error text or a value"), then green. The older test, which wants a `MOCK_CHANNEL_` name and "must differ" in the output, passes unchanged. |
+| EL P1 and SR2 condition 3 (non-blocking): no CI job runs this module's tests | Not fixable by IO: `.github/workflows/mock-race.yml` is a protected path (Founder-approved, IL's, `.github` needs SR). The module's tests pass locally: `go vet ./...` and `go test ./...` in `synthetic/mock_channel`, after the merge of `main`. |
+| CI at `2f44ead08`: `core-frozen-diff` red, `core` cancelled (HO, 25 Dec) | The run was given the old base at the retarget. This push merges `main` and gets fresh runs; the diff against `main` is 18 files, none in the core (HO's local check). |
+| SR2 condition 2: the channel work stays parked (A2043, A2191) | Not fixable by IO: Architect and Founder. |
+| Codex (bench-only, fault-plan validation, "documented receiver contract") | Not fixable by IO: needs the receiver contract and the un-parking decision (Architect, Founder). The module is bench-only: no Compose profile or deployable names it. |
+
+# Session 2026-12-28 · CON-14 part 2 (IO, review findings on #1703 at head `2685433c2`)
+
+| Finding | Answer |
+|---|---|
+| EL P2 (25 Dec, `target.go` `scan`, `begin`/`sent`): a message posted before the lookback window, or before a restart, is not seen, so `Read` answers `none-seen`, `Write` accepts `ExpectedVersion == none-seen` and a second post of the same handoff is possible; name it with an owner (AGENT-08) | **Named.** The duplicate-post path: (1) a handoff whose first message is older than `Lookback`, or was posted before a restart (the per-process `sent` map is gone), is read as `none-seen`; (2) two processes applying one handoff at the same instant (the channel has no deduplication, as "Try to break" says). The read is never claimed as proof: `absence_proven` is `false`, so Outcome does not turn `none-seen` into "not delivered" on this connector's word. What closes it after a restart is outside this PR: the one-grant rule of the execution layer (#1720, SR2 checked it holds there) and the read-back. **Owner: HO**, with the Founder's value for `Lookback` (open question above; AGENT-16: IO does not choose it). A second post is still possible inside that gap; this PR does not claim otherwise. |
+| EL P2 (`slack.go` `address`): `Config.Synthetic` turns off https-only; confirm no non-test composition can set it | In this PR nothing but tests builds `slack.Config`. The question is open in #1718: its `adapters/handoffs/handoffs.go` decodes a `"synthetic"` member of the deployment targets file into `Synthetic` (see my comment on #1718). Not fixable in this PR (the file is not in this allowlist). |
+| SR (24 Dec): `Config.Synthetic` must never be settable from tenant settings | Same as above: tenant settings (#1702, TRU-25) carry no such member; the deployment targets file does, in #1718. |
+| Codex: absence from a paginated or lagging history is UNKNOWN; restart and multi-process tests; real provider contract | The connector already answers unknown for an incomplete scan (`TestAHistoryLongerThanOnePageIsReadToItsEndOrIsUnknown`, `TestALookupThatIsCutShortIsUnknownAndSendsNothing`). The multi-process and restart guarantee, and a real provider's contract, need the durable effect ledger and the un-parking decision: not fixable by IO (Architect, Founder; A2043, A2191). |
+| SR2: merge after #1701; channel work parked | Not fixable by IO: merge order and the park (Architect, Founder). This push merges #1701's new head (no conflict in meaning; `status/CON-14.md` kept both sides). |

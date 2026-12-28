@@ -25,6 +25,22 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 - **Authors of a new version of a name:** mark the version below it in `legacy-versions.json` in the same pull request (or excuse it in `not_legacy` with a reason). The check fails otherwise.
 - **To retire a legacy version later:** that is a contract change with its own pull request, decision record and migration note. This file does not retire anything.
 
+## Excused: `common.v2.json`, `enums.v3.json` and `errors.v4.json` (BEN-39 P1a)
+
+`common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
+
+## Excused: `enums.v4.json` (TRU-21, A2285)
+
+`enums.v5` is v4 plus one core reason code, `CAPABILITY_MODE_NOT_SET`. Every list and value of v4 stays correct, and only the schemas that carry the reason of a Trust refusal read v5 (`decision-record.v2` and `v3`, and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6`). It becomes legacy when a ruling moves the other contracts to v5.
+
+## Excused: `intent-object.v4.json` (BEN-39 P1c)
+
+`intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
+
+## Excused: `record-event.v5.json` (BEN-39 P1d)
+
+`record-event.v6` is v5 plus only the three Mode 2 event types, the three Mode 2 SecurityKinds and their payloads (A1490, A1507, A1518). The chain writes major 6 for those three types only; every other type is still written as v3 or v4, and the signing label of v5 is not decided (`contracts/README.md`). v5 becomes legacy when the chain writer moves its other types to v5 or v6.
+
 ## Excused: `contracts/schemas/candidates-request.v2.json`
 
 `candidates-request.v2.json` is not marked legacy. `candidates-request.v3.json` is version 2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); a time-bounded kind is still asked with version 2. Core reads version 2 at `services/core/evidence/candidates_api/reader.go` and the model client builds it with `build_request_v2`. Marking it legacy would say something the code does not do. It becomes legacy when version 3 can carry a bounded search, which is a contract change (NEU-01 `status/NEU-01.md`, Q1).
@@ -32,6 +48,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 ## Excused: `approval-packet.v1.json` and `packet_labels.v1.json`
 
 Both are superseded by a version 2 and neither is marked legacy (A1449). The core still builds, stores and checks the approval packet as version 1 (`services/core/trust/approvalpacket`, `cmd/core/approval_packet_route.go`, migration 0053); `packet_labels.v1.json` is unread, and the ruling removed the mark. The reasons are in `legacy-versions.json`, `not_legacy`.
+
+## Excused: `packet_labels.v2.json`
+
+`packet_labels.v3.json` is version 2 plus only the optional member `confirmed`, the texts of a write that is not governed and that a rule asks a person about (TRU-07, A1967). Both packs still say 2.0, and packcheck checks each file against the version it says. Version 2 becomes legacy when the packs say 3.0.
 
 ## The legacy versions
 
@@ -49,6 +69,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `capability-descriptor.v1.json`, `capability-descriptor.v2.json` | `capability-descriptor.v3.json` | capability-descriptor.v2 is still the descriptor type that cmd/core/compose_plansource_build.go (stepFactsFromPackV2) reads. |
 | contracts/schemas | `common.v1.json` | `common.v2.json` | Still referenced by 103 schemas, every current one included, and only 7 use common.v2: the marker means no new reference, not retirement (NEU-01 Q3). Two example descriptions in it name the fin pack; they change only in a later version. |
 | contracts/schemas | `confirmation-event.v1.json` | `confirmation-event.v2.json` |  |
+| contracts/schemas | `context-snapshot.v1.json` | `context-snapshot.v2.json` | The core writes only version 2 (NEU-10). Snapshots sealed before it stay version 1 in the Record, are never rewritten and are still read (`services/core/evidence/snapshot/document.go`). |
 | contracts/schemas | `decision-grant.v1.json` | `decision-grant.v2.json` |  |
 | contracts/schemas | `decision-record.v1.json`, `decision-record.v2.json` | `decision-record.v3.json` |  |
 | contracts/schemas | `enums.v1.json`, `enums.v2.json` | `enums.v3.json` | The four classification values renamed in enums.v3 (A1067) stay in stored Record events and context-snapshot.v1 and stay readable; 126 core and model source files still reference the generated types of enums.v1 (grep, 17 Dec 2026). |
@@ -59,6 +80,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `intent-node.v1.json` | `intent-node.v2.json` |  |
 | contracts/schemas | `intent-object.v1.json`, `intent-object.v2.json`, `intent-object.v3.json` | `intent-object.v4.json` |  |
 | contracts/schemas | `intent-slot.v1.json`, `intent-slot.v2.json` | `intent-slot.v3.json` |  |
+| packs/schemas | `explanation_vocabulary.v1.json` | `explanation_vocabulary.v2.json` | Superseded by explanation_vocabulary.v2.json (A2307, A2308, AGENT-15): the explainer tells no work-item facts and says action where v1 said case. The v1 file is not edited. The core reads v2 only: it refuses a vocabulary whose schema_version is not 2.0 (factsource test, case 'version 1'), and every pack's vocabulary, the frozen work-item pack's included, is version 2.0, so no data file uses v1. No new schema, record or code may depend on it (A1383). |
 | packs/schemas | `manifest.v1.json`, `manifest.v2.json` | `manifest.v3.json` | manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3. |
 | contracts/schemas | `memory-observation.v1.json` | `memory-observation.v2.json` |  |
 | contracts/schemas | `money.v1.json` | `money.v2.json` | money.v2 carries `CurrencyCode` as the ISO 4217 pattern (ruling A905, N18), not an enum; money.v1 is the NGN-only enum and is still referenced by candidates-request.v1, candidates-response.v1 and v2, and intent-slot.v1 and v2. |
@@ -66,7 +88,9 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `policy-rule.v1.json` | `policy-rule.v2.json` |  |
 | contracts/schemas | `reconstruction.v1.json`, `reconstruction.v2.json`, `reconstruction.v3.json` | `reconstruction.v4.json` |  |
 | contracts/schemas | `record-event.v1.json`, `record-event.v2.json`, `record-event.v3.json`, `record-event.v4.json` | `record-event.v5.json` | The chain writer still signs record-event.v3 and record-event.v4 is referenced by 22 non-generated core source files (grep, 17 Dec 2026); the signing label of record-event.v5 is not decided (contracts/README.md). Stored events stay readable. |
+| contracts/schemas | `record-event-versions.v1.json` | `record-event-versions.v2.json` | The table `record-event-versions.json` is a v2 document from BEN-39 P1d (A1732): v2 admits major 6 for the three types only record-event.v6 has. No code reads the v1 schema; its generated types stay. |
 | contracts/schemas | `scorecard-view.v1.json` | `scorecard-view.v2.json` |  |
+| contracts/schemas | `sla-evaluated-payload.v1.json` | `sla-evaluated-payload.v2.json` | Version 2 carries no owner queue and no priority (A1862, A1887). |
 | contracts/schemas | `trust-limits.v1.json`, `trust-limits.v2.json` | `trust-limits.v3.json` |  |
 
 ## Not done here

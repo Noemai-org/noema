@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,7 +31,7 @@ var (
 	tenantRe      = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
 	correlationRe = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
 	objectRefRe   = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
-	personRe      = regexp.MustCompile(`^([a-z]+):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$`)
+	personRe      = regexp.MustCompile(`^([a-z_]+):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$`)
 	eventTypeRe   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
@@ -73,6 +74,16 @@ type Appender struct {
 	// Signers holds one signer per emitter identity (DEC-2026-11-01 D2): the key lives outside PostgreSQL and the database verifies the signature
 	// before an event is stored (REC-08). An emitter with no signer cannot append: Append fails before it touches the database.
 	Signers map[string]Signer
+	// Observe, when set, receives the time the database part of an Append took (OBS-06; REQ-OBS-002): from just before the chain head is locked to just after the event is inserted, read from Clock.
+	// It is called once for each Append that reaches the database, on success and on failure, and never for an event refused before it. It must not block and decides nothing; a panic of it is caught and dropped:
+	// a timing is diagnostic and an Append behaves the same whatever it does. Nil means no observation and no extra read of the clock.
+	Observe func(elapsed time.Duration)
+}
+
+// observe hands one timing to Observe and drops a panic of it: the event is already written, or refused, and a broken diagnostic must not undo either (AGENT-21).
+func (a *Appender) observe(elapsed time.Duration) {
+	defer func() { _ = recover() }()
+	a.Observe(elapsed)
 }
 
 // Signer signs a Record event body under the newest key of one identity. The body is the event without hash and without sig; signedJCS are the exact
@@ -113,7 +124,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	}
 	if js, ok := payloadJSON.(string); ok {
 		// A184: no payload string holds a run of more than four digits unless it is a typed ID, a timestamp or a content hash (the guard names the path, never the value).
-		if err := payloadguard.Check([]byte(js)); err != nil {
+		if err := payloadguard.CheckEvent(ev.EventType, []byte(js)); err != nil {
 			return Stored{}, fmt.Errorf("%spayload: %w", errPrefix, err)
 		}
 	}
@@ -126,6 +137,10 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	signer, ok := a.Signers[ev.WrittenBy]
 	if !ok || signer == nil {
 		return Stored{}, Invalid("signer", fmt.Errorf("%sno signing key for the emitter %q: it cannot append (DEBT-03)", errPrefix, ev.WrittenBy))
+	}
+	if a.Observe != nil { // OBS-06: the database part only; nothing is read from the clock when no one observes
+		start := a.Clock.Now()
+		defer func() { a.observe(a.Clock.Now().Sub(start)) }()
 	}
 	var seq int64
 	var prev string
@@ -227,13 +242,15 @@ func validate(ev Event) error {
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q does not match the contract", errPrefix, ev.EventType))
 	case ev.Actor == "":
 		return Invalid("actor", errors.New(errPrefix+"actor is required"))
-	case !validActor(ev.Actor, ev.WrittenBy):
+	case !validActor(ev.Actor, ev.WrittenBy) && !validActorFor(ev.Actor, ev.WrittenBy, SchemaVersionV6):
 		return Invalid("actor", fmt.Errorf("%sactor %q is neither <kind>:<id> with a principal kind nor the emitter's own identity %q (PERD v1.17 section 32.1)", errPrefix, ev.Actor, ev.WrittenBy))
-	case !eventTypesV4[ev.EventType]:
+	case !eventTypesV6[ev.EventType]:
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType))
-	case ev.Kind != "" && !securityKinds[ev.Kind]:
+	case ev.EventType == "HANDOFF_OPENED" && (ev.WrittenBy != "admin" || !strings.HasPrefix(ev.Actor, "operator:")):
+		return Invalid("actor", errors.New(errPrefix+"HANDOFF_OPENED is written by admin for an authenticated operator and for nobody else (A1891, INV-12)"))
+	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
 		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
-	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasons[ev.Reason]:
+	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasonsV4[ev.Reason]:
 		return Invalid("reason", fmt.Errorf("%sreason %q is not a grant-void reason: an unknown reason is rejected", errPrefix, ev.Reason))
 	case ev.EventType == "PROVIDER_FAILOVER" && !providerFailoverReasons[ev.Reason]:
 		return Invalid("reason", fmt.Errorf("%sreason %q is not a provider-failover reason", errPrefix, ev.Reason))
