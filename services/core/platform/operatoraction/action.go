@@ -1,12 +1,11 @@
-// Package operatoraction is the versioned form of one operator action, and its hash (UI-08 slice 2; REQ-TRU-017, REQ-SEC-001; INV-12, INV-21; A2021, A2022, A1905).
+// Package operatoraction is the checked form of one operator action the console starts, and the hash its token is bound to (UI-08 slice 2; REQ-TRU-017, REQ-SEC-001; INV-12, INV-21; A2021, A2022, A1905).
 //
-// An action is what a person's standard sign-in token is bound to: the token's nonce is the action's hash (the token is for this exact action, nothing else), and the hash includes a random
-// one-time ID, which the owner of the action spends in the same transaction as the action itself. This is the NEW form. The mode-change hash that tokens minted before it carry
-// (trust/operator.ActionHash) is unchanged byte for byte and has its own pinned test; nothing here replaces it.
+// The hash is the one trust/operator computes (ActionHash for a mode change, BrakeClearActionHash for a release): the object is the tenant and the action's members, in the RFC 8785 order, hashed with
+// SHA-256 and written `sha256:` and 64 lower-case hex digits. The console links no signer and no Trust code, so it computes the same hash here from the standard library, and a test in this package
+// holds the two to each other byte for byte. The identity provider signs a token for that hash (audience `operator`) and the ops process's operator.Verifier recomputes it (EXE-12, A2165; the first to
+// merge wins, AGENTS section 11). The once-only ID of a token is the provider's own `jti`; the one-time ID of an Action is the console's handle on its own pending action and is in no hash.
 //
-// The form is `{"form":"noema.operator-action/2","kind":…,"one_time_id":…,"params":{…},"tenant_id":…}` in the RFC 8785 order, hashed with SHA-256 and written `sha256:` and 64 lower-case hex
-// digits. Every value is a short printable ASCII string, a whole number within 2^53-1 or a boolean, so the canonical text is plain JSON with sorted keys and no escaping beyond the quote and
-// the backslash; the test cross-checks it with platform/crypto.CanonicalJSON.
+// Every value is a short printable ASCII string, a whole number within 2^53-1 or a boolean, so the canonical text is plain JSON with sorted keys and no escaping beyond the quote and the backslash.
 //
 // May import: the standard library only (the console links this package and may link no signer and no Trust code).
 //
@@ -38,9 +37,6 @@ const (
 	// ApprovalAnswer is an approver's answer to one confirmation request, bound to the exact packet shown (UI-08 slice 4). The ops process accepts no such kind: it is the core's confirmation route that receives the answer.
 	ApprovalAnswer Kind = "approval.answer"
 )
-
-// Form is the version of the canonical form. A change to the form is a new value.
-const Form = "noema.operator-action/2"
 
 const maxSafeInt = 9007199254740991
 
@@ -244,28 +240,49 @@ func (a Action) Permission() string { return string(a.Kind) }
 // Param returns a copy-safe view of one parameter and whether it exists.
 func (a Action) Param(name string) (any, bool) { v, ok := a.params[name]; return v, ok }
 
-// Canonical is the RFC 8785 text of the action's form.
+// modeSchemaVersion is the schema_version the mode-change request carries (mode-change-request.v1) and trust/operator.ActionHash puts in the hash.
+const modeSchemaVersion = "1.0"
+
+// members are the members of the object the token is bound to: the very objects trust/operator hashes (ActionHash for a mode change, BrakeClearActionHash for a release), so the hash the console
+// asks the identity provider to sign is the hash the ops process's verifier recomputes (EXE-12, A2165; the first to merge wins, AGENTS section 11). A stop is the certificate's and needs no token, but
+// has a hash of the same form for its own sign-in.
+func (a Action) members() map[string]any {
+	m := map[string]any{"tenant_id": a.TenantID}
+	switch a.Kind {
+	case ModeChange:
+		m["schema_version"] = modeSchemaVersion
+		for k, v := range a.params {
+			m[k] = v
+		}
+	default:
+		m["action"] = string(a.Kind)
+		for k, v := range a.params {
+			m[k] = v
+		}
+		if k, ok := a.params["scope_kind"].(string); ok {
+			m["scope_kind"] = strings.ToUpper(k) // trust/operator hashes the scope's kind as the brake names it: TENANT, CAPABILITY, PRINCIPAL
+		}
+	}
+	return m
+}
+
+// Canonical is the RFC 8785 text of the object the action's token is bound to. The one-time ID is not in it: the once-only ID of a token is the identity provider's own `jti`, spent by the core.
 func (a Action) Canonical() []byte {
-	var b strings.Builder
-	b.WriteString(`{"form":`)
-	writeString(&b, Form)
-	b.WriteString(`,"kind":`)
-	writeString(&b, string(a.Kind))
-	b.WriteString(`,"one_time_id":`)
-	writeString(&b, a.OneTimeID)
-	b.WriteString(`,"params":{`)
-	names := make([]string, 0, len(a.params))
-	for k := range a.params {
+	m := a.members()
+	names := make([]string, 0, len(m))
+	for k := range m {
 		names = append(names, k)
 	}
 	sort.Strings(names)
+	var b strings.Builder
+	b.WriteByte('{')
 	for i, k := range names {
 		if i > 0 {
 			b.WriteByte(',')
 		}
 		writeString(&b, k)
 		b.WriteByte(':')
-		switch v := a.params[k].(type) {
+		switch v := m[k].(type) {
 		case string:
 			writeString(&b, v)
 		case int64:
@@ -276,8 +293,6 @@ func (a Action) Canonical() []byte {
 			panic(fmt.Sprintf("operatoraction: a checked action holds a %T", v)) // unreachable: New admits three types
 		}
 	}
-	b.WriteString(`},"tenant_id":`)
-	writeString(&b, a.TenantID)
 	b.WriteByte('}')
 	return []byte(b.String())
 }

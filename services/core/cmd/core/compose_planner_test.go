@@ -52,7 +52,7 @@ func TestThePackGraphIsTheNodePlanWithSlotKindsFromTheNodesSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := plangraphs.PackGraph{IntentNode: cplNode, GraphVersion: "1.2.3", Roots: []string{"step_a"}, Edges: []planner.Edge{{NodeID: "step_b", DependsOn: "step_a", Condition: "cond_b"}},
+	want := plangraphs.PackGraph{IntentNode: cplNode, GraphID: "synthetic.graph", GraphVersion: "1.2.3", Roots: []string{"step_a"}, Edges: []planner.Edge{{NodeID: "step_b", DependsOn: "step_a", Condition: "cond_b"}},
 		Slots: map[string]plangraphs.SlotDecl{"target": {Kind: plangraphs.SlotKindResource, ResourceKind: "synthetic.kind"}, "reason": {Kind: plangraphs.SlotKindReference}},
 		Steps: []plangraphs.PackStep{{NodeID: "step_a", CapabilityID: "synthetic.cap.a", Preconditions: []string{"pre_a"}, Postconditions: []string{"post_a"}, Params: []plangraphs.ParamSpec{
 			{Name: "p_slot", Kind: plangraphs.KindSlot, Slot: "target", SlotKind: plangraphs.SlotKindResource, ResourceKind: "synthetic.kind"},

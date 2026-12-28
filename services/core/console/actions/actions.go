@@ -3,11 +3,11 @@
 //
 // The sequence is the design note's section 6.3, in three steps, and the console is only the go-between:
 //
-//  1. Start: the action is checked by the very core check that will decide it (the ops process's preview), given a random one-time ID and hashed (platform/operatoraction); the person is sent to the
+//  1. Start: the action is checked by the very core check that will decide it (the ops process's preview), hashed (platform/operatoraction, the hash trust/operator recomputes); the person is sent to the
 //     enterprise's identity provider for a sign-in whose nonce is that hash. Only a raise of a mode and a release ask for a FRESH login.
 //  2. Callback: the provider returns; the ID token is checked (one fixed algorithm, this tenant, this nonce); it must be the SAME person the session belongs to; for a fresh action the login time the
 //     provider SIGNED (auth_time) must be within the enterprise's fresh-login age (nothing the browser says counts); the token is kept in memory for one confirmation.
-//  3. Confirm: the token and the one-time ID go to the ops process, once. The pending action is taken out BEFORE the call, so whatever happens to the call (a crash, a timeout, a lie) the same
+//  3. Confirm: the operator token the provider signed for this exact action goes to the ops process, once (a stop sends none). The pending action is taken out BEFORE the call, so whatever happens to the call (a crash, a timeout, a lie) the same
 //     sign-in is never sent again: the first send may have been made, and the person starts a new action to try again.
 //
 // The console takes no tenant, person or permission from a request: the tenant is its own, the person is the session's and the token's, and what the person may do is the session's role and the
@@ -51,9 +51,9 @@ type SignIn interface {
 type Ops interface {
 	Preview(ctx context.Context, req contracts.ModeChangeRequestV1) (opsview.ModePreview, error)
 	Facts(ctx context.Context) (opsview.FactsAnswer, error)
-	ModeChange(ctx context.Context, idToken, oneTimeID string, req contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error)
-	Brake(ctx context.Context, idToken, oneTimeID string, kind operatoraction.Kind, scopeKind, scopeKey string) (opsclient.BrakeAnswer, error)
-	OpenHandoff(ctx context.Context, idToken, oneTimeID, handoffRef string) (opsclient.HandoffAnswer, error)
+	ModeChange(ctx context.Context, operatorToken string, req contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error)
+	Brake(ctx context.Context, operatorToken string, kind operatoraction.Kind, scopeKind, scopeKey string) (opsclient.BrakeAnswer, error)
+	OpenHandoff(ctx context.Context, operatorToken, handoffRef string) (opsclient.HandoffAnswer, error)
 }
 
 // Core is the core's confirmation route (*coreclient.Client): where an approver's answer goes, with the approval token the identity provider signed for the packet (A2305; UI-08 slice 4). Optional: with
@@ -134,9 +134,10 @@ type pending struct {
 	bindingHash, decisionID string
 	fresh                   bool
 	created                 time.Time
-	token                   string // set by the callback; held for one confirmation
-	approval                string // an approver's answer: the approver token the provider signed, held for one confirmation (the ID token above is never sent to the core)
+	token                   string // the operator token of the action, set by the callback and held for one confirmation; empty for a stop, which is the certificate's
+	approval                string // an approver's answer: the approver token the provider signed, held for one confirmation (the ID token is never sent to the core)
 	session                 string // an approver's answer: the session token the provider signed for the core's edge, held for one confirmation and never logged
+	ready                   bool   // the callback finished: the person signed in and, for an action that needs one, the provider gave its token
 }
 
 // Manager holds the pending actions in memory, bounded. A restart ends them all, as it ends every session.
@@ -325,7 +326,7 @@ func (m *Manager) Callback(ctx context.Context, cookieValue, state, code string)
 		ok = false
 	}
 	m.mu.Unlock()
-	if !ok || p.token != "" {
+	if !ok || p.ready {
 		_, _ = m.cfg.SignIn.CompleteAction(ctx, cookieValue, "", "") // spends whatever the provider's side holds under this reference
 		return "", ErrSignIn
 	}
@@ -350,11 +351,22 @@ func (m *Manager) Callback(ctx context.Context, cookieValue, state, code string)
 			return "", ErrNotFresh
 		}
 	}
-	if p.kind == operatoraction.ApprovalAnswer && (done.Approval == "" || done.Session == "") {
-		m.dropLocked(p) // the step-up gave no approver token or no session token: nothing could be sent
-		return "", ErrSignIn
+	if p.kind == operatoraction.ApprovalAnswer {
+		if done.Approval == "" || done.Session == "" {
+			m.dropLocked(p) // the step-up gave no approver token or no session token: nothing could be sent
+			return "", ErrSignIn
+		}
+		p.approval, p.session = done.Approval, done.Session
+	} else if p.kind != operatoraction.BrakeEngage {
+		// The token the ops process checks is the OPERATOR token the provider signed for this exact action (EXE-12, A2165): a raise, a lowering, a release and an opening need one. A stop is the
+		// certificate's and sends none.
+		if done.OperatorToken == "" {
+			m.dropLocked(p)
+			return "", ErrSignIn
+		}
+		p.token = done.OperatorToken
 	}
-	p.token, p.approval, p.session = done.Token, done.Approval, done.Session
+	p.ready = true
 	return p.kind, nil
 }
 
@@ -379,7 +391,7 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 		p = m.byID[id]
 	}
 	now := m.cfg.Clock.Now()
-	if p == nil || p.token == "" || !m.aliveLocked(p, now) {
+	if p == nil || !p.ready || !m.aliveLocked(p, now) {
 		if p != nil && !m.aliveLocked(p, now) {
 			m.dropLocked(p)
 		}
@@ -392,13 +404,13 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 	p.token, p.approval, p.session = "", "", ""
 	switch p.kind {
 	case operatoraction.ModeChange:
-		a, err := m.cfg.Ops.ModeChange(ctx, token, p.action.OneTimeID, *p.mode)
+		a, err := m.cfg.Ops.ModeChange(ctx, token, *p.mode)
 		if err != nil {
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}
 		return Outcome{Kind: p.kind, Mode: &a}, nil
 	case operatoraction.HandoffOpen:
-		a, err := m.cfg.Ops.OpenHandoff(ctx, token, p.action.OneTimeID, p.handoffRef)
+		a, err := m.cfg.Ops.OpenHandoff(ctx, token, p.handoffRef)
 		if err != nil {
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}
@@ -410,7 +422,7 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 		}
 		return Outcome{Kind: p.kind, Approval: &a}, nil
 	default:
-		a, err := m.cfg.Ops.Brake(ctx, token, p.action.OneTimeID, p.kind, p.scopeKind, p.scopeKey)
+		a, err := m.cfg.Ops.Brake(ctx, token, p.kind, p.scopeKind, p.scopeKey)
 		if err != nil {
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}

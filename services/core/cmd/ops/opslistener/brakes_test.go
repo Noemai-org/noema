@@ -69,8 +69,8 @@ func TestAnEngageWithABodyOrABadScopeCallsNothing(t *testing.T) { // A866: no bo
 	}
 }
 
-// A2023 (replaces the EXE-12 test that a certificate alone clears a scope): the scoped brake's release is a person's act as the tenant's is. A certificate alone is refused and calls nothing.
-func TestACertificateAloneNeverClearsAScope(t *testing.T) { // A1959, A866, INV-12, A2023
+// A2165 (it replaces the test that a certificate alone clears a scope, A1959): the scoped brake's release is a person's own act. A certificate alone may stop Noema and never restart it.
+func TestACertificateAloneNeverClearsAScope(t *testing.T) { // A1959, A2023, A2165, INV-12
 	for _, path := range []string{"/v1/ops/tenants/" + tenant + "/brakes/principal/usr_p1:clear", "/v1/ops/tenants/" + tenant + "/brakes/capability/x.cap.alpha:clear"} {
 		w := newWorld(t)
 		w.start()
@@ -152,18 +152,10 @@ func TestAnEngageAnswersFromAClosedSetAndNamesNothing(t *testing.T) { // AGENT-1
 	} {
 		w := newWorld(t)
 		w.br.err = c.err
-		w.cfg.Actions = &fakeActions{}
 		w.start()
-		// the stop by the certificate alone, and the release by a person's own token (a release by a certificate alone is refused: A2023)
-		for _, path := range []string{principalPath, strings.Replace(principalPath, ":engage", ":clear", 1)} {
-			var hdr http.Header
-			if strings.HasSuffix(path, ":clear") {
-				hdr = personHeaders(tok)
-			}
-			code, body, err := w.doModes(path, "", hdr, http.MethodPost, true)
-			if err != nil || code != c.code || body != c.body || strings.Contains(body, "10.0.0.1") {
-				t.Errorf("%s, %s: status %d body %q err %v", name, path, code, body, err)
-			}
+		code, body, err := w.do(w.client(w.operator), http.MethodPost, principalPath, "") // the clear asks nothing of the control plane (A2165), so it has no answer of its to map
+		if err != nil || code != c.code || body != c.body || strings.Contains(body, "10.0.0.1") {
+			t.Errorf("%s: status %d body %q err %v", name, code, body, err)
 		}
 	}
 }

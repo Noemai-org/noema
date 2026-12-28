@@ -1,7 +1,7 @@
 package read_test
 
 // UI-08 slice 4 (REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028): what the console reads of its own tenant's approvals and
-// actions, on a real PostgreSQL with every migration, through the read-only console login (migration 0224). Facts only: the words and the states are worked out in console/derive. SYNTHETIC data.
+// actions, on a real PostgreSQL with every migration, through the read-only console login (migration 0231). Facts only: the words and the states are worked out in console/derive. SYNTHETIC data.
 
 import (
 	"crypto/sha256"

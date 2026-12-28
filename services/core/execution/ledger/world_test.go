@@ -130,8 +130,8 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 }
 
 type world struct {
-	admin  *pgxpool.Pool
 	dsn    string
+	admin  *pgxpool.Pool
 	exec   *pgxpool.Pool
 	clk    *tickClock
 	keys   *sigtest.Ring
@@ -198,6 +198,11 @@ func (w *world) issueSigned(t *testing.T, n int, label func([]byte) []byte, muta
 		Nonce: fmt.Sprintf("n_ab3%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: corr}
 	for _, m := range mutate {
 		m(&g)
+	}
+	if g.IntentHash == "sha256:"+fmt.Sprintf("%064d", 1) { // the intent of every grant but those whose test stores its own
+		if err := testpg.AdmitIntent(ctx(t), w.admin, g.TenantID, g.CorrelationID, g.IntentHash); err != nil {
+			t.Fatal(err)
+		}
 	}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {

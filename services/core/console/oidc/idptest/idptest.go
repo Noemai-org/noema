@@ -38,6 +38,8 @@ type Person struct {
 	AuthAgo time.Duration
 	// AMR is the authentication methods the token names (amr); none when nil.
 	AMR []string
+	// Permissions are the permissions the provider signs into the operator token it gives this person for an action (the names trust/operator checks: mode.change, brake.clear, handoff.open).
+	Permissions []string
 	// IgnoresFresh makes the provider keep this person's old login time even when a fresh login is asked for: a person it does not log in again.
 	IgnoresFresh bool
 }
@@ -65,28 +67,33 @@ type Provider struct {
 	ApproverKid string
 	// SessionKid is the key id of the key that signs the session tokens for the core's edge (a key of its own, ES256).
 	SessionKid string
+	// OperatorKid is the key id of the key that signs the operator tokens (a key of its own, ES256); OperatorPublic is its public half, which the ops process's operator.Verifier is given.
+	OperatorKid string
 
 	opts     Options
 	ec       *ecdsa.PrivateKey
 	rsaKey   *rsa.PrivateKey
 	approver *ecdsa.PrivateKey
 	sessKey  *ecdsa.PrivateKey
+	operator *ecdsa.PrivateKey
 
-	mu       sync.Mutex
-	people   map[string]Person
-	tickets  map[string]authRequest
-	codes    map[string]authRequest
-	tokens   int
-	mutate   func(claims map[string]any)
-	mutateAp func(claims map[string]any)
-	mutateSs func(claims map[string]any)
-	noSess   bool
-	withhold bool
-	always   bool
-	failNext int
-	huge     bool
-	session  string // the person the provider holds a login for (the last one picked): what `prompt=none` answers from
-	stale    bool   // the provider ignores `prompt=login` and `max_age=0` and keeps the person's old login time (a provider that does not re-authenticate)
+	mu         sync.Mutex
+	people     map[string]Person
+	tickets    map[string]authRequest
+	codes      map[string]authRequest
+	tokens     int
+	mutate     func(claims map[string]any)
+	mutateAp   func(claims map[string]any)
+	mutateSs   func(claims map[string]any)
+	noSess     bool
+	withhold   bool
+	withholdOp bool
+	mutateOp   func(claims map[string]any)
+	always     bool
+	failNext   int
+	huge       bool
+	session    string // the person the provider holds a login for (the last one picked): what `prompt=none` answers from
+	stale      bool   // the provider ignores `prompt=login` and `max_age=0` and keeps the person's old login time (a provider that does not re-authenticate)
 }
 
 type authRequest struct {
@@ -94,6 +101,8 @@ type authRequest struct {
 	fresh                                              bool // prompt=login or max_age=0: the person logs in again, so the signed auth_time is now
 	// packet, binding and decision are what an approval's step-up request told the provider the approver was shown (A2305); all three empty for any other sign-in.
 	packet, binding, decision string
+	// actionHash is what the console said the person is signing in for: the provider signs an operator token for exactly that hash (EXE-12, A2165); empty for an ordinary sign-in and for an approval.
+	actionHash string
 }
 
 // ClientSecretValue is the SYNTHETIC client secret of every provider.
@@ -119,7 +128,7 @@ func New(o Options) *Provider {
 	if o.Now == nil {
 		o.Now = clock.System{}.Now
 	}
-	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", ApproverKid: "synthetic-approver-1", SessionKid: "synthetic-session-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
+	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", ApproverKid: "synthetic-approver-1", SessionKid: "synthetic-session-1", OperatorKid: "synthetic-operator-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
 	var err error
 	switch o.Alg {
 	case "ES256":
@@ -136,6 +145,9 @@ func New(o Options) *Provider {
 		panic(err)
 	}
 	if p.sessKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		panic(err)
+	}
+	if p.operator, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
 		panic(err)
 	}
 	mux := http.NewServeMux()
@@ -328,10 +340,10 @@ func (p *Provider) SignRaw(header, claims map[string]any) string {
 func (p *Provider) HighS(token string) string {
 	parts := strings.Split(token, ".")
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil || p.ec == nil || len(sig) != 64 {
+	if err != nil || len(sig) != 64 {
 		panic("idptest: not an ES256 token")
 	}
-	n := p.ec.Curve.Params().N
+	n := elliptic.P256().Params().N // the order of the curve of every ES256 key of this provider
 	s := new(big.Int).SetBytes(sig[32:])
 	flipped := new(big.Int).Sub(n, s)
 	copy(sig[32:], flipped.FillBytes(make([]byte, 32)))
@@ -374,7 +386,7 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	ticket := rnd()
 	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"),
 		fresh:  q.Get("prompt") == "login" || (q.Has("max_age") && q.Get("max_age") == "0"),
-		packet: q.Get("packet_hash"), binding: q.Get("binding_hash"), decision: q.Get("decision_id")}
+		packet: q.Get("packet_hash"), binding: q.Get("binding_hash"), decision: q.Get("decision_id"), actionHash: q.Get("action_hash")}
 	if q.Get("prompt") == "none" { // answered from the login the provider holds, with no page, or refused
 		p.mu.Lock()
 		person, held := p.session, p.session != ""
@@ -479,7 +491,10 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		p.mutate(claims)
 	}
 	huge := p.huge
-	var approvalToken, sessionToken string
+	var approvalToken, sessionToken, operatorToken string
+	if req.actionHash != "" && !p.withholdOp {
+		operatorToken = p.operatorToken(person, req.actionHash)
+	}
 	if (req.packet != "" || p.always) && !p.withhold {
 		approvalToken = p.approverToken(person, req)
 		if !p.noSess {
@@ -494,6 +509,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)}
+	if operatorToken != "" {
+		body["operator_token"] = operatorToken
+	}
 	if approvalToken != "" {
 		body["approval_token"] = approvalToken
 	}
@@ -549,4 +567,43 @@ func signES256(key *ecdsa.PrivateKey, kid string, c map[string]any) string {
 	}
 	sig := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
 	return signing + "." + b64(sig)
+}
+
+// OperatorPublic is the public half of the key that signs the operator tokens.
+func (p *Provider) OperatorPublic() *ecdsa.PublicKey { return &p.operator.PublicKey }
+
+// MutateOperator changes the claims of every operator token before it is signed (a hostile provider); nil restores them.
+func (p *Provider) MutateOperator(f func(claims map[string]any)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.mutateOp = f
+}
+
+// WithholdOperatorToken makes the provider give no operator token (a provider that cannot sign one).
+func (p *Provider) WithholdOperatorToken(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.withholdOp = on
+}
+
+// OperatorTokenFor signs an operator token for a person and an action hash directly, the way a sign-in at the provider would give it: for a test that calls the ops process without the console.
+func (p *Provider) OperatorTokenFor(person Person, actionHash string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.operatorToken(person, actionHash)
+}
+
+// operatorToken signs the token trust/operator.Verifier reads (audience `operator`): the person, their tenant, a once-only id, the time of the login the provider signed, the factors, the permissions and the
+// hash of the action the sign-in was for, with a key the ID tokens do not use. The caller holds the lock. SYNTHETIC: no real provider is involved.
+func (p *Provider) operatorToken(person Person, actionHash string) string {
+	now := p.opts.Now()
+	c := map[string]any{
+		"iss": p.Issuer(), "aud": "operator", "sub": person.Subject, "tenant_id": person.Tenant, "jti": "jti_" + rnd(),
+		"iat": now.Unix(), "exp": now.Add(p.opts.Lifetime).Unix(), "auth_time": now.Add(-person.AuthAgo).Unix(), "amr": person.AMR,
+		"permissions": person.Permissions, "action_hash": actionHash,
+	}
+	if p.mutateOp != nil {
+		p.mutateOp(c)
+	}
+	return signES256(p.operator, p.OperatorKid, c)
 }

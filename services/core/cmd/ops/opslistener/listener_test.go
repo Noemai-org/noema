@@ -178,22 +178,22 @@ func TestOperatorCertificateSetsTheSwitchAsAdmin(t *testing.T) { // REQ-EXE-008,
 	}
 }
 
-// A2023 (UI-08 slice 2; replaces the test of EXE-06 that a certificate alone clears): a certificate alone may stop Noema and never restart it. The release needs a person's own token, so the
-// certificate alone is refused, nothing is called, and the refusal is recorded.
-func TestOperatorCertificateAloneNeverClearsTheSwitch(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-12, A2023
-	w := newWorld(t)
-	rec := &fakeRefusals{}
-	w.cfg.ClearRefusals = rec
-	w.start()
-	code, body, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
-	if err != nil || code != http.StatusForbidden || !strings.Contains(body, "PERSON_REQUIRED") {
-		t.Fatalf("clear by a certificate alone: status %d body %q err %v; want 403 PERSON_REQUIRED", code, body, err)
-	}
-	if got := w.sw.got(); len(got) != 0 {
-		t.Fatalf("calls = %+v; want none", got)
-	}
-	if got := rec.got(); len(got) != 1 || got[0] != (refusalCall{tenant, corrID, controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}, "PERSON_REQUIRED"}) {
-		t.Fatalf("the refusal was recorded as %+v", got)
+// A2268 (it replaces the test that a certificate alone clears the switch): a clear of the tenant's switch is a person's own act, as a scope's is.
+func TestACertificateAloneNeverClearsTheTenantsSwitch(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-12
+	for _, withSettings := range []bool{false, true} {
+		w := newWorld(t)
+		f := &fakeClearer{}
+		if withSettings {
+			w.cfg.BrakeClears = f
+		}
+		w.start()
+		code, body, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
+		if err != nil || code != http.StatusForbidden || !strings.Contains(body, "PERSON_REQUIRED") {
+			t.Errorf("operator settings %v: %d %q %v; want 403 PERSON_REQUIRED", withSettings, code, body, err)
+		}
+		if n := len(w.sw.got()) + len(f.calls); n != 0 {
+			t.Errorf("operator settings %v: %d calls; want none", withSettings, n)
+		}
 	}
 }
 

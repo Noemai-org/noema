@@ -32,6 +32,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
+	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
 // A pack with one reason the page can put in words. SYNTHETIC; the smallest the loader accepts (manifest version 1).
@@ -76,18 +77,24 @@ func (w *world) packFiles(t *testing.T) {
 	}
 }
 
-// handoffOpener is the control plane's open route as cmd/ops composes it (cmd/ops/handoffs.go): the listener has verified the person's own token for this tenant, this handoff and this one-time ID; the one-time
-// ID is spent in the transaction that opens the handoff, and the opening is the handoff builder's store. It is written out here because that composition is in package main.
+// handoffOpener is the control plane's open route as cmd/ops composes it (cmd/ops/handoffs.go): Trust's operator.Verifier reads the token for this tenant and this handoff, its once-only ID is spent in the
+// transaction that opens the handoff, and the opening is the handoff builder's store. It is written out here because that composition is in package main.
 type handoffOpener struct {
-	logins map[string]*pgxpool.Pool
-	app    *chain.Appender
-	clock  clock.Clock
+	verifier *operator.Verifier
+	logins   map[string]*pgxpool.Pool
+	app      *chain.Appender
+	clock    clock.Clock
 }
 
-func (o *handoffOpener) Open(ctx context.Context, tenantID string, op modes.Operator, ref string) (opslistener.HandoffOpening, error) {
+func (o *handoffOpener) Open(ctx context.Context, tenantID, bearerToken, ref string) (opslistener.HandoffOpening, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if op.TenantID != tenantID || op.TokenID == "" || !slices.Contains(op.Permissions, "handoff.open") {
+	v, err := o.verifier.VerifyOpen(bearerToken, tenantID, ref)
+	if err != nil {
+		return opslistener.HandoffOpening{}, err
+	}
+	op := v.Operator
+	if !slices.Contains(op.Permissions, operator.PermissionOpen) {
 		return opslistener.HandoffOpening{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not open a handoff"}
 	}
 	login, ok := o.logins[tenantID]
@@ -119,9 +126,9 @@ func (o *handoffOpener) Open(ctx context.Context, tenantID string, op modes.Oper
 	return opslistener.HandoffOpening{HandoffRef: opened.HandoffRef, OpenedBy: opened.OpenedBy, OpenedAt: opened.OpenedAt, First: first}, nil
 }
 
-func (w *world) handoffOpener(t *testing.T) *handoffOpener {
+func (w *world) handoffOpener(t *testing.T, ver *operator.Verifier) *handoffOpener {
 	t.Helper()
-	return &handoffOpener{logins: map[string]*pgxpool.Pool{"ten_aa": w.adminLogin(t, "ten_aa"), "ten_bb": w.adminLogin(t, "ten_bb")}, app: w.appender(t), clock: clock.System{}}
+	return &handoffOpener{verifier: ver, logins: map[string]*pgxpool.Pool{"ten_aa": w.adminLogin(t, "ten_aa"), "ten_bb": w.adminLogin(t, "ten_bb")}, app: w.appender(t), clock: clock.System{}}
 }
 
 var (

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
+	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
 const tenant = "ten_SYNTH01"
@@ -37,25 +39,55 @@ func newID(t *testing.T) string {
 	return id
 }
 
-func TestTheCanonicalFormIsTheRFC8785FormOfTheVersionedObject(t *testing.T) { // REQ-TRU-017, A2021
+func TestTheCanonicalFormIsTheRFC8785FormOfTheObjectTrustHashes(t *testing.T) { // REQ-TRU-017, A2021, EXE-12
 	id := newID(t)
 	a := mustNew(t, operatoraction.ModeChange, id, mode())
-	want, err := crypto.CanonicalJSON(map[string]any{"form": "noema.operator-action/2", "kind": "mode.change", "tenant_id": tenant, "one_time_id": id,
-		"params": map[string]any{"capability_id": "tst.cap.example_write", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
+	obj := map[string]any{"tenant_id": tenant, "schema_version": "1.0", "capability_id": "tst.cap.example_write", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}
+	want, err := crypto.CanonicalJSON(obj)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(a.Canonical(), want) {
 		t.Fatalf("canonical form\n got %s\nwant %s", a.Canonical(), want)
 	}
-	h, _ := crypto.HashOf(map[string]any{"form": "noema.operator-action/2", "kind": "mode.change", "tenant_id": tenant, "one_time_id": id,
-		"params": map[string]any{"capability_id": "tst.cap.example_write", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
+	h, _ := crypto.HashOf(obj)
 	if a.Hash() != h || !strings.HasPrefix(a.Hash(), "sha256:") {
 		t.Fatalf("hash %s, want %s", a.Hash(), h)
 	}
 }
 
-func TestTheOneTimeIDTheTenantTheKindAndEveryParameterChangeTheHash(t *testing.T) { // REQ-TRU-017, INV-12, A2021
+func TestTheHashIsTheHashTrustRecomputes(t *testing.T) { // EXE-12, A2165: the token the console asks for is the one the ops process's verifier accepts
+	id := newID(t)
+	want, err := operator.ActionHash(tenant, contracts.ModeChangeRequestV1{SchemaVersion: contracts.ModeChangeRequestV1SchemaVersion10, CapabilityId: "tst.cap.example_write", Segment: "",
+		ExpectedVersion: 3, ReadEnabled: true, WriteMode: contracts.ModeConfigV1WriteMode("SHADOW")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustNew(t, operatoraction.ModeChange, id, mode()).Hash(); got != want {
+		t.Fatalf("mode change hash %s, trust computes %s", got, want)
+	}
+	for _, sc := range []struct{ kind, key string }{{"tenant", ""}, {"capability", "tst.cap.example_write"}, {"principal", "usr_synth01"}} {
+		want, err := operator.BrakeClearActionHash(tenant, strings.ToUpper(sc.kind), sc.key) // the brake's own kind words: TENANT, CAPABILITY, PRINCIPAL
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mustNew(t, operatoraction.BrakeClear, id, operatoraction.BrakeParams(sc.kind, sc.key)).Hash(); got != want {
+			t.Fatalf("release of %s: hash %s, trust computes %s", sc.kind, got, want)
+		}
+	}
+}
+
+func TestTheOpeningOfAHandoffHasTheHashTrustRecomputes(t *testing.T) { // EXE-18, A1891: the token the console asks for is the one the ops process's verifier accepts
+	want, err := operator.OpenActionHash(tenant, "hof_01A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustNew(t, operatoraction.HandoffOpen, newID(t), operatoraction.HandoffOpenParams("hof_01A")).Hash(); got != want {
+		t.Fatalf("handoff hash %s, trust computes %s", got, want)
+	}
+}
+
+func TestTheTenantTheKindAndEveryParameterChangeTheHashButTheOneTimeIDDoesNot(t *testing.T) { // REQ-TRU-017, INV-12, A2021
 	id := newID(t)
 	base := mustNew(t, operatoraction.ModeChange, id, mode())
 	seen := map[string]string{base.Hash(): "base"}
@@ -66,7 +98,9 @@ func TestTheOneTimeIDTheTenantTheKindAndEveryParameterChangeTheHash(t *testing.T
 		}
 		seen[a.Hash()] = name
 	}
-	check("other id", mustNew(t, operatoraction.ModeChange, newID(t), mode()))
+	if mustNew(t, operatoraction.ModeChange, newID(t), mode()).Hash() != base.Hash() {
+		t.Error("the console handle on a pending action is in the hash: the token is bound to the action and its once-only ID is the provider jti")
+	}
 	other, _ := operatoraction.New(operatoraction.ModeChange, "ten_SYNTH02", id, mode())
 	check("other tenant", other)
 	for name, p := range map[string]map[string]any{
@@ -206,14 +240,14 @@ func TestAnActionNeedsNoSignerAndNoTrustCode(t *testing.T) { // the console link
 	_ = operatoraction.ModeChange
 }
 
-// UI-08 slice 3 (EXE-18; A1891, A2021): opening one handoff is a kind of this form. It takes exactly the handoff's reference, and its hash names the tenant, the handoff and the one-time ID.
+// UI-08 slice 3 (EXE-18; A1891, A2021): opening one handoff is a kind of this form. It takes exactly the handoff's reference, and its hash names the tenant and the handoff (trust/operator.OpenActionHash); the console's handle on the action is in no hash.
 func TestOpeningAHandoffIsAKindOfThisFormWithExactlyItsReference(t *testing.T) {
 	const id = "ota_AAAAAAAAAAAAAAAAAAAAAA"
 	a, err := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", id, operatoraction.HandoffOpenParams("hof_01A"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"form":"noema.operator-action/2","kind":"handoff.open","one_time_id":"` + id + `","params":{"handoff_ref":"hof_01A"},"tenant_id":"ten_aa"}`
+	want := `{"action":"handoff.open","handoff_ref":"hof_01A","tenant_id":"ten_aa"}`
 	if string(a.Canonical()) != want || a.Permission() != "handoff.open" {
 		t.Errorf("%s (%s)", a.Canonical(), a.Permission())
 	}
@@ -228,8 +262,11 @@ func TestOpeningAHandoffIsAKindOfThisFormWithExactlyItsReference(t *testing.T) {
 	b, _ := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", id, operatoraction.HandoffOpenParams("hof_01B"))
 	c, _ := operatoraction.New(operatoraction.HandoffOpen, "ten_bb", id, operatoraction.HandoffOpenParams("hof_01A"))
 	d, _ := operatoraction.New(operatoraction.HandoffOpen, "ten_aa", "ota_BBBBBBBBBBBBBBBBBBBBBB", operatoraction.HandoffOpenParams("hof_01A"))
-	if a.Hash() == b.Hash() || a.Hash() == c.Hash() || a.Hash() == d.Hash() {
+	if a.Hash() == b.Hash() || a.Hash() == c.Hash() {
 		t.Error("two actions share a hash")
+	}
+	if a.Hash() != d.Hash() {
+		t.Error("the console's handle on the action changed the hash the token is bound to")
 	}
 }
 

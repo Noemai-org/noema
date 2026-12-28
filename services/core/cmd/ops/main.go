@@ -85,8 +85,7 @@ type settings struct {
 	switchTimeout, header, read, idle, write time.Duration
 	maxCertValidity                          time.Duration
 	maxHeaderBytes                           int
-	modes                                    *modeSettings   // nil: no mode route (TRU-22)
-	actions                                  *actionSettings // nil: no person's act is accepted, and no release is made (UI-08 slice 2, A2023)
+	modes                                    *modeSettings // nil: no mode route (TRU-22)
 }
 
 func millis(env Env, name string) (time.Duration, error) {
@@ -145,9 +144,6 @@ func loadSettings(env Env) (settings, error) {
 	s.qualMaxActive, _ = strconv.Atoi(env.Getenv(EnvQualificationKeyMaxActive))
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
 	if s.modes, err = loadModeSettings(env); err != nil {
-		return settings{}, err
-	}
-	if s.actions, err = loadActionSettings(env); err != nil {
 		return settings{}, err
 	}
 	return s, nil
@@ -228,18 +224,23 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 	}
 	gen := ids.New(clk, nil)
 	app := &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}
-	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout, Clock: clk}
+	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout}
 	modeRoute, err := modeRouteOf(env, clk, s, ps, app)
 	if err != nil {
 		closePools()
 		return nil, nil, err
 	}
-	actions, err := actionVerifierOf(env, clk, s)
+	handoffRoute, err := handoffRouteOf(env, clk, s, ps, app)
 	if err != nil {
 		closePools()
 		return nil, nil, err
 	}
-	var views opslistener.ModeViews
+	brakeClears, err := brakeClearsOf(env, clk, s, sw)
+	if err != nil {
+		closePools()
+		return nil, nil, err
+	}
+	var views opslistener.ModeViews // UI-08: the read-only preview and facts, served only when the mode route is
 	if mc, ok := modeRoute.(*modeChanger); ok {
 		views = mc
 	}
@@ -249,7 +250,7 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
-		Modes: modeRoute, Handoffs: handoffRouteOf(clk, s, ps, app), Actions: actions, ClearRefusals: sw, Views: views,
+		Modes: modeRoute, Handoffs: handoffRoute, BrakeClears: brakeClears, Views: views,
 	})
 	if err != nil {
 		closePools()

@@ -12,7 +12,7 @@ package derive
 
 import "time"
 
-// ApprovalFacts are what the database says of one confirmation request (migration 0224). Times are the database's.
+// ApprovalFacts are what the database says of one confirmation request (migration 0231). Times are the database's.
 type ApprovalFacts struct {
 	RequestID, CorrelationID, Capability string
 	RequestedAt, ExpiresAt               time.Time
@@ -101,7 +101,7 @@ func ApprovalWords(s ApprovalState) string {
 	return "State not known"
 }
 
-// ActionFacts are what the database says of one investigation and the Record's events of its correlation (migration 0224): the first time of each event the timeline names, the latest decision,
+// ActionFacts are what the database says of one investigation and the Record's events of its correlation (migration 0231): the first time of each event the timeline names, the latest decision,
 // the latest verdict and the latest approval. Nothing here is a payload, a hash or a subject.
 type ActionFacts struct {
 	Ref, State                                                     string

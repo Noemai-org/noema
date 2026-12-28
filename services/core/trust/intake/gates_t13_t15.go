@@ -44,6 +44,7 @@ type lateState struct {
 	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
+	overRate             bool   // T15: the Recorder rolled back because its own count would pass the hourly rate (A1675)
 	policyConfirmReason  string // T11 went on past a policy CONFIRM: the rule's reason code, which the CONFIRM T13 records carries (A1573)
 	noPolicyConfirm      bool   // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
 	confirmRequired      bool   // the governed gate found the write step above the approval threshold (A1337)
@@ -74,6 +75,9 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	if e.intent == nil {
 		return decide.FailStep(errNoIntent)
 	}
+	if e.lateAccept != nil {
+		return e.t13Refused(ctx, *e.lateAccept, e.lateLayers)
+	}
 	fresh := e.freshBinding()
 	c, err := e.svc.Ports.Confirmations.Status(ctx, *e.intent, fresh)
 	if err != nil {
@@ -102,7 +106,7 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	case ConfirmationDeclined:
 		return e.t13Declined(ctx, c)
 	case ConfirmationRefused:
-		return e.t13Refused(ctx, c)
+		return e.t13Refused(ctx, c, passed())
 	}
 	return decide.FailStep(errAnswer)
 }
@@ -504,10 +508,11 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 		bindingEvidence = e.confirmationBindingEvidenceHash
 	}
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, PlanPath: plan.Path, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
 		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {
+		e.late.overRate = errors.Is(err, ErrOverRate) // A1675: run ends such an evaluation in REJECT RATE_LIMITED
 		return decide.FailStep(err)
 	}
 	if !decisionIDRe.MatchString(res.DecisionID) || len(res.GrantIDs) != len(steps) {
@@ -603,16 +608,17 @@ func (e *evaluation) handoffFacts() (capabilityID, stepOf string) {
 	return e.step.capabilityID, stepOf
 }
 
-// recordRefusal records a refusal at T1 to T9 (A680, interim, relayed; A574, A581, A590; EC-E16, INV-25): a REJECT whose basis is incomplete, because the evidence and the policy were not
-// evaluated, is recorded through the Recorder before it is returned, in the null-basis form keyed by the turn of the request and the verified principal, with no step and no grant. It runs in
-// run, after EvaluateBound, so the decision is the one that is returned. A refusal that needs no record is returned as it is: one with a complete basis (T11; its basis is the policy's), one the
-// intake cannot key (no admitted intent, or a request that names no well-formed turn: the evaluation refuses as it always did and records nothing), and the declined approval of T13, which
-// recorded itself. When the Record fails, when the context has ended since, or when the Recorder answers what a refusal cannot be (no or malformed decision ID, a grant, a request), the
-// result is UNKNOWN INTERNAL_ERROR, never a REJECT the Record does not hold.
+// recordRefusal records a REJECT of T1 to T11 that no step recorded itself (A680, A1955, interim, relayed; A574, A581, A590; EC-E16, INV-25): once, through the Recorder, before it is
+// returned, with no step and no grant; the Recorder writes TRUST_REFUSED beside its DECISION_MADE. It runs in run, after EvaluateBound, so the decision is the one that is returned. A refusal
+// reached before the evidence and the policy were evaluated has a null basis and is keyed by earlyKey (the turn of the request, or the step it decides) and the verified principal; one reached
+// after them (T11) is keyed by them. A refusal with no admitted intent (it has no intent hash to name) and a null basis with no key are returned as they always were, and nothing is recorded. The declined approval and
+// the refused ACCEPT of T13 recorded themselves. When the Record fails, when the context has ended since, or when the Recorder answers what a refusal cannot be (no or malformed decision ID, a
+// grant, a request), the result is UNKNOWN INTERNAL_ERROR, never a REJECT the Record does not hold.
 func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
-	if e.intent == nil || d.HasCompleteBasis() || !turnIDRe.MatchString(e.req.TurnID) {
+	if e.intent == nil || d.HasCompleteBasis() {
 		return d, trace
 	}
+	refused, key := d, ""
 	failed := func() (decide.Decision, []decide.TraceEntry) {
 		if n := len(trace); n > 0 {
 			trace[n-1].Result = decide.StepFailed
@@ -628,16 +634,21 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 	if err != nil {
 		return failed()
 	}
+	if !d.HasCompleteBasis() { // one with a complete basis is keyed by its evidence and policy and names no turn
+		if key, err = e.earlyKey(); err != nil {
+			return failed()
+		}
+		if key == "" {
+			return refused, trace
+		}
+	}
 	digest, err := e.bb.Digest()
 	if err != nil {
 		return failed()
 	}
 	a := e.intent
 	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
-	if !d.HasCompleteBasis() {
-		req.TurnID = e.req.TurnID
-	}
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, TurnID: key}
 	rec, err := e.record(ctx, req)
 	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
 		return failed()
@@ -688,7 +699,7 @@ func agentOf(a *AdmittedIntent, steps int) *AgentActor {
 // t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and
 // never a new request on its own. The decision closes as REJECT NOT_AUTHORIZED, recorded first (PERD 32.4) with the refused request's ID, and the Recorder appends SECURITY_EVENT
 // CONFIRMATION_REFUSED in the same transaction. No request is opened, nothing is planned and no grant exists. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
-func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.StepResult {
+func (e *evaluation) t13Refused(ctx context.Context, c Confirmation, evaluated decide.Authority) decide.StepResult {
 	if c.NewRequest != nil || !requestIDRe.MatchString(c.RequestID) {
 		return decide.FailStep(errAnswer)
 	}
@@ -700,7 +711,7 @@ func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.Step
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	d, err := r.Reject(passed(), reason)
+	d, err := r.Reject(evaluated, reason)
 	if err != nil {
 		return decide.FailStep(err)
 	}

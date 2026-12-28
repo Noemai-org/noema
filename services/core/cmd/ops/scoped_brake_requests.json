@@ -45,7 +45,7 @@
   "never": [
     "a request with a body",
     "a scope kind other than principal, capability or the tenant's own route",
-    "a clear, of a scope or of the tenant (only an operator clears, A1959)",
+    "a clear, of a scope or of the tenant (only a person clears, with their own sign-in, A2165)",
     "a placeholder filled from model output"
   ]
 }
