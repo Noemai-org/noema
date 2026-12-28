@@ -73,6 +73,10 @@ def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dic
         known_cases = merged
     if results is not None:
         results = check_results(results, head_sha)
+        known_tests = {t for row in stories_doc["rows"] for t in row["tests"]}
+        unknown = sorted(c for c in results["cases"] if c not in known_cases) + sorted(t for t in results["tests"] if t not in known_tests)
+        if unknown:
+            raise ResultsError(f"the result names what the maps do not know: {', '.join(unknown)}")
     row_gap = matrix.uncovered(rows_doc)
     story_gap = stories.uncovered(stories_doc)
     story_status: dict[str, str] = {}

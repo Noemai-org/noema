@@ -21,10 +21,13 @@ def build_result(env: dict[str, str], cases: dict[str, str], tests: dict[str, st
     for group in (cases, tests):
         if any(value not in ("PASS", "FAIL") for value in group.values()):
             raise WriteError("an outcome is PASS or FAIL")
+    head = env.get("RESULT_HEAD_SHA", "").strip()
+    if not head and env.get("GITHUB_EVENT_NAME") == "pull_request":
+        raise WriteError("on a pull request event the head is the pull request's head: set RESULT_HEAD_SHA (GITHUB_SHA is the merge commit)")
     run_id = env["GITHUB_RUN_ID"]
     return {
         "version": "1", "run_id": run_id, "run_url": f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{run_id}",
-        "head_sha": env["GITHUB_SHA"], "cases": cases, "tests": tests,
+        "head_sha": head or env["GITHUB_SHA"], "cases": cases, "tests": tests,
     }
 
 
