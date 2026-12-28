@@ -42,8 +42,8 @@ done
 
 # A799 (bench only): with NOEMA_POLICY_PUBLISHER set, each tenant also gets the policy publisher's OWN login, policy_publisher__<tenant>, with its own secret file
 # $secrets/policy_publisher_logins/<tenant>, checked like the emitter secrets: present, non-empty, different from every other secret. The helper holds this login and no other; the core's
-# Trust login (trust_rw__<tenant>) is not in its mount. The login is a member of trust_rw, which the publication path needs (the policy tables, RLS and the Record append check that group), so it is NOT narrower
-# in privilege than the Trust login, only separate in credential and holder; a login with fewer rights needs a migration (DEBT-63).
+# Trust login (trust_rw__<tenant>) is not in its mount. The login is a member of record_emitter and is bound to the emitter `admin` after migration: the operations path alone publishes a policy
+# (SEC-04, A1963, migration 0222; DEBT-63). It holds none of Trust's rights.
 if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
   for tenant in ${NOEMA_TENANTS:-}; do
     f="$secrets/policy_publisher_logins/${tenant}"
@@ -89,7 +89,7 @@ CREATE ROLE record_read NOLOGIN;
 CREATE ROLE record_verify NOLOGIN;
 -- The Record-only role of a login bound to an emitter that is not a power (DEBT-07): migration 0004 grants it the append functions and nothing else.
 CREATE ROLE record_emitter NOLOGIN;
--- The operator console's read-only group (UI-08, migration 0220): it holds no table privilege and executes two functions. NOLOGIN; one login per tenant is a member of it (below, with its own secret).
+-- The operator console's read-only group (UI-08, migration 0227): it holds no table privilege and executes two functions. NOLOGIN; one login per tenant is a member of it (below, with its own secret).
 CREATE ROLE console_read NOLOGIN;
 -- The verification job logs in as this; migration 0006 grants record_verify its privileges.
 CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_pw' IN ROLE record_verify;
@@ -164,13 +164,13 @@ SQL
   done
 done
 
-# The policy publisher's login per tenant (A799, bench only; see the check above): policy_publisher__<tenant>, a member of trust_rw, with its own password. The mapping row is added after migration by
-# provision-tenants.sh (power trust).
+# The policy publisher's login per tenant (A799, bench only; see the check above): policy_publisher__<tenant>, a member of record_emitter, with its own password. The mapping row is added after migration by
+# provision-tenants.sh (emitter admin).
 if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
   for tenant in ${NOEMA_TENANTS:-}; do
     publisher_pw="$(cat "$secrets/policy_publisher_logins/${tenant}")"
     psql -v ON_ERROR_STOP=1 -v role="policy_publisher__${tenant}" -v pw="$publisher_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
-CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE trust_rw;
+CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE record_emitter;
 SQL
   done
 fi

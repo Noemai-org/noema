@@ -7,6 +7,7 @@ package main
 // byte changed in a real pack file, a model service that never answers, a table that is really locked, a tenant with no login. Certificates, keys and tokens are SYNTHETIC.
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -271,10 +272,10 @@ func undFakeRecorder(t *testing.T, tenants ...string) *orchestratorRecorder {
 }
 
 // undTurnAdmissions confirms the one INPUT_RECEIVED these tests name, for the session that asks, with the minted input id it carries (A184, A219).
-type undTurnAdmissions struct{}
+type undTurnAdmissions struct{ spoken bool }
 
-func (undTurnAdmissions) Lookup(_ context.Context, s orchestrator.Session, _ string) (orchestrator.Admission, error) {
-	return orchestrator.Admission{EventType: "INPUT_RECEIVED", TenantID: s.TenantID, PrincipalID: s.PrincipalID, CorrelationID: undCorr, RequestID: undRequestID, ObjectRef: "req_01ARZ3NDEKTSV4RRFFQ69G5FAV"}, nil
+func (a undTurnAdmissions) Lookup(_ context.Context, s orchestrator.Session, _ string) (orchestrator.Admission, error) {
+	return orchestrator.Admission{EventType: "INPUT_RECEIVED", TenantID: s.TenantID, PrincipalID: s.PrincipalID, CorrelationID: undCorr, RequestID: undRequestID, ObjectRef: "req_01ARZ3NDEKTSV4RRFFQ69G5FAV", Spoken: a.spoken}, nil
 }
 
 // undAdmissions answers no lookup: the builder tests never run a turn.
@@ -578,6 +579,8 @@ const (
 	undRequestID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
 	undCorr      = "corr_01ARZ3NDEKTSV4RRFFQ69G5FAA"
 	undText      = "Why is my transfer still pending?"
+
+	undSpokenTurn = "TEST_THE_TURN_WAS_SPOKEN" // a key of the world's settings, not of the core's
 )
 
 var undSesRe = regexp.MustCompile(`^ses_[0-9a-f]{32}$`)
@@ -597,6 +600,7 @@ type undWorld struct {
 type undProbe struct {
 	port   orchestrator.Interpreter
 	mutate func(orchestrator.Session) orchestrator.Session
+	text   string // what the person writes; undText when empty
 	in     orchestrator.Interpretation
 	err    error
 	ctxErr error
@@ -626,7 +630,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records)
 	must(t, err)
 	t.Cleanup(func() { closeRec(); closeRecords() })
-	parts, err := buildUnderstanding(env, clk, rec, undTurnAdmissions{})
+	parts, err := buildUnderstanding(env, clk, rec, undTurnAdmissions{spoken: more[undSpokenTurn] != ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -639,7 +643,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		probe.in, probe.err = probe.port.Interpret(ctx, s, orchestrator.Turn{InvestigationID: "inv_01ARZ3NDEKTSV4RRFFQ69G5FAA", CorrelationID: undCorr, Text: undText, RequestID: undRequestID, InputReceivedRef: "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+		probe.in, probe.err = probe.port.Interpret(ctx, s, orchestrator.Turn{InvestigationID: "inv_01ARZ3NDEKTSV4RRFFQ69G5FAA", CorrelationID: undCorr, Text: cmp.Or(probe.text, undText), RequestID: undRequestID, InputReceivedRef: "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
 		probe.ctxErr = ctx.Err()
 		rw.WriteHeader(http.StatusNoContent)
 	})}

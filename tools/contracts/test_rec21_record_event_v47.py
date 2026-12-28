@@ -34,7 +34,7 @@ def errs(version, definition, doc):
 
 class TheMemberAndTheTable(unittest.TestCase):
     def test_the_void_is_at_4_6_and_still_names_its_definition(self):  # AGENT-15: a version bump
-        self.assertEqual((TABLE["GRANT_VOIDED"]["schema_version"], TABLE["GRANT_VOIDED"]["payload"]), ("4.7", "GrantVoidedPayload"))
+        self.assertEqual((TABLE["GRANT_VOIDED"]["schema_version"], TABLE["GRANT_VOIDED"]["payload"]), ("4.14", "GrantVoidedPayload"))
 
     def test_the_member_is_the_principal_id_of_common_and_optional(self):  # A1530
         d = defs()["GrantVoidedPayload"]

@@ -37,18 +37,10 @@ func (m modeLogins) For(tenantID string) (modestore.Beginner, error) {
 type modeChanger struct {
 	verifier *operator.Verifier
 	store    *modestore.Store
-	views    opsmodes.Views // the person's token path, the preview and the facts (UI-08 slice 2)
+	views    opsmodes.Views // the read-only preview and the facts (UI-08 slice 2)
 }
 
-var (
-	_ opslistener.VerifiedModeChanger = (*modeChanger)(nil)
-	_ opslistener.ModeViews           = (*modeChanger)(nil)
-)
-
-// ChangeVerified implements opslistener.VerifiedModeChanger.
-func (m *modeChanger) ChangeVerified(ctx context.Context, correlationID, tenantID string, op modes.Operator, req contracts.ModeChangeRequestV1) (opslistener.ModeChange, error) {
-	return m.views.ChangeVerified(ctx, correlationID, tenantID, op, req)
-}
+var _ opslistener.ModeViews = (*modeChanger)(nil)
 
 // Preview implements opslistener.ModeViews.
 func (m *modeChanger) Preview(ctx context.Context, tenantID string, req contracts.ModeChangeRequestV1) (opsview.ModePreview, error) {

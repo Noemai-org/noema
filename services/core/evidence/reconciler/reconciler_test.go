@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -32,13 +33,15 @@ import (
 )
 
 const (
-	tenant   = "ten_demo"
-	ledger   = "fin.src.core_ledger"
-	sw       = "fin.src.switch"
-	dest     = "fin.src.destination"
-	caseSys  = "fin.src.case_system"
-	expected = "fin.map.v1@5"
+	tenant  = "ten_demo"
+	ledger  = "fin.src.core_ledger"
+	sw      = "fin.src.switch"
+	dest    = "fin.src.destination"
+	caseSys = "fin.src.case_system"
 )
+
+// expected is the identity the pack's manifest expects of its mapping.
+var expected = packpin.Mapping("fintech")
 
 var (
 	packDir = filepath.Join("..", "..", "..", "..", "packs", "fintech")
@@ -317,10 +320,11 @@ func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 		})
 	}
 	other := mustRead(t, packDir, "recon_rules", "rules.v1.json")
-	other = []byte(strings.Replace(string(other), `"version": 3`, `"version": 4`, 1))
+	same := string(other)
+	other = regexp.MustCompile(`"version": \d+`).ReplaceAll(other, []byte(`"version": 9999`)) // no version the pack will reach, so a new version of the pack never makes the two the same
 	rs2, err := reconcile.ParseRuleSet(other)
-	if err != nil {
-		t.Skip("the rule set cannot be rewritten to another version in this fixture")
+	if err != nil || string(other) == same {
+		t.Fatalf("the rule set was not rewritten to another version: %v", err)
 	}
 	if _, err := reconciler.New(reconciler.Config{RuleSet: rs2, Mapping: theMapping(t, rs), Payloads: payloadread.Reader{Screen: cleanScreen{}, Correlation: corrOf, Alert: noAlert{}, Payloads: &store{}}, Clock: clock.NewManual(now)}); !errors.Is(err, reconciler.ErrNotUsable) {
 		t.Fatalf("a mapping written for another rule set was accepted: %v", err)

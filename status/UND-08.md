@@ -81,3 +81,15 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row UND-08; order A77
 ## Pre-work for the next agent
 - Exact next step: none for this. The EC-E15 story is still open (see above).
 - Do not touch: the failover order.
+
+# Session 2026-12-25 15:02 WAT · UND-08 · G2 · EL's findings on noema#1737
+
+## Session summary
+- What changed (noema#1830): a typed nil failover recorder is refused at start (`9bb6aab38`, `462c2ddcb`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.
