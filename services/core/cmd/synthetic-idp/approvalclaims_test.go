@@ -141,3 +141,18 @@ func decisionArgsWith(flag, value string) []string {
 }
 
 func upperHex() string { return "ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD" }
+
+// EL's finding 2 on noema#1608 (PERD 32.3): the bench mints what production will see. A decision id is `dec_` and a 26-character ULID, nothing wider.
+func TestADecisionIdIsDecAndAUlidAndNothingWider(t *testing.T) { // PERD 32.3, A1773
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	for name, id := range map[string]string{"too short": "dec_Synth1", "a lower-case ULID": "dec_01arz3ndektsv4rrffq69g5fav", "an I in the ULID": "dec_01ARZ3NDEKTSV4RRFFQ69G5FAI",
+		"27 characters": "dec_01ARZ3NDEKTSV4RRFFQ69G5FAVX", "25 characters": "dec_01ARZ3NDEKTSV4RRFFQ69G5FA"} {
+		if tok, err := mintToken(t, dir, clk, decisionArgsWith("-decision-id", id)...); err == nil || tok != "" {
+			t.Errorf("%s: minted a token for %q, %v", name, id, err)
+		}
+	}
+	if _, err := mintToken(t, dir, clk, decisionArgsWith("-decision-id", "dec_01ARZ3NDEKTSV4RRFFQ69G5FAV")...); err != nil {
+		t.Errorf("a dec_ and a 26-character ULID was refused: %v", err)
+	}
+}
