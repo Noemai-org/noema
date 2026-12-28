@@ -207,7 +207,7 @@ Recorded as the Founder's ruling says: three of the four write capabilities are 
 ### What this does not say
 
 - No G2 story has a result on `main`. The 26 Dec rehearsal is SYNTHETIC and is not gate evidence.
-- Cleared: the claim at the top of this file that #1830, #1831, #1832 and #1846 are open. They merged on 28 Dec.
+- Cleared: the claim at the top of this file that [#1830](https://github.com/Noemai-org/noema/pull/1830), [#1831](https://github.com/Noemai-org/noema/pull/1831), [#1832](https://github.com/Noemai-org/noema/pull/1832) and [#1846](https://github.com/Noemai-org/noema/pull/1846) are open. They merged on 28 Dec.
 - I did not read `benchmark/oracle_client/**` (INV-22). Not read (INV-22).
 
 ### Attack on this section (AGENTS §12)
