@@ -56,6 +56,12 @@ class Dispatch(unittest.TestCase):
             self.assertNotIn(":", name, name)
             self.assertRegex(f"{name}-gh1234567890", r"^[A-Za-z0-9._-]+$")
 
+    def test_the_replay_twice_input_says_up_front_that_its_stack_legs_are_not_run(self) -> None:  # SR2 on noema#1918, suggestion at dc55d89a7
+        text = (W / "bench-suites.yml").read_text(encoding="utf-8")
+        block = text.split("      twice:", 1)[1].split("      run_id:", 1)[0]
+        self.assertIn("NOT RUN", block)
+        self.assertIn("bench-stack-suite.yml", block)
+
     def test_nightly_fails_when_it_did_not_run(self) -> None:
         text = (W / "bench-nightly.yml").read_text(encoding="utf-8")
         self.assertNotIn("0|3) exit 0", text)

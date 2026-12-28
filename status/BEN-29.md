@@ -230,3 +230,33 @@ Not run here: a dispatch, the bench stack, `make reset`.
 ## Pre-work for the next agent
 - Exact next step: once the Founder gives the three values, dispatch `all` and one suite, then a planted-fault red, and link the runs in the PR body.
 - Do not touch: the suite order and exclusions, the run-ID slug.
+
+# Session 2026-12-28 · BEN-29, replay twice ([#1918](https://github.com/Noemai-org/noema/pull/1918)), Founder order
+
+## Session summary
+- What changed: the `twice` input of `bench-suites.yml` now says up front that its bench-stack legs are NOT RUN and that no pair from the dispatch is G3 evidence yet (SR2's suggestion at `dc55d89a7`). Red `test_the_replay_twice_input_says_up_front_that_its_stack_legs_are_not_run` pushed alone first.
+- Why: a person reading the dispatch form must not take a pair from a dispatch for evidence.
+- Risks, and how they are contained: `.github` text only, an input description; Tier 1, SR re-reads.
+- Tests added (REQ-BEN-004, REQ-TST-005, A2323): the input-description test.
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none. The stack legs wait on `bench-stack-suite.yml` (workflow_call, a wider suite choice, a pair mode): owner EXE-16 / IL.
+
+## Attack pass (hand mutants, applied to a copy and reverted)
+| Mutant | Result |
+|---|---|
+| a pair that is not evidence accepted (`judge_pair`) | caught |
+| another pair's run IDs accepted | caught |
+| a pair that selected no scenario accepted | caught |
+| an unreadable pair record is no problem | caught |
+| `g1` replayed instead of refused | caught |
+| an `evil-<mode>` suite replayed instead of refused | caught |
+| a non-evidence pair exits 0 | caught |
+| the pair's own run IDs not compared with `<id>-a`, `<id>-b` | caught |
+- Also tried: `rows` and `all` refused before anything runs (pinned in `test_replay_twice_execute`); a stale `replay-twice.json` from an earlier run (run IDs are compared, so it is another pair's).
+- Not tried, and not claimed: any leg on a real stack; a clock skew between legs (the legs carry their own run IDs, not times).
+- Still NOT RUN: the stack legs and the stack-level red and green (A2323). Owner EXE-16 / IL, with a body limit, job length and suite timeout from the Founder.
+
+## Pre-work for the next agent
+- Exact next step: after `bench-stack-suite.yml` gains a pair mode, wire the legs to it and add the stack-level red (a planted fault) and green.
+- Do not touch: the refusals, the pair judge.
