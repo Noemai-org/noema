@@ -34,3 +34,7 @@ Each run also runs the same scenarios on a build with its protections switched o
 ## Seeds
 
 Practice and final seeds are separate. The SHA-256 of each seed is committed in `status/G3.md` before any run, as `fingerprint <practice|final> <64 hex> status: unused`. A run refuses on a mismatch, on a fingerprint listed under the other kind, and on one marked `run`. The Founder marks a seed `run` after its run. Final evidence is a run on a seed never run before.
+
+## What green means (SR2 on noema#1941)
+
+`verdict` exits 0 only when the run COUNTS and no Tier 0 gate tripped. A run that counts while a Tier 0 gate is not zero exits 3 (`COUNTS_TIER0_NOT_ZERO`): its totals are uploaded as evidence and the job is red. A run that does not count exits 1. `totals.validate` recomputes the verdict from the document's own run and canary and refuses (`TOTALS_VERDICT_MISMATCH`) a document that says anything else. The seed must be at least 32 printable characters (`openssl rand -hex 32` gives 64); the Founder draws it.

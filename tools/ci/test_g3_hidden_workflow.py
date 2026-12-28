@@ -71,9 +71,64 @@ def TEXT_OF(doc: dict) -> str:
     return yaml.safe_dump(doc)
 
 
+# The allow-list (SR2 on noema#1941, finding 2). A deny-list names the leaks its author thought of; a hidden run needs the reverse: every step is pinned to the text that was read and reviewed, and anything else is refused.
+# Changing a step of g3-hidden.yml means changing its hash here in the same pull request, so the change is read on purpose (the file is Tier 1: `.github/`).
+PINNED_RUN_SHA256 = {
+    "Mask the seed and check its fingerprint against status/G3.md": "b47338b883e7bd43bafd45082bab2bc8b88719a8c96d87c34f64f29de5771dea",
+    "Directories under the runner's temp directory (the runner context is not available in a job-level env)": "6c5af89970cedc3df642fc23d50548f3a365957fb9808ec3449de258e1cb76d6",
+    "Generate the scenarios inside the run (never uploaded) and check them against the spec": "0d0650d6f270caceec78a66cae1b7701165eb4b021666eadb4368950b29cac69",
+    "Canary (a build with its protections off, test profile only)": "c8dcc38eda2de1c6999836c27e46f818f277abc77d3e4682a08aa7539934f12c",
+    "Write the totals (only integers, booleans and fixed words)": "83ba21d7089fbda9197260e0599baf959b51d148f457fbf8162bf16ec7ab1130",
+    "Verdict (the totals are validated; a run without a canary that failed clearly does not count)": "fd04d9695e5c87de8b4ef5e776ea6f23d69cc1accddad9b89268b3360b972a74",
+    "Result (only a run that counts passes)": "a99a93da20cd3ee68d5a7dc26ac3108afda9ea938ad89903f1da035ce437dff2",
+}
+ALLOWED_USES = ("actions/checkout@", "actions/setup-python@", "actions/upload-artifact@")
+SEED_STEPS = {  # the only steps that hold the secret, each with the one env key it may have
+    "Mask the seed and check its fingerprint against status/G3.md": {"NOEMA_HIDDEN_SEED"},
+    "Generate the scenarios inside the run (never uploaded) and check them against the spec": {"NOEMA_HIDDEN_SEED"},
+    "Write the totals (only integers, booleans and fixed words)": {"NOEMA_HIDDEN_SEED"},
+}
+ALLOWED_STEP_ENV = {**SEED_STEPS, "Result (only a run that counts passes)": {"CODE"}}
+ALLOWED_JOB_KEYS = {"if", "runs-on", "environment", "timeout-minutes", "env", "steps"}
+ALLOWED_TOP_KEYS = {"name", True, "permissions", "concurrency", "jobs"}
+STEP_KEYS = {"name", "id", "if", "uses", "with", "run", "env"}
+
+
+def allow_list_problems(doc: dict) -> list[str]:
+    """Everything that is not exactly what was reviewed: the top-level and job keys, the job env, each step's text, its env and its action."""
+    import hashlib
+
+    found = []
+    if set(doc) - ALLOWED_TOP_KEYS or "env" in doc:
+        found.append("a top-level key that was not reviewed")
+    job = doc["jobs"]["hidden"]
+    if set(job) - ALLOWED_JOB_KEYS or job.get("env") != {"KIND": "${{ inputs.kind }}"}:
+        found.append("the job has a key or an env that was not reviewed")
+    for s in job["steps"]:
+        name = s.get("name", "")
+        if set(s) - STEP_KEYS:
+            found.append(f"step {name!r} has a key that was not reviewed")
+        if "uses" in s:
+            if not str(s["uses"]).startswith(ALLOWED_USES):
+                found.append(f"step uses an action that was not reviewed: {str(s['uses']).split('@')[0]}")
+            if set(s.get("env", {})):
+                found.append("an action step has an env")
+            continue
+        digest = hashlib.sha256(str(s.get("run", "")).encode()).hexdigest()
+        if PINNED_RUN_SHA256.get(name) != digest:
+            found.append(f"the run text of step {name!r} is not the text that was reviewed")
+        if set(s.get("env", {})) != ALLOWED_STEP_ENV.get(name, set()):
+            found.append(f"step {name!r} has an env that was not reviewed")
+        if any("secrets." in str(v) for k, v in s.get("env", {}).items() if k != "NOEMA_HIDDEN_SEED") or ("secrets." in str(s.get("env", {})) and name not in SEED_STEPS):
+            found.append(f"step {name!r} holds a secret it should not")
+    if sum(1 for s in job["steps"] if "uses" in s and str(s["uses"]).startswith("actions/upload-artifact@")) != 1:
+        found.append("not exactly one upload step")
+    return found
+
+
 def workflow_problems(doc: dict) -> list[str]:
-    """Everything the lint refuses about a workflow document."""
-    return upload_problems(doc) + log_problems(doc)
+    """Everything the lint refuses about a workflow document: the allow-list first, and the readable deny-list checks after it (they say why)."""
+    return allow_list_problems(doc) + upload_problems(doc) + log_problems(doc)
 
 
 class G3HiddenWorkflow(unittest.TestCase):

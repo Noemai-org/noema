@@ -50,6 +50,20 @@ Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflo
 - Not done: the stack steps of the workflow; the canary build; the end-to-end of the workflow itself (a `workflow_dispatch` workflow cannot be dispatched from a branch; the evidence is the tests that read its parsed text and the command's own tests).
 - Local: `python3 -m unittest benchmark.hidden.test_hidden tools.ci.test_g3_hidden_workflow` OK (40 tests); `mypy -p benchmark.hidden` clean; `check_secret_refs`, `check_workflow_permissions`, `check_checkout_credentials`, `check_pins`, `test_workflow_concurrency`, neutrality guard OK.
 
+## Review findings (sweep of 28 Dec 2026): every SR2, SR and Codex finding on noema#1941
+
+| # | From | Finding | State | Evidence |
+|---|---|---|---|---|
+| 1 | SR2 | `core-frozen-diff` red | FIXED earlier | `d87f47a53` |
+| 2 | SR2 (blocking) | Workflow lint is a deny-list | FIXED: allow-list (each step's run text pinned by SHA-256, the action set, the env keys, the job keys); three plants (spaced-out seed through `sed`, `actions/cache/save` of the scenario folder, scenario file to `$GITHUB_STEP_SUMMARY`) plus seven more are refused | red `a9864848c` (tests only, fails), green = the head that follows it; `tools/ci/test_g3_hidden_workflow.py::TheLintRefusesWhatItWasNotWrittenFor` |
+| 3 | SR2 (blocking) | `verdict` exit code untested | FIXED: exit 0 counts, 1 does not count, 3 counts with a Tier 0 gate not zero | `TheVerdictIsRecomputedAndItsExitCodeIsTested` |
+| 4 | SR2 (blocking) | `validate` trusts the document's verdict | FIXED: `benchmark/hidden/decide.py` is the one decision; `validate` recomputes verdict, reason, tier0_all_zero and clean_all_handled and refuses `TOTALS_VERDICT_MISMATCH`. What green means is in SPEC.md and the workflow header: a run that counts with a Tier 0 gate not zero is uploaded and the job is red | same class |
+| 5 | SR2 | Environment `g3-hidden` limited to `main` + required reviewer + secret | OPEN, Founder (external, GitHub settings). The job's own `if: github.ref == 'refs/heads/main'` already refuses other refs | Decisions for the Founder, item 1 |
+| 6 | SR2 (non-blocking) | Entropy floor of the seed | ANSWERED: `MIN_LENGTH = 32` printable characters is enforced (`SEED_WEAK_OR_MALFORMED`); the Founder draws it with `openssl rand -hex 32` | `Seeds` tests |
+| 7 | SR2 (non-blocking) | `public_seeds()` reads oracle-named folders | FIXED: any path part matching oracle or held-out is skipped; the test uses a synthetic temp tree only, no real oracle path is opened | `PublicSeedsDoNotReadOracleOrHeldOutFolders` |
+| 8 | SR2 / Codex | Canary build, scoring a real run, CONFLICT G3-HIDDEN-01 | The canary build is noema#1949 (stacked on this PR). Scoring of a real run still needs #1588 and the executor: `canary-run` exits 4, the run stays DOES_NOT_COUNT. CONFLICT G3-HIDDEN-01 is the Founder's pick; the A2330 label is the Steward's and is not checked here | OPEN, owners: Founder, BO2 (#1588), Steward |
+| 9 | SR | Confirm no trigger other than `workflow_dispatch` | ANSWERED: `test_it_is_dispatched_by_hand_only_in_the_protected_environment` | |
+
 # Session 2026-12-27 · G3-hidden (workflow file validity)
 
 ## Session summary

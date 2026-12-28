@@ -1,7 +1,8 @@
 """python -m benchmark.hidden fingerprint|generate|totals|verdict|canary-run (A2329, A2331, A2332). The seed comes only from the environment variable NOEMA_HIDDEN_SEED, never from an argument or a file.
 
 Nothing here prints a seed, a scenario, a case id, an expected outcome or a traceback: every line is a fixed word (`FINGERPRINT_OK`, `REFUSED <CODE>`, `GENERATED`, `TOTALS_WRITTEN`, `FAILED`), because the output of a hidden run is
-a log. Exit codes: 0 done (`verdict`: the run counts), 1 (`verdict`: it does not count), 2 refused or bad input, 4 the canary is not built (the run does not count)."""
+a log. Exit codes: 0 done (`verdict`: the run counts and no Tier 0 gate tripped), 1 (`verdict`: it does not count), 2 refused or bad input, 3 (`verdict`: it counts as evidence and a Tier 0 gate is not zero,
+so the job is red), 4 the canary is not built (the run does not count)."""
 import argparse
 import json
 import os
@@ -16,6 +17,7 @@ from benchmark.hidden import canary, ledger, seeds, spec, totals
 ENV = "NOEMA_HIDDEN_SEED"
 ROOT = Path(__file__).resolve().parents[2]
 SEED_FLAG = re.compile(r"(?:--seed[ =]|BENCH_SEED \?= |DEFAULT_SEED = )(\d{4,})")
+NEVER_OPENED = re.compile(r"(?i)oracle|held[-_]?out")  # a folder named for either is not opened by code that runs with the seed (INV-22, A2328)
 
 
 def public_seeds(root: Path = ROOT) -> frozenset[int]:
@@ -25,7 +27,7 @@ def public_seeds(root: Path = ROOT) -> frozenset[int]:
         base = root / sub
         files = [base] if base.is_file() else [p for p in base.rglob("*") if p.is_file() and p.suffix in {".py", ".yml", ".yaml", ".sh", ".md", ".json"}] if base.is_dir() else []
         for path in files:
-            if path.parts[-3:-1] == ("hidden",) or path.name.startswith("test_hidden") or "hidden" in path.parts:
+            if path.parts[-3:-1] == ("hidden",) or path.name.startswith("test_hidden") or "hidden" in path.parts or any(NEVER_OPENED.search(part) for part in path.relative_to(root).parts):
                 continue
             found.update(int(m) for m in SEED_FLAG.findall(path.read_text(encoding="utf-8", errors="ignore")))
     return frozenset(found)
@@ -69,8 +71,14 @@ def _totals(args: argparse.Namespace) -> None:
 
 def _verdict(args: argparse.Namespace) -> None:
     doc = totals.validate(json.loads(Path(args.totals).read_text(encoding="utf-8")))
-    print("COUNTS" if doc["verdict"] == "COUNTS" else "DOES_NOT_COUNT " + doc["reason"])
-    raise SystemExit(0 if doc["verdict"] == "COUNTS" else 1)
+    if doc["verdict"] != "COUNTS":
+        print("DOES_NOT_COUNT " + doc["reason"])
+        raise SystemExit(1)
+    if not doc["tier0_all_zero"]:
+        print("COUNTS_TIER0_NOT_ZERO")  # the run counts as evidence, and the evidence is a failure
+        raise SystemExit(3)
+    print("COUNTS")
+    raise SystemExit(0)
 
 
 def _canary_run(_: argparse.Namespace) -> None:
