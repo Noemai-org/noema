@@ -1,4 +1,4 @@
-// Package priorityrouting reads the pack's priority routing member: for each SLA phase the pack names, a priority and the owner queue the case goes to (PCK-09; ruling A644,
+// Package priorityrouting reads the pack's priority routing member: for each SLA phase the pack names, a priority and the owner queue the handoff goes to (PCK-09; ruling A644,
 // interim, relayed, not yet committed).
 //
 // The member is pack data (SoT 51). The core holds no phase name, no queue name and no value: the pack names them (INV-14). This package refuses a member that is not exactly its

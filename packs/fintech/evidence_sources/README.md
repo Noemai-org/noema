@@ -13,7 +13,7 @@ This folder was created (T1 of DEC-2026-10-20) to hold the fintech pack's eviden
 - The older README said PCK-01 "replaces" the single file; tasks.csv records PCK-01 as Done while the file is still in use (see Sources and gaps).
 
 ## What is done
-- Content for this concern exists inside [`../../fintech_v1.json`](../../fintech_v1.json): `evidence_sources` (7: `fin.src.core_ledger`, `switch`, `destination`, `settlement`, `case_system`, `customer`, `beneficiary`) and `evidence_descriptors` (8) in `fintech_v1.json`. How a stored payload becomes reconciliation rows is in [`../evidence_mapping/`](../evidence_mapping/mapping.v1.json).
+- Content for this concern exists inside [`../../fintech_v1.json`](../../fintech_v1.json): `evidence_sources` (6: `fin.src.core_ledger`, `switch`, `destination`, `settlement`, `customer`, `beneficiary`) and `evidence_descriptors` in `fintech_v1.json`. How a stored payload becomes reconciliation rows is in [`../evidence_mapping/`](../evidence_mapping/mapping.v1.json).
 - Checked by: `packs/tests/test_pack_shapes.py` checks that the minimal `beneficiary` and `account` descriptors use the sources that cover them.
 
 ## What is not done

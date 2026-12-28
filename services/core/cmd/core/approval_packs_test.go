@@ -4,8 +4,10 @@ package main
 // capability in the request's own tenant, never by another pack's. Composed as TestN13 is, over PostgreSQL. SYNTHETIC: the packs, their capabilities, their ages and their factors.
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,8 +33,8 @@ func apMembers(id, capability, policy string) map[string][]byte {
 func apPath(id string) string { return id + "/limits/approval_evidence.json" }
 
 func apPolicy(id string, age int, allowed, possession string) string {
-	return fmt.Sprintf(`{"schema_version":"1.0","pack_id":%q,"label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic test value","max_age_seconds":%d,"allowed_amr":[%s],"possession_amr":[%s]}`,
-		id, age, allowed, possession)
+	return fmt.Sprintf(`{"schema_version":"1.0","pack_id":%q,"label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic test value","max_age_seconds":%d,"allowed_amr":[%s],"possession_amr":[%s],"channel":%q}`,
+		id, age, allowed, possession, id+"_channel")
 }
 
 // The two policies differ in both directions: the first allows an older login, the second allows another factor.
@@ -84,6 +86,28 @@ func TestEachRequestIsJudgedByThePolicyOfThePackThatOwnsItsCapability(t *testing
 		}
 	}
 	w.recorded(accepted, "after every pack")
+	for key, want := range map[string]string{confTenant + "/cap.long": "packlong_channel", confTenant + "/cap.short": "packshort_channel", n13Other + "/cap.long": "packlong_channel"} {
+		if _, _, _, p := w.receivedEvent(reqs[key]); p.Approval == nil || p.Approval.Channel != want { // the Record names the channel of the pack that owns the capability
+			t.Errorf("%s: the event records %+v, want the channel %s", key, p.Approval, want)
+		}
+	}
+}
+
+// The login age of a pack's governed limits (TRU-15: the stricter of the pack's two) is that pack's alone: it neither shortens nor lengthens another's.
+func TestTheGovernedLoginAgeOfOnePackIsNotAnothers(t *testing.T) {
+	limits, err := os.ReadFile("testdata/approval_step_up_limits.json") // SYNTHETIC: one second
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := apMembers("packshort", "cap.short", apPolicy("packshort", 60, `"hwk"`, `"hwk"`))
+	strict["limits:packshort/governed.json"] = limits
+	ev, err := buildApprovalEvidence(apEnv(t), clock.NewManual(apiEpoch), packload.Pack{}, map[string]packset.Set{"ten_a": routeSet(t, map[string]map[string][]byte{"packlong@1": apLong, "packshort@1": strict})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if long, short := ev.policyFor("ten_a", "cap.long").MaxAge, ev.policyFor("ten_a", "cap.short").MaxAge; long != 600*time.Second || short != time.Second {
+		t.Errorf("the login ages are %s and %s, want 10m0s and 1s", long, short)
+	}
 }
 
 func TestACapabilityTwoPacksOfATenantDeclareHasNoPolicy(t *testing.T) { // two owners are no owner, whichever order they are read in
@@ -140,13 +164,15 @@ func TestAnApprovalEvidencePathListThatIsNotOneDocumentAPackStopsTheProcess(t *t
 // The composition gives the gate the tenants' pack sets: the document of a pack that is only in a set judges that pack's capability, although the one pack of the process pins no document.
 func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
 	e, d := fullEnv(t), productionDeps()
-	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer (as compose_full_test.go)
+	d.StandingStart = noStandingStart
 	approvalEnv := aaEnv(t, map[string]string{EnvApprovalKeyFile: writeApprovalKey(t), EnvApprovalEvidencePath: apPath("packlong")})
 	for _, n := range approvalSettingNames {
 		e[n] = approvalEnv.Getenv(n)
 	}
 	real := realSetBoundTo(t, "en-NG")
-	bindings, verified := []packset.Binding{{Ref: "packlong@1", ManifestSHA256: routeHash, Locale: "en-NG"}}, []packset.Verified{{Ref: "packlong@1", ManifestSHA256: routeHash, Members: apLong}}
+	readable := maps.Clone(apLong) // the write path reads every pack of the set, so this one is a whole pack: the shipped one under another id
+	readable["pack"] = renamedPack(t, "packlong", "cap.long")
+	bindings, verified := []packset.Binding{{Ref: "packlong@1", ManifestSHA256: routeHash, Locale: "en-NG"}}, []packset.Verified{{Ref: "packlong@1", ManifestSHA256: routeHash, Members: readable}}
 	for _, l := range real.Loaded() {
 		members := map[string][]byte{}
 		for _, name := range real.MemberNames(l.Ref) {
@@ -176,6 +202,26 @@ func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
 	if pol := c.Confirmations.Evidence.policyFor(fullTenant, "cap.long"); pol.MaxAge != 600*time.Second {
 		t.Errorf("the capability of a pack of the tenant's set is judged by %+v, want that pack's policy", pol)
 	}
+}
+
+// renamedPack is the shipped pack under another id, with one capability of another id and nothing that names the others.
+func renamedPack(t *testing.T, id, capability string) []byte {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil {
+		t.Fatal(err)
+	}
+	d["pack_id"] = id
+	first := d["capabilities"].([]any)[0].(map[string]any)
+	first["capability_id"] = capability
+	d["capabilities"] = []any{first}
+	d["action_graph_files"] = []any{}
+	delete(d, "handoff")
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
 
 func writeApprovalKey(t *testing.T) string {

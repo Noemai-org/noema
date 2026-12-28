@@ -9,8 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
-
-	"github.com/Noemai-org/noema/services/core/record/payloadguard"
+	"unicode/utf8"
 )
 
 // shape is the contract's definition of one member, restated: the JSON type, the patterns (a value of a union matches one), the enum, the bounds of an integer, the item shape of a list,
@@ -19,13 +18,17 @@ type shape struct {
 	kind     string // "string", "integer", "boolean", "array" or "object"
 	pats     []string
 	maxLen   int // the contract's maxLength of a string member, 0 for none
+	minLen   int // the contract's minLength of a string member, 0 for none
+	text     textRule
 	enum     []string
 	lo, hi   int64
 	hasHi    bool
 	nullable bool
 	items    *shape
 	unique   bool
-	minItems int // the contract's minItems of a list, 0 for none
+	minItems int  // the contract's minItems of a list, 0 for none
+	maxItems int  // the contract's maxItems of a list, 0 for none
+	empty    bool // the contract's maxItems of a list is 0: only the empty list fits
 	members  map[string]shape
 	required []string
 	res      []*regexp.Regexp // the compiled pats, filled once when the table is built
@@ -41,8 +44,8 @@ type conditional struct {
 	zero        string
 }
 
-// payloadForm is one definition an event type is served from. A type with two forms (a verification read) names, in `when`, the member whose presence selects the form; the form with no
-// `when` is the one served otherwise.
+// payloadForm is one definition an event type is served from. A type with several forms (a verification read, a refusal, an explanation) names, in `when`, the member whose presence
+// selects the form; the form with no `when` is last and is the one served otherwise.
 type payloadForm struct {
 	def      string
 	when     string
@@ -220,28 +223,20 @@ func (sh shape) stringFits(s string) bool {
 			return true
 		}
 	}
-	if sh.maxLen > 0 && len(s) > sh.maxLen {
+	if n := utf8.RuneCountInString(s); n < sh.minLen || (sh.maxLen > 0 && n > sh.maxLen) { // the contract's lengths count characters
 		return false
 	}
-	for _, re := range sh.res {
-		if re.MatchString(s) {
-			return guardPasses(s)
-		}
+	if sh.text != textNone {
+		return sh.textFits(s)
 	}
-	return false
+	return sh.matches(s) && guardPasses(s)
 }
 
-func guardPasses(s string) bool {
-	raw, err := json.Marshal(map[string]string{"v": s})
-	if err != nil {
-		return false
-	}
-	return payloadguard.Check(raw) == nil
-}
+func guardPasses(s string) bool { return guardAdmits(map[string]any{"v": s}) }
 
 func (sh shape) serveList(v any) (any, bool) {
 	list, ok := v.([]any)
-	if !ok || sh.items == nil || len(list) < sh.minItems {
+	if !ok || sh.items == nil || len(list) < sh.minItems || (sh.empty && len(list) > 0) || (sh.maxItems > 0 && len(list) > sh.maxItems) {
 		return nil, false
 	}
 	out := make([]any, 0, len(list))

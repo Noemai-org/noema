@@ -199,7 +199,7 @@ func TestSealedFactsOfANonAllowNeedNoStepFactsAndTakeNothingFromTheRequest(t *te
 
 // ---- real PostgreSQL (CI only) ----
 
-// A REJECT, an UNKNOWN and a CONFIRM with an open request write the decision and its one event, and no grant; the id comes back; the chain verifies (EC-E16).
+// A REJECT, an UNKNOWN and a CONFIRM with an open request write the decision and its events (POLICY_EVALUATED, DECISION_MADE and, for the REJECT, TRUST_REFUSED: TRU-14), and no grant; the id comes back; the chain verifies (EC-E16).
 func TestRecordOfANonAllowWritesTheDecisionAndItsEventOnly(t *testing.T) {
 	for _, c := range rnaCases[:2] {
 		w := newRecWorld(t)
@@ -207,10 +207,14 @@ func TestRecordOfANonAllowWritesTheDecisionAndItsEventOnly(t *testing.T) {
 		if err != nil || got.DecisionID == "" || len(got.GrantIDs) != 0 || got.ConfirmationRequestID != "" {
 			t.Fatalf("%s: %+v %v", c.name, got, err)
 		}
-		if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 1 {
+		events := 2
+		if c.outcome == "REJECT" {
+			events = 3
+		}
+		if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != events {
 			t.Fatalf("%s rows: %d records, %d grants, %d events", c.name, rec, gr, ev)
 		}
-		if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 1 {
+		if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(events) {
 			t.Fatalf("%s chain verify: %d %v", c.name, n, err)
 		}
 	}
@@ -218,7 +222,7 @@ func TestRecordOfANonAllowWritesTheDecisionAndItsEventOnly(t *testing.T) {
 	if got, err := w.a.Record(recCtx(t), rnaRequest(t, "UNKNOWN", false)); err != nil || got.DecisionID == "" || len(got.GrantIDs) != 0 {
 		t.Fatalf("UNKNOWN: %+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 1 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 2 {
 		t.Fatalf("UNKNOWN rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }
@@ -230,10 +234,10 @@ func TestRecordOfAConfirmThatCreatesARequestWritesBothEventsTogether(t *testing.
 	if err != nil || got.DecisionID == "" || len(got.GrantIDs) != 0 || got.ConfirmationRequestID == "" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 2 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 3 {
 		t.Fatalf("rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 2 {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 3 {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }

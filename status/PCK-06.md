@@ -132,3 +132,27 @@ Two things are missing, and both need the Architect (AGENT-02):
 ## Pre-work for the next agent
 - Exact next step: the ruling above, then the contract minor on #1667.
 - Do not touch: `packs/` in this pull request (A1053).
+
+# Session 2026-12-24 WAT · PCK-06 · the reconstruction shows the references (evidence stream; A1958)
+
+Branch `feat/PCK-06-control-refs-shown`, stacked on noema#1667 (REC-14) with noema#1682 (this task's reader) merged in.
+
+| `done_when` item | Shown by | Missing |
+|---|---|---|
+| A rule may carry `control_refs` | noema#1682 | - |
+| The reconstruction shows them, labelled "reference, not a claim" | `record/reconstruct/control_refs.go`; `control_refs_test.go` (the match by policy, version and hash; another version, another hash, an unpublished document, another tenant's publication: nothing shown); `cmd/core/compose_policydocs_test.go` (the served route holds the loaded packs' documents) | no pack has a reference yet, so a real run shows none |
+| The export shows them | **narrowed by A1958**: the reconstruction only, no export change | - |
+| Nobody validates them against a standard | nothing does | - |
+
+- What changed: the files above, `cmd/core/compose_policydocs.go`, one field of `Components` and one handler field. No contract change: the items use the served fact types.
+- Red `466022a99`: `control_refs_test.go:61` (the POLICY facts lack `control_refs`), `compose_policydocs_test.go:21` and `:43`.
+- Why the hash: a pack changed after a decision could otherwise put a reference beside a rule that never carried it. The Record holds the published hash, so the pair is checked, not assumed.
+- `wire_readiness_test.go` names `PolicyDocuments` among the fields that are not components (it is optional data, like `EventLabels`).
+- Risks: a reader cannot tell "no reference" from "document not held"; the README says so. A long number in a reference is masked ("Standard 12345" shows as "Standard *2345").
+- Overlaps: `cmd/core/compose.go` (three small hunks; many open branches edit the file).
+- Mutants: 8 run by hand (hash, empty hash and version not compared; label dropped; another rule's reference; mask removed; hash left out; handler not given them); all killed by `control_refs_test.go` and `compose_policydocs_test.go`.
+- Debt entries: none. Conflicts raised: none (A1958 decides the export wording).
+
+## Pre-work for the next agent
+- Exact next step: after #1667 and #1682 merge, retarget this branch to `main`. Producer of `POLICY_EVALUATED` with rule IDs: noema#1658.
+- Do not touch: `packs/` in this pull request (A1053).

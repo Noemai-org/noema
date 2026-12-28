@@ -35,7 +35,7 @@ func ownRef(t testing.TB, pack []byte) string {
 	return f.ID + "@" + f.Version
 }
 
-// The verified bytes give the same Pack as the directory does: the escalation set (the writes of the graph the setting names) and the capability registry answer alike. INV-21.
+// The verified bytes give the same Pack as the directory does: the capability registry and the authorized sets answer alike. INV-21.
 func TestLoadVerifiedAnswersLikeLoadPackOverTheSameBytes(t *testing.T) {
 	pack, graphs := verifiedParts(t)
 	got, err := trustpack.LoadVerified(pack, graphs)
@@ -43,14 +43,18 @@ func TestLoadVerifiedAnswersLikeLoadPackOverTheSameBytes(t *testing.T) {
 		t.Fatalf("LoadVerified = %v, %v", got, err)
 	}
 	want := mustLoadFiles(t, files(t))
-	id := escalateGraph(t).ID
-	gs, gerr := trustpack.EscalationSetFromPack(got, id)
-	ws, werr := trustpack.EscalationSetFromPack(want, id)
-	if gerr != nil || werr != nil || !reflect.DeepEqual(gs, ws) {
-		t.Errorf("escalation set %v (%v), want %v (%v)", gs, gerr, ws, werr)
-	}
-	if _, err := trustpack.NewCapabilities(got, id); err != nil {
-		t.Errorf("the capabilities adapter is not built over the verified pack: %v", err)
+	for _, rc := range allowedCaps(t) {
+		var sets [2][]string
+		for i, p := range []*trustpack.Pack{got, want} {
+			ids, err := newCaps(t, p, &remedySpy{id: rc.ID, present: true}).Authorized(ctx(t), admitted("n"))
+			if err != nil {
+				t.Fatalf("%s: %v", rc.ID, err)
+			}
+			sets[i] = ids
+		}
+		if !reflect.DeepEqual(sets[0], sets[1]) {
+			t.Errorf("%s: authorized set %v, want %v", rc.ID, sets[0], sets[1])
+		}
 	}
 	if _, err := trustpack.NewScope(got); err != nil {
 		t.Errorf("the scope adapter is not built over the verified pack: %v", err)

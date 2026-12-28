@@ -2,7 +2,7 @@ package main
 
 // The Outcome verifier of the Execution side (A1046, A1047; REQ-VER-001, REQ-VER-002, REQ-OUT-001, REQ-STM-001; INV-04, INV-12, INV-14, AGENT-13, AGENT-16, AGENT-21).
 // completeVerifierSeam builds the write path's Verifier end to end from required settings: Outcome's own verdict ring, the receipt public keys of the Execution ring, the pack's outcome
-// definitions and bindings, one reader of the case system and, for each tenant, one verifier on that tenant's own outcome login. The request source is the per-tenant router of
+// definitions and bindings, one reader of each governed effect and, for each tenant, one verifier on that tenant's own outcome login. The request source is the per-tenant router of
 // wire_outcome_requests.go. No number has a default: the read budget, the timeouts and the key overlap are settings (AGENT-16), and their bench values are SYNTHETIC. A part that is missing is
 // a fixed gap line and builds no stand-in. Nothing here dials.
 
@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -41,9 +40,9 @@ const (
 	EnvOutcomeKeyDir = "NOEMA_OUTCOME_KEY_DIR"
 	// EnvOutcomeKeyMaxActive is how many of those keys may be mounted at once: the rotation overlap (REQ-SEC-005).
 	EnvOutcomeKeyMaxActive = "NOEMA_OUTCOME_KEY_MAX_ACTIVE"
-	// EnvOutcomeReadBackoffs is the wait before each retry of a case read, a comma-separated list of whole milliseconds; its length is the number of retries.
+	// EnvOutcomeReadBackoffs is the wait before each retry of a read, a comma-separated list of whole milliseconds; its length is the number of retries.
 	EnvOutcomeReadBackoffs = "NOEMA_OUTCOME_READ_BACKOFFS_MS"
-	// EnvOutcomeReadMaxPages bounds the pages of one case query.
+	// EnvOutcomeReadMaxPages bounds the pages of one read.
 	EnvOutcomeReadMaxPages = "NOEMA_OUTCOME_READ_MAX_PAGES"
 	// EnvOutcomeRollbackTimeout bounds the rollback of a failed verdict write after the caller's context has ended, in whole milliseconds.
 	EnvOutcomeRollbackTimeout = "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS"
@@ -71,11 +70,13 @@ type verifierIn struct {
 	Effects map[string]effectread.Source
 	// Log, when set, reports each verdict with its fixed reason code (A1405): log only, no answer changes.
 	Log *slog.Logger
+	// Obs, when set, times the Record appends of the Outcome verifier (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
-// nothing (the Execution side's own "verifier not built" stays). With some, it returns fixed text naming the missing settings (the two case settings and the verified pack included) and builds
-// nothing. No setting names a capability: the entities it reads are found from the pack's archetypes (A1949). A setting that cannot be applied is an error that names it and quotes no value.
+// nothing (the Execution side's own "verifier not built" stays). With some, it returns fixed text naming the missing settings (the verified pack and the connector that reads an effect included) and builds
+// nothing. No setting names a capability: the entities it reads are the ones the governed capabilities' outcomes name. A setting that cannot be applied is an error that names it and quotes no value.
 func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSeams, []string, error) {
 	if s.Verifier != nil || in.Parts == nil {
 		return s, nil, nil
@@ -92,19 +93,8 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if given == 0 {
 		return s, nil, nil
 	}
-	reader, caseGaps, err := caseread.Build(env.Getenv)
-	if err != nil {
-		return s, nil, err
-	}
-	records, _, err := caseread.Client(env.Getenv)
-	if err != nil {
-		return s, nil, err
-	}
-	if reader == nil && len(caseGaps) == 0 {
-		caseGaps = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
-	}
-	for _, n := range caseGaps {
-		gaps = append(gaps, "execution: "+n+" missing")
+	if len(in.Effects) == 0 { // a write is proved by reading its effect on the target: with no connector there is nothing to read and no verdict to give (INV-04)
+		gaps = append(gaps, "execution: verifier: no connector reads an effect")
 	}
 	packs, err := servedPacks(env, in.Pack, in.Sets)
 	if err != nil {
@@ -120,7 +110,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if len(gaps) > 0 {
 		return s, gaps, nil
 	}
-	v, err := buildVerifier(env, in, reader, records, raws)
+	v, err := buildVerifier(env, in, raws)
 	if err != nil {
 		return s, nil, err
 	}
@@ -129,7 +119,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 }
 
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raws [][]byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, raws [][]byte) (orchestrator.Verifier, error) {
 	// governed is built below from the pack's outcomes and the connectors the composition gives (in.Effects).
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
@@ -160,25 +150,14 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 		return nil, err
 	}
 	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
-	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
+	rec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}})
 	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: in.IDs, Alarms: outcomeAlarms(in.Parts, in.Clock, in.IDs, rec, rollback)})
 	if requests == nil {
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
 	}
-	if !served.bindsArchetype(opensTarget) || !served.bindsArchetype(addsEvidence) { // no served pack has an action that names the entity (A1125, A1316)
-		return nil, ErrTargetEntity
-	}
-	if !served.bindsArchetype(logsReference) && in.Log != nil {
-		in.Log.Warn("outcome verifier: no served pack has an action of this archetype, so no reader of logged references is built", "archetype", string(logsReference))
-	}
-	byKind := targetReadersOf(caseReader, records)
 	var perPack []packVerifier
 	for _, outcomes := range served.packs {
-		governed, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
-		if err != nil {
-			return nil, err
-		}
-		targets, err := outcomes.archetypeReaders(byKind, governed)
+		targets, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
 		if err != nil {
 			return nil, err
 		}
@@ -247,7 +226,7 @@ func (t tenantVerifiers) Verify(ctx context.Context, r outcomeverifier.Request) 
 	return v.Verify(ctx, r)
 }
 
-// timerWaiter sleeps between case reads. It ends at once when the context does.
+// timerWaiter sleeps between reads. It ends at once when the context does.
 type timerWaiter struct{}
 
 var _ outcomeverifier.Waiter = timerWaiter{}
