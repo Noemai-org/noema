@@ -8,7 +8,7 @@
 //
 // The signature: Ed25519 over the label noema/attestation-pass/v1, a 0x00 byte, and the RFC 8785 form of the pass with sig.value removed and sig.key_id kept,
 // as Noema's signed objects are (platform/crypto.SigningMessage), the value in lower-case hex. The header value is the unpadded base64url form of the pass's
-// RFC 8785 bytes. Both are the safer reading of a question no contract answers yet (OD-P-329).
+// RFC 8785 bytes. Both are the safer reading of a question no contract answers yet; the open-decision entry that records it is not cited by number here (OD-P-329 on docs `main` is another entry, and no other number resolves yet).
 package main
 
 import (
@@ -214,7 +214,19 @@ func (f issueFlags) check() error {
 }
 
 func readKey(path string) (ed25519.PrivateKey, error) {
-	raw, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("issue: cannot read the key: %w", err)
+	}
+	defer func() { _ = f.Close() }() // read-only
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("issue: cannot read the key: %w", err)
+	}
+	if info.Mode().Perm()&0o077 != 0 { // keygen writes 0600; a key file that group or others can reach is not used
+		return nil, errors.New("issue: the key file must be readable by its owner only (mode 0600 or 0400)")
+	}
+	raw, err := io.ReadAll(f)
 	if err != nil {
 		return nil, fmt.Errorf("issue: cannot read the key: %w", err)
 	}
