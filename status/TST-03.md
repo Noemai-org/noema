@@ -92,3 +92,17 @@ The red is CI's own: `deep` run 52313645127 at `b94aa7208` is the failing-first 
 - Open questions (owner): the same sparse-draw risk may exist in the other mutants; the PR-time job runs each at 100 checks. A survival-rate sweep over the other planted faults is a follow-up for TST-03 (BO1), not done here.
 - Files to read first: `services/core/trust/finality/finality_test.go` (the INV-32 test), `tools/ci/inv_mutants.py`.
 - Do not touch: `testdata/rapid`.
+
+# Session 2026-12-28 · TST-03 · Founder order, second planted faults for INV-04 and INV-09 (BO1)
+
+| Finding | State | Resolution |
+|---|---|---|
+| INV-04, INV-09 and INV-17 are TESTED with an uncovered half (SR2, Codex) | INV-04 and INV-09: one more half each is now covered; INV-17: OPEN | `m04-settle` (removes the settle-window check in `outcome/verifier/verifier.go`) is turned red by the new property `TestINV04NothingIsReadOrDecidedInsideTheSettleWindowWhateverTheWindowAndTheClock`: seen red locally, `offset 999.999999ms inside a 1s window: want ErrSettleWindowOpen ... got <nil>`, after 2 tests. `m09-admission` (reads the policy version in force at the decision time, not at admission, in `trust/policy/evaluate.go`) is turned red by `TestINV09AnAdmissionRuleComesFromTheVersionInForceAtAdmissionWhateverTheClockSaysNow`: seen red locally, `admitted at 0, before any version: adm_new applied`. Both properties pass unmutated. Both rows stay PARTIAL with a note naming what is still not covered. INV-17's other clauses (signature, scope, single use, plan hash, ownership, registration) are not built: each needs its own property over the binding code; owner: BO1, follow-up. |
+
+CI has not seen these two reds: they were run locally with `python3 tools/ci/inv_mutants.py run --only <id> --checks 100 --skip-db`; the `deep` job runs the same at 100 checks on this PR (red not observed in CI: queue, A770).
+
+Attacked before marking it Ready:
+- Could the new properties pass for the wrong reason? Each was run against its fault and goes red on a boundary draw (the last nanosecond before the window; an admission time before the first version). They pass unmutated at 100 checks.
+- Could the mutant not apply? `inv_mutants.py` refuses a `find` that is not exactly once in the file; both applied.
+- A first draft that named a unit test as the INV-04 test failed the map's naming rule (a deep test is named `TestINV04...`), so a property was written instead; no check was loosened.
+- Not covered and said so: INV-04's evidence-read-itself half; INV-09's Record side as a whole path; INV-17's other clauses; the deep-default run at 10000 (only on a dispatch after merge); the EXE-INV24 commits in this PR (needs the Founder to record shipping together, or a split).

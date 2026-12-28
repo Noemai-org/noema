@@ -36,12 +36,14 @@
    "statement": "Only Outcome can mark an outcome ACHIEVED, using evidence it read itself after the definition's settle window.",
    "status": "TESTED",
    "deep": [
-    "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence"
+    "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence",
+    "services/core/outcome/verifier/inv04_property_test.go::TestINV04NothingIsReadOrDecidedInsideTheSettleWindowWhateverTheWindowAndTheClock"
    ],
    "mutants": [
-    "m04-answered"
+    "m04-answered",
+    "m04-settle"
    ],
-   "note": "the transition table only (a verdict reaches an answered state only if it is ACHIEVED); the half that Outcome reads its evidence after the definition's settle window is not covered: SR2 removed the settle-window check (outcome/verifier/verifier.go) and this test stayed green"
+   "note": "the transition table (a verdict reaches an answered state only if it is ACHIEVED) and, through the planted fault `m04-settle`, that nothing is read or decided inside the definition's settle window; the half that Outcome decides only from evidence it read itself is not covered by a property test"
   },
   "05": {
    "statement": "No capability outside the registry is callable;",
@@ -87,12 +89,14 @@
    "statement": "Every decision records the policy and pack versions that governed it.",
    "status": "TESTED",
    "deep": [
-    "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn"
+    "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn",
+    "services/core/trust/policy/inv09_admission_property_test.go::TestINV09AnAdmissionRuleComesFromTheVersionInForceAtAdmissionWhateverTheClockSaysNow"
    ],
    "mutants": [
-    "m09-snapshot"
+    "m09-snapshot",
+    "m09-admission"
    ],
-   "note": "the basis is complete (every version a decision rested on is recorded); the AT_ADMISSION rule (the version in force at admission) is not covered by this row, and TestAtAdmissionUsesTheVersionInForceAtAdmission is not mapped"
+   "note": "the basis is complete (every version a decision rested on is recorded) and, through the planted fault `m09-admission`, an AT_ADMISSION rule comes from the version in force at admission; the Record side of that (the event carries both versions) is covered by the basis property, not by a test of the whole path"
   },
   "10": {
    "statement": "Every consequential decision is reconstructable from the Record alone.",
@@ -634,6 +638,22 @@
    "find": "\t\tif now.Before(row.ClosesAt) {\n\t\t\treturn CloseResult{}, fmt.Errorf(\"%w: it closes at",
    "replace": "\t\tif now.Before(row.ClosesAt.Add(-time.Minute)) {\n\t\t\treturn CloseResult{}, fmt.Errorf(\"%w: it closes at",
    "test": "services/core/outcome/postremedy/inv36_property_test.go::TestINV36ThePostRemedyWatchCannotBeClosedBeforeTheFinalityWindowEnds"
+  },
+  {
+   "id": "m04-settle",
+   "inv": "04",
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "; v.cfg.Clock.Now().Before(ready) {",
+   "replace": "; false && v.cfg.Clock.Now().Before(ready) {",
+   "test": "services/core/outcome/verifier/inv04_property_test.go::TestINV04NothingIsReadOrDecidedInsideTheSettleWindowWhateverTheWindowAndTheClock"
+  },
+  {
+   "id": "m09-admission",
+   "inv": "09",
+   "file": "services/core/trust/policy/evaluate.go",
+   "find": "if v, ok := s.inForce(policyID, req.AdmittedAt); ok {",
+   "replace": "if v, ok := s.inForce(policyID, req.Now); ok {",
+   "test": "services/core/trust/policy/inv09_admission_property_test.go::TestINV09AnAdmissionRuleComesFromTheVersionInForceAtAdmissionWhateverTheClockSaysNow"
   }
  ]
 }
