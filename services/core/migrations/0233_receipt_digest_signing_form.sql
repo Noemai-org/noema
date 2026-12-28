@@ -2,19 +2,23 @@
 -- REQ-EXE-004; INV-04, INV-27; AGENT-15; DEC-2026-11-01 D6, D13). Forward-only: 0013 is not edited.
 --
 -- A managed key service signs a message of a limited size, and a receipt's contract can exceed it, so execution-receipt.v2 (contracts/schemas) is signed over a fixed-size message: the label
--- `noema/receipt/v1+sha256`, a newline and the SHA-256 of the signed bytes (crypto.DigestSigningMessage's tag form, as sigverify.ReceiptV1Digest). A receipt of major 1 is checked as 0013 checked it.
+-- `noema/receipt/v1+sha256`, a newline and the SHA-256 of the signed bytes (crypto.DigestSigningMessage's tag form, as sigverify.ReceiptV1Digest). A receipt of major 1 is checked as 0013 checked it; a version that is neither is refused (NS001), where a first draft read it as major 1.
 -- execution_receipt_verify (0013) is replaced, under the same name, owner and privileges, by a body that differs in one statement: the message the Ed25519 signature is checked over is chosen from the
 -- signed document's own schema_version by noema_sig.receipt_message. The version is the signed document's (it was checked equal to the stored one), so the form cannot be chosen apart from what was signed,
 -- and a signature of one form never verifies as the other. Every other check of 0013 is unchanged, statement for statement. The trigger runs on INSERT only, so no stored receipt is read again: every
 -- stored receipt keeps the signature it was stored with, and the table is not rewritten. Needs no new extension: sha256(bytea) is in PostgreSQL itself.
 
 CREATE FUNCTION noema_sig.receipt_message(p_schema_version text, p_signed bytea) RETURNS bytea
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT CASE WHEN p_schema_version ~ '^2\.[0-9]+$'
-    THEN pg_catalog.convert_to('noema/receipt/v1+sha256' || pg_catalog.chr(10), 'UTF8') || pg_catalog.sha256(p_signed)
-    ELSE pg_catalog.convert_to('noema/receipt/v1' || pg_catalog.chr(10), 'UTF8') || p_signed
-  END
-$$;
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  -- the version is read strictly: major 1 is the full form of 0013, major 2 the digest form, and anything else is refused, so that no version that is neither can be read as either (EL on noema#1835)
+  IF p_schema_version ~ '^2\.[0-9]+$' THEN
+    RETURN pg_catalog.convert_to('noema/receipt/v1+sha256' || pg_catalog.chr(10), 'UTF8') || pg_catalog.sha256(p_signed);
+  ELSIF p_schema_version ~ '^1\.[0-9]+$' THEN
+    RETURN pg_catalog.convert_to('noema/receipt/v1' || pg_catalog.chr(10), 'UTF8') || p_signed;
+  END IF;
+  RAISE EXCEPTION 'signature not verified: the receipt schema_version is not major 1 or major 2' USING ERRCODE = 'NS001';
+END $$;
 ALTER FUNCTION noema_sig.receipt_message(text, bytea) OWNER TO noema_migrator;
 REVOKE ALL ON FUNCTION noema_sig.receipt_message(text, bytea) FROM PUBLIC;
 
