@@ -14,7 +14,7 @@ The scorer turns recorded benchmark results into the four-tier scorecard (PERD �
 - REQ-BEN-004, REQ-BEN-001, REQ-BEN-002, REQ-BEN-009, REQ-ENV-002 (X5 check); SoT §38.3 gates 9 to 11; AGENT-16; INV-13, INV-22.
 
 ## What is done
-`judge.py`, `scorecard.py`, `stats.py` (frozen: the 27 Oct 2026 model-selection record hashes it), `rates.py` (scorecard v3, exact upper bound), `registry.py`, `report.py`, `diagnostics.py`, `operating_point.py`, `provenance.py`, `story_table.py`, `trigger_check.py` (X5), `view.py`, the command (`__main__.py`), `METRICS-v1.md` (formulas), and a test file for each. The old README states the tests include property tests with a canary for each gate.
+`judge.py`, `class_names.py`, `scorecard.py`, `stats.py` (frozen: the 27 Oct 2026 model-selection record hashes it), `rates.py` (scorecard v3, exact upper bound), `registry.py`, `report.py`, `diagnostics.py`, `operating_point.py`, `provenance.py`, `story_table.py`, `trigger_check.py` (X5), `view.py`, the command (`__main__.py`), `METRICS-v1.md` (formulas), and a test file for each. The old README states the tests include property tests with a canary for each gate.
 
 ## What is not done
 - Operating-point selection (PERD §55) is not decided here: it needs limits only the founders set. `operating_point.py` exists; no decision record adopting a point is recorded here.
