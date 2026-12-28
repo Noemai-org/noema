@@ -11,7 +11,7 @@ from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.transport import read_secret
 
 from .api import PublicApi
-from .control import MockCaseControl, ProxyControl
+from .control import LedgerControl, ProxyControl
 from .cost import CostFiles
 from .handoffs import Opener
 from .policy import Publication
@@ -207,7 +207,7 @@ class IdpSessionProvider:
 @dataclass
 class RunEnv:
     api: PublicApi
-    control: MockCaseControl
+    control: LedgerControl
     oracle: OracleClient
     fixtures: FixtureLoader
     sessions: SessionProvider
@@ -242,6 +242,6 @@ class RunEnv:
     held_states: dict[str, list[str]] = field(default_factory=dict)  # case id -> the plan's faults that its loaded world already holds as states, so none was loaded for them; written to held-states.json (BEN-12)
     publications: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> the policy publication it caused, read from the conversation of the Record that holds it, which is not the case's own (policy.py)
     opened_handoffs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)  # case id -> the handoffs the simulated operator opened so that the case could end (waiting_handoffs.py)
-    command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the target's command rows as command_tags prints them (A1298)
+    command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the targets' own effects as effect_tags prints them (A1298)
     expected_targets: dict[str, list[str]] = field(default_factory=dict)  # case id -> the targets its case file's expected writes name, for the RECORD line's ranking (A1305)
     reconstructions: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> {"initial": the reconstruction body read when the case ended}; written to reconstructions.json for the G1 package (A444)

@@ -274,9 +274,8 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2",
     # A722 and A704: the Evidence Layer's login directory, key file and overlap, and the five injection-screen limits (bytes for the pattern length; A722 supersedes "characters").
     "NOEMA_EVIDENCE_DSN_DIR": "/run/evidence-dsn", "NOEMA_EVIDENCE_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key", "NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "2", "NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "5000", "NOEMA_EXPLAINER_DSN_DIR": "/run/explainer-dsn", "NOEMA_EXPLAINER_KEY_FILE": "/run/explainer-keys/core-explainer.ed25519.1.key", "NOEMA_EXPLAINER_KEY_MAX_ACTIVE": "2",
-    # A1250, A1252: the finality and case-list sources the Evidence stage reads, the kinds the lists are recorded under, and the size limit of one list (no default in code; a missing one refuses start).
-    "NOEMA_EVIDENCE_SOURCE_FINALITY": "fin.src.settlement", "NOEMA_EVIDENCE_SOURCE_CASE": "fin.src.case_system", "NOEMA_EVIDENCE_SOURCE_COMPLAINT": "fin.src.case_system",
-    "NOEMA_EVIDENCE_CASE_KIND": "fin.case", "NOEMA_EVIDENCE_COMPLAINT_KIND": "fin.complaint_ref", "NOEMA_EVIDENCE_MAX_LIST_BYTES": "65536",
+    # A1250: the finality source the Evidence stage reads (no default in code; a missing one refuses start).
+    "NOEMA_EVIDENCE_SOURCE_FINALITY": "fin.src.settlement",
     "NOEMA_INJECTION_MAX_PATTERNS": "64", "NOEMA_INJECTION_MAX_PATTERN_BYTES": "1024", "NOEMA_INJECTION_MAX_DOCUMENT_BYTES": "65536", "NOEMA_INJECTION_MAX_DEPTH": "8", "NOEMA_INJECTION_FIELD_CAP": "256",
     # A714: A658's eight events settings, the Execution timeouts and the plan text bound (resource limits, bench only, no default in code).
     "NOEMA_EVENTS_POLL_MS": "2000", "NOEMA_EVENTS_MAX_STREAM_MS": "300000", "NOEMA_EVENTS_WRITE_TIMEOUT_MS": "5000", "NOEMA_EVENTS_READ_TIMEOUT_MS": "2000",
@@ -290,7 +289,6 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_TEMPORAL_TLS_CA_FILE": "/run/tls/ca.crt",
     "NOEMA_TEMPORAL_TLS_CERT_FILE": "/run/tls/temporal-core.crt",
     "NOEMA_TEMPORAL_TLS_KEY_FILE": "/run/temporal-tls-key/temporal-core.key",
-    "NOEMA_TRUST_ESCALATION_GRAPH": "fin.graph.escalate",
     "NOEMA_TRUST_GRANT_LIFETIME_MS": "600000",
     "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000",
     "NOEMA_TRUST_TX_TIMEOUT_MS": "10000",
@@ -425,20 +423,12 @@ def oneshot_problems(profile, name, svc, held, vols):
         script_mounts = [v for v in vols if str(v.get("target", "")) == want["script"] and v.get("read_only") and v.get("type") == "bind"]
         if len(script_mounts) != 1:
             bad.append(f"{profile}: {name} must mount its script read-only exactly once at {want['script']} (A353)")
-    case_read = [v for v in vols if v.get("source") == CASE_READ_VOLUME]
-    if case_read and name not in ("core", "mock-case", "mock-case-credentials"):
-        bad.append(f"{profile}: {name} mounts the {CASE_READ_VOLUME} volume; only the core, mock-case and the step that writes it may (A1094)")
-    if name == "core" and profile == "bench" and (len(case_read) != 1 or not case_read[0].get("read_only")):
-        bad.append(f"{profile}: the core must mount the {CASE_READ_VOLUME} volume exactly once, read-only (A1094)")
-    case_exec = [v for v in vols if v.get("source") == CASE_EXEC_VOLUME]
-    if case_exec and name not in ("core", "mock-case", "mock-case-credentials"):
-        bad.append(f"{profile}: {name} mounts the {CASE_EXEC_VOLUME} volume; only the core, mock-case and the step that writes it may (A1223)")
-    if case_exec and name in ("core", "mock-case") and not all(v.get("read_only") for v in case_exec):
-        bad.append(f"{profile}: {name} mounts the {CASE_EXEC_VOLUME} volume writable; only the step that writes it may (A1223)")
-    if name == "core" and profile == "bench" and (len(case_exec) != 1 or not case_exec[0].get("read_only") or case_exec[0].get("target") != "/run/case-exec"):
-        bad.append(f"{profile}: the core must mount the {CASE_EXEC_VOLUME} volume exactly once, read-only, at /run/case-exec (A1223)")
-    if name == "core" and any(v.get("source") == CASE_RUNTIME_VOLUME for v in vols):
-        bad.append(f"{profile}: the core mounts {CASE_RUNTIME_VOLUME}; it holds the read credential only (A1094, TEN-01)")
+    for v in vols:
+        if v.get("source") in CASE_CREDENTIALS and name not in ("mock-case", "mock-case-credentials", "probe-bench"):
+            bad.append(f"{profile}: {name} mounts {v.get('source')}; no service but the case system itself holds a credential of it (A2309)")
+    for key in svc.get("environment") or {}:
+        if name in ("core", "model") and str(key).startswith("NOEMA_CASE_"):
+            bad.append(f"{profile}: {name} is given {key}; the core has no path to a case system (A2309)")
     if name == "core":
         for registrar in KEY_REGISTRARS:
             if profile == "bench" and (svc.get("depends_on") or {}).get(registrar, {}).get("condition") != "service_completed_successfully":
@@ -505,12 +495,8 @@ KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "ten
                   "tenant-init-admin": ("admin", "ops_admin_keys")}  # SEC-04: the operations path signs POLICY_PUBLISHED as admin
 # A2117, SEC-04: the `admin` step registers the key whose CONFIG_CHANGED and POLICY_PUBLISHED events the database verifies: without it the first change of a mode or a switch on a stack is refused.
 REGISTRARS = KEY_REGISTRARS
-# A1094 (TEN-01): the core's own read credential for the case service. mock-case-credentials writes it, mock-case reads it to check it, the core reads it; no one else. The core never
-# mounts the case service's runtime credential or, as everywhere, a bench (oracle) one.
-CASE_READ_VOLUME, CASE_RUNTIME_VOLUME = "mock_case_read_credential", "mock_case_runtime_credential"
-# A1223: the core's execution credential for the case service (GET and the connector's two case writes), pinned the same way: written by mock-case-credentials, read by mock-case and the core, read-only in both,
-# at /run/case-exec in the core; no one else, and never beside the runtime or the bench (oracle) credential.
-CASE_EXEC_VOLUME = "mock_case_execution_credential"
+# A2309: the core has no path to a case system, so no service of Noema holds one of its credentials. The bench (oracle) credential has its own rule (BENCH_CREDENTIAL_VOLUMES).
+CASE_CREDENTIALS = {"mock_case_read_credential", "mock_case_runtime_credential", "mock_case_execution_credential"}
 # A536 (amends A527; A521, EL's flags): the migration login's password is held by postgres (the mode-644 original, `noema_migrator_password`) and by TWO one-shots, migrate and tenants-provision, which hold
 # its private copy (`migrator_password_file`, mode 0400, owned by the host user) and run as that user: cmd/migrate refuses a password file that is not 0400 and owned by the user it runs as, and libpq refuses a
 # password file that is group- or world-accessible. Each is a hardened one-shot: a read-only root, a tmpfs, no capability, no network but data_net (postgres), the password in no argument, no environment variable,
@@ -632,7 +618,7 @@ OPS_VOLUME = "ops_admin_emitter_dsns"
 PUB_OVERLAY = "bench-policy-publisher.yml"  # A796, A799: the optional bench policy publisher and the one-shot that writes its login
 PUB_SERVICES = {"policy-publisher", "policy-publisher-dsn-init"}
 PUB_VOLUME = "policy_publisher_dsns"
-PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "6348422255ce0909a38d50a8182b155b43d35c6606d538113f2c79081b860cce",
+PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "3a89c7fd22b0ead45884fc835bff3da38254b258b9e609245b3d9e3d45b0a20f",
            "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/admin-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
            "NOEMA_POLICY_PUBLISHER_BINARY": "/usr/local/bin/policypublish", "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "120000", "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS": "5000",
            "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_MAX_RUNS": "256", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash are C1's 3.2 document (A805); the limits are the Architect's (A804)
@@ -1566,10 +1552,11 @@ def self_test(configs):
         "the bench core mounts the outcome logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "outcome_dsns"]),
         "the model mounts the case read credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_read_credential", "target": "/x", "read_only": True})),
         "the model mounts the case execution credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_execution_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case execution credential writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "mock_case_execution_credential"]),
+        "the core mounts the case execution credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_execution_credential", "target": "/x", "read_only": True})),
         "the core mounts the case runtime credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_runtime_credential", "target": "/x", "read_only": True})),
         "the core mounts the case oracle credential beside its own": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_bench_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case read credential writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "mock_case_read_credential"]),
+        "the core mounts the case read credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_read_credential", "target": "/x", "read_only": True})),
+        "the core is given a case system": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_CASE_URL": "http://mock-case:8090"})),
         "the core does not wait for the receipt key registration": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("tenant-init-execution")),
         "the outcome registrar registers another identity": ("bench", lambda c: c["services"]["tenant-init-outcome"].update({"command": ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/outcome-keys", "--key-max-active", "1", "--identity", "execution"]})),
         "the outcome registrar mounts the receipt keys": ("bench", lambda c: c["services"]["tenant-init-outcome"]["volumes"].append({"type": "volume", "source": "execution_keys", "target": "/x", "read_only": True})),
@@ -1791,7 +1778,6 @@ def self_test(configs):
         "the Temporal key step is dropped": ("bench", lambda c: c["services"].pop(TEMPORAL_KEY_INIT)),
         "the core sets the test-only swap switch": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_WRITE_SWAP_DECISIONS": "1"})),
         "the bench core's grant lifetime exceeds its record lifetime": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TRUST_GRANT_LIFETIME_MS": "700000"})),
-        "the bench core's escalation graph changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TRUST_ESCALATION_GRAPH": "fin.graph.other"})),
         "the bench core's Temporal task queue changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TASK_QUEUE": "default"})),
         "the bench core's input dedup window changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INPUT_DEDUP_WINDOW": "24h"})),
         "the bench core runs two investigation workers": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INVESTIGATION_WORKERS": "2"})),

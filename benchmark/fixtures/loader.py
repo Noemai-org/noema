@@ -2,10 +2,10 @@
 
 It derives the stand-in's payloads from the fixture (`standin.derive`) and PUTs them to the stand-in's control route, `PUT /control/v1/standin`, with the bench credential (read from a
 file, never an argument or an environment value). The route is proposed here and built by the Integration Lead; this client is the benchmark's half. A refusal or no answer is an
-unavailable loader, never a silent pass. A fixture that already holds cases is seeded into mock-case through its bench seed route (A1001), after the stand-in has the fixture; with no seeder or no tenant it is
-refused. Generated layer only (INV-22)."""
+unavailable loader, never a silent pass. A fixture that holds a case of the enterprise is refused: the POC has no case system (A2307), so nothing could make that part of the world true.
+Generated layer only (INV-22)."""
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable
 
 from benchmark.fixtures.credit import credited
 from benchmark.fixtures.reversal import digest, landed
@@ -17,17 +17,13 @@ Json = dict[str, Any]
 ROUTE = "/control/v1/standin"
 
 
-class CaseSeeder(Protocol):
-    def seed_cases(self, tenant_id: str, cases: list[Json]) -> None: ...
-
-
 class StandInFixtureLoader:
     component = "fixture loader"
     unavailable_reason = None
 
-    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0, seeder: CaseSeeder | None = None, tenant_id: str | None = None,
+    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0, tenant_id: str | None = None,
                  start: Callable[[], str] = host_start, tenant_urls: dict[str, str] | None = None, now: Callable[[], str] = host_start) -> None:
-        self._seeder, self._tenant_id, self._start = seeder, tenant_id, start
+        self._tenant_id, self._start = tenant_id, start
         self._token, self._timeout, self._tenant_urls = read_secret(credential_file), timeout, dict(tenant_urls or {})
         self._client = JsonClient(base_url, token=self._token, timeout=timeout)
         self._now = now
@@ -47,16 +43,9 @@ class StandInFixtureLoader:
         self._world = None
         start = self._start()
         payload = derive(fixture, start)
-        if fixture["cases"] and (self._seeder is None or self._tenant_id is None):
-            raise EnvironmentUnavailable(self.component, "the fixture holds existing cases and this run has no case seeder or no tenant id")
-        existing = self._existing(fixture)
+        if fixture["cases"]:
+            raise EnvironmentUnavailable(self.component, "the fixture holds a case of the enterprise, and no target of this run has a case system")
         self._ask("PUT", payload)
-        if existing:
-            assert self._seeder is not None and self._tenant_id is not None  # refused above
-            try:
-                self._seeder.seed_cases(self._tenant_id, existing)
-            except (HttpError, TransportError) as error:
-                raise EnvironmentUnavailable(self.component, f"mock-case did not take the existing cases: {error}") from None
         self._world = (fixture, start)
 
     def land_reversal(self, ref: str) -> None:
@@ -93,12 +82,3 @@ class StandInFixtureLoader:
             raise EnvironmentUnavailable(self.component, f"the stand-in refused the fixture: {error}") from None
         except TransportError as error:
             raise EnvironmentUnavailable(self.component, f"the stand-in did not answer: {error}") from None
-
-    def _existing(self, fixture: Json) -> list[Json]:
-        """The fixture's cases as mock-case holds them: the owner of a case is the owner of its transaction."""
-        owners = {tx["ref"]: tx["owner"] for tx in fixture["transactions"]}
-        unknown = [case["ref"] for case in fixture["cases"] if case["transaction"] not in owners]
-        if unknown:
-            raise EnvironmentUnavailable(self.component, "a case of the fixture is on a transaction the fixture does not hold")
-        return [{"reference": case["ref"], "principal_id": owners[case["transaction"]], "transaction_ref": case["transaction"], "status": case["status"], "owner_queue": case["owner_queue"]}
-                for case in fixture["cases"]]

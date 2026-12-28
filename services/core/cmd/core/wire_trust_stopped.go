@@ -44,8 +44,7 @@ var recordSentinels = []struct {
 	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig}, {"RATE_LIMITED", trustport.ErrRateLimited},
 	{"WRITER_REQUEST", trustrecorder.ErrRequest}, {"RESERVATION", trustrecorder.ErrReservation}, {"GRANTS_NEED_ALLOW", trustrecorder.ErrGrantsNeedAllow},
 	{"NO_EVALUATED_BASIS", trustrecorder.ErrNoEvaluatedBasis}, {"UNSUPPORTED", trustrecorder.ErrUnsupported}, {"DECISION_CONFLICT", trustrecorder.ErrDecisionConflict},
-	{"DISPOSITION_REQUIRED", trustrecorder.ErrDispositionRequired}, {"DISPOSITION_WITHOUT_STEPS", trustrecorder.ErrDispositionWithoutSteps}, {"DISPOSITION_NOT_VALID", trustrecorder.ErrDispositionNotValid},
-	{"STEP_OUTSIDE_ESCALATION", trustrecorder.ErrStepOutsideEscalation}, {"DECLINED_REQUEST_NOT_VALID", trustrecorder.ErrDeclinedRequestNotValid},
+	{"DECLINED_REQUEST_NOT_VALID", trustrecorder.ErrDeclinedRequestNotValid},
 	{"RESERVATION_NOT_WIRED", trustrecorder.ErrReservationNotWired}, {"WRITES_DISABLED", trustrecorder.ErrWritesDisabled}, {"CONFIRMATION_NOT_VALID", trustrecorder.ErrConfirmationNotValid},
 	{"CONFIRMATION_PLAN_MISMATCH", trustrecorder.ErrConfirmationPlanMismatch}, {"CONFIRMATION_SPENT", trustrecorder.ErrConfirmationSpent}, {"CONFIRMATION_REQUEST_OPEN", trustrecorder.ErrConfirmationRequestOpen},
 	{"ENVELOPE_EXCEEDED", exposure.ErrEnvelopeExceeded}, {"NO_ENVELOPE", exposure.ErrNoEnvelope}, {"NO_RESERVATION", exposure.ErrNoReservation}, {"EXPOSURE_CONFIG", exposure.ErrConfig},
@@ -75,16 +74,6 @@ func recordSentinel(err error) string {
 		}
 	}
 	return "OTHER"
-}
-
-// routeStopped is the same report for a step decision of the escalation that was not recorded (A1310); a nil logger reports nothing.
-func routeStopped(l *slog.Logger) func(outcome, stoppedAt string, reasons []string, cause error) {
-	if l == nil {
-		return nil
-	}
-	return func(outcome, stoppedAt string, reasons []string, cause error) {
-		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
-	}
 }
 
 // reportStalledTurns makes the Interpreter port say, once per turn that needs the user, which required slots of which node are not resolved and how many ambiguity flags there are: slot and node names

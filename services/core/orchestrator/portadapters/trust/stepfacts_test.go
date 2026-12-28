@@ -33,7 +33,7 @@ const (
 	svfToken  = "tok-SECRET-12"
 )
 
-var svfPackDir = filepath.Join("..", "..", "..", "..", "..", "packs")
+var svfPackDir = filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems")
 
 // svfMapping is the pack's real evidence mapping, loaded the way a composition root loads it, so the declaration's member names are the pack's and not the test's.
 func svfMapping(t *testing.T) *mapping.Mapping {
@@ -55,7 +55,7 @@ func svfMapping(t *testing.T) *mapping.Mapping {
 		t.Fatal(err)
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), packpin.Mapping("fintech"),
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), packpin.Mapping("fixtures/workitems/fintech"),
 		mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(scope))
 	if err != nil {
 		t.Fatal(err)

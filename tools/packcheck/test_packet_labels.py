@@ -174,37 +174,41 @@ class TheTextsOfAConfirmedWrite(unittest.TestCase):
     """TRU-07 (A1967, A1597; REQ-TRU-009, REQ-TRU-015; INV-14): version 3 admits the optional `confirmed`, the texts of a write that is not governed and that a rule asks a person about. SYNTHETIC."""
 
     CAP = "fin.cap.log_complaint_reference"
+    ROOT = PACKS / "fixtures/workitems"  # a pack with a CONFIRM rule and writes that are not governed (A2309: the shipped pack has neither)
+
+    def pack(self) -> dict:
+        return json.loads((self.ROOT / "fintech_v1.json").read_text(encoding="utf-8"))
 
     def doc(self, version="3.0", **entries):
-        shipped = {k: v for k, v in real().items() if k != "confirmed"}  # the shipped file may hold its own texts; each test brings its own
+        shipped = {k: v for k, v in json.loads((self.ROOT / REL).read_text(encoding="utf-8")).items() if k != "confirmed"}  # the file may hold its own texts; each test brings its own
         return dict(shipped, schema_version=version, **({"confirmed": entries["confirmed"]} if entries else {}))
 
     def problems(self, entry=None, cap=None, version="3.0", mutate=None):
         doc = self.doc(version, confirmed={cap or self.CAP: CONFIRMED | (entry or {})})
         if mutate:
             mutate(doc)
-        return checks.check_packet_labels(doc, pack())
+        return checks.check_packet_labels(doc, self.pack())
 
     def test_a_version_3_file_passes_with_the_texts_and_without_them(self):
-        self.assertEqual(checks.check_packet_labels(self.doc(), pack()), [])
+        self.assertEqual(checks.check_packet_labels(self.doc(), self.pack()), [])
         self.assertEqual(self.problems(), [])
 
     def test_a_version_2_file_stays_valid_and_never_holds_them(self):  # AGENT-15
-        self.assertEqual(checks.check_packet_labels(self.doc("2.0"), pack()), [])
+        self.assertEqual(checks.check_packet_labels(self.doc("2.0"), self.pack()), [])
         self.assertTrue(any("confirmed" in m for _, m in self.problems(version="2.0")))
 
     def test_another_version_is_refused(self):
         for version in ("1.0", "3", "4.0", None, 3, ["3.0"]):
             with self.subTest(version):
-                self.assertTrue(any("schema_version" in m for _, m in checks.check_packet_labels(self.doc(version), pack())))
+                self.assertTrue(any("schema_version" in m for _, m in checks.check_packet_labels(self.doc(version), self.pack())))
 
     def test_an_unknown_version_is_refused_by_its_name_and_by_nothing_else(self):  # AGENT-15: the schema is chosen by the exact version, so no file is judged by another version's rules
         for version in ("1.0", "3", "4.0", None, 3, ["3.0"]):
             for doc in (self.doc(version), {"schema_version": version}):
                 with self.subTest(version):
-                    self.assertEqual([m for _, m in checks.check_packet_labels(doc, pack())], [f"schema_version {version!r} is not 2.0 or 3.0"])
+                    self.assertEqual([m for _, m in checks.check_packet_labels(doc, self.pack())], [f"schema_version {version!r} is not 2.0 or 3.0"])
         for doc in ({}, [], None):
-            self.assertEqual([m for _, m in checks.check_packet_labels(doc, pack())], ["schema_version None is not 2.0 or 3.0"])
+            self.assertEqual([m for _, m in checks.check_packet_labels(doc, self.pack())], ["schema_version None is not 2.0 or 3.0"])
 
     def test_version_3_is_version_2_and_the_one_optional_member(self):
         v2, v3 = (json.loads(f.read_text(encoding="utf-8")) for f in (SCHEMA, SCHEMA_V3))
@@ -233,7 +237,7 @@ class TheTextsOfAConfirmedWrite(unittest.TestCase):
         self.assertTrue(self.problems(mutate=lambda d: d.__setitem__("confirmed", None)))
 
     def test_the_capability_is_declared_not_prohibited_and_not_governed(self):
-        caps = pack()["capabilities"]
+        caps = self.pack()["capabilities"]
         prohibited = next(c["capability_id"] for c in caps if c["prohibited"])
         governed = next(c["capability_id"] for c in caps if "governed_write" in c)
         for cap, words in (("fin.cap.made_up", "does not declare"), (prohibited, "prohibited"), (governed, "governed")):

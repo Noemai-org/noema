@@ -58,11 +58,10 @@ class Settling(unittest.TestCase):
             self.settle([record("cap.one")], stage_moves=False)
         self.assertEqual(self.waits, [5.0])
 
-    def test_a_case_with_no_write_in_flight_waits_no_longer(self) -> None:
+    def test_a_handoff_with_no_write_in_flight_is_at_rest_at_once(self) -> None:
+        """A2309: a handoff is the console's and starts no plan, so there is no step after an ESCALATE for the run to wait for."""
         idle = {"events": [], "sections": [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]}
-        with self.assertRaises(NotSettled):
-            self.settle([idle], plan=("cap.one",))
-        self.assertEqual(self.waits, [5.0])
+        self.assertEqual(self.settle([idle]), ("unavailable", [5.0]))
 
 
 class SecondTurn(unittest.TestCase):

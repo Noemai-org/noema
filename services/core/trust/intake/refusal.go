@@ -58,7 +58,7 @@ func stepRefusalKey(r RefusalRequest, step stepScope) (string, error) {
 		facts[name] = value
 	}
 	canon, err := crypto.CanonicalJSON(map[string]any{"tenant": r.TenantID, "principal": r.PrincipalID, "correlation": r.CorrelationID, "reference": r.ReferenceHash, "capability": step.capabilityID,
-		"facts": facts, "follows": step.disposition})
+		"facts": facts})
 	if err != nil {
 		return "", err
 	}

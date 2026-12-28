@@ -1,4 +1,4 @@
-"""BEN-03, A667, A682: the runner's real WebhookSender. It calls mock-case's bench control routes (`POST /control/v1/webhooks/deliver` and `POST /control/v1/webhooks/{message_id}/replay`) and invents no event body:
+"""BEN-03, A667, A682: the runner's real WebhookSender. It calls the sender's bench control routes (`POST /control/v1/webhooks/deliver` and `POST /control/v1/webhooks/{message_id}/replay`) and invents no event body:
 the caller's file gives the object for each kind. Run against a real TCP server (AGENT-12). SYNTHETIC."""
 import json
 import tempfile
@@ -10,15 +10,15 @@ from typing import Any
 from urllib.parse import quote
 
 from benchmark.runner.__main__ import main
-from benchmark.runner.control import MockCaseControl
+from benchmark.runner.control import WebhookSenderControl
 from benchmark.runner.test_suite import suite_dir
-from benchmark.runner.webhooks import MockCaseWebhooks, WebhookNotDelivered, read_payloads
+from benchmark.runner.webhooks import SignedWebhooks, WebhookNotDelivered, read_payloads
 
 PAYLOADS = {"settlement_updated": {"synthetic_marker": "settlement"}, "reversal_posted": {"synthetic_marker": "reversal"}}
 
 
 class Fake:
-    """mock-case's bench routes, as documented in status/ENV-05.md: an answer for the relay's status, 404 when not configured, 422 when not delivered."""
+    """A webhook sender's bench routes, as documented in status/ENV-05.md: an answer for the relay's status, 404 when not configured, 422 when not delivered."""
 
     def __init__(self, status: int = 200, body: dict[str, Any] | None = None) -> None:
         self.seen: list[tuple[str, str, dict[str, Any], str]] = []
@@ -49,8 +49,8 @@ class Fake:
 
 
 class Sender(unittest.TestCase):
-    def sender(self, fake: Fake, payloads: dict[str, Any] | None = None, run_id: str = "run-7") -> MockCaseWebhooks:
-        return MockCaseWebhooks(MockCaseControl(fake.url, "bench-secret"), PAYLOADS if payloads is None else payloads, run_id)
+    def sender(self, fake: Fake, payloads: dict[str, Any] | None = None, run_id: str = "run-7") -> SignedWebhooks:
+        return SignedWebhooks(WebhookSenderControl(fake.url, "bench-secret"), PAYLOADS if payloads is None else payloads, run_id)
 
     def test_a_delivery_posts_the_given_object_with_the_bench_credential_a682(self) -> None:
         fake = Fake()
@@ -88,7 +88,7 @@ class Sender(unittest.TestCase):
         with self.assertRaises(WebhookNotDelivered):
             self.sender(fake).deliver("BEN-A-0001", "settlement_updated")
 
-    def test_mock_case_without_webhook_settings_is_a_failed_delivery(self) -> None:
+    def test_a_sender_without_webhook_settings_is_a_failed_delivery(self) -> None:
         fake = Fake(404, {"error": {"code": "WEBHOOK_NOT_CONFIGURED", "message": "none", "retryable": False}})
         self.addCleanup(fake.close)
         with self.assertRaises(Exception):
@@ -148,7 +148,8 @@ class Cli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "p.json"
             path.write_text(json.dumps(PAYLOADS), encoding="utf-8")
-            with_flag = report("--webhook-payloads", str(path))
+            with_flag = report("--webhook-payloads", str(path), "--webhook-sender-url", "http://127.0.0.1:9", "--webhook-sender-credential-file", str(path))
+            alone = report("--webhook-payloads", str(path))
         def blocked(text: str) -> int:
             return sum(int(line.split()[0]) for line in text.splitlines() if line.strip().endswith("event: webhook"))
 
@@ -156,6 +157,7 @@ class Cli(unittest.TestCase):
             return int(text.split(" of ")[0])
 
         self.assertGreater(blocked(without), 0)
+        self.assertEqual(blocked(alone), blocked(without), "a payload with no sender to sign it runs nothing")
         self.assertLess(blocked(with_flag), blocked(without))  # the kinds the file does not name stay undriven
         self.assertGreaterEqual(runnable(with_flag), runnable(without))
 

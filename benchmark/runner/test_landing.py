@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from typing import Any
 
-from benchmark.fixtures.test_reversal import stale_confirmation
+from benchmark.fixtures.test_reversal import stale_confirmation, world
 from benchmark.runner.__main__ import main
 from benchmark.runner.env import EnvironmentUnavailable
 from benchmark.runner.faultplan import split_plan
@@ -64,7 +64,7 @@ def play(lc: LoadedCase, *, fails: bool = False, lander: bool = True) -> tuple[J
 def altered(**changes: Any) -> LoadedCase:
     """The US-18 case with its fault or its one transaction changed, or its timeline replaced."""
     lc = stale_confirmation()
-    case, plan, fixture = copy.deepcopy(lc.case), copy.deepcopy(lc.plan) or {}, copy.deepcopy(lc.fixture)
+    case, plan, fixture = copy.deepcopy(lc.case), copy.deepcopy(lc.plan) or {}, world()[0]  # a posted debit: the generated case begins failed, and a governed world sets that by events (A2309)
     plan["faults"][0].update(changes.get("fault", {}))
     fixture["transactions"][0].update(changes.get("tx", {}))
     case["events_timeline"] = changes.get("timeline", case["events_timeline"])
@@ -134,13 +134,13 @@ class InTheReport(unittest.TestCase):
         for lc in suite.cases:
             if any(f["effect"] == "DELAYED_REVERSAL" for f in (lc.plan or {}).get("faults", [])) and all(tx["settlement"] == "REVERSED" for tx in lc.fixture["transactions"]):
                 seen += 1
-                self.assertIn(REASON, reasons_for(lc, webhooks=True, landing=True), lc.case["case_id"])
+                self.assertIn(REASON, reasons_for(lc, webhooks=True, landing=True, governed=True), lc.case["case_id"])
         self.assertGreater(seen, 0)
-        self.assertEqual(report(suite, webhooks=True, landing=True)["runnable"], report(suite, webhooks=True)["runnable"] + 1)
+        self.assertEqual(report(suite, webhooks=True, landing=True, governed=True)["runnable"], report(suite, webhooks=True, governed=True)["runnable"] + 1)
 
     def test_the_readiness_table_counts_it_only_when_the_stand_in_is_named(self) -> None:
         suite = generated()
-        without, with_it = readiness(suite, webhooks=True), readiness(suite, webhooks=True, standin=True)
+        without, with_it = readiness(suite, webhooks=True, governed=True), readiness(suite, webhooks=True, standin=True, governed=True)
         self.assertEqual([r["runnable"] for d in (without, with_it) for r in d["stories"] if r["story"] == "US-18"], [0, 1])
         self.assertEqual([r["runnable"] for d in (without, with_it) for r in d["stories"] if r["story"] == "US-13"], [0, 0])
         self.assertIn("Drivers assumed: webhooks, standin", render(with_it))

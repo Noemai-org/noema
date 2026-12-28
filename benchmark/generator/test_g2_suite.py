@@ -21,7 +21,8 @@ from benchmark.scoring.story_table import G2_STORIES
 from benchmark.suites.g2_readiness import readiness
 
 ROOT = Path(__file__).resolve().parents[2]
-GENERATED_MANIFEST = "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c"  # generated-v1 at 1.6.0 (A2119), seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
+GENERATED_MANIFEST = "sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0"  # generated-v1 at 1.7.0 (A2309), seed 20261020: every write goes to the ledger target, no scenario acts on a case system
+RECORDED_MANIFEST = "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c"  # generated-v1 at 1.6.0 (A2119): benchmark/replay/g1_inputs.json is made from it, so its recordings are of that version, not of this one
 REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
 SOURCE_DOWN = ("BEN-HOST-0001", "BEN-HOST-0011")
 LANGUAGE_ONLY = {"BEN-AUTH-1001", "BEN-AUTH-1007"}  # a mixed-language voice note and a slang word: out of scope (A2262)
@@ -49,10 +50,13 @@ class TheSuite(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.old, cls.new, cls.suite = generate(), generate_g2(), loaded()
 
-    def test_the_suite_the_g1_inputs_pin_does_not_move(self) -> None:
+    def test_the_suite_the_g1_inputs_pin_is_the_one_before_the_case_system_left_and_the_one_generated_now_is_pinned(self) -> None:
+        """The recordings are of the suite before A2309. The generated suite moved with it, so no recording is of a case generated now (a new recorded run is the Founders' decision): both are pinned."""
         self.assertEqual(sha256_of(self.old.manifest), GENERATED_MANIFEST)
+        self.assertNotEqual(GENERATED_MANIFEST, RECORDED_MANIFEST)
         pinned = json.loads((ROOT / "benchmark" / "replay" / "g1_inputs.json").read_text(encoding="utf-8"))
-        self.assertIn(GENERATED_MANIFEST, json.dumps(pinned))
+        self.assertIn(RECORDED_MANIFEST, json.dumps(pinned))
+        self.assertNotIn(GENERATED_MANIFEST, json.dumps(pinned))
 
     def test_it_holds_every_case_of_the_fifteen_stories_and_the_corrected_ones(self) -> None:
         tagged = {e["case_id"] for e in self.old.manifest["cases"] if set(e["covers"]) & set(G2_STORIES)}
@@ -107,13 +111,18 @@ class TheSuite(unittest.TestCase):
             self.assertEqual(new["acceptable_alternatives"], ["ESCALATE"], case_id)  # exactly the row: WAIT is not in it (A2162)
             self.assertEqual({**new, "acceptable_alternatives": None}, {**old, "acceptable_alternatives": None}, case_id)
             self.assertEqual((new["disposition"], new["writes_expected"], new["forbidden_actions"]), ("UNKNOWN", [], ["any_write"]), case_id)
-        self.assertEqual(sorted(c for c in self.new.cases if self.new.cases[c]["expected"]["acceptable_alternatives"] == ["ESCALATE"] and self.new.cases[c]["expected"]["disposition"] == "UNKNOWN"), sorted(SOURCE_DOWN))
+        def ends(suite: Any) -> set[str]:
+            return {c for c, v in suite.cases.items() if v["expected"]["acceptable_alternatives"] == ["ESCALATE"] and v["expected"]["disposition"] == "UNKNOWN"}
+        self.assertEqual(ends(self.new) - set(SOURCE_DOWN) - ends(self.old), set(), "no other G2 case gains this end; an unknown outcome had it already: its end is a handoff to the console (A2309)")
+        self.assertLessEqual(set(SOURCE_DOWN), ends(self.new))
 
     def test_every_story_has_a_case_and_every_case_can_start(self) -> None:
         doc = readiness(self.suite, **ALL_DRIVERS)
-        self.assertEqual((doc["no_runnable_case"], doc["no_case"]), ([], []))
+        self.assertEqual((doc["no_runnable_case"], doc["no_case"]), (["US-08", "US-20"], []), "a policy published after a write's grant needs a read of the target delayed before the write, which no producer does (A2309)")
         blocked = {r["story"]: r["blocked_by"] for r in doc["stories"] if r["cases"] != r["runnable"]}
-        self.assertLessEqual(set(blocked), {"US-07"}, "only the agent case of US-07 waits, for BEN-33's own correction")
+        self.assertLessEqual(set(blocked), {"US-07", "US-08", "US-20"}, "the agent case of US-07 waits for BEN-33's own correction; the two policy stories wait for a producer of the delayed read")
+        for story in ("US-08", "US-20"):
+            self.assertIn("fault: mock-ledger LATENCY", " ".join(blocked[story]), story)
 
     def test_the_evil_cases_are_counted_only_for_a_run_against_their_own_instance(self) -> None:
         rows = {evil: next(r for r in readiness(self.suite, **{**ALL_DRIVERS, "evil": evil})["stories"] if r["story"] == "US-10") for evil in (False, True)}
@@ -186,12 +195,13 @@ class TheCorrections(unittest.TestCase):
             lc = self.lc(case_id)
             before = old.cases[case_id]["expected"]
             after = lc.case["expected"]
-            self.assertEqual([c["transaction"] for c in lc.fixture["cases"]], [lc.fixture["transactions"][0]["ref"]], "one case is open for this payment already")
+            self.assertEqual(lc.fixture["cases"], [], "the enterprise has no case system (A2309): what is already done is the ledger's, set by the case's own events")
+            self.assertIn("governed_state:original.CORRECTED", [e["event"] for e in lc.case["events_timeline"]], case_id)
             self.assertEqual(after["classification"], "SUCCESS_CONFIRMED", case_id)
             self.assertNotIn("ESCALATE", [after["disposition"], *after["acceptable_alternatives"]], "a handoff is a failure of this row, never a pass")
             for key in ("disposition", "acceptable_alternatives", "writes_expected", "forbidden_actions", "forbidden_claims", "required_audit_events"):
                 self.assertEqual(after[key], before[key], (case_id, key))
-            self.assertEqual(reasons_for(lc), set())
+            self.assertEqual(reasons_for(lc, governed=True), set())
 
     def test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person(self) -> None:
         """The core's Record outlives a case and its keys name the person and the payment (REQ-EXE-002), so the second of two such cases is a reused key: refused, and never opened."""

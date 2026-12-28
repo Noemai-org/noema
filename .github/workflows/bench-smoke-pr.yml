@@ -1,4 +1,4 @@
-# The per-PR smoke (TST-02; REQ-TST-005; A1485): the bench stack up with Compose, then the smoke suite's drivable cases run in the runner container and are scored. It runs on every PR.
+# The per-PR smoke (TST-02; REQ-TST-005; A1485): the bench stack up with Compose, then the smoke suite's drivable cases run in the runner container and are scored. It no longer runs on a PR (the Founder's instruction of 28 Dec 2026: no recorded compile run, so no recording matches the reworded scenarios and the job selects none); it runs on workflow_dispatch only, and the trigger comes back with the recordings.
 # It is built from bench-g1-stack (same stack, same clock handling, same flags) and is NOT evidence for G1 or any gate. It reads no secret and calls no model provider; the held-out set is never mounted or read (INV-22).
 # The bench model answers from recordings, so the job runs the smoke cases that have one (today two) and names every other in its log and summary (benchmark/suites/smoke_unrecorded.json); nothing is counted as passed that did not run.
 # The cases the runner cannot drive in this stack are a named debt (benchmark/suites/smoke_blocked.json; owners B and EL): `python -m benchmark.suites runnable` fails the job when that set drifts either way.
@@ -6,7 +6,6 @@
 # duration, so no leak scan is needed. Uploading a scanned artifact is a follow-up. The smoke segment (stack up to the score) must take less than 10 minutes (the card's done_when).
 name: bench-smoke-pr
 on:
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read

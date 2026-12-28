@@ -38,7 +38,7 @@ recordings=services/model/tests/fixtures/replay/g2-compile
 parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
 overlays_of() {  # overlays_of MODE|- governed|-: the overlays, the profiles and the settings of the stack of one pass
   profiles=
-  unset NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
+  unset NOEMA_BENCH_EVIL_MODE NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
   target=
   if [ "$2" = governed ]; then  # the settings of bench-gw1-stack.yml; this run's own model side comes after its overlay, so it is the one that stays
     target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-approvals.yml"; profiles="--profile vellum"

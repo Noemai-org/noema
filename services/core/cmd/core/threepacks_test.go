@@ -119,7 +119,8 @@ func threeLabel(id, kind string) func(threeDoc) {
 			h["destinations"] = []any{"CONSOLE", "CONNECTOR"}
 		}
 		kept := []any{threeDoc{"capability_id": id, "archetype": kind}}
-		for _, b := range d["archetype_bindings"].([]any) {
+		bound, _ := d["archetype_bindings"].([]any) // the shipped pack binds none
+		for _, b := range bound {
 			if b.(threeDoc)["archetype"] != kind && b.(threeDoc)["capability_id"] != id {
 				kept = append(kept, b)
 			}
