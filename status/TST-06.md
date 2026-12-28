@@ -55,3 +55,34 @@ Not in this PR: the crash point after the verdict and seeded repeats (TST-05, an
 ## Pre-work for the next agent
 - Exact next step: read the first `chaos` run on the new head; add the marker commit alone (red) and remove it (green) for A2323; never merge with `.plant/` present.
 - Do not touch: the bound of 15, the crash-point assertions.
+
+# Session 2026-12-28 · TST-06 · BO1 fork: review sweep on noema#1913 (every reviewer finding, one table)
+
+## Findings table (SR2, SR, Codex), state at the head the PR had before this push, `c2bbff9b7`
+CI at `c2bbff9b7`: 35 success, 1 skipped, 0 failed (read 28 Dec).
+
+| Reviewer, date | Finding | State | Evidence |
+|---|---|---|---|
+| SR2 26 Dec 22:35 (1) | required `checks` job red: concurrency group; guard tests never wired | fixed | `chaos.yml` uses the base group; `safeguards.yml` runs `test_chaos_workflow`, `test_chaos_behaviour`, `test_chaos_families` |
+| SR2 26 Dec 22:35 (2) | nothing asserts "no ALLOW" | fixed for the Trust and writer steps; TEN-06 stays on the proxy's stand-in (OPEN) | `chaos.yml` Trust step requires each PASS line; table in the session of 26 Dec above |
+| SR2 26 Dec 22:35 (3) | `chaos` not a required check | OPEN, not mine: branch protection (Founder/IL, after the first green nightly, A2299) | none to give; no protection setting was changed |
+| SR2 27 Dec 09:51 | path filter, crash-point count, nightly shape | fixed | `tools/ci/changed_gate.py` is the one gate; `test_chaos_behaviour` runs the real step |
+| SR2 27 Dec 17:45 | head moved by a merge of `main` only | read; no finding | n/a |
+| SR2 27 Dec 20:49 | **READY** at `c2bbff9b7`; two non-blocking: status file and PR body still say the plant result is pending; the plant proves the ledger can fail, not that a crash point fails in real code | status and body fixed in this push; the second point is true and stated here: the plant proves the ledger of families fails when a family is NOT_RUN, nothing more | plant red and green runs below |
+| SR 27 Dec 20:45 | counting read NOT READY because the PR is Draft (A2168) | stands: the PR stays Draft until SR2/SR read the final head and the Founder decides | n/a |
+| Codex 27 Dec 00:36 | changed-path rules, 15-minute budget, merge queue cannot skip, every family exercised, infrastructure failure is not a pass | paths: fixed (above). Budget: `timeout-minutes: 15`, held by a test; the measured time is OPEN until the first run after merge. Merge queue: branch protection (Founder). Every family has a row; an unreadable base or failing diff is an error | `test_chaos_families` (14 tests), `test_chaos_behaviour` |
+| Codex 27 Dec 10:46 | first CI run, nightly run id, seeded post-verdict repeats delegated, path filter across events, explicit not-run per family | CI run: green at `c2bbff9b7` (link below). Nightly run id: OPEN, a workflow dispatch can only run from `main`. Seeded repeats: #1919. Events: `changed_gate.py` returns run=true for push, schedule, dispatch and an unreadable list. Not-run: the ledger has PASS, FAIL, SKIPPED, ERROR, NOT_RUN per family | same |
+
+## Planted-fault proof (A2323), the one that counts
+- Red, ledger test first: `fa70e76a2`, `checks` failed (ModuleNotFoundError for the ledger tool): run 52125047999, job 161178542159.
+- Red, plant `.plant/chaos-notrun` alone: `5d60a8331`. `subset` failed at the Family ledger ("1 of 13 families are not PASS: before_the_spend_commits"): run 52125612041, job 161194978864; `chaos` job 161222251577; `checks` failed on `test_no_fault_is_planted_in_a_merged_tree`: run 52125611924, job 161180333280.
+- Green, marker removed: `c2bbff9b7`: 35 success, 1 skipped.
+- Not observed in CI: the older planted commits `4cdf9ba2f` and `494dddfc5` (the `.plant/chaos-allow` Trust plant) have no check runs (superseded); the Trust-ALLOW claim rests on a local run (`go test ./trust/decide` fails with `o = Allow`) and on SR2's own hand plant. It is not claimed as a CI result.
+
+## What is not done
+- `chaos` required: Founder/IL (branch protection). The nightly run id and the measured subset time: after merge. TEN-06 runs against the proxy's stand-in.
+- Merge order: before #1919; both #1913 and #1915 edit `safeguards.yml` (one line, keep both).
+
+## Pre-work for the next agent
+- Exact next step: after merge, dispatch `chaos` nightly and record the run id and the subset time; then the Founder sets `chaos` required.
+- Do not touch: the bound of 15, the crash-point assertions.
