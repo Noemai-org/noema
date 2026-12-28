@@ -87,7 +87,7 @@ func TestTheKindOfADocumentFollowsItsSchemaVersionAndNothingElse(t *testing.T) {
 		case !ok || old == n.kind || strings.HasSuffix(string(old), "+sha256"):
 			t.Errorf("%s major %s: the old major reads as %q %v; it keeps its full-form kind", n.family, n.oldMaj, old, ok)
 		}
-		for _, bad := range []string{"", "0.0", "99.0", n.major, n.major + ".", n.major + ".x", " " + n.major + ".0", n.major + ".0 ", n.major + ".0.1", "-" + n.major + ".0", "0" + n.major + ".0"} {
+		for _, bad := range []string{"", "0.0", "99.0", n.major, n.major + ".", n.major + ".x", " " + n.major + ".0", n.major + ".0 ", n.major + ".0.1", "-" + n.major + ".0", "0" + n.major + ".0", n.major + ".01", n.major + ".00", n.major + ".007"} {
 			if k, ok := sigverify.KindForVersion(n.family, bad); ok {
 				t.Errorf("%s %q was given the kind %q", n.family, bad, k)
 			}
