@@ -114,3 +114,18 @@ func TestAPersonRecorderWithoutItsPartsRefuses(t *testing.T) {
 		t.Fatalf("%d events", len(ev))
 	}
 }
+
+func TestAPersonsEventIsTheEventOfTheCertificatesRecorder(t *testing.T) { // the two writers make one event: the verifier's Holds reads the same members
+	a, b := newPGWorld(t), newPGWorld(t)
+	doc := document()
+	if err := a.writer.RecordCorrection(tctx(t), operator(), doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.person().RecordCorrectionSpending(tctx(t), operator(), doc, "jti_0001"); err != nil {
+		t.Fatal(err)
+	}
+	ea, eb := a.events(t, tenant), b.events(t, tenant)
+	if len(ea) != 1 || len(eb) != 1 || ea[0] != eb[0] {
+		t.Fatalf("%+v vs %+v", ea, eb)
+	}
+}
