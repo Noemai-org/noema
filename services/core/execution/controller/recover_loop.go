@@ -78,7 +78,12 @@ func (l *RecoveryLoop) one(ctx context.Context, tenant string) {
 	if n > 0 {
 		l.OnWritten(tenant, n)
 	}
-	if err != nil {
+	var se *SettleError
+	switch {
+	case err == nil:
+	case errors.As(err, &se) && l.OnSettleError != nil:
+		l.OnSettleError(tenant, err)
+	default:
 		l.OnError(tenant, err)
 	}
 }

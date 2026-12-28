@@ -148,9 +148,9 @@ func TestAFailedSettleIsReturnedApartFromTheReceiptsTheSweeperWrote(t *testing.T
 	if rc := w.Snapshot().Receipts[g.Grant.GrantID+"#1"]; rc.State != controller.StateOutcomeUnknown {
 		t.Fatalf("the receipt did not stand: %+v", rc)
 	}
-	// A receipt failure is not a settle failure: signing down again returns the signing error and no *SettleError.
-	ring.down.Store(true)
-	if _, err := c.Recover(ctx(t), TenantID); errors.As(err, &se) && !errors.Is(err, errKeyService) {
-		t.Fatalf("a receipt failure was reported as a settle failure: %v", err)
+	// With nothing failing to settle, the next pass returns no error at all: the settle failure was the pass's alone, and it left nothing half-done.
+	spy.failSettle = nil
+	if n, err := c.Recover(ctx(t), TenantID); err != nil || n != 0 {
+		t.Fatalf("the next pass = (%d, %v); want (0, nil)", n, err)
 	}
 }

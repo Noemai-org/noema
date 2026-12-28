@@ -16,7 +16,7 @@ func (e *SettleError) Unwrap() error { return e.Err }
 // Recover is the recovery sweeper of PERD section 27.1: a spent attempt with no receipt (the process died
 // between E8 and E11) gets a receipt with OUTCOME_UNKNOWN, which Outcome then verifies against the target.
 // It never dispatches and has no reference to the Dispatcher (EC-E09, REQ-EXE-006). It returns how many
-// receipts it wrote; a receipt another writer wrote first is not an error.
+// receipts it wrote; a receipt another writer wrote first is not an error. A failure to settle the signing outages comes back as a *SettleError beside the true count: the receipts stand.
 func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) {
 	return c.recoverWhere(ctx, tenantID, func(Pending) bool { return true })
 }
@@ -56,7 +56,7 @@ func (c *Controller) recoverWhere(ctx context.Context, tenantID string, eligible
 	// SEC-24 (A2133): once the pass is done the sweeper settles the tenant's ended signing outages, one summary Record event for each. A failure leaves them to the next pass; it never undoes a receipt written above.
 	if c.Outage != nil {
 		if _, err := c.Outage.Settle(ctx, tenantID); err != nil {
-			return written, fmt.Errorf("%ssettle signing outages: %w", errPrefix, err)
+			return written, &SettleError{Err: err}
 		}
 	}
 	return written, nil
