@@ -110,6 +110,35 @@ class TheRecordIsTiedToWhatWasTested(unittest.TestCase):  # SR2 finding 5
         self.assertFalse((d / "o.json").exists())
 
 
+class TheRecordNamesTheCommitUnderReviewAndTheTreeThatRan(unittest.TestCase):  # SR2 new finding 3 on noema#1915: on a pull request GITHUB_SHA is the merge commit, not the head
+    def test_the_record_keeps_the_commit_and_adds_the_tree_that_was_tested(self) -> None:
+        rec = rp.build(ALL, commit="0123abcd", run_id="9001", database_version="17.11", recorded_at="t", tested_tree="beef0001")
+        self.assertEqual((rec["commit"], rec["tested_tree"]), ("0123abcd", "beef0001"))
+
+    def test_with_no_separate_tree_the_tree_is_the_commit(self) -> None:
+        rec = rp.build(ALL, commit="0123abcd", run_id="9001", database_version="17.11", recorded_at="t")
+        self.assertEqual(rec["tested_tree"], "0123abcd")
+
+    def test_the_command_writes_the_tree_when_it_is_given(self) -> None:
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        d = Path(t.name)
+        (d / "log").write_text(ALL)
+        self.assertEqual(rp.main(["--log", str(d / "log"), "--out", str(d / "o.json"), *PROV, "--tested-tree", "beef0001"]), 0)
+        rec = json.loads((d / "o.json").read_text())
+        self.assertEqual((rec["commit"], rec["tested_tree"]), ("0123abcd", "beef0001"))
+
+    def test_the_workflow_records_the_pull_request_head_and_the_merge_tree_that_ran(self) -> None:
+        wf = (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8")
+        self.assertIn("PROOF_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}", wf)
+        calls = [ln for ln in wf.splitlines() if "tools/ci/record_proof.py" in ln]
+        self.assertEqual(len(calls), 2)
+        for ln in calls:
+            self.assertIn('--commit "$PROOF_COMMIT"', ln)
+            self.assertIn('--tested-tree "$GITHUB_SHA"', ln)
+            self.assertNotIn('--commit "$GITHUB_SHA"', ln)
+
+
 class TheRecordSaysWhatIsStillOpen(unittest.TestCase):  # SR2 finding 4: heads anchored is not met by the product, and the record must not say it is
     def test_the_open_items_are_named_and_the_g3_item_is_not_ticked(self) -> None:
         rec = rp.build(ALL)
