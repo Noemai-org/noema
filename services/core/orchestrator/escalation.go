@@ -38,6 +38,9 @@ var queueName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]{0,63}\z`)
 // ErrEscalationNotOwn is returned when the Trust result of an ESCALATE does not name the run's own intent, or has no usable decision id: nothing is started.
 var ErrEscalationNotOwn = errors.New("orchestrator: the ESCALATE decision does not name this run's own intent")
 
+// notOwn says whether a handoff was not started because the decision is not this run's own.
+func notOwn(err error) bool { return errors.Is(err, ErrEscalationNotOwn) }
+
 // WithEscalation sets the Escalation port of the runner and returns the runner (A827). Nil, the default, starts nothing.
 func (r *Runner) WithEscalation(e Escalation) *Runner {
 	r.esc = e
@@ -50,8 +53,8 @@ func (r *Runner) WithEscalationQueues(q EscalationQueues) *Runner {
 	return r
 }
 
-// startEscalation is called after the run ended in ESCALATING.
-func (u *run) startEscalation(intentRef string, d Decision) error {
+// startHandoff is called after the run ended in ESCALATING.
+func (u *run) startHandoff(intentRef string, d Decision) error {
 	if d.Governed {
 		return nil // A1405: an ESCALATE of the governed gate is a Record-only handoff, whatever clock the profile has: the decision and ESCALATING on the Record are the handoff record
 	}

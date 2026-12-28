@@ -47,7 +47,7 @@ func TestOpeningAHandoffAsksForAFreshLoginSendsThePersonsOwnTokenOnceAndSaysWhoO
 	if out.Kind != "handoff.open" || out.Result != "APPLIED" || string(out.Text) != "You opened this handoff at 09:00 UTC." || out.Refused != nil {
 		t.Fatalf("%+v", out)
 	}
-	if len(ops.openCall) != 1 || ops.openCall[0].scope != "hof_w1" || strings.Count(ops.openCall[0].token, ".") != 2 || !strings.HasPrefix(ops.openCall[0].id, "ota_") {
+	if len(ops.openCall) != 1 || ops.openCall[0].scope != "hof_w1" || strings.Count(ops.openCall[0].token, ".") != 2 {
 		t.Fatalf("the control plane was asked %+v", ops.openCall)
 	}
 	if res := b.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 {
@@ -57,7 +57,7 @@ func TestOpeningAHandoffAsksForAFreshLoginSendsThePersonsOwnTokenOnceAndSaysWhoO
 		t.Errorf("the control plane was asked %d times", len(ops.openCall))
 	}
 	for name, text := range map[string]string{"log": r.logs.String(), "body": b.sessionJSON().Body} {
-		if strings.Contains(text, ops.openCall[0].token) || strings.Contains(text, ops.openCall[0].id) {
+		if strings.Contains(text, ops.openCall[0].token) {
 			t.Errorf("the %s holds the token or the one-time ID", name)
 		}
 	}

@@ -163,6 +163,9 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 		"response_type": {"code"}, "client_id": {c.cfg.ClientID}, "redirect_uri": {redirectURI}, "scope": {"openid"}, "state": {state}, "nonce": {nonce},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 	}
+	if action {
+		q.Set("action_hash", nonce) // the hash trust/operator will recompute: the provider signs an operator token for exactly this action (EXE-12, A2165)
+	}
 	if action && fresh {
 		q.Set("prompt", "login")
 		q.Set("max_age", "0")
@@ -197,56 +200,58 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 
 // Complete finishes a sign-in: the login reference from the cookie, and the state and the code from the provider's redirect. The pending sign-in is spent first, whatever follows.
 func (c *Client) Complete(ctx context.Context, loginID, state, code string) (Identity, error) {
-	_, id, err := c.complete(ctx, loginID, state, code, false)
+	_, _, id, err := c.complete(ctx, loginID, state, code, false)
 	return id, err
 }
 
-// Completed is a finished sign-in for an action: the ID token to forward to the process that owns the action (the console keeps it only until then) and what it verified.
+// Completed is a finished sign-in for an action: the ID token (the person who signed in, checked here) and the OPERATOR TOKEN the provider signed for this exact action, which the console forwards once to
+// the ops process (the console keeps it only until then, and never reads it: the ops process's verifier does). OperatorToken is empty when the provider gave none.
 type Completed struct {
-	Token    string
-	Identity Identity
+	Token         string
+	OperatorToken string
+	Identity      Identity
 }
 
 // CompleteAction finishes the sign-in begun by BeginAction. Like Complete it spends the pending sign-in first, whatever follows; a sign-in begun for a login is never an action's and the other
 // way round. The token is verified against the action's hash as its nonce.
 func (c *Client) CompleteAction(ctx context.Context, actionID, state, code string) (Completed, error) {
-	tok, id, err := c.complete(ctx, actionID, state, code, true)
+	tok, op, id, err := c.complete(ctx, actionID, state, code, true)
 	if err != nil {
 		return Completed{}, err
 	}
-	return Completed{Token: tok, Identity: id}, nil
+	return Completed{Token: tok, OperatorToken: op, Identity: id}, nil
 }
 
-func (c *Client) complete(ctx context.Context, loginID, state, code string, action bool) (string, Identity, error) {
+func (c *Client) complete(ctx context.Context, loginID, state, code string, action bool) (string, string, Identity, error) {
 	if loginID == "" || len(loginID) > maxLoginID || len(state) > maxState || len(code) > maxCode {
-		return "", Identity{}, refuse(ReasonInput)
+		return "", "", Identity{}, refuse(ReasonInput)
 	}
 	c.mu.Lock()
 	p, ok := c.p[loginID]
 	delete(c.p, loginID)
 	c.mu.Unlock()
 	if !ok || p.action != action {
-		return "", Identity{}, refuse(ReasonLogin)
+		return "", "", Identity{}, refuse(ReasonLogin)
 	}
 	now := c.cfg.Clock.Now()
 	if now.Before(p.created) || now.Sub(p.created) > c.cfg.PendingTTL {
-		return "", Identity{}, refuse(ReasonExpired)
+		return "", "", Identity{}, refuse(ReasonExpired)
 	}
 	if state == "" || code == "" || !constEq(state, p.state) {
-		return "", Identity{}, refuse(ReasonState)
+		return "", "", Identity{}, refuse(ReasonState)
 	}
 	if ctx == nil || ctx.Err() != nil {
-		return "", Identity{}, refuse(ReasonExchange)
+		return "", "", Identity{}, refuse(ReasonExchange)
 	}
-	token, err := c.exchange(ctx, code, p.verifier, p.redirect)
+	token, operatorToken, err := c.exchange(ctx, code, p.verifier, p.redirect)
 	if err != nil {
-		return "", Identity{}, err
+		return "", "", Identity{}, err
 	}
 	id, err := c.VerifyIDToken(token, p.nonce)
 	if err != nil {
-		return "", Identity{}, err
+		return "", "", Identity{}, err
 	}
-	return token, id, nil
+	return token, operatorToken, id, nil
 }
 
 func constEq(a, b string) bool {
@@ -260,35 +265,36 @@ func constEq(a, b string) bool {
 	return d == 0
 }
 
-// exchange trades the code for the ID token on the back channel. The access token in the answer is not read into any field, and the body is bounded.
-func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (string, error) {
+// exchange trades the code for the ID token (and, for an action, the operator token) on the back channel. The access token in the answer is not read into any field, and the body is bounded.
+func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.SetBasicAuth(url.QueryEscape(c.cfg.ClientID), url.QueryEscape(c.cfg.ClientSecret))
 	res, err := c.hc.Do(req)
 	if err != nil {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenResponse+1))
 	if err != nil || len(body) > maxTokenResponse {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	var out struct {
-		IDToken string `json:"id_token"`
+		IDToken       string `json:"id_token"`
+		OperatorToken string `json:"operator_token"`
 	}
-	if json.Unmarshal(body, &out) != nil || out.IDToken == "" {
-		return "", refuse(ReasonExchange)
+	if json.Unmarshal(body, &out) != nil || out.IDToken == "" || len(out.OperatorToken) > maxToken {
+		return "", "", refuse(ReasonExchange)
 	}
-	return out.IDToken, nil
+	return out.IDToken, out.OperatorToken, nil
 }

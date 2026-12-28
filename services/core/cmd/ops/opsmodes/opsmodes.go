@@ -1,8 +1,7 @@
-// Package opsmodes is what the ops process adds to the mode route for a person's own token (UI-08 slice 2; REQ-TRU-017, REQ-UI-003; INV-12, INV-16; A2021, A2025): the change for an operator a verified
-// token proved, the read-only preview and the facts of the capabilities, and the reader that gives the console's one token check to Trust's verifier. It is a package of cmd/ops, not of main, so that the
-// listener and the console's end-to-end test compose the very code the process runs.
+// Package opsmodes is what the ops process adds to the mode route for the operator console (UI-08 slice 2; REQ-UI-003, REQ-OPS-002; A2025): the read-only preview of a mode change and the facts of the
+// capabilities, in the wire words. A mode change itself, and every release, go through Trust's operator.Verifier as every other change does (EXE-12, A2165; the branch that merged first wins, AGENTS section 11).
 //
-// May import: the core packages the mode route already uses, console/oidc (the one fixed-algorithm token check), and the standard library.
+// May import: the core packages the mode route already uses and the standard library.
 //
 // Must never: decide a mode itself (modes.Decide does, inside the store); keep a token; return a sentence of the core to a caller (the codes only).
 package opsmodes
@@ -12,61 +11,20 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
-	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/opsview"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
-	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
-// Views changes a mode for a verified operator and answers the two read-only routes.
+// Views answers the two read-only routes.
 type Views struct {
 	Store  *modestore.Store
 	Clock  clock.Clock
 	Lister modesource.Lister // the capabilities the pack declares, for the facts route; nil when the pack facts cannot list them
 }
-
-// TokenReader is operator.IDTokenReader over the console's one check of an ID token.
-type TokenReader struct{ V *oidc.Verifier }
-
-// Read implements operator.IDTokenReader.
-func (t TokenReader) Read(token, nonce, tenantID string) (operator.IDClaims, error) {
-	id, err := t.V.Verify(token, nonce, tenantID)
-	if err != nil {
-		if oidc.Reason(err) == oidc.ReasonNonce {
-			return operator.IDClaims{}, operator.ErrNotForThisRequest // authentic, for this tenant, and bound to another action
-		}
-		return operator.IDClaims{}, err
-	}
-	return operator.IDClaims{Subject: id.Subject, Groups: id.Groups, AMR: id.AMR, AuthTime: id.AuthTime, ExpiresAt: id.ExpiresAt}, nil
-}
-
-// ChangeVerified implements opslistener.VerifiedModeChanger: the operator is what a verified token proved; the once-only ID is spent in the change's own transaction by the store.
-func (m *Views) ChangeVerified(ctx context.Context, correlationID, tenantID string, op modes.Operator, req contracts.ModeChangeRequestV1) (opslistener.ModeChange, error) {
-	if m == nil || m.Store == nil || op.TenantID != tenantID {
-		return opslistener.ModeChange{}, errors.New("ops: the mode changer is not configured")
-	}
-	r, err := modes.RequestOf(req)
-	if err != nil {
-		return opslistener.ModeChange{}, &modes.Refusal{Code: modes.CodeInvalid, Reason: "the request is not a mode change"}
-	}
-	res, err := m.Store.Set(ctx, correlationID, op, r)
-	if err != nil {
-		return opslistener.ModeChange{}, err
-	}
-	capped := make([]string, 0, len(res.CappedBy))
-	for _, c := range res.CappedBy {
-		capped = append(capped, string(c))
-	}
-	return opslistener.ModeChange{Version: res.Config.Version, Change: string(res.Direction), EffectiveMode: res.Effective.String(), CappedBy: capped}, nil
-}
-
-var _ opslistener.VerifiedModeChanger = (*Views)(nil)
-var _ opslistener.ModeViews = (*Views)(nil)
 
 // Preview implements opslistener.ModeViews: the decision's own answer, in the wire words.
 func (m *Views) Preview(ctx context.Context, tenantID string, req contracts.ModeChangeRequestV1) (opsview.ModePreview, error) {

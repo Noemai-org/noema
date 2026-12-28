@@ -75,19 +75,19 @@ func TestVerifierMaySetTheSwitch(t *testing.T) { // REQ-EXE-008, REQ-AUD-005
 func TestAdminClearsTheSwitchWithTwoEvents(t *testing.T) { // REQ-EXE-008, ruling A71
 	w := newWorld(t)
 	w.setAs(tenantA, true)
-	if err := w.sw.Clear(ctx(t), tenantA, corr, admin); err != nil {
+	if err := w.sw.Clear(ctx(t), tenantA, corr, signedIn()); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if w.on(tenantA) {
-		t.Fatal("the switch is still on after a clear by the administrator")
+		t.Fatal("the switch is still on after a clear by a person")
 	}
 	ev := w.events(tenantA)
 	if got := kinds(ev); !equal(got, []string{"KILL_SWITCH_CHANGED", "SECURITY_EVENT:KILL_SWITCH_CLEARED"}) {
 		t.Fatalf("events = %v; want KILL_SWITCH_CHANGED then SECURITY_EVENT KILL_SWITCH_CLEARED", got)
 	}
 	for _, e := range ev {
-		if e.Actor != "admin:"+person || e.WrittenBy != "admin" {
-			t.Fatalf("event %s: emitter %q actor %q; want admin and admin:%s", e.EventType, e.WrittenBy, e.Actor, person)
+		if e.Actor != "operator:"+person || e.WrittenBy != "admin" {
+			t.Fatalf("event %s: emitter %q actor %q; want admin and operator:%s", e.EventType, e.WrittenBy, e.Actor, person)
 		}
 	}
 	if ev[0].Payload["kill_switch"] != false || ev[0].Payload["previous"] != true {
@@ -143,7 +143,7 @@ func TestAFailedAppendLeavesTheSwitchAsItWas(t *testing.T) { // REQ-AUD-001, EC-
 		t.Fatal("the switch is on although its event was not recorded")
 	}
 	w.setAs(tenantA, true)
-	if err := w.sw.Clear(ctx(t), tenantA, corr, admin); err == nil {
+	if err := w.sw.Clear(ctx(t), tenantA, corr, signedIn()); err == nil {
 		t.Fatal("clear succeeded although the event could not be appended")
 	}
 	if !w.on(tenantA) {
@@ -188,7 +188,7 @@ func TestTheNextTransactionOfTrustAndExecutionSeesTheChange(t *testing.T) { // R
 	if a, e := read(tenantB); a || e {
 		t.Fatalf("tenant B after A's set: trust %v, execution %v; want both off", a, e)
 	}
-	if err := w.sw.Clear(ctx(t), tenantA, corr, admin); err != nil {
+	if err := w.sw.Clear(ctx(t), tenantA, corr, signedIn()); err != nil {
 		t.Fatal(err)
 	}
 	if a, e := read(tenantA); a || e {
@@ -220,7 +220,7 @@ func TestAnActWithoutACallersDeadlineIsMadeAndRecorded(t *testing.T) {
 	if err := w.sw.Clear(bare, tenantA, corr, verifier); !errors.Is(err, controlplane.ErrForbidden) || errors.Unwrap(err) != nil {
 		t.Errorf("a refused clear: %v; want only ErrForbidden", err)
 	}
-	if err := w.sw.Clear(bare, tenantA, corr, admin); err != nil || w.on(tenantA) {
+	if err := w.sw.Clear(bare, tenantA, corr, signedIn()); err != nil || w.on(tenantA) {
 		t.Fatalf("clear: %v; on %v, want off", err, w.on(tenantA))
 	}
 	want := []string{"KILL_SWITCH_CHANGED", "SECURITY_EVENT:KILL_SWITCH_CLEAR_REFUSED", "KILL_SWITCH_CHANGED", "SECURITY_EVENT:KILL_SWITCH_CLEARED"}

@@ -1,0 +1,10 @@
+{
+  "sources": [
+    {
+      "source": "fin.src.settlement",
+      "tenant_id": "ten_alpha",
+      "subject_member": "transaction_ref",
+      "subject_kind": "fin.transaction"
+    }
+  ]
+}

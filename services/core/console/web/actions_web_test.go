@@ -39,10 +39,10 @@ type fakeOps struct {
 }
 
 type fmodeCall struct {
-	token, id string
-	req       contracts.ModeChangeRequestV1
+	token string
+	req   contracts.ModeChangeRequestV1
 }
-type fbrakeCall struct{ token, id, kind, scope, key string }
+type fbrakeCall struct{ token, kind, scope, key string }
 
 func (f *fakeOps) Preview(_ context.Context, r contracts.ModeChangeRequestV1) (opsview.ModePreview, error) {
 	f.mu.Lock()
@@ -54,22 +54,22 @@ func (f *fakeOps) Facts(context.Context) (opsview.FactsAnswer, error) {
 	defer f.mu.Unlock()
 	return f.facts, f.fErr
 }
-func (f *fakeOps) ModeChange(_ context.Context, tok, id string, r contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error) {
+func (f *fakeOps) ModeChange(_ context.Context, tok string, r contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.modeCall = append(f.modeCall, fmodeCall{tok, id, r})
+	f.modeCall = append(f.modeCall, fmodeCall{tok, r})
 	return f.mode, f.err
 }
-func (f *fakeOps) Brake(_ context.Context, tok, id string, k operatoraction.Kind, sk, key string) (opsclient.BrakeAnswer, error) {
+func (f *fakeOps) Brake(_ context.Context, tok string, k operatoraction.Kind, sk, key string) (opsclient.BrakeAnswer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.brakeCal = append(f.brakeCal, fbrakeCall{tok, id, string(k), sk, key})
+	f.brakeCal = append(f.brakeCal, fbrakeCall{tok, string(k), sk, key})
 	return f.brake, f.err
 }
-func (f *fakeOps) OpenHandoff(_ context.Context, tok, id, ref string) (opsclient.HandoffAnswer, error) {
+func (f *fakeOps) OpenHandoff(_ context.Context, tok, ref string) (opsclient.HandoffAnswer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.openCall = append(f.openCall, fbrakeCall{tok, id, "handoff.open", ref, ""})
+	f.openCall = append(f.openCall, fbrakeCall{tok, "handoff.open", ref, ""})
 	return f.handoff, f.err
 }
 func (f *fakeOps) sends() int {
@@ -323,7 +323,7 @@ func TestThePreviewIsTheCoresAnswerWithTheWorkItWouldTouch(t *testing.T) { // A2
 	}
 }
 
-func TestAStopNeedsNoFreshLoginAndSendsTheStopWithThePersonsOwnTokenOnce(t *testing.T) { // A2021, A1905
+func TestAStopNeedsNoFreshLoginAndSendsTheStopWithNoTokenOnce(t *testing.T) { // A2021, A1905
 	r, ops, _ := opsRig(t)
 	b := r.browser()
 	b.signIn("ops-person")
@@ -340,7 +340,7 @@ func TestAStopNeedsNoFreshLoginAndSendsTheStopWithThePersonsOwnTokenOnce(t *test
 	if err := json.Unmarshal([]byte(res.Body), &out); err != nil || string(out.Kind) != "brake.engage" || string(out.Result) != "APPLIED" {
 		t.Fatalf("%v %s", err, res.Body)
 	}
-	if len(ops.brakeCal) != 1 || ops.brakeCal[0].kind != "brake.engage" || ops.brakeCal[0].scope != "tenant" || strings.Count(ops.brakeCal[0].token, ".") != 2 || !strings.HasPrefix(ops.brakeCal[0].id, "ota_") {
+	if len(ops.brakeCal) != 1 || ops.brakeCal[0].kind != "brake.engage" || ops.brakeCal[0].scope != "tenant" || ops.brakeCal[0].token != "" { // a stop is the certificate's: no token goes with it (A2165)
 		t.Fatalf("%+v", ops.brakeCal)
 	}
 	if res := b.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 || ops.sends() != 1 {
@@ -567,7 +567,7 @@ func TestNoTokenNoOneTimeIDAndNoSubjectReachesAPageACookieValueOrALog(t *testing
 	if len(ops.modeCall) != 1 {
 		t.Fatalf("sends %d", len(ops.modeCall))
 	}
-	for _, leak := range []string{ops.modeCall[0].token, ops.modeCall[0].id, "ota_", "usr_opsone", "usr_other1", "sha256:"} {
+	for _, leak := range []string{ops.modeCall[0].token, "ota_", "usr_opsone", "usr_other1", "sha256:"} {
 		if strings.Contains(all.String(), leak) {
 			t.Errorf("a page or a log holds %q", leak)
 		}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -133,6 +134,14 @@ type Config struct {
 	// Held lists what the session's principal holds of a kind. For such a slot the model's value is never kept: exactly one held subject resolves it and anything else leaves it unresolved.
 	Pack understanding.PackView
 	Held HeldSubjects
+	// Named and Owner come together (AMB-01): for each intent node, the slot a person can name by its written reference, and who owns what was named. SettledFlags are the pack's flags that say the
+	// reference of an intent is not settled. Empty: a name in a message is read by the model alone, as before.
+	Named        map[string]namedref.Slot
+	Owner        Owner
+	SettledFlags []string
+	// KeySlotThresholdBP is the pack's threshold for the speech confidence of a key slot, in basis points (REQ-AMB-007). The core holds no value of its own (AGENT-16). Zero means none is
+	// configured: every spoken turn then reads as low confidence.
+	KeySlotThresholdBP int
 }
 
 // Interpreter compiles, admits, records and saves.
@@ -146,8 +155,14 @@ func New(c Config) (*Interpreter, error) {
 	if (c.Pack == nil) != (c.Held == nil) {
 		return nil, errors.New(prefix + "the pack view and the list of what a principal holds come together")
 	}
+	if (len(c.Named) == 0) != (c.Owner == nil) {
+		return nil, errors.New(prefix + "the slots a person can name and the read of their owner come together")
+	}
 	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
 		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
+	}
+	if c.KeySlotThresholdBP < 0 || c.KeySlotThresholdBP > maxConfidenceBP {
+		return nil, errors.New(prefix + "the key-slot threshold is not a confidence in basis points")
 	}
 	if (c.Subject == nil) != (c.Epochs == nil) {
 		return nil, errors.New(prefix + "a subject reader and an epoch port come together")
@@ -166,6 +181,8 @@ type Input struct {
 	// first turn. The turn is compiled alone (A404, A712); with a Prior the core, never the model, names the identity of the new version: the prior's intent id, its version plus one,
 	// and a `supersedes` link to it.
 	Prior *intentstore.Admitted
+	// Spoken says the turn came in as speech (REQ-AMB-007, REQ-VOI-003). It is the core's own fact, read from the recorded INPUT_RECEIVED, never from the model's answer (INV-02).
+	Spoken bool
 }
 
 // Result is an admitted and saved intent: the admitted intent and the reference of its INTENT_ADMITTED event.
@@ -243,6 +260,9 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, wrap(ErrCompile, err)
 	}
+	if doc, err = i.resolveNamed(ctx, in, doc); err != nil {
+		return Result{}, err
+	}
 	if in.Prior != nil {
 		if doc, err = withChain(doc, in.Prior); err != nil {
 			return Result{}, wrap(ErrCompile, err)
@@ -251,6 +271,11 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			if doc, err = withContradiction(doc, in.Prior.JSON, i.c.ContradictionFlag); err != nil {
 				return Result{}, wrap(ErrCompile, err)
 			}
+		}
+	}
+	if in.Spoken {
+		if doc, err = withSpeechConfidence(doc, i.c.KeySlotThresholdBP); err != nil {
+			return Result{}, wrap(ErrCompile, err)
 		}
 	}
 	if doc, err = i.resolveHeld(ctx, in, doc); err != nil {
