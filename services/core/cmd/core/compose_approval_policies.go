@@ -99,5 +99,9 @@ func packApprovalPolicy(paths []string, pack []byte, files map[string][]byte) ([
 	if err != nil {
 		return nil, confirm.EvidencePolicy{}, fmt.Errorf("cmd/core: the pack's approval-evidence document: %w", err)
 	}
+	pol.MaxAge = stricterLoginAge(pol.MaxAge, files)
+	if pol.Channel == "" {
+		pol = confirm.EvidencePolicy{} // the Record keeps the channel of every approval (TRU-15): with none declared no approval can be recorded, so every one is refused
+	}
 	return caps, pol, nil
 }

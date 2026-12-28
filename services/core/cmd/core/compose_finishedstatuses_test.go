@@ -44,6 +44,7 @@ func packCaseSource(t *testing.T) string {
 }
 
 func TestOnlyTheListsOfTheCaseSourceWithAStatusTakeTheWords(t *testing.T) {
+	t.Parallel()
 	v := tiVerified(t)
 	_, m := tiParts(t, v)
 	plain, err := listEntitiesFromDescriptors(v.Pack, m)
@@ -75,6 +76,7 @@ func TestOnlyTheListsOfTheCaseSourceWithAStatusTakeTheWords(t *testing.T) {
 }
 
 func TestTheOpenWordsLeaveOutWhatAFinishedWordIsMappedTo(t *testing.T) {
+	t.Parallel()
 	v := tiVerified(t)
 	_, m := tiParts(t, v)
 	plain, err := listEntitiesFromDescriptors(v.Pack, m)
@@ -168,6 +170,7 @@ func TestTwoServedPacksThatDisagreeAboutOneCapabilityStopTheBuild(t *testing.T) 
 }
 
 func TestEveryPackOfASetGetsItsListsWithTheStatusWords(t *testing.T) {
+	t.Parallel()
 	_, reg, _ := packInputsFixture(t)
 	parts, ok := reg.PartsOfSetRef("ten_aa", realPacks[0].ref)
 	if !ok {
@@ -180,6 +183,7 @@ func TestEveryPackOfASetGetsItsListsWithTheStatusWords(t *testing.T) {
 }
 
 func TestTheInputsOfAPackOfASetCarryTheCaseSource(t *testing.T) {
+	t.Parallel()
 	router, reg, _ := packInputsFixture(t)
 	parts, _ := reg.PartsOfSetRef("ten_aa", realPacks[0].ref)
 	in, err := packInputsIn(trustInputsIn{Tenants: []string{"ten_aa"}, CaseSource: packCaseSource(t)}, router.tenants["ten_aa"].packs[realPacks[0].ref], parts)
@@ -190,6 +194,7 @@ func TestTheInputsOfAPackOfASetCarryTheCaseSource(t *testing.T) {
 
 // The case seam as the process builds it, over the packs a tenant's set serves: a case that is open stops a new one.
 func TestTheCaseSeamOfTheProcessCarriesTheWords(t *testing.T) {
+	t.Parallel()
 	url, writes := statusTarget(t, "ROUTED")
 	e := caseEnv(t, map[string]string{casesource.EnvURL: url, casesource.EnvExecutionTokenFile: caseToken(t), EnvEvidenceSourceCase: packCaseSource(t)})
 	s, gaps, err := completeCaseSeams(e, nil, map[string]packset.Set{"ten_aa": realSet(t)}, clock.System{}, writePathSeams{})

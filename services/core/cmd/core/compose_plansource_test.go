@@ -128,6 +128,7 @@ func plsWorldOf(t *testing.T) *plsWorld {
 
 // The source gives Execution the plan step it recomputed, with the values the controller binds the grant to (E5).
 func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	step, err := w.src.Plan(plsDeadline(t), w.grant)
 	if err != nil {
@@ -156,6 +157,7 @@ func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
 
 // A868: a plan whose hash is not the grant's is refused, and no step is returned. A stored plan could be edited; a recomputed one can only differ because an input did.
 func TestAPlanThatHashesDifferentlyIsRefusedWithNoStep(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	w.grant.PlanHash = "sha256:00000000000000000000000000000000000000000000000000000000000000ff"
 	step, err := w.src.Plan(plsDeadline(t), w.grant)
@@ -166,6 +168,7 @@ func TestAPlanThatHashesDifferentlyIsRefusedWithNoStep(t *testing.T) {
 
 // The grant and the decision must agree on everything the plan depends on: the outcome, the pinned policy version, the pack version, the intent hash and a non-empty correlation id (INV-03, INV-17; A956).
 func TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(w *plsWorld){
 		"the outcome is a refusal":      func(w *plsWorld) { w.inputs.in.Outcome = "REJECT" },
 		"the outcome is a confirmation": func(w *plsWorld) { w.inputs.in.Outcome = "CONFIRM" },
@@ -206,6 +209,7 @@ func TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow(t *testing.T) {
 
 // The step the grant names must be a step of the recomputed plan and name the grant's capability.
 func TestTheGrantsStepMustBeTheRecomputedPlansOwn(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(w *plsWorld){
 		"a step past the plan": func(w *plsWorld) { w.grant.PlanStep = 1 },
 		"a negative step":      func(w *plsWorld) { w.grant.PlanStep = -1 },
@@ -228,6 +232,7 @@ func TestTheGrantsStepMustBeTheRecomputedPlansOwn(t *testing.T) {
 // A part that is not wired stops the step and is named (fail closed). The cases that made a reader fail by setting an `err` on a fake port are gone (AGENT-12: no mocked failure mode;
 // Codex P1 on this PR, as A731 ruled on noema#1219): a reader that fails when it is asked has no honest test in this PR, and is covered by a real reader fault in the PR that builds the reader.
 func TestAMissingPartIsNamedAndStopsTheStep(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(s *planSource){
 		"no inputs":   func(s *planSource) { s.Inputs = nil },
 		"no graphs":   func(s *planSource) { s.Graphs = nil },
@@ -259,6 +264,7 @@ func TestAMissingPartIsNamedAndStopsTheStep(t *testing.T) {
 
 // INV-18: a capability the registry holds as prohibited has no plan, so the source gives no step for it even when a grant names it.
 func TestAProhibitedCapabilityHasNoPlanStep(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	reg := w.src.Registry
 	prohibited := reg.Prohibited()
@@ -277,6 +283,7 @@ func TestAProhibitedCapabilityHasNoPlanStep(t *testing.T) {
 // A917, A868: the plan is recomputed from the inputs stored with the decision, so the planner is asked for the capabilities that could run at that evaluation and is given the policy params and the
 // facts the decision planned with, and from nowhere else (A363).
 func TestThePlannerIsGivenTheInputsStoredWithTheDecision(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	w.inputs.in.Capabilities = []string{w.capID, "synthetic.second_capability"} // a first evaluation can name several; the plan is recomputed over all of them
 	w.inputs.in.PolicyParams = map[string]map[string]string{w.capID: {"limit_class": "standard"}}
@@ -293,6 +300,7 @@ func TestThePlannerIsGivenTheInputsStoredWithTheDecision(t *testing.T) {
 // A1012 (C2's read of the red tests, P2 4; A917, A363): the planner is asked for the capabilities the decision stored, in the order it stored them, and not for the grant's alone. The decision
 // stored `[other, grant's]` and the grant names the second step; the request carries both in that order, and the step the source returns is the grant's own, at index 1.
 func TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAtStepOne(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	reg, err := decPack(t).Registry()
 	if err != nil {
@@ -335,6 +343,7 @@ func TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAt
 
 // A917: a missing input refuses. A decision with no stored capabilities, a stored capability that is empty, or one that is not the grant's capability gives no plan and the graph is not read.
 func TestMissingStoredPlanInputsRefuseTheStepWithoutReadingTheGraph(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(w *plsWorld){
 		"no stored capabilities":              func(w *plsWorld) { w.inputs.in.Capabilities = nil },
 		"an empty list of capabilities":       func(w *plsWorld) { w.inputs.in.Capabilities = []string{} },
@@ -380,6 +389,7 @@ func plsGoverned(t *testing.T, fixture string) *contracts.CapabilityDescriptorV3
 // A984 (A943, A890; INV-37; REQ-CAP-006): the step is a governed write exactly when the capability's descriptor v3 declares `governed_write`, whatever its archetype, and the source fills
 // PlanStep.GovernedWrite from that declaration. Execution's E5 then refuses a grant with no slot (A943). A descriptor that declares none leaves the flag false.
 func TestTheStepIsAGovernedWriteExactlyWhenTheDescriptorDeclaresOne(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []string{"governed_compensating.json", "governed_containment.json", "governed_guarded_update.json"} {
 		t.Run(fixture, func(t *testing.T) {
 			w := plsWorldOf(t)
@@ -400,6 +410,7 @@ func TestTheStepIsAGovernedWriteExactlyWhenTheDescriptorDeclaresOne(t *testing.T
 // EXE-15 (REQ-EXE-010; INV-03): the step carries the connector and command the descriptor's adapter_binding names and the descriptor's own `min_connector_tier`, so the Controller's tier gate reads
 // the qualification of exactly that command at exactly the declared floor. Nothing is defaulted here: a descriptor with no governed_write gives a step with no floor.
 func TestTheStepCarriesTheConnectorBindingAndTheDescriptorsMinimumTier(t *testing.T) {
+	t.Parallel()
 	for fixture, want := range map[string]string{"governed_compensating.json": "", "governed_containment.json": "", "governed_guarded_update.json": ""} {
 		g := plsGoverned(t, fixture)
 		want = string(g.MinConnectorTier)
@@ -425,6 +436,7 @@ func TestTheStepCarriesTheConnectorBindingAndTheDescriptorsMinimumTier(t *testin
 // A984: a step whose descriptor declares `governed_write` while its flag is false is refused, and so is a flag with no declaration. Either could let a governed write skip the slot or
 // a plain write take one. No step is returned.
 func TestADescriptorAndItsGovernedWriteFlagMustAgree(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(f *planStepFacts){
 		"a declaration and a false flag": func(f *planStepFacts) {
 			f.Governed, f.GovernedWrite = plsGoverned(t, "governed_guarded_update.json"), false
@@ -458,6 +470,7 @@ func (r plsReasons) Has(code string) bool { return r[code] }
 // the step parameter the descriptor names, the logical action the grant's capability, the reason a case reason named by the step, the policy scope the decision's policy id (never its version),
 // and the epoch the investigation's persisted one. The principal and the tenant are the grant's, as the controller forms them.
 func TestTheKeyFieldsGiveTheGoldenVectorsKeysByteForByte(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../../../contracts/fixtures/golden_vectors.json")
 	if err != nil {
 		t.Fatal(err)
@@ -514,6 +527,7 @@ func TestTheKeyFieldsGiveTheGoldenVectorsKeysByteForByte(t *testing.T) {
 // A916: a key field the source does not hold refuses the step and gives no key fields: no subject, a reason that is not in the step, is empty or is not in the catalogue, no catalogue, no policy
 // id, and no epoch or a negative one. An epoch of 0 is held.
 func TestAKeyFieldTheSourceDoesNotHoldRefusesTheStep(t *testing.T) {
+	t.Parallel()
 	good := func() (string, map[string]any, planInputs, reasonCatalogue) {
 		return "tx_998822", plsStepParams(), planInputs{PolicyID: plsPolicyID, LogicalResolutionEpoch: plsEpoch(0)}, plsReasons{packReasons[0]: true}
 	}
@@ -552,6 +566,7 @@ func TestAKeyFieldTheSourceDoesNotHoldRefusesTheStep(t *testing.T) {
 // A1008 (A1007 confirmed; PERD 27.2; REQ-EXE-001, INV-17): the subject of a write that is not governed is the admitted intent's resolved transaction: its resource reference, whose kind is
 // `transaction`, and whose id part is the key's subject, byte for byte the golden vectors'. A step parameter never supplies it, even one named like it.
 func TestTheSubjectOfANonGovernedWriteIsTheAdmittedIntentsResolvedTransaction(t *testing.T) {
+	t.Parallel()
 	in := planInputs{SubjectRef: packResourceKind + ":tx_998822"}
 	got, err := keySubject(false, "", map[string]any{"transaction_id": "tx_other", "subject": "tx_other"}, in)
 	if err != nil || got != "tx_998822" {
@@ -583,6 +598,7 @@ func TestTheSubjectOfANonGovernedWriteIsTheAdmittedIntentsResolvedTransaction(t 
 // A1008, A916: the subject of a governed write is the step parameter the descriptor's `governed_write` names, and the intent's subject does not stand in for it. A descriptor that names none,
 // a parameter the step lacks and a parameter that is not a non-empty string refuse.
 func TestTheSubjectOfAGovernedWriteIsTheParameterTheDescriptorNames(t *testing.T) {
+	t.Parallel()
 	in := planInputs{SubjectRef: packResourceKind + ":tx_intent"}
 	if got, err := keySubject(true, "case_id", map[string]any{"case_id": "cs_1"}, in); err != nil || got != "cs_1" {
 		t.Fatalf("keySubject = %q, %v; want the named parameter cs_1 and not the intent's subject", got, err)
@@ -608,6 +624,7 @@ func TestTheSubjectOfAGovernedWriteIsTheParameterTheDescriptorNames(t *testing.T
 // A1008: through the source, a write that is not governed refuses when the admitted intent holds no resolved transaction (and no step is returned), and its key's subject is the intent's even
 // when the step carries another; a governed write whose descriptor names no subject parameter refuses.
 func TestThePlanSourceKeysAStepBySubjectOfItsKind(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	w.inputs.in.SubjectRef = ""
 	if step, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
@@ -629,6 +646,7 @@ func TestThePlanSourceKeysAStepBySubjectOfItsKind(t *testing.T) {
 
 // A graph the planner cannot plan is a refusal, never a step: the graph here names a capability the pack does not register, so the real planner refuses it (no error is injected).
 func TestAGraphTheRealPlannerCannotPlanIsARefusal(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	w.graphs.g.Steps[0].CapabilityID = "synthetic.not_in_the_pack"
 	step, err := w.src.Plan(plsDeadline(t), w.grant)
@@ -639,6 +657,7 @@ func TestAGraphTheRealPlannerCannotPlanIsARefusal(t *testing.T) {
 
 // A1207 (5): the step carries the descriptor's revalidation reads in the order the pack declares them, so the controller names the first changed fact in that order. The slice is copied, never shared.
 func TestTheStepCarriesTheDescriptorsRevalidationReadsInDeclaredOrder(t *testing.T) {
+	t.Parallel()
 	w := plsWorldOf(t)
 	w.facts.f.RevalidationReads = []string{"case_status", "existing_complaint_reference"}
 	step, err := w.src.Plan(plsDeadline(t), w.grant)
@@ -654,6 +673,7 @@ func TestTheStepCarriesTheDescriptorsRevalidationReadsInDeclaredOrder(t *testing
 // A1314 (PERD 27.2, A916): the key of a follow-up step of the escalation is built from the case's reason code the plan carries for it, as the create's is: a step with the parameter gets its key
 // fields, and one without it is refused and gets none. The step's own parameters (the case, the payload) are not the key's reason.
 func TestAFollowUpStepGetsItsKeyFromTheReasonItsPlanCarries(t *testing.T) {
+	t.Parallel()
 	in := planInputs{PolicyID: plsPolicyID, LogicalResolutionEpoch: plsEpoch(1)}
 	reasons := plsReasons{packReasons[0]: true}
 	step := map[string]any{"case_id": "case_01", "payload": "{}", "reason_code": packReasons[0]}
@@ -670,6 +690,7 @@ func TestAFollowUpStepGetsItsKeyFromTheReasonItsPlanCarries(t *testing.T) {
 // A1662 (record-event.v4 minor 4.6): the step is a correction exactly when the descriptor declares the COMPENSATING archetype; the spend records the flag on EFFECT_SLOT_DISPATCHED.
 // Nothing else sets it: a containment, a guarded update and a descriptor with no governed_write give a step that is not a correction. SYNTHETIC fixtures.
 func TestTheStepIsACorrectionExactlyWhenTheDescriptorIsCompensating(t *testing.T) {
+	t.Parallel()
 	for fixture, want := range map[string]bool{"governed_compensating.json": true, "governed_containment.json": false, "governed_guarded_update.json": false} {
 		w := plsWorldOf(t)
 		w.facts.f.Governed, w.facts.f.GovernedWrite = plsGoverned(t, fixture), true
