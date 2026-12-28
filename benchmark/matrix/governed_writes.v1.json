@@ -433,7 +433,8 @@
    "tests": [
     "services/core/orchestrator/runwrite_recovery_test.go::TestA1434AResumeFromRecoveringOrEvaluatingAsksTrustAndNeverDispatches",
     "services/core/orchestrator/runwrite_test.go::TestACrashAtEachBoundaryResumesFromTheRecordAndNeverDispatchesTwice"
-   ]
+   ],
+   "partial": "state-level resume in process, not a process kill"
   },
   {
    "id": "CRASH_DBFAIL-P2",
@@ -454,7 +455,8 @@
    "tests": [
     "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/after the spend commits and before dispatch",
     "services/core/adapters/outcome_e2e/failure_named_test.go::TestATargetWhoseWritePathIsDownAndReadPathIsUpIsVerifiedByKeyAndNeverRetriedBlind"
-   ]
+   ],
+   "partial": "the proxy refusal and the kill are not combined in one run"
   },
   {
    "id": "CRASH_DBFAIL-P4",
@@ -474,7 +476,8 @@
    "cases": [],
    "tests": [
     "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/after the receipt commits"
-   ]
+   ],
+   "partial": "the verdict half is #1919's S9.3, not covered here"
   },
   {
    "id": "CRASH_DBFAIL-P6",
@@ -495,7 +498,8 @@
    "tests": [
     "services/core/adapters/outcome_e2e/failure_named_test.go::TestADatabaseFailureBeforeTheSpendDispatchesNothingAndTheGrantRunsOnceWhenTheDatabaseIsBack",
     "services/core/adapters/outcome_e2e/failure_named_test.go::TestADatabaseFailureAfterTheDispatchLeavesNoReceiptAndRecoveryNeverDispatchesAgain"
-   ]
+   ],
+   "partial": "a real login refusal and session termination, not a container stop"
   },
   {
    "id": "CRASH_DBFAIL-P8",

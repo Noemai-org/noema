@@ -8,6 +8,7 @@ from typing import Any
 
 MATRIX = Path(__file__).resolve().parent / "governed_writes.v1.json"
 ROW_KEYS = {"id", "family", "scenario", "expected", "cases"}
+OPTIONAL_KEYS = {"tests", "partial"}
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -26,8 +27,10 @@ def _rows(doc: dict[str, Any]) -> list[dict[str, Any]]:
         raise MatrixError("the matrix must be labelled SYNTHETIC and have rows")
     seen: set[str] = set()
     for row in rows:
-        if not isinstance(row, dict) or not ROW_KEYS <= set(row) <= ROW_KEYS | {"tests"} or not isinstance(row["cases"], list) or not all(isinstance(c, str) and c for c in row["cases"]):
-            raise MatrixError("a row has exactly id, family, scenario, expected and a list of case ids, and may add a list of tests")
+        if not isinstance(row, dict) or not ROW_KEYS <= set(row) <= ROW_KEYS | OPTIONAL_KEYS or not isinstance(row["cases"], list) or not all(isinstance(c, str) and c for c in row["cases"]):
+            raise MatrixError("a row has exactly id, family, scenario, expected and a list of case ids, and may add a list of tests and a one-line gap (partial)")
+        if "partial" in row and not (isinstance(row["partial"], str) and row["partial"].strip()):
+            raise MatrixError(f"{row.get('id')!r}: partial is a non-blank one-line gap")
         tests = row.get("tests", [])
         if not isinstance(tests, list) or not all(isinstance(t, str) and "::" in t and all(t.split("::", 1)) for t in tests):
             raise MatrixError(f"{row.get('id')!r}: tests is a list of 'path::Func' or 'path::Func/subtest' strings")
@@ -56,6 +59,16 @@ def missing_tests(doc: dict[str, Any], root: Path = ROOT) -> list[tuple[str, str
     return out
 
 
+def partial_rows(doc: dict[str, Any]) -> list[tuple[str, str]]:
+    """(row id, gap) for each row whose named tests prove only part of the scenario. A partly proven row passes the gate as named and is reported, never read as fully covered."""
+    return [(row["id"], row["partial"]) for row in _rows(doc) if "partial" in row]
+
+
+def go_test_name(name: str) -> str:
+    """The name `go test -json` reports for a subtest: each space is written as an underscore."""
+    return name.replace(" ", "_")
+
+
 def open_rows(doc: dict[str, Any], family: str) -> list[str]:
     """The ids of the rows of one family that name no case and no test. A family with no rows is refused, never read as covered."""
     rows = [row for row in _rows(doc) if row["family"] == family]
@@ -78,7 +91,7 @@ def unproven(doc: dict[str, Any], go_json_lines: list[str]) -> list[tuple[str, s
     out: list[tuple[str, str, str]] = []
     for row in _rows(doc):
         for name in row.get("tests", []):
-            actions = seen.get(name.partition("::")[2], set())
+            actions = seen.get(go_test_name(name.partition("::")[2]), set())
             reason = "fail" if "fail" in actions else "skip" if "skip" in actions else "" if "pass" in actions else "not_run"
             if reason:
                 out.append((row["id"], name, reason))
@@ -86,7 +99,8 @@ def unproven(doc: dict[str, Any], go_json_lines: list[str]) -> list[tuple[str, s
 
 
 def main(argv: list[str]) -> int:
-    """Exit 0 when the family has no open row (and, with --go-json, every named test passed), 1 when it has, 2 when the matrix or the family is refused."""
+    """Exit 0 when the family has no open row (and, with --go-json, every named test passed), 1 when it has, 2 when the matrix or the family is refused.
+    PARTIAL lines name the rows whose tests prove only part of the scenario; they do not change the exit code. Rows with cases but no tests are checked for being named, not against the run."""
     parser = argparse.ArgumentParser(prog="benchmark.matrix.matrix")
     parser.add_argument("--family", required=True)
     parser.add_argument("--go-json", help="a `go test -json` output file; each named test of the family must show as passed")
@@ -95,15 +109,18 @@ def main(argv: list[str]) -> int:
         doc = load()
         found = open_rows(doc, args.family)
         bad: list[tuple[str, str, str]] = []
+        family_ids = {row["id"] for row in _rows(doc) if row["family"] == args.family}
         if args.go_json:
             lines = Path(args.go_json).read_text(encoding="utf-8").splitlines()
-            family_ids = {row["id"] for row in _rows(doc) if row["family"] == args.family}
             bad = [item for item in unproven(doc, lines) if item[0] in family_ids]
     except (MatrixError, OSError) as err:
         print(f"matrix gate refused: {err}")
         return 2
     for row_id in found:
         print(f"OPEN {row_id}")
+    for row_id, gap in partial_rows(doc):
+        if row_id in family_ids:
+            print(f"PARTIAL {row_id} {gap}")
     for row_id, name, reason in bad:
         print(f"UNPROVEN {row_id} {reason} {name}")
     return 1 if found or bad else 0

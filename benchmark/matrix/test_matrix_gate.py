@@ -65,9 +65,9 @@ class MatrixGate(unittest.TestCase):
 
     def test_a_subtest_is_proven_only_by_its_own_pass(self) -> None:
         name = "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/before the spend"
-        got = matrix.unproven(doc_with([name]), events(("pass", "TestCrashMatrix"), ("skip", "TestCrashMatrix/before the spend")))
+        got = matrix.unproven(doc_with([name]), events(("pass", "TestCrashMatrix"), ("skip", "TestCrashMatrix/before_the_spend")))
         self.assertEqual(got, [("R-1", name, "skip")])
-        ok = matrix.unproven(doc_with([name]), events(("pass", "TestCrashMatrix/before the spend")))
+        ok = matrix.unproven(doc_with([name]), events(("pass", "TestCrashMatrix/before_the_spend")))
         self.assertEqual(ok, [])
 
     def test_a_pass_after_a_skip_in_the_same_run_does_not_hide_the_skip(self) -> None:

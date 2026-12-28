@@ -83,3 +83,21 @@
 
 ## Pre-work for the next agent
 - Exact next step: when P8 has a named test, run `go test -json` for the family and pass the file with `--go-json`, then wire the command into the benchmark check.
+
+# Session 2026-12-28 · BEN-35 · review sweep on noema#1933 (BO1)
+
+Every review comment on the PR, at head after this push. A planted fault in the matrix command's code is seen red in the unit tests (red commit `b3ce66a0c`, alone); no CI run of the Go tests is claimed.
+
+| finding | reviewer, date | state | resolution |
+|---|---|---|---|
+| Partial rows P1, P3, P5, P7 pass as covered | SR2 27 Dec, condition 1 (blocking); Codex | fixed | rows carry a one-line `partial` gap; `matrix --family` prints `PARTIAL <id> <gap>`; pinned by `test_the_partly_proven_rows_are_named_with_their_gap` and the command test. Exit code is still decided by open and unproven rows only |
+| Subtests with spaces read `not_run` against real `go test -json` output | SR2, condition 3 (blocking) | fixed | `go_test_name` writes each space as `_` before the lookup; the two older tests that fed spaces were changed to the underscore form Go reports; red `b3ce66a0c`; mutant "lookup by raw name" fails 4 tests. Not done: a fixture captured from a real `go test -json` run (needs the pgsodium image; DB-backed, cannot run here); the names follow Go's documented subtest rewrite and SR2's reading |
+| P2 and P6 Go tests not shown red in CI against their protection faults | SR2, condition 2 (blocking); A2323 | **OPEN** | the fault must be planted in `services/core` (executor expiry, Record append order, spend insert), which is a build area; it needs the `.plant/` mechanism of noema#1919 (`tools/ci/plants`, `crash-plant.yml`), not on `main`. Owner: BO1 after noema#1919 merges, as its own red-then-green pair; until then the two tests have no red-run link |
+| The gate runs nowhere | SR2, condition 4 (blocking); Codex | answered: not enforced | no workflow runs `python -m benchmark.matrix.matrix`; wiring needs an allow-entry for P8 and a `.github` change (Tier 1) and P8 awaits the Temporal test container (Founder, AGENT-14). The PR is a command and its unit tests, not a check that fails builds. Owner: Founder for P8 |
+| `missing_tests` matches the subtest over the whole file | SR2 (non-blocking), Codex | open, non-blocking | follow-up: BO1 |
+| `--help` should say rows with cases but no tests are not checked against the run | SR2 (non-blocking) | fixed | stated in `main`'s docstring |
+| Use real process and database faults; link a check result on the exact head | Codex | answered | the rows name the Go tests that kill a real process and revoke a real role; this PR does not run them; CI link at the final head goes in the PR comment |
+
+## Pre-work for the next agent
+- Exact next step: after noema#1919 merges, plant the P2 and P6 faults with its `.plant/` mechanism (red commit alone, then green) and link both runs here.
+- Do not touch: the Go tests the rows name.
