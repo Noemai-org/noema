@@ -893,3 +893,14 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: BO2 merges `origin/claude/ben-39-p6-routes` and `origin/main` into this branch (no rebase) and resolves the 11 files; SR re-reads the non-test logic.
 - Do not touch: the Founders' limit values.
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1594: SR2's conditions)
+
+## Session summary
+- What changed (PR noema#1594): `origin/claude/ben-39-p6b-run` (#1589, whose head moved to `de33bb1b6` on 28 Dec) is merged in; the one conflict, in this file, keeps both sides. No code of this PR changed.
+- SR2's condition 2 (merge `main` and regenerate the golden `record/reconstruct/testdata/governed_body.v4.json`, identifiers only, A752): not done. Merging `main` into this branch conflicts in 16 files: the 11 `cmd/core` files that conflict in #1589 (so it has to follow #1589's merge with `main`), and also `benchmark/runner/reconstruction.py`, `contracts/INVENTORY.md`, `internal/contracts/registry_gen.go` and the golden. The generated registry and the golden cannot be regenerated before the contracts side is resolved. Owner: BO2, after #1589.
+- SR2's condition 1 (the Architect's ruling (a) or (b) of the CONFLICT block on the UI for `reconstruction.v5`; the PR that brings the UI back restores the two A1681 tests): not fixable by IO. The PR must not be cited as covering REQ-UI-003 for Mode 2 until the ruling.
+- Conflicts raised: none new. Debt entries: none.
+
+## Pre-work for the next agent
+- Exact next step: BO2 resolves #1589 against `main`, then merges it here, regenerates the golden with `-update` (identifiers only), and SR reads the schema and generated code.
