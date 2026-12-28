@@ -71,7 +71,7 @@ FAKE_MAKE = """#!/usr/bin/env bash
 echo "$1" >> "$FAKE_LOG"
 echo "$*" >> "$FAKE_LOG.args"
 if [ "$1" = reset ]; then exit "${FAKE_RESET_EXIT:-0}"; fi
-exit 1
+exit "${FAKE_UP_EXIT:-1}"
 """
 
 
@@ -91,16 +91,17 @@ class ResetBeforeEverySuite(unittest.TestCase):
         fake.chmod(0o755)
         return root
 
-    def run_suite(self, suite: str = "us", reset: str | None = None, reset_exit: str = "0", plant_no_reset: bool = False) -> tuple[int, list[str], list[str]]:
+    def run_suite(self, suite: str = "us", reset: str | None = None, reset_exit: str = "0", plant_no_reset: bool = False, up_exit: str = "1") -> tuple[int, list[str], list[str]]:
         with tempfile.TemporaryDirectory() as d:
             root = self.sandbox(Path(d), plant_no_reset)
             log = root / "make.log"
             env = {k: v for k, v in os.environ.items() if k not in ("BENCH_RESET", "BENCH_MAX_BODY_BYTES")}
-            env.update(PATH=f"{root / 'bin'}:{env['PATH']}", FAKE_LOG=str(log), FAKE_RESET_EXIT=reset_exit, BENCH_MAX_BODY_BYTES="1048576")
+            env.update(PATH=f"{root / 'bin'}:{env['PATH']}", FAKE_LOG=str(log), FAKE_RESET_EXIT=reset_exit, FAKE_UP_EXIT=up_exit, BENCH_MAX_BODY_BYTES="1048576")
             if reset is not None:
                 env["BENCH_RESET"] = reset
             got = subprocess.run(["bash", str(root / "tools/ci/bench_stack_reset.sh"), suite, "r1"], capture_output=True, text=True, env=env, check=False)
             args = Path(str(log) + ".args")
+            self.last_stderr = got.stderr
             return got.returncode, log.read_text(encoding="utf-8").split() if log.exists() else [], args.read_text(encoding="utf-8").splitlines() if args.exists() else []
 
     def test_every_suite_resets_before_the_stack_starts(self) -> None:
@@ -128,14 +129,22 @@ class ResetBeforeEverySuite(unittest.TestCase):
         _, _, args = self.run_suite("us")
         self.assertTrue(any(a.startswith("bench-up") and "BENCH_PROVIDER_MODE= " in a + " " for a in args), args)
 
+    def test_the_message_says_whether_the_reset_ran(self) -> None:  # the record's reset_done of the deleted script, kept as a line the next run entry point reads
+        self.assertEqual(self.run_suite(reset="0", up_exit="0")[:2], (2, ["bench-up"]))  # a started stack still ends the run here: no suite is run
+        self.assertIn("reset_done false", self.last_stderr)
+        self.assertEqual(self.run_suite(reset="1", up_exit="0")[:2], (2, ["reset", "bench-up"]))
+        self.assertIn("reset_done true", self.last_stderr)
+
     def test_the_helper_refuses_a_missing_body_limit_and_names_no_retired_service(self) -> None:
         text = RESET.read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"mock[-_]case|compose", text))
         with tempfile.TemporaryDirectory() as d:
             root = self.sandbox(Path(d))
             env = {k: v for k, v in os.environ.items() if k != "BENCH_MAX_BODY_BYTES"}
+            env.update(PATH=f"{root / 'bin'}:{env['PATH']}", FAKE_LOG=str(root / "make.log"))
             got = subprocess.run(["bash", str(root / "tools/ci/bench_stack_reset.sh"), "us", "r1"], capture_output=True, text=True, env=env, check=False)
             self.assertEqual(got.returncode, 2)
+            self.assertFalse((root / "make.log").exists(), "nothing may run (no reset, no stack) without a body limit")
 
 
 if __name__ == "__main__":
