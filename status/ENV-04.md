@@ -561,3 +561,15 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 - `feat/TRU-15-approval-token` (noema#1556) is merged in; no conflict and no change of behaviour.
 - The red commit `2eeba1d72` was run again on its own, locally, because CI never ran it (A1737). It fails as it should: `TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt` and `TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision`, both with `flag provided but not defined: -decision-id`. A CI run of that commit is still owed (A770).
 - Exact next step: noema#1556 merges, then this one is retargeted to `main`.
+
+# Session 2026-12-28 · ENV-04 · IO (noema#1608: EL's finding 2 and Codex's list)
+
+## Session summary
+- What changed (PR noema#1608): `cmd/synthetic-idp/approvalclaims.go` (a decision id is `dec_` and a 26-character ULID, PERD 32.3, EL's finding 2) and its tests. Red `977cb7d5b`: `TestADecisionIdIsDecAndAUlidAndNothingWider` (first failing assertion: `approvalclaims_test.go:152: too short: minted a token for "dec_Synth1", <nil>`; red not observed in CI: queue, A770). Green in the next commit; the fixtures use a synthetic ULID.
+- Codex's list, the part this PR can show: `TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime` sends the issuer's token and five variants (another audience, an altered binding, another key, an expired token, a cut token) through the real verifier of `trust/approval`; each variant is refused with `approval.ErrInvalid`. It pins existing behaviour, so it has no red.
+- Not possible here (Architect's A1808, A1773: nothing calls the verifier): a replayed `jti`, a revoked approver, a stale packet, a wrong tenant and "no grant or dispatch" need the Trust path that consumes the verifier and the once-only `jti` column (A832). They belong to the task that wires the verifier.
+- EL's finding 1 (the red's CI run and `core` at the head): CI at the new head is in the PR comment; the red's local run is recorded above (A770).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1556 merges first, then this PR retargets to `main` (A941). The wiring task adds the Trust-path tests listed above.
