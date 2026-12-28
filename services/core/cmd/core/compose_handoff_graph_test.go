@@ -10,6 +10,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +151,35 @@ func TestOnlyARequestForTheDeliveryAloneIsAnsweredFromTheHandoffsGraph(t *testin
 		if own.n+next.n != 1 || (own.n == 1) != tc.own {
 			t.Errorf("%s: the handoff's graph was asked %d times and the matter's own %d; want the handoff's: %v", name, own.n, next.n, tc.own)
 		}
+	}
+}
+
+// EL's P2 on noema#1717 (REQ-TRU-010, REQ-EXE-001; INV-03): the graph is one step, and a graph with two steps of one node id would make a plan hash and a step index ambiguous. More than one declared
+// delivery is refused here, whatever packcheck allows.
+func TestMoreThanOneDeclaredDeliveryGivesNoGraph(t *testing.T) {
+	for name, deliveries := range map[string][]string{"none": nil, "two": {"syn.deliver.a", "syn.deliver.b"}, "the same twice": {"syn.deliver.a", "syn.deliver.a"}} {
+		g, err := handoffPackGraph{deliveries: deliveries}.ActionGraph(t.Context(), "syn.node")
+		if err == nil || len(g.Steps) != 0 {
+			t.Errorf("%s: got %d steps and error %v; want no graph and an error", name, len(g.Steps), err)
+		}
+	}
+	g, err := handoffPackGraph{deliveries: []string{"syn.deliver.a"}}.ActionGraph(t.Context(), "syn.node")
+	if err != nil || len(g.Steps) != 1 || g.Steps[0].NodeID != "deliver_handoff" || g.Steps[0].CapabilityID != "syn.deliver.a" {
+		t.Errorf("one delivery: %+v, %v", g, err)
+	}
+}
+
+// EL's P2 on noema#1717: handoffGraphVersion is bumped by hand, and a change of the parameter list without a bump would leave a grant in flight naming a plan nobody can form again. The list and the
+// version are pinned together: changing either fails this test until the other and the pin are changed on purpose.
+func TestTheHandoffParamsArePinnedToTheGraphVersion(t *testing.T) {
+	names := make([]string, len(handoffParams))
+	for i, p := range handoffParams {
+		names[i] = p.Name + "=" + p.Ref
+	}
+	got := handoffGraphVersion + "|" + strings.Join(names, ",")
+	sum := sha256.Sum256([]byte(got))
+	const want = "9f6c59b5bda3db726fe73777349f37c2286b1c6812a5ba9aa780b0227c993f61"
+	if h := hex.EncodeToString(sum[:]); h != want {
+		t.Fatalf("the parameter list or the graph version changed: %q has digest %s; bump handoffGraphVersion for a changed list and update the pin", got, h)
 	}
 }
