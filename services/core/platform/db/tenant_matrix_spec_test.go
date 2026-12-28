@@ -78,6 +78,8 @@ var reviewedGrants = map[string]map[string]string{
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
 	"record_verification_result": {"trust_rw": "S", "record_verify": "SI"},
 	"recovery_request":           {"trust_rw": "SU", "execution_rw": "SI", "outcome_rw": "S"},
+	"refusal_limit_setting":      {"record_append": "SI"},
+	"refusal_window":             {"record_append": "SIUD"}, // 0226: the owner of the functions alone; Trust counts through them
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
@@ -89,7 +91,7 @@ var reviewedGrants = map[string]map[string]string{
 // reviewedTenantArgDefiners: SECURITY DEFINER functions that take a tenant argument, who can execute them, why a login of another tenant is refused, and the test that shows it.
 var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"bind_tenant_pack":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0054)"},
-	"console_shell_t":             {executors: "record_append", guard: "takes no tenant (o_tenant_id is a result): the tenant is console_login_tenant(), the mapping of the connecting login by session_user, and a login with none is refused inside (42501) (migration 0227)", test: "platform/db/console_read_test.go: TestEachLoginSeesOnlyItsOwnTenant"},
+	"console_shell_t":             {executors: "record_append", guard: "takes no tenant (o_tenant_id is a result): the tenant is console_login_tenant(), the mapping of the connecting login by session_user, and a login with none is refused inside (42501) (migration 0230)", test: "platform/db/console_read_test.go: TestEachLoginSeesOnlyItsOwnTenant"},
 	"handoff_one":                 {executors: "record_append", guard: "only its owner can execute it, inside functions that take the tenant from the login (migration 0205)"},
 	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0205)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
 	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0206)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
@@ -100,6 +102,7 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
 	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0203): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
+	"refusal_window_bounds":       {executors: "record_append", guard: "no login may call it: only the owner of refusal_count_t and refusal_window_close_t, which pass the tenant of the Trust login (decision_login_tenant); the FORCE policies admit no other tenant (migration 0226)", test: "platform/db/refusal_limit_test.go: TestA2156TheTablesOfTheLimitHaveTheExactPrivileges"},
 }
 
 // reviewedRegistryTouches: every function whose body names tenant_login, exposure_envelope, tenant_pack_set or tenant_class.
@@ -163,7 +166,7 @@ var reviewedPoolOpeners = map[string]string{
 	"internal/testpg/testpg.go":  "test support: the superuser of the throwaway server and the logins it creates",
 	"internal/testpg/scan.go":    "test support: the superuser of the throwaway server",
 	"cmd/record-anchor/pg.go":    "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables (preflight, OD-06); it also appends the stored verification result (migration 0199)",
-	"console/read/read.go":       "the console's own login (console_read, UI-08): read-only by setting, holds no table privilege and executes console_shell_t() and nothing else (migration 0227); the database maps the login to one tenant",
+	"console/read/read.go":       "the console's own login (console_read, UI-08): read-only by setting, holds no table privilege and executes console_shell_t() and nothing else (migration 0230); the database maps the login to one tenant",
 }
 
 func readTenantSQLInventory() map[string]sqlInventoryEntry {

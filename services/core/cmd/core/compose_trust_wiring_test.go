@@ -80,7 +80,7 @@ func twEnv(in *trustWiringIn, set map[string]string) {
 // facts) are named gaps. REQ-STM-001, REQ-TRU-003; INV-12, INV-16.
 func TestWiringBuildsWhatItCanFromTheVerifiedPackAndNamesTheRest(t *testing.T) {
 	t.Parallel()
-	w, err := wireTrustInputs(twIn(t))
+	w, err := wireTrustInputs(workItemsWiring(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,9 @@ func TestWiringBuildsWhatItCanFromTheVerifiedPackAndNamesTheRest(t *testing.T) {
 // What production gives today: Intents and Writes (the pack's write rule and the tenants' kill switch, A684 step 1); the rest is named, with the reason as fixed text.
 func TestWiringWithTheProductionInputsBuildsIntentsAndNamesTheRest(t *testing.T) {
 	t.Parallel()
-	w, err := wireTrustInputs(twProduction(t))
+	in := workItemsWiring(t) // a pack with lists and clocks: the shipped one has neither, so neither is a part it could lack
+	in.OwnershipReader, in.Screen, in.ListEntities = nil, ScreenDeps{}, nil
+	w, err := wireTrustInputs(in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,14 +235,14 @@ func TestAPresentInvalidInputIsAnErrorThatNamesTheSettingAndNotTheValue(t *testi
 // built; with none it is a named gap that fails closed, never a default.
 func TestClocksAreBuiltFromTheVerifiedLimitsAndAreAGapWithoutThem(t *testing.T) {
 	t.Parallel()
-	w, err := wireTrustInputs(twIn(t))
+	w, err := wireTrustInputs(workItemsWiring(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w.fill(TrustAdapters{}).Clocks == nil {
 		t.Error("Clocks is not built although the verified pack carries its limits file")
 	}
-	in := twIn(t)
+	in := workItemsWiring(t)
 	in.Verified.Limits = nil
 	w, err = wireTrustInputs(in)
 	if err != nil {
@@ -376,7 +378,6 @@ func TestTheTrustLoginsAreOpenedOnceWhicheverPathBuildsTrust(t *testing.T) {
 func TestWithNoPackTheWiringNamesIntentsAndStillStarts(t *testing.T) {
 	t.Parallel()
 	e := mcEnv(t)
-	e[EnvTrustEscalationGraph] = syntheticEscalationGraph
 	var calls twCalls
 	c, _, closer, err := twBuild(t, e, twDeps(&loaded{}), &calls)
 	if err != nil {

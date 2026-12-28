@@ -48,9 +48,6 @@ func (r *rcvRig) Decide(ctx context.Context, s orchestrator.Session, intent stri
 	if err != nil {
 		return orchestrator.Decision{}, err
 	}
-	if r.forceUngoverned {
-		d.Governed = false
-	}
 	if d.IntentRef == "" {
 		d.IntentRef = intent
 	}

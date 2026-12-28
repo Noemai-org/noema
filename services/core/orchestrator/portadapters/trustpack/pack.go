@@ -38,8 +38,6 @@ var (
 	ErrGraph = errors.New("trustpack: the pack has no such action graph")
 	// ErrHandoffQuery is returned by Handoffs.Routed for a question that names no intent node or no reason code.
 	ErrHandoffQuery = errors.New("trustpack: the handoff question names no intent node or no reason code")
-	// ErrEscalationGraph is returned by EscalationSetFromPack for a graph that is missing from the pack or that has no WRITE node.
-	ErrEscalationGraph = errors.New("trustpack: the escalation graph is missing or has no write node")
 )
 
 func packErr(format string, args ...any) error {
@@ -294,22 +292,6 @@ func sortedKeys(s map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// writeCapabilities is the sorted capability IDs of the WRITE nodes of the graph `graphID`, as a copy the caller owns. It is the one reading of "the writes of a graph", shared by the
-// escalation set and the authorized set so that they cannot drift (A346). An empty graph ID, a graph the pack does not have and a graph with no WRITE node are ErrEscalationGraph.
-func (p *Pack) writeCapabilities(graphID string) ([]string, error) {
-	writes := p.writes[graphID]
-	if graphID == "" || len(writes) == 0 {
-		return nil, fmt.Errorf("%w: the graph named has no write node in the pack", ErrEscalationGraph)
-	}
-	return append([]string{}, writes...), nil
-}
-
-// rootsGraph reports whether the capability is the capability of a root node of the graph `graphID`.
-func (p *Pack) rootsGraph(capabilityID, graphID string) bool {
-	_, ok := p.graphRoots[graphID][capabilityID]
-	return ok
 }
 
 func (p *Pack) usable() bool { return p != nil && p.reg != nil }

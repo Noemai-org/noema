@@ -162,9 +162,8 @@ func TestTheRateAdapterNeedsItsPartsAndATimeout(t *testing.T) {
 	}
 }
 
-// A2037 (REQ-TRU-012, REQ-TRU-010): the grant of a step of a handoff does not use up the hour of its principal, for that capability or any other. The database holds that the disposition it names is an ESCALATE
-// (decision_record_disposition_fkey), so nothing else can be dressed as one.
-func TestTheGrantOfAHandoffStepDoesNotUseUpTheRate(t *testing.T) {
+// REQ-TRU-012 (A2309): no grant is left out of the hour of its principal, one whose decision names a handoff included. Such a row is history: nothing writes one now.
+func TestAGrantThatFollowedAHandoffCountsLikeAnyOther(t *testing.T) {
 	w := newWorld(t)
 	r := w.rates(limitsFake{rcap: 1})
 	w.grant(tenantA, "usr_a", rcap, 30)
@@ -179,8 +178,8 @@ func TestTheGrantOfAHandoffStepDoesNotUseUpTheRate(t *testing.T) {
 	w.exec(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at)
 		SELECT 'grt_ratestep', tenant_id, 'dec_ratestep', 'n_ratestep', json || '{"decision_id": "dec_ratestep", "principal_id": "usr_handoff"}', policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at
 		FROM decision_grant WHERE decision_id = 'dec_rate0'`)
-	if ask(t, r, tenantA, "usr_handoff", rcap) {
-		t.Error("the only grant of the principal is a step of a handoff: over the rate")
+	if !ask(t, r, tenantA, "usr_handoff", rcap) {
+		t.Error("the grant of a decision that names a handoff was left out of the count")
 	}
 }
 

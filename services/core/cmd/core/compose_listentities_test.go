@@ -22,7 +22,7 @@ import (
 // leExpected reads the pack and the mapping files independently: an entity is a list entity when a row of the mapping names it with `rows_from`; its source is the descriptor's.
 func leExpected(t *testing.T) map[string]intakesources.ListSpec {
 	t.Helper()
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	var pack struct {
 		PackID      string `json:"pack_id"`
 		Descriptors []struct {
@@ -59,7 +59,7 @@ func TestTheListEntitiesAreTheMappingsListEntitiesWithTheDescriptorsSource(t *te
 	if len(want) < 2 {
 		t.Fatalf("the real mapping lists %d list entities: the test would prove nothing", len(want))
 	}
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	_, m := tiParts(t, v)
 	got, err := listEntitiesFromDescriptors(v.Pack, m)
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -70,7 +70,7 @@ func TestTheListEntitiesAreTheMappingsListEntitiesWithTheDescriptorsSource(t *te
 // The scope prefix is the one the evidence read gives the item: the resource kind of the list, a colon, then the reference (portread's ResourceScope). The prefixes of two lists of one
 // source do not overlap, or the Policies adapter refuses its configuration.
 func TestTheScopePrefixIsTheResourceKindOfTheItemAndNoPrefixOverlapsAnother(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	_, m := tiParts(t, v)
 	got, err := listEntitiesFromDescriptors(v.Pack, m)
 	if err != nil {
@@ -90,7 +90,7 @@ func TestTheScopePrefixIsTheResourceKindOfTheItemAndNoPrefixOverlapsAnother(t *t
 
 // Nothing the mapping does not list is a list entity, and nothing the descriptors do not describe has a source.
 func TestAnEntityThatIsNotAListOrHasNoDescriptorIsNotAListEntity(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	_, m := tiParts(t, v)
 	got, err := listEntitiesFromDescriptors(v.Pack, m)
 	if err != nil {
@@ -104,7 +104,7 @@ func TestAnEntityThatIsNotAListOrHasNoDescriptorIsNotAListEntity(t *testing.T) {
 }
 
 func TestADescriptorSetThatCannotBeReadIsAnErrorThatNamesNoPackContent(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	_, m := tiParts(t, v)
 	for name, pack := range map[string][]byte{"not a pack": []byte(`{"pack_id":`), "no descriptor": []byte(`{"pack_id":"synthetic"}`), "no pack id": []byte(`{"evidence_descriptors":[{"entity":"a","source":"s","fields":{"i":{"type":"String"}}}]}`)} {
 		got, err := listEntitiesFromDescriptors(pack, m)
@@ -119,7 +119,7 @@ func TestADescriptorSetThatCannotBeReadIsAnErrorThatNamesNoPackContent(t *testin
 
 // The wiring uses them: with no list convention given, the pack and the Understanding half's mapping are enough for Policies, when its other inputs are given. An explicit one overrides.
 func TestTheWiringBuildsPoliciesFromTheDerivedListEntities(t *testing.T) {
-	in := twIn(t)
+	in := workItemsWiring(t)
 	in.ListEntities = nil
 	w, err := wireTrustInputs(in)
 	if err != nil {
@@ -141,6 +141,20 @@ func TestTheWiringBuildsPoliciesFromTheDerivedListEntities(t *testing.T) {
 	}
 }
 
+// A2309, A1359 (INV-16): a pack that lists no entity has no list to wait for. The shipped pack is one, so with its own mapping and every other input given, Policies and Clocks are built and are no gap;
+// without them /readyz never says ready.
+func TestAPackThatListsNoEntityLeavesPoliciesAndClocksNoGap(t *testing.T) {
+	in := twIn(t)
+	in.ListEntities = nil
+	w, err := wireTrustInputs(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := w.fill(TrustAdapters{}); a.Policies == nil || a.Clocks == nil {
+		t.Errorf("Policies built %v, Clocks built %v; unbuilt %v, the reasons of Policies %v", a.Policies != nil, a.Clocks != nil, w.Unbuilt(), w.Reasons["Policies"])
+	}
+}
+
 // The derivation has no source of its own: the file names no id of the pack (INV-14).
 func TestTheDerivationNamesNoIdOfThePack(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join(".", "compose_listentities.go"))
@@ -156,7 +170,7 @@ func TestTheDerivationNamesNoIdOfThePack(t *testing.T) {
 
 // Written after the hand mutation check: a repeated entity is refused, and the Policies gap names the list entities only when they are really missing.
 func TestARepeatedEntityIsRefused(t *testing.T) {
-	_, m := tiParts(t, tiVerified(t))
+	_, m := tiParts(t, workItemsVerified(t))
 	dup := []byte(`{"pack_id":"synthetic","evidence_descriptors":[{"entity":"a","source":"s","fields":{"i":{"type":"String"}}},{"entity":"a","source":"s2","fields":{"i":{"type":"String"}}}]}`)
 	if got, err := listEntitiesFromDescriptors(dup, m); err == nil || got != nil {
 		t.Errorf("got %v, %v; want an error and no map", got, err)
@@ -172,7 +186,7 @@ func TestThePoliciesGapNamesTheListEntitiesOnlyWhenTheyAreMissing(t *testing.T) 
 		}
 		return false
 	}
-	derived := twIn(t)
+	derived := workItemsWiring(t)
 	derived.ListEntities, derived.Screen = nil, ScreenDeps{}
 	w, err := wireTrustInputs(derived)
 	if err != nil || len(w.Reasons["Policies"]) == 0 || has(w) {
@@ -203,7 +217,7 @@ func (f leFailingMapper) ListRows(source, entity string, payload map[string]any)
 // STM-01 (SR note 1 and C1 on noema#956; INV-16, INV-19, AGENT-13): only ErrNoSuchList says "not a list", and ErrIncomplete is what a real list answers to a probe with no payload. Any
 // other error from ListRows is a mapping that cannot be read: the derivation fails with fixed text (no cause text, no entity), never a list that quietly keeps or drops the entity.
 func TestAnUnexpectedListRowsErrorFailsTheDerivationWithFixedText(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	_, m := tiParts(t, v)
 	want := leExpected(t)
 	var entity string
@@ -225,7 +239,7 @@ func TestAnUnexpectedListRowsErrorFailsTheDerivationWithFixedText(t *testing.T) 
 
 // A mapping that does not list the entity (ErrNoSuchList) still drops it, and one that lists it but is probed with no payload (ErrIncomplete) still keeps it.
 func TestNoSuchListDropsAndIncompleteKeepsTheEntity(t *testing.T) {
-	v := tiVerified(t)
+	v := workItemsVerified(t)
 	_, m := tiParts(t, v)
 	want := leExpected(t)
 	for e := range want {

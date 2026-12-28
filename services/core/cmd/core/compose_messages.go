@@ -147,17 +147,7 @@ func (p answerPacks) SubjectOf(ctx context.Context, s understanding.Session, nod
 	if !ok {
 		return "", intentstore.CreationEpoch, nil
 	}
-	if parts.Epochs == nil {
-		return "", 0, errAnswerPack
-	}
-	epoch, err := parts.Epochs.EpochOf(ctx, s.TenantID, s.PrincipalID, ref)
-	if err != nil {
-		return "", 0, err
-	}
-	if epoch < 1 {
-		return "", 0, errAnswerPack
-	}
-	return ref, epoch, nil
+	return ref, intentstore.CreationEpoch, nil
 }
 
 // answerRole is the role of the session that answers: the route admits the end user alone, and a session of any other principal type has none.
