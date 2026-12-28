@@ -259,5 +259,15 @@
   "PolicyNoRuleMatchedPayload__a_version_without_its_policy.json": "pattern",
   "PolicyNoRuleMatchedPayload__carries_an_empty_rule_list.json": "additionalProperties",
   "PolicyNoRuleMatchedPayload__carries_a_reason.json": "additionalProperties",
-  "PolicyNoRuleMatchedPayload__carries_the_outcome.json": "additionalProperties"
+  "PolicyNoRuleMatchedPayload__carries_the_outcome.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__no_refused.json": "required",
+  "SigningOutageRecoveredPayload__empty_refused.json": "minProperties",
+  "SigningOutageRecoveredPayload__a_class_outside_the_set.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__a_zero_count.json": "minimum",
+  "SigningOutageRecoveredPayload__a_count_as_text.json": "type",
+  "SigningOutageRecoveredPayload__carries_provider_text.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__carries_a_key_id.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__another_kind_of_id.json": "pattern",
+  "SigningOutageRecoveredPayload__no_end.json": "required",
+  "SigningOutageRecoveredPayload__an_end_with_no_zone.json": "pattern"
 }
