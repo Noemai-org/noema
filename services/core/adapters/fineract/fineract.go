@@ -58,9 +58,11 @@ type Config struct {
 
 // Connector is the adapter. It keeps no state: every request names its subject (A886).
 type Connector struct {
-	cfg  Config
-	base *url.URL
-	http *http.Client
+	cfg       Config
+	base      *url.URL
+	http      *http.Client
+	write     *http.Client // the writes' client: a transport that keeps no connection, so there is none to resend a write on (A2282)
+	singleUse bool         // write's transport is one the connector made single-use; a caller's other RoundTripper is used as it is
 }
 
 var commandRe = regexp.MustCompile(`\A[a-z][a-z0-9_.]{1,63}\z`)
@@ -100,7 +102,8 @@ func New(cfg Config) (*Connector, error) {
 	cfg.Commands = commands
 	client := *cfg.HTTP
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse } // a credential never follows a redirect
-	return &Connector{cfg: cfg, base: base, http: &client}, nil
+	write, singleUse := noReuse(&client)
+	return &Connector{cfg: cfg, base: base, http: &client, write: write, singleUse: singleUse}, nil
 }
 
 var keyRe = regexp.MustCompile(`\Aidk_v1_[0-9a-f]{64}\z`)
