@@ -22,7 +22,9 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -214,9 +216,10 @@ func (c *Connector) of(ref string) (t target, kind, id string, ok bool) {
 }
 
 type answer struct {
-	status    int
-	body      []byte
-	synthetic bool
+	status     int
+	body       []byte
+	synthetic  bool
+	retryAfter time.Duration
 }
 
 func (c *Connector) call(ctx context.Context, t target, method, path, token string, body []byte) (answer, error) {
@@ -237,7 +240,7 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	if err != nil || len(raw) > maxBody {
 		return answer{status: res.StatusCode}, errors.New("native: the answer cannot be read")
 	}
-	a := answer{status: res.StatusCode, body: raw}
+	a := answer{status: res.StatusCode, body: raw, retryAfter: retryAfter(res.Header)}
 	for name, v := range res.Header {
 		if strings.HasSuffix(name, "-Synthetic") && len(v) == 1 && v[0] == "true" {
 			a.synthetic = true
@@ -246,16 +249,51 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	return a, nil
 }
 
+// retryAfter is the wait the target asked for, in whole seconds under an hour; anything else is no wait. It is recorded with the failure and never acted on.
+func retryAfter(h http.Header) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After")))
+	if err != nil || n < 0 || n >= 3600 {
+		return 0
+	}
+	return time.Duration(n) * time.Second
+}
+
+// hashOf is the hash of the bytes the target sent, as every Reading and every failed read carries it (INV-19).
+func hashOf(body []byte) string {
+	sum := sha256.Sum256(body)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 // ErrSubjectNotHeld is a read of another tenant's subject, or of one the connector does not hold.
 var ErrSubjectNotHeld = errors.New("native: another tenant or a subject the connector does not hold")
 
 // ErrNotSynthetic is an answer the target did not label synthetic (AGENT-25).
 var ErrNotSynthetic = errors.New("native: the answer is not labelled synthetic")
 
-// ReadStatusError is a read the target answered with a status other than 200.
-type ReadStatusError struct{ Status int }
+// ErrNoAnswer is a read the target did not answer: no bytes arrived.
+var ErrNoAnswer = errors.New("native: the target did not answer")
+
+// ReadStatusError is a read the target answered with a status other than 200: the wait it asked for, if any, and the hash of the bytes it sent.
+type ReadStatusError struct {
+	Status     int
+	RetryAfter time.Duration
+	RawHash    string
+}
 
 func (e ReadStatusError) Error() string { return fmt.Sprintf("native: the read answered %d", e.Status) }
+
+// UnreadableError is a 200 whose body is not an answer to the read: the reason and the hash of the bytes that arrived.
+type UnreadableError struct {
+	Cause   error
+	RawHash string
+}
+
+func (e UnreadableError) Error() string {
+	return "native: the answer cannot be used: " + e.Cause.Error()
+}
+
+// Unwrap gives the reason, so errors.Is finds ErrNotSynthetic.
+func (e UnreadableError) Unwrap() error { return e.Cause }
 
 // state reads a subject with the read credential. The state names the target's commands.
 func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.ActionConnectorV1ReadStateResponse, answer, error) {
@@ -263,14 +301,14 @@ func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.
 	a, err := c.call(ctx, t, http.MethodGet, "/v1/records/"+url.PathEscape(ref)+"?tenant_id="+url.QueryEscape(string(c.tenant)), t.read, nil)
 	switch {
 	case err != nil:
-		return s, a, fmt.Errorf("native: the target did not answer: %w", err)
+		return s, a, fmt.Errorf("%w: %w", ErrNoAnswer, err)
 	case a.status != http.StatusOK:
-		return s, a, ReadStatusError{Status: a.status}
+		return s, a, ReadStatusError{Status: a.status, RetryAfter: a.retryAfter, RawHash: hashOf(a.body)}
 	case !a.synthetic:
-		return s, a, ErrNotSynthetic
+		return s, a, UnreadableError{Cause: ErrNotSynthetic, RawHash: hashOf(a.body)}
 	}
 	if err := json.Unmarshal(a.body, &s); err != nil {
-		return s, a, fmt.Errorf("native: the read does not match the contract: %w", err)
+		return s, a, UnreadableError{Cause: fmt.Errorf("the read does not match the contract: %w", err), RawHash: hashOf(a.body)}
 	}
 	return s, a, nil
 }
@@ -316,12 +354,11 @@ func (c *Connector) Read(ctx context.Context, tenant contracts.CommonV1TenantId,
 	for name, raw := range s.State {
 		var v any
 		if err := json.Unmarshal(raw, &v); err != nil {
-			return Reading{}, errors.New("native: a fact does not parse")
+			return Reading{}, UnreadableError{Cause: errors.New("a fact does not parse"), RawHash: hashOf(a.body)}
 		}
 		facts[name] = v
 	}
-	sum := sha256.Sum256(a.body)
-	out := Reading{Rows: []map[string]any{}, AsOf: string(s.AsOf), RawHash: "sha256:" + hex.EncodeToString(sum[:]), Synthetic: true}
+	out := Reading{Rows: []map[string]any{}, AsOf: string(s.AsOf), RawHash: hashOf(a.body), Synthetic: true}
 	if spec.When == nil || facts[spec.When.Fact] == spec.When.Equals {
 		row := map[string]any{spec.IDField: ref}
 		for name, f := range spec.Fields {

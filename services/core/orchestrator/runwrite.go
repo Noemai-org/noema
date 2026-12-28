@@ -56,7 +56,7 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 	case GateFailed:
 		return u.finish("REJECTED_AT_GATE")
 	case NeedsClarification:
-		return u.finish("AWAITING_CLARIFICATION")
+		return u.askUnresolved(in.IntentRef)
 	case Admitted:
 	default:
 		return u.result(""), fmt.Errorf("%w: interpretation kind %q", ErrBadPortAnswer, in.Kind)
@@ -94,6 +94,11 @@ func (w *WriteRunner) admit(ctx context.Context, s Session, t Turn) error {
 // Record shows as spent is never spent or dispatched again; the run verifies it by key. From EXECUTING and AWAITING_VERIFICATION it verifies by key. From RECOVERING
 // and EVALUATING it asks Trust again (A1434) and takes only a handoff or a hold, never executing the recorded grant or a new one. Any other state is ErrNotResumable. A Journal that cannot be read stops the run before anything is dispatched.
 func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv Investigation, d Decision) (Result, error) {
+	return w.resume(ctx, s, t, inv, d, false)
+}
+
+// resume is ResumeWrite, and RecoverWrite when recovering is set: a recovery takes only a handoff or a hold from its first question to Trust on, and spends no grant.
+func (w *WriteRunner) resume(ctx context.Context, s Session, t Turn, inv Investigation, d Decision, recovering bool) (Result, error) {
 	// The caller's inputs are not trusted: the turn must be this tenant's recorded input, the stored projection this turn's investigation, and the decision must name
 	// one plain grant and the intent it was made on. Bindings then proves the decision, grant and intent against what Trust recorded.
 	if err := w.admit(ctx, s, t); err != nil {
@@ -114,7 +119,7 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 	if err := w.w.Bindings.Bound(ctx, s, Binding{CorrelationID: t.CorrelationID, DecisionID: d.ID, GrantID: d.GrantIDs[0], IntentRef: d.IntentRef}); err != nil {
 		return Result{Investigation: inv}, fmt.Errorf("orchestrator: bindings: %w", err)
 	}
-	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w, holdOnly: recovering}
 	switch inv.State {
 	case "PLANNED":
 		p, err := w.w.Journal.Progress(ctx, s, inv.ID, d.GrantIDs[0])
@@ -122,6 +127,9 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 			return u.result(""), fmt.Errorf("orchestrator: journal: %w", err)
 		}
 		if !p.GrantSpent && !p.DispatchAttempted {
+			if recovering {
+				return u.result(""), fmt.Errorf("%w: a recovery never spends a grant", ErrNotResumable)
+			}
 			return u.execute(d)
 		}
 		if err := u.move("EXECUTING"); err != nil {
@@ -186,8 +194,8 @@ type wrun struct {
 	w         *WriteRunner
 	lastGrant string // the grant of the round that just ended; the recovery count is derived from the Record by it
 	voids     int    // grants voided before they were spent: they leave no GRANT_SPENT on the Record, so this run counts them
-	// holdOnly is set by an UNKNOWN verdict in this run, and by a resume from RECOVERING or EVALUATING (the resumed run does not know the verdict it recovers from, so it takes the
-	// safer reading): from then on only the decisions of holdOnlyArrow are taken.
+	// holdOnly is set by an UNKNOWN verdict in this run, by a resume from RECOVERING or EVALUATING (the resumed run does not know the verdict it recovers from, so it takes the
+	// safer reading), and by every recovery (A1953): from then on only the decisions of holdOnlyArrow are taken.
 	holdOnly bool
 }
 
@@ -228,11 +236,12 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
+		u.until, u.contra = d.WaitUntil, d.Contradicted
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
-		return res, u.startEscalation(intentRef, d)
+		return u.handedOff(intentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)
@@ -269,11 +278,11 @@ func (u *wrun) execute(d Decision) (Result, error) {
 		return u.result(""), fmt.Errorf("%w: a receipt for grant %q, not %q", ErrBadPortAnswer, rc.GrantID, d.GrantIDs[0])
 	}
 	switch rc.Class {
-	case ReceiptVoided, ReceiptBudgetSpent:
-		// Voided: the grant was voided before it was spent. Budget spent: the database refused the dispatch because the key's budget is used up (A153, A216). In both nothing was
+	case ReceiptVoided, ReceiptBudgetSpent, ReceiptSlotHeld:
+		// Voided: the grant was voided before it was spent. Budget spent: the database refused the dispatch because the key's budget is used up (A153, A216). Slot held: an earlier write holds the effect slot (A986). In each nothing was
 		// dispatched, so there is nothing to verify, and the grant that was issued is never spent (it expires by TTL). The runner takes the existing arrow PLANNED to EVALUATING
 		// and asks Trust again (docs#206 option b, relayed, not yet committed: no new arrow). Trust's own T12 then decides ESCALATE (noema#572), which EVALUATING to ESCALATING
-		// follows. Both count in u.voids, so the re-evaluations are bounded by MaxDispatchesPerKey; if Trust still allows a write at the limit, evaluate stops with ErrRecoveryBudgetSpent.
+		// follows. All count in u.voids, so the re-evaluations are bounded by MaxDispatchesPerKey; if Trust still allows a write at the limit, evaluate stops with ErrRecoveryBudgetSpent.
 		if err := u.move("EVALUATING"); err != nil {
 			return u.result(""), err
 		}
@@ -353,7 +362,7 @@ func (u *wrun) explain(d Decision) (Result, error) {
 
 // budgetSpent is the recovery budget of PERD REQ-RCV-003 and ruling A216: at most cfg.MaxDispatchesPerKey dispatches per logical key. The count is derived from the
 // Record (GRANT_SPENT events of the last grant's idempotency key, through the Journal), so a crash and a resume cannot reset it. When it is spent the run still asks
-// Trust: REQ-RCV-003 makes ESCALATE the result there, taken by the existing arrows (EVALUATING to ESCALATING by that decision, then ESCALATED by the handoff), and
+// Trust: REQ-RCV-003 makes ESCALATE the result there, taken by the existing arrows (EVALUATING to ESCALATING by that decision, then ESCALATED once the handoff is verified, A1869), and
 // the runner never decides it. It only refuses to execute any other allowed write.
 func (u *wrun) budgetSpent() (bool, error) {
 	if u.voids >= u.w.cfg.MaxDispatchesPerKey {

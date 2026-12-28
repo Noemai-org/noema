@@ -57,3 +57,29 @@ func TestAResourceKindMarkedNotTimeBoundedGivesANodeWithNoWindow(t *testing.T) {
 		t.Error("a kind that is not time-bounded, on a node with a time slot, was accepted")
 	}
 }
+
+// AMB-03 (REQ-AMB-005, AGENT-16): the filler words of an answer are the pack's, as they stand; a word that could never be one word of an answer stops the start.
+func TestAMB03ANodesFillerWordsAreThePacksOwnAndABadOneRefusesThePack(t *testing.T) {
+	const at = `"max_candidates_before_escalate"`
+	if !strings.Contains(nodePack, at) {
+		t.Fatal("the test pack has another shape")
+	}
+	usable := func(words string) ([]string, error) {
+		nodes, err := candidateNodes([]byte(strings.Replace(nodePack, at, words+at, 1)), ceilings.MaxLabelDigitRun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = trustport.NewCandidates(trustport.CandidatesConfig{TenantID: "ten_synth01", Intents: stubIntents{}, Reader: stubReader{}, Ranker: stubRanker{}, Labeller: stubLabeller{}, Nodes: nodes})
+		return nodes["zed.item.investigate"].Disambiguation.AnswerWords, err
+	}
+	for words, want := range map[string]int{``: 0, `"answer_words":["the","wey"],`: 2} {
+		if got, err := usable(words); len(got) != want || err != nil {
+			t.Errorf("%s: %v, %v; want %d words", words, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "The", "the one", "o'clock", "1st"} {
+		if _, err := usable(`"answer_words":["the","` + bad + `"],`); err == nil {
+			t.Errorf("%q: the pack was accepted", bad)
+		}
+	}
+}

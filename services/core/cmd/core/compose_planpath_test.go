@@ -30,11 +30,11 @@ type ppPlanner struct {
 	req     intake.PlanRequest
 }
 
-// ppPlanners is, for every intent node of one shipped pack that names a graph, the production planner over the pack's own graph and registry, and a request with a value for every
+// ppPlanners is, for every intent node of one pack that names a graph, the production planner over the pack's own graph and registry, and a request with a value for every
 // param the graph's steps take.
-func ppPlanners(t *testing.T, file string) []ppPlanner {
+func ppPlanners(t *testing.T, root, file string) []ppPlanner {
 	t.Helper()
-	pack, err := trustpack.LoadPack(os.DirFS(filepath.Join("..", "..", "..", "..", "packs")), file)
+	pack, err := trustpack.LoadPack(os.DirFS(root), file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +99,13 @@ func ppGolden(t *testing.T) map[string]string {
 	return out
 }
 
-// Every graph an intent node of a shipped pack names: every start of the chain as a first evaluation asks for it, and each later step alone as a continuation (A1258)
+// Every graph an intent node of the frozen pack with work items, or of the shipped acct pack, names: every start of the chain as a first evaluation asks for it, and each later step alone as a continuation (A1258)
 // does. The steps come in the same order and the plan has the same hash.
-func TestThePlansOfTheShippedPacksAreUnchanged(t *testing.T) {
+func TestThePlansOnRecordAreUnchanged(t *testing.T) {
+	t.Parallel()
 	golden, seen := ppGolden(t), map[string]bool{}
-	for _, file := range []string{"fintech_v1.json", "acct_v1.json"} {
-		for _, w := range ppPlanners(t, file) {
+	for _, p := range []struct{ root, file string }{{workItemsRoot(), "fintech_v1.json"}, {psrcPacks(), "acct_v1.json"}} {
+		for _, w := range ppPlanners(t, p.root, p.file) {
 			var all []string
 			for _, s := range w.np.Steps {
 				all = append(all, s.CapabilityID)
@@ -141,11 +142,47 @@ func TestThePlansOfTheShippedPacksAreUnchanged(t *testing.T) {
 	}
 }
 
-// ppEscalation is the planner of the shipped graph with the most steps (the escalation graph, PERD 24 G2).
+// The shipped pack's three writes are planned to the very hashes on record. Its investigation only reads, so no plan of it is on record: its steps come in the graph's order, and two planners built apart give one hash.
+func TestThePlansOfTheShippedPacksWritesAreUnchanged(t *testing.T) {
+	t.Parallel()
+	golden, writes := ppGolden(t), 0
+	again := ppPlanners(t, psrcPacks(), "fintech_v1.json")
+	for n, w := range ppPlanners(t, psrcPacks(), "fintech_v1.json") {
+		req := w.req
+		for _, s := range w.np.Steps {
+			req.Capabilities = append(req.Capabilities, s.CapabilityID)
+		}
+		key := w.node + " " + strings.Join(req.Capabilities, ",")
+		plan, err := w.adapter.Plan(t.Context(), req)
+		if err != nil || len(plan.Steps) != len(req.Capabilities) || plan.Hash == "" {
+			t.Fatalf("%s: %+v, %v", key, plan, err)
+		}
+		for i, s := range plan.Steps {
+			if s.CapabilityID != req.Capabilities[i] {
+				t.Errorf("%s: step %d is %s", key, i, s.CapabilityID)
+			}
+		}
+		if want, ok := golden[key]; ok {
+			writes++
+			if plan.Hash != want {
+				t.Errorf("%s: hash %q; want %q", key, plan.Hash, want)
+			}
+			continue
+		}
+		if other, err := again[n].adapter.Plan(t.Context(), req); err != nil || other.Hash != plan.Hash {
+			t.Errorf("%s: hash %q and %q, %v; want one", key, plan.Hash, other.Hash, err)
+		}
+	}
+	if writes != len(governedWrites) {
+		t.Errorf("%d write plans compared, want %d", writes, len(governedWrites))
+	}
+}
+
+// ppEscalation is the planner of the graph with the most steps of the frozen pack with work items (its escalation graph, PERD 24 G2): the shipped pack's graphs have no chain of writes (A2309).
 func ppEscalation(t *testing.T) ppPlanner {
 	t.Helper()
 	var out ppPlanner
-	for _, w := range ppPlanners(t, "fintech_v1.json") {
+	for _, w := range ppPlanners(t, workItemsRoot(), "fintech_v1.json") {
 		if len(w.np.Steps) > len(out.np.Steps) {
 			out = w
 		}
@@ -159,6 +196,7 @@ func ppEscalation(t *testing.T) ppPlanner {
 // REQ-AG-003, the G2 escalate path: the plan is the create, evidence and route chain, and the planner says of each step which edge admitted it; as a continuation (A1258) the same edge admits
 // the step alone, and the admission says that what it depends on is not in the plan.
 func TestTheEscalatePathSaysWhichEdgeAdmittedEachStep(t *testing.T) {
+	t.Parallel()
 	w := ppEscalation(t)
 	var built planner.Plan
 	w.adapter.Build = func(reg *execreg.Registry, r planner.PathRequest) (planner.Plan, error) {
@@ -187,8 +225,9 @@ func TestTheEscalatePathSaysWhichEdgeAdmittedEachStep(t *testing.T) {
 	}
 }
 
-// REQ-AG-003, the negatives over the shipped escalation graph: with an edge removed, with a step in the middle not planned, and with a later step alone on a first evaluation, there is no plan.
+// REQ-AG-003, the negatives over that escalation graph: with an edge removed, with a step in the middle not planned, and with a later step alone on a first evaluation, there is no plan.
 func TestTheEscalateGraphGivesNoPlanThatIsNotAPath(t *testing.T) {
+	t.Parallel()
 	whole := ppEscalation(t)
 	var all []string
 	for _, s := range whole.np.Steps {
@@ -216,6 +255,7 @@ func TestTheEscalateGraphGivesNoPlanThatIsNotAPath(t *testing.T) {
 
 // REQ-AG-003, A868, A1258: Execution's plan source recomputes the plan of a grant on a later step of the escalation, which the stored inputs name alone, to the hash Trust planned.
 func TestThePlanSourceRecomputesALaterStepOfTheEscalation(t *testing.T) {
+	t.Parallel()
 	w := ppEscalation(t)
 	w.req.Capabilities, w.req.Continuation = []string{w.np.Steps[1].CapabilityID}, true
 	trust, err := w.adapter.Plan(t.Context(), w.req)

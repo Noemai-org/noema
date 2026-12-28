@@ -20,7 +20,7 @@ import (
 //
 // Fail closed. A tenant with no set is refused by every port with errPackRouteUnknown: it is never served the single pack of the process (SR's note on noema#1165). A pack trustpack cannot decode
 // (pack.v2) is refused with errPackRouteNoTrustPack when a port is asked about what it declares, and no other pack answers in its place. A pack that is in the set but whose adapter cannot be
-// built (for example the escalation graph is not one it holds) refuses the same way, per pack, when asked. A capability or node that the tenant's set does not declare is "not registered",
+// built refuses the same way, per pack, when asked. A capability or node that the tenant's set does not declare is "not registered",
 // "not in scope", "no role" or "no write rule" as the single-pack adapters answer for an unknown one: it is the tenant's pack set that does not hold it. No error names a tenant, a ref, a capability or a node.
 
 // refPorts are the single-pack adapters of one pack, or the reason there are none.
@@ -46,9 +46,9 @@ var (
 	_ intake.Writes       = (*routedTrust)(nil)
 )
 
-// newRoutedTrust builds the routed ports. graph is the escalation graph of the pack (NOEMA_TRUST_ESCALATION_GRAPH); sw is the tenants' kill switch, which no pack changes. A nil router or switch
+// newRoutedTrust builds the routed ports. sw is the tenants' kill switch, which no pack changes. A nil router or switch
 // is an error. A pack whose adapters cannot be built is kept with its reason and refuses when asked; it never stops the others and is never answered by them.
-func newRoutedTrust(router *packRouter, graph string, sw trustport.WritesSwitch) (*routedTrust, error) {
+func newRoutedTrust(router *packRouter, sw trustport.WritesSwitch) (*routedTrust, error) {
 	if router == nil || sw == nil {
 		return nil, trustport.ErrConfig
 	}
@@ -58,27 +58,21 @@ func newRoutedTrust(router *packRouter, graph string, sw trustport.WritesSwitch)
 			if _, done := rt.ports[ref]; done {
 				continue
 			}
-			rt.ports[ref] = buildRefPorts(rp, graph)
+			rt.ports[ref] = buildRefPorts(rp)
 		}
 	}
 	return rt, nil
 }
 
 // buildRefPorts is one pack's adapters, or why there are none.
-func buildRefPorts(rp routedPack, graph string) refPorts {
+func buildRefPorts(rp routedPack) refPorts {
 	p, err := rp.TrustPack()
 	if err != nil {
 		return refPorts{err: err}
 	}
 	var out refPorts
-	if out.caps, err = trustpack.NewCapabilities(p, graph); err != nil {
-		// A pack that names no graph (its only writes are governed ones, GW1) has no graph to authorize writes by; a pack that names a graph without the escalation graph stays refused.
-		if out.caps, err = trustpack.NewCapabilitiesWithoutGraph(p); err != nil {
-			// A pack with graphs of its own and without the escalation graph (the contact pack): it is authorized by the narrower rule only.
-			if out.caps, err = trustpack.NewCapabilitiesWithoutEscalation(p, graph); err != nil {
-				return refPorts{err: errPackRouteLoad}
-			}
-		}
+	if out.caps, err = trustpack.NewCapabilities(p); err != nil {
+		return refPorts{err: errPackRouteLoad}
 	}
 	if out.scope, err = trustpack.NewScope(p); err != nil {
 		return refPorts{err: errPackRouteLoad}
@@ -220,19 +214,13 @@ func errRoutingSetting(name string) error {
 }
 
 // buildRoutedTrust routes the Trust ports over the tenants' pack sets. With no sets map (nil: the composition without NOEMA_PACK_SET_ROOT) it builds nothing and the single pack answers. With a map, even an empty one (the root given and no tenant bound), it
-// needs the escalation graph (NOEMA_TRUST_ESCALATION_GRAPH), the bound database deadline and the Trust logins; a missing one stops the composition and is named. Two packs of one tenant that
+// needs the bound database deadline and the Trust logins; a missing one stops the composition and is named. Two packs of one tenant that
 // declare the same capability or node stop it as well: the process never falls back to the single pack (A1161, INV-16).
 func buildRoutedTrust(in trustWiringIn, sets map[string]packset.Set, timeout time.Duration) (*routedTrust, error) {
 	if sets == nil {
 		return nil, nil
 	}
-	graph := ""
-	if in.Env.Getenv != nil {
-		graph = in.Env.Getenv(EnvTrustEscalationGraph)
-	}
 	switch {
-	case graph == "":
-		return nil, errRoutingSetting(EnvTrustEscalationGraph)
 	case timeout <= 0:
 		return nil, errRoutingSetting(EnvTrustDBTimeout)
 	case len(in.Pools) == 0:
@@ -249,5 +237,5 @@ func buildRoutedTrust(in trustWiringIn, sets map[string]packset.Set, timeout tim
 	if err != nil {
 		return nil, inputsFail("the tenant kill switch cannot be built", err)
 	}
-	return newRoutedTrust(router, graph, sw)
+	return newRoutedTrust(router, sw)
 }

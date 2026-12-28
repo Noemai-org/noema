@@ -16,8 +16,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 )
 
 func payloadEnv(dir string) Env {
@@ -89,10 +87,7 @@ type payloadWorld struct {
 
 func newPayloadWorld(t *testing.T) *payloadWorld {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(deadline(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	w := &payloadWorld{r: &trustPayloads{pools: map[string]*pgxpool.Pool{}, maxBytes: testPayloadMax}, ev: map[string]*pgxpool.Pool{}}
 	for _, tenant := range []string{"ten_aa", "ten_bb"} {
 		if _, err := admin.Exec(deadline(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic bank')`, tenant); err != nil {

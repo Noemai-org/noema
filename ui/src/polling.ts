@@ -12,7 +12,7 @@ interface PollInput {
   onState: (state: InvestigationResponseV1) => void;
 }
 
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
+export function wait(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
     const abort = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
@@ -44,22 +44,20 @@ export async function pollInvestigation(input: PollInput): Promise<"Connection l
   }
 }
 
+/** One read of the core's state, tried again at once and after 1, 2 and 4 seconds when it fails. It gives nothing when every try failed. */
+export async function fetchWithRetries(input: Pick<PollInput, "baseUrl" | "investigationId" | "sessionToken" | "maxResponseBytes" | "signal">): Promise<InvestigationResponseV1 | undefined> {
+  for (const delay of [0, 0, 1000, 2000, 4000]) {
+    if (delay) await wait(delay, input.signal);
+    try { return await fetchInvestigation(input); }
+    catch { if (input.signal?.aborted) throw new DOMException("Aborted", "AbortError"); }
+  }
+  return undefined;
+}
+
 async function pollUntilDone(input: PollInput): Promise<"Connection lost." | undefined> {
   for (;;) {
-    let state: InvestigationResponseV1;
-    try {
-      state = await fetchInvestigation(input);
-    } catch {
-      if (input.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      let recovered: InvestigationResponseV1 | undefined;
-      for (const delay of [0, 1000, 2000, 4000]) {
-        if (delay) await wait(delay, input.signal);
-        try { recovered = await fetchInvestigation(input); break; }
-        catch { if (input.signal?.aborted) throw new DOMException("Aborted", "AbortError"); }
-      }
-      if (!recovered) return "Connection lost.";
-      state = recovered;
-    }
+    const state = await fetchWithRetries(input);
+    if (!state) return "Connection lost.";
     input.onState(state);
     if (state.state !== "understanding" && state.state !== "working") return;
     await wait(POLL_INTERVAL_MS, input.signal);

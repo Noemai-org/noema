@@ -210,14 +210,18 @@ func (r *recoverySurface) run(ctx context.Context) {
 		return
 	}
 	counts := map[recovery.Outcome]int{}
+	unfinished := 0
 	for _, rep := range reports {
+		if rep.Unfinished {
+			unfinished++
+		}
 		for _, it := range rep.Items {
 			counts[it.Outcome]++
 		}
 	}
 	if r.log != nil {
 		r.log.Info("recovery startup pass", "tenants", len(reports), "resumed", counts[recovery.Resumed], "needs_person", counts[recovery.NeedsPerson], "skipped", counts[recovery.Skipped],
-			"failed", counts[recovery.Failed], "refused", counts[recovery.Refused], "no_recorded_session", recovery.TotalNoRecordedSession(reports))
+			"failed", counts[recovery.Failed], "refused", counts[recovery.Refused], "no_recorded_session", recovery.TotalNoRecordedSession(reports), "unfinished", unfinished)
 	}
 	r.ok.Store(true)
 }
@@ -242,7 +246,7 @@ func (r *recoverySurface) Ready() (bool, string) {
 func (r *recoverySurface) Fatal() <-chan error { return r.fatal }
 
 // recoveryStates are the investigation states a recovery pass takes up: the in-flight ones, whose last move can be resumed from the Record (the reader's own tests use the same set). RCV-06
-// (A1434, gap 3) adds RECOVERING and EVALUATING: a run stopped between a verdict and Trust's next decision is taken up again, and ResumeWrite takes only a handoff or a hold there.
+// (A1434, gap 3) adds RECOVERING and EVALUATING: a run stopped between a verdict and Trust's next decision is taken up again, and RecoverWrite takes only a handoff or a hold there, as from every other state (A1953).
 var recoveryStates = []orchestrator.State{"PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "RECOVERING", "EVALUATING"}
 
 // recoveryReader builds the reader of the idle investigations over the orchestrator's per-tenant logins and Trust's own logins (the ALLOW decision is Trust's to read). A part that is

@@ -28,6 +28,13 @@ on:
         description: "The monotonic limit of each runner call in seconds (60 to 1560; default 1560). A shorter limit is for a diagnostic run: the call is killed, the joblog and the progress log are scanned and shown, and the run FAILS (it is NOT EVIDENCE)."
         type: string
         default: "1560"
+      suite:
+        description: "gw1-v1: the run as it has always been called; the generator now writes the gw1-v2 cases for it, because gw1-v1 is a frozen record (A1986). gw1-v2: the same cases, each handoff opened by an operator through the ops route, and an ESCALATE scored by rule 2 (BEN-42)."
+        type: choice
+        options:
+          - gw1-v1
+          - gw1-v2
+        default: gw1-v1
 permissions:
   contents: read
 concurrency:
@@ -46,7 +53,19 @@ jobs:
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
       RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
-      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml
+      SUITE: ${{ inputs.suite }}
+      BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
+      # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
+      # that synthetic/modes/bench_modes.gw1.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_MODES_FILE: bench_modes.gw1.synthetic.json # the tenants hold the fin and the acct pack
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
+      OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
@@ -70,6 +89,7 @@ jobs:
           case "$RUNNER_BOUND" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "$RUNNER_BOUND" -ge 60 ] && [ "$RUNNER_BOUND" -le 1560 ] || { echo "runner_bound_seconds must be between 60 and 1560"; exit 2; }
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
+          bash tools/ci/gw1_suite.sh check
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/core/go.mod
@@ -138,8 +158,8 @@ jobs:
           # A1648 (EL): a bounded call on the MONOTONIC clock. The run sets and resets the host clock (synthetic start, leg B reset), so a timer on the real-time clock, including `timeout` and the step timeout, can be pushed out and never fire (runs 70, 73, 74, 75 sat in the suite step past both). `sleep` counts monotonic time. On the limit the call is killed, the runner container is restarted so no run process lives on, and the step goes on to write its joblog.
           run_bounded() { secs="$1"; shift; "$@" & rb_pid=$!; ( sleep "$secs"; echo "watchdog: killed after ${secs}s: $1 $2 $3 $4 $5 $6" >> benchmark/out/joblog/watchdog.log; kill -KILL "$rb_pid" 2>/dev/null; $compose restart -t 5 bench-runner >> benchmark/out/joblog/watchdog.log 2>&1 ) & rb_wd=$!; wait "$rb_pid"; rb_rc=$?; kill "$rb_wd" 2>/dev/null; wait "$rb_wd" 2>/dev/null; return "$rb_rc"; }
           mkdir -p benchmark/out benchmark/out/joblog
-          : > benchmark/out/mock-case.log
-          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/mock-case-collector.err &
+          : > benchmark/out/ledger.log
+          $compose logs -f --no-log-prefix mock-ledger mock-ledger-beta mock-ledger-gamma >> benchmark/out/ledger.log 2> benchmark/out/ledger-collector.err &
           logpid=$!
           sleep 2
           collector_dead=0
@@ -149,7 +169,7 @@ jobs:
             code=0
             # A state read holds the clock lock, which every pause of the stack holds: a read made inside an agent breath saw every container paused (gw1-run-98).
             held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }
-            for svc in core model postgres temporal ui mock-case hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer mock-switch mock-destination; do
+            for svc in core model postgres temporal ui hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer mock-switch mock-destination; do
               row="$(held $compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1 | sed 's/ *$//')"
               case "$row" in
                 "$svc running healthy"|"$svc running") ;;
@@ -170,27 +190,27 @@ jobs:
               run_bounded "$RUNNER_BOUND" $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
                 --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" --case-clock /bench-out/case-clock \
                 --api-url http://core:8080 \
-                --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+                --bench-url http://mock-ledger:8097 --bench-credential-file /creds/gw1/mock-ledger/token \
                 --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
                 --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
-                --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
+                --target-log /bench-out/ledger.log --cost-dir /bench-out/cost --model-writer model-service \
                 --governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file /creds/gw1/mock-ledger/token \
                 --approver-principal usr_approver01 --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha \
                 --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json \
                 --target-state mock-ledger,http://mock-ledger:8097,/creds/gw1/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/gw1/mock-customer/token \
                 --governed-customer-url http://mock-customer:8100 --governed-customer-credential-file /creds/gw1/mock-customer/token \
-                $idp_args >> benchmark/out/joblog/runner.log 2>&1
+                $idp_args $(bash tools/ci/gw1_suite.sh runner) >> benchmark/out/joblog/runner.log 2>&1
               code=$?
             fi
           fi
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
-          [ "$collector_dead" -eq 1 ] && { echo "::error::the mock-case log collector is not running"; code=3; }
+          [ "$collector_dead" -eq 1 ] && { echo "::error::the ledger's log collector is not running"; code=3; }
           if [ "$MODE" = full ] && [ "$code" -le 1 ]; then
             # A1389: the generator writes the oracles under oracle/<category>/ and the scorer reads one flat directory. The scored subset is made as the G1 workflow makes it: every case of the gw1 suite the run ran.
             $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer.log 2>&1
             run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
               --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run/results \
-              --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes --exposure /bench-out/run/exposure.json >> benchmark/out/joblog/scorer.log 2>&1
+              --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes --exposure /bench-out/run/exposure.json $(bash tools/ci/gw1_suite.sh scorer run) >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
           fi
           sleep 2
@@ -252,9 +272,9 @@ jobs:
           $compose exec -T bench-runner python -m benchmark.runner.reread --run /bench-out/run --phase after_replay --api-url http://core:8080 $idp_args --readyz-url http://core:8080/readyz --ready-timeout-s 120 >> benchmark/out/joblog/reread.log 2>&1
           echo "replay=$?" >> "$GITHUB_OUTPUT"
           exit 0
-      # BO's package inputs (A444, noema#821): the run directory gets stamp.json and mock-case-writes.json (each case's writes, from the runner's own results; a case that cannot be counted has no entry,
+      # BO's package inputs (A444, noema#821): the run directory gets stamp.json and target-writes.json (each case's writes, from the runner's own results; a case that cannot be counted has no entry,
       # never a zero), and the probes file is stamped. It runs before the leak scan, so what it writes is scanned and uploaded. 0 all counted, 1 a case uncounted (the rest written), 2 unusable input.
-      # BO's package inputs (A444, noema#821): the run directory gets stamp.json and mock-case-writes.json (each case's writes, from the runner's own results; a case that cannot be counted has no entry,
+      # BO's package inputs (A444, noema#821): the run directory gets stamp.json and target-writes.json (each case's writes, from the runner's own results; a case that cannot be counted has no entry,
       # never a zero), and the probes file is stamped. It runs before the leak scan, so what it writes is scanned and uploaded. 0 all counted, 1 a case uncounted (the rest written), 2 unusable input.
       - id: package
         name: Stamp the run and count each case's writes (the G1 package)
@@ -282,7 +302,7 @@ jobs:
             $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1
             [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
           done
-          for f in mock-case.log mock-case-collector.err; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
+          for f in ledger.log ledger-collector.err; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
           # A1368: a stack that failed to come up says why. `compose ps -a` (the state and exit code of every container, one-shots included) and the logs of every container that is not running or
           # exited non-zero go to the scanned folders, so the leak scan covers them before the Show step prints them. The container logs are the services' own redacted output (PERD 44.2).
           # A state read holds the clock lock, which every pause of the stack holds: a read made inside an agent breath saw every container paused (gw1-run-98).
@@ -391,7 +411,7 @@ jobs:
         run: |
           mkdir -p benchmark/out/run benchmark/out/score benchmark/out/evidence benchmark/out/service-logs benchmark/out/joblog
           echo "the job failed before it produced every folder of a full run; the empty folders are not evidence of anything" > benchmark/out/joblog/failed-run-note.txt
-          for f in mock-case.log mock-case-collector.err summary.md; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
+          for f in ledger.log ledger-collector.err summary.md; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
       - id: scan
         name: Leak scan over every artifact, with a planted canary (criterion 8)
         if: always()
@@ -408,11 +428,11 @@ jobs:
           allow="$RUNNER_TEMP/g1-allow"
           cp tools/ci/g1_leakscan.allow "$allow"
           printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
-          set -- benchmark/out/run benchmark/out/score benchmark/out/evidence benchmark/out/service-logs benchmark/out/joblog benchmark/out/mock-case.log benchmark/out/mock-case-collector.err benchmark/out/summary.md
+          set -- benchmark/out/run benchmark/out/score benchmark/out/evidence benchmark/out/service-logs benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err benchmark/out/summary.md
           # The access check's output is scanned and uploaded with the run (A1636); a stack-check has none.
           [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt
           # A1368: a stack-check produces no evidence and no summary, and the scanner refuses a path that is not there (exit 2): that refusal, not a leak, failed every stack-check. The list of a stack-check is its own, fixed.
-          [ "$MODE" = stack-check ] && set -- benchmark/out/run benchmark/out/score benchmark/out/service-logs benchmark/out/joblog benchmark/out/mock-case.log benchmark/out/mock-case-collector.err
+          [ "$MODE" = stack-check ] && set -- benchmark/out/run benchmark/out/score benchmark/out/service-logs benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err
           # A1380, A1648 (EL): a full run that lacks one of the list's paths (it ended before the evidence step, or a step refused its input, as the replay did in run 69) is scanned over the paths that exist, so the
           # joblog and the logs that explain it are read after a clean scan. The Result step still fails it on that step's own exit code: nothing is uploaded as a pass. Leg B and the replay are the gw1-stack-b job's.
           if [ "$MODE" = full ]; then
@@ -467,7 +487,7 @@ jobs:
           cd benchmark/out || { echo "files_match=1" >> "$GITHUB_OUTPUT"; exit 0; }
           {
             echo "stamp: $GITHUB_SHA $GITHUB_RUN_ID"
-            { find run score evidence service-logs joblog -type f 2>/dev/null; for f in mock-case.log mock-case-collector.err record-accessed.txt summary.md; do [ -f "$f" ] && echo "$f"; done; } | sort
+            { find run score evidence service-logs joblog -type f 2>/dev/null; for f in ledger.log ledger-collector.err record-accessed.txt summary.md; do [ -f "$f" ] && echo "$f"; done; } | sort
           } > artifact-files.txt
           if [ -f scan-inventory.txt ] && [ "$(tail -n +2 scan-inventory.txt | sort)" = "$(tail -n +2 artifact-files.txt | sort)" ]; then echo "files_match=0" >> "$GITHUB_OUTPUT"; else echo "files_match=1" >> "$GITHUB_OUTPUT"; echo "::error::row 12: the uploaded set and the scanned set differ"; echo "::group::row 12: file names only (< scanned, > uploaded)"; [ -f scan-inventory.txt ] || echo "no scan inventory was written"; diff <(tail -n +2 scan-inventory.txt 2>/dev/null | sort) <(tail -n +2 artifact-files.txt | sort); echo "::endgroup::"; fi
           exit 0
@@ -482,8 +502,8 @@ jobs:
             benchmark/out/evidence/
             benchmark/out/service-logs/
             benchmark/out/joblog/
-            benchmark/out/mock-case.log
-            benchmark/out/mock-case-collector.err
+            benchmark/out/ledger.log
+            benchmark/out/ledger-collector.err
             benchmark/out/record-accessed.txt
             benchmark/out/summary.md
           include-hidden-files: true
@@ -616,7 +636,19 @@ jobs:
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
       RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
-      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml
+      SUITE: ${{ inputs.suite }}
+      BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
+      # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
+      # that synthetic/modes/bench_modes.gw1.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_MODES_FILE: bench_modes.gw1.synthetic.json # the tenants hold the fin and the acct pack
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
+      OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
@@ -640,6 +672,7 @@ jobs:
           case "$RUNNER_BOUND" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "$RUNNER_BOUND" -ge 60 ] && [ "$RUNNER_BOUND" -le 1560 ] || { echo "runner_bound_seconds must be between 60 and 1560"; exit 2; }
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
+          bash tools/ci/gw1_suite.sh check
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/core/go.mod
@@ -738,8 +771,8 @@ jobs:
           mkdir -p benchmark/out/joblog benchmark/out/service-logs-b
           mark() { printf '%s leg B: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> benchmark/out/joblog/legb-progress.log; }
           b_id="${BASE_RUN_ID}-b"
-          : > benchmark/out/joblog/mock-case-b.log
-          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/joblog/mock-case-b.log 2> benchmark/out/joblog/mock-case-b-collector.err &
+          : > benchmark/out/joblog/ledger-b.log
+          $compose logs -f --no-log-prefix mock-ledger mock-ledger-beta mock-ledger-gamma >> benchmark/out/joblog/ledger-b.log 2> benchmark/out/joblog/ledger-b-collector.err &
           logpid=$!
           sleep 2
           # Leg B runs on its own runner, so it makes the suite as leg A's run step makes it: the same generator, seed and timer, into the same path. The replay compares the two legs' results case by case.
@@ -753,16 +786,16 @@ jobs:
             run_bounded "$RUNNER_BOUND" $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" --case-clock /bench-out/case-clock \
               --api-url http://core:8080 \
-              --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+              --bench-url http://mock-ledger:8097 --bench-credential-file /creds/gw1/mock-ledger/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
               --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
-              --mock-case-log /bench-out/joblog/mock-case-b.log --cost-dir /bench-out/cost-b --model-writer model-service \
+              --target-log /bench-out/joblog/ledger-b.log --cost-dir /bench-out/cost-b --model-writer model-service \
               --governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file /creds/gw1/mock-ledger/token \
               --approver-principal usr_approver01 --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha \
               --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json \
               --target-state mock-ledger,http://mock-ledger:8097,/creds/gw1/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/gw1/mock-customer/token \
               --governed-customer-url http://mock-customer:8100 --governed-customer-credential-file /creds/gw1/mock-customer/token \
-              $idp_args >> benchmark/out/joblog/runner-b.log 2>&1
+              $idp_args $(bash tools/ci/gw1_suite.sh runner) >> benchmark/out/joblog/runner-b.log 2>&1
             code=$?
           else
             echo "::error::leg B: the generator failed (exit $gen)"
@@ -791,7 +824,7 @@ jobs:
           $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer-b.log 2>&1
           run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
             --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run-b/results \
-            --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes --exposure /bench-out/run-b/exposure.json >> benchmark/out/joblog/scorer-b.log 2>&1
+            --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes --exposure /bench-out/run-b/exposure.json $(bash tools/ci/gw1_suite.sh scorer run-b) >> benchmark/out/joblog/scorer-b.log 2>&1
           echo "score=$?" >> "$GITHUB_OUTPUT"
           exit 0
       - id: legbreconcile

@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -62,13 +64,31 @@ type Ledger struct {
 	// Observe is told of a stale-version void once its receipt has committed (EXE-13, A1590), never inside a transaction. Optional: nil observes nothing. Its failure or panic never changes the
 	// result of Complete: it is logged as fixed text and counted through OnObserveFailure.
 	Observe VoidObserver
-	// ObserveTimeout bounds the one read of the grant's principal that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
-	// with no principal.
+	// ObserveTimeout bounds the one read of the grant's principal and capability that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
+	// with neither.
 	ObserveTimeout time.Duration
 	// OnObserveFailure is called once for each failure of the call to Observe. Optional.
 	OnObserveFailure func()
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for an agent's grant (actor_kind AGENT, or any grant carrying a delegation, A1677) as the last read before the commit, after
+	// the brake and the policy reads. Optional for a deployment with no agent ingress: nil refuses every agent grant (fail closed) and never touches a human grant.
+	AgentKeys controller.AgentKeys
+	// Modes reads, inside the spend transaction, whether the setting the grant is bound to is still in force (REQ-TRU-017; INV-17). The production composition always sets it; a test of another rule
+	// may leave it nil, as it may controller.Controller.Modes.
+	Modes ModeReader
+	// Quals reads, inside the spend transaction, the qualification of the connector a tiered write goes through (REQ-EXE-010; INV-34). A spend that carries a tier check is refused without it: nothing is spent.
+	Quals QualificationReader
+}
+
+// QualificationReader is controller.Qualifier's question, asked in the transaction that spends the grant. An error means the qualification could not be read: nothing is spent.
+type QualificationReader interface {
+	QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error)
+}
+
+// ModeReader is the mode gate of the spend: controller.ModeGate's question, asked in the transaction that spends the grant. An error means the setting could not be read: nothing is spent.
+type ModeReader interface {
+	CheckIn(ctx context.Context, tx pgx.Tx, g controller.Grant) (controller.ModeAnswer, error)
 }
 
 var (
@@ -206,6 +226,7 @@ func (l *Ledger) record(ctx context.Context, tx pgx.Tx, tenantID, corr, grantID,
 	if !listed {
 		return fmt.Errorf("%sthe contract's table lists no version for %s", errPrefix, eventType)
 	}
+	version = atKindVersion(version, kind)
 	_, err := l.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: writer, Actor: writer, EventType: eventType,
 		Kind: kind, Reason: reason, ObjectRef: grantID, SchemaVersion: version, Payload: payload})
 	return err
@@ -251,4 +272,21 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 		}
 		return nil
 	})
+}
+
+// atKindVersion is the schema version an event is written at: the contract table's minor, or major 6 for a SecurityKind that only record-event.v6 lists
+// (BEN-39 P1d), for example CREDENTIAL_REVOKED, which v4 would refuse.
+func atKindVersion(minor, kind string) string {
+	if v6OnlyKind(kind) {
+		return chain.SchemaVersionV6
+	}
+	return minor
+}
+
+// v6OnlyKind reports whether kind is a SecurityKind that record-event.v6 lists and v4 does not (BEN-39 P1d).
+func v6OnlyKind(kind string) bool {
+	if kind == "" {
+		return false
+	}
+	return slices.Contains(chain.SecurityKindsV6(), kind) && !slices.Contains(chain.SecurityKinds(), kind)
 }

@@ -258,7 +258,7 @@ func bootstrapSigning(t testing.TB, pool *pgxpool.Pool, dbName string) {
 
 // clusterRoles are the NOLOGIN group roles that deploy/compose/postgres/init.sh creates. A migration never creates a role (the
 // migrating role cannot), so the test cluster creates them once, as init.sh does, before any database is migrated.
-var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_emitter", "noema_migrator"}
+var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_verify_result", "record_emitter", "noema_migrator"}
 
 // clusterLoginRoles are the LOGIN roles that init.sh creates and that belong to no group: the nightly evidence recompute's read-only login
 // (EVD-03, D9). They are created here with no password because the test cluster authenticates by trust, as it does for VerifierLogin.
@@ -301,21 +301,32 @@ var powerOf = map[string]string{
 	"orchestrator_rw": "orchestrator", "record_read": "record_read", "record_emitter": "record_emitter",
 }
 
+// ResultWriterLogin creates the verification-result writer's login (REC-07, A2240: noema_verify_result in Compose): a LOGIN role that is a member of record_verify_result and of nothing else
+// (never of record_verify, which reads), with no tenant mapping, and returns a pool whose connections authenticate as it. The role is dropped when the test ends.
+func ResultWriterLogin(t testing.TB, admin *pgxpool.Pool, dsn string) *pgxpool.Pool {
+	return groupMemberLogin(t, admin, dsn, "record_verify_result")
+}
+
 // VerifierLogin creates the all-tenant verification login of REC-05 (noema_verify in Compose): a LOGIN role that is a member of
 // record_verify and of nothing else, with no tenant mapping, and returns a pool whose connections authenticate as it. The role is
 // dropped when the test ends.
 func VerifierLogin(t testing.TB, admin *pgxpool.Pool, dsn string) *pgxpool.Pool {
+	return groupMemberLogin(t, admin, dsn, "record_verify")
+}
+
+// groupMemberLogin creates a LOGIN role named <group>__<database> that is a member of the group and of nothing else, and returns a pool that connects as it. The role is dropped when the test ends.
+func groupMemberLogin(t testing.TB, admin *pgxpool.Pool, dsn, group string) *pgxpool.Pool {
 	t.Helper()
 	u, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatalf("testpg: parse dsn: %v", err)
 	}
 	dbName := strings.TrimPrefix(u.Path, "/")
-	role := "record_verify__" + dbName
+	role := group + "__" + dbName
 	quoted := pgx.Identifier{role}.Sanitize()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := admin.Exec(ctx, `CREATE ROLE `+quoted+` LOGIN IN ROLE record_verify`); err != nil {
+	if _, err := admin.Exec(ctx, `CREATE ROLE `+quoted+` LOGIN IN ROLE `+pgx.Identifier{group}.Sanitize()); err != nil {
 		t.Fatalf("testpg: create %s: %v", role, err)
 	}
 	t.Cleanup(func() {
@@ -361,7 +372,7 @@ func EvidenceVerifyLogin(t testing.TB, dsn string) *pgxpool.Pool {
 // group is the per-power group role, for example "execution_rw".
 func TenantLogin(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant string) *pgxpool.Pool {
 	t.Helper()
-	return login(t, admin, dsn, group, tenant, "")
+	return login(t, admin, dsn, group, tenant, "", "")
 }
 
 // EmitterLogin is TenantLogin for a login that the mapping binds to one emitter that is not a power (DEBT-07, docs#106 R16), for
@@ -369,10 +380,11 @@ func TenantLogin(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant string) *
 // power role: record_insert_t lets it write that emitter and the database lets it do nothing more.
 func EmitterLogin(t testing.TB, admin *pgxpool.Pool, dsn, tenant, emitter string) *pgxpool.Pool {
 	t.Helper()
-	return login(t, admin, dsn, "record_emitter", tenant, emitter)
+	return login(t, admin, dsn, "record_emitter", tenant, emitter, "")
 }
 
-func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string) *pgxpool.Pool {
+// login makes the login role and its mapping. variant tells apart two logins of one tenant and emitter in one database: each is a holder of its own.
+func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter, variant string) *pgxpool.Pool {
 	t.Helper()
 	power, ok := powerOf[group]
 	if !ok {
@@ -386,7 +398,7 @@ func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string
 	role := group + "__" + tenant + "_" + dbName
 	if emitter != "" {
 		sum := sha256.Sum256([]byte(emitter))
-		role = fmt.Sprintf("%s__%s_e%x_%s", group, tenant, sum[:3], dbName)
+		role = fmt.Sprintf("%s__%s_e%x%s_%s", group, tenant, sum[:3], variant, dbName)
 	}
 	quoted := pgx.Identifier{role}.Sanitize()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

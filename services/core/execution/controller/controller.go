@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 // Controller runs the spend-and-dispatch protocol of PERD section 27.1, steps E1 to E11, for one grant.
@@ -28,12 +29,19 @@ type Controller struct {
 	Ledger   Ledger
 	Out      Dispatcher
 	IDs      IDs
+	// Modes is the mode gate of E6b (TRU-21, REQ-TRU-017): the setting a grant was bound to must still be the one in force before it is revalidated and spent. The composition always sets it. A Controller
+	// built without one has no mode check, which only a test of another rule does; nothing in a deployment is composed that way (cmd/core refuses to build one).
+	Modes ModeGate
 	// Quals is the tier gate's source (REQ-EXE-010): the current signed qualification of the plan step's connector command. Required for a governed write: with none, a governed write is refused at bind.
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
+	Metrics *Metrics
 }
 
 func (c *Controller) at(p Point) error {
@@ -59,10 +67,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	g := sg.Grant
 
-	// E1: signature, under any active key ID and the signing label of the grant's own major (A889): a v1 signature never verifies as v2 and the reverse.
-	canon, err := crypto.CanonicalJSON(g)
-	signing := grantSigningMessage(g.SchemaVersion)
-	if err != nil || signing == nil || !c.Keys.VerifyWith(sg.Sig.KeyID, signing(canon), sg.Sig.Value) {
+	// E1: the signature, as Trust's public keys verify it to authorise (SEC-20): an Ed25519 key of Trust that is ACTIVE, the label of the grant's own major (A889: a v1 signature never
+	// verifies as v2 and the reverse), and a signed body that names a tenant (the one it carries). Anything else, and a controller with no verifier, voids the grant: it fails closed.
+	// Whether that tenant is the caller's is E2's check, so that a grant that is signed and addressed to another tenant is a BINDING_MISMATCH, not a bad signature (REQ-SEC-004).
+	if !c.signatureAuthorises(sg, g) {
 		return c.void(ctx, g, VoidSignatureInvalid)
 	}
 	if err := c.at(PointAfterE1); err != nil {
@@ -123,17 +131,15 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
-	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
-	if step.GovernedWrite {
-		v, err := c.tierVerdict(ctx, tenantID, g, step)
-		switch {
-		case errors.Is(err, errTierUnbound):
-			return c.void(ctx, g, VoidBindingMismatch)
-		case err != nil:
-			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
-		case v.Action != connector.ActionDispatch:
-			return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
-		}
+	// REQ-EXE-010, EXE-16 (A2312): every write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
+	v, err := c.tierVerdict(ctx, tenantID, g, step)
+	switch {
+	case errors.Is(err, errTierUnbound):
+		return c.void(ctx, g, VoidBindingMismatch)
+	case err != nil:
+		return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
+	case v.Action != connector.ActionDispatch:
+		return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
 	stepParams, err := c.stepParams(step)
@@ -148,6 +154,17 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if on, err := c.Bind.WritesEnabled(ctx, tenantID); err != nil || !on {
 		return c.void(ctx, g, VoidWritesDisabled)
 	}
+	// E6b: the capability's mode setting is the one the grant was bound to (TRU-21). A setting that changed, is gone or cannot be read refuses the grant; nothing is spent.
+	if c.Modes != nil {
+		if r := c.modeVoid(ctx, g); r != "" {
+			return c.void(ctx, g, r)
+		}
+	}
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -163,28 +180,25 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		}
 		return c.void(ctx, g, VoidStateChanged)
 	}
-	// A conditional write is dispatched only with the version it is conditional on: the one the revalidation read, or else the grant's own (A1315). With neither, nothing is spent or sent.
-	expected := g.TargetVersions
-	if len(rev.ExpectedFrom) > 0 {
-		expected = rev.ExpectedFrom
-	}
-	if step.Conditional && len(expected) == 0 {
+	// A conditional write is dispatched only with the version it is conditional on, the grant's own. Without one, nothing is spent or sent.
+	if step.Conditional && len(g.TargetVersions) == 0 {
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	check := tierCheck(g, step) // the spend asks it once more, in its own transaction
+	v, read, err := c.tierGate(ctx, tenantID, g, step)
+	if err != nil {
+		return c.void(ctx, g, VoidRevalidationFailed)
+	}
+	if v.Action != connector.ActionDispatch {
+		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
+			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
+		}
+		return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
+	}
 	var facts *DispatchFacts
 	if step.GovernedWrite {
-		v, read, err := c.tierGate(ctx, tenantID, g, step)
-		if err != nil {
-			return c.void(ctx, g, VoidRevalidationFailed)
-		}
-		facts = &read
-		if v.Action != connector.ActionDispatch {
-			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
-				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
-			}
-			return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
-		}
+		facts = &read // recorded with the effect slot, which only a governed write reserves
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
 		return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
@@ -216,7 +230,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts, Tier: check})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -232,6 +246,19 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
+	case spend.ModeVoid != "":
+		return c.void(ctx, g, spend.ModeVoid) // the capability's mode changed between E6b and the spend (REQ-TRU-017, INV-17)
+	case spend.TierRefusal != (connector.Verdict{}):
+		// The connector's qualification changed between E7 and the spend (REQ-EXE-010, INV-34): the same refusal as at bind, on the Record once, in GRANT_VOIDED.
+		return c.voidTier(ctx, g, VoidStateChanged, spend.TierRefusal, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
+	case spend.AgentKeysInvalid:
+		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
+		c.Metrics.countAgentKeyListSpendRefusal()
+		return Outcome{AgentKeysInvalid: true}, nil
+	case spend.AgentCredentialRevoked:
+		return c.voidRevoked(ctx, g)
+	case spend.IntentSuperseded:
+		return c.void(ctx, g, VoidIntentSuperseded) // the person said something else between E3 and the spend (INP-01, A404)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -247,12 +274,14 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
 		Params: step.Params, SlotKey: g.SlotKey, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
-		req.ExpectedFrom = expected
+		req.ExpectedFrom = g.TargetVersions
 	}
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
+	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
 	cancel()
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}
@@ -290,15 +319,29 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
-// grantSigningMessage is the message a grant's signature covers, by the major of its schema_version (A889); nil for a major this controller does not know, which verifies as nothing.
-func grantSigningMessage(schemaVersion string) func([]byte) []byte {
+// grantKind is the signed kind of a grant, by the major of its schema_version (A889); false for a major this controller does not know, which verifies as nothing.
+func grantKind(schemaVersion string) (sigverify.Kind, bool) {
 	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
 	case "1":
-		return crypto.GrantSigningMessage
+		return sigverify.GrantV1, true
 	case "2":
-		return crypto.GrantV2SigningMessage
+		return sigverify.GrantV2, true
 	}
-	return nil
+	return "", false
+}
+
+// signatureAuthorises is E1: the grant's signature verifies, through the public keys of Trust, to authorise this tenant's write. The signed bytes are the JCS form of the grant as read, without
+// its sig, so a member the grant carries that Trust did not sign breaks the signature.
+func (c *Controller) signatureAuthorises(sg SignedGrant, g Grant) bool {
+	kind, ok := grantKind(g.SchemaVersion)
+	if !ok || c.Keys == nil {
+		return false
+	}
+	canon, err := crypto.CanonicalJSON(g)
+	if err != nil {
+		return false
+	}
+	return c.Keys.Authorise(sigverify.Signed{Kind: kind, Tenant: g.TenantID, KeyID: sg.Sig.KeyID, Value: sg.Sig.Value, Canon: canon}) == nil
 }
 
 // slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.
@@ -359,6 +402,23 @@ func cloneValue(v any) any {
 	default:
 		return nil
 	}
+}
+
+// voidRevoked voids a grant whose agent key or delegation was revoked at the spend (OD-P-228 point 4), as a brake hit is voided, and records SECURITY_EVENT CREDENTIAL_REVOKED (record-event.v6)
+// with ids only (AGENT-13). The void comes first: if the event cannot be appended the grant is void all the same, and the error says so.
+func (c *Controller) voidRevoked(ctx context.Context, g Grant) (Outcome, error) {
+	out, err := c.void(ctx, g, VoidWritesDisabled)
+	if err != nil {
+		return out, err
+	}
+	payload := map[string]any{"grant_id": g.GrantID, "capability_id": g.CapabilityID}
+	if g.DelegationRef != nil {
+		payload["delegation_ref"] = string(*g.DelegationRef)
+	}
+	if err := c.Ledger.Append(ctx, g.TenantID, Event{Type: eventSecurity, Kind: kindCredentialRevoked, GrantID: g.GrantID, Payload: payload}); err != nil {
+		return out, fmt.Errorf("%sthe grant is void; its SECURITY_EVENT CREDENTIAL_REVOKED could not be recorded: %w", errPrefix, err)
+	}
+	return out, nil
 }
 
 func (c *Controller) void(ctx context.Context, g Grant, reason VoidReason) (Outcome, error) {
@@ -431,7 +491,7 @@ var ErrReceiptSignature = errors.New(errPrefix + "the receipt's signature does n
 // DEC-2026-11-01 D12). The database verifies every receipt (migration 0013); this controller does not verify it again.
 var ErrSignatureRefused = errors.New(errPrefix + "the database refused the receipt's signature")
 
-// completeReceipt hands the receipt to the Ledger (E11, and the sweeper's receipt). The database verifies the Ed25519
+// completeReceipt hands the receipt to Complete (E11, and the sweeper's receipt). The database verifies the Ed25519
 // signature before the row exists. If it refuses (a forged receipt, a revoked, retired or unregistered key, or a document that does
 // not match what E8 recorded), no receipt is written, the attempt stays DISPATCHING and the sweeper takes it over; the one thing written
 // is a SECURITY_EVENT SIGNATURE_INVALID, in its own transaction (rejectReceipt, DEC-2026-11-01 D12). If verification is
