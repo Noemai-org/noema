@@ -15,10 +15,6 @@ import (
 // ErrPolicyFile is returned for a document that is present and cannot be read as the policy. The reason names the member, never a value.
 var ErrPolicyFile = errors.New("confirm: the approval-evidence document cannot be read")
 
-// maxApprovalAgeSeconds is the maximum that `packs/schemas/approval_evidence.v1.json` states for max_age_seconds. The loader holds the document to it, as the schema does, so a value the schema refuses is never read
-// (a test compares it with the schema file). It is the schema's bound, not a limit set here (AGENT-16).
-const maxApprovalAgeSeconds = 86400
-
 type policyFile struct {
 	SchemaVersion string   `json:"schema_version"`
 	PackID        string   `json:"pack_id"`
@@ -36,7 +32,11 @@ func policyRefuse(why string) error { return fmt.Errorf("%w: %s", ErrPolicyFile,
 
 // LoadEvidencePolicy reads the policy from the verified pack's files (the bytes the manifest pinned, by pinned path). No path, or a path the manifest does not pin, is no document: the policy
 // is empty and every approval is refused. A document that is present but is not valid for wantPackID is an error: the core must not start with a half-read policy.
-func LoadEvidencePolicy(files map[string][]byte, path, wantPackID string) (EvidencePolicy, error) {
+//
+// schemaMaxAgeSeconds is the maximum that `packs/schemas/approval_evidence.v1.json` states for max_age_seconds, handed in by the composition (cmd/core), because a decision package holds no number
+// (lint: threshold-literal; AGENT-16). It is the schema's own bound, not a limit set here. The loader holds the document to it, so a value the schema refuses is never read. A bound that is not positive
+// refuses every document (fail closed).
+func LoadEvidencePolicy(files map[string][]byte, path, wantPackID string, schemaMaxAgeSeconds int64) (EvidencePolicy, error) {
 	if path == "" {
 		return EvidencePolicy{}, nil
 	}
@@ -60,7 +60,7 @@ func LoadEvidencePolicy(files map[string][]byte, path, wantPackID string) (Evide
 		return EvidencePolicy{}, policyRefuse("pack_id is not this pack's")
 	case f.Owner != "Founder" || (f.Label != "SYNTHETIC" && f.Label != "VALIDATED") || f.Source == "" || f.ValuesVersion == nil || *f.ValuesVersion < 1:
 		return EvidencePolicy{}, policyRefuse("header")
-	case f.MaxAgeSeconds == nil || *f.MaxAgeSeconds < 1 || *f.MaxAgeSeconds > maxApprovalAgeSeconds:
+	case f.MaxAgeSeconds == nil || *f.MaxAgeSeconds < 1 || *f.MaxAgeSeconds > schemaMaxAgeSeconds:
 		return EvidencePolicy{}, policyRefuse("max_age_seconds")
 	}
 	pol := EvidencePolicy{MaxAge: time.Duration(*f.MaxAgeSeconds) * time.Second, AllowedAMR: f.AllowedAMR, PossessionAMR: f.PossessionAMR}
