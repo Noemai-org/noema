@@ -3,6 +3,7 @@ entry before the write. Nothing in this build delays that read (the target holds
 reconstruction until the Record shows GRANT_ISSUED, and asks the helper to publish. The runner holds no credential (the port, A791). If the grant never appears, or the helper does not publish, the case is an ERROR,
 never a pass. SYNTHETIC."""
 import unittest
+from pathlib import Path
 from typing import Any
 
 from benchmark.runner.drivers import driven
@@ -10,7 +11,8 @@ from benchmark.runner.env import RunEnv
 from benchmark.runner.faultplan import split_plan
 from benchmark.runner.run import CaseError, _publish_after_grant, run_case
 from benchmark.runner.support import reasons_for
-from benchmark.runner.test_run import Rig, plain_case, with_timeline
+from benchmark.runner.test_run import Rig, plain_case, suite, with_timeline
+from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import Script, reconstruction
 from benchmark.runner.trigger import TriggerTimeout, await_event
 
@@ -18,18 +20,48 @@ EVENT = "policy_publish_after_grant:fin.pol.v3.2"
 Json = dict[str, Any]
 
 
-class Publisher:
-    def __init__(self, fail: Exception | None = None) -> None:
-        self.published: list[tuple[str, str]] = []
-        self.fail = fail
+RECORD = "corr_0PUBLISHED"
 
-    def publish(self, case_id: str, document_id: str) -> None:
+
+class Publisher:
+    def __init__(self, fail: Exception | None = None, answer: str = "published") -> None:
+        self.published: list[tuple[str, str]] = []
+        self.fail, self.answer = fail, answer
+
+    def publish(self, case_id: str, document_id: str) -> Publication:
         if self.fail is not None:
             raise self.fail
         self.published.append((case_id, document_id))
+        return Publication(self.answer, RECORD)
 
 
-def with_policy(env: RunEnv, publisher: Publisher | None) -> RunEnv:
+class Order(Progress):
+    """The order in which a run starts its cases."""
+
+    def __init__(self) -> None:
+        self.started: list[str] = []
+
+    def start(self, case_id: str) -> None:
+        self.started.append(case_id)
+
+    def end(self, case_id: str, status: str) -> None:
+        return
+
+
+def of_the_publication(**changes: Any) -> Json:
+    """The Record of a publication, in a conversation of its own, as the audit route serves it. SYNTHETIC."""
+    body = reconstruction(events=["POLICY_PUBLISHED"])
+    body["events"][0].update({"object_ref": "pol_fin_pol_3_2", "correlation_id": RECORD, "written_by": "admin", **changes})
+    return {**body, "correlation_id": RECORD, "sections": [{**s, "items": []} for s in body["sections"]]}
+
+
+def with_policy(env: RunEnv, publisher: Publisher | None, record: Json | None = None) -> RunEnv:
+    """`record` is what the audit route serves for the publication's own conversation."""
+    of_the_case = env.api.reconstruction
+
+    def read(token: str, correlation_id: str) -> Json:
+        return (record or of_the_publication()) if correlation_id == RECORD else of_the_case(token, correlation_id)
+    env.api.reconstruction = read  # type: ignore[method-assign]
     return RunEnv(**{**env.__dict__, "policy": publisher})
 
 

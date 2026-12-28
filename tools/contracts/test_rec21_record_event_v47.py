@@ -50,7 +50,8 @@ class TheMemberAndTheTable(unittest.TestCase):
     def test_no_other_payload_gains_the_member(self):
         # The payloads that carry the member, each by its own ruling: GRANT_VOIDED at 4.7 (A1530) and TRIPWIRE_FIRED's own definition at 4.9 (A1768, required when the scope is
         # PRINCIPAL). Each is pinned to the same PrincipalId; every other payload still has no such member.
-        carriers = {"GrantVoidedPayload", "TripwireFiredPayload"}
+        # At 4.15 (A2156) the two forms of TRUST_REFUSED that have no Decision Record to name the principal.
+        carriers = {"GrantVoidedPayload", "TripwireFiredPayload", "TrustRefusedNoIntentPayload", "TrustRefusedSummaryPayload"}
         for name, d in defs().items():
             with self.subTest(name):
                 if name in carriers:
