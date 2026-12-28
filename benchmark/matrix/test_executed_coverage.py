@@ -1,5 +1,5 @@
 """BEN-35 (A2323, REQ-TST-012, AGENT-21): the coverage of the governed-writes matrix is derived from the result IDs of an EXECUTED run, never from the matrix's own case lists.
-A row is COVERED only when every case it names has a COMPLETED result of this run; named but not executed is NOT_RUN; naming no case is UNCOVERED. The guard fails on any row that is not COVERED and on a
+A row is EXECUTED only when every case it names has a COMPLETED result of this run; named but not executed is NOT_RUN; naming no case is UNCOVERED. The guard fails on any row that is not EXECUTED and on a
 skipped test. Each rule is pinned by a planted fault (`plants.py`) that must turn this suite red; a file `.plant/<name>` in the branch applies one in CI (no production source is edited). SYNTHETIC."""
 import json
 import os
@@ -46,13 +46,13 @@ class Derivation(unittest.TestCase):
 
     def test_a_row_is_covered_only_when_every_case_it_names_has_a_completed_result_of_this_run(self) -> None:
         report = self.report(doc(("A-01", ["C1"]), ("A-02", ["C2", "C3"])), [result("C1"), result("C2"), result("C3")])
-        self.assertEqual({"A-01": "COVERED", "A-02": "COVERED"}, report.states)
-        self.assertEqual({"COVERED": 2, "NOT_RUN": 0, "UNCOVERED": 0}, report.totals)
+        self.assertEqual({"A-01": "EXECUTED", "A-02": "EXECUTED"}, report.states)
+        self.assertEqual({"EXECUTED": 2, "NOT_RUN": 0, "UNCOVERED": 0}, report.totals)
 
     def test_a_matrix_that_names_cases_but_has_no_executed_result_covers_nothing(self) -> None:
         report = self.report(doc(("A-01", ["C1"]), ("A-02", ["C2"])), [])
         self.assertEqual({"A-01": "NOT_RUN", "A-02": "NOT_RUN"}, report.states)
-        self.assertEqual(0, report.totals["COVERED"])
+        self.assertEqual(0, report.totals["EXECUTED"])
 
     def test_an_error_result_is_not_an_executed_case(self) -> None:
         report = self.report(doc(("A-01", ["C1"])), [result("C1", "ERROR")])
@@ -70,11 +70,11 @@ class Derivation(unittest.TestCase):
 
     def test_a_row_that_names_no_case_is_uncovered_even_beside_executed_results(self) -> None:
         report = self.report(doc(("A-01", ["C1"]), ("P-08", [])), [result("C1"), result("Z9")])
-        self.assertEqual({"A-01": "COVERED", "P-08": "UNCOVERED"}, report.states)
+        self.assertEqual({"A-01": "EXECUTED", "P-08": "UNCOVERED"}, report.states)
 
     def test_a_result_for_a_case_no_row_names_is_ignored(self) -> None:
         report = self.report(doc(("A-01", ["C1"])), [result("Z9")])
-        self.assertEqual({"COVERED": 0, "NOT_RUN": 1, "UNCOVERED": 0}, report.totals)
+        self.assertEqual({"EXECUTED": 0, "NOT_RUN": 1, "UNCOVERED": 0}, report.totals)
 
     def test_a_result_with_no_case_id_or_no_status_or_unreadable_is_counted_as_a_problem_never_as_executed(self) -> None:
         directory = write_results(self.tmp / "results", [result("C1")])
@@ -88,7 +88,7 @@ class Derivation(unittest.TestCase):
         matrix = load()
         report = executed.coverage(matrix, executed.read_results(write_results(self.tmp / "results", []), RUN))
         self.assertEqual(len(matrix["rows"]), sum(report.totals.values()))
-        self.assertEqual(0, report.totals["COVERED"])
+        self.assertEqual(0, report.totals["EXECUTED"])
         self.assertEqual(sum(1 for r in matrix["rows"] if not r["cases"]), report.totals["UNCOVERED"])
 
 

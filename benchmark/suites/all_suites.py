@@ -82,7 +82,7 @@ def run(out: Path, run_id: str, runner: Callable[[list[str]], int]) -> int:
         (out / "all-run.json").unlink()
     except FileNotFoundError:
         pass
-    rows: list[dict[str, Any]] = [{"suite": s, "run_id": f"{s}-{run_id}", "exit": None, "status": "NOT_RUN", "reason": "not started"} for s in ORDER]
+    rows: list[dict[str, Any]] = [{"suite": s, "run_id": f"{slug(s)}-{run_id}", "exit": None, "status": "NOT_RUN", "reason": "not started"} for s in ORDER]
     _write(out, run_id, rows)
     for i, suite in enumerate(ORDER):
         code = runner(command(suite, rows[i]["run_id"]))

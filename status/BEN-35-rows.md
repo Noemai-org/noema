@@ -11,7 +11,7 @@
 Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the matrix JSON; PR #1909 edits only `stories_s1_s44.v1.json` and the README tail (stacking not needed; a README merge may conflict, resolved by merging main).
 
 ## Session summary
-- What changed: `benchmark/generator/lib_rows.py` (new, 39 cases), `generate_rows`/`ROWS_VERSION 1.5.5`/`rows` command, the matrix `cases` lists, `test_rows_cases.py` (9 tests), and two existing tests made precise: the governed-suite mapping test now counts the rows governed-v1 maps (it asserted "every other row stays uncovered"), and the matrix test builds its own uncovered row. No assertion was weakened.
+- What changed: `benchmark/generator/lib_rows.py` (new, 42 cases for 39 rows), `generate_rows`/`ROWS_VERSION 1.5.5`/`rows` command, the matrix `cases` lists, `test_rows_cases.py` (9 tests), and two existing tests made precise: the governed-suite mapping test now counts the rows governed-v1 maps (it asserted "every other row stays uncovered"), and the matrix test builds its own uncovered row. No assertion was weakened.
 - Why: REQ-TST-012, BEN-35 "cases committed red".
 - Risks: no driver runs these (ERROR in the runner, never a pass). No pinned suite changes: generated-v1, governed-v1, refusal-v1, gw1-v1 and gw1-v2 bytes are asserted unchanged by id disjointness and their own tests.
 - Tests added (REQ-TST-012, INV-05, INV-31 to INV-38): red `0c963688d`; hand mutants killed: resend ALLOW, a prohibited row naming a non-prohibited capability, a matrix link to a missing case.
@@ -55,3 +55,26 @@ Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the m
 | must prove it can fail (A2323) | six plants in `plants.py`, each run in a child process and each must turn the suite red | `EachPlantTurnsTheSuiteRed`; red commit `eeb6048a2`; CI plant marker `.plant/claimed-covered` run linked in the PR comment |
 | Makefile/workflow overlap with #1912 and #1918 | merged both branches (Makefile `.PHONY` kept `bench-rows` and `bench-replay-twice`); no rebase | merge `64cb64502` |
 Not done: no real-stack run (37 rows-v1 cases need the #1588 driver); `executed` is not yet wired into a workflow (the dispatch has no results of a rows run to read until a driver exists). `test_all_suites.py` holds one `skipUnless(make)` and is outside the guarded list, said in `executed.guarded_test_files`.
+
+# Session 2026-12-28 · BEN-35 · review sweep on noema#1923 (BO1)
+
+Merged main. Red commit `1026abf97` (alone: six failures in `benchmark/suites/test_rows_review.py`), then the fix.
+
+| finding | reviewer, date | state | resolution |
+|---|---|---|---|
+| The ruled reason of a REJECT row is not checked by the scorer | SR2 17:45 cond. 1 (blocking) | answered by marking | `BY_DISPOSITION` in `lib_rows.py` requires `EXPLANATION_RENDERED` and no write for every REJECT; `benchmark/matrix/README.md` now says every REJECT row is scored by disposition only and proves no reason. Putting the reason where the scorer checks it is a scorer change (Tier 1) and is OPEN, owner Architect or BO1 on a ruling |
+| A colon in the run ID (`evil-decide_confident_wrong:intent`) is refused by `bench_stack_run.sh:17` | SR2 cond. 2 (blocking) | fixed | `all_suites.run` builds each run ID from `slug(suite)`; the workflow default is `${SUITE//:/_}-gh<run>`; the one existing test that pinned the colon (`test_every_suite_runs_in_order_with_its_own_run_id`) now expects the slug. The same defect is on noema#1912 (`b657c83ef`); this PR carries the fix, #1912 still needs it or this PR must merge first |
+| The dispatch workflow has no Go toolchain | SR2 cond. 2 | fixed | `actions/setup-go` (same pin as `bench-stack-suite.yml`) before the bench step; Tier 1 `.github` push; not run on a runner (a new dispatch cannot run from a branch) |
+| `rows` in `all` makes `all` red by construction | SR2 cond. 3 (blocking) | recorded, not changed | 37 of 42 rows-v1 cases have no driver until the structured-agent driver of #1920 lands, so `all` ends NOT_RUN (exit 3), never a pass. I did not drop `rows` from `all`: that changes what `all` is, and is the Founder's call. OPEN, owner Founder |
+| `read_results` treats COMPLETED as covered | SR2 cond. 4 (blocking) | fixed by naming | the state is now `EXECUTED`; the guard's text and the README say completed is not passed. Not done: a plant for "COMPLETED with a failed verdict", because a result file carries no verdict that this guard reads; a verdict comes from the scorer |
+| Stale PR body | SR2 cond. 5 | fixed | body rewritten (head, CI, review table, what is not done) |
+| `.plant/` unknown names ignored | SR2 non-blocking | fixed | every non-dot file is read; unknown name is a `ValueError`; `test_an_unknown_plant_marker_is_an_error_not_ignored` |
+| README "guard fails on an open row" | SR2 non-blocking | fixed | "when it is run against a results directory" |
+| Stale "39 cases" | SR2 non-blocking | fixed | "42 cases for 39 rows" |
+| Comment claiming a plant "never ran" | SR2 | corrected here | plant `399ae3cee` went red at benchmark job 161179483078 (SR2 read); the earlier comment is out of date |
+| Fintech-only scoring (finding 8), `test_rows_cases.py:91`, the loosened `known` assertion, `make bench-rows` | SR2 non-blocking | OPEN | owner: BO1, follow-up |
+| 12 rows still open; nothing runs the suite | Codex | OPEN | CRASH_DBFAIL P1 to P8 are on noema#1933, CONFORMANCE-01..03 and THIRD_PARTY_AGENT-01 have no case; the suite needs the #1920 driver |
+
+## Pre-work for the next agent
+- Exact next step: when #1920's driver lands, run `rows` and read the executed total; decide with the Founder whether `rows` stays in `all`.
+- Do not touch: the oracle and held-out paths.
