@@ -23,3 +23,11 @@
 ## Pre-work for the next agent
 - Exact next step: the delivery itself (`feat/EXE-18-handoff-delivery`).
 - `handoffGraphVersion` is in the plan's hash. A change of the parameters needs a new version.
+
+# Session 2026-12-28 · EXE-18 handoff graph (IO, review findings on #1717 at head `031fa1b8c`)
+
+| Finding | Answer |
+|---|---|
+| EL P2 (`compose_handoff_graph.go:36-38`): with more than one declared delivery `ActionGraph` returns one graph whose steps all carry the node id `deliver_handoff`; refuse more than one delivery, or use one node per delivery | Fixed: `ActionGraph` refuses with `errOneDelivery` unless exactly one delivery is declared (none or two or the same one twice gives no graph and an error), so a plan hash and a step index are never ambiguous. Red `TestMoreThanOneDeclaredDeliveryGivesNoGraph` (fails first at `compose_handoff_graph_test.go:163`, "two: got 2 steps and error <nil>; want no graph and an error"), then green. The existing planner and plan-source tests, run with the local pgsodium shim (not committed), pass. A pack that declares no delivery never reaches this code (`withHandoffGraph` returns the matter's own graphs). |
+| EL P2 (`compose_handoff_graph.go:14`): `handoffGraphVersion` is bumped by hand and nothing fails if `handoffParams` changes without a bump | Added `TestTheHandoffParamsArePinnedToTheGraphVersion`: it pins the digest of the version and the list of parameter names and facts, so a changed list or version fails until the other and the pin are changed on purpose. It passes at once (a guard for a later change, not a red); I saw it fail with the placeholder digest, whose message names the digest to take. |
+| EL: it is a draft, so NOT READY whatever the code; leaves draft after #1716 merges and the PR is retargeted (A941); HO's A2185 proof that this work is in release A or C; SR2 conditions 1 and 2 (read the two composition files; rebuild on `main`, the base chain ends at #1712) | Not fixable by IO: Ready, retarget, the rebuild and SR2's read are others' (HO, SR2). This push merges #1716's new head into this branch. |
