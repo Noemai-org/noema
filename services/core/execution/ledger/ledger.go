@@ -59,6 +59,14 @@ type Ledger struct {
 	// Log receives the one line of fixed text that Spend writes when the spend lock could not be released cleanly (noema#748, Architect ruling A348 as refined, relayed,
 	// interim). Optional: nil logs nothing. The composition root passes a logger that runs through the mandatory redactor (platform/redaction, PERD 44.2).
 	Log *slog.Logger
+	// Observe is told of a stale-version void once its receipt has committed (EXE-13, A1590), never inside a transaction. Optional: nil observes nothing. Its failure or panic never changes the
+	// result of Complete: it is logged as fixed text and counted through OnObserveFailure.
+	Observe VoidObserver
+	// ObserveTimeout bounds the one read of the grant's principal that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
+	// with no principal.
+	ObserveTimeout time.Duration
+	// OnObserveFailure is called once for each failure of the call to Observe. Optional.
+	OnObserveFailure func()
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 }

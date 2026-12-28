@@ -26,5 +26,9 @@
   "1516": {
     "ruling": "A1322",
     "reason": "GW1: the governed-write packs, connectors, core composition, model fixtures and contracts depend on each other; this pull request only, not a precedent"
+  },
+  "1625": {
+    "ruling": "A1785",
+    "reason": "SEC-20 edits three test files in the outcome_e2e harness directory, which the check counts as a connector (A1169); this pull request only, not a precedent"
   }
 }

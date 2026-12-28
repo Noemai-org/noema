@@ -11,6 +11,7 @@ This file describes what was built. It never defines architecture, requirements 
 | `migrations/`, `platform/db` | Forward-only SQL migrations, per-power roles, immutability triggers; `db.Migrate`, `db.OpenAsRole` | REQ-DATA-001, REQ-AUD-001 | PERD §38, §32.4 |
 | `record/chain` | Append `record-event.v3` events to the per-tenant hash chain inside the caller's transaction; `Verify` | REQ-AUD-001 | PERD v1.17 §32.1, §32.4; SoT §43.6 |
 | `platform/ids` | Prefixed ULIDs from the clock interface | (PERD §32.3) | PERD §32.3 |
+| `platform/sigverify` | Version- and algorithm-aware verifier of grants and Record events: the algorithm is pinned per key ID, HMAC verifies only for replay and audit, a retired key authorises nothing new. Not yet wired into the live path (SEC-19 and SEC-20 do that) | REQ-SEC-005, REQ-AUD-006 | SoT §47.4 (v1.18, F-5) |
 | `execution/controller` | Spend-and-dispatch E1 to E11, classification, sweeper; every dependency is a port | REQ-EXE-001..008 | PERD §27 |
 | `execution/ledger` | Postgres implementation of the controller's `Ledger` and `GrantSource` | REQ-EXE-001, REQ-EXE-002, REQ-EXE-006, REQ-AUD-001 | PERD §27.1 E8, E11 |
 | `execution/bridge` | `CaseDispatcher` (E9) and `CaseRevalidator` (E7) over `adapters.Case`; `GrantExecutor` and `CaseReadBack` for the workflow | REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-CAP-002 | PERD §27, §34.4 |

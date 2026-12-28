@@ -241,8 +241,9 @@ func (r *recoverySurface) Ready() (bool, string) {
 // Fatal delivers the error of a startup pass that could not read its list: the process then exits non-zero (A442).
 func (r *recoverySurface) Fatal() <-chan error { return r.fatal }
 
-// recoveryStates are the investigation states a recovery pass takes up: the in-flight ones, whose last move can be resumed from the Record (the reader's own tests use the same set).
-var recoveryStates = []orchestrator.State{"PLANNED", "EXECUTING", "AWAITING_VERIFICATION"}
+// recoveryStates are the investigation states a recovery pass takes up: the in-flight ones, whose last move can be resumed from the Record (the reader's own tests use the same set). RCV-06
+// (A1434, gap 3) adds RECOVERING and EVALUATING: a run stopped between a verdict and Trust's next decision is taken up again, and ResumeWrite takes only a handoff or a hold there.
+var recoveryStates = []orchestrator.State{"PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "RECOVERING", "EVALUATING"}
 
 // recoveryReader builds the reader of the idle investigations over the orchestrator's per-tenant logins and Trust's own logins (the ALLOW decision is Trust's to read). A part that is
 // absent is a named gap, with no value; a read bound that is given and invalid is the error. The bound has no default (AGENT-16).

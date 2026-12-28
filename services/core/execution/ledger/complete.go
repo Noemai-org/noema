@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -174,7 +177,76 @@ func (l *Ledger) Complete(ctx context.Context, r controller.Receipt) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	if written && r.State == controller.StateRejectedStaleVersion { // the transaction above has committed: the observer is told after it, never inside it (A1590)
+		noteStaleVersion(ctx, staleNote{observer: l.Observe, timeout: l.ObserveTimeout, now: l.Clock.Now, log: l.Log, failed: l.OnObserveFailure,
+			principal: func(c context.Context) (string, error) { return grantPrincipal(c, l.Pool, r.TenantID, r.GrantID) }})
+	}
 	return written, nil
+}
+
+// VoidObserver is told of a stale-version void: the verified principal the grant was issued for (empty when it could not be read) and the instant (EXE-13; A1530, A1590). The tripwire observer
+// implements it; the composition root joins the two.
+type VoidObserver interface {
+	ObserveStaleVersion(principal string, at time.Time)
+}
+
+// staleNote is what noteStaleVersion needs: the observer, the bound of the principal read, the clock, the log and the failure counter (both optional), and the read itself.
+type staleNote struct {
+	observer  VoidObserver
+	timeout   time.Duration
+	now       func() time.Time
+	log       *slog.Logger
+	failed    func()
+	principal func(context.Context) (string, error)
+}
+
+// noteStaleVersion tells the observer of a void that has already committed. It reads the grant's principal on a context of its own, bounded by the timeout and not ended by the caller's context (the
+// receipt is kept whatever becomes of the caller), tells the observer even when the read failed (with no principal, so that a rule that needs one does not fire, A1530), and lets nothing out: a failure
+// or a panic is logged as fixed text, with no value, and counted.
+func noteStaleVersion(ctx context.Context, n staleNote) {
+	if n.observer == nil {
+		return
+	}
+	defer func() {
+		if recover() != nil {
+			n.fail("the observer or the read of the principal panicked")
+		}
+	}()
+	principal := ""
+	if n.timeout <= 0 {
+		n.fail("no timeout for the read of the principal")
+	} else {
+		read, cancel := context.WithTimeout(context.WithoutCancel(ctx), n.timeout)
+		p, err := n.principal(read)
+		cancel()
+		if err != nil {
+			n.fail("the principal could not be read")
+		} else {
+			principal = p
+		}
+	}
+	n.observer.ObserveStaleVersion(principal, n.now())
+}
+
+func (n staleNote) fail(why string) {
+	if n.failed != nil {
+		n.failed()
+	}
+	if n.log != nil {
+		n.log.Warn("tripwire: a stale-version void was not observed cleanly: " + why)
+	}
+}
+
+// grantPrincipal is the principal_id the grant carries, which it took from the authenticated session (INV-12).
+func grantPrincipal(ctx context.Context, pool *pgxpool.Pool, tenantID, grantID string) (string, error) {
+	var principal *string
+	if err := pool.QueryRow(ctx, `SELECT json->>'principal_id' FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`, tenantID, grantID).Scan(&principal); err != nil {
+		return "", err
+	}
+	if principal == nil {
+		return "", errors.New("the grant has no principal")
+	}
+	return *principal, nil
 }
 
 // Dispatching lists spent attempts that have no receipt: the sweeper's input (PERD 27.1, EC-E09).

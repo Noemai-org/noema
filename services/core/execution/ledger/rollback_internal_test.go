@@ -5,10 +5,13 @@ package ledger
 // transaction), and it must not wait forever when the server does not answer. Everything is SYNTHETIC.
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -138,6 +141,130 @@ func TestALedgerWithoutARollbackBoundRefusesToStartATransaction(t *testing.T) {
 	err := l.inTx(ctx, pgx.ReadCommitted, nil)
 	if err == nil || !errors.Is(err, errNoRollbackBound) {
 		t.Fatalf("inTx with no rollback bound: %v, want errNoRollbackBound", err)
+	}
+}
+
+// EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-07, INV-12, INV-21; A1530, A1590): the writer tells the tripwire observer of a stale-version void after its receipt committed, with the grant's
+// verified principal and the writer's clock; the observer's failure, panic or slowness never changes the result; a failure is logged without a value and counted. SYNTHETIC values (AGENT-25).
+
+type noteSeen struct {
+	principal string
+	at        time.Time
+}
+
+type noteObserver struct {
+	got   []noteSeen
+	panic any
+}
+
+func (o *noteObserver) ObserveStaleVersion(principal string, at time.Time) {
+	if o.panic != nil {
+		panic(o.panic)
+	}
+	o.got = append(o.got, noteSeen{principal, at})
+}
+
+var noteAt = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC) // SYNTHETIC clock
+
+type noteRun struct {
+	obs      *noteObserver
+	failures int
+	logs     bytes.Buffer
+}
+
+func (n *noteRun) note(ctx context.Context, timeout time.Duration, principal func(context.Context) (string, error)) {
+	noteStaleVersion(ctx, staleNote{observer: n.obs, timeout: timeout, now: func() time.Time { return noteAt }, log: slog.New(slog.NewJSONHandler(&n.logs, nil)),
+		failed: func() { n.failures++ }, principal: principal})
+}
+
+func principalIs(p string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return p, nil }
+}
+
+func TestNoteAStaleVersionVoidTellsTheObserverTheGrantsPrincipalAndTheClock(t *testing.T) { // A1530: the principal of the grant, never the writer
+	n := &noteRun{obs: &noteObserver{}}
+	n.note(context.Background(), time.Second, principalIs("usr_100"))
+	if len(n.obs.got) != 1 || n.obs.got[0].principal != "usr_100" || !n.obs.got[0].at.Equal(noteAt) || n.failures != 0 {
+		t.Fatalf("observed %+v, failures %d", n.obs.got, n.failures)
+	}
+}
+
+func TestNoteWithNoObserverDoesNothingAndCountsNothing(t *testing.T) {
+	n := &noteRun{}
+	noteStaleVersion(context.Background(), staleNote{timeout: time.Second, now: func() time.Time { return noteAt }, failed: func() { n.failures++ }, principal: principalIs("usr_100")})
+	if n.failures != 0 {
+		t.Fatalf("%d failures", n.failures)
+	}
+}
+
+func TestNoteAPanickingObserverNeverEscapesAndIsLoggedWithoutAValueAndCounted(t *testing.T) { // A1590
+	n := &noteRun{obs: &noteObserver{panic: "SYNTHETIC-PANIC-VALUE usr_100 grt_0001"}}
+	n.note(context.Background(), time.Second, principalIs("usr_100"))
+	if n.failures != 1 {
+		t.Fatalf("%d failures counted, want 1", n.failures)
+	}
+	if n.logs.Len() == 0 {
+		t.Fatal("the failure was not logged")
+	}
+	for _, leak := range []string{"SYNTHETIC-PANIC-VALUE", "usr_100", "grt_0001", "ten_aa"} {
+		if strings.Contains(n.logs.String(), leak) {
+			t.Errorf("the log carries %q: %s", leak, n.logs.String())
+		}
+	}
+}
+
+func TestNoteAFailedLookupStillTellsTheObserverWithNoPrincipalAndCountsTheFailure(t *testing.T) { // a rule that needs a principal then does not fire (A1530)
+	n := &noteRun{obs: &noteObserver{}}
+	n.note(context.Background(), time.Second, func(context.Context) (string, error) { return "", errors.New("synthetic lookup failure") })
+	if len(n.obs.got) != 1 || n.obs.got[0].principal != "" || n.failures != 1 {
+		t.Fatalf("observed %+v, failures %d", n.obs.got, n.failures)
+	}
+	if strings.Contains(n.logs.String(), "synthetic lookup failure") {
+		t.Errorf("the log carries the error text: %s", n.logs.String())
+	}
+}
+
+func TestNoteTheLookupIsBoundedAndSurvivesTheCallersCancelledContext(t *testing.T) { // the receipt is already committed: the caller's context says nothing about this
+	n := &noteRun{obs: &noteObserver{}}
+	var hadDeadline, cancelled bool
+	caller, cancel := context.WithCancel(context.Background())
+	cancel()
+	n.note(caller, 50*time.Millisecond, func(c context.Context) (string, error) {
+		_, hadDeadline = c.Deadline()
+		cancelled = c.Err() != nil
+		return "usr_100", nil
+	})
+	if !hadDeadline {
+		t.Fatal("the lookup had no deadline")
+	}
+	if cancelled || len(n.obs.got) != 1 {
+		t.Fatalf("the lookup ran on a cancelled context (%v) or the observer saw %+v", cancelled, n.obs.got)
+	}
+}
+
+func TestNoteALookupThatNeverReturnsIsCutAtTheTimeout(t *testing.T) {
+	n := &noteRun{obs: &noteObserver{}}
+	done := make(chan struct{})
+	go func() {
+		n.note(context.Background(), 30*time.Millisecond, func(c context.Context) (string, error) { <-c.Done(); return "", c.Err() })
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the lookup was not cut at the timeout")
+	}
+	if n.failures != 1 || len(n.obs.got) != 1 {
+		t.Fatalf("failures %d, observed %+v", n.failures, n.obs.got)
+	}
+}
+
+func TestNoteWithNoTimeoutThereIsNoLookupAndTheFailureIsCounted(t *testing.T) { // no default (AGENT-16): a missing value never reads as unbounded
+	n := &noteRun{obs: &noteObserver{}}
+	called := false
+	n.note(context.Background(), 0, func(context.Context) (string, error) { called = true; return "usr_100", nil })
+	if called || n.failures != 1 || len(n.obs.got) != 1 || n.obs.got[0].principal != "" {
+		t.Fatalf("lookup called %v, failures %d, observed %+v", called, n.failures, n.obs.got)
 	}
 }
 

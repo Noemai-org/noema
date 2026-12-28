@@ -36,6 +36,7 @@ func (e *evaluation) governedGate(ctx context.Context, r decide.ResolvedIntent) 
 	if !ans.Governed {
 		return decide.Decision{}, false, nil
 	}
+	e.late.governedWrite = true // A1436: whatever this answer is, the write is governed
 	switch ans.Disposition {
 	case finality.Eligible:
 		if ans.ReasonCode != "" || ans.Reserve < 0 || (ans.Reserve > 0 && ans.Unit == "") {

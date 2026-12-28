@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/lattice"
@@ -24,6 +26,12 @@ type ExposureReader interface {
 	Read(ctx context.Context, tenantID, unit string) (used, limit int64, declared bool, err error)
 }
 
+// SlotHolds answers whether the effect slot of an action already holds an earlier dispatch whose outcome is not resolved (RCV-06, A1437): the Execution side's read-only slot view
+// (executionSide.Slots), over the tenant's own execution login. It writes nothing.
+type SlotHolds interface {
+	Unresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
+}
+
 // governedGate is one pack's gate.
 type governedGate struct {
 	pack     *trustpack.Pack
@@ -31,6 +39,10 @@ type governedGate struct {
 	limits   finality.GovernedLimits
 	compens  map[string]bool // capabilities declared COMPENSATING
 	exposure ExposureReader
+	// families is the slot family of each governed capability (the descriptor's `governed_write.slot_key.family`), and slots the slot view the composition plugs in once the Execution side's
+	// logins exist (plugGovernedSlots). With no slot view the gate cannot tell whether an earlier dispatch is unresolved, so it answers nothing and the evaluation fails closed (A1437).
+	families map[string]string
+	slots    SlotHolds
 	// report says which branch of Evaluate answered, as a name from a fixed vocabulary and never a value (A1401, AGENT-13). Nil says nothing. It changes no answer.
 	report func(branch, held string)
 }
@@ -72,7 +84,11 @@ func newGovernedGate(p *trustpack.Pack, meter ExposureReader) (*governedGate, er
 	if tables != 1 || sets != 1 || r.Reject == "" || r.NotEstablished == "" || r.EnvelopeFull == "" {
 		return nil, ErrGovernedGate
 	}
-	return &governedGate{pack: p, table: table, limits: limits, compens: compens, exposure: meter}, nil
+	families, err := slotFamilies(p.PackBytes())
+	if err != nil {
+		return nil, ErrGovernedGate
+	}
+	return &governedGate{pack: p, table: table, limits: limits, compens: compens, exposure: meter, families: families}, nil
 }
 
 // Evaluate answers the question. The remedy's magnitude is the plan step's, in the unit of the pack's limits; any other unit, no magnitude or a classification the table does not know
@@ -103,6 +119,16 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	}
 	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
 		return escalate("no_original_ref_or_watch", reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
+	}
+	// A1437: an earlier dispatch of this action whose outcome is not resolved (its slot is still held with no finding of absence) means the absence the table needs is not established. No new
+	// write is allowed for it: a person decides, by the existing branch and with the pack's existing code. A slot that cannot be read fails closed.
+	held, err := g.slotHeld(ctx, q)
+	if err != nil {
+		say("slot_unreadable")
+		return intake.GovernedAnswer{}, ErrGovernedGate
+	}
+	if held {
+		return escalate("earlier_dispatch_unresolved", reasons.NotEstablished)
 	}
 	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
 	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
@@ -143,6 +169,49 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		say("decided:" + strings.ToLower(string(res.Disposition)))
 	}
 	return ans, nil
+}
+
+// slotHeld derives the step's slot key as the grant would (platform/slotkey: the capability's family and the step's evidence-resolved target) and asks the slot view. A governed capability with no
+// family, a target that forms no key, or no slot view is an error: the gate never guesses that a slot is free.
+func (g *governedGate) slotHeld(ctx context.Context, q intake.GovernedQuery) (bool, error) {
+	family, ok := g.families[q.CapabilityID]
+	if !ok || g.slots == nil {
+		return false, ErrGovernedGate
+	}
+	key, err := slotkey.Derive(family, q.Step.TargetRef)
+	if err != nil {
+		return false, ErrGovernedGate
+	}
+	return g.slots.Unresolved(ctx, q.TenantID, key)
+}
+
+// plugGovernedSlots gives the governed-write gate of a Trust service its slot view over the Execution side's per-tenant views, once they exist (A1437), each read bounded by the gate's own
+// read timeout (the one its exposure reader has). A service with no governed gate, or no views, plugs nothing, and a governed write then fails closed at the gate.
+func plugGovernedSlots(svc *intake.Service, views map[string]slotReader) {
+	if svc == nil || len(views) == 0 {
+		return
+	}
+	if g, ok := svc.Governed.(*governedGate); ok && g != nil {
+		if r, ok := g.exposure.(poolExposureReader); ok && r.Timeout > 0 {
+			g.slots = tenantSlots{views: views, timeout: r.Timeout}
+		}
+	}
+}
+
+// tenantSlots is SlotHolds over one view per tenant. A tenant with no view is an error, never another tenant's answer (INV-12).
+type tenantSlots struct {
+	views   map[string]slotReader
+	timeout time.Duration
+}
+
+func (t tenantSlots) Unresolved(ctx context.Context, tenantID, slotKey string) (bool, error) {
+	v, ok := t.views[tenantID]
+	if !ok || v == nil {
+		return false, ErrGovernedGate
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
+	return v.SlotUnresolved(ctx, tenantID, slotKey)
 }
 
 // packMagnitudes is trustport.Magnitudes over a pack: the parameter is the one the capability's descriptor names as its magnitude bound, the unit is the one of the pack's governed limits. A capability

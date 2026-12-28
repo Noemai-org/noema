@@ -437,6 +437,9 @@ func (c *Connector) renamed(kind string, body []byte) ([]byte, error) {
 
 // Apply sends one governed write. A command, subject or parameter the binding does not hold is refused and nothing is sent.
 func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	if !strings.HasPrefix(string(req.SchemaVersion), "1.") { // this connector speaks action-connector.v1 only; a new major is another contract
+		return refused("UNSUPPORTED_CONTRACT_VERSION")
+	}
 	if req.TenantId != c.tenant {
 		return refused("TENANT_MISMATCH")
 	}
@@ -505,10 +508,18 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 	}
 	out, err := c.renamed(kind, a.body)
 	var checked contracts.ActionConnectorV1ApplyResponse
-	if err != nil || !a.synthetic || json.Unmarshal(out, &checked) != nil {
+	if err != nil || !a.synthetic || !ofContractV1(out) || json.Unmarshal(out, &checked) != nil {
 		return unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE)
 	}
 	return checked
+}
+
+// ofContractV1 reports whether an answer says it is a message of action-connector.v1: an answer of another major version is not read, whatever else it holds.
+func ofContractV1(raw []byte) bool {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	return json.Unmarshal(raw, &head) == nil && strings.HasPrefix(head.SchemaVersion, "1.")
 }
 
 // FindEffect passes on the target's answer. Anything else, silence included, is NOT_YET_KNOWN (INV-37).
@@ -525,7 +536,7 @@ func (c *Connector) FindEffect(ctx context.Context, req contracts.ActionConnecto
 	}
 	out, err := c.renamed(kind, a.body)
 	var checked contracts.ActionConnectorV1FindEffectResponse
-	if err != nil || json.Unmarshal(out, &checked) != nil {
+	if err != nil || !ofContractV1(out) || json.Unmarshal(out, &checked) != nil {
 		return notYet
 	}
 	return checked

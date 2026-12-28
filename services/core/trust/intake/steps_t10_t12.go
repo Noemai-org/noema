@@ -441,7 +441,11 @@ func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent
 			return decide.FailStep(errAnswer)
 		}
 		if c.Used >= c.Limit {
-			return escalateCore(r, "DISPATCH_BUDGET_EXHAUSTED", passed())
+			res := escalateCore(r, "DISPATCH_BUDGET_EXHAUSTED", passed())
+			// A1436: the A1405 rule covers every ESCALATE of a governed write, whatever its cause. The governed gate of T11 has said the write is governed, so this ESCALATE is a Record-only
+			// handoff as well, and no escalation workflow follows it. The flag is read only for a result that is an ESCALATE (intake.go), so a step that failed is not marked.
+			e.late.governedEscalate = e.late.governedWrite
+			return res
 		}
 	}
 	return decide.Continue()

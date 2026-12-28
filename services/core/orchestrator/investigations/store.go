@@ -288,6 +288,9 @@ func (s *Store) PrincipalOf(ctx context.Context, sess orchestrator.Session, inve
 type Snapshot struct {
 	State     orchestrator.State
 	Principal string
+	// Version and CorrelationID are the row's own (RCV-06, gap 4): the end of an escalation case moves the row by a change made against this version, for this correlation only.
+	Version       int64
+	CorrelationID string
 }
 
 // Read is the read-only method of the investigation route (A243): the state and the principal of one investigation of the session's tenant, in a read-only transaction. It
@@ -311,15 +314,17 @@ func (s *Store) Read(ctx context.Context, sess orchestrator.Session, investigati
 		return Snapshot{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
 	}
 	defer rollback(ctx, tx)
-	var state, principal string
-	err = tx.QueryRow(ctx, `SELECT state, principal_ref FROM investigation WHERE tenant_id = $1 AND investigation_id = $2`, sess.TenantID, investigationID).Scan(&state, &principal)
+	var state, principal, corr string
+	var version int64
+	err = tx.QueryRow(ctx, `SELECT state, principal_ref, state_version, correlation_id FROM investigation WHERE tenant_id = $1 AND investigation_id = $2`, sess.TenantID, investigationID).
+		Scan(&state, &principal, &version, &corr)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Snapshot{}, ErrNoInvestigation
 	}
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("%sread: %w", errPrefix, err)
 	}
-	return Snapshot{State: orchestrator.State(state), Principal: principal}, nil
+	return Snapshot{State: orchestrator.State(state), Principal: principal, Version: version, CorrelationID: corr}, nil
 }
 
 // ErrNoRecordedSession marks an investigation whose row carries no principal role and authn reference (a row from before migration 0036): recovery refuses it.

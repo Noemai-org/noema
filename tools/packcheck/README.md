@@ -5,6 +5,7 @@ Date: 2026-12-06 · Status: built and in CI; the pack checker (validate and mani
 ## What this is for
 
 A pack is the data file set that tells the core what a domain's intents, policies, capabilities and action graphs are. Packs are data, never code (SoT section 51). `packcheck` checks a pack before it is loaded: the shape, the references, the predicates, the graphs, the routing and the file manifest. The pack authors and CI call it; the core does not import it. It is one code path (`checks.py`) for the command line, the tests and CI.
+- Units (A946, N18): a pack whose `schema_version` has major 2 or 3 (`has_units_contract`, which compares the major as text and never converts it to an integer) that has a Quantity slot and no `units[]` fails check `units`. A pack.v1 is not refused (the gate keeps its transitional check for pack.v1 only; debt entry in `status/UND-19-n18.md`). Tests: `test_pack_units.py`.
 
 ## Tasks and requirements
 

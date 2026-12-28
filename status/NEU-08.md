@@ -67,23 +67,23 @@ The neutrality guard cannot see this class of leak. Its `terms` list holds verti
 
 | # | Piece (file:lines) | Class | Reason (what the code does) | Guarantee that depends on it |
 |---|---|---|---|---|
-| 1 | `services/core/orchestrator/conversation.go:129-134`, `runwrite.go:164-169` | L | Every ESCALATE decision, read or write, calls `startEscalation` once ESCALATING is on the Record. So ESCALATE always means "start the case workflow". | NODUP (one start per disposition), REC (Record first) |
+| 1 | `services/core/orchestrator/conversation.go:134-139`, `runwrite.go:230-235`, `escalation.go:54-79` | L | A non-governed ESCALATE, read or write, calls `startEscalation` once ESCALATING is on the Record, and that starts the case workflow with the pack's queue (`escalation.go:61-77`). Not every ESCALATE: a governed ESCALATE returns before any start (`escalation.go:55-57`, A1405's Record-only handoff; A1405 is replaced by A1851, which the code does not yet implement), and a runner with no Escalation port starts nothing (`:58-60`). (Corrected 2026-12-24.) | NODUP (one start per disposition), REC (Record first) |
 | 2 | `services/core/orchestrator/escalation.go:18-36,53-75` | L | `EscalationRequest.Queue` and the `EscalationQueues` port. `queueName` (`:36`) fixes a queue's shape in the orchestrator. With no queue, nothing starts (`:61-70`): a pack without queue routing cannot hand off at all. | NODUP (the workflow id comes from `DispositionDecisionID`, `:14`) |
 | 3 | `services/core/workflows/escalate.go:11-13,49-64,84-91,116-119,138-205` | L | The workflow `EscalateCase`: create, then `ReadBackCase` by key, then the evidence grant and write, then the route grant and write. `CaseView` holds `CaseID`, `OwnerQueue` and `VersionToken`. The step names `record_investigation_evidence` and `route_to_internal_owner` (`:116-119`) and the literal `"create_escalation_case"` (`:149`) are pack node ids. | VBK (`verifiedStop`, `:210-231`); NRG (each write on its own grant, `:143,167,183`); NODUP (stop on void or replay, `:211-216`) |
 | 4 | `services/core/workflows/activities.go:13-33,37-44,54-60` | L | The activity ports are a `CaseReader` (`ReadCaseByKey`) and a `RouteGrantIssuer`; the `EvidenceGrantIssuer` takes a `RouteGrantRequest`. | VBK (the read-back by key) |
 | 5 | `services/core/workflows/options.go:12-17` | N | Write activities run with `MaximumAttempts: 1`; an undeclared activity gets the same. Generic. | NRG |
-| 6 | `services/core/cmd/core/compose_escalation.go:61-113` (`escalationQueues.QueueFor`) | L | Computes the SLA phase of the admitted node's clocks, then picks `OwnerQueue` from the pack's priority routing. A node with no clock gives `ErrEscalationQueue` (`:90-92`), so no escalation starts. | None. Fail closed (A660), but a correctness rule, not an execution guarantee. |
+| 6 | `services/core/cmd/core/compose_escalation.go:61-112` (`escalationQueues.QueueFor`, `:76`) | L | Computes the SLA phase of the admitted node's clocks, then picks `OwnerQueue` from the pack's priority routing (`:110`). A node with no clock gives `ErrEscalationQueue` (`:90-91`), so no escalation starts. (Lines corrected 2026-12-24.) | None. Fail closed (A660), but a correctness rule, not an execution guarantee. |
 | 7 | `services/core/cmd/core/compose_escalation.go:125-165` (`escalationStart.Start`) | L | Asks Trust for a decision on `bridge.CapCreateEscalationCase`, a fin id (`:149`). Starts the workflow; `WorkflowExecutionAlreadyStarted` is treated as "already started" (`:160-163`). | NODUP (one start per disposition); NRG (an ALLOW must carry exactly one grant, `:153-158`) |
 | 8 | `services/core/cmd/core/compose_escalation.go:167-191` (`evidenceGrantIssuer`) | L | Decides `bridge.CapRecordInvestigationEvidence`, a fin id (`:179`), and requires a `CaseID` (`:174`). | NRG |
 | 9 | `services/core/cmd/core/compose_escalation.go:193-215` (`grantVerifier`) | N | Asks Outcome for the verdict of one grant, as the recorded session. Generic. | VBK |
 | 10 | `services/core/cmd/core/compose_escalation.go:246-276` (`plugEscalationPlan`) | N | Builds the escalation set from the WRITE nodes of the configured graph. No capability id in code. | REC (INV-25: the disposition authorises only these writes) |
 | 11 | `services/core/cmd/core/worker_start.go:23-28,53-57,62-86` | L | `EscalationStart` carries `PlannedQueue`. Starts `EscalateCase` with `RecordEvidence: true` (`:77-78`), under the workflow id `escalate_<tenant>_<decision>` with `REJECT_DUPLICATE` (`:55-57,79-80`). | NODUP (the deterministic workflow id) |
 | 12 | `services/core/cmd/core/worker.go:107-110`, `wire_worker.go:19,127`, `worker_run.go:62` | L | The worker registers exactly one workflow, `EscalateCase`. | Durable continuation (INV-30); VBK inside the workflow |
-| 13 | `services/core/cmd/core/wire_worker_ports.go:45,60-95,122-154` | L | `routeGrantIssuer` requires a case id, version token and owner queue (`:77-80`), and always decides `bridge.CapRouteToInternalOwner` (`:83`). It builds the workflow's case read-back. | NRG; VBK (the read-back) |
+| 13 | `services/core/cmd/core/wire_worker_ports.go:45,60-96,123-167` | L | `routeGrantIssuer` requires a case id, version token and owner queue (`:77-81`), and always decides `bridge.CapRouteToInternalOwner` (`:83`). It builds the workflow's case read-back (`:123`, `buildEscalatePorts` `:137-167`). (Lines corrected 2026-12-24.) | NRG; VBK (the read-back) |
 | 14 | `services/core/cmd/core/compose_workeracts.go:45-51,71-140` | L | `DecideRoute` refuses when `CaseID==""`, sends `CaseID` and `OwnerQueue` to `DecideStep`, and builds `EscalateActivities`. | NRG; REC (the disposition link) |
 | 15 | `services/core/cmd/core/compose.go:64-67,477,503,618-633,706,746-779`, `compose_surfaces_runner.go:27-28` | L | The composition root wires `Escalation` and `EscalationQueues` into the runner, and plugs in the plan, the starter and the queue port. | NODUP |
 | 16 | `services/core/orchestrator/portadapters/trust/routedecider.go:38-53,100-117,160-165` | L | `RouteRequest` has fixed `CaseID` and `OwnerQueue` fields. `facts["case_id"]` is set (`:162-163`). The route step's parameter hash binds those two names. | REC (the disposition link on each step); NRG |
-| 17 | `services/core/cmd/core/compose_verifier.go:423` | L | `FollowUp: capabilityID == bridge.CapRouteToInternalOwner`: a fin id decides which key the verifier reads (A1317). | VBK for the route step |
+| 17 | `services/core/cmd/core/compose_verifier.go:484` | L | `FollowUp: capabilityID == bridge.CapRouteToInternalOwner`: a fin id decides which key the verifier reads (A1317). (Line corrected 2026-12-24; it was `:423`.) | VBK for the route step |
 | 18 | `services/core/execution/bridge/dispatch.go:14-25,54-87,116-145` | L | `CaseDispatcher` switches on four fin capability ids, with per-capability input builders. The generic replacement is `BoundDispatcher` (A1047), plus the generic connector port of EXE-16 "after G1" (`bridge/bound.go:12-16`). | NODUP (the idempotency key is passed through, `:131`); one call per Dispatch |
 | 19 | `services/core/execution/bridge/revalidate.go:14-19,39-48,56-140` | L | `CaseRevalidator` hard-codes the fact names `case_status`, `case_version`, `open_cases` and `existing_complaint_reference`, and switches on fin capability ids. | NODUP ("no open case for this subject and epoch"); the conditional write on the version token |
 | 20 | `services/core/execution/bridge/site.go:10-43`, `execution/casesource/casesource.go:36,55` | L | The `Site` interface is generic, but its only production implementation is `CaseSite`: Execution's only write site is the case system. | One call per dispatch, with a key; INV-03 (no client, no call) |
@@ -103,7 +103,7 @@ The neutrality guard cannot see this class of leak. Its `terms` list holds verti
 | 29 | `services/core/evidence/portread/cases.go:3-8,26-28,49-100,148-206,236-239` | L | Hard-codes two list kinds, case and complaint (`CaseSources{Case, Complaint}`, `FindComplaints`). Builds rows with `case_id`, `owner_queue`, `priority`, `reason_code` and `complaint_ref`. | NODUP (feeds T10's "no case or complaint for this subject and epoch"); INV-19 (an incomplete list is UNKNOWN) |
 | 30 | `services/core/evidence/standinsource/sources.go:16-22,32,58-68` | L | Deployment settings name a `Case` and a `Complaint` source. | As 29 |
 | 31 | `services/core/cmd/core/compose_evidence_settings.go:21-23,31-32,40,66-68,81-82`, `compose_evidence_adapter.go:83,91` | L | Environment settings and wiring for the case and complaint evidence roles. | As 29 |
-| 32 | `services/core/trust/recorder/sla_event.go:15-16,60` | L | The Record event `SLA_EVALUATED` carries `Priority` and `OwnerQueue`; `ownerQueueRe` checks the queue's shape. | REC (append first, EC-E16) |
+| 32 | `services/core/trust/recorder/sla_event.go:15-16,58-60` | L | The Record event `SLA_EVALUATED` carries `Priority` (`:58`) and `OwnerQueue` (`:60`); `ownerQueueRe` checks the queue's shape (`:15-16`). A1862 takes queue and priority out of this payload before TRU-06 emits it. (Lines corrected 2026-12-24.) | REC (append first, EC-E16) |
 | 33 | `services/core/explanation/factsource/factsource.go:22-46,153-177`, `formats.go:34,50`, `vocabulary.go:39,76,105`, `rowreader/source.go:247-270` | L (low) | `CaseRow`, and the fact kinds `CaseRef`, `CaseTeam` and `CaseClock`; maps an owner queue to a team name. | None. Explanation is never imported by decision, grant or verdict code. |
 | 34 | `services/core/cmd/core/compose_explainer_facts.go:16,35` | L (low) | Passes an empty `OwnerQueues` map. | None |
 | 35 | `services/model/noema_model/contracts/sla_evaluated_payload_v1.py:48,51` (generated from `contracts/schemas`) | L (contract) | `owner_queue` is a field of a universal Record event payload. | REC |
@@ -147,7 +147,7 @@ The neutrality guard cannot see this class of leak. Its `terms` list holds verti
 | 73 | `services/model/noema_model/understanding/resolution/{config.py:78,111,127, ranking.py:9,153, types.py:19}`, `understanding/compiler/packconfig.py:27,195`, `contracts/intent_node_v1.py`, `intent_node_v2.py:64` | N | A ranking limit; ranking never escalates. | None |
 | 74 | `services/model/noema_model/contracts/{action_graph_v1.py, pack_v1.py, pack_v2.py}` | N | Earlier versions of the same generated schemas. | None |
 | 75 | `services/core/outcome/verifier/{verifier.go:251-255, types.go:93-94,164-166}`, `outcome/request/request.go:96-97,165` | N | The generic `FollowUp` flag (A1317); it reads by key with no case term. The leak is only where the flag is set (row 17). | VBK |
-| 76 | `services/core/execution/bridge/bound.go:12-16` with `cmd/core/compose_writepath.go:225-243` | N | `BoundDispatcher` takes the binding table from the pack's descriptors (A1047). It is the generic gate that should replace row 18's switch. | INV-03; NO_ADAPTER_FOR_CAPABILITY |
+| 76 | `services/core/execution/bridge/bound.go:11-21` with `cmd/core/compose_writepacks.go:168-201` (`writePathDispatcherOf`) | N | `BoundDispatcher` takes the binding table from the pack's descriptors (A1047). It is the generic gate that should replace row 18's switch. It is used only when a served pack has descriptors at v3 (`compose_writepacks.go:176-184`); otherwise the old dispatcher stays (row 18, `bridge/dispatch.go:39-81`). (Corrected 2026-12-24: the composition moved out of `compose_writepath.go`.) | INV-03; NO_ADAPTER_FOR_CAPABILITY |
 
 ### 2.3 Pack, benchmark and graphs
 
@@ -526,3 +526,28 @@ Both ESCALATE cases then ended `NOT_SETTLED: still unavailable after 60s`; the i
 - Open questions (owner): who owns G1 to G4 (Architect, §13).
 - Files to read first: §14 of this file; `orchestrator/runwrite.go:234-300`; `workflows/escalate.go:138-238`.
 - Do not touch: anything in noema#1516's diff; the three fin capabilities (A1399 item 2).
+
+
+# Session 2026-12-24 07:00 WAT · NEU-08 · the recheck of eight rows (A1850 to A1900 record, §7; noema#183), Voice Engineer
+
+## Session summary
+- What changed: rows 1, 6, 13, 16, 17, 27, 32 and 76 of the first table, rechecked against `main` `78a91b241` and corrected in place where they were wrong. Each corrected row says so.
+  | Row | Result |
+  |---|---|
+  | 1 | **Corrected.** Lines moved (`conversation.go:134-139`, `runwrite.go:230-235`). The claim "ESCALATE always means start the case workflow" was wrong: a governed ESCALATE returns before any start (`escalation.go:55-57`, A1405), and a runner with no Escalation port starts nothing. Class L stands for the non-governed path. |
+  | 6 | Lines corrected (`:61-112`; no clock `:90-91`). Claim and class unchanged. |
+  | 13 | Lines corrected (`:45,60-96,123-167`). Claim and class unchanged. |
+  | 16 | **Holds** as written (`routedecider.go:38-53,100-117,160-165`; `case_id` at `:162-163`). |
+  | 17 | Line corrected (`:423` to `:484`). Claim and class unchanged. |
+  | 27 | **Holds** as written (`routing.go:30-46,84-97,100-122`). |
+  | 32 | Lines made exact (`:15-16,58-60`). Notes A1862 (queue and priority leave the payload before TRU-06 emits it). |
+  | 76 | **Corrected.** The composition moved from `compose_writepath.go:225-243` to `compose_writepacks.go:168-201`, and `BoundDispatcher` is used only when a served pack has v3 descriptors; otherwise row 18's dispatcher stays. Class N stands. |
+- Why: the Architect's order of 24 Dec 2026, posted for V by the Steward on noema#183 (A771: the file is V's).
+- Risks, and how they are contained: documents only. The audit's design section was written against A1405, which A1851 replaces (interim, docs#432 not yet merged); this recheck corrects the eight rows only and does not rewrite the design.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for these rows. The design section (a pack with no case concept) is superseded in part by A1851 to A1884; NEU-11's suite tests the one-step handoff pack instead.
+- Open questions (owner): none.
+- Files to read first: the rows above, then `docs/decisions/DEC-2026-12-24-rulings-a1850-a1876.md` in `docs` (docs#432).
+- Do not touch: the code; this audit changes no code.

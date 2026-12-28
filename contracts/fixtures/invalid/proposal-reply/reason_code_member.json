@@ -1,0 +1,13 @@
+{
+  "proposal_id": "prp_SYNTHETIC01",
+  "correlation_id": "corr_SYNTHETIC01",
+  "record_ref": "recev_SYNTHETIC01",
+  "deduplicated": false,
+  "progress": "EXECUTION_STARTED",
+  "decision": {
+    "decision_id": "dec_SYNTHETIC01",
+    "outcome": "ALLOW",
+    "reason_classes": []
+  },
+  "reason_code": "WRITES_DISABLED"
+}
