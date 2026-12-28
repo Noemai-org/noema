@@ -238,6 +238,10 @@
    "superseded_by": "contracts/schemas/trust-limits.v3.json",
    "reason": "Superseded by trust-limits.v3.json; no new schema, record or code may depend on it (A1383)."
   },
+  "packs/schemas/explanation_vocabulary.v1.json": {
+   "superseded_by": "packs/schemas/explanation_vocabulary.v2.json",
+   "reason": "Superseded by explanation_vocabulary.v2.json (A2307, A2308, AGENT-15): the explainer tells no work-item facts and says action where v1 said case. The v1 file is not edited. The core reads v2 only: it refuses a vocabulary whose schema_version is not 2.0 (factsource test, case 'version 1'), and every pack's vocabulary, the frozen work-item pack's included, is version 2.0, so no data file uses v1. No new schema, record or code may depend on it (A1383)."
+  },
   "packs/schemas/manifest.v1.json": {
    "superseded_by": "packs/schemas/manifest.v3.json",
    "reason": "Superseded by manifest.v3.json; no new schema, record or code may depend on it (A1383). manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3."
@@ -262,7 +266,8 @@
   "contracts/schemas/intent-object.v4.json": "Not legacy (BEN-39 P1c, A1490): intent-object.v5 is v4 plus only the Mode 2 proposal source and the agent members; v4 stays the Mode 1 intent (the gate, the intent store and Trust read v3 and v4 for every Mode 1 turn). It becomes legacy when a ruling moves Mode 1 to v5.",
   "contracts/schemas/record-event.v5.json": "Not legacy (BEN-39 P1d, A1490): record-event.v6 is v5 plus only the three Mode 2 event types, the three Mode 2 SecurityKinds and their payloads; v5 carries every other definition byte for byte and its signing label is still not decided (contracts/README.md). It becomes legacy when the chain writer moves its other types to v5 or v6.",
   "contracts/schemas/sse-event.v1.json": "Not marked legacy (CON-07, A998): the core still emits every event of GET /v1/conversations/{conversation_ref}/events as sse-event.v1 (services/core/edge/events, cmd/core/wire_events.go), and sse-event.v2 carries v1's five event shapes by reference; v2 only adds the clarification view shape, and no producer emits it yet.",
-  "packs/schemas/packet_labels.v1.json": "Not marked legacy (A1449, the ruling removed the mark added after merging main): packet_labels.v2 adds the required member `governed`; version 1 stays published and readable, and no new schema, record or code depends on it."
+  "packs/schemas/packet_labels.v1.json": "Not marked legacy (A1449, the ruling removed the mark added after merging main): packet_labels.v2 adds the required member `governed`; version 1 stays published and readable, and no new schema, record or code depends on it.",
+  "packs/schemas/packet_labels.v2.json": "Not marked legacy (TRU-07, A1967): packet_labels.v3 is v2 plus only the optional member `confirmed`; both packs still say 2.0 and packcheck checks each file against the version it says. It becomes legacy when the packs say 3.0."
  },
  "allowed_references": {
   "contracts/schemas/action-connector.v1.json": [

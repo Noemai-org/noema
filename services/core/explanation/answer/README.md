@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and tested library; no importer outside its ow
 
 ## What this is for
 
-The customer app must not decide what is "verified". `Build(Input)` assembles the customer answer (`customer-answer.v1`) in the core and sets two things itself: `done.verified` is true only when there is at least one verdict and every verdict is ACHIEVED, and `case_ref_masked` is present only when the case-opened outcome has an ACHIEVED verdict. The UI renders what it is given and derives nothing.
+The customer app must not decide what is "verified". `Build(Input)` assembles the customer answer (`customer-answer.v1`) in the core and sets one thing itself: `done.verified` is true only when there is at least one verdict and every verdict is ACHIEVED. It never sets the contract's optional `case_ref_masked`: the unit is the action, and a handoff lives in the console and the Record (A2307, A2309). The UI renders what it is given and derives nothing.
 
 ## Tasks and requirements
 
@@ -24,11 +24,11 @@ The customer app must not decide what is "verified". `Build(Input)` assembles th
 
 ## Blockers and constraints
 
-- Must never name an outcome or an industry term (the pack gives the case-opened outcome ID, INV-14), show an unmasked reference, read the Record, a clock or a store, or import decision, grant or verdict code (SoT section 51). It may import only the standard library, `internal/contracts`, `explanation` (output type) and `record/payloadguard`.
+- Must never name an outcome or an industry term (INV-14), read the Record, a clock or a store, or import decision, grant or verdict code (SoT section 51). It may import only the standard library, `internal/contracts`, `explanation` (output type) and `record/payloadguard`.
 
 ## What it needs
 
-A caller in the orchestrator or the edge; the pack's case-opened outcome ID.
+A caller in the orchestrator or the edge.
 
 ## Works with
 

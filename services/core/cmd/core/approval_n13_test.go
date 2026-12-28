@@ -24,14 +24,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -47,6 +46,7 @@ type n13World struct {
 	trust map[string]*pgxpool.Pool
 	clk   *clock.Manual
 	iss   *edgetest.Issuer
+	keys  *granttest.Keys // Trust's synthetic signer and its verifier
 	h     http.Handler
 	mu    sync.Mutex
 	cont  []string
@@ -64,12 +64,9 @@ func newN13World(t *testing.T) *n13World {
 func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]packset.Set) *n13World {
 	t.Helper()
 	ctx := deadline(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	// The database stamps the time of a request with its own clock, so the core's clock starts a little after it: a login can then be after the request.
-	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(clock.System{}.Now().Add(time.Minute)), iss: edgetest.NewIssuer(t)}
+	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(clock.System{}.Now().Add(time.Minute)), iss: edgetest.NewIssuer(t), keys: granttest.New(t, "n13")}
 	for _, tenant := range []string{confTenant, n13Other} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant')`, tenant); err != nil {
 			t.Fatal(err)
@@ -80,20 +77,20 @@ func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]pac
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "n13", nil)}
 	stores := confirmationStores{}
 	for tenant, pool := range w.trust {
-		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
-	}
-	gate, err := buildApprovalEvidence(env, w.clk, one, sets)
-	if err != nil || gate == nil {
-		t.Fatalf("the gate: %v, %v", gate, err)
+		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: w.keys.V}
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant + "," + n13Other
 	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: kindStores{confirmationStores: stores, Timeout: 10 * time.Second}, Answers: stores, // A1678: the route reads the requester's kind, as compose_confirmations.go wires it
-		Clock: w.clk, Timeout: 10 * time.Second, Evidence: gate, Continue: func(tenant, id string) {
+		Clock: w.clk, Timeout: 10 * time.Second, Continue: func(tenant, id string) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			w.cont = append(w.cont, tenant+"/"+id)
 		}}
+	err := composeApprovalEvidence(env, w.clk, one, sets, w.keys, &cfg)
+	if err != nil || cfg.Evidence == nil {
+		t.Fatalf("the gate: %v, %v", cfg.Evidence, err)
+	}
 	if w.h, err = edge.Load(e.get, os.ReadFile, w.clk, gen, []edge.Route{confirmationRoute(cfg)}); err != nil || w.h == nil {
 		t.Fatalf("edge: %v, %v", w.h, err)
 	}
@@ -134,10 +131,11 @@ func (w *n13World) requestFor(tenant, n, capability string) n13Request {
 		tenant, "int_N13"+n, b.IntentHash, "corr_N13I"+n, intent); err != nil {
 		t.Fatalf("the intent: %v", err)
 	}
+	sig, kid := requestSignature(t, w.keys, tenant, r.id, b.PrincipalID, b.PrincipalID, "int_N13"+n, r.binding, r.packet, b.CapabilityID, "MAKER_CHECKER", expires)
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at)
-		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14)`,
-		tenant, r.id, "int_N13"+n, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, r.packet, r.binding, expires); err != nil {
+		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at, signature, sig_key_id)
+		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14, $15, $16)`,
+		tenant, r.id, "int_N13"+n, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, r.packet, r.binding, expires, sig, kid); err != nil {
 		t.Fatalf("the request: %v", err)
 	}
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO approval_packet (tenant_id, confirmation_request_id, packet_hash, packet_json) VALUES ($1, $2, $3, $4)`, tenant, r.id, r.packet, string(raw)); err != nil {

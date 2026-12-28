@@ -68,9 +68,9 @@ func TestTheAcctPacksOwnFactKindsExplainItsOutcomeAndTheRouterAsksTheSourceThatO
 	}
 	set := explainerRealSet(t)
 	clk := clock.NewManual(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC))
-	base := rowreader.Config{Label: "SYNTHETIC", CaseCapability: "syn.cap.case", Locales: []string{"en-NG"}, ExplainsByVerdict: map[string]bool{acctOutcomeID: true}}
+	base := rowreader.Config{Locales: []string{"en-NG"}, ExplainsByVerdict: map[string]bool{acctOutcomeID: true}}
 	reader := rowsFake{rows: acctRows("ACHIEVED")}
-	others, err := extraSources(map[string]packset.Set{"ten_aa": set}, "syn", "en-NG", zone, base, reader, localeFake{}, clk)
+	others, err := extraSources(map[string]packset.Set{"ten_aa": set}, "syn", "en-NG", zone, "SYNTHETIC", base, reader, localeFake{}, clk)
 	if err != nil || len(others) != len(realPacks) {
 		t.Fatalf("extra sources %d, %v; want one for each real pack that carries a vocabulary (%d)", len(others), err, len(realPacks))
 	}
@@ -103,7 +103,7 @@ func TestTheAcctPacksOwnFactKindsExplainItsOutcomeAndTheRouterAsksTheSourceThatO
 	other := acctRows("ACHIEVED")
 	other.Executions[0].OutcomeID = "syn.outcome.other"
 	routed := routedFacts{}
-	srcs, err := extraSources(map[string]packset.Set{"ten_aa": set}, "syn", "en-NG", zone, base, rowsFake{rows: other}, localeFake{}, clk)
+	srcs, err := extraSources(map[string]packset.Set{"ten_aa": set}, "syn", "en-NG", zone, "SYNTHETIC", base, rowsFake{rows: other}, localeFake{}, clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,26 +119,26 @@ func TestTheAcctPacksOwnFactKindsExplainItsOutcomeAndTheRouterAsksTheSourceThatO
 	}
 }
 
-// A1949 (INV-14): the capability whose receipt acknowledges an opened target is the one each pack binds, whatever the base configuration says, and a pack that binds none shows no target.
-func TestEachPacksSourceTakesTheOpeningCapabilityFromItsOwnArchetypes(t *testing.T) {
+// A2307, A2309 (INV-04): what a target acknowledged to a write is never told, for any capability of any pack: the facts are the subject's alone.
+func TestNoPacksSourceTellsWhatATargetAcknowledged(t *testing.T) {
 	zone, err := time.LoadLocation("Africa/Lagos")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ack := "TGT-SYNTHETIC-01"
 	clk := clock.NewManual(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC))
-	sets := map[string]packset.Set{"ten_aa": explainerRealSet(t)}
-	shipped := wpPackBytes(t)
+	shipped := workItemsPackBytes(t)
+	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": membersOf(workItemsVerified(t))})}
 	opens := packCap(t, shipped, opensTarget)
 	o, err := newPackOutcomes(shipped)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for capability, want := range map[string]bool{opens: true, packCap(t, shipped, addsEvidence): false, "": false} {
+	for _, capability := range []string{opens, packCap(t, shipped, addsEvidence), ""} {
 		rows := rowreader.Rows{DecisionID: "dec_01", CorrelationID: "corr_01", Classification: "REJECTED_CONFIRMED", SubjectRef: acctSubject, DecisionOutcome: string(contracts.EnumsV1DecisionOutcomeALLOW),
 			Executions: []rowreader.Execution{{GrantID: "grt_01", CapabilityID: capability, OwnGrant: true, ReceiptID: "rcp_01", State: "ACKNOWLEDGED", Verdict: "ACHIEVED", OutcomeID: o.bindings[opens].OutcomeID, ExternalAck: &ack}}}
-		base := rowreader.Config{Label: "SYNTHETIC", CaseCapability: "syn.cap.other", Locales: []string{"en-NG"}, ExplainsByVerdict: map[string]bool{o.bindings[opens].OutcomeID: true}}
-		srcs, err := extraSources(sets, "syn", "en-NG", zone, base, rowsFake{rows: rows}, localeFake{}, clk)
+		base := rowreader.Config{Locales: []string{"en-NG"}, ExplainsByVerdict: map[string]bool{o.bindings[opens].OutcomeID: true}}
+		srcs, err := extraSources(sets, "syn", "en-NG", zone, "SYNTHETIC", base, rowsFake{rows: rows}, localeFake{}, clk)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,8 +150,8 @@ func TestEachPacksSourceTakesTheOpeningCapabilityFromItsOwnArchetypes(t *testing
 		for _, x := range f.Facts {
 			shown = shown || (x.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN && x.ValueMasked == ack)
 		}
-		if shown != want {
-			t.Errorf("a receipt of %q: the target is shown %v, want %v (%+v)", capability, shown, want, f.Facts)
+		if shown {
+			t.Errorf("a receipt of %q: the target's acknowledgement is shown (%+v)", capability, f.Facts)
 		}
 	}
 }

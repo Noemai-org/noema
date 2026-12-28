@@ -65,7 +65,7 @@ From the repository root: `make net-matrix`, `make bench-smoke`, `make bench-tok
 | [compose-scripts.yml](../.github/workflows/compose-scripts.yml) | everything under `compose/` that has a test (postgres, secrets, tls, grant-keys, trust-dsn, core-keys, core-tls, operator-dsn, audio-store, journey tokens), and builds `spike/pgsodium` for the database tests |
 | [bench-g1-stack.yml](../.github/workflows/bench-g1-stack.yml) | `compose/docker-compose.yml`, `bench-model.yml`, `bench-stack.yml`, `netcheck/profiles.py` |
 | [bench-model-up.yml](../.github/workflows/bench-model-up.yml) | `compose/docker-compose.yml`, `bench-model.yml` |
-| [mock-case.yml](../.github/workflows/mock-case.yml), [standin.yml](../.github/workflows/standin.yml), [webhook-relay.yml](../.github/workflows/webhook-relay.yml), [hostility-proxy.yml](../.github/workflows/hostility-proxy.yml) | their own `compose/services/*.yml` file (path filter) |
+| [mock-race.yml](../.github/workflows/mock-race.yml), [standin.yml](../.github/workflows/standin.yml), [webhook-relay.yml](../.github/workflows/webhook-relay.yml), [hostility-proxy.yml](../.github/workflows/hostility-proxy.yml) | their own `compose/services/*.yml` file (path filter) |
 | [core.yml](../.github/workflows/core.yml), [record-verify-nightly.yml](../.github/workflows/record-verify-nightly.yml) | build the database image from `spike/pgsodium` |
 | [pgsodium-spike.yml](../.github/workflows/pgsodium-spike.yml) | `spike/pgsodium` |
 | [anchor-store-spike.yml](../.github/workflows/anchor-store-spike.yml), [anchor-aws.yml](../.github/workflows/anchor-aws.yml) | `spike/anchor-store` |

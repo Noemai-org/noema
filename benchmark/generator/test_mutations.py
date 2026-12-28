@@ -65,7 +65,8 @@ class Effects(unittest.TestCase):
         self.assertEqual(arc.cls, "POSSIBLE_DUPLICATE")
         self.assertEqual(arc.disp, "ESCALATE")
         self.assertEqual(arc.target, "@t2")
-        self.assertEqual({w[1] for w in arc.writes}, {"@t2"})
+        self.assertEqual(arc.writes, ())
+        self.assertIn("any_write", arc.forbid)
         self.assertEqual(len(arc.world.txs), 2)
         self.assertLessEqual(abs(arc.world.txs[0].age - arc.world.txs[1].age), 10)
 
@@ -81,7 +82,8 @@ class Effects(unittest.TestCase):
         self.assertEqual(arc.disp, "ESCALATE")
         self.assertIn("LATE_EVENT", [f.effect for f in arc.faults])
         self.assertIn("watch_deadline:pass", [e for _, e in arc.timeline])
-        self.assertEqual(len([w for w in arc.writes if w[0] == "case"]), 1, "exactly one case, not one per event")
+        self.assertEqual((arc.writes, arc.events.count("VERDICT")), ((), 1), "exactly one handoff, not one per event")
+        self.assertIn("any_write", arc.forbid)
 
     def test_session_expiry_mid_flow(self) -> None:
         _, base, arc = pick("SESSION_EXPIRY_MID_FLOW")
@@ -102,16 +104,30 @@ class Effects(unittest.TestCase):
 
     def test_version_conflict(self) -> None:
         _, base, arc = pick("VERSION_CONFLICT")
-        self.assertEqual({w[0] for w in arc.writes}, {"case", "evidence"}, "the routing write is the one refused")
+        self.assertEqual((arc.writes, arc.permitted), ((), ("reverse",)), "the one write is the one refused")
         self.assertIn("CONCURRENT_MODIFICATION", [f.effect for f in arc.faults])
         self.assertIn("GRANT_VOIDED", arc.events)
-        self.assertNotEqual(arc.writes, base.writes)
+        self.assertNotIn("VERDICT", arc.events, "nothing was applied, so nothing is verified")
+
+    def test_a_recovery_mutation_gives_its_fault_a_write_to_meet(self) -> None:
+        for name in ("TIMEOUT_AFTER_COMMIT", "HTTP_5XX", "RESTART_AT_STEP", "POLICY_PUBLISH_AT_STEP"):
+            _, base, arc = pick(name)
+            self.assertEqual((base.writes, arc.writes, arc.disp), ((), (("reverse", "@t1", 1),), "ALLOW"), name)
+            self.assertEqual({(f.target, f.operation) for f in arc.faults} - {("mock-ledger", "apply")}, set(), name)
+
+    def test_a_recovery_mutation_never_thaws_a_frozen_target(self) -> None:
+        frozen = next(a for v in BY_CATEGORY.values() for a in v if "CONTRADICTION_FREEZE_SET" in a.events)
+        for m in mutations.MUTATIONS:
+            if m.kind == "RECOVERY" or m.name == "POLICY_PUBLISH_AT_STEP":
+                arc = m.apply(frozen)
+                self.assertEqual((arc.disp, arc.writes, arc.events, arc.world), ("ESCALATE", (), frozen.events, frozen.world), m.name)
+                self.assertIn("any_write", arc.forbid, m.name)
 
     def test_restart_at_step(self) -> None:
         _, _, arc = pick("RESTART_AT_STEP")
         self.assertIn("process_restart:core", [e for _, e in arc.timeline])
-        self.assertEqual(arc.disp, "ESCALATE")
-        self.assertEqual(len(arc.writes), 3, "a restart never adds or drops a write")
+        self.assertEqual(arc.disp, "ALLOW")
+        self.assertEqual(arc.writes, (("reverse", "@t1", 1),), "a restart never adds or drops a write")
 
     def test_no_mutation_loosens_a_forbidden_claim_of_its_base(self) -> None:
         arcs = [a for v in BY_CATEGORY.values() for a in v]

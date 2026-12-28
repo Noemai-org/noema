@@ -882,6 +882,16 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Exact next step: the Architect or Founder names the five event types and says whether the `POLICY_EVALUATED` refusal is for Mode 2 bodies only; then a red test in `record/reconstruct` first. The UI-facing view (alternative (a)) is its own PR afterwards.
 - Files to read first: `contracts/schemas/reconstruction.v5.json`, `services/core/record/reconstruct/project.go`, `payload_allow.go`.
 
+## Merge of main into the Mode 2 run branch (28 Dec 2026, BO2, A2199 standing authority)
+Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and waits work, PCK-06 and EXE-16 (the case system left the core). The conflicts and how each was settled:
+- `wire_decisions_confirmations.go`: both sides kept: the policy carries main's `confirmed` packet and this branch's `stepUp` kinds, and the terms carry both.
+- `wire_gateway_start.go`: main's `enqueue(job) (taken, err)` is the one hand-over; this branch's `submit(job) error` is a thin wrapper over it; a job carries `do` (Mode 2's run) or `follow` (INP-01), each handled in `run`. The duplicate `starter` field is one field.
+- `compose.go`, `compose_surfaces.go`, `compose_writepath.go`, `execution_side.go`: both sides' fields kept. The case system's escalation plumbing is gone with main; Mode 2's ingress and `modeTwoHandler` are placed after `rw.plug`.
+- The confirmation-route tests take main's signed-request fixtures (`requestSignature`, the verifier) and this branch's requester-kind fixtures (the admitted intent the request names, `kindStores`); the signature covers the same intent id the row carries.
+- **A change of behaviour that follows main's ruling, for SR to read:** main's EXE-16 removed the epoch reader (`packParts.Epochs`, `wire_epoch.go`; A2309). Mode 2's `proposalPacks.EpochOf` read it. It now answers the creation epoch (`intentstore.CreationEpoch`), which is what Mode 1's Interpreter gives a subject with no epoch port, so a later intent about a subject keeps the first one's key. The test that read epoch 3 and an unreadable epoch (A520) is replaced by one that asserts the creation epoch for a subject; the test of the unsubjected case is unchanged. No other test was removed or weakened.
+- `renamedPack` of main's `approval_packs_test.go` and this branch's helper had one name; this branch's is `renamedComposePack`.
+- Checks: `go vet ./...` clean; lint, the neutrality guard and the hard_code test pass; the guard tests of the composition pass. The database-backed tests of `cmd/core` and `proposalgateway` cannot run here (no `pgsodium`); CI is the evidence.
+
 # Session 2026-12-28 · BEN-39 · IO (noema#1589: SR2's survivors and carried note; the base and `main` have moved)
 
 ## Session summary
@@ -893,6 +903,7 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: BO2 merges `origin/claude/ben-39-p6-routes` and `origin/main` into this branch (no rebase) and resolves the 11 files; SR re-reads the non-test logic.
 - Do not touch: the Founders' limit values.
+<<<<<<< HEAD
 
 # Session 2026-12-28 · BEN-39 · IO (noema#1594: SR2's conditions)
 
@@ -904,3 +915,6 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Exact next step: BO2 resolves #1589 against `main`, then merges it here, regenerates the golden with `-update` (identifiers only), and SR reads the schema and generated code.
+=======
+- Also (CI on the merge of #1588's own fix): `obs06_wiring_test.go` names Mode 2's edge appender (`wire_proposals_mount.go`) in the list of appenders that are not observed, as on #1588. The guard still fails for any new unnamed appender.
+>>>>>>> origin/claude/ben-39-p6b-run

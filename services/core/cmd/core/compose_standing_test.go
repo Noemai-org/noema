@@ -10,10 +10,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,7 +32,7 @@ func TestTheRouterIsComposedWithNoRealSourceInProduction(t *testing.T) {
 
 func TestTheRouteAndTheGrantPathBothGetTheStandingSource(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC))
-	env := osEnv(envMap{EnvConfirmationTimeout: "1000"})
+	env := osEnv(envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"})
 	cfg, _, err := buildConfirmations(env, clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
 	if err != nil || cfg == nil || cfg.Standing == nil || cfg.Labels == nil || cfg.Refusals == nil {
 		t.Fatalf("route: %+v %v", cfg, err)
@@ -56,12 +54,9 @@ func TestTheRouteAndTheGrantPathBothGetTheStandingSource(t *testing.T) {
 }
 
 func TestTheCoreDoesNotStartWithARealTenantInAssistedAndNoRealSource(t *testing.T) { // A1787
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	c, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if _, err := db.Migrate(c, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	logins := map[string]*pgxpool.Pool{}
 	admins := map[string]*pgxpool.Pool{}
 	for _, id := range []string{"ten_aa", "ten_bb", "ten_cc"} {

@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built (105 lines with tests)
 
 ## What this is for
 
-Opens the control listener on one network only. The stand-in sits on two Docker networks, so a listener on every interface would be reachable from both; this binds the one local address that shares a subnet with a host known to be on the bench network only, or the service refuses to start. Same mechanism as `synthetic/mock_case/internal/listen`.
+Opens the control listener on one network only. The stand-in sits on two Docker networks, so a listener on every interface would be reachable from both; this binds the one local address that shares a subnet with a host known to be on the bench network only, or the service refuses to start. The mock targets use the same mechanism.
 
 ## Tasks and requirements
 
@@ -31,7 +31,6 @@ Opens the control listener on one network only. The stand-in sits on two Docker 
 
 | Folder or component | Relationship | Link |
 |---|---|---|
-| mock_case listen | same mechanism | [synthetic/mock_case/internal/listen](../../../mock_case/internal/listen) |
 | cmd/standin | caller | [synthetic/standin/cmd/standin](../../cmd/standin) |
 
 ## How to run its tests
