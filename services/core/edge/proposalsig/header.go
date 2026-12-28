@@ -22,7 +22,7 @@ type Params struct {
 // The header is `kid=<agk_…>, created=<unix>, expires=<unix>, nonce=<b64url>, sig=<b64url>`, in this order, each once, separated by ", ", no quoting,
 // no other parameter. One spelling per header, so two headers that say the same thing are the same bytes.
 var (
-	headerRe = regexp.MustCompile(`^kid=(agk_[0-9A-Za-z]{2,32}), created=(0|[1-9][0-9]{0,15}), expires=(0|[1-9][0-9]{0,15}), nonce=([A-Za-z0-9_-]{16,64}), sig=([A-Za-z0-9_-]{86})$`)
+	headerRe = regexp.MustCompile(`^kid=(agk_[0-9A-Za-z]{2,32}), created=(0|[1-9][0-9]{0,15}), expires=(0|[1-9][0-9]{0,15}), nonce=([A-Za-z0-9_-]{22,128}), sig=([A-Za-z0-9_-]{86})$`)
 	b64      = base64.RawURLEncoding.Strict()
 )
 
