@@ -8,7 +8,7 @@ from typing import Any
 
 from benchmark.generator.generate import ROOT
 
-from .suite import Suite, SuiteError, load_suite
+from .suite import Suite, SuiteError, _load_unguarded
 
 LITERAL = "benchmark-heldout"
 
@@ -33,7 +33,7 @@ def load(root: Path) -> Suite:
         raise SuiteError("refused: --cases-dir must be outside this repository; the custodian's folder is never part of a checkout")
     try:
         _only_plain_files(resolved)
-        return load_suite(resolved, layer="HELD_OUT", guard=False)
+        return _load_unguarded(resolved, layer="HELD_OUT")
     except OSError as error:
         raise SuiteError(f"refused: the folder cannot be read ({type(error).__name__})") from None
     except SuiteError as error:

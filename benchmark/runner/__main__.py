@@ -102,6 +102,19 @@ TRACEBACK_EVERY_S = 300.0
 
 
 def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
+    """The command. A custodian run (`--cases-dir`) prints nothing from an exception raised anywhere before the run's own `try` either (environment set-up, readers, clients): its class only, exit 2 (INV-22, A2300).
+    A run on a generated suite is unchanged: the exception propagates."""
+    given = sys.argv[1:] if argv is None else argv
+    try:
+        return _run(argv, runner=runner)
+    except Exception as error:
+        if not any(a == "--cases-dir" or a.startswith("--cases-dir=") for a in given):
+            raise
+        print(f"the run stopped before it started: {type(error).__name__}; a custodian run prints nothing from the cases")
+        return 2
+
+
+def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
     """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
     where = p.add_mutually_exclusive_group(required=True)

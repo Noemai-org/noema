@@ -64,3 +64,7 @@ What this does NOT do: `benchmark.runner.__main__` imports the oracle client at 
 
 ## Attack pass (what I tried)
 Reading a held-out value from the console or an error: the loader error prints its class and kind only (earlier in this task), a quoted value is replaced by `<value>`, and a run exception prints its class only. A folder named `benchmark-heldout`, a folder inside the checkout, a link, a pipe: refused (the path tests, unchanged). A synthetic marker value in a loader error never reaches stdout or stderr (`test_cases_dir`). No result of mine opens or lists an oracle-named path.
+
+## SR2's two non-blocking conditions (Founder order of 28 Dec 2026)
+- A traceback or message from before the run's own `try` (environment set-up, readers, clients): `main` now wraps `_run`; with `--cases-dir` an exception prints its class only and exits 2; a generated suite still raises (test). Red `abf475485`.
+- `guard=False` public: `load_suite` has no `guard` parameter; the guard is on always. `custodian.load` reads the folder through `suite._load_unguarded`, an underscore name that refuses nothing itself because `custodian.load` has already refused a path naming the held-out set, a path inside this checkout, and any link, pipe or special file. No command-line flag exists (test). Tests: `benchmark.runner.test_custodian_prestart`.

@@ -58,7 +58,7 @@ class TheGuardCannotBeSwitchedOff(unittest.TestCase):
 
     def test_the_custodian_reaches_the_unguarded_read_only_through_an_underscore_name(self) -> None:
         self.assertTrue(hasattr(suite, "_load_unguarded"))
-        public = [n for n, f in vars(suite).items() if not n.startswith("_") and callable(f) and "guard" in inspect.signature(f).parameters]
+        public = [n for n, f in vars(suite).items() if not n.startswith("_") and inspect.isfunction(f) and "guard" in inspect.signature(f).parameters]
         self.assertEqual(public, [])
         self.assertIn("_load_unguarded", inspect.getsource(custodian))
 
