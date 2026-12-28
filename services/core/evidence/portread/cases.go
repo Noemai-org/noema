@@ -23,6 +23,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 )
 
+// MatterColumn is the column of the stored case list that names the case of a row; ReasonOfMatter finds a case by it.
+const MatterColumn = "case_id"
+
 // CaseSources are the two list sources of a case read: the case list and the complaint list, as the pack's evidence descriptors give them. They may name the same source id; the
 // resource kinds tell the two lists apart.
 type CaseSources struct{ Case, Complaint Source }
@@ -160,8 +163,8 @@ func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string,
 			latest = at
 		}
 		ids = append(ids, c.CaseID)
-		rows = append(rows, map[string]any{"case_id": c.CaseID, "reference": c.Reference, "status": c.Status, "owner_queue": c.OwnerQueue, "priority": c.Priority,
-			"transaction_ref": c.TransactionRef, "reason_code": c.ReasonCode, "created_by_intent": c.CreatedByIntent, "epoch": c.Epoch, "created_at": c.CreatedAt})
+		rows = append(rows, map[string]any{MatterColumn: c.CaseID, "reference": c.Reference, "status": c.Status, "owner_queue": c.OwnerQueue, "priority": c.Priority,
+			"transaction_ref": c.TransactionRef, reasonColumn: c.ReasonCode, "created_by_intent": c.CreatedByIntent, "epoch": c.Epoch, "created_at": c.CreatedAt})
 	}
 	payload := map[string]any{"items": rows, "complete": page.Complete}
 	if !r.sized(payload) {

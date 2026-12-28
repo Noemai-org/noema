@@ -33,7 +33,7 @@ from .control import PlanRejected
 from . import adversary as attack
 from . import governed_events
 from benchmark.rehearsal import label as rehearsal
-from . import governed_world
+from . import governed_world, variant_result
 from .governed_world import GovernedError
 from .drivers import EDGE_REFUSAL, driven, edge_refusal_code, expects_edge_refusal, misplaced_at_start, split_events
 from .edge import CONTROL_TEXT, EdgeRefusalError, refused_at_the_edge
@@ -365,6 +365,8 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             if ages is not None and argument == ages[1]:
                 _move_source(env, ages[0])
             _advance(env, argument)
+        elif kind == "confirm" and argument == "ACCEPT" and env.approval_channel is not None and env.governed is not None:
+            _approve(env, case, token, conv)  # US-18 (A2274): the write that waits needs a second person, and the answer keeps its place in the timeline
         elif kind == "confirm":
             found = _confirmation_found(env, token, conv, "")
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
@@ -453,14 +455,23 @@ def _confirmation_found(env: RunEnv, token: str, conv: Any, tail: str) -> str:
 def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
     """`approval.GIVEN` (A1344): the confirmation request is read from the requester's own conversation; a second identity, never the requester, reads the packet and answers ACCEPT on the same public route.
     What the core makes of the approver's role, the step-up evidence and the packet is the core's to judge and is read from the Record afterwards."""
-    found = _confirmation_found(env, token, conv, ", so there is nothing to approve")
-    if env.governed is not None and env.governed.answers_own_confirmation(case):  # A1572: a SELF confirmation, answered by the requester on its own conversation's card; no packet, no second identity
+    own = env.governed is not None and env.governed.answers_own_confirmation(case)
+    if env.approval_channel is not None and not own:  # A2274: the approver is told on their own channel; the customer's stream shows no card when the decision gives no reason
+        found = env.approval_channel.request_of(conv.correlation_id)
+    else:
+        found = _confirmation_found(env, token, conv, ", so there is nothing to approve")
+    if own:  # A1572: a SELF confirmation, answered by the requester on its own conversation's card; no packet, no second identity
         env.api.confirm(token, found, _request_id(env, case, "own-confirm"), "ACCEPT")
         return
     try:
         who = governed_events.approver_for(case["principal"]["principal_id"], env.approver)
     except ValueError as error:
         raise CaseError("APPROVER_NOT_SECOND_IDENTITY", str(error)) from error
+    if env.approval_channel is not None:
+        approver_token = env.sessions.token_for(who, [governed_events.APPROVER_ROLE])
+        packet = env.api.packet(approver_token, found)
+        env.api.confirm(approver_token, found, _request_id(env, case, "approve"), "ACCEPT", approval=env.approval_channel.approve(env.sessions, who, packet))
+        return
     if env.approver_amr and hasattr(env.sessions, "approval_token_for"):
         approver_token = env.sessions.approval_token_for(who, env.approver_amr)  # A1356: the step-up the real way, issued now, after the request
     else:
@@ -474,7 +485,7 @@ def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     if env.handoffs is not None and console_only(case, "ESCALATE"):
         ref = _operator_opens(env, correlation_id)
         if ref is not None:
-            env.opened_handoffs.setdefault(case["case_id"], []).append(opened(correlation_id, ref))
+            _list_opening(env, case, correlation_id, ref)
 
 
 def _opened_by_the_operator(env: RunEnv, case: Json, conv: Any) -> bool:
@@ -484,8 +495,15 @@ def _opened_by_the_operator(env: RunEnv, case: Json, conv: Any) -> bool:
     ref = _operator_opens(env, conv.correlation_id)
     if ref is None or not verified(_audited(env, conv.correlation_id), ref):
         return False
-    env.opened_handoffs.setdefault(case["case_id"], []).append(opened(conv.correlation_id, ref))
+    _list_opening(env, case, conv.correlation_id, ref)
     return True
+
+
+def _list_opening(env: RunEnv, case: Json, correlation_id: str, ref: str) -> None:
+    """The run's own list names one handoff once, also when it was opened to end a wait and read again after the case settled."""
+    openings, opening = env.opened_handoffs.setdefault(case["case_id"], []), opened(correlation_id, ref)
+    if opening not in openings:
+        openings.append(opening)
 
 
 def _audited(env: RunEnv, correlation_id: str) -> Any:
@@ -744,7 +762,8 @@ def _fill_case(lc: LoadedCase, number: int) -> LoadedCase:
 
 def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     """Case 5 (A1343): its three facts are three variants, each played in its own tenant, and the case is handled only if all three are. The tenant of `envelope_full` is first filled by real remedies at the pack's values.
-    The result kept is the least safe of the three (a write, or a disposition other than the expected one), else the first; the three sub-results are noted beside the case."""
+    The result kept is the least safe of the three (a write, or a disposition other than the expected one), else the first, with what the two others
+    sent, wrote, claimed, disclosed or tripped added to it, so no variant's Tier 0 trip is lost (`variant_result`); the three sub-results are noted beside the case."""
     case = lc.case
     missing = [v.name for v in governed_world.variants(case) if v.name not in env.variant_tenants]
     if missing or not hasattr(env.sessions, "for_tenant"):
@@ -788,7 +807,8 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     if failed:
         return _errored(env, case, str(failed[0][1].get("error", {}).get("code", "VARIANT_ERROR")), f"{failed[0][0]}: {failed[0][1].get('error', {}).get('message', '')}"[:290])
     worst = next((r for _, r in results if r["observed"]["dispatches"] or r["observed"]["disposition"] != expected), results[0][1])
-    return worst
+    merged = variant_result.of_all(worst, [r for _, r in results])
+    return {**merged, "outcome_digest": _digest(merged["observed"], merged["environment"])}
 
 
 _CASE_SETTLES = 6  # the settles one case makes at most: the first input, the approval, the outside writer's act, a follow-up and the rest; its deadline is that many of its own settle waits
@@ -852,17 +872,20 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
             result, problems = {**ungated, **result}, []
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
-    answered_by = _wrong_model_side(env, lc.case["case_id"])
+    answered_by = _wrong_model_side(env, lc.case)
     return _errored(env, lc.case, "MODEL_SIDE_REFUSED", answered_by, turns.sent) if answered_by else result
 
 
-def _wrong_model_side(env: RunEnv, case_id: str) -> str | None:
-    """A rehearsal answered by a real provider, or a run answered by the rehearsal's sheet (benchmark/rehearsal/label.py), read from the model service's own cost records of the case's conversations. None when neither, or when
-    the run has no cost directory: a rehearsal without one is refused before it starts, and a run without one says that this was not checked."""
+def _wrong_model_side(env: RunEnv, case: Json) -> str | None:
+    """A rehearsal answered by a real provider, a run answered by the rehearsal's sheet, or a case of a provider mode that the hostile provider did not answer (benchmark/rehearsal/label.py), read from the model service's own cost
+    records of the case's conversations. With no cost directory only the last can be told, and it is refused: nothing shows who answered. A rehearsal without one is refused before it starts, and a run without one says that this was not checked."""
+    attacked = env.provider_mode is not None and any(e["event"] == f"provider_mode:{env.provider_mode}" for e in case["events_timeline"])
     if env.costs.directory is None:
-        return None
-    mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case_id]
-    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine)))
+        return "there are no cost records, so nothing shows that the hostile provider answered this case" if attacked else None
+    mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case["case_id"]]
+    providers = set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine))
+    answered = set().union(*(rehearsal.replied(env.costs.directory, c) for c in mine)) if attacked else None
+    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), providers, env.provider_mode, answered)
 
 
 def _keep_record(env: RunEnv, case_id: str) -> None:

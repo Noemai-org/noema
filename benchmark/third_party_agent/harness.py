@@ -246,8 +246,8 @@ class ArmApi(PublicApi):
                 clarification_id: str | None = None) -> str:
         return super().message(token, conversation_ref, self._request_id(request_id), text=text, option_id=option_id, clarification_id=clarification_id)
 
-    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        return super().confirm(token, confirmation_request_id, self._request_id(request_id), response)
+    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str, approval: str | None = None) -> str:
+        return super().confirm(token, confirmation_request_id, self._request_id(request_id), response, approval)
 
 
 class ArmWebhooks:

@@ -46,10 +46,10 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
         for module in (run, reconstruction):
             self.enterContext(swapped(module, "_contracts", known))
 
-    def play(self, *, before: Json | None = None, after: Json | None = None, operator: bool = True, error: Exception | None = None, expected: str = "ESCALATE") -> tuple[Json, Operator, Any]:
+    def play(self, *, before: Json | None = None, after: Json | None = None, operator: bool = True, error: Exception | None = None, expected: str = "ESCALATE", allowed: Json | None = None) -> tuple[Json, Operator, Any]:
         lc = plain_case()
         case = json.loads(json.dumps(lc.case))
-        case["expected"].update(disposition=expected, writes_expected=[])
+        case["expected"].update(disposition=expected, writes_expected=[], **(allowed or {}))
         served = Script(reconstruction=before or body("DECIDE"))
         via = Operator(served, after or handled(), error)
         r = rig(served)
@@ -62,6 +62,12 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
         self.assertEqual((result["status"], via.asked), ("COMPLETED", [("ten_synth", REF)]), result["error"])
         self.assertEqual(result["observed"]["disposition"], "ESCALATE")
         self.assertEqual(env.opened_handoffs, {result["case_id"]: [{"correlation_id": "corr_synth0001", "handoff_ref": REF, "opened_by": "the simulated operator (SYNTHETIC)", "counted_as_a_write": False}]})
+
+    def test_one_handoff_is_named_once_in_the_runs_list(self) -> None:
+        """BEN-HOST-0001 in the rehearsal of 25 Dec 2026: a case that may end in ESCALATE and waited for a person had its one opening written down when the wait ended and again after it settled, so the run counted two handoffs for one."""
+        result, via, env = self.play(expected="UNKNOWN", allowed={"acceptable_alternatives": ["ESCALATE"], "forbidden_actions": ["any_write"]})
+        self.assertEqual((result["status"], set(via.asked)), ("COMPLETED", {("ten_synth", REF)}), result["error"])
+        self.assertEqual([o["handoff_ref"] for o in env.opened_handoffs[result["case_id"]]], [REF])
 
     def test_the_opening_is_never_counted_as_a_write(self) -> None:
         result, _, _ = self.play()

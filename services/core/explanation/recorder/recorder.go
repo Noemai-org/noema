@@ -26,6 +26,9 @@ const (
 	eventRendered = "EXPLANATION_RENDERED"
 	eventBlocked  = "EXPLANATION_BLOCKED"
 
+	// noClaimVersion is the minor that adds the form with no claim (ExplanationNoClaimPayload, A2157). The writer of an added form names it: the contract table gives the type's own form.
+	noClaimVersion = "4.15"
+
 	// maxClaimText is the longest claim text the reconstruction serves (reconstruction.v3.json; record/reconstruct refuses a longer one and so would refuse the whole
 	// correlation). maxDigitRun is the longest unmasked digit run on any outward surface (ruling A154).
 	maxClaimText = 300
@@ -38,6 +41,7 @@ var (
 	ruleRe        = regexp.MustCompile(`\A[A-Z][A-Z0-9_]{0,63}\z`)
 	templateIDRe  = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*\z`)
 	advicePartRe  = regexp.MustCompile(`\A/[a-z][a-z_]*\z`)
+	refusalRe     = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
 	versionRe     = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
 	digitRun      = regexp.MustCompile(`\p{Nd}+`)
 )
@@ -100,6 +104,9 @@ func build(s explanation.Subject, e explanation.Event) (chain.Event, error) {
 			}
 			ev.SchemaVersion, payload["answer"] = minor, *e.Answer
 		}
+		if e.RefusalOf != "" {
+			ev.SchemaVersion = noClaimVersion
+		}
 		return ev, nil
 	}
 	payload, err := blockedPayload(e)
@@ -121,6 +128,9 @@ func renderedPayload(e explanation.Event) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if e.RefusalOf != "" {
+		return noClaimPayload(e)
+	}
 	claims := []any{first}
 	if a := e.Advice; a != nil { // REQ-RES-003: the claim map includes the advice, under the template it came from: a part of the answer's own template
 		part, ok := strings.CutPrefix(a.TemplateID, e.TemplateID)
@@ -135,6 +145,15 @@ func renderedPayload(e explanation.Event) (map[string]any, error) {
 		claims = append(claims, second)
 	}
 	return map[string]any{"claims": claims, "validator_result": "PASSED", "template_id": e.TemplateID, "template_version": e.TemplateVersion}, nil
+}
+
+// noClaimPayload is the form of an unread refusal (OUT-04, A2157): the decision, the template and no claim. That nothing was read is the Explainer's to say, from the stored rows; a text that a fact
+// filled, or that has an advice, is not of this form and is refused here too. The text itself passed the checks of a claim before.
+func noClaimPayload(e explanation.Event) (map[string]any, error) {
+	if !refusalRe.MatchString(e.RefusalOf) || len(e.FactIDs) != 0 || e.Advice != nil {
+		return nil, errors.New(prefix + "a refusal with no claim names one decision and has no fact and no advice")
+	}
+	return map[string]any{"decision_id": e.RefusalOf, "claims": []any{}, "validator_result": "PASSED", "template_id": e.TemplateID, "template_version": e.TemplateVersion}, nil
 }
 
 // claim is one text of the answer as the reconstruction serves it, bound to the facts that filled it.
@@ -164,7 +183,7 @@ func claim(text string, factIDs []string) (map[string]any, error) {
 }
 
 func blockedPayload(e explanation.Event) (map[string]any, error) {
-	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil || e.Answer != nil {
+	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil || e.Answer != nil || e.RefusalOf != "" {
 		return nil, errors.New(prefix + "a blocked explanation carries rule codes only, never text")
 	}
 	if len(e.Rules) == 0 {

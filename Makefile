@@ -301,7 +301,7 @@ BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
 # TRU-22: the modes of the pack set above. A stack whose tenants hold other packs names its own file with NOEMA_BENCH_MODES_FILE, as GW1 does: a write of a pack that the file leaves out has no mode, so the core grants it none.
 BENCH_MODES_FILE = $(or $(NOEMA_BENCH_MODES_FILE),bench_modes.synthetic.json)
 BENCH_ENV = BENCH_MODE_FILE=$(BENCH_MODE_FILE) NOEMA_BENCH_MODES_FILE="$(BENCH_MODES_FILE)" NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
-.PHONY: bench-up bench-down bench-images bench-modes-seed bench-modes-check
+.PHONY: bench-up bench-down bench-gw1-qualify bench-images bench-modes-seed bench-modes-check
 # bench-images (A1248): everything bench-up needs from the network, done first: the secrets and the IdP key (so Compose can read its own configuration), then pull and build. The workflow then
 # sets the host clock to the synthetic start, removes the TLS material and runs bench-up, which makes the certificates again at that time (a certificate made later than the synthetic date is not yet valid).
 bench-images:
@@ -336,6 +336,11 @@ bench-modes-seed:
 bench-modes-check:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
+
+# A2253 (as bench-gw1-stack.yml does, A1346, A1351): the kit measures the governed writes against the mocks it starts itself, and the ops route takes what it measured. Before that no governed write is granted. Not as root: PostgreSQL refuses it.
+bench-gw1-qualify:
+	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
+	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down
