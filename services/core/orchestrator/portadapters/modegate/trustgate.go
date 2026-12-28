@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -67,7 +68,7 @@ func (SQLConfirmations) Path(ctx context.Context, tx pgx.Tx, tenantID, eventID s
 	if err != nil {
 		return modes.Path{}, fmt.Errorf("modegate: the confirmation could not be read: %w", err)
 	}
-	return modes.Path{Confirmed: true, NamedApprover: requirement != "SELF"}, nil
+	return modes.Path{Confirmed: true, NamedApprover: requirement != confirm.RequirementSelf}, nil
 }
 
 // Authorize implements recorder.ModeGate.
