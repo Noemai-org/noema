@@ -67,7 +67,7 @@ func slotRequest(t *testing.T, facts *recorder.NewClarification) recorder.Reques
 }
 
 func optionFacts() *recorder.NewClarification {
-	return &recorder.NewClarification{Slot: "subject_resource", CandidateSetID: "cns_01ABC", CandidateSetVersion: 1, ExpiresAt: epoch.Unix() + 300, Round: 1}
+	return &recorder.NewClarification{Slot: "subject_resource", CandidateSetID: "cns_01ABC", CandidateSetVersion: 1, ExpiresAt: epoch.Unix() + 300, Round: 1, OfferedRefs: []string{"test.transaction:TX4411", "test.transaction:TX88213"}}
 }
 
 func slotFacts() *recorder.NewClarification {
@@ -120,6 +120,10 @@ func TestAClarifyNeedsItsFactsAndOnlyAClarifyMayCarryThem(t *testing.T) {
 	badSlot.Slot = "Not A Slot"
 	noSet := optionFacts()
 	noSet.CandidateSetID, noSet.CandidateSetVersion = "", 0
+	noRefs, oneRef, badRef := optionFacts(), optionFacts(), optionFacts()
+	noRefs.OfferedRefs, oneRef.OfferedRefs, badRef.OfferedRefs = nil, oneRef.OfferedRefs[:1], []string{"test.transaction:TX4411", "TX 88213"}
+	slotWithRef := slotFacts()
+	slotWithRef.OfferedRefs = []string{"test.transaction:TX4411"}
 	slotWithSet := slotFacts()
 	slotWithSet.CandidateSetID, slotWithSet.CandidateSetVersion = "cns_01ABC", 1
 	for name, r := range map[string]recorder.Request{
@@ -129,6 +133,10 @@ func TestAClarifyNeedsItsFactsAndOnlyAClarifyMayCarryThem(t *testing.T) {
 		"a slot out of shape":           clarifyRequest(t, optionsQuestion(), badSlot),
 		"options with no candidate set": clarifyRequest(t, optionsQuestion(), noSet),
 		"a slot question with a set":    slotRequest(t, slotWithSet),
+		"options with no resource":      clarifyRequest(t, optionsQuestion(), noRefs), // A2318
+		"an option with no resource":    clarifyRequest(t, optionsQuestion(), oneRef),
+		"an option of no reference":     clarifyRequest(t, optionsQuestion(), badRef),
+		"a slot question with a ref":    slotRequest(t, slotWithRef),
 		"facts on an ALLOW": func() recorder.Request {
 			r := request(t, decision(t, decide.Allow, evaluated(t)), evaluated(t))
 			r.Clarification = optionFacts()
@@ -139,8 +147,8 @@ func TestAClarifyNeedsItsFactsAndOnlyAClarifyMayCarryThem(t *testing.T) {
 			t.Errorf("%s: error %v; want ErrRequest", name, err)
 		}
 	}
-	if n := w.count(t, `SELECT count(*) FROM decision_record`); n != 2 { // the two seeded dispositions only
-		t.Errorf("%d decision rows after the refusals; want only the seeded ones", n)
+	if n := w.count(t, `SELECT count(*) FROM decision_record`); n != 0 {
+		t.Errorf("%d decision rows after the refusals, want none", n)
 	}
 }
 
@@ -168,4 +176,22 @@ func TestAClarifyWriteThatRollsBackLeavesNothing(t *testing.T) { // EC-E16
 		t.Fatal(err)
 	}
 	w.nothingRemains(t, "a rolled back CLARIFY")
+}
+
+// A2318 (REQ-AUD-003, REQ-SEC-003, SoT 38.3): the event of a question names the resource behind each option that was shown, masked to its last four digits, and an empty list for a question that shows
+// none. The Record's guard is not changed for it: a longer digit run never reaches the event.
+func TestAQuestionNamesTheResourcesItShowedMasked(t *testing.T) {
+	for want, r := range map[string]recorder.Request{
+		`["test.transaction:TX4411", "test.transaction:TX*8213"]`: clarifyRequest(t, optionsQuestion(), optionFacts()),
+		`[]`: slotRequest(t, slotFacts()),
+	} {
+		w := newWorld(t) // each its own: a second write for the same input returns the stored decision (A186)
+		res, err := w.write(t, r, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'CLARIFICATION_REQUESTED' AND object_ref = '`+res.ClarificationID+`' AND payload -> 'offered_refs' = '`+want+`'::jsonb`); n != 1 {
+			t.Errorf("%d events name %s, want 1", n, want)
+		}
+	}
 }

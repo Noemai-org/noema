@@ -439,7 +439,7 @@ func TestACallerCannotChangeThePrincipalWhileKeepingTheSameCredential(t *testing
 		"wrong version":               strings.Replace(good, "v2.", "v1.", 1),
 		"MAC not hex":                 strings.Join([]string{parts[0], parts[1], parts[2], parts[3], "zz"}, "."),
 		"wrong key":                   mint("another-key-another-key-another-key-0009", "standin", "usr_aa", tenant, fixedNow.Unix()+60),
-		"wrong audience":              mint(principalKey, "mock-case", "usr_aa", tenant, fixedNow.Unix()+60),
+		"wrong audience":              mint(principalKey, "mock-ledger", "usr_aa", tenant, fixedNow.Unix()+60),
 		"expired":                     mint(principalKey, "standin", "usr_aa", tenant, fixedNow.Unix()-1),
 		"lifetime too long":           mint(principalKey, "standin", "usr_aa", tenant, fixedNow.Unix()+3600),
 		"valid but not in the load":   mint(principalKey, "standin", "usr_nobody", tenant, fixedNow.Unix()+60),

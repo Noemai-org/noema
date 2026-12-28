@@ -15,8 +15,9 @@ An Action Graph says which steps a plan may take and in what order: each node is
 | File | Graph | Roots | Shape |
 |---|---|---|---|
 | `g1_investigate.json` | `fin.graph.investigate` (always) | `lookup_transaction` | 7 nodes (5 READ, 2 INTERNAL), 9 edges: the transaction lookup fans out to four reads, which join at `reconcile_transaction_state`, then `evaluate_sla_status` |
-| `g2_escalate.json` | `fin.graph.escalate` | `create_escalation_case` | 3 WRITE nodes in a chain: create the case, attach the evidence, route it |
-| `g3_complaint.json` | `fin.graph.complaint` | `log_complaint_reference` | 1 WRITE node |
+| `g4_reverse.json`, `g5_refund.json`, `g6_hold.json` | the three governed writes | `reverse_failed_debit`, `refund_unmatched_charge`, `place_dispute_hold` | 1 WRITE node each |
+
+The numbers 2 and 3 were the plans that wrote to the enterprise's case system. The POC has none (A2309, 26 Dec 2026), so a request to escalate has no write: Trust hands it to Noema's console.
 
 **Postconditions of the two lookups (PCK-04, ruling D6 of 5 Nov 2026).** `lookup_beneficiary` has `exists(beneficiary where beneficiary.transaction == subject_resource)`, typed against a `beneficiary` descriptor on `fin.src.beneficiary` (authoritative for `beneficiary_list_and_aliases`). `lookup_account` has an ownership-only postcondition, `exists(account where account.owner == principal_id)`, typed against an `account` descriptor on `fin.src.customer` (authoritative for `customer_identity_and_ownership`). `principal_id` is a predicate variable the evaluator must bind from the authenticated session (INV-12); nothing binds it yet.
 
@@ -24,7 +25,7 @@ An Action Graph says which steps a plan may take and in what order: each node is
 
 **Known gap.** There is no postcondition on an account's balance or state: no source in the pack covers them, and `fin.src.core_ledger` is authoritative only for `debit_posted_or_reversed`. It is an open gap, recorded for a request to Tushe and a Tier 1 debt row (the Repo Steward files them), not a closed one.
 
-- The three files are listed in `action_graph_files` of [`../../fintech_v1.json`](../../fintech_v1.json) and pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `action_graph` (manifest version 2 and later). A graph named and not pinned, pinned and not named, or an unlisted `*.json` here is refused by `tools/packcheck manifest` and by the loader.
+- The four files are listed in `action_graph_files` of [`../../fintech_v1.json`](../../fintech_v1.json) and pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `action_graph` (manifest version 2 and later). A graph named and not pinned, pinned and not named, or an unlisted `*.json` here is refused by `tools/packcheck manifest` and by the loader.
 
 ## What is not done
 - A postcondition on an account's balance or state: no source in the pack covers them (`fin.src.core_ledger` is authoritative only for `debit_posted_or_reversed`). It is an open gap, recorded as DEBT-12 in [`../../README.md`](../../README.md); a request to Tushe and a debt row were to be filed by the Steward (not confirmed in the files read).

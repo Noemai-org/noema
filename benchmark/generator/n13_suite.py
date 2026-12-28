@@ -19,7 +19,8 @@ from .archetype import Arc
 from .common import UNKNOWN, one
 from .corrected import corrected_suite
 from .generate import DEFAULT_SEED, Suite
-from .lib_gw1 import ACCT, CONTACT_TEXT, CONTACT_WORLD, state
+from .common import state
+from .lib_gw1 import ACCT, CONTACT_TEXT, CONTACT_WORLD
 
 N13_VERSION = "1.10.0"  # the generator version of this suite; a case that is not corrected keeps its own
 N13_SUITE_ID = "n13-v2"

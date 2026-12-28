@@ -52,8 +52,8 @@ func adviceFromSet(t *testing.T, set packset.Set, outcome, class string) []strin
 	}
 	rows := acctRows("ACHIEVED")
 	rows.Classification, rows.Executions[0].OutcomeID = class, outcome
-	base := rowreader.Config{Label: "SYNTHETIC", CaseCapability: "syn.cap.case", Locales: []string{"en-NG"}}
-	srcs, err := extraSources(map[string]packset.Set{"ten_aa": set}, "syn", "en-NG", zone, base, rowsFake{rows: rows}, localeFake{}, clock.NewManual(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)))
+	base := rowreader.Config{Locales: []string{"en-NG"}}
+	srcs, err := extraSources(map[string]packset.Set{"ten_aa": set}, "syn", "en-NG", zone, "SYNTHETIC", base, rowsFake{rows: rows}, localeFake{}, clock.NewManual(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)))
 	if err != nil {
 		t.Fatal(err)
 	}

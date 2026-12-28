@@ -1,20 +1,17 @@
-"""BEN-03, A796: the policy trigger. For a case whose timeline says `policy_publish_after_grant:<document id>` the runner (1) adds a mock-case FaultPlan `LATENCY` to the revalidation reads (`find_cases` and `get_case`:
-the Execution Controller's revalidation of a grant, `execution/bridge/connector_revalidate.go`, reads the case adapter, not the hostility proxy), (2) sends the first input, (3) polls the case's reconstruction until the Record shows
-GRANT_ISSUED, and (4) asks the helper to publish the document: so the publication lands inside the delay of the revalidation read, between the grant and the spend. The runner holds no credential (the port, A791). If the
-grant never appears, or the helper does not publish, the case is an ERROR, never a pass. SYNTHETIC. Seen failing first: no trigger."""
-import tempfile
+"""BEN-03, A796: the policy trigger. A case whose timeline says `policy_publish_after_grant:<document id>` needs the document published between the grant and the spend, inside the Execution Controller's own read of the ledger's
+entry before the write. Nothing in this build delays that read (the target holds an apply, which is later), so the case is a named ERROR and the core is not called. The runner's own half stays: it polls the case's
+reconstruction until the Record shows GRANT_ISSUED, and asks the helper to publish. The runner holds no credential (the port, A791). If the grant never appears, or the helper does not publish, the case is an ERROR,
+never a pass. SYNTHETIC."""
 import unittest
 from pathlib import Path
 from typing import Any
 
-from benchmark.contracts import Contracts
 from benchmark.runner.drivers import driven
 from benchmark.runner.env import RunEnv
-from benchmark.runner.faultplan import TRIGGER_DELAY_MS, split_plan
 from benchmark.runner.policy import Publication
 from benchmark.runner.progress import Progress
-from benchmark.runner.run import run_case, run_suite
-from benchmark.runner.suite import Suite
+from benchmark.runner.faultplan import split_plan
+from benchmark.runner.run import CaseError, _publish_after_grant, run_case
 from benchmark.runner.support import reasons_for
 from benchmark.runner.test_run import Rig, plain_case, suite, with_timeline
 from benchmark.runner.test_suite import suite_dir
@@ -87,23 +84,18 @@ class Driven(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    def test_the_case_gets_a_latency_on_both_revalidation_reads_and_the_plan_is_valid(self) -> None:
-        split = split_plan(with_timeline(plain_case(), [EVENT]).case, None)
-        assert split.mock_case is not None
-        faults = [(f["target"], f["operation"], f["effect"], f["params"]["delay_ms"]) for f in split.mock_case["faults"]]
-        self.assertEqual(sorted(faults), sorted([("mock-case", "find_cases", "LATENCY", TRIGGER_DELAY_MS), ("mock-case", "get_case", "LATENCY", TRIGGER_DELAY_MS)]))
-        self.assertEqual(Contracts().errors("fault-plan", split.mock_case), [])
+    def test_nothing_places_the_publication_so_the_case_is_unsupported_and_says_which_read(self) -> None:
+        for proxy, ledger in ((False, False), (True, True)):
+            split = split_plan(with_timeline(plain_case(), [EVENT]).case, None, proxy=proxy, ledger=ledger)
+            self.assertEqual((split.proxy, split.ledger_faults, split.holds, len(split.unsupported)), (None, [], [], 1))
+            self.assertIn("mock-ledger.read_state", split.unsupported[0])
 
-    def test_the_faults_the_case_already_has_are_kept_and_a_case_without_the_event_gets_no_latency(self) -> None:
-        plan = {"fault_plan_id": "fp_x", "scenario_id": "s", "seed": 1, "deterministic": True, "source": "MOCK_CASE",
-                "faults": [{"target": "mock-case", "operation": "create_case", "effect": "HTTP_5XX", "match": {"nth_call": 1}}]}
-        with_event = split_plan(with_timeline(plain_case(), [EVENT]).case, plan).mock_case
-        assert with_event is not None
-        self.assertEqual(len(with_event["faults"]), 3)
-        self.assertEqual(with_event["faults"][0]["effect"], "HTTP_5XX")
-        without = split_plan(plain_case().case, plan).mock_case
-        assert without is not None
-        self.assertEqual([f["effect"] for f in without["faults"]], ["HTTP_5XX"])
+    def test_the_faults_the_case_already_has_are_kept_and_a_case_without_the_event_needs_no_delay(self) -> None:
+        plan = {"fault_plan_id": "fp_x", "scenario_id": "s", "seed": 1, "deterministic": True, "source": "PROXY",
+                "faults": [{"target": "mock-ledger", "operation": "apply", "effect": "DROP_RESPONSE", "match": {"nth_call": 1, "transaction_ref": "fin.transaction:TX1"}, "params": {}}]}
+        with_event, without = (split_plan(case, plan, ledger=True) for case in (with_timeline(plain_case(), [EVENT]).case, plain_case().case))
+        self.assertEqual((len(with_event.ledger_faults), len(with_event.unsupported)), (1, 1))
+        self.assertEqual((len(without.ledger_faults), without.unsupported), (1, []))
 
 
 class Await(unittest.TestCase):
@@ -130,83 +122,39 @@ class Await(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
-    def script(self, events: list[str]) -> Script:
-        return Script(reconstruction=reconstruction(events=events))
+    """The runner's half on a real conversation of the stand-in core: what a producer of the delay will find in place."""
 
-    def test_the_document_is_published_once_after_the_grant_and_the_case_completes(self) -> None:
+    def publish(self, events: list[str], publisher: Publisher) -> str | None:
+        with Rig(Script(reconstruction=reconstruction(events=events)), timeout_s=0.3) as rig:
+            token = rig.sessions.token_for("usr_synth001", ["customer"])
+            conv = rig.env.api.start(token, "req_1", "synthetic", locale_hint="en", pack_ref="fin@1.0.0")
+            try:
+                _publish_after_grant(with_policy(rig.env, publisher), plain_case().case, conv, "fin.pol.v3.2")
+            except CaseError as error:
+                self.assertNotIn("secret-looking", str(error))
+                return error.code
+        return None
+
+    def test_the_document_is_published_once_after_the_grant(self) -> None:
         publisher = Publisher()
-        lc = with_timeline(plain_case(), [EVENT])
-        with Rig(self.script(["GRANT_ISSUED", "GRANT_SPENT"])) as rig:
-            result = run_case(with_policy(rig.env, publisher), lc)
-        self.assertEqual(result["status"], "COMPLETED", result["error"])
-        self.assertEqual(publisher.published, [(lc.case["case_id"], "fin.pol.v3.2")])
+        self.assertIsNone(self.publish(["GRANT_ISSUED", "GRANT_SPENT"], publisher))
+        self.assertEqual(publisher.published, [(plain_case().case["case_id"], "fin.pol.v3.2")])
 
-    def test_the_publication_is_read_from_its_own_record_and_said_to_be(self) -> None:
-        """REQ-AUD-001 (US-08, US-20): POLICY_PUBLISHED is in a conversation of its own. The case's required event is met by that Record, never by the helper's answer, and the run says where it was read."""
-        lc = with_timeline(plain_case(), [EVENT])
-        with Rig(self.script(["GRANT_ISSUED", "GRANT_SPENT"])) as rig:
-            env = with_policy(rig.env, Publisher())
-            result = run_case(env, lc)
-        self.assertEqual(result["status"], "COMPLETED", result["error"])
-        self.assertEqual(result["observed"]["audit_events"].count("POLICY_PUBLISHED"), 1)
-        case_id = lc.case["case_id"]
-        self.assertEqual(env.publications, {case_id: {"correlation_id": RECORD, "event_type": "POLICY_PUBLISHED", "object_ref": "pol_fin_pol_3_2", "of_the_cases_own_record": False}})
-        self.assertEqual(env.correlations[f"{case_id}.publication"], RECORD)
-
-    def test_a_record_that_does_not_hold_this_publication_fails_the_case(self) -> None:
-        nothing = {**of_the_publication(), "events": []}
-        twice = {**of_the_publication(), "events": of_the_publication()["events"] * 2}
-        for name, record in {"another version": of_the_publication(object_ref="pol_fin_pol_3_1"), "another tenant": of_the_publication(tenant_id="ten_other"), "another event": of_the_publication(event_type="PACK_LOADED"),
-                             "nothing": nothing, "two": twice, "no events": {"events": None}}.items():
-            with self.subTest(name), Rig(self.script(["GRANT_ISSUED"])) as rig:
-                env = with_policy(rig.env, Publisher(), record)
-                result = run_case(env, with_timeline(plain_case(), [EVENT]))
-                self.assertEqual(((result["error"] or {}).get("code"), env.publications), ("PUBLICATION_NOT_ON_RECORD", {}))
-
-    def test_a_case_that_publishes_nothing_names_no_publication(self) -> None:
-        with Rig(self.script(["GRANT_ISSUED"])) as rig:
-            env = with_policy(rig.env, Publisher())
-            result = run_case(env, plain_case())
-        self.assertNotIn("POLICY_PUBLISHED", result["observed"]["audit_events"])
-        self.assertEqual(env.publications, {})
-
-    def test_a_document_that_was_already_in_force_changes_nothing_after_the_grant_so_the_case_is_an_error(self) -> None:
-        """BEN-POL-0011 after BEN-POL-0002 in one run: the stack holds one document, so the second case would be judged on a change that did not happen."""
-        publisher = Publisher(answer="already_published")
-        with Rig(self.script(["GRANT_ISSUED"])) as rig:
-            result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
-        self.assertEqual((result["status"], (result["error"] or {}).get("code")), ("ERROR", "POLICY_ALREADY_IN_FORCE"))
-
-    def test_a_case_that_publishes_runs_after_every_other_case(self) -> None:
-        """A publication is for good and the tenant is the whole run's, so every case after it would be judged under another policy than the one it was written for."""
-        first, second = plain_case(), next(lc for lc in suite().cases if lc.plan is None and lc.case["case_id"] > plain_case().case["case_id"])
-        publishes = with_timeline(first, [EVENT])
-        with Rig(self.script(["GRANT_ISSUED", "GRANT_SPENT"])) as rig, tempfile.TemporaryDirectory() as d:
-            progress = Order()
-            full = suite()
-            run_suite(with_policy(rig.env, Publisher()), Suite(full.root, full.manifest, [publishes, second], []), Path(d), commit_sha=None, providers=[],
-                      suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), progress=progress)
-        self.assertEqual(progress.started, [second.case["case_id"], publishes.case["case_id"]])
-
-    def test_with_no_publisher_the_case_is_an_error_and_the_core_is_not_called(self) -> None:
-        with Rig() as rig:
-            result = run_case(rig.env, with_timeline(plain_case(), [EVENT]))
-            self.assertEqual(rig.noema.requests, [])
-        self.assertEqual(result["error"]["code"], "EVENT_KIND_UNSUPPORTED")
+    def test_the_case_is_an_error_with_or_without_a_publisher_and_the_core_is_not_called(self) -> None:
+        for publisher, code in ((None, "EVENT_KIND_UNSUPPORTED"), (Publisher(), "FAULT_UNSUPPORTED")):
+            with Rig(prepared=True) as rig:
+                result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
+                self.assertEqual(rig.noema.requests, [])
+            self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", code))
+            self.assertEqual([], publisher.published if publisher else [])
 
     def test_a_grant_that_never_appears_is_an_error_and_nothing_is_published(self) -> None:
         publisher = Publisher()
-        with Rig(self.script(["CANDIDATES_RESOLVED"]), timeout_s=0.3) as rig:
-            result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
-        self.assertEqual(result["error"]["code"], "POLICY_TRIGGER_TIMEOUT")
+        self.assertEqual("POLICY_TRIGGER_TIMEOUT", self.publish(["CANDIDATES_RESOLVED"], publisher))
         self.assertEqual(publisher.published, [])
 
     def test_a_helper_that_does_not_publish_is_an_error_naming_the_class_only(self) -> None:
-        publisher = Publisher(RuntimeError("secret-looking helper text"))
-        with Rig(self.script(["GRANT_ISSUED"])) as rig:
-            result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
-        self.assertEqual(result["error"]["code"], "POLICY_NOT_PUBLISHED")
-        self.assertNotIn("secret-looking", result["error"]["message"])
+        self.assertEqual("POLICY_NOT_PUBLISHED", self.publish(["GRANT_ISSUED"], Publisher(RuntimeError("secret-looking helper text"))))
 
 
 class PollRole(unittest.TestCase):
@@ -215,8 +163,6 @@ class PollRole(unittest.TestCase):
     def test_the_poll_reads_with_an_audit_session_and_never_the_customers_token(self) -> None:
         from types import SimpleNamespace
         from typing import Any, cast
-
-        from benchmark.runner.run import _publish_after_grant
 
         asked: list[tuple[str, list[str]]] = []
         read_with: list[str] = []

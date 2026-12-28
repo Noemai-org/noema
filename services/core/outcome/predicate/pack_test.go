@@ -2,6 +2,7 @@ package predicate_test
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -19,37 +20,45 @@ func fintech(t *testing.T) []byte {
 }
 
 // REQ-VER-002: every outcome definition of the fintech pack type-checks against its own descriptors at load, and the
-// case_opened definition is the SoT 15.3 one.
+// definition that counts what a write made has the settle window of SoT 15.3.
 func TestTheFintechPackLoadsAndEveryOutcomeTypeChecks(t *testing.T) {
 	p, err := op.LoadPack(fintech(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, ok := p.Definitions["fin.outcome.exception.case_opened"]
-	if !ok {
-		t.Fatal("fin.outcome.exception.case_opened is not loaded")
+	counted := 0
+	for id, d := range p.Definitions {
+		if !strings.HasPrefix(d.SuccessPredicate, "count(") {
+			continue
+		}
+		if counted++; d.SettleWindowSecs != 30 {
+			t.Errorf("%s: settle window = %d, want 30 (SoT 15.3)", id, d.SettleWindowSecs)
+		}
 	}
-	if d.SettleWindowSecs != 30 {
-		t.Fatalf("settle window = %d, want 30 (SoT 15.3)", d.SettleWindowSecs)
+	if counted != 3 {
+		t.Fatalf("%d outcomes count what a write made, want one for each of the three writes", counted)
 	}
-	if _, ok := p.Scope.Entities["case"]["created_by_intent"]; !ok {
-		t.Fatal("the case descriptor lost created_by_intent")
+	if _, ok := p.Scope.Entities["correction"]["corrects"]; !ok {
+		t.Fatal("the correction descriptor lost corrects")
 	}
 }
+
+// countOfOne is a predicate of a write made once: without its comparison it is a number.
+var countOfOne = regexp.MustCompile(`(count\(correction where [^)]*\)) == 1`)
 
 // REQ-VER-002 acceptance: a predicate referencing an unknown field fails at load, and a non-Boolean predicate does too.
 func TestAPredicateWithAnUnknownFieldOrTypeDoesNotLoad(t *testing.T) {
 	good := string(fintech(t))
 	for name, mutate := range map[string]func(string) string{
 		"an unknown field": func(s string) string {
-			return strings.Replace(s, "case.created_by_intent == intent_id", "case.made_by == intent_id", 1)
+			return strings.Replace(s, "correction.corrects == subject_resource", "correction.made_for == subject_resource", 1)
 		},
-		"an unknown entity": func(s string) string { return strings.Replace(s, "count(case where", "count(ticket where", 1) },
+		"an unknown entity": func(s string) string { return strings.Replace(s, "count(correction where", "count(ticket where", 1) },
 		"an unknown variable": func(s string) string {
-			return strings.Replace(s, "case.created_by_intent == intent_id", "case.created_by_intent == who", 1)
+			return strings.Replace(s, "correction.corrects == subject_resource", "correction.corrects == who", 1)
 		},
 		"a non-Boolean result": func(s string) string {
-			return strings.Replace(s, "count(case where case.subject == subject_resource and case.created_by_intent == intent_id) == 1", "count(case where case.subject == subject_resource)", 1)
+			return countOfOne.ReplaceAllString(s, "$1")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -78,7 +87,9 @@ func TestAnAmbiguousOrMisspelledPackDoesNotLoad(t *testing.T) {
 	dupOutcome := func(s string) string {
 		// Insert a second definition with an existing ID in front of the first real definition (the first "outcome_id" key).
 		k := strings.LastIndex(s[:strings.Index(s, `"outcome_id"`)], "{")
-		return s[:k] + `{"outcome_id": "fin.outcome.exception.case_opened", "intent_nodes": ["fin.payments.exception.investigate"], "success_predicate": "exists(case where case.id == case.id)", "intermediate_states": [], "terminal_states": ["ACHIEVED"], "settle_window_seconds": 0, "verification_sources": [{"source": "fin.src.case_system", "priority": 1}], "compensation": "none_required", "explanation_templates": ["x"]}, ` + s[k:]
+		id := s[strings.Index(s, `"outcome_id"`):]
+		id = id[:strings.Index(id, ",")]
+		return s[:k] + `{` + id + `, "intent_nodes": ["x"], "success_predicate": "exists(correction where correction.corrects == correction.corrects)", "intermediate_states": [], "terminal_states": ["ACHIEVED"], "settle_window_seconds": 0, "verification_sources": [{"source": "x", "priority": 1}], "compensation": "none_required", "explanation_templates": ["x"]}, ` + s[k:]
 	}
 	for name, mutate := range map[string]func(string) string{
 		"a duplicate outcome ID": dupOutcome,
@@ -114,7 +125,7 @@ func TestAnAmbiguousOrMisspelledPackDoesNotLoad(t *testing.T) {
 			return s[:k] + s[e:]
 		},
 		"a duplicate descriptor entity": func(s string) string {
-			return strings.Replace(s, `"entity": "attachment"`, `"entity": "case"`, 1)
+			return strings.Replace(s, `"entity": "hold"`, `"entity": "correction"`, 1)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

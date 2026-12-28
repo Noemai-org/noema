@@ -20,22 +20,18 @@ FILE = ROOT / "packs" / "fintech" / "templates" / "en-NG.json"
 FORBIDDEN_FILE = ROOT / "packs" / "fintech" / "templates" / "en-NG.forbidden.json"
 FORBIDDEN = json.loads(FORBIDDEN_FILE.read_text())  # pack data (Architect decision A3); one source for this test and for the Go validator
 SLOT = re.compile(r"\{fact:([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)\}")
-# The slot inventory of noema#586 as approved (ruling A155): the fact kinds each outcome's templates hold, in the order the sentence holds them. The kinds the inventory marked [REC]
-# (case.team, case.clock) are not in the pack yet, and there is no recipient kind (A711, A676).
+# The slot inventory of noema#586 as approved (ruling A155): the fact kinds each outcome's templates hold, in the order the sentence holds them. There is no recipient
+# kind (A711, A676) and no kind of a case system (A2309).
 GROUP_SLOTS = {
     "fin.outcome.exception.status_explained": ["payment.amount", "account", "payment.time"],
-    "fin.outcome.exception.case_opened": ["case.ref"],
-    "fin.outcome.exception.case_routed": ["case.ref"],
-    "fin.outcome.exception.complaint_logged": ["case.ref"],
-    "fin.outcome.exception.evidence_recorded": ["case.ref"],
     # A1649 (Founder pack-edit approval at the PR, A155): the three governed-write outcomes are explained by the Outcome verdict and state the amount and the account, each from a KNOWN fact.
     "fin.outcome.debit.reversed_once": ["payment.amount", "account"],
     "fin.outcome.charge.refunded_once": ["payment.amount", "account"],
     "fin.outcome.hold.present_once": ["payment.amount", "account"],
 }
 VERDICT_OUTCOMES = {"fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once"}
-APPROVED_KINDS = {"payment.amount", "account", "payment.time", "case.ref"}
-SAMPLE = {"payment.amount": "NGN 5,000", "account": "ending 0001", "payment.time": "10:42 on 12 Nov", "case.ref": "CASE-AB12"}  # SYNTHETIC masked values
+APPROVED_KINDS = {"payment.amount", "account", "payment.time"}
+SAMPLE = {"payment.amount": "NGN 5,000", "account": "ending 0001", "payment.time": "10:42 on 12 Nov"}  # SYNTHETIC masked values
 UNCERTAIN = {"CONTRADICTORY_STATE", "POSSIBLE_DUPLICATE", "EXECUTION_OUTCOME_UNKNOWN", "SETTLEMENT_PENDING", "INSUFFICIENT_EVIDENCE", "EVENT_ORDER_UNCERTAIN"}
 UNCERTAINTY_MARKERS = ("not yet confirmed", "cannot confirm", "not been confirmed", "could not confirm", "cannot yet confirm")
 
@@ -72,7 +68,7 @@ class EnNgTemplates(unittest.TestCase):
         self.assertEqual({k for k in verdicts if k.split("/")[0].split(".")[2] in ("debit", "charge", "hold")}, verdicts, "only the three governed-write outcomes are explained by verdict")
         self.assertEqual({f"{o}/{v}" for o in ("fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once") for v in ("ACHIEVED", "NOT_ACHIEVED")}, verdicts)
         rejects = {k for k in templates() if "/REJECT_" in k}  # A1650: an explainable REJECT reason of the no-write outcome
-        self.assertEqual({f"fin.outcome.exception.status_explained/REJECT_{r}" for r in ("ALREADY_CORRECTED", "OPEN_CASE_EXISTS")}, rejects)
+        self.assertEqual({f"fin.outcome.exception.status_explained/REJECT_{r}" for r in ("ALREADY_CORRECTED",)}, rejects)
         advised = {f"{o['outcome_id']}/{c}" for o in PACK["outcome_definitions"] for c in UNCERTAIN}  # A1974: every state of the unclear list has a sentence, produced by a rule or not yet
         self.assertEqual(want | advised | verdicts | rejects, set(templates()))
         # A757: the only other keys are the questions the pack names: a slot's own, the question that offers the choices, and one for each attribute that tells them apart. No more and no fewer.
@@ -171,12 +167,11 @@ class EnNgTemplates(unittest.TestCase):
             slots = SLOT.findall(text)
             self.assertEqual(GROUP_SLOTS[outcome][:1] if is_advice else GROUP_SLOTS[outcome], slots, key)
 
-    def test_a_refused_second_case_says_that_one_is_open_and_claims_no_new_one(self) -> None:  # EC-E05, US-05 (A2252): the refusal of the rule that keeps one case for one payment is told, and never as a new case
-        text = templates()["fin.outcome.exception.status_explained/REJECT_OPEN_CASE_EXISTS"]
-        self.assertIn("already open", text)
-        self.assertNotRegex(text.lower(), r"new case|second case|successful|completed|has been (opened|created)")
-        self.assertIn("fin.reason.open_case_exists", {r["code"] for r in PACK["reason_catalogue"]})
-        self.assertIn("fin.reason.open_case_exists", {r["reason_code"] for r in PACK["policy"]["rules"]})
+    def test_a_refused_second_correction_claims_no_new_one(self) -> None:  # EC-E05, US-05 (A2252, A2309): the refusal of the rule that corrects a payment once is told, and never as a new correction
+        text = templates()["fin.outcome.exception.status_explained/REJECT_ALREADY_CORRECTED"]
+        self.assertNotRegex(text.lower(), r"second|has been (corrected|refunded|reversed)|we (corrected|refunded|reversed)")
+        self.assertIn("fin.reason.already_corrected", {r["code"] for r in PACK["reason_catalogue"]})
+        self.assertIn("fin.reason.already_corrected", {r["reason_code"] for r in PACK["policy"]["rules"]})
 
     def test_a_confirmed_classification_names_the_confirmed_state(self) -> None:
         got = templates()

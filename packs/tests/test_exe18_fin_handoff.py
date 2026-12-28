@@ -16,11 +16,11 @@ import checks  # noqa: E402
 
 PACK = ROOT / "packs" / "fintech_v1.json"
 MANIFEST = ROOT / "packs" / "fintech" / "manifest.v3.json"
-CASE = "fin.cap.create_escalation_case"
+REVERSE = "fin.cap.reverse_failed_debit"
 HANDOFF = {"steps": [], "destinations": ["CONSOLE"], "destination_has_status": False}
 # The SHA-256 of the pack's canonical JSON (sorted keys, no spaces) without `handoff` and with `schema_version` 3.0: every other member as it was before the handoff was declared (A2047, A2048).
 # A later reviewed change of the pack moves it together with the DEBT-77 pins (tools/packcheck/test_pack_pin.py).
-BEFORE_SHA256 = "7649f8d38cda67c9a7cd60ed36bb4ec350cd8ad8e14649e1cd448af1ca78ae62"
+BEFORE_SHA256 = "b4753d58ce97069ac3928958685e338097c56e0cc82651997d21fbe335a0e27f"
 
 
 def pack() -> dict:
@@ -36,7 +36,7 @@ class FinHandoff(unittest.TestCase):
         self.assertEqual(pack()["handoff"], HANDOFF)
         self.assertEqual(pack()["schema_version"], "3.1", "a handoff belongs to minor 3.1 of pack.v3 (contracts/README.md)")
 
-    def test_nothing_else_of_the_pack_changed(self) -> None:  # A2047, A2048: no capability, rule, outcome, source, role or label is added, and the case step stays
+    def test_nothing_else_of_the_pack_changed(self) -> None:  # A2047, A2048: no capability, rule, outcome, source, role or label is added
         p = pack()
         self.assertIn("handoff", sorted(p))
         del p["handoff"]
@@ -51,8 +51,7 @@ class FinHandoff(unittest.TestCase):
     def test_no_capability_of_the_pack_delivers_a_handoff(self) -> None:  # A2043: a console handoff is read from the Record, never sent
         p = pack()
         self.assertEqual(p["handoff"]["steps"], [])
-        self.assertNotIn("DELIVER_HANDOFF", {b["archetype"] for b in p["archetype_bindings"]})
-        self.assertIn({"capability_id": CASE, "archetype": "CREATE_WORK_ITEM"}, p["archetype_bindings"])
+        self.assertNotIn("archetype_bindings", p)  # A2309: nothing opens, routes or annotates a work item elsewhere either
 
     def test_the_pack_is_sound_and_its_manifest_pins_it(self) -> None:
         self.assertIn("handoff", sorted(pack()))
@@ -60,8 +59,8 @@ class FinHandoff(unittest.TestCase):
         listed = [f["sha256"] for f in json.loads(MANIFEST.read_text(encoding="utf-8"))["files"] if f["path"] == PACK.name]
         self.assertEqual(listed, [hashlib.sha256(PACK.read_bytes()).hexdigest()])
 
-    def test_the_same_pack_cannot_label_its_case_or_a_refund_as_the_handoff(self) -> None:  # A1884, A1890, INV-05
-        for cap in (CASE, "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"):
+    def test_the_same_pack_cannot_label_a_reversal_a_refund_or_a_hold_as_the_handoff(self) -> None:  # A1884, A1890, INV-05
+        for cap in (REVERSE, "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"):
             p = copy.deepcopy(pack())
             p["handoff"]["steps"] = [{"capability_id": cap}]
             self.assertTrue(any("is not bound to DELIVER_HANDOFF" in m for m in problems(checks.run(PACK, pack=p), "handoff")), cap)
