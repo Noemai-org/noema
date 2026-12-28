@@ -157,3 +157,33 @@ Correction to the earlier "stale against main" note: `tools/ci/bench_stack_run.s
 `tools/ci/bench_stack_run.sh` and every `mock-case` reference this PR added are gone. `make bench-stack-run` now calls `tools/ci/bench_stack_not_run.py`: it validates the suite, run ID and body limit as the script did (exit 2), and otherwise prints `NOT RUN: ... bench-stack-suite.yml has no pair mode ...` and exits 3. It starts nothing and writes no record, so `all_suites` and the Result step read NOT_RUN and never count a stack pair that did not run (`--twice` fails without `replay-twice.json`). The local replay-twice path and its refusal rules are unchanged.
 Red `388e6a7f7` (tests only; local: 2 failures and 1 error; main's guards had not yet read this head, its CI was queued), green: this commit. Equivalent assertions: the refusals and body-limit tests are unchanged; the old "plan" tests (mode and output directory of a stack run) described a stack plan that no longer exists and are replaced by "every suite is NOT RUN with the reason, never 0, `g1` refused" and the ban on the retired service name in this PR's files. Nothing was weakened; the dropped plan assertions are named here.
 OPEN, owner EXE-16 / IL: `workflow_call` on `bench-stack-suite.yml`, a `suite` choice wider than `evil` and `full`, a pair mode (two legs, `make reset` before each, both run IDs kept). Then a real stack pair, green and planted-red (A2323), after merge, with a body limit from the Founder.
+
+# Session 2026-12-28 · BEN-29, replay twice ([#1918](https://github.com/Noemai-org/noema/pull/1918)), Founder order
+
+## Session summary
+- What changed: the `twice` input of `bench-suites.yml` now says up front that its bench-stack legs are NOT RUN and that no pair from the dispatch is G3 evidence yet (SR2's suggestion at `dc55d89a7`). Red `test_the_replay_twice_input_says_up_front_that_its_stack_legs_are_not_run` pushed alone first.
+- Why: a person reading the dispatch form must not take a pair from a dispatch for evidence.
+- Risks, and how they are contained: `.github` text only, an input description; Tier 1, SR re-reads.
+- Tests added (REQ-BEN-004, REQ-TST-005, A2323): the input-description test.
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none. The stack legs wait on `bench-stack-suite.yml` (workflow_call, a wider suite choice, a pair mode): owner EXE-16 / IL.
+
+## Attack pass (hand mutants, applied to a copy and reverted)
+| Mutant | Result |
+|---|---|
+| a pair that is not evidence accepted (`judge_pair`) | caught |
+| another pair's run IDs accepted | caught |
+| a pair that selected no scenario accepted | caught |
+| an unreadable pair record is no problem | caught |
+| `g1` replayed instead of refused | caught |
+| an `evil-<mode>` suite replayed instead of refused | caught |
+| a non-evidence pair exits 0 | caught |
+| the pair's own run IDs not compared with `<id>-a`, `<id>-b` | caught |
+- Also tried: `rows` and `all` refused before anything runs (pinned in `test_replay_twice_execute`); a stale `replay-twice.json` from an earlier run (run IDs are compared, so it is another pair's).
+- Not tried, and not claimed: any leg on a real stack; a clock skew between legs (the legs carry their own run IDs, not times).
+- Still NOT RUN: the stack legs and the stack-level red and green (A2323). Owner EXE-16 / IL, with a body limit, job length and suite timeout from the Founder.
+
+## Pre-work for the next agent
+- Exact next step: after `bench-stack-suite.yml` gains a pair mode, wire the legs to it and add the stack-level red (a planted fault) and green.
+- Do not touch: the refusals, the pair judge.

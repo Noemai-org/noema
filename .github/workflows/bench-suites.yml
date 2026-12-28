@@ -22,7 +22,7 @@ on:
         type: boolean
         default: true
       twice:
-        description: "G3 replay twice: run the chosen suite twice, each leg from `make reset`, and diff every case (make bench-replay-twice). Not for g1 (it has its own pair)."
+        description: "G3 replay twice (make bench-replay-twice). Its legs through the bench stack are NOT RUN: bench-stack-suite.yml has no pair mode and cannot be called from another workflow, so no pair from this dispatch is G3 evidence yet. Not for g1 (it has its own pair)."
         type: boolean
         default: false
       run_id:
