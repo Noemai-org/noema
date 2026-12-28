@@ -26,7 +26,7 @@ var recordEventVersions = map[string][]string{
 	"CONTEXT_SNAPSHOT_SEALED":      {"3.0"},
 	"CONTRADICTION_FREEZE_CLEARED": {"3.0"},
 	"CONTRADICTION_FREEZE_SET":     {"3.0"},
-	"DECISION_MADE":                {"4.16"},
+	"DECISION_MADE":                {"4.16", "3.0"},
 	"DISPATCH_ATTEMPTED":           {"3.0"},
 	"EFFECT_SLOT_APPLIED":          {"4.4"},
 	"EFFECT_SLOT_DISPATCHED":       {"4.6"},
