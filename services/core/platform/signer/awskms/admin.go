@@ -35,6 +35,8 @@ var ErrCreateUnknown = errors.New(errPrefix + "a key may have been created: the 
 type Error struct {
 	Op   string
 	Kind signer.Failure
+	// NoAnswer is true when the request may have been done and no definite answer came: a timeout, a dropped connection or a server error. A refusal, a throttle and a name already taken are definite answers.
+	NoAnswer bool
 }
 
 func (e *Error) Error() string { return errPrefix + e.Op + " failed (" + string(e.Kind) + ")" }
@@ -125,7 +127,7 @@ func (a *Admin) once(ctx context.Context, op string, body any) ([]byte, *Error) 
 	b, _ := json.Marshal(body)
 	r := a.tr.Do(ctx, "TrentService."+op, b)
 	if r.Kind != "" {
-		return nil, &Error{Op: op, Kind: r.Kind}
+		return nil, &Error{Op: op, Kind: r.Kind, NoAnswer: r.Retry && (r.Kind == signer.FailureTimeout || r.Kind == signer.FailureUnavailable)}
 	}
 	return r.Data, nil
 }
@@ -150,8 +152,10 @@ func (a *Admin) read(ctx context.Context, op string, body any) ([]byte, *Error) 
 	return nil, &Error{Op: op, Kind: last}
 }
 
+var refRe = regexp.MustCompile(`^[\x21-\x7e]+$`)
+
 func validRef(ref string) bool {
-	return ref != "" && len(ref) <= 2048 && !IsAlias(ref) && regexp.MustCompile(`^[\x21-\x7e]+$`).MatchString(ref)
+	return ref != "" && len(ref) <= 2048 && !IsAlias(ref) && refRe.MatchString(ref)
 }
 
 // CreateKey makes the key of version of identity: a signing key of the Edwards curve, tagged with the key ID, labelled with an alias, its public half read and checked. It returns the key's own ID, never
@@ -187,6 +191,10 @@ func (a *Admin) CreateKey(ctx context.Context, identity string, version int) (st
 		return fail(err)
 	}
 	if _, perr := a.once(ctx, "CreateAlias", map[string]string{"AliasName": aliasPrefix + identity + "-ed25519-" + fmt.Sprint(version), "TargetKeyId": ref}); perr != nil {
+		if perr.NoAnswer {
+			// the alias may exist and point at the key that is disabled below: the operator reconciles by the tag, as for the key.
+			return fail(fmt.Errorf("%w: the alias request got no definite answer: %w", ErrCreateUnknown, perr))
+		}
 		return fail(perr)
 	}
 	return ref, pub, nil
