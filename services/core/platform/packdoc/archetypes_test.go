@@ -3,7 +3,6 @@ package packdoc_test
 // EXE-16 (A1893; REQ-EXE-011; INV-14, INV-19): the capability of a step is the pack's word. A pack that has no word has no such step, and one that says two things is refused.
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
@@ -21,18 +20,9 @@ func bindings(rows ...string) func(doc) {
 	}
 }
 
-func TestTheCapabilityOfAnArchetypeIsThePacksOwnBinding(t *testing.T) {
-	raw := handoffPack(t, bindings(evidenceCap, "CREATE_WORK_ITEM", referenceCap, "ROUTE_WORK_ITEM"))
-	for kind, want := range map[packdoc.Archetype]string{packdoc.CreateWorkItem: evidenceCap, packdoc.RouteWorkItem: referenceCap} {
-		if got, err := packdoc.CapabilityOf(raw, kind); err != nil || got != want {
-			t.Errorf("%s: %q, %v; want %s", kind, got, err, want)
-		}
-	}
-	if got, err := packdoc.CapabilityOf(raw, packdoc.AppendEvidence); !errors.Is(err, packdoc.ErrArchetypeUnbound) || got != "" {
-		t.Errorf("an archetype with no binding: %q, %v", got, err)
-	}
-	kinds, err := packdoc.Archetypes(raw)
-	if err != nil || len(kinds) != 2 || kinds[evidenceCap] != packdoc.CreateWorkItem || kinds[deliverCap] != "" {
+func TestTheArchetypesOfAPackAreItsOwnBindings(t *testing.T) {
+	kinds, err := packdoc.Archetypes(handoffPack(t, bindings(evidenceCap, "CREATE_WORK_ITEM", referenceCap, "ROUTE_WORK_ITEM")))
+	if err != nil || len(kinds) != 2 || kinds[evidenceCap] != packdoc.CreateWorkItem || kinds[referenceCap] != packdoc.RouteWorkItem || kinds[deliverCap] != "" {
 		t.Errorf("%v, %v", kinds, err)
 	}
 }
@@ -48,9 +38,6 @@ func TestAPackThatSaysNothingOrTwoThingsOfAnArchetype(t *testing.T) {
 	} {
 		if got, err := packdoc.Archetypes(handoffPack(t, bindings(rows...))); err == nil || got != nil {
 			t.Errorf("%s: %v, %v", name, got, err)
-		}
-		if got, err := packdoc.CapabilityOf(handoffPack(t, bindings(rows...)), packdoc.CreateWorkItem); err == nil || got != "" {
-			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
 	for name, raw := range map[string]string{"not JSON": "{", "a major nobody reads": `{"schema_version":"9.0"}`} {

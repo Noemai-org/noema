@@ -49,6 +49,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 Both are superseded by a version 2 and neither is marked legacy (A1449). The core still builds, stores and checks the approval packet as version 1 (`services/core/trust/approvalpacket`, `cmd/core/approval_packet_route.go`, migration 0053); `packet_labels.v1.json` is unread, and the ruling removed the mark. The reasons are in `legacy-versions.json`, `not_legacy`.
 
+## Excused: `packet_labels.v2.json`
+
+`packet_labels.v3.json` is version 2 plus only the optional member `confirmed`, the texts of a write that is not governed and that a rule asks a person about (TRU-07, A1967). Both packs still say 2.0, and packcheck checks each file against the version it says. Version 2 becomes legacy when the packs say 3.0.
+
 ## The legacy versions
 
 | Folder | Legacy versions | Latest version | Why it is still in use, or the note |
@@ -76,6 +80,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `intent-node.v1.json` | `intent-node.v2.json` |  |
 | contracts/schemas | `intent-object.v1.json`, `intent-object.v2.json`, `intent-object.v3.json` | `intent-object.v4.json` |  |
 | contracts/schemas | `intent-slot.v1.json`, `intent-slot.v2.json` | `intent-slot.v3.json` |  |
+| packs/schemas | `explanation_vocabulary.v1.json` | `explanation_vocabulary.v2.json` | Superseded by explanation_vocabulary.v2.json (A2307, A2308, AGENT-15): the explainer tells no work-item facts and says action where v1 said case. The v1 file is not edited. The core reads v2 only: it refuses a vocabulary whose schema_version is not 2.0 (factsource test, case 'version 1'), and every pack's vocabulary, the frozen work-item pack's included, is version 2.0, so no data file uses v1. No new schema, record or code may depend on it (A1383). |
 | packs/schemas | `manifest.v1.json`, `manifest.v2.json` | `manifest.v3.json` | manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3. |
 | contracts/schemas | `memory-observation.v1.json` | `memory-observation.v2.json` |  |
 | contracts/schemas | `money.v1.json` | `money.v2.json` | money.v2 carries `CurrencyCode` as the ISO 4217 pattern (ruling A905, N18), not an enum; money.v1 is the NGN-only enum and is still referenced by candidates-request.v1, candidates-response.v1 and v2, and intent-slot.v1 and v2. |

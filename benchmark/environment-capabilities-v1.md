@@ -2,6 +2,8 @@
 
 Date: 7 Nov 2026 · From: Benchmark Owner (role agent) · To: Integration Lead (IL) · Status: **a request list, not a design decision.** IL owns the environment (ruling A10). Nothing here is built, and none of it is sent to the arm builders. Generated layer only; no held-out or oracle material reaches an arm (INV-22).
 
+> **Note, 27 Dec 2026 (A2307 to A2310).** The POC has no case system. Where this document names one of the four removed capabilities (`create_escalation_case`, `log_complaint_reference`, `route_to_internal_owner`, `record_investigation_evidence`), read the pack's ledger writes instead (`reverse_failed_debit`, `refund_unmatched_charge`, `place_dispute_hold`); the ledger target is mock-ledger where it says mock-case. The rest of the request list is unchanged.
+
 The suite definition needs the comparison arms (A, B, D) and Noema (C) to face **the same environment, tools, permissions and oracle**. Today the environment serves Noema through mock-case, the hostility proxy, the stand-in and the webhook relay, each with its own routes and credentials, and the runner drives Noema's public API. Nothing is exposed to an arm. This list is what the benchmark needs the environment to provide. Items marked **new** do not exist; **exists** items are named so you can reuse them.
 
 For each item: what, why (family), how I will check it, current state.

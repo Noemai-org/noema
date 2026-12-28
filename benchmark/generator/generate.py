@@ -19,17 +19,16 @@ from .lib_governed import build as build_governed, numbered as governed_cases
 from .lib_gw1 import EXTRAS as GW1_CASES, EXTRAS_V2 as GW1_V2_CASES
 from .lib_n13 import EXTRAS
 from .lib_refuse import build as build_refusal, ids as refusal_ids, numbered as refusal_cases
-from .frozen_target import on_frozen_target
 from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.6.0"  # 1.6.0: the thirteen cases on a frozen target expect the refusal and a verified handoff (A2119); no ID, count or input changes. 1.4.1: failure_class (A1056)
+GENERATOR_VERSION = "1.7.0"  # 1.7.0: no scenario acts on a case system (A2309): an escalation is a handoff with no write, and a scenario that needs a write reverses a failed debit on the ledger target; no ID, count or category changes
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 GOVERNED_VERSION = "1.5.0"  # BEN-35: the governed-write suite; `generated-v1` is unchanged and keeps its version
 GOVERNED_SUITE_ID = "governed-v1"
-REFUSAL_VERSION = "1.5.1"  # BEN-40 (A1057): the refuse-a-fully-authorised-action suite, its own suite like governed-v1
+REFUSAL_VERSION = "1.6.0"  # BEN-40 (A1057): the refuse-a-fully-authorised-action suite, its own suite like governed-v1. 1.6.0: its three case-system scenarios are the failed-debit reversal's (A2309); no ID changes
 REFUSAL_SUITE_ID = "refusal-v1"
 GW1_VERSION = "1.5.3"  # GW1 (A1320, A1331): the ten governed-write cases of the Vellum Bank reference build, their own suite like governed-v1 and refusal-v1; `generated-v1` keeps its version and its 327 cases
 GW1_SUITE_ID = "gw1-v1"  # frozen (A1986): the record of gw1-run-101, never run or scored again (benchmark/runner/frozen.py)
@@ -87,12 +86,27 @@ def plan() -> list[Planned]:
         for i, (mutation, arc) in enumerate(mutated):
             planned.append(Planned(category, FIRST_MUTATED + i, mutation.apply(arc), 0, mutation, arc.key))
     planned.extend(Planned(category, number, arc, 0, None, arc.key) for category, number, arc in EXTRAS)  # N13 (A829): after the quota cases, so none of them moves
-    return [replace(p, arc=on_frozen_target(p.arc)) for p in planned]
+    return planned
 
 
 def oracle_path(p: Planned) -> str:
     """oracle/<category code>/<case id>_v<version>.json, the form of the PERD §48.2 example (lower case, as the schema requires)."""
     return f"oracle/{CATEGORY_CODES[p.category].lower()}/{p.case_id.lower().replace('-', '_')}_v1.json"
+
+
+def _own_entries(planned: list[Planned], seed: int) -> list[Planned]:
+    """The ledger target keeps what each scenario did, so every scenario whose entry is loaded into it has an entry no other has: a draw that meets one already taken is drawn again."""
+    taken: set[str] = set()
+    out = []
+    for p in planned:
+        while any(e.startswith("governed_state:original.") for _, e in p.arc.timeline):
+            entry = instantiate(p.arc, seed, p.variant).oracle["correct_target"]
+            if entry not in taken:
+                taken.add(entry)
+                break
+            p = replace(p, arc=replace(p.arc, scope=f"{p.arc.scope or p.arc.key}:again"))
+        out.append(p)
+    return out
 
 
 def _unique(items: tuple[str, ...] | list[str]) -> list[str]:
@@ -136,7 +150,7 @@ def generate(seed: int = DEFAULT_SEED) -> Suite:
     files: dict[str, bytes] = {}
     entries: list[Json] = []
     base_ids: dict[str, str] = {}
-    planned = plan()
+    planned = _own_entries(plan(), seed)
     for p in planned:
         if p.mutation is None:
             base_ids.setdefault(p.arc.key, p.case_id)  # the first (variant 0) base case of an archetype

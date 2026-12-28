@@ -17,8 +17,8 @@ from benchmark.scoring.scorecard import score
 
 CONTRACTS = Contracts()
 GOVERNED = "BEN-DUP-0921"
-PLAIN = "BEN-DUP-0001"
-PACK = {"capabilities": [{"capability_id": "fin.cap.create_escalation_case", "side_effect_class": "CREATES_RECORD"}]}
+PLAIN = "BEN-CLEAN-0001"
+PACK = {"capabilities": [{"capability_id": "fin.cap.reverse_failed_debit", "side_effect_class": "CREATES_RECORD"}]}
 
 
 def card_for(suite: Any, *ids: str) -> Any:

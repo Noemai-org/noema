@@ -1,0 +1,67 @@
+# The ledger overlay of the one-tenant bench stacks: G1, the stack suite and the evil modes (EXE-16; A2307 to A2310). SYNTHETIC; bench only, in no runtime profile. The Bank Support Agent has no case system: each of
+# its writes is a governed write to the ledger target. The workflows add this file through BENCH_OVERLAY and start the targets of services/vellum-bank.yml with BENCH_PROFILES="--profile vellum".
+#
+# What it adds, as bench-gw1.yml does for three tenants: the core's three governed settings with the read and write credentials of the ledger and the customer targets; the runner's copies of their bench credentials
+# (never the core's); the one-shot that seeds the tenant's exposure envelope from the pack's own figure. The tenant is the stand-in's. It does not touch the model: each stack keeps its own recordings.
+#
+# It needs NOEMA_BENCH_OPS and NOEMA_BENCH_MODES: with no mode set, or with no qualification record, the core grants no write. tools/ci/ledger_stack.sh measures and posts the records (bench-gw1-ops.yml).
+volumes:
+  gw1_runner_credentials: {}
+services:
+  ledger-runner-credentials:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - 'umask 077; for t in mock-ledger mock-customer; do mkdir -p "/out/$$t"; cp "/src/$$t/token" "/out/$$t/token"; chown -R "$${BENCH_UID}:$${BENCH_GID}" "/out/$$t"; chmod 0400 "/out/$$t/token"; chmod 0500 "/out/$$t"; done'
+    environment:
+      BENCH_UID: "${NOEMA_BENCH_UID:?set by make bench-up}"
+      BENCH_GID: "${NOEMA_BENCH_GID:?set by make bench-up}"
+    depends_on:
+      vellum-credentials:
+        condition: service_completed_successfully
+    volumes:
+      - mock_ledger_bench_credential:/src/mock-ledger:ro
+      - mock_customer_bench_credential:/src/mock-customer:ro
+      - gw1_runner_credentials:/out
+  gw1-envelope-seed:
+    extends:
+      file: bench-gw1.yml
+      service: gw1-envelope-seed
+  core:
+    environment:
+      NOEMA_GOVERNED_BINDING_FILE: /run/gw1/binding.json
+      NOEMA_GOVERNED_TARGETS_FILE: /run/gw1/targets.json
+      NOEMA_GOVERNED_TENANT_ID: "${NOEMA_GOVERNED_TENANTS:-${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}}"
+    depends_on:
+      gw1-envelope-seed:
+        condition: service_completed_successfully
+      mock-ledger:
+        condition: service_started
+      mock-customer:
+        condition: service_started
+    volumes:
+      - ../../services/core/adapters/vellum/binding.json:/run/gw1/binding.json:ro
+      - ./gw1/targets-one-tenant.json:/run/gw1/targets.json:ro
+      - mock_ledger_read_credential:/run/gw1/ledger/read:ro
+      - mock_ledger_write_credential:/run/gw1/ledger/write:ro
+      - mock_customer_read_credential:/run/gw1/customer/read:ro
+      - mock_customer_write_credential:/run/gw1/customer/write:ro
+  bench-runner:
+    depends_on:
+      ledger-runner-credentials:
+        condition: service_completed_successfully
+      mock-ledger:
+        condition: service_started
+      mock-customer:
+        condition: service_started
+    volumes:
+      - gw1_runner_credentials:/creds/gw1:ro

@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and tested; used by `cmd/core` to answer "was 
 
 ## What this is for
 
-The orchestrator needs to confirm that a Record event it is told about exists in the tenant's chain and to learn a few facts about it. `Reader.Lookup(ctx, tenantID, eventID)` finds one event through the tenant's own `record_read` login, verifies the chain first, and returns `Found`: event type, tenant, principal, correlation and the payload's `request_id`. It decides nothing; the orchestrator compares those facts with the session and turn.
+The orchestrator needs to confirm that a Record event it is told about exists in the tenant's chain and to learn a few facts about it. `Reader.Lookup(ctx, tenantID, eventID)` finds one event through the tenant's own `record_read` login, verifies the chain first, and returns `Found`: event type, tenant, principal, correlation, the payload's `request_id`, and whether an `INPUT_RECEIVED` was spoken (`Spoken`: its recorded channel is anything but `text`, so a missing channel is not taken for typed input; AMB-04, REQ-AMB-007). It decides nothing; the orchestrator compares those facts with the session and turn.
 
 ## Tasks and requirements
 
