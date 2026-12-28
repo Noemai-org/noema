@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	idgen "github.com/Noemai-org/noema/services/core/platform/ids"
@@ -132,7 +134,12 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 			return err
 		}
 		if start == nil {
-			start = checkStandingAtStart
+			start = func(ctx context.Context, router *standing.Router, pg *standing.Pg, logins map[string]*pgxpool.Pool, timeout time.Duration) error {
+				if err := checkStandingAtStart(ctx, router, pg, logins, timeout); err != nil {
+					return err
+				}
+				return checkSyntheticIdentityAtStart(ctx, env, pg, logins, timeout) // A2239 and SR2 on noema#1865
+			}
 		}
 		if err := start(ctx, router, pg, logins, cfg.Timeout); err != nil {
 			return err

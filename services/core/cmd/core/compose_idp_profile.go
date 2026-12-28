@@ -10,7 +10,11 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 )
@@ -64,5 +68,38 @@ func loopbackHTTP(addr string) bool {
 // login service's identity refuses to start when any tenant it serves is not of the SYNTHETIC class (an unknown class is real). It never reads a value: the error names the tenants. A core with no
 // synthetic identity, or with no identity provider at all, is not judged here.
 func refuseSyntheticIdentityForARealTenant(ctx context.Context, env Env, f standing.Classes, tenants []string) error {
+	if !syntheticIssuer(env.Getenv(EnvIdpIssuer)) && !loopbackHTTP(env.Getenv(EnvIdpDirectoryURL)) {
+		return nil
+	}
+	var real []string
+	for _, tenant := range tenants {
+		class, err := f.ClassOf(ctx, tenant)
+		if err != nil {
+			return fmt.Errorf("the class of tenant %s could not be read, and the synthetic login service's identity stands only for synthetic tenants: %w", tenant, err)
+		}
+		if class != standing.ClassSynthetic {
+			real = append(real, tenant)
+		}
+	}
+	if len(real) > 0 {
+		sort.Strings(real)
+		return fmt.Errorf("the synthetic login service's identity stands only for synthetic tenants; not synthetic: %s", strings.Join(real, ", "))
+	}
 	return nil
+}
+
+// checkSyntheticIdentityAtStart is the start-up form of refuseSyntheticIdentityForARealTenant over the tenants' Trust logins, bounded the way checkStandingAtStart is. It reads no class unless the identity is
+// the synthetic login service's.
+func checkSyntheticIdentityAtStart(ctx context.Context, env Env, pg *standing.Pg, logins map[string]*pgxpool.Pool, timeout time.Duration) error {
+	if pg == nil {
+		return nil
+	}
+	tenants := make([]string, 0, len(logins))
+	for t := range logins {
+		tenants = append(tenants, t)
+	}
+	sort.Strings(tenants)
+	c, cancel := context.WithTimeout(ctx, timeout*time.Duration(len(tenants)+1))
+	defer cancel()
+	return refuseSyntheticIdentityForARealTenant(c, env, pg, tenants)
 }
