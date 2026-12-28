@@ -1,6 +1,6 @@
 package trustport
 
-// BEN-39 P7, ruling A1675 (REQ-TRU-012; INV-12; SYNTHETIC; no database): the Recorder takes the rate's lock in the grant-issue transaction before the Writer runs, counts the
+// TRU-11, ruling A1675 (REQ-TRU-012; INV-12; SYNTHETIC; no database): the Recorder takes the rate's lock in the grant-issue transaction before the Writer runs, counts the
 // principal's grants again in the same transaction after the Writer issued its own, and commits only within the declared rate. The lock is keyed by the tenant, the principal
 // and the capability.
 
@@ -12,8 +12,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 // rateTx is a recTx that answers the rate's lock and count, and logs the order of what the adapter does in the transaction.
@@ -49,7 +47,8 @@ type rateBegin struct{ tx *rateTx }
 
 func (b rateBegin) Begin(context.Context, string) (pgx.Tx, error) { return b.tx, nil }
 
-func TestTheRecordLocksBeforeTheWriteAndCountsAgainAfterIt(t *testing.T) {
+// TRU-11, A1726, A1675: a person's ALLOW takes the rate's lock, is counted again after the write and is refused past the declared rate.
+func TestA1726APersonsRecordTakesTheRateLockAndIsRefusedPastTheRate(t *testing.T) {
 	for _, tc := range []struct {
 		count   int
 		wantErr error
@@ -60,13 +59,10 @@ func TestTheRecordLocksBeforeTheWriteAndCountsAgainAfterIt(t *testing.T) {
 		w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
 		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: rateLimitsStub{limit: 2, declared: true}}
 		r := recRequest(t, 1)
-		r.Agent = &intake.AgentActor{DelegationRef: "dlg_synthrate"} // an agent's ALLOW: the hard rate is the agent's (A1726)
-		_, err := a.Record(recCtx(t), r)
-		if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil) != (err == nil) {
-			t.Fatalf("count %d against a rate of 2: %v; want %v", tc.count, err, tc.wantErr)
+		if _, err := a.Record(recCtx(t), r); !errors.Is(err, tc.wantErr) || (tc.wantErr == nil) != (err == nil) {
+			t.Fatalf("a person's ALLOW, count %d against a rate of 2: %v; want %v", tc.count, err, tc.wantErr)
 		}
-		want := []string{"lock " + rateLockName(recTenant, r.PrincipalID, recCap), "write", "count"}
-		if !slices.Equal(log, want) {
+		if want := []string{"lock " + rateLockName(recTenant, r.PrincipalID, recCap), "write", "count"}; !slices.Equal(log, want) {
 			t.Fatalf("the transaction did %q; want the lock, then the write, then the count again", log)
 		}
 		if tx.commits != tc.commits || tx.commits+tx.rollbacks != 1 {
@@ -75,21 +71,29 @@ func TestTheRecordLocksBeforeTheWriteAndCountsAgainAfterIt(t *testing.T) {
 	}
 }
 
-// A1726 (noema#1590; "a Mode 2 PR does not change Mode 1"; A1675): the grant-issue transaction's rate is the agent's only. A person's ALLOW (no agent on the request)
-// takes no rate lock and is not counted again, so a count over the declared rate does not refuse it: Mode 1 writes stay as they were before BEN-39 P7.
-func TestA1726APersonsRecordTakesNoRateLockAndIsNotRefused(t *testing.T) {
-	var log []string
-	tx := &rateTx{recTx: &recTx{}, log: &log, count: 3}
-	w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
-	a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: rateLimitsStub{limit: 2, declared: true}}
-	r := recRequest(t, 1)
-	if r.Agent != nil {
-		t.Fatal("recRequest is a person's request: the test needs one")
-	}
-	if _, err := a.Record(recCtx(t), r); err != nil {
-		t.Fatalf("a person's ALLOW with a count over the rate: %v; want it recorded as before P7 (A1726)", err)
-	}
-	if !slices.Equal(log, []string{"write"}) || tx.commits != 1 {
-		t.Fatalf("the transaction did %q with %d commits; want the write alone, committed", log, tx.commits)
+// TRU-11, REQ-TRU-012: a person's write whose rates are missing, a typed nil included, or cannot be read is refused before the Writer runs (fail closed); a read asks nothing.
+func TestAPersonsWriteWithoutUsableRatesIsNotRecordedAndAReadAsksNothing(t *testing.T) {
+	cause := errors.New("SYNTHETIC: the tenant's pack cannot answer")
+	var typedNil *rateLimitsStub
+	for name, tc := range map[string]struct {
+		rates TenantRateLimits
+		want  error
+	}{"no rates": {nil, ErrConfig}, "a typed nil": {typedNil, ErrConfig}, "a limit that cannot be read": {failingLimits{cause}, cause}} {
+		for _, steps := range []int{0, 1} {
+			var log []string
+			tx := &rateTx{recTx: &recTx{}, log: &log}
+			w := &recWriter{res: recGrants(steps), do: func() { log = append(log, "write") }}
+			a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: tc.rates}
+			_, err := a.Record(recCtx(t), recRequest(t, steps))
+			if steps == 0 {
+				if err != nil || !slices.Equal(log, []string{"write"}) {
+					t.Errorf("%s, a read: %v, %q; want it recorded with no lock and no count", name, err, log)
+				}
+				continue
+			}
+			if !errors.Is(err, tc.want) || len(log) != 0 || tx.commits != 0 || tx.rollbacks != 1 {
+				t.Errorf("%s, a write: %v, did %q, %d commits; want %v and nothing written", name, err, log, tx.commits, tc.want)
+			}
+		}
 	}
 }

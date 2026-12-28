@@ -1,8 +1,8 @@
 package trustport
 
-// BEN-39 P7, ruling A1675 (REQ-TRU-012; INV-12, INV-21; A1490 (e); case 14; SYNTHETIC): T11's per-principal rate is hard. The transaction that issues the grants holds a
-// transaction-scoped advisory lock keyed by the tenant, the principal and the capability, and counts the principal's grants again before it commits; k agents of one principal
-// recording at once cannot take the principal past the rate, whatever T11's earlier count read. The lock is the principal's for the capability: another principal or another
+// TRU-11, ruling A1675 (REQ-TRU-012; INV-12, INV-21; A1490 (e); SYNTHETIC): T11's per-principal rate is hard. The transaction that issues the grants holds a
+// transaction-scoped advisory lock keyed by the tenant, the principal and the capability, and counts the principal's grants again before it commits; writes
+// recorded at once cannot take the principal past the rate, whatever T11's earlier count read. The lock is the principal's for the capability: another principal or another
 // capability does not wait on it. The tests use testpg and run in CI.
 
 import (
@@ -21,7 +21,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // rateLimitsStub is a SYNTHETIC TenantRateLimits: recCap declares limit when declared is set; every other capability declares none.
@@ -40,9 +39,8 @@ func (s rateLimitsStub) RateOf(_, capabilityID string) (int, bool, error) {
 // noRateLimits declares no limit for any capability: the tests that are not about the rate.
 var noRateLimits = rateLimitsStub{}
 
-// agentRateRequest is recRequest with one write step, evaluated over its own sealed snapshot (another input, A186, so another decision and another grant) and proposed by
-// agent i of the one principal recRequest names (BEN-39 P5b: the grant carries the agent's delegation). The world holds no escalation plan, so it names no disposition.
-func agentRateRequest(t *testing.T, i int) intake.RecordRequest {
+// ordinaryRateRequest is recRequest with one write step, evaluated over its own sealed snapshot (another input, A186, so another decision and another grant).
+func ordinaryRateRequest(t *testing.T, i int) intake.RecordRequest {
 	t.Helper()
 	r := recRequest(t, 1)
 	b := recBuilderAt(t, fmt.Sprintf("evs_01RATE%c", 'A'+i))
@@ -61,25 +59,24 @@ func agentRateRequest(t *testing.T, i int) intake.RecordRequest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Decision, r.Evaluated, r.BasisDigest, r.DispositionDecisionID = d, b.Sealed(), digest, ""
-	r.Agent = &intake.AgentActor{DelegationRef: fmt.Sprintf("dlg_synthrate%c", 'a'+i)}
+	r.Decision, r.Evaluated, r.BasisDigest = d, b.Sealed(), digest
 	return r
 }
 
 func rateWorld(t *testing.T, limit int) *recWorld {
 	t.Helper()
-	return newRecWorldLimits(t, recorder.NewEscalationSet(), rateLimitsStub{limit: limit, declared: true})
+	return newRecWorldLimits(t, rateLimitsStub{limit: limit, declared: true})
 }
 
-// A1675: k = limit + 3 agents of one principal record an ALLOW for one rate-limited capability at once. Exactly limit grants are issued; every other Record is refused with
+// A1675: limit + 3 writes of one person for one rate-limited capability are recorded at once. Exactly limit grants are issued; every other Record is refused with
 // ErrRateLimited and writes nothing. A retry of a decision already stored is answered with the stored decision, never refused: the count is of what the transaction issues.
-func TestKParallelAgentsOfOnePrincipalCannotExceedTheRate(t *testing.T) {
+func TestParallelWritesOfOnePersonCannotExceedTheRate(t *testing.T) {
 	const limit = 2
 	const k = limit + 3
 	w := rateWorld(t, limit)
 	reqs := make([]intake.RecordRequest, k)
 	for i := range reqs {
-		reqs[i] = agentRateRequest(t, i)
+		reqs[i] = ordinaryRateRequest(t, i)
 	}
 	got, errs := make([]intake.RecordResult, k), make([]error, k)
 	var wg sync.WaitGroup
@@ -106,7 +103,7 @@ func TestKParallelAgentsOfOnePrincipalCannotExceedTheRate(t *testing.T) {
 		}
 	}
 	if gr := w.count(t, `SELECT count(*) FROM decision_grant`); gr != limit {
-		t.Fatalf("%d agents of one principal at once issued %d grants for a capability whose rate is %d", k, gr, limit)
+		t.Fatalf("%d writes of one person at once issued %d grants for a capability whose rate is %d", k, gr, limit)
 	}
 	if rec := w.count(t, `SELECT count(*) FROM decision_record`); rec != limit {
 		t.Fatalf("%d decisions stored; a refused Record wrote its decision", rec)
@@ -132,7 +129,7 @@ func TestTheRateIsCountedUnderTheLockOfThePrincipalAndTheCapability(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	r := agentRateRequest(t, 0)
+	r := ordinaryRateRequest(t, 0)
 	hold(rateLockName(recTenant, r.PrincipalID, "work.cap.other_capability"))
 	hold(rateLockName(recTenant, "usr_SYNTHOTHER", recCap))
 	if _, err := w.a.Record(ctx, r); err != nil {
@@ -141,7 +138,7 @@ func TestTheRateIsCountedUnderTheLockOfThePrincipalAndTheCapability(t *testing.T
 	hold(rateLockName(recTenant, r.PrincipalID, recCap))
 	short, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	if _, err := w.a.Record(short, agentRateRequest(t, 1)); err == nil {
+	if _, err := w.a.Record(short, ordinaryRateRequest(t, 1)); err == nil {
 		t.Fatal("the rate was counted beside a holder of the principal's lock for the capability")
 	}
 	if gr := w.count(t, `SELECT count(*) FROM decision_grant`); gr != 1 {
@@ -151,7 +148,7 @@ func TestTheRateIsCountedUnderTheLockOfThePrincipalAndTheCapability(t *testing.T
 
 // A1675: the Recorder is never built without the rates it counts again in the grant-issue transaction (no database is read).
 func TestARecorderWithoutRateLimitsIsNotBuilt(t *testing.T) {
-	keys := granttest.New(t, "recorder")
+	keys := granttest.New(t, "synthetic")
 	clk := clock.NewManual(recEpoch)
 	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
 		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second}
@@ -274,5 +271,32 @@ func TestTheGrantIssueLockIsThePrincipalsForTheCapability(t *testing.T) {
 	defer cancel()
 	if held, err := holdRates(free, tx, rateLimitsStub{limit: 2, declared: true}, recTenant, principal, []string{recCap}); err != nil || len(held) != 1 {
 		t.Fatalf("held %+v, %v: another capability's or another principal's lock held the principal's count for the capability up", held, err)
+	}
+}
+
+// A1968: a person at the limit still gets the handoff. An ESCALATE has no step, so nothing is locked or counted for it, and it is recorded once when two ask at once.
+func TestA1968AHandoffAtTheLimitIsRecordedOnceEvenWithTwoAtOnce(t *testing.T) {
+	w := rateWorld(t, 1)
+	rateGrant(t, w, 1, "usr_88213", recCap, 60)
+	rateGrant(t, w, 2, "usr_88213", recCap, 120)
+	got, errs := make([]intake.RecordResult, 2), make([]error, 2)
+	reqs := []intake.RecordRequest{escalateRecord(t, 1), escalateRecord(t, 1)}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range reqs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			got[i], errs[i] = w.a.Record(recCtx(t), reqs[i])
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if errs[0] != nil || errs[1] != nil || got[0].DecisionID == "" || got[0].DecisionID != got[1].DecisionID {
+		t.Fatalf("%+v %v; want both answered with the one handoff", got, errs)
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_record WHERE outcome = 'ESCALATE'`); n != 1 {
+		t.Fatalf("%d handoffs recorded, want one", n)
 	}
 }

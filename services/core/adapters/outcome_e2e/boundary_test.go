@@ -17,7 +17,7 @@ import (
 // are the only place the test-only client may live.
 func TestNoNonTestFileHoldsAControlOrTruthClient(t *testing.T) {
 	root := "../../.." // services/
-	forbiddenStrings := []string{"/control/v1", "/truth/v1", "BENCH_TOKEN", "MOCK_CASE_BENCH"}
+	forbiddenStrings := []string{"/control/v1", "/truth/v1", "BENCH_TOKEN", "BENCH_CREDENTIAL", "MOCK_CASE_BENCH"}
 	const repoModule, coreModule = "github.com/Noemai-org/noema/", "github.com/Noemai-org/noema/services/core/"
 	files := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

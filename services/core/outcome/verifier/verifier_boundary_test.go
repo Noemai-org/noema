@@ -98,7 +98,7 @@ func TestAnErrorFromTheHookIsReturned(t *testing.T) {
 
 func mustPack(t *testing.T) predicate.Pack {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

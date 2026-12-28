@@ -2,7 +2,6 @@ package trustport
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -18,7 +17,7 @@ type RateLimits interface {
 	RatePerPrincipalPerHour(capabilityID string) (limit int, declared bool)
 }
 
-// TenantRateLimits is the rate a capability's descriptor declares in the pack the tenant is bound to (A1161: each tenant has its own pack set), for the Rates adapter (BEN-39 P7).
+// TenantRateLimits is the rate a capability's descriptor declares in the pack the tenant is bound to (A1161: each tenant has its own pack set), for the Rates adapter.
 // An error is an error, never "no limit": a capability the tenant's packs do not declare, or a pack that cannot answer, stops T11 (UNKNOWN). The composition's pack router
 // implements it; OnePackLimits gives the one pack of a single-pack composition.
 type TenantRateLimits interface {
@@ -39,10 +38,10 @@ func (o OnePackLimits) RateOf(_, capabilityID string) (int, bool, error) {
 	return limit, declared, nil
 }
 
-// ErrRateLimited is the grant-issue transaction's refusal (BEN-39 P7, A1675): counted again under the lock of the tenant, the principal and the capability, the grants the
-// transaction issued would take the principal past the capability's declared hourly rate. Nothing is committed: T11's own REJECT RATE_LIMITED is the answer of the check before it,
-// and this is the hard limit behind that check.
-var ErrRateLimited = errors.New("trustport: the principal's grants for the capability would exceed its declared hourly rate")
+// ErrRateLimited is the grant-issue transaction's refusal (TRU-11, A1675): counted again under the lock of the tenant, the principal and the capability, the grants the
+// transaction issued would take the principal past the capability's declared hourly rate. Nothing is committed. It is an
+// intake.ErrOverRate, so the evaluation ends in the same REJECT RATE_LIMITED that T11 gives before it.
+var ErrRateLimited = fmt.Errorf("trustport: the principal's grants for the capability would exceed its declared hourly rate: %w", intake.ErrOverRate)
 
 // rateLockName is the key of the transaction-scoped advisory lock of one principal's rate for one capability in one tenant (A1675). The capability is last, so the key is
 // unambiguous for any tenant and principal ID.
@@ -57,12 +56,14 @@ type heldRate struct {
 }
 
 // grantCountSQL counts the grants Trust issued to one principal for one capability in the last hour of the database clock (TRU-11; migration 0041 is its index). It is the one
-// count of T11's check before the decision and of the grant-issue transaction's count again. A handoff never counts against a rate (BEN-39 release 2): the grant of an
-// escalation action, whose decision names its ESCALATE disposition (REQ-TRU-010), is left out, read through the decision's primary key.
-const grantCountSQL = `SELECT count(*) FROM decision_grant g
-		WHERE g.tenant_id = $1 AND g.json ->> 'principal_id' = $2 AND g.json ->> 'capability_id' = $3 AND g.created_at > now() - interval '1 hour'
-		AND NOT EXISTS (SELECT 1 FROM decision_record d
-			WHERE d.decision_id = g.decision_id AND d.tenant_id = g.tenant_id AND d.disposition_decision_id IS NOT NULL)`
+// count of T11's check before the decision and of the grant-issue transaction's count again.
+const grantCountSQL = `SELECT count(*) FROM decision_grant
+		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`
+
+// notThisInputSQL leaves out of the count the grants of the decision stored for the asking evaluation's own input: the intent, its hash and the snapshot (A186). T11's check uses
+// it, so a retry of a stored ALLOW is not refused by its own grant (A662, DEBT-59). The grant issue counts without it, so another grant of the same input never passes the rate.
+const notThisInputSQL = ` AND NOT EXISTS (SELECT 1 FROM decision_record d WHERE d.tenant_id = decision_grant.tenant_id AND d.decision_id = decision_grant.decision_id
+		AND d.json ->> 'intent_id' = $4 AND d.intent_hash = $5 AND d.json ->> 'evidence_snapshot_id' = $6)`
 
 // holdRates takes, in the grant-issue transaction tx, the advisory lock of the tenant, the principal and each capability of the request that declares a rate (A1675), once per
 // capability and in a fixed order, and returns them with their limits. The lock is held to the commit, so the principal's grants for the capability are issued one transaction
@@ -125,7 +126,7 @@ func NewRates(pools TenantPools, limits RateLimits, timeout time.Duration) (*Rat
 	return NewTenantRates(pools, OnePackLimits{Pack: limits}, timeout)
 }
 
-// NewTenantRates builds the adapter over the limits of each tenant's own packs (BEN-39 P7, A1497 item 2). A missing part or a timeout below one is ErrConfig.
+// NewTenantRates builds the adapter over the limits of each tenant's own packs (A1161). A missing part or a timeout below one is ErrConfig.
 func NewTenantRates(pools TenantPools, limits TenantRateLimits, timeout time.Duration) (*Rates, error) {
 	if pools == nil || limits == nil || timeout <= 0 {
 		return nil, ErrConfig
@@ -133,28 +134,10 @@ func NewTenantRates(pools TenantPools, limits TenantRateLimits, timeout time.Dur
 	return &Rates{pools: pools, limits: limits, timeout: timeout}, nil
 }
 
-// AgentRates is the T11 port as production composes it (BEN-39 P7, A1726: a Mode 2 pull request does not change Mode 1): it asks Rates for a write an agent
-// proposed and answers "not over the rate" for every other, with nothing read. Before P7 production composed no Rates port, so T11's rate never ran for a person's
-// write; turning it on for Mode 1 is its own pull request with a GW1 replay (A1726). A missing Rates is ErrConfig for an agent's write.
-type AgentRates struct{ Rates intake.Rates }
-
-var _ intake.Rates = AgentRates{}
-
-// Exceeded asks Rates only for an agent's write (q.ProposedByAgent).
-func (a AgentRates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
-	if !q.ProposedByAgent {
-		return false, nil
-	}
-	if a.Rates == nil {
-		return false, ErrConfig
-	}
-	return a.Rates.Exceeded(ctx, q)
-}
-
 // Exceeded is true when the principal's grants for the capability in the last hour have reached the descriptor's limit.
 //
 // A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. The
-// grant of a step of a handoff, one whose decision follows a recorded ESCALATE, is not counted (A2037). A
+// grants of the asking evaluation's own stored input are left out (A662, notThisInputSQL). The grant of a step of a handoff, one whose decision follows a recorded ESCALATE, is not counted (A2037). A
 // missing tenant, principal or capability is ErrSession, a tenant with no login is ErrNoPool, and a read that fails is an error: T11 ends UNKNOWN on each of them and never reads
 // "not over the rate" from an error. The statement is bound to the tenant of the query, and the tenant's own login sees only that tenant's rows (row security, migration 0012).
 func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
@@ -177,9 +160,12 @@ func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
+	query, args := grantCountSQL, []any{q.TenantID, q.PrincipalID, q.CapabilityID}
+	if q.IntentID != "" && q.IntentHash != "" && q.SnapshotID != "" {
+		query, args = grantCountSQL+notThisInputSQL, append(args, q.IntentID, q.IntentHash, q.SnapshotID)
+	}
 	var n int
-	err = pool.QueryRow(ctx, grantCountSQL, q.TenantID, q.PrincipalID, q.CapabilityID).Scan(&n)
-	if err != nil {
+	if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 		return false, storeErr(ctx)
 	}
 	return n >= limit, nil
