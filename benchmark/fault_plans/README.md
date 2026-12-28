@@ -17,7 +17,7 @@ Outside `ben39/`, no file of its own. Whether this folder will ever hold anythin
 ## Blockers and constraints
 
 - **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
-Nothing held out is read (INV-22). Fault effects come from mock-case plans or the hostility proxy, never mocked in tests (AGENT-12, REQ-TST-004).
+Nothing held out is read (INV-22). Fault effects come from a target's own bench faults or the hostility proxy, never mocked in tests (AGENT-12, REQ-TST-004).
 
 ## What it needs
 A decision to keep or retire the folder; not recorded.
@@ -27,7 +27,7 @@ A decision to keep or retire the folder; not recorded.
 |---|---|---|
 | benchmark/generator | Builds and translates fault plans | [README](../generator/README.md) |
 | benchmark/hostility_proxy | Applies transport faults | [README](../hostility_proxy/README.md) |
-| synthetic/mock_case | Fault hooks | [mock_case](../../synthetic/mock_case) |
+| synthetic/mock_ledger | The faults of a write | [mock_ledger](../../synthetic/mock_ledger) |
 | CI | Benchmark tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
 
 ## How to run its tests

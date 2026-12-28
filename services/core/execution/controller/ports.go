@@ -61,8 +61,8 @@ type PlanStep struct {
 	// GovernedWrite is true when the capability's descriptor (capability-descriptor.v3) declares `governed_write` (A943). Its grant must then carry a slot key and a slot epoch.
 	GovernedWrite bool
 	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command` of the capability: the connector and command whose current qualification places the write at a
-	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier` (A, B or C): the lowest tier at which the write may be dispatched. All three are required of a governed write: a step
-	// with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
+	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier` (A, B or C): the lowest tier
+	// at which the write may be dispatched. All three are required of every write (EXE-16, A2312): a step with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
 	ConnectorRef     string
 	ConnectorCommand string
 	MinConnectorTier string
@@ -87,9 +87,6 @@ type KeyFields struct {
 type Revalidation struct {
 	Passed       bool
 	ChangedFacts []string // the facts that differ from the evidence set, ownership or freeze
-	// ExpectedFrom is the version of the write's target the revalidation itself read (A1315): a follow-up write acts on a case the sealed snapshot did not read, so the version it is conditional on
-	// is the one read here. Empty: the grant's own target versions are sent.
-	ExpectedFrom []TargetVersion
 }
 
 // Revalidator re-reads exactly the descriptor's revalidation reads, fresh, and compares them (E7).
@@ -108,6 +105,9 @@ type SpendCommand struct {
 	// Facts are what the tier gate read at E7 for a governed write (A1662): the spend records them on EFFECT_SLOT_DISPATCHED in the same transaction, before the dispatch. Nil for a step that is not a
 	// governed write; such a spend that still reserves a slot records only the slot, the decision and whether it rests on an absence.
 	Facts *DispatchFacts
+	// Tier is what the tier gate asks of the step's connector (REQ-EXE-010), for the spend to ask again inside its transaction: a qualification that was lowered, withdrawn or replaced, or that
+	// expired, since E7 stops the write. The zero value names no minimum, so it is refused, never read as "no check" (INV-03).
+	Tier TierCheck
 }
 
 // DispatchFacts are the members of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662) that only the dispatch path knows: the tier gate's need at E7 (Mode, AUTONOMOUS or APPROVED), the
@@ -125,6 +125,7 @@ type SpendResult struct {
 	Replay           bool   // the grant ID or its nonce was already spent
 	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
 	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
+	IntentSuperseded bool   // the investigation has a later intent than the grant's, read inside the transaction (INP-01, A404): nothing was written
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
 	Attempt          int64  // the attempt number of this dispatch for the key
 	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
@@ -137,6 +138,9 @@ type SpendResult struct {
 	// ModeVoid: the capability's setting, read inside the transaction, is no longer the one the grant is bound to (REQ-TRU-017; INV-17). It is the reason the Controller voids the grant for; nothing was
 	// written. Empty when the setting stands.
 	ModeVoid VoidReason
+	// TierRefusal: the connector's qualification, read inside the transaction, no longer allows the write (REQ-EXE-010; INV-34). It is the gate's verdict, which the Controller voids the grant for; nothing
+	// was written. Zero when the gate allows the write.
+	TierRefusal connector.Verdict
 }
 
 // AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4; A1677). The spend calls it as the last read inside the spend transaction, for any grant that carries a
@@ -239,4 +243,12 @@ var ErrIDSource = errors.New("the receipt ID source is unavailable")
 // Clock is the platform clock interface.
 type Clock interface {
 	Now() time.Time
+}
+
+// StaleVersion is one stale-version void as the grant store tells it to an observer (EXE-13; A1530, A1590): whose it was, the capability and the verified principal of the grant, and the instant.
+type StaleVersion struct {
+	TenantID     string
+	CapabilityID string
+	Principal    string
+	At           time.Time
 }

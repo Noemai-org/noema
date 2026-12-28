@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -63,8 +64,8 @@ type Ledger struct {
 	// Observe is told of a stale-version void once its receipt has committed (EXE-13, A1590), never inside a transaction. Optional: nil observes nothing. Its failure or panic never changes the
 	// result of Complete: it is logged as fixed text and counted through OnObserveFailure.
 	Observe VoidObserver
-	// ObserveTimeout bounds the one read of the grant's principal that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
-	// with no principal.
+	// ObserveTimeout bounds the one read of the grant's principal and capability that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
+	// with neither.
 	ObserveTimeout time.Duration
 	// OnObserveFailure is called once for each failure of the call to Observe. Optional.
 	OnObserveFailure func()
@@ -76,6 +77,13 @@ type Ledger struct {
 	// Modes reads, inside the spend transaction, whether the setting the grant is bound to is still in force (REQ-TRU-017; INV-17). The production composition always sets it; a test of another rule
 	// may leave it nil, as it may controller.Controller.Modes.
 	Modes ModeReader
+	// Quals reads, inside the spend transaction, the qualification of the connector a tiered write goes through (REQ-EXE-010; INV-34). A spend that carries a tier check is refused without it: nothing is spent.
+	Quals QualificationReader
+}
+
+// QualificationReader is controller.Qualifier's question, asked in the transaction that spends the grant. An error means the qualification could not be read: nothing is spent.
+type QualificationReader interface {
+	QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error)
 }
 
 // ModeReader is the mode gate of the spend: controller.ModeGate's question, asked in the transaction that spends the grant. An error means the setting could not be read: nothing is spent.

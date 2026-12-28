@@ -1790,6 +1790,11 @@
       "value_type": "STRING"
     },
     {
+      "key": "recipient_last4",
+      "source_role": "PARTY_CONTAINER_SUFFIX",
+      "value_type": "STRING"
+    },
+    {
       "key": "counterparty_ordinal",
       "source_role": "PARTY_ORDINAL",
       "value_type": "STRING"

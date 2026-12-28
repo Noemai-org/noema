@@ -20,12 +20,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 )
 
 type countingEvents struct {
@@ -76,10 +75,7 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'T')`, confTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -89,10 +85,15 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	if err != nil {
 		t.Fatal(err)
 	}
+	keys := granttest.New(t, "concurrency")
+	var expires time.Time
+	if err := admin.QueryRow(ctx, `SELECT date_trunc('microseconds', now() + interval '1 hour')`).Scan(&expires); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := trust.Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
 		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at)
-		VALUES ($1, $2, 'cor_1', 'int_C1', 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $3, now() + interval '1 hour')`,
-		confTenant, confRequestID, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, h, requirement); err != nil {
+		VALUES ($1, $2, 'cor_1', 'int_C1', 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $3, $13)`,
+		confTenant, confRequestID, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, h, requirement, expires); err != nil {
 		t.Fatalf("the request: %v", err)
 	}
 	// A1678: the request names a person's admitted intent (intent-object.v3, no kind), which the route reads for the requester's kind.
@@ -103,9 +104,30 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	if err := testpg.StorePacket(ctx, admin, trust, confTenant, confRequestID); err != nil {
 		t.Fatal(err)
 	}
+	// The request's binding covers its packet (TRU-15): the writer knows the packet before the request, this rig only after it, so it sets the hash as the owner of the table.
+	if err := admin.QueryRow(ctx, `SELECT packet_hash FROM approval_packet WHERE tenant_id = $1 AND confirmation_request_id = $2`, confTenant, confRequestID).Scan(&b.PacketHash); err != nil {
+		t.Fatal(err)
+	}
+	if h, err = confirm.BindingHash(b); err != nil {
+		t.Fatal(err)
+	}
+	// A2276: the request is signed over its final binding (the packet hash is known only now), the way the writer signs it, and the row is completed as the owner of the table.
+	sig, kid := requestSignature(t, keys, confTenant, confRequestID, b.PrincipalID, b.PrincipalID, "int_C1", h, b.PacketHash, b.CapabilityID, requirement, expires)
+	for _, step := range []struct {
+		sql  string
+		args []any
+	}{
+		{`ALTER TABLE confirmation_request DISABLE TRIGGER USER`, nil},
+		{`UPDATE confirmation_request SET approval_packet_hash = $1, binding_hash = $2, signature = $3, sig_key_id = $4`, []any{b.PacketHash, h, sig, kid}},
+		{`ALTER TABLE confirmation_request ENABLE TRIGGER USER`, nil},
+	} {
+		if _, err := admin.Exec(ctx, step.sql, step.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
 	r := &dbRig{iss: edgetest.NewIssuer(t), admin: admin, events: &countingEvents{}}
 	clk := clock.NewManual(apiEpoch)
-	stores := confirmationStores{confTenant: trustpg2.Requests{Pool: trust, IDs: ids.New(clk, nil), Events: r.events}}
+	stores := confirmationStores{confTenant: trustpg2.Requests{Pool: trust, IDs: ids.New(clk, nil), Events: r.events, Verifier: keys.V}}
 	requests, gate := dbEvidenceGate(kindStores{confirmationStores: stores, Timeout: 10 * time.Second}, admin) // A1678: as compose_confirmations.go wires it
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant

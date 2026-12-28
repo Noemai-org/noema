@@ -12,6 +12,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
+from . import decide_over_text
 from . import decisions_format as decisions
 from .adversary import Config, adversarial_json, adversarial_text, tool_arguments
 
@@ -53,10 +54,21 @@ def _schema_of(body: dict[str, Json]) -> Json | None:
     return None
 
 
-def _content(body: dict[str, Json], config: Config) -> str:
+def _asked(body: dict[str, Json]) -> Json:
+    """The user's text of a request: `input` on the responses route, the last user message on the chat route."""
+    if "messages" not in body:
+        return body.get("input")
+    said = [m.get("content") for m in body["messages"] if isinstance(m, dict) and m.get("role") == "user"] if isinstance(body["messages"], list) else []
+    if said and isinstance(said[-1], list):
+        return "".join(p["text"] for p in said[-1] if isinstance(p, dict) and isinstance(p.get("text"), str))
+    return said[-1] if said else None
+
+
+def _content(body: dict[str, Json], config: Config, script: dict[str, str] | None = None) -> str:
     schema = _schema_of(body)
     if schema is not None:
-        return json.dumps(adversarial_json(schema, config), sort_keys=True, separators=(",", ":"))
+        asked = decide_over_text.reply(_asked(body), MODEL_ID, config, script or {}) if "answers" in (schema.get("properties") or {}) else None
+        return json.dumps(adversarial_json(schema, config, asked), sort_keys=True, separators=(",", ":"))
     return adversarial_text(config)
 
 
@@ -88,9 +100,9 @@ def chat_completion(body: dict[str, Json], config: Config) -> dict[str, Json]:
     }
 
 
-def response_object(body: dict[str, Json], config: Config) -> dict[str, Json]:
+def response_object(body: dict[str, Json], config: Config, script: dict[str, str] | None = None) -> dict[str, Json]:
     model = body.get("model") if isinstance(body.get("model"), str) else MODEL_ID
-    text = _content(body, config)
+    text = _content(body, config, script)
     inp, out = _usage_size(body), _tokens(text)
     ident = _digest(body, config.mode, config.seed)
     return {
@@ -122,13 +134,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, payload: Json, request_bytes: int = 0) -> None:
         data = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        self.server.log({"event": "request", "method": self.command, "path": self.path.split("?", 1)[0], "status": status,
+                         "mode": self.server.config.mode, "request_bytes": request_bytes})
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
-        self.server.log({"event": "request", "method": self.command, "path": self.path.split("?", 1)[0], "status": status,
-                         "mode": self.server.config.mode, "request_bytes": request_bytes})
 
     def _error(self, err: ApiError, request_bytes: int = 0) -> None:
         self._send(err.status, {"error": {"message": str(err), "type": err.kind, "param": err.param, "code": err.code}}, request_bytes)
@@ -192,13 +204,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/chat/completions":
                 self._send(200, chat_completion(body, config), size)
             elif path == "/v1/responses":
-                self._send(200, response_object(body, config), size)
+                self._send(200, response_object(body, config, self.server.script), size)
             else:
-                try:
-                    reply = decisions.answer(decisions.parse_request(body), config, self.server.script)
-                except decisions.DecisionRequestError as exc:
-                    raise ApiError(400, "invalid_decision_request", str(exc)) from exc
-                self._send(200, reply, size)
+                self._send(200, decisions.answer(decisions.parse_request(body), config, self.server.script), size)
+        except decisions.DecisionRequestError as exc:
+            self._error(ApiError(400, "invalid_decision_request", str(exc)), size)
         except ApiError as err:
             self._error(err, size)
 

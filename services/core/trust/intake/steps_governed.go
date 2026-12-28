@@ -36,7 +36,6 @@ func (e *evaluation) governedGate(ctx context.Context, r decide.ResolvedIntent) 
 	if !ans.Governed {
 		return decide.Decision{}, false, nil
 	}
-	e.late.governedWrite = true // A1436: whatever this answer is, the write is governed
 	switch ans.Disposition {
 	case finality.Eligible:
 		if ans.ReasonCode != "" || ans.Reserve < 0 || (ans.Reserve > 0 && ans.Unit == "") {
@@ -60,7 +59,6 @@ func (e *evaluation) governedGate(ctx context.Context, r decide.ResolvedIntent) 
 			return decide.Decision{}, false, err
 		}
 		d, err := r.Escalate(layers(decide.Fail), code)
-		e.late.governedEscalate = err == nil // A1405: this ESCALATE is a Record-only handoff
 		return d, err == nil, err
 	}
 	return decide.Decision{}, false, errAnswer

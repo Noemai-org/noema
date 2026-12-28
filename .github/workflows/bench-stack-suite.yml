@@ -52,6 +52,17 @@ jobs:
       SUITE: ${{ inputs.suite }}
       SUITE_BOUND: ${{ inputs.suite_bound_seconds }}
       JOB_MINUTES: ${{ inputs.job_timeout_minutes }}
+      # EXE-16: the ledger target takes every write of the pack, so the stack has the governed binding (bench-ledger.yml), the capability modes and the qualification records. All of it is SYNTHETIC.
+      BENCH_OVERLAY: -f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml
+      BENCH_PROFILES: --profile vellum
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_OPS: "1"
+      # The SYNTHETIC values of the bench's operator that the Founder approved for the G1 and GW1 stacks (A2149, A2186; the step-up login: OD-P-321). This stack uses the same ones: for the Founder to confirm.
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -74,6 +85,16 @@ jobs:
         with:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Install the pinned benchmark dependencies (the connector kit imports the contract validator; before the synthetic clock is set)
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - name: Download the Go modules the kit builds with (before the synthetic clock is set)
+        run: |
+          for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
       - name: Pull and build the images (before the synthetic clock is set)
         run: make bench-images
       # A1248, as bench-gw1-stack: every service reads the host's clock, which is the synthetic start from here on; every step that touches the stack runs under tools/ci/gw1_synthetic_step.sh (the stack is paused and
@@ -92,6 +113,16 @@ jobs:
           GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
         shell: bash tools/ci/gw1_synthetic_step.sh {0}
         run: make bench-up
+      - name: Qualify the writes with the kit and post what it measured through the ops route (A1346)
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: |
+          set -eu
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          mkdir -p benchmark/out/joblog
+          bash tools/ci/ledger_stack.sh qualify benchmark/out/joblog/qualify.log $compose
       - id: run
         name: Run the suite in the runner container (benchmark.suites run, which selects, runs through the public API, scores and records)
         env:
@@ -104,12 +135,12 @@ jobs:
           run_id="${GIVEN_RUN_ID:-stack-suite-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
-          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           # A1648: a bounded call on the MONOTONIC clock (sleep), as bench-gw1-stack: the host clock is set and reset around every step, so a timer on the real-time clock could be pushed out and never fire.
           run_bounded() { secs="$1"; shift; "$@" & rb_pid=$!; ( sleep "$secs"; echo "watchdog: killed after ${secs}s" >> benchmark/out/joblog/watchdog.log; kill -KILL "$rb_pid" 2>/dev/null; $compose restart -t 5 bench-runner >> benchmark/out/joblog/watchdog.log 2>&1 ) & rb_wd=$!; wait "$rb_pid"; rb_rc=$?; kill "$rb_wd" 2>/dev/null; wait "$rb_wd" 2>/dev/null; return "$rb_rc"; }
           mkdir -p benchmark/out benchmark/out/joblog benchmark/out/suites
-          : > benchmark/out/mock-case.log
-          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/mock-case-collector.err &
+          : > benchmark/out/ledger.log
+          $compose logs -f --no-log-prefix mock-ledger >> benchmark/out/ledger.log 2> benchmark/out/ledger-collector.err &
           logpid=$!
           sleep 2
           collector_dead=0
@@ -121,16 +152,15 @@ jobs:
           if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
             run_bounded "$SUITE_BOUND" $compose exec -T bench-runner python -m benchmark.suites run "$SUITE" --suite /bench-out/suite --out "/bench-out/suites/$SUITE" --run-id "$run_id" --commit-sha "$COMMIT" --reset-done -- \
               --api-url http://core:8080 \
-              --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
               --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
-              --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
+              $(bash tools/ci/ledger_stack.sh runner /bench-out/ledger.log) --cost-dir /bench-out/cost --model-writer model-service \
               $idp_args >> benchmark/out/joblog/runner.log 2>&1
             code=$?
           fi
           # A collector that exited during the run invalidates it: the counters would read an empty or stale file as zero accesses. NOT RUN, never scored.
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
-          if [ "$collector_dead" -eq 1 ]; then echo "::error::the mock-case log collector is not running; the refusal counters are not evidence"; code=3; fi
+          if [ "$collector_dead" -eq 1 ]; then echo "::error::the ledger's log collector is not running; the refusal counters are not evidence"; code=3; fi
           sleep 2
           kill "$logpid" 2>/dev/null
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -145,9 +175,9 @@ jobs:
           set +e
           collected=0
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
-          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out/service-logs benchmark/out/joblog
-          for svc in core model hostility-proxy standin; do
+          for svc in core model hostility-proxy standin mock-ledger; do
             # A service whose log could not be collected leaves an empty file that the scan would pass: the failure is recorded and the Result step fails on it.
             $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1
             [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
@@ -205,7 +235,7 @@ jobs:
           cp tools/ci/g1_leakscan.allow "$allow"
           printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
           set --
-          for p in benchmark/out/suites benchmark/out/service-logs benchmark/out/joblog benchmark/out/mock-case.log benchmark/out/mock-case-collector.err benchmark/out/summary.md; do [ -e "$p" ] && set -- "$@" "$p"; done
+          for p in benchmark/out/suites benchmark/out/service-logs benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err benchmark/out/summary.md; do [ -e "$p" ] && set -- "$@" "$p"; done
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
           exit 0
@@ -218,8 +248,8 @@ jobs:
             benchmark/out/suites/
             benchmark/out/service-logs/
             benchmark/out/joblog/
-            benchmark/out/mock-case.log
-            benchmark/out/mock-case-collector.err
+            benchmark/out/ledger.log
+            benchmark/out/ledger-collector.err
             benchmark/out/summary.md
             benchmark/out/leak-scan.txt
             benchmark/out/scan-inventory.txt

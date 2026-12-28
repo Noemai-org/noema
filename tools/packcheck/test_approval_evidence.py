@@ -57,6 +57,11 @@ class TheSchema(unittest.TestCase):
         for k in GOOD:
             self.assertTrue(mutate(lambda d, k=k: d.pop(k)), k)
 
+    def test_the_channel_is_optional_and_has_the_form_of_a_channel_id(self):
+        self.assertEqual(mutate(lambda d: d.__setitem__("channel", "synthetic_channel")), [])
+        for bad in ("", "Synthetic", "a channel", "1st", None, 7):
+            self.assertTrue(mutate(lambda d, bad=bad: d.__setitem__("channel", bad)), bad)
+
     def test_an_unknown_member_fails(self):
         self.assertTrue(mutate(lambda d: d.__setitem__("default_max_age_seconds", 60)))
 
@@ -85,9 +90,12 @@ class ThePackRun(unittest.TestCase):
             problems = checks.run(dst / "fintech_v1.json")
         self.assertTrue(any(k == "approval_evidence" for k, _ in problems), problems)
 
-    def test_the_shipped_pack_passes_without_the_file(self):  # AGENT-16: no Founder value is shipped; the file is optional
-        self.assertFalse((PACKS / REL).exists())
-        problems = checks.run(PACKS / "fintech_v1.json")
+    def test_the_pack_passes_without_the_file(self):  # the file is optional: without it every approval is refused (AGENT-16)
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "packs"
+            shutil.copytree(PACKS, dst)
+            (dst / REL).unlink(missing_ok=True)
+            problems = checks.run(dst / "fintech_v1.json")
         self.assertFalse(any(k == "approval_evidence" for k, _ in problems), problems)
 
 
