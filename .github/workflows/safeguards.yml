@@ -76,6 +76,12 @@ jobs:
         env:
           GITLEAKS: ${{ runner.temp }}/bin/gitleaks
         run: python3 -I tools/ci/test_gitleaks_range.py
+      - name: Bench dispatch tests (BEN-29)
+        if: github.event.action != 'edited'
+        run: |
+          python3 -I tools/ci/test_bench_suites_result.py
+          python3 -I tools/ci/test_bench_stack_run.py
+          python3 -I tools/ci/test_bench_dispatch_workflows.py
       - name: Dependency pins
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_pins.py
