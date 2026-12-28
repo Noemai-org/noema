@@ -15,7 +15,7 @@ Outcome definitions in a pack say when an action counts as achieved, using a pre
 ## What is done
 
 - `LoadPack(raw)` and `Compile(src, scope)` in `pack.go`.
-- Tests: `pack_test.go`, `outcomes_eval_test.go`.
+- Tests: `pack_test.go`, `outcomes_eval_test.go` (the fintech outcomes), `all_packs_eval_test.go` (every pack under `packs/`). A new pack, or a new outcome, fails the last one until it has a true and a false case in `packs/tests/outcome_cases/<pack file name>`.
 
 ## What is not done
 

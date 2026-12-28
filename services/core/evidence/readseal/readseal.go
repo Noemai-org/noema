@@ -11,12 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/entityread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -27,12 +27,12 @@ type Intents interface {
 
 // Transactions reads one transaction through the read ports and records the evidence; portread.Reader is the real one.
 type Transactions interface {
-	ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error)
+	ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
 // Cases reads the case lists of one transaction and records the evidence; portread.Reader is the real one (A1250). It is optional here, and the composition refuses to start without it.
 type Cases interface {
-	ReadCases(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error)
+	ReadCases(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
 // Classified is the state reconciliation of one evidence set, as the snapshot records it.
@@ -136,12 +136,12 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, err
 	}
-	items, err := a.Transactions.ReadTransaction(ctx, adapters.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+	items, err := a.Transactions.ReadTransaction(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
 	if a.Cases != nil { // the case lists are read after the transaction, as the same session, and sealed with it (A1250)
-		caseItems, err := a.Cases.ReadCases(ctx, adapters.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+		caseItems, err := a.Cases.ReadCases(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
 		if err != nil {
 			return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the case lists: %w", err)
 		}
@@ -250,6 +250,6 @@ type EntityReads struct{ Reader *entityread.Reader }
 var _ Transactions = EntityReads{}
 
 // ReadTransaction reads every entity of the subject as the session and records one item for each.
-func (e EntityReads) ReadTransaction(ctx context.Context, s adapters.Scope, correlationID, subjectID string) ([]layer.Item, error) {
+func (e EntityReads) ReadTransaction(ctx context.Context, s sourceread.Scope, correlationID, subjectID string) ([]layer.Item, error) {
 	return e.Reader.ReadTransaction(ctx, entityread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, correlationID, subjectID)
 }
