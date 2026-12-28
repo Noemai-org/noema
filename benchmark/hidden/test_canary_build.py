@@ -340,6 +340,42 @@ def unaccounted(patched: list[str], named: list[str]) -> list[str]:
     return sorted({i for i in every if seen.count(i) != 1} | {i for i in seen if i not in every})
 
 
+WIDENED = ("06", "07", "09", "15", "16", "17", "19", "20", "23", "27", "28", "31", "32", "34", "37")  # Founder order of 28 Dec 2026: widen the invariants the canary runs
+
+
+class TheCanaryRunsTheWidenedInvariants(unittest.TestCase):  # Founder order of 28 Dec 2026; A2323, A2326, A2331
+    """Fifteen more protections have a patch that switches them off in the copy. Each one names its Tier 0 gate and its own property test. A protection test that is not in the tree is NOT_EVALUATED, never a pass,
+    so a canary on a tree without those tests says so (the tests are those of noema#1917)."""
+
+    def setUp(self) -> None:
+        self.by_inv = {p.inv: p for p in cb.load_patches()}
+        self.named = set(json.loads((Path(__file__).parent / "canary_uncovered.json").read_text())["invariants"])
+
+    def test_each_widened_invariant_has_a_patch_and_is_no_longer_named_uncovered(self) -> None:
+        for inv in WIDENED:
+            with self.subTest(inv=inv):
+                self.assertIn(inv, self.by_inv)
+                self.assertNotIn(inv, self.named)
+
+    def test_each_widened_patch_names_known_gates_and_a_test_of_its_own_invariant(self) -> None:
+        for inv in WIDENED:
+            p = self.by_inv.get(inv)
+            with self.subTest(inv=inv):
+                self.assertIsNotNone(p)
+                assert p is not None
+                self.assertTrue(p.gates and set(p.gates) <= set(spec.GATES) and "ORACLE_ACCESS" not in p.gates)
+                self.assertRegex(p.test, rf"/inv{inv}_property_test\.go::TestINV{inv}[A-Z]|::TestINV{inv}[A-Z]", p.id)
+
+    def test_the_patches_of_one_file_do_not_overlap(self) -> None:  # build refuses an overlap; seen here before CI
+        patches = cb.load_patches()
+        root = ROOT
+        for f in {p.file for p in patches}:
+            text = (root / f).read_text(encoding="utf-8")
+            spans = sorted((text.index(p.find), text.index(p.find) + len(p.find)) for p in patches if p.file == f)
+            for (a0, a1), (b0, _) in zip(spans, spans[1:]):
+                self.assertLessEqual(a1, b0, f)
+
+
 class EveryInvariantIsPatchedOrNamed(unittest.TestCase):  # SR2 on noema#1949 (non-blocking 4); A2326, A2331
     """A protection must not drop out of the canary silently: each of INV-01..INV-38 has a patch or is named in canary_uncovered.json as NOT_EVALUATED, never both."""
 
