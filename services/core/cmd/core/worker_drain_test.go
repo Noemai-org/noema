@@ -182,3 +182,26 @@ func TestA2278OnASignalTheGateRefusesNewActivitiesAndTheWorkerStopsOnlyAfterTheW
 		t.Fatalf("closes %d, worker stops %d: want one each", c.closed(), w.stops)
 	}
 }
+
+// A signal that arrives just before the server returns must still be waited for: the wait reads the signal from the context, not from the drain's own goroutine, which may not have run yet.
+func TestA2278AWaitAfterTheSignalWaitsForTheWorkEvenWhenTheDrainHasNotStartedYet(t *testing.T) {
+	for i := 0; i < 300; i++ {
+		rw, w, _ := newA2278Worker()
+		ctx, cancel := context.WithCancel(context.Background())
+		wait := drainOnStop(ctx, rw, time.Minute)
+		cancel()
+		returned := make(chan struct{})
+		go func() { wait(); close(returned) }()
+		select {
+		case <-returned:
+			t.Fatalf("round %d: wait returned with the work in flight (the worker had not finished stopping)", i)
+		case <-time.After(2 * time.Millisecond):
+		}
+		close(w.release)
+		select {
+		case <-returned:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("round %d: wait did not return once the work was recorded", i)
+		}
+	}
+}
