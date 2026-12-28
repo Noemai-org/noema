@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -35,6 +35,7 @@ net-matrix:
 	python3 deploy/compose/netcheck/test_bench_agent.py
 	python3 deploy/compose/netcheck/test_vellum.py
 	python3 deploy/compose/netcheck/test_notices.py
+	python3 deploy/compose/netcheck/test_memory_recorder.py
 	python3 -I deploy/compose/netcheck/matrix.py
 
 reset:
@@ -96,15 +97,6 @@ bench-reproduce: bench-venv
 	test -n "$(BENCH_OUT)" && rm -rf "$(BENCH_OUT)/reproduce"
 	$(BENCH_PY) -m benchmark.generator reproduce --seed $(BENCH_SEED) --out $(BENCH_OUT)/reproduce --summary $(BENCH_OUT)/reproduce-summary.txt
 
-# mock-case (ENV-08): the synthetic case system. Tests run against a real PostgreSQL; scripts/test.sh starts a
-# throwaway server unless MOCK_CASE_TEST_DATABASE_URL points at one.
-env-mock-case-test:
-	synthetic/mock_case/scripts/test.sh -race ./...
-	cd synthetic/mock_case && test -z "$$(gofmt -l .)" && go vet ./...
-
-env-mock-case-build:
-	docker build -t noema-mock-case:dev synthetic/mock_case
-
 # Hostility proxy (ENV-09): the Go standard library only, so its tests need no database.
 env-proxy-test:
 	cd benchmark/hostility_proxy && test -z "$$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...
@@ -153,7 +145,7 @@ bench-audit-token:
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
 
-# The oracle client and every translated fault plan against a real mock-case and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
+# The oracle client and every translated fault plan against a real mock-ledger and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
 bench-live: bench-venv
 	$(BENCH_PY) -m benchmark.oracle_client.live_check
 
@@ -324,7 +316,7 @@ BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
 # TRU-22: the modes of the pack set above. A stack whose tenants hold other packs names its own file with NOEMA_BENCH_MODES_FILE, as GW1 does: a write of a pack that the file leaves out has no mode, so the core grants it none.
 BENCH_MODES_FILE = $(or $(NOEMA_BENCH_MODES_FILE),bench_modes.synthetic.json)
 BENCH_ENV = BENCH_MODE_FILE=$(BENCH_MODE_FILE) NOEMA_BENCH_MODES_FILE="$(BENCH_MODES_FILE)" NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
-.PHONY: bench-up bench-down bench-images bench-modes-seed bench-modes-check
+.PHONY: bench-up bench-down bench-gw1-qualify bench-images bench-modes-seed bench-modes-check
 # bench-images (A1248): everything bench-up needs from the network, done first: the secrets and the IdP key (so Compose can read its own configuration), then pull and build. The workflow then
 # sets the host clock to the synthetic start, removes the TLS material and runs bench-up, which makes the certificates again at that time (a certificate made later than the synthetic date is not yet valid).
 bench-images:
@@ -359,6 +351,11 @@ bench-modes-seed:
 bench-modes-check:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
+
+# A2253 (as bench-gw1-stack.yml does, A1346, A1351): the kit measures the governed writes against the mocks it starts itself, and the ops route takes what it measured. Before that no governed write is granted. Not as root: PostgreSQL refuses it.
+bench-gw1-qualify:
+	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
+	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down

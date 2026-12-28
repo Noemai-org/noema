@@ -21,7 +21,7 @@ A fixture is the synthetic "world" a case runs in: ledger entries, switch record
 
 ## What is not done
 - The original "Open" items in `status/G1-standin.md` (an owner and date for the stand-in service; the proxy's request log) are old; the service exists but whether it fully matches this contract is not recorded here.
-- Field names are the PERD §34.4 `[REC]` shapes; when the partner interface is frozen the adapter mapping changes and the scenarios are rerun. Existing cases in a fixture cannot be seeded: mock-case has no seed route.
+- Field names are the PERD §34.4 `[REC]` shapes; when the partner interface is frozen the adapter mapping changes and the scenarios are rerun. A fixture that holds a case of the enterprise is refused: the POC has no case system (A2307).
 
 ## Blockers and constraints
 

@@ -23,7 +23,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // wire_decisions.go is the decisions lane of the G1 final composition (STM-01; A537, interim, relayed, recorded in docs#229; REQ-STM-001, REQ-TRU-002, REQ-TRU-008, REQ-TRU-009;
@@ -80,15 +79,14 @@ type decisionInputs struct {
 	ConfirmationTTLCeiling time.Duration
 	// RequestPools are the Trust logins of the tenants as pools: the confirmation store is the Trust login of one tenant (A710). Empty: the store is not built.
 	RequestPools map[string]*pgxpool.Pool
-	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
-	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
-	OwnEscalationOnly bool
 	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
 	Obs *obsMetrics
 	// RecordReads is the Record's per-tenant read login, through which the Recorder reads a target's freeze row (RES-02). Nil: a decision that freezes its target is refused.
 	RecordReads reconstruct.TenantDBs
 	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
 	Unopenable *unopenableHandoffs
+	// TenantPacks are the packs of each tenant's set (GW1, A1359): a handoff about no capability is open when any of them is live (EXE-18, A2121). A nil one could not be decoded. Empty for the process's one pack.
+	TenantPacks map[string][]*trustpack.Pack
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
@@ -234,17 +232,22 @@ func decisionRecorderAndStores(in decisionInputs) (intake.Recorder, map[string]*
 	if !ok || len(in.RequestPools) == 0 {
 		return ra, nil, nil, nil
 	}
+	// A2276: the stores verify the signature Trust put on a request, with Trust's public key directory. A store without the two settings is not built (the answers would all be refused).
+	verifier, verr := newRequestVerifier(in.Env)
+	if verr != nil {
+		return ra, nil, []string{"the request verifier: " + verr.Error()}, nil
+	}
 	stores := make(map[string]*trustpg2.Requests, len(in.RequestPools))
 	for tenant, pool := range in.RequestPools {
 		if pool == nil {
 			continue
 		}
-		stores[tenant] = &trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: cfg.Appender}}
+		stores[tenant] = &trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: cfg.Appender}, Verifier: verifier}
 	}
 	return ra, stores, nil, nil
 }
 
-// decisionRecorderConfig is the Recorder's configuration: the three lifetimes of loadRecorderSettings, the escalation set of the pack's escalation graph, and the seams no adapter on
+// decisionRecorderConfig is the Recorder's configuration: the three lifetimes of loadRecorderSettings and the seams no adapter on
 // main fills. With anything absent it returns the names of what is absent and no configuration.
 func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []string, error) {
 	var missing []string
@@ -264,20 +267,6 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 		return trustport.RecorderConfig{}, nil, err
 	}
 	var cfg trustport.RecorderConfig
-	graph := in.Env.Getenv(EnvTrustEscalationGraph)
-	switch {
-	case graph == "":
-		missing = append(missing, EnvTrustEscalationGraph)
-	case in.Pack != nil:
-		set, err := trustpack.EscalationSetFromPack(in.Pack, graph)
-		if err != nil && in.OwnEscalationOnly && errors.Is(err, trustpack.ErrEscalationGraph) {
-			set, err = trustrecorder.NewEscalationSet(), nil
-		}
-		if err != nil {
-			return trustport.RecorderConfig{}, nil, fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
-		}
-		cfg.Escalation = set
-	}
 	for _, need := range []struct {
 		absent bool
 		text   string
@@ -318,7 +307,10 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if err != nil { // TRU-21: no Recorder is built without the mode gate
 		return trustport.RecorderConfig{}, nil, err
 	}
-	cfg.Modes, cfg.HandoffModes = gate, gate                  // EXE-18: an ESCALATE names the mode in force, by the same rules
+	cfg.Modes = gate
+	if cfg.HandoffModes, err = handoffGateOf(gate, in.TenantPacks, in.Clock); err != nil { // EXE-18: an ESCALATE names the mode in force, by the same rules
+		return trustport.RecorderConfig{}, nil, err
+	}
 	cfg.Holds = modegate.HoldRecorder{Appender: cfg.Appender} // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision
 	if !isNilValue(in.RecordReads) {
 		cfg.Freezes = trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: in.Begin, Reads: recordReadsOf(in.RecordReads), Appender: cfg.Appender})

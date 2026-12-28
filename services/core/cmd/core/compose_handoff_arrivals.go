@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,7 +14,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 // handoffArrivals is one round of the handoffs that arrived (EXE-18; REQ-TRU-010, REQ-VER-004; INV-04, INV-12, INV-30; A1869, A1879, A1891), on the cadence, deadline and page of the Outcome watch:
@@ -57,7 +57,7 @@ func (a handoffArrivals) SweepDue(ctx context.Context, tenantID string, limit in
 	due, err := store.ListHandedOff(ctx, tenantID, limit)
 	errs := []error{verr, err}
 	for _, d := range due {
-		_, err := a.Ends.EndEscalation(ctx, workflows.EndRequest{TenantID: tenantID, CorrelationID: d.CorrelationID, InvestigationID: d.InvestigationID})
+		_, err := a.Ends.EndEscalation(ctx, endRequest{TenantID: tenantID, CorrelationID: d.CorrelationID, InvestigationID: d.InvestigationID})
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
@@ -109,5 +109,22 @@ func deliverersOf(packs [][]byte) ([]string, error) {
 		}
 	}
 	slices.Sort(out)
+	return out, nil
+}
+
+// declaredIDsOf is the capabilities the pack declares.
+func declaredIDsOf(raw []byte) ([]string, error) {
+	var f struct {
+		Capabilities []struct {
+			ID string `json:"capability_id"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, errors.New("cmd/core: a served pack's capabilities cannot be read")
+	}
+	out := make([]string, 0, len(f.Capabilities))
+	for _, c := range f.Capabilities {
+		out = append(out, c.ID)
+	}
 	return out, nil
 }

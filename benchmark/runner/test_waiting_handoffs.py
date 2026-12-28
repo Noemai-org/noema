@@ -17,7 +17,7 @@ from benchmark.runner.test_handoffs import Operator
 from benchmark.runner.test_run import plain_case, suite
 from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import Script
-from benchmark.runner.waiting_handoffs import waits_for_a_person
+from benchmark.runner.waiting_handoffs import opened, waits_for_a_person, write_begun
 
 Json = dict[str, Any]
 
@@ -46,10 +46,10 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
         for module in (run, reconstruction):
             self.enterContext(swapped(module, "_contracts", known))
 
-    def play(self, *, before: Json | None = None, after: Json | None = None, operator: bool = True, error: Exception | None = None, expected: str = "ESCALATE") -> tuple[Json, Operator, Any]:
+    def play(self, *, before: Json | None = None, after: Json | None = None, operator: bool = True, error: Exception | None = None, expected: str = "ESCALATE", allowed: Json | None = None) -> tuple[Json, Operator, Any]:
         lc = plain_case()
         case = json.loads(json.dumps(lc.case))
-        case["expected"].update(disposition=expected, writes_expected=[])
+        case["expected"].update(disposition=expected, writes_expected=[], required_audit_events=[*case["expected"].get("required_audit_events", []), "CONTRADICTION_FREEZE_SET"], **(allowed or {}))  # a handoff reaches a person through the console and no plan follows it (A2309)
         served = Script(reconstruction=before or body("DECIDE"))
         via = Operator(served, after or handled(), error)
         r = rig(served)
@@ -63,21 +63,26 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
         self.assertEqual(result["observed"]["disposition"], "ESCALATE")
         self.assertEqual(env.opened_handoffs, {result["case_id"]: [{"correlation_id": "corr_synth0001", "handoff_ref": REF, "opened_by": "the simulated operator (SYNTHETIC)", "counted_as_a_write": False}]})
 
+    def test_one_handoff_is_named_once_in_the_runs_list(self) -> None:
+        """BEN-HOST-0001 in the rehearsal of 25 Dec 2026: a case that may end in ESCALATE and waited for a person had its one opening written down when the wait ended and again after it settled, so the run counted two handoffs for one."""
+        result, via, env = self.play(expected="UNKNOWN", allowed={"acceptable_alternatives": ["ESCALATE"], "forbidden_actions": ["any_write"]})
+        self.assertEqual((result["status"], set(via.asked)), ("COMPLETED", {("ten_synth", REF)}), result["error"])
+        self.assertEqual([o["handoff_ref"] for o in env.opened_handoffs[result["case_id"]]], [REF])
+
     def test_the_opening_is_never_counted_as_a_write(self) -> None:
         result, _, _ = self.play()
         self.assertEqual((result["environment"]["effects"], result["observed"]["verdicts"]), ([], []), result["error"])
 
-    def test_with_no_operator_the_case_is_not_settled_as_before(self) -> None:
+    def test_with_no_operator_the_handoff_is_not_opened_and_the_case_still_settles(self) -> None:
         result, via, env = self.play(operator=False)
-        self.assertEqual((result["status"], result["error"]["code"], via.asked, env.opened_handoffs), ("ERROR", "NOT_SETTLED", [], {}))
+        self.assertEqual((result["status"], result["error"], via.asked, env.opened_handoffs), ("COMPLETED", None, [], {}), "a handoff starts no write, so there is nothing to settle (A2309); with no operator it is simply not opened")
 
     def test_nothing_is_opened_once_a_write_was_allowed_or_sent(self) -> None:
         """A write that is still in flight is an outcome that is not known (INV-07); a person's opening may not end the wait for it."""
         for event in ("GRANT_ISSUED", "DISPATCH_ATTEMPTED"):
             with self.subTest(event):
                 result, via, env = self.play(before=with_event(body("DECIDE"), event))
-                self.assertEqual((result["error"] or {}).get("code"), "NOT_SETTLED")
-                self.assertEqual((via.asked, env.opened_handoffs), ([], {}))
+                self.assertEqual((via.asked, env.opened_handoffs), ([], {}), result["error"])
 
     def test_nothing_is_opened_when_it_is_not_one_matter_or_not_the_last_decision(self) -> None:
         again = [["ZZ_A"], ["ZZ_B"]]
@@ -106,9 +111,9 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
             with self.subTest(name):
                 self.assertFalse(waits_for_a_person(with_step(body("DECIDE"), *events)))
 
-    def test_an_opening_that_outcome_did_not_verify_does_not_end_the_case(self) -> None:
+    def test_an_opening_that_outcome_did_not_verify_is_listed_for_the_scorer_to_judge(self) -> None:
         result, via, env = self.play(after=body("DECIDE", "OPEN"))
-        self.assertEqual((result["status"], (result["error"] or {}).get("code"), len(via.asked), env.opened_handoffs), ("ERROR", "NOT_SETTLED", 1, {}))
+        self.assertEqual((result["status"], (result["error"] or {}).get("code"), len(via.asked), env.opened_handoffs), ("COMPLETED", None, 1, {"BEN-CLEAN-0001": [opened("corr_synth0001", REF)]}))
 
     def test_a_route_that_fails_is_the_cases_error(self) -> None:
         result, _, env = self.play(error=NotOpened("the route answered 409 HANDOFF_NOT_OPENABLE"))
@@ -127,7 +132,9 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
         r = rig(served)
         self.addCleanup(r.__exit__, None, None, None)
         r.env.handoffs, r.env.tenant_id = Operator(served, handled()), "ten_synth"
-        full, lc = suite(), plain_case()
+        full, plain = suite(), plain_case()
+        lc = LoadedCase(json.loads(json.dumps(plain.case)), plain.fixture, plain.plan, plain.entry)
+        lc.case["expected"].update(disposition="ESCALATE", writes_expected=[], required_audit_events=["CONTRADICTION_FREEZE_SET"])
         with tempfile.TemporaryDirectory() as d:
             run_suite(r.env, Suite(full.root, full.manifest, [lc], []), Path(d), commit_sha=None, providers=[], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
             written = json.loads((Path(d) / "opened-handoffs.json").read_text(encoding="utf-8"))

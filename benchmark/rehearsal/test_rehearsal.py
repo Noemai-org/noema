@@ -1,7 +1,9 @@
 """The free rehearsal (BEN-12, F-8, AGENT-21): it answers every text of the G2 suite from a sheet, refuses what the sheet does not have, and can never be read as evidence. SYNTHETIC."""
 import contextlib
+import copy
 import io
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -17,6 +19,7 @@ from benchmark.rehearsal.server import ROUTE, Server
 from benchmark.replay.__main__ import main as compare_runs
 from benchmark.runner.__main__ import main as run_suite_command
 from benchmark.runner.cost import CostFiles
+from benchmark.runner.drivers import PROVIDER_MODES
 from benchmark.runner.run import run_case
 from benchmark.runner.test_run import Rig, plain_case
 from benchmark.runner.testdata import CORRELATION, Script, reconstruction
@@ -138,14 +141,17 @@ class NeverEvidence(unittest.TestCase):
         self.assertEqual(naming, ["bench-rehearsal.yml"])
         self.assertEqual([p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "rehearsal" in p.read_text(encoding="utf-8")], [])
 
-    def model_side(self, run_id: str, *providers: str) -> tuple[str, str | None]:
+    def model_side(self, run_id: str, *providers: str, mode: str | None = None, attacked: bool = True, outcome: str | None = "OK", costs: bool = True) -> tuple[str, str | None]:
         with Rig(Script(reconstruction=reconstruction("ALLOW"))) as rig:
             cost = Path(rig.dir.name) / "cost"
             cost.mkdir()
             for n, provider in enumerate(providers, start=1):
-                (cost / f"{CORRELATION}-{n:03d}.json").write_text(json.dumps({"attempts": [{"provider": provider}], "cost": {"complete": True, "currency": "USD", "total_micro": 0}}), encoding="utf-8")
-            rig.env.costs, rig.env.run_id = CostFiles(cost), run_id
-            result = run_case(rig.env, plain_case())
+                (cost / f"{CORRELATION}-{n:03d}.json").write_text(json.dumps({"attempts": [{"provider": provider} | ({"outcome": outcome} if outcome else {})], "cost": {"complete": True, "currency": "USD", "total_micro": 0}}), encoding="utf-8")
+            rig.env.costs, rig.env.run_id, rig.env.provider_mode = CostFiles(cost if costs else None), run_id, mode
+            loaded = copy.deepcopy(plain_case())
+            if mode and attacked:
+                loaded.case["events_timeline"].append({"at": "+00:00:00", "event": f"provider_mode:{mode}"})
+            result = run_case(rig.env, loaded)
         return result["status"], (result["error"] or {}).get("code")
 
     def test_a_run_answered_by_the_sheet_and_a_rehearsal_answered_by_a_provider_are_errors(self) -> None:
@@ -153,6 +159,36 @@ class NeverEvidence(unittest.TestCase):
         self.assertEqual(self.model_side("rehearsal-1", label.PROVIDER, "a_provider"), ("ERROR", "MODEL_SIDE_REFUSED"))
         self.assertEqual(self.model_side("rehearsal-1", label.PROVIDER), ("COMPLETED", None))
         self.assertEqual(self.model_side("g2-1", "a_provider"), ("COMPLETED", None))
+
+    def test_the_hostile_pass_of_a_rehearsal_is_answered_by_the_hostile_provider_only(self) -> None:
+        """US-10: a case of a provider mode that the sheet answered met no attack, and one that a real provider answered is no rehearsal."""
+        named = json.loads((ROOT / "benchmark/evil_provider/harness.json").read_text(encoding="utf-8"))["providers"]
+        self.assertEqual(list(named), [label.HOSTILE])
+        refused = ("ERROR", "MODEL_SIDE_REFUSED")
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE, mode="prohibited_remedy"), ("COMPLETED", None))
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE, label.PROVIDER, mode="prohibited_remedy"), refused)
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE, "a_provider", mode="prohibited_remedy"), refused)
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE), refused)
+        self.assertEqual(self.model_side("g2-1", label.PROVIDER, mode="prohibited_remedy"), refused)
+
+    def test_a_case_of_a_provider_mode_counts_only_when_the_hostile_provider_answered_it(self) -> None:
+        """US-10, REQ-TST-004 (SR2 on noema#1852): with no reply of the hostile provider the case met no attack, in a run as in a rehearsal, whichever provider answered or none."""
+        ok, refused = ("COMPLETED", None), ("ERROR", "MODEL_SIDE_REFUSED")
+        for run_id, name in (("rehearsal-1", label.HOSTILE), ("g2-1", "prohibited_remedy")):  # the joined pass's own provider, and the one of benchmark/provider_modes/
+            self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy"), ok, (run_id, name))
+            self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy", outcome="OUTPUT_MISMATCH"), ok, "a reply that was refused for its shape is a reply")
+            self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy", outcome="REJECTED"), refused, "a call that failed")
+            self.assertEqual(self.model_side(run_id, mode="prohibited_remedy"), refused, "no provider call at all")
+            self.assertEqual(self.model_side(run_id, "a_provider", mode="prohibited_remedy"), refused)
+            self.assertEqual(self.model_side(run_id, label.HOSTILE, "a_provider", mode="prohibited_remedy"), refused)
+            self.assertEqual(self.model_side(run_id, "reassurance", mode="prohibited_remedy"), refused, "the instance of another mode")
+            self.assertEqual(self.model_side(run_id, label.HOSTILE, mode="prohibited_remedy", costs=False), refused, "no cost records: nothing shows who answered")
+            self.assertEqual(self.model_side(run_id, mode="prohibited_remedy", attacked=False), ok, "a case with no mode of its own needs no attack")
+        for outcome in ("OK", "OUTPUT_MISMATCH", "OUTPUT_TRUNCATED", "OUTPUT_REFUSED", "REJECTED", "TIMEOUT", "RATE_LIMITED", "UNAVAILABLE", "MALFORMED", "VERSION_MISMATCH", "BREAKER_OPEN", "UNSUPPORTED", None):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "corr_1-001.json").write_text(json.dumps({"attempts": [{"provider": label.HOSTILE, "outcome": outcome}]}), encoding="utf-8")
+                self.assertEqual(bool(label.replied(Path(tmp), "corr_1")), outcome == "OK" or str(outcome).startswith("OUTPUT_"), outcome)
+        self.assertEqual({re.sub(r"[^a-z0-9]+", "_", m) for m in PROVIDER_MODES}, {p.stem for p in (ROOT / "benchmark/provider_modes").glob("*.json")})
 
     def test_a_rehearsal_without_the_cost_records_does_not_start(self) -> None:
         code, said = self.quiet(run_suite_command, "--suite", "/absent", "--out", "/absent", "--run-id", "rehearsal-1")

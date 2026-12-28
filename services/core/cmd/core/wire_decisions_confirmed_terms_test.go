@@ -17,7 +17,7 @@ func us18LabelsWith(t *testing.T, capability string, edit func(map[string]any)) 
 	if json.Unmarshal(us18Labels(t), &doc) != nil || json.Unmarshal(us18Texts.Confirmed, &own) != nil {
 		t.Fatal("the test texts cannot be read")
 	}
-	entry := own[us18Pack.Capability]
+	entry := own[tstComplaint]
 	if edit != nil {
 		edit(entry)
 	}
@@ -31,11 +31,11 @@ func us18LabelsWith(t *testing.T, capability string, edit func(map[string]any)) 
 
 // A1597, A1967 (REQ-TRU-009, REQ-TRU-015; INV-14): the packet of a confirmed write is the pack's words only, asks for the requirement of the rule itself and has no amount.
 func TestTheConfirmedWriteCarriesThePacksOwnPacketTerms(t *testing.T) {
-	pol, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(us18Labels(t)), 7*time.Minute)
+	pol, err := newPackConfirmationPolicy(workItemsIn(t).Pack.WithPacketLabels(us18Labels(t)), 7*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: us18Pack.Capability})
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: tstComplaint})
 	if err != nil || !got.Required || got.Requirement != "SELF" || got.ExpiresIn != 7*time.Minute || got.Packet == nil {
 		t.Fatalf("terms %+v, %v; want a required SELF confirmation with a packet", got, err)
 	}
@@ -44,9 +44,9 @@ func TestTheConfirmedWriteCarriesThePacksOwnPacketTerms(t *testing.T) {
 	}
 }
 
-// The shipped pack holds no such texts yet (status/TRU-07.md names the keys): its confirmation keeps a request with no packet, which nobody can accept, and no word is made up for it.
+// A pack that holds no such texts: its confirmation keeps a request with no packet, which nobody can accept, and no word is made up for it.
 func TestAConfirmedWriteWithNoPackTextsHasNoPacket(t *testing.T) {
-	raw := tiVerified(t).PacketLabels
+	raw := workItemsVerified(t).PacketLabels
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
@@ -56,11 +56,11 @@ func TestAConfirmedWriteWithNoPackTextsHasNoPacket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pol, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(raw), time.Minute)
+	pol, err := newPackConfirmationPolicy(workItemsIn(t).Pack.WithPacketLabels(raw), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: us18Pack.Capability}); err != nil || !got.Required || got.Packet != nil {
+	if got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: tstComplaint}); err != nil || !got.Required || got.Packet != nil {
 		t.Errorf("terms %+v, %v; want a required confirmation with no packet", got, err)
 	}
 }
@@ -68,7 +68,7 @@ func TestAConfirmedWriteWithNoPackTextsHasNoPacket(t *testing.T) {
 // A pack whose confirmation texts it may not give is not used: no packet is built from half an entry, for an action no rule asks about, for a governed write or for one that has a financial consequence.
 func TestConfirmationTextsThePackMayNotGiveAreRefused(t *testing.T) {
 	governed := ""
-	for _, id := range tiPack(t).GovernedCapabilities() {
+	for _, id := range workItemsIn(t).Pack.GovernedCapabilities() {
 		governed = id
 	}
 	if governed == "" {
@@ -77,11 +77,11 @@ func TestConfirmationTextsThePackMayNotGiveAreRefused(t *testing.T) {
 	for name, raw := range map[string][]byte{
 		"a capability no rule confirms": us18LabelsWith(t, governed, nil),
 		"an unknown capability":         us18LabelsWith(t, "zz.cap.unknown", nil),
-		"an empty text":                 us18LabelsWith(t, us18Pack.Capability, func(e map[string]any) { e["on_approve"] = "" }),
-		"no connector tier":             us18LabelsWith(t, us18Pack.Capability, func(e map[string]any) { delete(e, "connector_tier") }),
-		"an unknown member":             us18LabelsWith(t, us18Pack.Capability, func(e map[string]any) { e["approver_requirement"] = "SELF" }),
+		"an empty text":                 us18LabelsWith(t, tstComplaint, func(e map[string]any) { e["on_approve"] = "" }),
+		"no connector tier":             us18LabelsWith(t, tstComplaint, func(e map[string]any) { delete(e, "connector_tier") }),
+		"an unknown member":             us18LabelsWith(t, tstComplaint, func(e map[string]any) { e["approver_requirement"] = "SELF" }),
 	} {
-		if _, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(raw), time.Minute); err == nil {
+		if _, err := newPackConfirmationPolicy(workItemsIn(t).Pack.WithPacketLabels(raw), time.Minute); err == nil {
 			t.Errorf("%s: the pack was used", name)
 		}
 	}
@@ -89,12 +89,12 @@ func TestConfirmationTextsThePackMayNotGiveAreRefused(t *testing.T) {
 		capability string
 		rules      map[string]string
 	}{
-		"a write no rule confirms":               {us18Pack.Capability, nil},
+		"a write no rule confirms":               {tstComplaint, nil},
 		"a governed write":                       {governed, map[string]string{governed: "SELF"}},
 		"a write with a financial consequence":   {us18Pack.Financial, map[string]string{us18Pack.Financial: "SELF"}},
 		"a capability the pack does not declare": {"zz.cap.unknown", map[string]string{"zz.cap.unknown": "SELF"}},
 	} {
-		if got, err := confirmedPackets(tiPack(t).WithPacketLabels(us18LabelsWith(t, c.capability, nil)), c.rules); err == nil {
+		if got, err := confirmedPackets(workItemsIn(t).Pack.WithPacketLabels(us18LabelsWith(t, c.capability, nil)), c.rules); err == nil {
 			t.Errorf("%s: the pack was used: %v", name, got)
 		}
 	}

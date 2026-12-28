@@ -192,26 +192,18 @@ class TheRunner(unittest.TestCase):
         at = instant(4)
         with Rig(Script(reconstruction=reconstruction("ALLOW", claims=[{"text": "completed", "bound_fact_status": "KNOWN"}]))) as rig:
             rig.env.case_clock = FakeCaseClock(at)
-            starts: list[str] = []
-            real_split, real_host = getattr(run_module, "split_plan"), getattr(run_module, "host_start")
-
-            def split(*args: Any, **kwargs: Any) -> Any:
-                starts.append(kwargs["start"])
-                return real_split(*args, **kwargs)
+            real_host = getattr(run_module, "host_start")
 
             def host(now: Any = None) -> str:
                 raise AssertionError("the host clock was read")
 
-            setattr(run_module, "split_plan", split)
             setattr(run_module, "host_start", host)
             try:
                 result = run_case(rig.env, lc)
             finally:
-                setattr(run_module, "split_plan", real_split)
                 setattr(run_module, "host_start", real_host)
         self.assertEqual("COMPLETED", result["status"], result.get("error"))
         self.assertEqual([at], rig.env.case_clock.moved, "moved once, before the case")
-        self.assertEqual([at], starts, "the targets' faults start at the case's instant")
 
     def test_a_case_clock_that_cannot_move_makes_the_case_an_error_with_its_code(self) -> None:
         lc = plain_case()

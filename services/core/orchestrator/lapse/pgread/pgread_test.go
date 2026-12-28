@@ -282,6 +282,25 @@ func TestAResumeAndAnAnswerAreActivityAndAnAnswerClosesTheOptions(t *testing.T) 
 	}
 }
 
+// A2160 (REQ-RES-005, REQ-AMB-006): the core's own repeat of an evaluation is recorded as a resume of the investigation itself. Nobody was there: it is not the person's activity, and the question that ends
+// the wait still starts their thirty minutes.
+func TestA2160ARepeatedEvaluationIsNotThePersonsActivity(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+	w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+	w.eventWith(t, "INVESTIGATION_STATE_CHANGED", invA, map[string]any{"from": "WAITING", "to": "EVALUATING"}, time.Hour)
+	w.eventWith(t, "INVESTIGATION_RESUMED", invA, map[string]any{"investigation_id": invA, "state_version": 4, "repeat": 1}, 2*time.Hour)
+	in, _, err := w.reader.FactsAt(cx(t), tenantA, "AWAITING_CLARIFICATION", corrA)
+	if err != nil || !in.LastActivity.Equal(epoch) {
+		t.Errorf("after the repeat: %+v, %v; want the person's own message", in, err)
+	}
+	w.eventWith(t, "CLARIFICATION_REQUESTED", "clr_AA11", map[string]any{"mode": "OPTIONS"}, 3*time.Hour)
+	in, _, err = w.reader.FactsAt(cx(t), tenantA, "AWAITING_CLARIFICATION", corrA)
+	if err != nil || !in.LastActivity.Equal(epoch.Add(3*time.Hour)) {
+		t.Errorf("after the question: %+v, %v; want the time it was asked", in, err)
+	}
+}
+
 func TestTheWaitingRowsCarryTheirVersions(t *testing.T) {
 	w := newWorld(t)
 	w.investigate(t, tenantA, invA, corrA, "DORMANT")

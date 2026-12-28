@@ -1,8 +1,8 @@
 package main
 
-// SEC-20 (REQ-SEC-005, REQ-EXE-001; INV-03, INV-29; SoT §47.4, F-5). "A test shows that the Execution wiring has no handle to Trust's private key." Execution and the worker's Controller are built from
-// types that can verify with Trust's public keys and cannot sign with them: the verifier's method set is Authorise alone, and no type reachable from the Execution wiring's parts, the worker's
-// step parts or the Controller is a grants.Signer, offers a method called Sign, or holds a private key. The test walks the types with reflection, so a field added later that carries a signer fails here.
+// SEC-20 (REQ-SEC-005, REQ-EXE-001; INV-03, INV-29; SoT §47.4, F-5). "A test shows that the Execution wiring has no handle to Trust's private key." Execution and its Controllers are built from
+// types that can verify with Trust's public keys and cannot sign with them: the verifier's method set is Authorise alone, and no type reachable from the Execution wiring's parts
+// or the Controller is a grants.Signer, offers a method called Sign, or holds a private key. The test walks the types with reflection, so a field added later that carries a signer fails here.
 
 import (
 	"crypto/ed25519"
@@ -65,8 +65,6 @@ func TestTheExecutionWiringHoldsNoHandleToTrustsPrivateKey(t *testing.T) {
 	roots := map[string]reflect.Type{
 		"executionSeams": reflect.TypeOf(executionSeams{}),
 		"executionSide":  reflect.TypeOf(executionSide{}),
-		"stepParts":      reflect.TypeOf(stepParts{}), // what the worker's activities are made of
-		"stepExecutor":   reflect.TypeOf(tenantGrantExecutor{}),
 		"Controller":     reflect.TypeOf(controller.Controller{}),
 	}
 	names := make([]string, 0, len(roots))

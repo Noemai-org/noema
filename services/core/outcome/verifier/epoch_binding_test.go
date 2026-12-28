@@ -15,7 +15,7 @@ import (
 // loggedReference is the outcome the pack binds to its LOG_REFERENCE capability and the entity that outcome reads, both read from the pack (A1949): this file names neither.
 func loggedReference(t *testing.T) (outcomeID, entity string) {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

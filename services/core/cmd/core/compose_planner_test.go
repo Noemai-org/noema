@@ -355,7 +355,7 @@ func cplEscalationPlan(t testing.TB, p *trustpack.Pack) (node string, np trustpa
 	t.Helper()
 	plans, err := p.NodePlans()
 	if err != nil || len(plans) == 0 {
-		t.Fatalf("the real pack gives no node plan: %v", err)
+		t.Fatalf("the pack gives no node plan: %v", err)
 	}
 	// The node of the graph whose first step maps a slot to a code (the escalation graph); the governed-write graphs of GW1 take their params from a slot and a fact, and are not this test's subject.
 	ids := make([]string, 0, len(plans))
@@ -370,7 +370,7 @@ func cplEscalationPlan(t testing.TB, p *trustpack.Pack) (node string, np trustpa
 			}
 		}
 	}
-	t.Fatal("no node of the real pack plans a step that maps a slot to a code")
+	t.Fatal("no node of the pack plans a step that maps a slot to a code")
 	return "", trustpack.NodePlan{}
 }
 
@@ -400,10 +400,13 @@ func TestANegativeTextBoundIsFatalAndNamesNoValue(t *testing.T) {
 	}
 }
 
-// The whole Planner over the real pack: the plan of the pack's own graph, from the stored intent's resolved slots, the node's slot kinds and the request's capabilities, and nothing else
+// The whole Planner over a pack loaded through its own manifest: the plan of the pack's own graph, from the stored intent's resolved slots, the node's slot kinds and the request's capabilities, and nothing else
 // (INV-02). SYNTHETIC ids.
 func TestThePlannerPlansThePacksGraphFromTheStoredIntent(t *testing.T) {
-	p := decPack(t)
+	p, err := workItemsSource(t)(Env{}) // the frozen pack with a graph that maps a slot to a code; the shipped pack has none (A2309)
+	if err != nil {
+		t.Fatal(err)
+	}
 	node, np := cplEscalationPlan(t, p)
 	first := np.Steps[0]
 	var mapParam, slotParam trustpack.PlanParam
@@ -514,7 +517,10 @@ func TestTheDecisionsLaneBuildsThePlannerOnlyWithATextBound(t *testing.T) {
 
 // The bound is the one given: a resolved text longer than it is refused at planning (AGENT-13), and the same plan with a bound that holds it is made.
 func TestTheTextBoundGivenIsTheOneThePlannerEnforces(t *testing.T) {
-	p := decPack(t)
+	p, err := workItemsSource(t)(Env{}) // the frozen pack with a graph that maps a slot to a code; the shipped pack has none (A2309)
+	if err != nil {
+		t.Fatal(err)
+	}
 	node, np := cplEscalationPlan(t, p)
 	first := np.Steps[0]
 	var mapParam, slotParam trustpack.PlanParam
