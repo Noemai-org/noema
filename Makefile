@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -34,6 +34,8 @@ net-matrix:
 	python3 deploy/compose/netcheck/test_profiles.py
 	python3 deploy/compose/netcheck/test_bench_agent.py
 	python3 deploy/compose/netcheck/test_vellum.py
+	python3 deploy/compose/netcheck/test_notices.py
+	python3 deploy/compose/netcheck/test_memory_recorder.py
 	python3 -I deploy/compose/netcheck/matrix.py
 
 reset:
@@ -57,6 +59,10 @@ contracts-validate:
 	.venv-contracts/bin/python -m unittest discover -s packs/tests -p 'test_*.py'
 	.venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
 	.venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
+	# EXE-18, A2036: each pack against its version on main where this branch started; a finished status may not be dropped.
+	base=$$(git merge-base origin/main HEAD) || exit 1; for p in packs/fintech_v1.json packs/acct_v1.json; do \
+	  git show $$base:$$p > .venv-contracts/previous.json || exit 1; \
+	  .venv-contracts/bin/python tools/packcheck validate --previous .venv-contracts/previous.json $$p || exit 1; done
 	.venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v3.json
 	.venv-contracts/bin/python tools/packcheck manifest packs/acct/manifest.v3.json
 	for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance $$p || exit 1; done
@@ -90,15 +96,6 @@ bench-test: bench-venv
 bench-reproduce: bench-venv
 	test -n "$(BENCH_OUT)" && rm -rf "$(BENCH_OUT)/reproduce"
 	$(BENCH_PY) -m benchmark.generator reproduce --seed $(BENCH_SEED) --out $(BENCH_OUT)/reproduce --summary $(BENCH_OUT)/reproduce-summary.txt
-
-# mock-case (ENV-08): the synthetic case system. Tests run against a real PostgreSQL; scripts/test.sh starts a
-# throwaway server unless MOCK_CASE_TEST_DATABASE_URL points at one.
-env-mock-case-test:
-	synthetic/mock_case/scripts/test.sh -race ./...
-	cd synthetic/mock_case && test -z "$$(gofmt -l .)" && go vet ./...
-
-env-mock-case-build:
-	docker build -t noema-mock-case:dev synthetic/mock_case
 
 # Hostility proxy (ENV-09): the Go standard library only, so its tests need no database.
 env-proxy-test:
@@ -148,7 +145,7 @@ bench-audit-token:
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
 
-# The oracle client and every translated fault plan against a real mock-case and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
+# The oracle client and every translated fault plan against a real mock-ledger and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
 bench-live: bench-venv
 	$(BENCH_PY) -m benchmark.oracle_client.live_check
 
@@ -263,14 +260,14 @@ model-bench-up:
 # directory (bench-stack.yml). The runner is a container on bench_net and edge_net (services/bench-runner.yml); the workflow runs the suite in it.
 # The optional Intron key overlay (A377 to A379): only when the host path of the key file is given (NOEMA_BENCH_INTRON_KEY_FILE); without it the model has no mount and the provider is not registered.
 BENCH_INTRON = $(if $(NOEMA_BENCH_INTRON_KEY_FILE),-f deploy/compose/bench-intron.yml)
-# The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). It also gives NOEMA_EMITTERS the
-# emitter `admin`, so the database makes record_emitter__<tenant>__admin and secrets_local.sh makes its own secret; without the overlay the emitters are the default (core-edge).
+# The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). The emitter
+# `admin` is in every bench stack: the policy-publish one-shots publish as record_emitter__<tenant>__admin (SEC-04, A1963). A stack whose volumes predate it needs `make reset` first.
 BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
 # TRU-22: the optional one-shot that gives each bench tenant its initial capability modes (deploy/compose/bench-modes.yml, synthetic/modes/). A capability is inactive until a mode is set, and the core dispatches
 # no write for an inactive one, so a bench that needs writes sets NOEMA_BENCH_MODES with NOEMA_BENCH_OPS (the tenants' `admin` logins and the admin signing keys are the ops overlay's). The one-shot is in its own
 # profile (modes-seed): `up` never starts it; `bench-up` and `bench-modes-seed` run it.
 BENCH_MODES = $(if $(NOEMA_BENCH_MODES),-f deploy/compose/bench-modes.yml)
-BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
+BENCH_EMITTERS = core-edge core-explainer admin
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
 # The optional bench brake helper overlay (A829, A837, A845): only when NOEMA_BENCH_BRAKE_PRINCIPAL is set (the usr_ ID the N13 case names), and only with NOEMA_BENCH_OPS (the helper is a client of the ops listener).
@@ -293,8 +290,10 @@ BENCH_TENANT_CLASSES ?= $(foreach t,$(BENCH_TENANTS),$(t)=SYNTHETIC)
 BENCH_TENANT_PACKS ?= $(foreach t,$(BENCH_TENANTS),$(t)=fin@1)
 BENCH_PACK_SET_ROOT ?= /run/pack-set
 BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
-BENCH_ENV = BENCH_MODE_FILE=$(BENCH_MODE_FILE) NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
-.PHONY: bench-up bench-down bench-images bench-modes-seed
+# TRU-22: the modes of the pack set above. A stack whose tenants hold other packs names its own file with NOEMA_BENCH_MODES_FILE, as GW1 does: a write of a pack that the file leaves out has no mode, so the core grants it none.
+BENCH_MODES_FILE = $(or $(NOEMA_BENCH_MODES_FILE),bench_modes.synthetic.json)
+BENCH_ENV = BENCH_MODE_FILE=$(BENCH_MODE_FILE) NOEMA_BENCH_MODES_FILE="$(BENCH_MODES_FILE)" NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
+.PHONY: bench-up bench-down bench-gw1-qualify bench-images bench-modes-seed bench-modes-check
 # bench-images (A1248): everything bench-up needs from the network, done first: the secrets and the IdP key (so Compose can read its own configuration), then pull and build. The workflow then
 # sets the host clock to the synthetic start, removes the TLS material and runs bench-up, which makes the certificates again at that time (a certificate made later than the synthetic date is not yet valid).
 bench-images:
@@ -316,14 +315,24 @@ bench-up:
 	mkdir -p $(BENCH_OUT)/cost
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" $(MAKE) bench-tokens
 	$(BENCH_ENV) $(BENCH_COMPOSE) up -d --build --wait
-	$(if $(NOEMA_BENCH_MODES),$(MAKE) bench-modes-seed)
+	$(if $(NOEMA_BENCH_MODES),$(MAKE) bench-modes-seed && $(MAKE) bench-modes-check)
 
 # TRU-22: give each bench tenant its initial capability modes with the provisioning command (modeinit), once for each tenant, as the stack's synthetic operator: one token for each setting on its standard input (A2209); with none, it refuses. It needs the stack up and the ops overlay; it refuses without them.
 bench-modes-seed:
 	@test -n "$(NOEMA_BENCH_MODES)" || { echo "bench-modes-seed: set NOEMA_BENCH_MODES so the overlay is part of the composition" >&2; exit 2; }
 	@test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-modes-seed: the modes are set through the tenants' admin logins, which the ops overlay holds: set NOEMA_BENCH_OPS" >&2; exit 2; }
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-seed: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
-	for tenant in $(BENCH_TENANTS); do $(abspath $(BENCH_OUT))/idp/operator-token -action=mode.change -tenant=$$tenant -modes-file=synthetic/modes/bench_modes.synthetic.json | $(BENCH_ENV) NOEMA_BENCH_MODE_TENANT=$$tenant $(BENCH_COMPOSE) --profile modes-seed run --rm -T mode-init || exit 1; done
+	for tenant in $(BENCH_TENANTS); do $(abspath $(BENCH_OUT))/idp/operator-token -action=mode.change -tenant=$$tenant -modes-file=synthetic/modes/$(BENCH_MODES_FILE) | $(BENCH_ENV) NOEMA_BENCH_MODE_TENANT=$$tenant $(BENCH_COMPOSE) --profile modes-seed run --rm -T mode-init || exit 1; done
+
+# A2117: reads the modes back from the Record, right after they were set and before a case runs, and fails unless they are exactly those of the file, on SYNTHETIC tenants. It reads and changes nothing. An answer that is cut short fails the check too.
+bench-modes-check:
+	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
+	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
+
+# A2253 (as bench-gw1-stack.yml does, A1346, A1351): the kit measures the governed writes against the mocks it starts itself, and the ops route takes what it measured. Before that no governed write is granted. Not as root: PostgreSQL refuses it.
+bench-gw1-qualify:
+	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
+	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down

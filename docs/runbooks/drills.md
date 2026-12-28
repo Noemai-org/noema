@@ -4,7 +4,7 @@ Date: 2026-12-22 · Owner: EL (plan task OPS-06) · Task: PLT-12 (REQ-OPS-002, R
 
 ## Purpose
 
-OPS-03 asks for these drills: the kill switch on and off under load, the rollback of a release, a restore from backup, a restart mid-workflow, a soak, and the incident playbook exercised once. Each is a short, deterministic test on the real stack (the real Execution controller, Outcome verifier, Record and PostgreSQL, against the real `mock-case`). Time is the simulated clock; the only real waiting is the target's own injected faults. Each prints one `DRILL_RESULT` line with what it measured.
+OPS-03 asks for these drills: the kill switch on and off under load, the rollback of a release, a restore from backup, a restart mid-workflow, a soak, and the incident playbook exercised once. Each is a short, deterministic test on the real stack (the real Execution controller, Outcome verifier, Record and PostgreSQL, against the real `mock-ledger`). Time is the simulated clock; the only real waiting is the target's own injected faults. Each prints one `DRILL_RESULT` line with what it measured.
 
 ## When to use
 

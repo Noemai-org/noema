@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, pretty_bytes
+from benchmark.rehearsal.label import RehearsalError, refuse as refuse_rehearsal
 from benchmark.replay.compare import ReplayInputError, compare
 from benchmark.replay.report import render_markdown
+from benchmark.runner.frozen import problem as frozen_problem
 
 Json = dict[str, Any]
 FORBIDDEN = "benchmark-heldout"
@@ -43,6 +45,10 @@ def _result_schema(path: Path) -> str:
 
 def _load_run(run_dir: Path, contracts: Contracts) -> tuple[Json, dict[str, Json]]:
     manifest = _load(run_dir / "run-manifest.json", "benchmark-run-manifest", contracts)
+    try:
+        refuse_rehearsal([manifest["run_id"]])
+    except RehearsalError as error:
+        raise ReplayInputError(str(error)) from None
     results_dir = run_dir / "results"
     if manifest["status"] != "NOT_RUN" and not results_dir.is_dir():
         raise ReplayInputError(f"{results_dir} does not exist")
@@ -91,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     contracts = Contracts()
     try:
         suite = _load(Path(args.suite) / "manifest.json", "benchmark-suite-manifest", contracts)
+        frozen = frozen_problem(Path(args.suite), suite["suite_id"], for_replay=True)
+        if frozen:
+            raise ReplayInputError(frozen)
         first_manifest, first_results = _load_run(Path(args.first), contracts)
         second_manifest, second_results = _load_run(Path(args.second), contracts)
         not_run = [m for m in (first_manifest, second_manifest) if m["status"] == "NOT_RUN"]

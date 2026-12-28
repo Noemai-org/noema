@@ -1,4 +1,4 @@
-"""EXE-18 (A2035, A2036; PERD REQ-EXE-002; INV-14, INV-19): a new version of a pack may not drop a finished status the version before it had. SYNTHETIC: every pack is the fintech pack changed in
+"""EXE-18 (A2035, A2036; PERD REQ-EXE-002; INV-14, INV-19): a new version of a pack may not drop a finished status the version before it had. SYNTHETIC: every pack is the fixture pack with work items, changed in
 memory; the shipped pack is not changed.
 Usage: python3 -I tools/packcheck/test_exe18_finished.py"""
 import contextlib
@@ -124,6 +124,16 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.run_cli("validate", "--previous", self.previous("[]"), str(PACK))[0], 1)
         self.assertEqual(self.run_cli("validate", "--previous", "/nowhere/previous.json", str(PACK))[0], 2)
         self.assertEqual(self.run_cli("validate", str(PACK), "--previous")[0], 2)
+
+
+class Wiring(unittest.TestCase):
+    def test_the_repository_compares_every_pack_that_has_a_handoff_to_give(self) -> None:
+        text = (Path(__file__).resolve().parents[2] / "Makefile").read_text(encoding="utf-8")
+        recipe = text.split("contracts-validate:", 1)[1].split("\n\n", 1)[0]
+        for name in ("packs/fintech_v1.json", "packs/acct_v1.json"):
+            self.assertIn(name, recipe)
+        self.assertIn("--previous", recipe)
+        self.assertIn("merge-base", recipe)
 
 
 if __name__ == "__main__":

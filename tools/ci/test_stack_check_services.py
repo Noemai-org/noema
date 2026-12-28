@@ -19,6 +19,11 @@ import unittest
 
 import yaml
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from test_bench_modes import OnlyThroughModeinit, TheRecordOfTheModes  # noqa: E402,F401  (EXE-18, A2117: the same, for the modes of the G1 and GW1 stacks)
+from test_ledger_stack import Resolved, TheOverlay, TheScript, TheWorkflows  # noqa: E402,F401  (EXE-16: the one-tenant ledger stacks)
+from test_gw1_suite import Gw1HandoffsOverlay, Gw1Suite  # noqa: E402,F401  (BEN-42: CI names this module, so it loads the suite input's tests)
+
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -85,7 +90,7 @@ class StackCheckServices(unittest.TestCase):
     def test_the_policy_is_published_for_every_tenant_the_stack_holds(self):
         """A1442 (BEN-STATE-0953): a tenant with no published policy version has no rule in force, so Trust answers REJECT NO_PERMITTING_RULE for it (trust/intakeadapters/policies.go, inForce). The one
         `policy-publish` one-shot publishes for the stand-in tenant only; the stack holds three tenants with the same pack set, so each of the other two has its own one-shot of the same shape (same image,
-        pack file, key directory and bounds; its own tenant and its own Trust login file), and the core waits for each."""
+        pack file, key directory and bounds; its own tenant and its own admin emitter login file), and the core waits for each."""
         base = yaml.safe_load((COMPOSE / "bench-stack.yml").read_text())["services"]
         gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
@@ -105,7 +110,7 @@ class StackCheckServices(unittest.TestCase):
         self.assertEqual(sorted(published), tenants, "a policy is published for each tenant, and for no other")
         ref = flags(base["policy-publish"]["command"])
         for tenant, (name, svc, given) in published.items():
-            self.assertEqual(given["--dsn-file"], f"/run/trust-dsn/{tenant}", name)
+            self.assertEqual(given["--dsn-file"], f"/run/ops-dsn/{tenant}", name)
             for k in ("--pack-dir", "--pack-file", "--key-dir", "--key-max-active"):
                 self.assertEqual(given[k], ref[k], f"{name} {k}")
             self.assertEqual(svc.get("user"), "65532:65532", name)
@@ -114,7 +119,7 @@ class StackCheckServices(unittest.TestCase):
             if name != "policy-publish":
                 self.assertEqual(svc["image"], "noema-core:dev", name)
                 self.assertEqual(svc["profiles"], ["bench"], name)
-                self.assertEqual(sorted(svc["depends_on"]), ["postgres", "tenant-init", "trust-dsn-init"], name)
+                self.assertEqual(sorted(svc["depends_on"]), ["ops-dsn-init", "postgres", "tenant-init", "tenant-init-admin"], name)
                 self.assertEqual(sorted(svc["volumes"]), sorted(base["policy-publish"]["volumes"]), name)
             self.assertEqual(gw1["core"]["depends_on"].get(name, base["core"]["depends_on"].get(name)), {"condition": "service_completed_successfully"}, f"the core waits for {name}")
 
@@ -141,7 +146,7 @@ class StackCheckServices(unittest.TestCase):
         line = [l for l in wf.splitlines() if l.strip().startswith('[ "$MODE" = stack-check ] && set --')][0]
         for absent in ("run-b", "score-b", "replay", "evidence", "service-logs-b", "summary.md"):
             self.assertNotIn(absent, line)
-        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "mock-case.log", "mock-case-collector.err"):
+        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "ledger.log", "ledger-collector.err"):
             self.assertIn(present, line)
 
     def test_the_core_serves_every_tenant_the_stack_holds(self):
@@ -172,7 +177,7 @@ class StackCheckServices(unittest.TestCase):
     def test_each_leg_scans_its_fixed_list_and_uploads_and_lists_the_same_paths(self):
         """Leg A's job and leg B's job each scan a fixed list (the paths that exist, A1380, A1648), and the upload and row 12's list name the same paths, so the uploaded set is the scanned set."""
         wf = yaml.safe_load((COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
-        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "mock-case.log", "mock-case-collector.err", "summary.md", "record-accessed.txt"],
+        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "ledger.log", "ledger-collector.err", "summary.md", "record-accessed.txt"],
                 "gw1-stack-b": ["run-b", "score-b", "replay", "service-logs-b", "joblog", "summary.md"]}
         for job, paths in want.items():
             steps = {st.get("id") or st.get("name"): st for st in wf["jobs"][job]["steps"]}
@@ -236,7 +241,7 @@ class StackCheckServices(unittest.TestCase):
     def test_the_acct_policy_is_published_for_every_tenant_beside_the_fin_one(self):
         """gw1-run-21: BEN-AUTH-0952, BEN-AUTH-0953 and BEN-POL-0951 reach Trust and are REJECTed NO_PERMITTING_RULE, with the right target resolved: the acct pack has no policy version in force for any tenant, because
         only the fin policy was published (C1's D3, default: the same publisher, per tenant). A policy is in force per policy id (trust/policy/evaluate.go inForce), so the acct one beside the fin one changes no fin
-        decision. Each tenant has its own one-shot with the same image, key directory and bounds, its own tenant and its own Trust login file, and the core waits for each."""
+        decision. Each tenant has its own one-shot with the same image, key directory and bounds, its own tenant and its own admin emitter login file, and the core waits for each."""
         gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
         ones = {}
         for name, svc in gw1.items():
@@ -246,8 +251,8 @@ class StackCheckServices(unittest.TestCase):
                     ones[given["--tenant"]] = (name, svc, given)
         self.assertEqual(sorted(ones), ["ten_alpha", "ten_beta", "ten_gamma"])
         for tenant, (name, svc, given) in ones.items():
-            self.assertEqual(given["--dsn-file"], f"/run/trust-dsn/{tenant}", name)
-            self.assertEqual((given["--pack-dir"], given["--key-dir"], given["--key-max-active"]), ("/run/packs", "/run/core-trust-keys", "1"), name)
+            self.assertEqual(given["--dsn-file"], f"/run/ops-dsn/{tenant}", name)
+            self.assertEqual((given["--pack-dir"], given["--key-dir"], given["--key-max-active"]), ("/run/packs", "/run/admin-keys", "1"), name)
             self.assertEqual(svc["image"], "noema-core:dev", name)
             self.assertEqual(gw1["core"]["depends_on"][name]["condition"], "service_completed_successfully", name)
 

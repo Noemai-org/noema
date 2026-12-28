@@ -330,6 +330,7 @@ func TestTheProductionProcessCarriesTheDependencyProbes(t *testing.T) {
 func TestTheWholeCoreFollowsItsDependenciesThroughReadyz(t *testing.T) {
 	var down atomic.Bool
 	p := composeWholeCore(t, func(d *composeDeps) {
+		d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer the start-up class read (TRU-22); this test is about readiness, and the real check runs against a real database in compose_standing_test.go (as compose_full_test.go)
 		d.Dependencies = func(Components, *RunningWorker) []dependency {
 			return []dependency{dep("record database", func(context.Context) error {
 				if down.Load() {
@@ -389,6 +390,9 @@ func composeWholeCore(t *testing.T, change func(*composeDeps)) *Process {
 	}
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting: %v", err)
+	}
+	if p.Surfaces.Recovery == nil {
+		t.Fatalf("the core has no recovery runner; its gaps: %v", p.Surfaces.Gaps)
 	}
 	<-p.Surfaces.Recovery.Done()
 	return p

@@ -24,7 +24,10 @@ const (
 	intentIDForTest = "int_synth01"
 )
 
-func packsDir() string { return filepath.Join("..", "..", "..", "..", "..", "packs") }
+// packsDir is the frozen SYNTHETIC pack of packs/fixtures/workitems: the shipped fintech pack writes with one node per graph (A2309), and the rules here need a graph of several writes too.
+func packsDir() string {
+	return filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems")
+}
 
 func ctx(t *testing.T) context.Context {
 	t.Helper()
@@ -125,7 +128,7 @@ func graphByWrite(t testing.TB, wantWrite bool) rawGraph {
 	return rawGraph{}
 }
 
-// escalateGraph is the pack's graph of three write nodes in a chain (the escalation plan, by its shape in the pack file); complaintGraph the one-node write graph; investigateGraph the
+// escalateGraph is the pack's graph of three write nodes in a chain (by its shape in the pack file); complaintGraph the one-node write graph; investigateGraph the
 // graph with no write node. The tests find them by shape and never by a literal ID.
 func escalateGraph(t testing.TB) rawGraph {
 	t.Helper()

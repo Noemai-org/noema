@@ -5,6 +5,7 @@ package trustport
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -40,7 +41,7 @@ func rcRequest(t *testing.T, facts *intake.NewClarification) intake.RecordReques
 }
 
 func rcFacts() *intake.NewClarification {
-	return &intake.NewClarification{Slot: "time_window", CandidateSetID: "cns_01ABC", CandidateSetVersion: 3, ExpiresAt: recEpoch.Unix() + 300, Round: 2}
+	return &intake.NewClarification{Slot: "time_window", CandidateSetID: "cns_01ABC", CandidateSetVersion: 3, ExpiresAt: recEpoch.Unix() + 300, Round: 2, OfferedRefs: []string{"syn.thing:TX4411", "syn.thing:TX88213"}}
 }
 
 func TestTheClarificationFactsOfAClarifyReachTheWriterUnchanged(t *testing.T) {
@@ -50,7 +51,7 @@ func TestTheClarificationFactsOfAClarifyReachTheWriterUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := rcFacts()
-	if len(w.got) != 1 || w.got[0].Clarification == nil || *w.got[0].Clarification != (recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round}) {
+	if len(w.got) != 1 || w.got[0].Clarification == nil || !reflect.DeepEqual(*w.got[0].Clarification, recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round, OfferedRefs: c.OfferedRefs}) {
 		t.Fatalf("writer got %+v, want the intake's facts value for value", w.got)
 	}
 }

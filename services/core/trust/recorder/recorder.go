@@ -15,24 +15,27 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 const (
-	errPrefix  = "recorder: "
-	schemaV    = "2.0"
-	emitter    = "core-trust"
-	timeLayout = "2006-01-02T15:04:05.000Z"
+	errPrefix    = "recorder: "
+	schemaV      = "2.0"
+	schemaVModes = "2.1" // decision-record.v2 minor 2.1 (A2285): the reason CAPABILITY_MODE_NOT_SET
+	emitter      = "core-trust"
+	timeLayout   = "2006-01-02T15:04:05.000Z"
 
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
-	pgIntegrityViolation  = "23000"                                 // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
-	dispositionKey        = "decision_record_disposition_fkey"      // migration 0012: (tenant, disposition) must be an ESCALATE decision of the same tenant
-	confirmationEventKey  = "confirmation_spend_event_key"          // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
-	confirmationValid     = "confirmation_spend_confirmation_valid" // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
+	pgIntegrityViolation  = "23000"                                   // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
+	questionRoundKey      = "decision_record_clarification_round_key" // migration 0224: one question per round of a slot of a conversation
+	confirmationEventKey  = "confirmation_spend_event_key"            // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
+	confirmationValid     = "confirmation_spend_confirmation_valid"   // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
 )
 
 // Errors of Write. Callers compare with errors.Is.
@@ -67,41 +70,13 @@ var (
 	// ErrConfirmationSpent is returned when the confirmation event the request names has already been spent by another decision of the tenant (INV-17: a given
 	// confirmation is used once). Nothing is written; the caller rolls back.
 	ErrConfirmationSpent = errors.New(errPrefix + "the confirmation was already spent by another decision")
-	// ErrDispositionRequired is returned when a decision that carries steps, an ALLOW that issues grants, names no disposition (REQ-TRU-010, INV-25; ruling A317 to A328, interim): every
-	// grant-issuing action decision links its ESCALATE disposition. Nothing is written.
-	ErrDispositionRequired = errors.New(errPrefix + "a decision that issues grants must name its escalation disposition")
-	// ErrDispositionWithoutSteps is returned when a decision that carries no step names a disposition (A503, REQ-TRU-010): the link belongs to an escalation action decision, which has
-	// steps, so a disposition on a decision with none is a mistake of the caller and is refused before anything is written.
-	ErrDispositionWithoutSteps = errors.New(errPrefix + "a decision with no step must not name a disposition")
 	// ErrConfirmationRequestOpen is returned when the action (intent, capability, target) of a CONFIRM already has a request that is neither answered nor expired on the database clock
 	// (A552): a fresh request may supersede only a closed one. Nothing was written.
 	ErrConfirmationRequestOpen = errors.New(errPrefix + "the action already has an open confirmation request")
-	// ErrDispositionNotValid is returned when a decision names a disposition that is not an existing ESCALATE decision of the same tenant (REQ-TRU-010). The caller cannot tell
-	// which of the three it is: a missing decision, another tenant's and one with another outcome are one answer. Nothing is written.
-	ErrDispositionNotValid = errors.New(errPrefix + "the disposition is not an existing escalation decision of the tenant")
-	// ErrStepOutsideEscalation is returned when a decision that names its ESCALATE disposition carries a step whose capability is not one of the pack's escalation plan (REQ-TRU-010,
-	// INV-25): an escalation disposition authorises the escalation plan's write steps and nothing else. Nothing is written.
-	ErrStepOutsideEscalation = errors.New(errPrefix + "a step is not a capability of the escalation plan")
+	// ErrRoundAsked is returned for a CLARIFY whose round of the slot another decision of the conversation has already asked: two turns were evaluated at once and the other was written first
+	// (REQ-AMB-006, INV-21). Nothing of this one is written.
+	ErrRoundAsked = errors.New(errPrefix + "another decision has already asked this round of the slot")
 )
-
-// EscalationSet is the capability IDs of the pack's escalation plan: the only writes an ESCALATE disposition authorises (REQ-TRU-010). The composition root builds it from pack
-// data; this package holds no capability ID of its own (INV-14, SoT 51). The zero value is the empty set, under which no step is allowed after a disposition.
-type EscalationSet struct{ ids map[string]struct{} }
-
-// NewEscalationSet builds a set from capability IDs.
-func NewEscalationSet(ids ...string) EscalationSet {
-	s := EscalationSet{ids: make(map[string]struct{}, len(ids))}
-	for _, id := range ids {
-		s.ids[id] = struct{}{}
-	}
-	return s
-}
-
-// Contains reports whether the capability is one of the escalation plan.
-func (s EscalationSet) Contains(capabilityID string) bool {
-	_, ok := s.ids[capabilityID]
-	return ok
-}
 
 // IDs makes the decision ID.
 type IDs interface {
@@ -110,12 +85,11 @@ type IDs interface {
 
 // Writer writes Decision Records and grants.
 type Writer struct {
-	Signer     grants.Signer // Trust's signer (trust.ed25519.<N>): it signs the Decision Records; the Issuer holds the same one for grants
-	Issuer     *grants.Issuer
-	Appender   *chain.Appender
-	Clock      clock.Clock
-	IDs        IDs
-	Escalation EscalationSet // the pack's escalation plan capabilities, from the composition root (REQ-TRU-010); empty means no step may follow a disposition
+	Signer   grants.Signer // Trust's signer (trust.ed25519.<N>): it signs the Decision Records; the Issuer holds the same one for grants
+	Issuer   *grants.Issuer
+	Appender *chain.Appender
+	Clock    clock.Clock
+	IDs      IDs
 	// ConfirmationTTLCeiling is the most a confirmation request may live (A561, A724): the pack's `confirmation_ttl_ceiling_ms`, from the composition root. Zero or negative: no CONFIRM
 	// request is written (a missing ceiling never reads as no ceiling).
 	ConfirmationTTLCeiling time.Duration
@@ -129,6 +103,8 @@ type Writer struct {
 	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
 	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
 	Modes ModeGate
+	// Freezes is the freeze row over the Record (RES-02). A request that carries a freeze is refused with ErrFreezeNotWired when it is nil.
+	Freezes FreezeRows
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -146,17 +122,16 @@ type Reservation struct {
 // Request is one decision to write. The identifiers come from the admitted intent and the session, the basis from the evaluation, nothing from the caller's
 // own claim about what was evaluated (TRU-13).
 type Request struct {
-	TenantID              string
-	CorrelationID         string
-	IntentID              string
-	IntentHash            contracts.CommonV1Hash
-	DispositionDecisionID string // an action decision names its ESCALATE disposition (REQ-TRU-010); empty otherwise
-	PolicyID              string // which policy the record and the grants bind when the basis names several; may be empty with one
-	Decision              decide.Decision
-	Evaluated             *decide.BasisBuilder
-	ConfirmationPlanHash  contracts.CommonV1Hash // the plan hash the confirmation was given for (A230); the writer refuses an ALLOW whose steps carry another
-	ConfirmationEventID   string                 // the given confirmation an ALLOW follows (cfe_...); empty when none was required. The writer spends it once, in this transaction
-	Steps                 []grants.Step          // one grant per write plan step, ALLOW only; tenant, correlation, decision, intent hash and policy are set by the writer
+	TenantID             string
+	CorrelationID        string
+	IntentID             string
+	IntentHash           contracts.CommonV1Hash
+	PolicyID             string // which policy the record and the grants bind when the basis names several; may be empty with one
+	Decision             decide.Decision
+	Evaluated            *decide.BasisBuilder
+	ConfirmationPlanHash contracts.CommonV1Hash // the plan hash the confirmation was given for (A230); the writer refuses an ALLOW whose steps carry another
+	ConfirmationEventID  string                 // the given confirmation an ALLOW follows (cfe_...); empty when none was required. The writer spends it once, in this transaction
+	Steps                []grants.Step          // one grant per write plan step, ALLOW only; tenant, correlation, decision, intent hash and policy are set by the writer
 	// StepReservations is index-aligned with Steps (nil: that step reserves nothing), and has the length of Steps when it is set. A decision reserves ONCE, at the first step that carries a reservation
 	// (A1130): the room is taken in this transaction, right before that step's grant is issued, so DECISION_MADE, the grants of the steps before it, EXPOSURE_RESERVED and the later grants are one
 	// atomic write. A second non-nil entry is ErrRequest (one reservation per decision); a meter that refuses fails the whole decision (ErrReservation). A stored decision (a replay) reserves nothing again.
@@ -171,13 +146,16 @@ type Request struct {
 	// approver saw were changed after approval). Only a REJECT names one, and never together with DeclinedRequestID. The writer rests the REJECT on that request, as a decline does, and appends
 	// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction, right after DECISION_MADE.
 	RefusedRequestID string
+	// RefusalReason is the refusal_reason of that SECURITY_EVENT (TRU-23): empty is CONFIRMATION_BINDING_MISMATCH (A897), the only value before TRU-23; otherwise confirm.RefusalReasonKnown. It is
+	// ErrRequest to name one without a RefusedRequestID.
+	RefusalReason string
 	// ConfirmationBindingEvidenceHash is the evidence component of the binding of the confirmation an ALLOW follows (A435): the content digest of the evidence the decision used, which the
 	// writer needs to recompute that binding (the contract's field is still named evidence_set_hash). It is NOT the grant's evidence_set_hash: a step's EvidenceSetHash stays the snapshot's
 	// set hash, and neither the grant nor the Decision Record carries this value. Required, in the Hash form, for an ALLOW that follows a confirmation; named with no confirmation it is ErrRequest.
 	ConfirmationBindingEvidenceHash contracts.CommonV1Hash
 	// TurnID and PrincipalID are the key of an early decision (A581, A590; interim, relayed): the client's request ID of the turn (a lower-case UUID) and the verified principal of the
 	// session (TurnPrincipalID). They are required for an ESCALATE reached before the evidence and the policy were evaluated (an incomplete basis, recorded with the three basis members null, A574, A577,
-	// A663) and named by no other decision: any other request that names one is ErrRequest.
+	// A663) and named by no other decision: any other request that names one is ErrRequest. A REJECT of a later step answers no turn: the intake makes a UUID version 8 from the step (A1955).
 	TurnID          string
 	TurnPrincipalID string // the verified principal of the turn, a key member: never an actor of the Record (INV-12; the events are written as core-trust)
 	// Clarification is what a CLARIFY decision needs besides its question (A563, A786): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
@@ -187,16 +165,20 @@ type Request struct {
 	// of the winning PERMIT rule of each, the facts a continuation learned and the SLA phase of the evaluation. The writer stores them in the decision's own transaction, as Trust's
 	// login; Execution's plan source reads them and refuses a decision with none. Required for an ALLOW with steps and for no other decision (anything else that carries them is ErrRequest).
 	PlanInputs *PlanInputs
+	// PlanCreated is the plan of an ALLOW with write steps, for its PLAN_CREATED event (PLN-03; plan_created.go). Any other decision that carries one is ErrRequest.
+	PlanCreated *PlanCreated
 	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
 	Resolution *ResolutionRequest
 	// HandoffCapabilityID is the capability an ESCALATE is about, when the intent or the step names one (EXE-18): the setting of that capability, else the tenant's default, is the one the handoff is bound to.
 	HandoffCapabilityID string
-	// HandoffStepOf is the ESCALATE disposition whose step this ESCALATE was reached on: such an ESCALATE is not a handoff of its own. Empty for every other decision.
-	HandoffStepOf string
 	// HandoffMatter is what an ESCALATE of its own says of the matter it hands off, for the console to show (EXE-18; AGENT-13, A2044).
 	HandoffMatter HandoffMatter
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
+	// SLAEvaluations are the clocks this evaluation evaluated (T12); empty when it evaluated none (TRU-06). The Writer appends one SLA_EVALUATED for each, with the decision.
+	SLAEvaluations []SLARequest
+	// Freeze is the freeze row of the target when that reconciliation is a contradiction or a confirmed compensation; nil otherwise (RES-02, A794). The Writer appends it with the decision.
+	Freeze *reconcile.FreezeSet
 }
 
 // PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.
@@ -214,6 +196,8 @@ type NewClarification struct {
 	CandidateSetVersion int64  // for OPTIONS and ATTRIBUTE; zero for SLOT
 	ExpiresAt           int64  // Unix seconds, on the writer's clock: after it the question is refused (A591)
 	Round               int    // 1-based; at most 2 per slot (the contract's bound)
+	// OfferedRefs is the resource reference behind each option, in the order of the options (A2318); empty for SLOT.
+	OfferedRefs []string
 }
 
 // Result is what was written.
@@ -247,7 +231,7 @@ var (
 	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
-// Write checks the request, then in tx: appends DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
+// Write checks the request, then in tx: appends POLICY_EVALUATED, or POLICY_NO_RULE_MATCHED, for each policy version evaluated (TRU-08), SLA_EVALUATED for each clock evaluated (TRU-06) and DECISION_MADE, with TRUST_REFUSED after it for a REJECT (TRU-14), inserts the signed record, and for each step issues, inserts and records a grant. It never
 // commits or rolls back; on any error the caller must roll back.
 func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
@@ -265,6 +249,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		return Result{}, err
 	}
 	if err := checkHandoff(r); err != nil {
+		return Result{}, err
+	}
+	if err := checkSLAEvaluations(r); err != nil {
 		return Result{}, err
 	}
 	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
@@ -344,14 +331,6 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if found {
 		return stored, nil
 	}
-	for _, id := range []string{r.DispositionDecisionID, r.HandoffStepOf} {
-		if id == "" {
-			continue
-		}
-		if err := requireEscalationDisposition(ctx, tx, r, id); err != nil {
-			return Result{}, err
-		}
-	}
 	decisionID, err := w.IDs.ID("dec")
 	if err != nil || !decisionRe.MatchString(decisionID) {
 		return Result{}, fmt.Errorf("%w: decision id: %v", ErrRequest, err)
@@ -387,16 +366,13 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		basisSnapshot, basisPolicy, basisFreshness = nil, nil, nil // the three required keys hold null: an outcome reached before the evaluation claims none (A574, A577)
 	}
 	rec := contracts.DecisionRecordV2{
-		SchemaVersion: schemaV, TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
+		SchemaVersion: recordVersion(d), TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
 		DecisionId: contracts.CommonV1DecisionId(decisionID), IntentId: contracts.CommonV1IntentId(r.IntentID), IntentHash: r.IntentHash,
 		Outcome: contracts.EnumsV1DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodes(d),
 		Authority: contracts.DecisionRecordV2Authority{Technical: contracts.EnumsV1AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV1AuthorityResult(d.Authority().Policy),
 			Business: contracts.EnumsV1AuthorityResult(d.Authority().Business)},
 		EvidenceSnapshotId: basisSnapshot, PolicyVersion: basisPolicy, PackVersion: basis.PackVersion,
 		EvidenceFreshness: basisFreshness, EvaluatedAt: stamp(time.Unix(basis.EvaluatedAt, 0)), IssuedAt: stamp(now), ExpiresAt: stamp(now.Add(w.RecordLifetime)),
-	}
-	if r.DispositionDecisionID != "" {
-		rec.DispositionDecisionId = contracts.Opt[contracts.CommonV1DecisionId]{Set: true, Value: contracts.CommonV1DecisionId(r.DispositionDecisionID)}
 	}
 	if d.Outcome() == decide.Wait {
 		at := stamp(time.Unix(d.ReevaluateAt(), 0))
@@ -423,9 +399,6 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if !early { // an early decision binds no policy (A574)
 		decisionMade["policy_id"], decisionMade["policy_version"] = r.PolicyID, policy
 	}
-	if r.DispositionDecisionID != "" {
-		decisionMade["disposition_decision_id"] = r.DispositionDecisionID // the ESCALATE disposition this decision links (A503): the Record shows the link without the decision table
-	}
 	if binding != "" {
 		// PERD 32.2 has no spend event type, so the spend is shown by the two events of the same transaction: the decision names the confirmation it spent and the binding it was spent against,
 		// and each grant names the event it follows. A decision with no confirmation carries neither member.
@@ -446,19 +419,24 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
 		return Result{}, err
 	}
+	if err := w.appendPolicyEvaluated(ctx, tx, r, decisionID); err != nil { // TRU-08
+		return Result{}, err
+	}
+	if err := w.appendSLAEvaluations(ctx, tx, r); err != nil { // TRU-06
+		return Result{}, err
+	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "DECISION_MADE", ObjectRef: decisionID,
 		Payload: decisionMade}); err != nil {
 		return Result{}, fmt.Errorf("%sappend DECISION_MADE: %w", errPrefix, err)
 	}
 	if r.RefusedRequestID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "SECURITY_EVENT", Kind: "CONFIRMATION_REFUSED",
-			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
+			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": refusalReason(r.RefusalReason)}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
 	}
-	var disposition *string
-	if r.DispositionDecisionID != "" {
-		disposition = &r.DispositionDecisionID
+	if err := w.appendTrustRefused(ctx, tx, r, decisionID); err != nil { // TRU-14
+		return Result{}, err
 	}
 	var rests *string // the confirmation state of the key (A366, migration 0034): NULL for a decision that rests on no confirmation
 	if state != "" {
@@ -468,20 +446,20 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if early {
 		turn, principal = &r.TurnID, &r.TurnPrincipalID
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, disposition_decision_id, intent_hash, policy_versions_json, sig_key_id, sig_value, confirmation_request_id, turn_id, principal_id)
-		VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)`,
-		decisionID, r.TenantID, string(raw), string(d.Outcome()), disposition, string(r.IntentHash), string(versions), rec.Sig.KeyId, rec.Sig.Value, rests, turn, principal); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value, confirmation_request_id, turn_id, principal_id)
+		VALUES ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7, $8, $9, $10, $11)`,
+		decisionID, r.TenantID, string(raw), string(d.Outcome()), string(r.IntentHash), string(versions), rec.Sig.KeyId, rec.Sig.Value, rests, turn, principal); err != nil {
 		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == pgForeignKeyViolation && pg.ConstraintName == dispositionKey {
-			return Result{}, ErrDispositionNotValid // the database's own refusal, behind the check above
+		if errors.As(err, &pg) && pg.Code == pgUniqueViolation && pg.ConstraintName == questionRoundKey {
+			return Result{}, ErrRoundAsked
 		}
 		return Result{}, fmt.Errorf("%sinsert decision record: %w", errPrefix, err)
 	}
 	// The question of a CLARIFY is an event of the same transaction, right after the decision (record first, EC-E16): it commits with the decision or not at all. The payload is the id, the
-	// decision, the slot, the mode, the round and the expiry: identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
+	// decision, the slot, the mode, the round, the expiry and the masked resources shown (A2318): identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
 	if clarificationID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "CLARIFICATION_REQUESTED",
-			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID)}); err != nil {
+			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID, r.Clarification.OfferedRefs)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend CLARIFICATION_REQUESTED: %w", errPrefix, err)
 		}
 	}
@@ -554,6 +532,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
 		}
 	}
+	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
+		return Result{}, err
+	}
 	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
 	reserved := false
 	for i, s := range r.Steps {
@@ -600,6 +581,9 @@ func checkReservations(r Request) error {
 	if r.PlanInputs != nil && (len(r.Steps) == 0 || len(r.PlanInputs.Capabilities) == 0 || r.PlanInputs.SLAPhase == "") {
 		return fmt.Errorf("%w: plan inputs belong to a decision with write steps, and name a capability and an SLA phase", ErrRequest)
 	}
+	if err := checkPlanCreated(r); err != nil {
+		return err
+	}
 	if len(r.StepReservations) == 0 {
 		return nil
 	}
@@ -641,10 +625,11 @@ func signedPart(g any) ([]byte, error) {
 func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	switch {
 	case !tenantRe.MatchString(r.TenantID), !correlationRe.MatchString(r.CorrelationID), !intentRe.MatchString(r.IntentID), !hashRe.MatchString(string(r.IntentHash)),
-		r.Evaluated == nil, r.DispositionDecisionID != "" && !decisionRe.MatchString(r.DispositionDecisionID),
+		r.Evaluated == nil,
 		r.ConfirmationEventID != "" && !confirmRe.MatchString(r.ConfirmationEventID),
 		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)),
-		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""):
+		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""),
+		r.RefusalReason != "" && (r.RefusedRequestID == "" || !confirm.RefusalReasonKnown(r.RefusalReason)): // TRU-23: a reason belongs to a refusal and is one of the two Trust knows
 		return decide.Basis{}, "", false, ErrRequest
 	}
 	d := r.Decision
@@ -666,23 +651,6 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	if err := checkReservations(r); err != nil {
 		return decide.Basis{}, "", false, err
 	}
-	if r.DispositionDecisionID == "" && slices.ContainsFunc(r.Steps, func(s grants.Step) bool { return w.Escalation.Contains(s.CapabilityID) }) {
-		// An action decision with a step of the escalation plan links its disposition (REQ-TRU-010, INV-25; ruling A317 to A328, rescoped by A534, interim): the rule applies only to a decision
-		// whose steps include a capability of the injected set, so a write outside the plan (the complaint write) is an ALLOW with a grant and no disposition. Only an ALLOW reaches here with steps.
-		return decide.Basis{}, "", false, ErrDispositionRequired
-	}
-	if len(r.Steps) == 0 && r.DispositionDecisionID != "" {
-		// Steps if and only if a disposition (A503): the link belongs to an escalation action decision, which has steps; the disposition decision itself names none.
-		return decide.Basis{}, "", false, ErrDispositionWithoutSteps
-	}
-	if r.DispositionDecisionID != "" {
-		// An ESCALATE disposition authorises the escalation plan's write steps and nothing else (REQ-TRU-010, INV-25). The set is the pack's, injected; an empty set allows no step.
-		for _, s := range r.Steps {
-			if !w.Escalation.Contains(s.CapabilityID) {
-				return decide.Basis{}, "", false, ErrStepOutsideEscalation
-			}
-		}
-	}
 	if r.ConfirmationPlanHash != "" && r.ConfirmationEventID == "" {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: a plan hash is named with no confirmation", ErrRequest)
 	}
@@ -696,7 +664,7 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	if d.Outcome() == decide.Allow && r.ConfirmationEventID != "" && !hashRe.MatchString(string(r.ConfirmationBindingEvidenceHash)) {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: an ALLOW after a confirmation names no well-formed evidence value of its binding", ErrRequest)
 	}
-	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() {
+	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() || d.StoppedByKillSwitch() { // A2161: the one UNKNOWN
 		return w.checkEarly(r)
 	}
 	if !d.HasCompleteBasis() {
@@ -732,14 +700,14 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	return basis, policy, false, nil
 }
 
-// checkEarly is check for an early decision (A663, A581, A590, A795): an ESCALATE, REJECT or CLARIFY whose basis is incomplete. It needs the turn and the verified principal as its key, names no confirmation, no
+// checkEarly is check for an early decision (A663, A581, A590, A795, A2161): an ESCALATE, REJECT or CLARIFY whose basis is incomplete, or the UNKNOWN of the kill switch. It needs the turn and the verified principal as its key, names no confirmation, no
 // confirmation request and no disposition (it has no step and no grant), and its evaluated set must still be the one the decision holds (TRU-13). It binds no policy and holds no snapshot.
 func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 	if !turnRe.MatchString(r.TurnID) || !principalRe.MatchString(r.TurnPrincipalID) {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE, REJECT or CLARIFY names the turn and the verified principal in their contract forms", ErrRequest)
 	}
-	if r.ConfirmationRequest != nil || r.ConfirmationEventID != "" || r.DispositionDecisionID != "" {
-		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE, REJECT or CLARIFY names no confirmation and no disposition", ErrRequest)
+	if r.ConfirmationRequest != nil || r.ConfirmationEventID != "" {
+		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE, REJECT or CLARIFY names no confirmation", ErrRequest)
 	}
 	if err := r.Evaluated.Check(r.Decision); err != nil {
 		return decide.Basis{}, "", false, err
@@ -749,29 +717,6 @@ func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: the pack version does not match the contract", ErrRequest)
 	}
 	return basis, "", true, nil
-}
-
-// requireEscalationDisposition checks, before anything is written, that the disposition a decision names is an existing ESCALATE decision of the same tenant (REQ-TRU-010). A
-// missing decision, another tenant's, one with another outcome and (A542) one of another intent or intent hash are one answer. The database's foreign key (migration 0012) says the first three behind it.
-func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request, id string) error {
-	var outcome, intentHash string
-	var intentID *string
-	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, id).Scan(&outcome, &intentHash, &intentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrDispositionNotValid
-	}
-	if err != nil {
-		return fmt.Errorf("%sread the disposition: %w", errPrefix, err)
-	}
-	if outcome != string(decide.Escalate) {
-		return ErrDispositionNotValid
-	}
-	// A542 (interim, relayed, not yet committed): a disposition belongs to the same intent as the action decision that names it, the same intent ID and the same intent hash. An ESCALATE of
-	// the tenant for another intent, or for this intent with other content, is not this decision's disposition: the same typed answer as for one that does not exist.
-	if intentID == nil || *intentID != r.IntentID || intentHash != string(r.IntentHash) {
-		return ErrDispositionNotValid
-	}
-	return nil
 }
 
 func stamp(t time.Time) contracts.CommonV1Timestamp {
@@ -784,6 +729,16 @@ func reasonStrings(d decide.Decision) []string {
 		out = append(out, c.String())
 	}
 	return out
+}
+
+// recordVersion is the contract version of the record: 2.1 only for one that states the reason that minor added, so every other record is what it was (AGENT-15).
+func recordVersion(d decide.Decision) string {
+	for _, c := range d.Reasons() {
+		if c.String() == decide.ReasonModeNotSet {
+			return schemaVModes
+		}
+	}
+	return schemaV
 }
 
 func reasonCodes(d decide.Decision) []contracts.DecisionRecordV2ReasonCodesItem {
@@ -848,4 +803,12 @@ func declinedByApprover(d decide.Decision) bool {
 		}
 	}
 	return false
+}
+
+// refusalReason is the refusal_reason of CONFIRMATION_REFUSED: empty is the binding mismatch, the only reason before TRU-23 (A897).
+func refusalReason(named string) string {
+	if named == "" {
+		return confirm.RefusalBindingMismatch
+	}
+	return named
 }

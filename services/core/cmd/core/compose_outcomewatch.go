@@ -132,7 +132,7 @@ func checkOutcomeWatch(env Env) (missing []string, err error) {
 // buildOutcomeWatch builds the watch once all its settings are given and the Execution side's Outcome logins exist: one post-remedy writer per tenant on that tenant's own outcome_rw login, its
 // Record read on the tenant's record_read login, and the sweep loop over them in sorted tenant order, started under ctx. With a setting missing, or no Execution parts, it builds nothing and
 // returns no error: /readyz keeps naming the gap. The returned function stops the loop and closes the Record read pools.
-func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, orch *orchestratorRecorder, logger *slog.Logger) (*outcomeWatch, func(), error) {
+func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, orch *orchestratorRecorder, deliverers delivererSource, logger *slog.Logger) (*outcomeWatch, func(), error) {
 	noop := func() {}
 	set, missing, err := outcomeWatchSettingsFrom(env)
 	if err != nil {
@@ -169,14 +169,19 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		tenants = append(tenants, tenant)
 	}
 	sort.Strings(tenants)
-	w.Arrivals, err = newHandoffArrivals(orch, parts.OutcomePools, rec, set.Rollback)
+	delivers, err := deliverers()
+	if err != nil {
+		closeReaders()
+		return nil, noop, err
+	}
+	w.Arrivals, err = newHandoffArrivals(orch, parts.OutcomePools, rec, delivers, set.Rollback)
 	if err != nil {
 		closeReaders()
 		return nil, noop, err
 	}
 	w.Sweeper = &postremedy.Sweeper{
 		Clock: clk, Every: set.SweepEvery, Timeout: set.SweepTimeout, Tenants: tenants,
-		Sweep: watchSweep(w.Writers, drivers, w.Arrivals, clk, set.PageLimit),
+		Sweep: withRefusals(watchSweep(w.Writers, drivers, w.Arrivals, clk, set.PageLimit), trust.Refusals, set.PageLimit),
 		OnError: func(tenantID string, err error) {
 			logger.Error("outcome watch sweep", "tenant_id", tenantID, "error_class", fmt.Sprintf("%T", err)) // the error text is never logged (AGENT-13)
 		},
@@ -207,6 +212,8 @@ type dueSweeper interface {
 type exposureIn struct {
 	Signer chain.Signer
 	Logins map[string]*pgxpool.Pool
+	// Refusals closes the ended periods of the refusals with no admitted intent (A2156); nil closes none.
+	Refusals refusalPeriods
 }
 
 // driver is the tenant's exposure driver on its trust_rw login (the meter) and its record_read login (the rows). With no signer or no login there is none, and the sweep runs Outcome's side alone.

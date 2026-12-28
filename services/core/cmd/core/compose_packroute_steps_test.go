@@ -13,7 +13,7 @@ import (
 )
 
 func TestWithRoutedPortsTheStepSourceReadsTheSlotFromThePackOfTheSnapshotsTenant(t *testing.T) {
-	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), routeWorld(t), 1)
+	rt, err := buildRoutedTrust(routedIn(t), routeWorld(t), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,4 +42,4 @@ func TestWithNoRoutedPortsTheStepSourceReadsTheSlotFromTheOnePack(t *testing.T) 
 }
 
 // in1Pack is the wiring input with the fintech pack loaded as the one pack.
-func in1Pack(t *testing.T) trustWiringIn { return routedIn(t, syntheticEscalationGraph) }
+func in1Pack(t *testing.T) trustWiringIn { return routedIn(t) }

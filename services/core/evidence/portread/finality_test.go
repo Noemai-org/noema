@@ -15,8 +15,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
-func withFinality(r *portread.Reader) *portread.Reader {
-	r.Sources.Finality = portread.Source{ID: "acme.src.final", Fact: "final_state", Authority: layer.AuthAuthoritative, Limit: 300 * time.Second,
+func withFinality(r *portread.TransactionReader) *portread.TransactionReader {
+	r.Sources.Finality = portread.Source{ID: finalSource, Fact: "final_state", Authority: layer.AuthAuthoritative, Limit: 300 * time.Second,
 		Sensitivity: "S3_financial_pii", ResourceKind: "acme.transaction"}
 	return r
 }

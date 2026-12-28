@@ -11,7 +11,7 @@ SKIP = {".git", "node_modules", "__pycache__", ".venv", "tools"}
 
 
 def printed() -> set[tuple[str, str]]:
-    """(id, part) of every TEN_RESULT the code can print. `part` is empty when the line has none. A line built from a variable id (the mock-case helper) is read from its callers."""
+    """(id, part) of every TEN_RESULT the code can print. `part` is empty when the line has none. A line built from a variable id (a tenResult helper) is read from its callers."""
     found: set[tuple[str, str]] = set()
     literal = re.compile(r"TEN_RESULT id=(TEN-\d\d)(?: part=([a-z-]+))?")
     helper = re.compile(r'tenResult\(t, "(TEN-\d\d)"')

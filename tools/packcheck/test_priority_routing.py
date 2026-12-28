@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_manifest as tm  # noqa: E402
 
 PRIO = "fintech/routing/priority_routing.v1.json"
-PACKS = tm.PACKS
+PACKS = tm.PACKS / "fixtures/workitems"  # a pack with a clock, so with phases to route (A2309: the shipped pack has none)
 CLOCKS_GO = Path(__file__).resolve().parents[2] / "services/core/trust/clocks/clocks.go"
 
 
@@ -43,9 +43,10 @@ class Tree(tm.Base):
 
 class CommittedMember(Tree):
     def test_the_committed_manifest_pins_the_member(self):
-        doc = json.loads(tm.REAL_MANIFEST.read_text(encoding="utf-8"))
+        pinned = PACKS / "fintech/manifest.v3.json"
+        doc = json.loads(pinned.read_text(encoding="utf-8"))
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], [PRIO])
-        self.assertEqual(self.check(tm.REAL_MANIFEST, PACKS), [])
+        self.assertEqual(self.check(pinned, PACKS), [])
 
     def test_it_is_synthetic_and_routes_exactly_the_packs_sla_phases_to_allowed_queues(self):
         m = real()

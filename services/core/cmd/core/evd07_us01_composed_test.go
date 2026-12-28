@@ -1,8 +1,8 @@
 package main
 
 // EVD-07: US-01's evidence through the Evidence adapter as the composition builds it (REQ-CTX-001, REQ-CTX-004, REQ-RES-001; INV-12, INV-19, AGENT-12): composeEvidenceAdapters from the bench Compose
-// file's own settings, the real pack, its rule set and mapping, a migrated PostgreSQL, the synthetic stand-in's own binary with its own fixture, and the synthetic case target's own binary.
-// It asserts what a caller sees and not which reader answers, so it holds before, during and after the switch to the generic reader.
+// file's own settings, the real pack, its rule set and mapping, a migrated PostgreSQL and the synthetic stand-in's own binary with its own fixture.
+// It asserts what a caller sees, and that the generic reader is the one that answers.
 // The interpretation before the read and Trust's decision after it are not run here: the bench stack runs the whole turn. All data and the clock are SYNTHETIC (AGENT-25).
 
 import (
@@ -21,15 +21,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -97,7 +96,7 @@ func us01Target(t *testing.T) envMap {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(g2pCtx(t), http.MethodPut, "http://"+control+"/control/v1/standin", bytes.NewReader(load))
+	req, err := http.NewRequestWithContext(rcvCtx(t), http.MethodPut, "http://"+control+"/control/v1/standin", bytes.NewReader(load))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,24 +114,19 @@ func us01Target(t *testing.T) envMap {
 
 func newUS01World(t *testing.T) *us01World {
 	t.Helper()
-	ctx := g2pCtx(t)
+	ctx := rcvCtx(t)
 	set := envMap{}
 	for k, v := range benchCoreSettings(t) {
 		if strings.HasPrefix(k, "NOEMA_EVIDENCE_") || k == EnvReadTimeoutMS || k == EnvTrustDBTimeout {
 			set[k] = v
 		}
 	}
-	cases := g2pStartTarget(t)
-	set[caseread.EnvURL], set[caseread.EnvReadTokenFile] = cases.URL, cases.TokenFile
 	for k, v := range us01Target(t) {
 		set[k] = v
 	}
 	env := Env{Getenv: set.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant EVD-07')`, fullTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -159,8 +153,12 @@ func newUS01World(t *testing.T) *us01World {
 	if c.EvidenceSettings, c.EvidenceUnbuilt, err = buildEvidenceAdapterSettings(env.Getenv); err != nil {
 		t.Fatal(err)
 	}
+	circuits, err := circuitLimitsOf([]*trustpack.Pack{capPack(t)}) // CAP-01: the pack names the circuit of each source's read
+	if err != nil {
+		t.Fatal(err)
+	}
 	rec := perTenant(evidence, &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, 5*time.Second)
-	if err := composeEvidenceAdapters(env, clk, gen, rec, evidenceFromTrust{Signer: signers[trustRecordIdentity], Classifier: classifier, Logins: trust, Pack: in.Pack.PackBytes()}, c); err != nil {
+	if err := composeEvidenceAdapters(env, clk, gen, rec, evidenceFromTrust{Signer: signers[trustRecordIdentity], Classifier: classifier, Logins: trust, Pack: in.Pack.PackBytes(), Circuits: circuits}, c); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.EvidenceUnbuilt) > 0 || c.Ports.Evidence == nil {
@@ -177,7 +175,7 @@ func (w *us01World) admit(t *testing.T, id, subject string) string {
 		m["intent_id"] = id
 		m["slots"].(map[string]any)["subject_resource"].(map[string]any)["resolved_ref"] = packResourceKind + ":" + subject
 	})
-	if _, err := w.admin.Exec(g2pCtx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
+	if _, err := w.admin.Exec(rcvCtx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
 		fullTenant, id, us18Pack.IntentNode, us18Hash(id), us01Corr(id), string(doc), us01Now); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +192,7 @@ func (w *us01World) read(t *testing.T, user, ref string) (orchestrator.EvidenceR
 // sealed is the status and payload of each source of a sealed snapshot.
 func (w *us01World) sealed(t *testing.T, snapshotID string) (map[string]string, map[string]string) {
 	t.Helper()
-	rows, err := w.admin.Query(g2pCtx(t), `SELECT i.source, i.fact_status, COALESCE(p.json::text, '') FROM context_snapshot s JOIN evidence_item i ON i.tenant_id = s.tenant_id AND i.evidence_id = ANY (s.evidence_ids)
+	rows, err := w.admin.Query(rcvCtx(t), `SELECT i.source, i.fact_status, COALESCE(p.json::text, '') FROM context_snapshot s JOIN evidence_item i ON i.tenant_id = s.tenant_id AND i.evidence_id = ANY (s.evidence_ids)
 		LEFT JOIN evidence_payload p ON p.tenant_id = i.tenant_id AND p.payload_ref = i.payload_ref WHERE s.snapshot_id = $1`, snapshotID)
 	if err != nil {
 		t.Fatal(err)
@@ -214,12 +212,12 @@ func (w *us01World) sealed(t *testing.T, snapshotID string) (map[string]string, 
 	return status, payload
 }
 
-// us01Sealed is the status of each source the settings name, in the order primary, switch, destination, finality, case; "" where the snapshot has no such item.
-func us01Sealed(t *testing.T, w *us01World, snapshotID string) [5]string {
+// us01Sealed is the status of each source the settings name, in the order primary, switch, destination, finality; "" where the snapshot has no such item.
+func us01Sealed(t *testing.T, w *us01World, snapshotID string) [4]string {
 	t.Helper()
-	set, out := benchCoreSettings(t), [5]string{}
+	set, out := benchCoreSettings(t), [4]string{}
 	status, _ := w.sealed(t, snapshotID)
-	for i, name := range []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality, EnvEvidenceSourceCase} {
+	for i, name := range []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality} {
 		out[i] = status[set[name]]
 	}
 	return out
@@ -228,11 +226,14 @@ func us01Sealed(t *testing.T, w *us01World, snapshotID string) [5]string {
 // US-01: the user's one transaction is read, every item is KNOWN, and the snapshot is sealed over all of them.
 func TestEVD07US01TheComposedEvidenceIsKnownAndSealed(t *testing.T) {
 	w := newUS01World(t)
+	if router, ok := w.port.(tenantEvidence); !ok || !isGenericRead(router[fullTenant].(*readseal.Adapter).Transactions) {
+		t.Fatalf("the composed read of %T is not the generic one", w.port)
+	}
 	got, err := w.read(t, us01User, w.admit(t, "int_evd07us01", "TX1"))
 	if err != nil || got.SnapshotID == "" || got.Unavailable {
 		t.Fatalf("read %+v, %v; want a sealed snapshot", got, err)
 	}
-	if st := us01Sealed(t, w, got.SnapshotID); st != [5]string{"KNOWN", "KNOWN", "KNOWN", "KNOWN", "KNOWN"} {
+	if st := us01Sealed(t, w, got.SnapshotID); st != [4]string{"KNOWN", "KNOWN", "KNOWN", "KNOWN"} {
 		t.Errorf("statuses %v, want every source KNOWN", st)
 	}
 	set := benchCoreSettings(t)
@@ -273,7 +274,7 @@ func TestEVD07US01NobodyElsesTransactionIsRead(t *testing.T) {
 	}
 	if got, err := w.read(t, us01User, w.admit(t, "int_evd07theirs", "TX9")); err == nil {
 		for i, st := range us01Sealed(t, w, got.SnapshotID) {
-			if st == "KNOWN" && i < 4 { // the case list is the caller's own, and empty
+			if st == "KNOWN" {
 				t.Errorf("source %d of another principal's transaction is KNOWN", i)
 			}
 		}
