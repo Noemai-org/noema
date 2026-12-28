@@ -146,3 +146,19 @@ The verifier needs `binding_hash` and `decision_id` as claims, and the provider 
 ## Pre-work for the next agent
 - Exact next step: the Architect's choice among the three options; then the console presents the session credential (or the core's route changes) and the real route is run in a composed test.
 - Do not touch: `cmd/core/confirmations_route.go`, `trust/approval`, `edge/session` until the option is chosen.
+
+# Session 2026-12-28 · UI-08 console slice 4 · the verdict of a many-step action, the session gap, the number (IO)
+
+## Session summary
+- What changed:
+  - **Blocking defect (SR, SR2; AGENT-21, INV-04), fixed.** `console_actions_t` and `console_approvals_t` took the latest VERDICT of the whole correlation, so a first step ACHIEVED with a second step sent and not yet checked read as verified. The migration (unmerged, edited in place; C1 reads it again) now gives `o_verdict` = ACHIEVED only when every receipt of the correlation (the RECEIPT events and the receipts the verdicts name) has a latest verdict ACHIEVED, no DISPATCH_ATTEMPTED lacks its receipt, and no VERDICT lacks a receipt id; a verdict that is not ACHIEVED wins (the latest such one); an unchecked step gives no verdict. `derive.StatusOf` says VERIFIED_RESOLVED only for an action in state COMPLETED (an achieved verdict while it still runs is IN_PROGRESS). An approval's verdict is the same all-receipts rule at the correlation, which never claims more than a rule tied to the receipt of its own request would (it cannot claim less than the own receipt's).
+  - **The number.** The migration is `0234_console_approvals_actions.sql` (it was 0224, 0231).
+  - **The session gap is closed** in this branch: the bench identity provider signs the core's session token at the step-up (section of 28 Dec in `status/UI-08.md`); the end-to-end tests of `cmd/core` (`TestTheConsolesStepUpSessionAndApprovalTokensAreRecordedByTheRealRouteForAcceptAndDecline` and the refusals) pass at this head. The earlier "session gap (STOPPED)" section above is history.
+- Why the seeds changed: `TestTheLatestVerdictOfTheRecordIsTheOneThatCounts` seeded two verdicts for two DIFFERENT receipts as if they were two checks of one step; they are now two checks of one receipt (its meaning, "a later check of a receipt is the one that counts", is unchanged). `TestAActionIsResolvedOnlyByAVerifiedAchievedVerdict` row "verdict achieved" now names State COMPLETED (the new rule), and two rows hold the in-progress cases.
+- Risks, and how they are contained: the aggregate reads `record_event` only (already readable by the function's owner for the login's tenant); no new table, grant or function. An approval can read "not verified" for longer than the rule tied to its own receipt would; that is the safer reading (AGENT-20).
+- Tests added: `TestAMultiStepActionIsVerifiedOnlyWhenEveryDispatchedStepIs` (six cases through the real database), two rows in `TestAActionIsResolvedOnlyByAVerifiedAchievedVerdict`. Red `3506e8061` (two of six cases fail: approval and action read ACHIEVED) and red `7b15a89cd` (two derive rows fail), seen failing locally, not in CI (A1737). Hand mutants killed: no dispatch-without-receipt check, no unchecked-receipt check, no non-ACHIEVED-wins clause.
+- Interim rulings: A2305, A2306 and A2320 are Interim (relayed by the Architect, not committed until the Steward records them, AGENTS section 2.3); this branch follows them as working instructions.
+- Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- C1 reads `0234_console_approvals_actions.sql` again (edited in place after its first read, A685). SR reads the verdict aggregate and `derive.StatusOf` again.

@@ -12,7 +12,7 @@ package derive
 
 import "time"
 
-// ApprovalFacts are what the database says of one confirmation request (migration 0231). Times are the database's.
+// ApprovalFacts are what the database says of one confirmation request (migration 0234). Times are the database's.
 type ApprovalFacts struct {
 	RequestID, CorrelationID, Capability string
 	RequestedAt, ExpiresAt               time.Time
@@ -101,7 +101,7 @@ func ApprovalWords(s ApprovalState) string {
 	return "State not known"
 }
 
-// ActionFacts are what the database says of one investigation and the Record's events of its correlation (migration 0231): the first time of each event the timeline names, the latest decision,
+// ActionFacts are what the database says of one investigation and the Record's events of its correlation (migration 0234): the first time of each event the timeline names, the latest decision,
 // the latest verdict and the latest approval. Nothing here is a payload, a hash or a subject.
 type ActionFacts struct {
 	Ref, State                                                     string
@@ -134,7 +134,7 @@ const (
 // StatusOf is the status of an action. Order matters: a verdict first, then an unknown, then the state the workflow is in.
 func StatusOf(f ActionFacts) ActionStatus {
 	switch {
-	case f.Verdict == "ACHIEVED" && !handedOff(f):
+	case f.Verdict == "ACHIEVED" && f.State == "COMPLETED" && !handedOff(f):
 		return StatusVerifiedResolved // a handed-off action is with a person: an earlier verified write never says it is resolved (SR2 on #1904; A2320; AGENT-21)
 	case f.Verdict == "UNKNOWN" || (f.Verdict != "" && !knownVerdicts[f.Verdict]) || f.SlotUnknownAt != nil || f.State == "BLOCKED_UNKNOWN":
 		return StatusOutcomeUnknown

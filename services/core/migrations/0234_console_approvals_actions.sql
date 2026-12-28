@@ -1,4 +1,4 @@
--- 0231: what the console's approvals and actions screens read (UI-08 slice 4; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028;
+-- 0234: what the console's approvals and actions screens read (UI-08 slice 4; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028;
 -- docs/design/operator-console.md sections 4 and 8). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- PLACEHOLDER NUMBER: the next free number above main's highest (0216) at the time of writing; the later pull request to merge renumbers (A34, A2008), and `Migrate` accepts a gap.
@@ -42,14 +42,24 @@ BEGIN
   RETURN QUERY
   SELECT now(), r.confirmation_request_id, r.correlation_id, r.capability_id, r.requested_at, r.expires_at, p.packet_hash, p.packet_json, a.response, a.answered_at,
          (a.response IS NULL AND (x.confirmation_request_id IS NOT NULL OR r.expires_at <= now())), i.investigation_id, i.state,
-         (SELECT COALESCE(e.payload -> 'verdict' ->> 'verdict', e.payload ->> 'verdict') FROM public.record_event e
-            WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'VERDICT' ORDER BY e.seq DESC LIMIT 1),
+         vc.verdict,
          EXISTS (SELECT 1 FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type IN ('DISPATCH_ATTEMPTED', 'RECEIPT')),
          EXISTS (SELECT 1 FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'EFFECT_SLOT_UNKNOWN'),
          r.binding_hash
     FROM public.confirmation_request r
     LEFT JOIN public.approval_packet p ON p.tenant_id = r.tenant_id AND p.confirmation_request_id = r.confirmation_request_id
     LEFT JOIN public.confirmation_answer a ON a.tenant_id = r.tenant_id AND a.confirmation_request_id = r.confirmation_request_id
+    LEFT JOIN LATERAL (WITH vs AS (SELECT COALESCE(e.payload -> 'verdict' ->> 'receipt_id', e.payload ->> 'receipt_id') AS rid, COALESCE(e.payload -> 'verdict' ->> 'verdict', e.payload ->> 'verdict') AS verdict, e.seq
+                                    FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'VERDICT'),
+                            lv AS (SELECT DISTINCT ON (vs.rid) vs.rid, vs.verdict, vs.seq FROM vs WHERE vs.rid IS NOT NULL ORDER BY vs.rid, vs.seq DESC),
+                            rs AS (SELECT e.payload ->> 'receipt_id' AS rid FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'RECEIPT' AND e.payload ? 'receipt_id'
+                                   UNION SELECT lv.rid FROM lv)
+                       SELECT CASE WHEN (SELECT count(*) FROM vs WHERE vs.rid IS NULL) > 0 THEN NULL
+                                   WHEN EXISTS (SELECT 1 FROM lv WHERE lv.verdict <> 'ACHIEVED') THEN (SELECT lv.verdict FROM lv WHERE lv.verdict <> 'ACHIEVED' ORDER BY lv.seq DESC LIMIT 1)
+                                   WHEN (SELECT count(*) FROM rs) = 0 THEN NULL
+                                   WHEN EXISTS (SELECT 1 FROM rs LEFT JOIN lv ON lv.rid = rs.rid WHERE lv.verdict IS NULL) THEN NULL
+                                   WHEN (SELECT count(*) FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'DISPATCH_ATTEMPTED') > (SELECT count(*) FROM rs) THEN NULL
+                                   ELSE 'ACHIEVED' END AS verdict) vc ON true
     LEFT JOIN public.confirmation_expiry x ON x.tenant_id = r.tenant_id AND x.confirmation_request_id = r.confirmation_request_id
     LEFT JOIN LATERAL (SELECT min(v.investigation_id) AS investigation_id, min(v.state) AS state FROM public.investigation v
                          WHERE v.tenant_id = v_tenant AND v.correlation_id = r.correlation_id HAVING count(*) = 1) i ON true
@@ -90,7 +100,7 @@ BEGIN
             WHERE r.tenant_id = v_tenant AND r.correlation_id = i.correlation_id ORDER BY r.requested_at DESC LIMIT 1),
          ev.understood_at, ev.gate_refused_at, ev.evidence_at, d.at, d.outcome, d.mode, d.reason,
          ev.approval_requested_at, ap.response, ap.answered_at, ap.expired,
-         ev.grant_at, ev.grant_void_at, ev.dispatch_at, ev.slot_unknown_at, vd.at, vd.verdict
+         ev.grant_at, ev.grant_void_at, ev.dispatch_at, ev.slot_unknown_at, vd.at, vc.verdict
     FROM public.investigation i
     LEFT JOIN LATERAL (SELECT min(e.at) AS first_at,
                               min(e.at) FILTER (WHERE e.event_type = 'INTENT_ADMITTED') AS understood_at,
@@ -105,8 +115,18 @@ BEGIN
     LEFT JOIN LATERAL (SELECT e.at, e.payload ->> 'decision_outcome' AS outcome, e.payload ->> 'mode' AS mode, e.payload -> 'reason_codes' ->> 0 AS reason
                          FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = i.correlation_id AND e.event_type = 'DECISION_MADE'
                           AND NOT e.payload ? 'disposition_decision_id' ORDER BY e.seq DESC LIMIT 1) d ON true
-    LEFT JOIN LATERAL (SELECT e.at, COALESCE(e.payload -> 'verdict' ->> 'verdict', e.payload ->> 'verdict') AS verdict
-                         FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = i.correlation_id AND e.event_type = 'VERDICT' ORDER BY e.seq DESC LIMIT 1) vd ON true
+    LEFT JOIN LATERAL (SELECT max(e.at) AS at FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = i.correlation_id AND e.event_type = 'VERDICT') vd ON true
+    LEFT JOIN LATERAL (WITH vs AS (SELECT COALESCE(e.payload -> 'verdict' ->> 'receipt_id', e.payload ->> 'receipt_id') AS rid, COALESCE(e.payload -> 'verdict' ->> 'verdict', e.payload ->> 'verdict') AS verdict, e.seq
+                                    FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = i.correlation_id AND e.event_type = 'VERDICT'),
+                            lv AS (SELECT DISTINCT ON (vs.rid) vs.rid, vs.verdict, vs.seq FROM vs WHERE vs.rid IS NOT NULL ORDER BY vs.rid, vs.seq DESC),
+                            rs AS (SELECT e.payload ->> 'receipt_id' AS rid FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = i.correlation_id AND e.event_type = 'RECEIPT' AND e.payload ? 'receipt_id'
+                                   UNION SELECT lv.rid FROM lv)
+                       SELECT CASE WHEN (SELECT count(*) FROM vs WHERE vs.rid IS NULL) > 0 THEN NULL
+                                   WHEN EXISTS (SELECT 1 FROM lv WHERE lv.verdict <> 'ACHIEVED') THEN (SELECT lv.verdict FROM lv WHERE lv.verdict <> 'ACHIEVED' ORDER BY lv.seq DESC LIMIT 1)
+                                   WHEN (SELECT count(*) FROM rs) = 0 THEN NULL
+                                   WHEN EXISTS (SELECT 1 FROM rs LEFT JOIN lv ON lv.rid = rs.rid WHERE lv.verdict IS NULL) THEN NULL
+                                   WHEN (SELECT count(*) FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = i.correlation_id AND e.event_type = 'DISPATCH_ATTEMPTED') > (SELECT count(*) FROM rs) THEN NULL
+                                   ELSE 'ACHIEVED' END AS verdict) vc ON true
     LEFT JOIN LATERAL (SELECT a.response, a.answered_at, (a.response IS NULL AND (x.confirmation_request_id IS NOT NULL OR r.expires_at <= now())) AS expired
                          FROM public.confirmation_request r
                          LEFT JOIN public.confirmation_answer a ON a.tenant_id = r.tenant_id AND a.confirmation_request_id = r.confirmation_request_id

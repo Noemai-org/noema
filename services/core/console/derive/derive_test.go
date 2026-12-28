@@ -58,7 +58,7 @@ func TestAActionIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
 		f    derive.ActionFacts
 		want derive.ActionStatus
 	}{
-		"verdict achieved":             {derive.ActionFacts{Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusVerifiedResolved},
+		"verdict achieved":             {derive.ActionFacts{State: "COMPLETED", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusVerifiedResolved},
 		"completed with no verdict":    {derive.ActionFacts{State: "COMPLETED", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
 		"completed, nothing sent":      {derive.ActionFacts{State: "COMPLETED"}, derive.StatusAnsweredNoAction},
 		"verdict unknown":              {derive.ActionFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},

@@ -1,7 +1,7 @@
 package read
 
 // UI-08 slice 4 (REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028): the approvals and the actions of the console's own tenant, as facts.
-// The two functions are migration 0231's; the tenant is the login's and never an argument. Every read is one read-only transaction. This file decides nothing about a state or a word: console/derive does.
+// The two functions are migration 0234's; the tenant is the login's and never an argument. Every read is one read-only transaction. This file decides nothing about a state or a word: console/derive does.
 
 import (
 	"context"

@@ -276,6 +276,7 @@ func TestActionsPageNewestChangeFirstWithoutGapOrRepeat(t *testing.T) {
 }
 
 // AGENT-21: the verdict that counts is the LATEST one of the Record, never the first: an unknown outcome that a later check resolved is resolved, and one that was achieved and later found otherwise is not.
+// Both verdicts are checks of the ONE receipt (a later check of the same receipt is a new verification with its own ID): a later check of a different receipt is another step, which TestAMultiStep... holds to.
 func TestTheLatestVerdictOfTheRecordIsTheOneThatCounts(t *testing.T) {
 	w := newACWorld(t)
 	w.investigation(tenantA, "inv_g1", "corr_g1", "EVALUATING", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION")
@@ -283,7 +284,7 @@ func TestTheLatestVerdictOfTheRecordIsTheOneThatCounts(t *testing.T) {
 	w.packet(tenantA, "cfr_g1")
 	w.answer(tenantA, "cfe_g1", "cfr_g1", "ACCEPT")
 	verdict := func(id, v string) map[string]any {
-		return map[string]any{"reason": "PREDICATE_TRUE", "verification_id": "vrf_" + id, "verdict": map[string]any{"verdict": v, "verdict_id": "ver_" + id, "receipt_id": "rcp_" + id, "predicate_result": v == "ACHIEVED", "evidence_reads": []string{"evr_1"}, "verified_at": "2026-12-25T09:00:00Z"}}
+		return map[string]any{"reason": "PREDICATE_TRUE", "verification_id": "vrf_" + id, "verdict": map[string]any{"verdict": v, "verdict_id": "ver_" + id, "receipt_id": "rcp_g1", "predicate_result": v == "ACHIEVED", "evidence_reads": []string{"evr_1"}, "verified_at": "2026-12-25T09:00:00Z"}}
 	}
 	w.event(tenantA, "corr_g1", "VERDICT", verdict("1", "UNKNOWN"))
 	w.event(tenantA, "corr_g1", "VERDICT", verdict("2", "ACHIEVED"))
