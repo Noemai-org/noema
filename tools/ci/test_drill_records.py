@@ -116,6 +116,22 @@ class DrillRecords(unittest.TestCase):
         log = good_log().replace("--- PASS: TestPointInTimeCase (0.10s)", "--- SKIP: TestPointInTimeCase (0.00s)")
         self.assertEqual(dr.main(["--log", self._file(log), "--out", self._out(), *META]), 3)
 
+    def test_a_skipped_extra_test_of_a_required_prefix_is_not_run_though_every_required_test_passed(self) -> None:  # SR2 non-blocking condition 2 (the surviving mutant)
+        out = self._out()
+        log = good_log().replace("PASS\nok", "=== RUN   TestCrashMatrixExtra\n--- SKIP: TestCrashMatrixExtra (0.00s)\nPASS\nok")
+        self.assertEqual(dr.main(["--log", self._file(log), "--out", out, *META]), 3)
+        rec = json.loads(Path(out).read_text())
+        self.assertEqual((rec["verdict"], rec["skipped"], rec["missing_tests"]), ("NOT_RUN", ["TestCrashMatrixExtra"], []))
+
+    def test_dropping_skipped_from_the_not_run_rule_turns_that_check_red(self) -> None:  # the planted fault of the mutant
+        real = dr._RESULT
+        try:
+            dr._RESULT = re.compile(real.pattern.replace("SKIP|", "").replace("|SKIP", ""), real.flags)
+            log = good_log().replace("PASS\nok", "=== RUN   TestCrashMatrixExtra\n--- SKIP: TestCrashMatrixExtra (0.00s)\nPASS\nok")
+            self.assertEqual(dr.build(log)["verdict"], "PASS", "with SKIP unread the tool wrongly says PASS: the previous test would be red")
+        finally:
+            dr._RESULT = real
+
     def test_the_run_pattern_is_the_required_tests_and_is_what_the_workflow_runs(self) -> None:
         self.assertEqual(dr.run_pattern(), "|".join(dr.REQUIRED_TESTS))
         flow = (ROOT / ".github/workflows/g3-drills.yml").read_text(encoding="utf-8")

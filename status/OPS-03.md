@@ -10,14 +10,14 @@
 Overlap (3b): no open PR touches `tools/ci/` drill files or `.github/workflows/g3-drills.yml`.
 
 ## Session summary
-- What changed: `tools/ci/drill_records.py` (+ `test_drill_records.py`, 7 tests), `.github/workflows/g3-drills.yml` (dispatch only).
+- What changed: `tools/ci/drill_records.py` (+ `test_drill_records.py`, 18 tests after the review sweep of 28 Dec), `.github/workflows/g3-drills.yml` (dispatch, and a pull request that touches the tool, the workflow or the drill tests; since SR2's findings).
 - Why: G3 evidence "drill records"; a drill that did not run is NOT RUN (exit 3), never done.
 - Risks: `.github/` and `tools/ci/` are Tier 1 (SR reads). The workflow has no schedule, no secret, read-only token.
 - Tests: REQ-OPS-002, REQ-TST-007; red `9676e8d07`; mypy --strict clean.
-- Not claimed: a run. The workflow has not been dispatched yet.
+- Not claimed: a dispatched run or an RTO. The four `drills` rows run on the pull request (sandbox timings, not an RTO); a real `workflow_dispatch` needs the workflow on `main`.
 
 ## Pre-work for the next agent
-- Exact next step: dispatch `g3-drills` once the PR is on main (or from the branch), attach the run link to the G3 record.
+- Exact next step: dispatch `g3-drills` once the PR is on `main` (a new workflow cannot be dispatched from a branch), attach the run link to the G3 record.
 - Do not touch: the drill tests.
 
 # Session 2026-12-26 · OPS-03 · BO1: SR2's findings on noema#1910 (A2323)
@@ -34,3 +34,17 @@ Overlap (3b): no open PR touches `tools/ci/` drill files or `.github/workflows/g
 Proof the check can fail (A2323): `g3-drills` now runs on a pull request that touches the tool, the workflow or the drill tests, and runs the real drill tests on PostgreSQL 17.11 in four rows. `none`: no fault, must be exit 0 and PASS.
 `restore-damage`: the dump leaves out the rows of `record_event`; the restore drill must fail (exit 1, FAIL). `timeout`: a one-second test timeout (exit 1, FAIL, panic). `skip-drill`: only the restore drill runs (exit 3, NOT_RUN).
 A planted row is green when the tool is red as planted; each row uploads its record. Run links are in the PR body. Not run here: the database drills (no PostgreSQL 17.11 with pgsodium in this container); the first run is CI.
+
+# Session 2026-12-28 · OPS-03 · BO1: review sweep of noema#1910 (Codex, SR2, SR)
+
+| Reviewer, date | Finding | State at the current head |
+|---|---|---|
+| SR2 26 Dec, findings 1 to 6 | real soak line rejected; failed drill left a complete record; crash read as all present; wiring guard red; coverage overstated; no provenance | fixed; SR2 confirmed all six at `2eeb2608e` |
+| Codex 27 Dec 00:36 | parser misclassifies truncated or reordered output; tie every drill to the same commit, run and database; treat missing, malformed, skipped, timed-out and crashed as failure | covered by the record's `verdict`, `failed`, `skipped`, `panic`, `package_ok`, the 11 required `--- PASS:` lines, and `--commit/--run-id/--generated-at`; CI planted rows (`restore-damage`, `timeout`, `skip-drill`) prove each; the drills share one `go test` run so one run and one database |
+| Codex 27 Dec 10:46 | no RTO claims; real dispatch with immutable run links; missing, crashed and skipped distinguished | the record says "sandbox timings, not an RTO (D-19)"; NOT_RUN is exit 3, FAIL exit 1; OPEN: a real dispatch needs the workflow on `main`; the incident playbook drill needs a person |
+| SR2 27 Dec 17:51, condition 1 | `core` green at the head; body shows the red run and four green jobs | body updated in this sweep; `core` green at `fa3f1c97f` (37 success) |
+| SR2 condition 2 | a test for a skipped extra test of a required prefix (the surviving mutant) | added: `test_a_skipped_extra_test_of_a_required_prefix_is_not_run_though_every_required_test_passed` and `test_dropping_skipped_from_the_not_run_rule_turns_that_check_red` (the behaviour was already correct, so there was no red to see; the mutant is shown red by the second test) |
+| SR2 condition 3 | stale lines in this file | corrected in this sweep (test count, workflow triggers, dispatch wording) |
+| SR 27 Dec 20:45 | counting read NOT READY: Draft | open by design; Tier 1 (`.github/`, `tools/ci/`): SR reads again at the counting head |
+
+Not done: a real dispatch; the incident playbook drill (a person); an RTO.
