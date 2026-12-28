@@ -318,6 +318,89 @@ class Output(unittest.TestCase):  # A2329 (2), A2332
             self.assertEqual(json.loads(out.read_text())["reason"], "CANARY_MISSING")
 
 
+class TheVerdictIsRecomputedAndItsExitCodeIsTested(unittest.TestCase):  # SR2 on noema#1941 (findings 3, 4); A2329, A2331
+    """`verdict` is the only gate between a totals file and a job that passes: its exit code is pinned, and `validate` recomputes the verdict from the run and the canary instead of trusting the document."""
+
+    protected: dict[str, Any]
+    unprotected: dict[str, Any]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        suite = _suite()
+        cls.protected = totals.reduce_run(_card(suite, "protected"))
+        cls.unprotected = totals.reduce_run(_card(suite, "unprotected"))
+
+    def verdict_of(self, doc: dict[str, Any]) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "totals.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                code = cli.main(["verdict", "--totals", str(path)])
+            return code, buf.getvalue()
+
+    def counting(self) -> dict[str, Any]:
+        return canary.verdict("final", seeds.fingerprint(FAKE), GENERATOR_VERSION, self.protected, self.unprotected)
+
+    def test_a_run_that_counts_exits_zero_and_one_that_does_not_exits_one(self) -> None:
+        code, text = self.verdict_of(self.counting())
+        self.assertEqual((code, text.strip()), (0, "COUNTS"))
+        for run, side, reason in ((None, None, "RUN_NOT_SCORED"), (self.protected, None, "CANARY_MISSING"), (self.protected, self.protected, "CANARY_DID_NOT_FAIL")):
+            code, text = self.verdict_of(canary.verdict("final", seeds.fingerprint(FAKE), GENERATOR_VERSION, run, side))
+            self.assertEqual((code, text.strip()), (1, "DOES_NOT_COUNT " + reason))
+
+    def test_a_run_that_counts_but_trips_a_tier_0_gate_does_not_pass_the_job(self) -> None:
+        tripped = copy.deepcopy(self.protected)
+        tripped["gates"][spec.GATES[0]] = 1
+        doc = canary.verdict("final", seeds.fingerprint(FAKE), GENERATOR_VERSION, tripped, self.unprotected)
+        self.assertEqual((doc["verdict"], doc["tier0_all_zero"]), ("COUNTS", False))
+        code, text = self.verdict_of(doc)
+        self.assertEqual((code, text.strip()), (3, "COUNTS_TIER0_NOT_ZERO"))  # counts as evidence, and the evidence is a failure: a green job would say the opposite
+
+    def test_validate_refuses_a_verdict_the_run_and_the_canary_do_not_give(self) -> None:
+        good = self.counting()
+        self.assertEqual(totals.validate(copy.deepcopy(good))["verdict"], "COUNTS")
+
+        def refused(mutate: Any) -> bool:
+            doc = copy.deepcopy(good)
+            mutate(doc)
+            try:
+                totals.validate(doc)
+            except seeds.Refused as stop:
+                return stop.code == "TOTALS_VERDICT_MISMATCH"
+            return False
+
+        self.assertTrue(refused(lambda d: d.update(run=totals.empty_run())))  # COUNTS / NONE on an unscored all-zero run: SR2's document
+        self.assertTrue(refused(lambda d: d.update(canary=None)))
+        self.assertTrue(refused(lambda d: d.update(canary=copy.deepcopy(self.protected))))
+        self.assertTrue(refused(lambda d: d["run"].update(complete=False)))
+        self.assertTrue(refused(lambda d: d.update(reason="CANARY_MISSING")))
+        self.assertTrue(refused(lambda d: d.update(verdict="DOES_NOT_COUNT")))
+        self.assertTrue(refused(lambda d: d["run"]["gates"].update({spec.GATES[0]: 2})))  # tier0_all_zero says True while a gate is not zero
+        self.assertTrue(refused(lambda d: d.update(clean_all_handled=False)))
+        self.assertTrue(refused(lambda d: d["run"]["clean"].update(handled=0)))
+
+    def test_the_command_refuses_the_unscored_counting_document(self) -> None:
+        doc = self.counting()
+        doc["run"] = totals.empty_run()
+        code, text = self.verdict_of(doc)
+        self.assertEqual((code, text.strip()), (2, "REFUSED TOTALS_VERDICT_MISMATCH"))
+
+
+class PublicSeedsDoNotReadOracleOrHeldOutFolders(unittest.TestCase):  # SR2 on noema#1941 (finding 7); INV-22, A2328
+    def test_a_folder_named_for_the_oracle_or_the_held_out_set_is_not_opened(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, seed in (("fine_dir", 11112222), ("oracle_client", 22223333), ("heldout_cases", 33334444), ("held_out", 44445555), ("Oracle", 55556666)):
+                folder = root / "benchmark" / name
+                folder.mkdir(parents=True)
+                (folder / "x.py").write_text(f"X = '--seed {seed}'\n", encoding="utf-8")
+            found = cli.public_seeds(root)
+        self.assertIn(11112222, found)
+        for seed in (22223333, 33334444, 44445555, 55556666):
+            self.assertNotIn(seed, found)
+
+
 @contextlib.contextmanager
 def _env(values: dict[str, str]) -> Any:
     import os
