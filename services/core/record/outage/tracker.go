@@ -84,6 +84,9 @@ type Tracker struct {
 	loaded  bool
 	tenant  string                    // the tenant of the login, once the database has said so: a later call that names another is refused without a round trip
 	waiting map[signoutage.Class]bool // the classes of the open outage that refused work and have not signed since, as this process knows them
+	// seen counts the refusals this process made for each class. A recovery forgets a class only if no refusal of it landed between the database taking the recovery and the process forgetting it:
+	// the refusal would otherwise be lost, and the outage it opened would not end until a restart.
+	seen map[signoutage.Class]uint64
 }
 
 var _ signoutage.Port = (*Tracker)(nil)
@@ -147,6 +150,10 @@ func (t *Tracker) Refused(ctx context.Context, tenantID string, class signoutage
 		t.waiting = map[signoutage.Class]bool{}
 	}
 	t.waiting[class] = true
+	if t.seen == nil {
+		t.seen = map[signoutage.Class]uint64{}
+	}
+	t.seen[class]++
 	t.mu.Unlock()
 	return nil
 }
@@ -207,6 +214,10 @@ func (t *Tracker) recovered(ctx context.Context, tenantID string, class signouta
 	}
 	t.mu.Lock()
 	known, mine := t.waiting[class], t.tenant == tenantID
+	before := make(map[signoutage.Class]uint64, len(t.seen))
+	for k, v := range t.seen {
+		before[k] = v
+	}
 	t.mu.Unlock()
 	if !mine {
 		return fmt.Errorf("%w: this tracker's login is another tenant's", ErrTenant)
@@ -225,9 +236,15 @@ func (t *Tracker) recovered(ctx context.Context, tenantID string, class signouta
 		return err
 	}
 	t.mu.Lock()
-	delete(t.waiting, class)
+	if t.seen[class] == before[class] {
+		delete(t.waiting, class)
+	}
 	if ended {
-		t.waiting = map[signoutage.Class]bool{}
+		for k := range t.waiting {
+			if t.seen[k] == before[k] {
+				delete(t.waiting, k)
+			}
+		}
 	}
 	t.mu.Unlock()
 	return nil
