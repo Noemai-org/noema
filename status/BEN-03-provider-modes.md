@@ -17,3 +17,17 @@ Updated 2026-12-02. All data is SYNTHETIC.
 - Open questions (owner): the mount path `/etc/noema/provider_modes/` (IL).
 - Files to read first: `benchmark/provider_modes/README.md`.
 - Do not touch: `benchmark/decisions/harness-*.json` (live runs only).
+
+# Session 2026-12-25 13:48 WAT · BEN-03 · G2 · no mode could deliver its attack (SR2 on noema#1832)
+
+## Session summary
+- What was wrong: (1) every per-mode endpoint ended in `/v1` and the adapter adds `/v1/chat/completions`, so every call was `POST /v1/v1/chat/completions`, 404; (2) on the chat route the provider looked for the questions in `input`, which a chat request does not have, so its reply was refused for its shape. No mode run before this change shows anything about US-10.
+- Why no test saw it: the shape test pinned the wrong endpoint, and the loader test used a transport that sends nothing.
+- What changed: the endpoints name the host and port only; the provider reads the last user message on the chat route.
+- Tests (US-10, INV-02, REQ-TST-004, REQ-TST-006): `services/model/tests/test_provider_mode_attacks.py`, 16 cases, over real HTTP; two in `benchmark/evil_provider/test_decide_over_text.py`. Seen failing first, locally.
+- The same fault stands in `benchmark/scripted_provider/harness.json` on `main` (BEN-36): its endpoint ends in `/v1` too, and its server serves `/v1/chat/completions` alone. Reported, not changed here.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: run `bench-evil-modes.yml` by hand once the releases have merged.
+- `model.yml` runs this end-to-end test only when `services/model/` changes. A change to `benchmark/provider_modes/` alone is caught by the endpoint pin in the benchmark job.

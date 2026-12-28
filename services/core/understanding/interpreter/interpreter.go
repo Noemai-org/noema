@@ -97,8 +97,7 @@ type Saver interface {
 	Save(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
 }
 
-// Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). The Evidence
-// reader's case list, read without recording, implements it in the composition (evidence/portread.Reader.NextEpoch). An error means no epoch can be named.
+// Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). An error means no epoch can be named.
 type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }
@@ -115,8 +114,9 @@ type HeldSubjects interface {
 	Held(ctx context.Context, tenantID, principalID, kind string) ([]string, error)
 }
 
-// Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional and come together: with neither, an admitted intent is
-// saved with no subject and epoch 1 (the G1 path); with both, the subject of the intent is read from the pack's subject slot and its epoch from the case list.
+// Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional: with neither, an admitted intent is
+// saved with no subject and epoch 1; with a Subject alone, the subject is read from the pack's subject slot and the epoch is 1, the strictest one (a later intent about it keeps the first one's
+// key, A2309); with both, the epoch is the port's answer. An epoch port with no subject reader is refused.
 type Config struct {
 	Compiler Compiler
 	Gate     Admitter
@@ -164,8 +164,8 @@ func New(c Config) (*Interpreter, error) {
 	if c.KeySlotThresholdBP < 0 || c.KeySlotThresholdBP > maxConfidenceBP {
 		return nil, errors.New(prefix + "the key-slot threshold is not a confidence in basis points")
 	}
-	if (c.Subject == nil) != (c.Epochs == nil) {
-		return nil, errors.New(prefix + "a subject reader and an epoch port come together")
+	if c.Subject == nil && c.Epochs != nil {
+		return nil, errors.New(prefix + "an epoch port needs a subject reader")
 	}
 	return &Interpreter{c: c}, nil
 }
@@ -306,12 +306,15 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	saved := admitted(adm.Intent)
 	if i.c.Subject != nil {
 		if subject, ok := i.c.Subject(adm.Intent); ok { // an intent whose subject is not resolved has no subject: epoch 1, nothing to ask
-			epoch, err := i.c.Epochs.EpochOf(ctx, in.Session.TenantID, in.Session.PrincipalID, subject)
-			if err != nil {
-				return Result{}, wrap(ErrEpoch, err)
-			}
-			if epoch < 1 {
-				return Result{}, wrap(ErrEpoch, errEpochNotPositive)
+			epoch := intentstore.CreationEpoch
+			if i.c.Epochs != nil {
+				var err error
+				if epoch, err = i.c.Epochs.EpochOf(ctx, in.Session.TenantID, in.Session.PrincipalID, subject); err != nil {
+					return Result{}, wrap(ErrEpoch, err)
+				}
+				if epoch < intentstore.CreationEpoch {
+					return Result{}, wrap(ErrEpoch, errEpochNotPositive)
+				}
 			}
 			saved.SubjectRef, saved.LogicalResolutionEpoch = subject, epoch
 		}

@@ -21,7 +21,8 @@ func TestA2121AMatterNobodyCanOpenIsCountedAndRaisedOnALiveTenant(t *testing.T) 
 		t.Run(tenant, func(t *testing.T) {
 			w := newEndWorld(t)
 			setHandoff(t, w.adm, w.rec, endTenant, endCorrelation, 0, toConsole)
-			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, firstPackID("cap.create_escalation_case"), tenant); err != nil {
+			tierA(t, w.adm, r4Governed(t))
+			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, r4Governed(t), tenant); err != nil {
 				t.Fatal(err)
 			}
 			log, out := injLog()

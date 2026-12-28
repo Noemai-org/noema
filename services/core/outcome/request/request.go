@@ -115,7 +115,7 @@ type Inputs struct {
 	Capability       Capability
 	Outcome          Definition
 	Subject          string            // the intent's resolved subject reference, for a SUBJECT binding (A783); empty when the reader found none
-	SubjectVariable  string            // the predicate variable that names the subject whose cases are read
+	SubjectVariable  string            // the predicate variable that names the subject whose records are read
 	Bindings         map[string]Source // predicate variable to source, from the pack
 	Epoch            *int              // the subject's current logical-resolution epoch, from the NextEpoch port; nil when none was read. Only an EPOCH binding reads it
 }
@@ -256,8 +256,8 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 		}
 		v = step.Params[s.Name]
 	case FromSubject:
-		// A783, A785, A1313: the intent's resolved subject is the reference `<vertical>.<kind>:<id>`, and the variable the verifier looks cases up by is that whole reference: it is what the bridge sends, what
-		// the case system stores and what every other reader uses. The shape is still checked with the contract's one parser, and a malformed or empty subject is refused. The core names no vertical or kind (INV-14).
+		// A783, A785, A1313: the intent's resolved subject is the reference `<vertical>.<kind>:<id>`, and the variable the verifier looks records up by is that whole reference: it is what the bridge sends, what
+		// the target stores and what every other reader uses. The shape is still checked with the contract's one parser, and a malformed or empty subject is refused. The core names no vertical or kind (INV-14).
 		if s.Name != "" {
 			return "", false, ErrBinding
 		}
@@ -287,7 +287,7 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 	return v, true, nil
 }
 
-// NeedsEpoch reports whether any binding reads the epoch (A740): only then does a caller read the case list.
+// NeedsEpoch reports whether any binding reads the epoch (A740): only then does a caller read the list.
 func NeedsEpoch(bindings map[string]Source) bool {
 	for _, s := range bindings {
 		if s.Kind == FromEpoch {

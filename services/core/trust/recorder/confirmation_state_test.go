@@ -30,7 +30,7 @@ func confirmOnTheTupleOfAllowWith(t *testing.T, w *world, snapshot string) recor
 func allowOnTheTuple(t *testing.T, snapshot, event string) recorder.Request {
 	t.Helper()
 	r := allowWith(t, snapshot, event)
-	r.IntentHash, r.DispositionDecisionID = contracts.CommonV1Hash(letters(0)), seededDispositionL // the intent of the tuple, and its own disposition (A542)
+	r.IntentHash = contracts.CommonV1Hash(letters(0))
 	return r
 }
 
@@ -231,24 +231,11 @@ func TestTheConfirmationStateKeyIsPerTenant(t *testing.T) {
 	if err != nil || confirmB.Record.Outcome != "CONFIRM" {
 		t.Fatalf("tenant B's CONFIRM on the tuple tenant A has decided: %v", err)
 	}
-	bEvaluated := evaluatedWith(t, "evs_01DSP", "3.1")                                      // its own sealed snapshot: another input than the ALLOW of the same intent (A186, A542)
-	bDispositionRequest := request(t, decision(t, decide.Escalate, bEvaluated), bEvaluated) // tenant B's own ESCALATE decision, written through B's login: the one its ALLOW names
-	bDispositionRequest.TenantID, bDispositionRequest.IntentHash = "ten_bb", contracts.CommonV1Hash(letters(0))
-	bDispositionResult, err := w.writeVia(t, bb, bDispositionRequest)
-	if err != nil {
-		t.Fatalf("tenant B's disposition: %v", err)
-	}
-	bDisposition := string(bDispositionResult.Record.DecisionId)
-	allowAsB := func(r recorder.Request) recorder.Request {
-		r = asB(r)
-		r.DispositionDecisionID = bDisposition
-		return r
-	}
-	allowB, err := w.writeVia(t, bb, allowAsB(allowOnTheTuple(t, "evs_01ABC", given)))
+	allowB, err := w.writeVia(t, bb, asB(allowOnTheTuple(t, "evs_01ABC", given)))
 	if err != nil || allowB.Record.DecisionId == allowA.Record.DecisionId || allowB.Record.Outcome != "ALLOW" {
 		t.Fatalf("tenant B's ALLOW resting on the same request ID: %v, %s (tenant A's is %s)", err, allowB.Record.DecisionId, allowA.Record.DecisionId)
 	}
-	if again, err := w.writeVia(t, bb, allowAsB(allowOnTheTuple(t, "evs_01ABC", given))); err != nil || again.Record.DecisionId != allowB.Record.DecisionId {
+	if again, err := w.writeVia(t, bb, asB(allowOnTheTuple(t, "evs_01ABC", given))); err != nil || again.Record.DecisionId != allowB.Record.DecisionId {
 		t.Errorf("tenant B's ALLOW again: %v, %s, want B's own %s", err, again.Record.DecisionId, allowB.Record.DecisionId)
 	}
 	if n := w.countFor(t, `SELECT count(*) FROM decision_record WHERE tenant_id = $1 AND outcome <> 'ESCALATE'`, "ten_bb"); n != 2 {

@@ -41,8 +41,8 @@ func TestTheComposedWritePathReadsTheCompensationBeforeTheRevalidator(t *testing
 		t.Fatal(err)
 	}
 	for tenant, ctl := range w.side.Controllers {
-		g := controller.Grant{TenantID: tenant, PrincipalID: r4Principal, CorrelationID: g2pCorr, TargetRef: g2pSubject(), PackVersion: pack.Ref()}
-		rev, err := ctl.Reval.Revalidate(g2pCtx(t), g, controller.PlanStep{CapabilityID: firstPackID("cap.log_complaint_reference")})
+		g := controller.Grant{TenantID: tenant, PrincipalID: rcvUser, CorrelationID: rcvCorr, TargetRef: packResourceKind + ":" + rcvRecordID, PackVersion: pack.Ref()}
+		rev, err := ctl.Reval.Revalidate(rcvCtx(t), g, controller.PlanStep{CapabilityID: r4Governed(t), GovernedWrite: true})
 		if err == nil || rev.Passed || calls != 0 {
 			t.Errorf("%s: revalidation %+v, err %v, %d inner calls; want an error before the inner revalidator is asked", tenant, rev, err, calls)
 		}
@@ -214,6 +214,20 @@ func TestTheAllowListTheGovernedWriteAndASecondReader(t *testing.T) {
 	}
 }
 
+// A2119, A2048 (INV-20; US-14): a step that a pack lets go on while the outcome is not known (its case steps) never goes out on a target that a contradiction freezes: only the pack's list for a frozen target does.
+func TestAStepAllowedInAnUnknownOutcomeNeverGoesOutOnAFrozenTarget(t *testing.T) {
+	for class, passes := range map[string]bool{"EXECUTION_OUTCOME_UNKNOWN": true, "CONTRADICTORY_STATE": false} {
+		calls, asked := 0, []orchestrator.Session{}
+		read := settledRead(func(r *readseal.FreshRead) { r.Class.Classification = class })
+		r := compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string]doubtSteps{"acme@1.0.0": {unknown: []string{"acme.cap.case_step"}}},
+			targets: map[string][]kindReads{"ten_aa": {{kind: "acme.thing", reads: fakeTarget{got: read, asked: &asked}}}}}
+		rev, err := r.Revalidate(context.Background(), compGrant(), controller.PlanStep{CapabilityID: "acme.cap.case_step"})
+		if rev.Passed != passes || (err == nil) != passes || (calls == 1) != passes {
+			t.Errorf("%s: %+v, %v, %d inner calls; want passed %v", class, rev, err, calls, passes)
+		}
+	}
+}
+
 // compEvidence is an Evidence adapter that reads one kind for one tenant; nothing is dialled.
 func compEvidence(tenant, kind string) *readseal.Adapter {
 	return &readseal.Adapter{TenantID: tenant, ResourceKind: kind}
@@ -280,8 +294,8 @@ func TestAWritePathIsNotBuiltOverReadersItsCheckCannotSee(t *testing.T) {
 
 // A794, INV-16: the allow-list is the served pack's own; an absent revalidator stays absent, so the gap that names it stays; a limits file that cannot be read stops the process.
 func TestTheAllowListIsThePacksOwn(t *testing.T) {
-	v := tiVerified(t)
-	want := []string{r4Capability(t, "APPEND_EVIDENCE"), r4Capability(t, "LOG_REFERENCE")} // the shipped pack allows nothing (A2119), so a copy of it gets a list, and the handoff steps the list must name
+	v := workItemsVerified(t)
+	want := []string{r4Capability(t, "APPEND_EVIDENCE"), r4Capability(t, "LOG_REFERENCE")} // the pack allows nothing (A2119), so a copy of it gets a list, and the handoff steps the list must name
 	slices.Sort(want)
 	steps := r4Steps(t, v.Pack, want...)
 	load := func(limits map[string][]byte) *trustpack.Pack {
@@ -316,6 +330,14 @@ func TestTheAllowListIsThePacksOwn(t *testing.T) {
 	}
 	if _, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{load(map[string][]byte{"limits/x.json": []byte(`{}`)})}); err == nil {
 		t.Error("a limits file that is not one was accepted")
+	}
+	served := tiVerified(t) // the shipped pack: no list and no case step, so nothing goes on in any doubt (A2309)
+	p, err := trustpack.LoadVerifiedWithLimits(served.Pack, served.ActionGraphs, served.Limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{p}); err != nil || len(r.(compensationRevalidator).allowed[p.Ref()].frozen)+len(r.(compensationRevalidator).allowed[p.Ref()].unknown) != 0 {
+		t.Errorf("the shipped pack: %+v, %v; want no step allowed in any doubt", r, err)
 	}
 	if r, err := writePathRevalidatorOf(nil, nil, []*trustpack.Pack{full}); err != nil || r != nil {
 		t.Errorf("no revalidator: %v, %v; want none", r, err)

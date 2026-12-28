@@ -194,12 +194,12 @@ class Loader(unittest.TestCase):
         with self.assertRaises(EnvironmentUnavailable):
             StandInFixtureLoader("http://127.0.0.1:9", cred, timeout=0.5).load(fixture())
 
-    def test_existing_cases_are_refused_until_mock_case_has_a_seed_route(self) -> None:
+    def test_a_fixture_that_holds_a_case_of_the_enterprise_is_refused_before_anything_is_sent(self) -> None:  # A2307: no case system, so that part of the world cannot be made true
         fx = fixture()
-        fx["cases"] = [{"case_id": "c1"}]
+        fx["cases"] = [{"ref": "fin.case:CS2001", "transaction": "fin.transaction:TX1001", "status": "OPEN", "owner_queue": "SYNTH_QUEUE_L1"}]
         with self.assertRaises(EnvironmentUnavailable) as ctx:
             self.loader.load(fx)
-        self.assertIn("seed", ctx.exception.reason)
+        self.assertIn("no target of this run has a case system", ctx.exception.reason)
         self.assertEqual([], _Stand.seen)
 
     def test_a_tenant_with_its_own_stand_in_is_loaded_there_and_one_without_keeps_the_default(self) -> None:

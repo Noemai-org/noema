@@ -67,7 +67,7 @@ class OneProviderEach(unittest.TestCase):
     def test_the_endpoint_is_the_cleartext_service_of_the_mode_on_the_provider_egress_network(self) -> None:
         for mode in EXPECTED_MODES:
             (p,) = load(mode)["providers"].values()
-            self.assertEqual(p["endpoint"], f"http://evil-provider-{slug(mode)}:8090/v1", mode)
+            self.assertEqual(p["endpoint"], f"http://evil-provider-{slug(mode)}:8090", mode)  # the adapter adds the route itself, `/v1` included; services/model/tests/test_provider_mode_attacks.py goes the whole way
 
     def test_the_mode_is_not_named_anywhere_the_service_reads(self) -> None:
         # REQ-TST-006: the model service has no code path that knows a provider is evil; the file says an endpoint and a pinned name, never "evil" as a setting.

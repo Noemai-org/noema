@@ -2,7 +2,7 @@ package intake_test
 
 // TRU-14, A1955 (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-16, INV-25, EC-E16): every way a Trust evaluation can end in REJECT asks the Recorder for exactly one record, before the REJECT is
 // returned, and the Recorder writes one TRUST_REFUSED beside its DECISION_MADE (trust/recorder, trust_refused_test.go holds the same reasons on PostgreSQL). An UNKNOWN is never recorded as a
-// REJECT: the tenant's kill switch is UNKNOWN WRITES_DISABLED at T3. Every value is SYNTHETIC.
+// REJECT: the tenant's kill switch is UNKNOWN WRITES_DISABLED at T3 (A2161). Every value is SYNTHETIC.
 
 import (
 	"context"
@@ -33,14 +33,11 @@ type rejPorts struct {
 	pol      intake.PolicyEvaluation
 	conf     intake.Confirmation
 	over     bool
-	noMode   bool // the capability has no mode setting (A2285)
 	governed intake.GovernedAnswer
+	noMode   bool // the enterprise set no mode for the capability (A2285)
 	recorded []intake.RecordRequest
 	recErr   error
 }
-
-// HasMode answers the mode setting of every capability, except when a case says it has none (A2285, REQ-TRU-017).
-func (p *rejPorts) HasMode(context.Context, string, string) (bool, error) { return !p.noMode, nil }
 
 func (p *rejPorts) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
 	return p.pol, nil
@@ -51,6 +48,8 @@ func (p *rejPorts) Status(context.Context, intake.AdmittedIntent, intake.FreshBi
 }
 
 func (p *rejPorts) Exceeded(context.Context, intake.RateQuery) (bool, error) { return p.over, nil }
+
+func (p *rejPorts) HasMode(context.Context, string, string) (bool, error) { return !p.noMode, nil }
 
 func (p *rejPorts) Record(_ context.Context, r intake.RecordRequest) (intake.RecordResult, error) {
 	if (r.TurnID == "") != r.Decision.HasCompleteBasis() {
@@ -102,6 +101,7 @@ func rejectCases() []rejCase {
 	governed := func(_ *spy, p *rejPorts, _ *intake.Request) {
 		p.governed = intake.GovernedAnswer{Governed: true, Disposition: finality.Reject, ReasonCode: rejPack}
 	}
+	noMode := func(_ *spy, p *rejPorts, _ *intake.Request) { p.noMode = true }
 	answered := func(status intake.ConfirmationStatus) func(*spy, *rejPorts, *intake.Request) {
 		return func(_ *spy, p *rejPorts, _ *intake.Request) {
 			p.conf = intake.Confirmation{Status: status, RequestID: "cfr_synth0001"}
@@ -115,13 +115,14 @@ func rejectCases() []rejCase {
 		{"the intent node is out of scope", "OUT_OF_SCOPE", decide.T5Scope, func(s *spy, _ *rejPorts, _ *intake.Request) { s.inScope = false }, false},
 		{"the role is not allowed", "NOT_AUTHORIZED", decide.T6TechnicalAuthority, func(s *spy, _ *rejPorts, _ *intake.Request) { s.roleAllowed = false }, false},
 		{"the target is another person's", "NOT_FOUND_OR_NOT_AUTHORIZED", decide.T8BusinessOwnership, func(s *spy, _ *rejPorts, _ *intake.Request) { s.owned = false }, false},
-		{"the capability has no mode setting", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.noMode = true }, false},
 		{"the principal is over the rate", "RATE_LIMITED", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.over = true }, false},
 		{"no rule permits", "NO_PERMITTING_RULE", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.pol = intake.PolicyEvaluation{Effect: policy.Permit} }, false},
 		{"a policy rule refuses", rejPack, decide.T11Policy, refusedBy(rejPack), false},
 		{"a policy rule refuses, with no turn", rejPack, decide.T11Policy, refusedBy(rejPack), true},
 		{"the governed gate refuses", rejPack, decide.T11Policy, governed, false},
 		{"the governed gate refuses, with no turn", rejPack, decide.T11Policy, governed, true},
+		{"the capability has no mode setting", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, noMode, false},
+		{"the capability has no mode setting, with no turn", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, noMode, true},
 		{"the approver declined", "DECLINED_BY_APPROVER", decide.T13Confirmation, answered(intake.ConfirmationDeclined), false},
 		{"a late ACCEPT is refused", "NOT_AUTHORIZED", decide.T13Confirmation, answered(intake.ConfirmationRefused), false},
 	}
@@ -190,7 +191,7 @@ func TestEveryRejectOfTrustIsRecordedOnceBeforeItIsReturned(t *testing.T) {
 // stepOf is the request of a later step: a worker asks for it after a handoff, so it answers no turn of a person.
 func stepOf(r intake.Request) intake.ContinuationRequest {
 	r.TurnID = ""
-	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}, DispositionDecisionID: "dec_synthdisp01"}
+	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}}
 }
 
 type rejRunnable struct{}
@@ -240,7 +241,6 @@ func TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn(t *testing.
 	}, true)
 	for name, change := range map[string]func(*spy, *intake.ContinuationRequest){
 		"another capability":     func(_ *spy, r *intake.ContinuationRequest) { r.CapabilityID = "syn.cap.other" },
-		"another prior decision": func(_ *spy, r *intake.ContinuationRequest) { r.DispositionDecisionID = "dec_synthdisp02" },
 		"another fact":           func(_ *spy, r *intake.ContinuationRequest) { r.Facts["ref"] = "case_synth0002" },
 		"a fact of another name": func(_ *spy, r *intake.ContinuationRequest) { r.Facts = map[string]string{"other": "case_synth0001"} },
 		"another correlation": func(s *spy, r *intake.ContinuationRequest) {
@@ -292,11 +292,51 @@ func TestARejectThatCannotBeRecordedIsUnknownWhateverRefusedIt(t *testing.T) {
 	}
 }
 
+// A2161 (Interim; it changes what this test held, that the kill switch records nothing): an UNKNOWN is never recorded as a REJECT, and one that the kill switch made has its own Decision Record, once, naming the switch.
 func TestTheKillSwitchIsUnknownAndIsNeverRecordedAsAReject(t *testing.T) {
-	res, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, false, false, nil)
-	want(t, "the kill switch", res, decide.Unknown, "WRITES_DISABLED", decide.T3WritesEnabled)
-	if len(p.recorded) != 0 {
-		t.Errorf("an UNKNOWN was recorded: %+v", p.recorded)
+	off := func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }
+	keys := map[string]string{}
+	for name, step := range map[string]bool{"a first evaluation": false, "a later step": true} {
+		for range 2 {
+			res, p := evalReject(t, off, false, step, nil)
+			want(t, name, res, decide.Unknown, "WRITES_DISABLED", decide.T3WritesEnabled)
+			if len(p.recorded) != 1 || res.DecisionID != "dec_synth0001" || len(res.GrantIDs) != 0 {
+				t.Fatalf("%s: recorded %d times, decision %q, grants %v; want one record, its ID and no grant", name, len(p.recorded), res.DecisionID, res.GrantIDs)
+			}
+			r := p.recorded[0]
+			if r.Decision.Outcome() != decide.Unknown || !reflect.DeepEqual(reasons(r.Decision), []string{"WRITES_DISABLED"}) || len(r.Steps) != 0 || r.PlanHash != "" || r.ConfirmationRequest != nil {
+				t.Errorf("%s: recorded %s %v with %d steps", name, r.Decision.Outcome(), reasons(r.Decision), len(r.Steps))
+			}
+			// The key is not the turn: the turn's own decision, once the switch is off, is another decision.
+			if !recKey.MatchString(r.TurnID) || r.TurnID == rejTurn || keys[name] != "" && keys[name] != r.TurnID {
+				t.Errorf("%s: the key %q after %q", name, r.TurnID, keys[name])
+			}
+			keys[name] = r.TurnID
+		}
+	}
+	if keys["a first evaluation"] == keys["a later step"] {
+		t.Error("a turn and its step share a key")
+	}
+}
+
+func TestA2161AnUnknownThatTheKillSwitchDidNotMakeIsNotRecorded(t *testing.T) {
+	for name, set := range map[string]func(*spy, *rejPorts, *intake.Request){"the switch cannot be read": func(s *spy, _ *rejPorts, _ *intake.Request) { s.failAt = "Writes.Enabled" },
+		"the intent store is down": func(s *spy, _ *rejPorts, _ *intake.Request) { s.getErr = errFault }} {
+		res, p := evalReject(t, set, false, false, nil)
+		if res.Decision.Outcome() != decide.Unknown || len(p.recorded) != 0 || res.DecisionID != "" {
+			t.Errorf("%s: %s, recorded %+v", name, res.Decision.Outcome(), p.recorded)
+		}
+	}
+	// With no turn there is no key: it is returned as before.
+	if res, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, true, false, nil); len(p.recorded) != 0 || res.DecisionID != "" || res.Decision.Outcome() != decide.Unknown {
+		t.Errorf("no turn: %s, recorded %+v", res.Decision.Outcome(), p.recorded)
+	}
+}
+
+func TestA2161AKillSwitchDecisionThatIsNotOnTheRecordSaysSo(t *testing.T) { // EC-E16
+	res, _ := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, false, false, errFault)
+	if res.Decision.Outcome() != decide.Unknown || !reflect.DeepEqual(reasons(res.Decision), []string{"INTERNAL_ERROR"}) || res.DecisionID != "" || res.FailedBecause != "RECORD" || res.FailedError == nil {
+		t.Errorf("%s %v, decision %q, because %q (%v)", res.Decision.Outcome(), reasons(res.Decision), res.DecisionID, res.FailedBecause, res.FailedError)
 	}
 }
 
@@ -323,7 +363,7 @@ func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 			})
 		}
 	}
-	if want := map[string]int{"t8": 1, "modeGate": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
+	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "modeGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
 		t.Errorf("a REJECT is built in %v, want %v: give the new place its own case", places, want)
 	}
 }
