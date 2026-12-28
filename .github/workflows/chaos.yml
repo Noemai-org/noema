@@ -151,9 +151,9 @@ jobs:
           go test -race -count=3 -v -timeout 80m -run '^(TestCrashMatrix|TestCrashAfterVerdictStored)$' ./adapters/outcome_e2e/ >> "$out" || status=$?
           cat "$out"
           test "$status" -eq 0
-          # Every one of the seven crash points passes on every repeat and every seed: the count per point is repeats x (1 + seeds), so a run with most of its subtests gone fails.
+          # Every one of the eight crash rows passes on every repeat and every seed: the count per point is repeats x (1 + seeds), so a run with most of its subtests gone fails.
           want=$((3 * (NOEMA_CRASH_SEEDS + 1)))
-          for point in controller_boundary:_before_the_spend_call after_the_spend_commits_and_before_dispatch after_dispatch,_before_the_response_is_classified the_target_commits_and_the_response_is_lost after_the_receipt_is_built,_before_its_transaction_starts inside_the_receipt_transaction,_after_its_writes_and_before_commit after_the_receipt_commits; do
+          for point in while_the_request_is_in_flight controller_boundary:_before_the_spend_call after_the_spend_commits_and_before_dispatch after_dispatch,_before_the_response_is_classified the_target_commits_and_the_response_is_lost after_the_receipt_is_built,_before_its_transaction_starts inside_the_receipt_transaction,_after_its_writes_and_before_commit after_the_receipt_commits; do
             got="$(grep -Fc -- "--- PASS: TestCrashMatrix/$point" "$out" || true)"
             test "$got" -ge "$want" || { echo "the crash point $point passed $got times, want at least $want"; exit 1; }
           done

@@ -160,3 +160,12 @@ Finding 3 is settled by the Founder's ruling 7 (option B): no production hook. W
 ## Pre-work for the next agent
 - Exact next step: read CI at the head of this merge. Then prove each plant again: `.plant/recover-resend` red (the in-flight subtests), `.plant/verdict-wrong` red (the lost-answer subtests), each removed for its green; record the run links here and in the PR body.
 - Do not touch: `services/core/execution`, `services/core/outcome` (equal to main).
+
+# Session 2026-12-28 · TST-05 · IO: the greens for BO1's three reds on noema#1919 (red `1e828201b`)
+
+| SR2 finding (head `48d1d9a1a`, 27 Dec) | Action | Evidence |
+|---|---|---|
+| New finding 3: a row missing from the nightly's loop could not fail the count guard | `chaos.yml`'s nightly counts `while_the_request_is_in_flight` as well (eight rows) | `test_chaos_workflow.test_the_nightly_names_every_row_of_the_crash_matrix`, red `1e828201b`, green here; the count itself (3 x (seeds + 1) passes per row) is the first CI run's to show |
+| Finding 2: a `chaos-allow` marker made `crash-plant.yml` fail with "unknown plant" | the scope step takes only a marker that names a patch in `tools/ci/plants` (`grep -Fx -f`); a stand-in run of that shell: chaos-allow alone gives none, chaos-allow with verdict-wrong gives verdict-wrong | `test_crash_plant.test_the_workflow_takes_only_a_marker_that_names_a_crash_plant`, red `1e828201b`, green here |
+| Condition 4: the `verdict-wrong` plant failed a database check on the row's shape, not the test's own comparison | the plant now returns `unknown(ReasonInconsistent)` (a well-formed, wrong verdict); `go vet ./outcome/verifier` passes with the patch applied | `test_crash_plant.test_the_verdict_plant_returns_a_wrong_verdict_the_database_accepts`, red `1e828201b`, green here; the plant's run in CI is still owed |
+| Finding 1 (the `recover-resend` plant needs its patch fixed and a RED run linked, then green); finding 2 (a red of the chaos plant observed in CI) | not fixable by IO: needs the marker pushed alone and a runner to execute it (A2323); no PostgreSQL 17.11 with pgsodium here | none |

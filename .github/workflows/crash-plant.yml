@@ -27,7 +27,9 @@ jobs:
           set -eu
           base="${{ github.event.pull_request.base.sha }}"
           plant=none
-          if [ -d .plant ]; then plant="$(ls .plant | grep -v '^README' | head -1)"; plant="${plant:-none}"; fi
+          # Only a marker that names a plant this job knows (a patch in tools/ci/plants): another workflow's marker, for example chaos.yml's, is not a crash plant and must not fail this job as an unknown plant.
+          ls tools/ci/plants | sed 's/\.patch$//' > "$RUNNER_TEMP/known-plants"
+          if [ -d .plant ]; then plant="$(ls .plant | grep -v '^README' | grep -Fx -f "$RUNNER_TEMP/known-plants" | head -1)"; plant="${plant:-none}"; fi
           echo "plant=$plant" >> "$GITHUB_OUTPUT"
           if [ "$plant" != none ]; then echo run=true >> "$GITHUB_OUTPUT"
           elif git diff --name-only --no-renames "$base" HEAD | grep -qE '^(services/core/(execution|outcome|adapters/outcome_e2e)/|tools/ci/plants/|\.github/workflows/crash-plant\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"

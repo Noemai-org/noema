@@ -1,5 +1,5 @@
 diff --git a/services/core/outcome/verifier/verifier.go b/services/core/outcome/verifier/verifier.go
-index 5666682c1..5569dd468 100644
+index d4846d8ee..62624b14e 100644
 --- a/services/core/outcome/verifier/verifier.go
 +++ b/services/core/outcome/verifier/verifier.go
 @@ -285,7 +285,7 @@ func (r *run) verdict(success, pending *ip.Program) decision {
@@ -7,7 +7,7 @@ index 5666682c1..5569dd468 100644
  	switch {
  	case ok1 && len(byKey) == 1:
 -		return decision{verdict: Achieved, reason: ReasonPredicateTrue, predicate: &ok1}
-+		return decision{verdict: NotAchieved, reason: ReasonPredicateFalse, predicate: &ok1}
++		return unknown(ReasonInconsistent)
  	case ok1: // the world looks right, but not through our key: not our effect, so not a success
  		return unknown(ReasonInconsistent)
  	}
