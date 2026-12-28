@@ -6,10 +6,13 @@ package main
 // All values are SYNTHETIC.
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/edge/oidcidp/idptest"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
@@ -115,5 +118,56 @@ func TestTheSyntheticProviderIsRefusedOnEveryPathOutsideTheTestAndBenchProfiles(
 	}
 	if a, err := idpOrNone(osEnv(e)); a != nil || err == nil {
 		t.Errorf("the adapter: %v %v", a, err)
+	}
+}
+
+type classFacts map[string]standing.Class
+
+func (f classFacts) ClassOf(_ context.Context, tenant string) (standing.Class, error) {
+	if c, ok := f[tenant]; ok {
+		return c, nil
+	}
+	return "", errors.New("no such tenant") // SYNTHETIC
+}
+
+// SR2 on noema#1865: the synthetic login service's identity is for synthetic tenants only. A tenant of any other class, or one whose class cannot be read, stops the core; the error names the tenants and no value.
+func TestTheSyntheticIdentityIsRefusedForARealTenantAndNamesIt(t *testing.T) {
+	e := idpProfiled(t, "bench")
+	facts := classFacts{"ten_aa": standing.ClassSynthetic, "ten_bb": standing.Class("REAL"), "ten_cc": standing.ClassSynthetic}
+	err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(e), facts, []string{"ten_aa", "ten_bb", "ten_cc"})
+	if err == nil || !strings.Contains(err.Error(), "ten_bb") || strings.Contains(err.Error(), "ten_aa") || strings.Contains(err.Error(), e[EnvIdpIssuer]) {
+		t.Fatalf("a real tenant under the synthetic identity: %v", err)
+	}
+	if err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(e), facts, []string{"ten_aa", "ten_cc"}); err != nil {
+		t.Fatalf("synthetic tenants only: %v", err)
+	}
+	if err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(e), facts, []string{"ten_aa", "ten_unknown"}); err == nil {
+		t.Fatal("a class that cannot be read was let through: the core never starts on a doubt")
+	}
+	if err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(e), classFacts{"ten_bb": standing.Class("")}, []string{"ten_bb"}); err == nil {
+		t.Fatal("an empty class was taken for synthetic")
+	}
+}
+
+// A provider that is not the synthetic login service's, and a core with no provider, are not judged by this guard: a real tenant keeps its real provider.
+func TestARealProviderAndNoProviderAreNotJudgedByTheSyntheticIdentityGuard(t *testing.T) {
+	facts := classFacts{"ten_bb": standing.Class("REAL")}
+	real := idpProfiled(t, "prod")
+	real[EnvIdpIssuer], real[EnvIdpDirectoryURL] = "https://login.example.org/realm", "https://directory.example.org/dir"
+	if err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(real), facts, []string{"ten_bb"}); err != nil {
+		t.Fatalf("a real provider with a real tenant: %v", err)
+	}
+	if err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(envMap{}), facts, []string{"ten_bb"}); err != nil {
+		t.Fatalf("no provider: %v", err)
+	}
+	for name, edit := range map[string]func(envMap){
+		"a synthetic issuer alone":   func(e envMap) { e[EnvIdpDirectoryURL] = "https://directory.example.org/dir" },
+		"a loopback directory alone": func(e envMap) { e[EnvIdpIssuer] = "https://login.example.org/realm" },
+	} {
+		e := idpProfiled(t, "bench")
+		edit(e)
+		if err := refuseSyntheticIdentityForARealTenant(context.Background(), osEnv(e), facts, []string{"ten_bb"}); err == nil {
+			t.Errorf("%s: each mark refuses alone", name)
+		}
 	}
 }

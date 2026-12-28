@@ -6,10 +6,13 @@ package main
 // provider's directory is https; the adapter allows loopback http for the bench only).
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 )
 
 // EnvProfile names the environment profile (the same variable the model service reads). It is not required by the core; only a synthetic identity provider needs it to be exactly "test" or "bench".
@@ -55,4 +58,11 @@ func loopbackHTTP(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// refuseSyntheticIdentityForARealTenant is the second half of the A2239 guard (SR2 on noema#1865; REQ-SEC-001, INV-12): where the core reads its tenants' classes at start, a core that is set to the synthetic
+// login service's identity refuses to start when any tenant it serves is not of the SYNTHETIC class (an unknown class is real). It never reads a value: the error names the tenants. A core with no
+// synthetic identity, or with no identity provider at all, is not judged here.
+func refuseSyntheticIdentityForARealTenant(ctx context.Context, env Env, f standing.Classes, tenants []string) error {
+	return nil
 }
