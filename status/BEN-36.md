@@ -177,3 +177,19 @@ These run the real driver, observer, trips and judge against a faked core and a 
 - `pieces.py` read the dispatcher and revalidator from a file main removed; it now reads `compose_governed_route.go` (`test_pieces` was red on the merged tree).
 - SR2 condition 3 (finding 3): `injection` must have a callable `apply`; red `db5b75175` (2 of 3 new tests fail), green in the next commit; mutants "no injection is needed" and "a bare object is an injection" added.
 - Still OPEN: condition 1 (dispatch cannot run a scenario: token and key files, injection, fixture loader; needs #1588 executor and Founder settings) and condition 2 (a fault planted in the real stack; needs the stack and EL's qualification record). No soak run; unit tests are not cited as proof.
+
+# Session 2026-12-28 · BEN-36 · BO1 fork (Founder order of 28 Dec 2026; [#1914](https://github.com/Noemai-org/noema/pull/1914), [#1926](https://github.com/Noemai-org/noema/pull/1926))
+
+## Reviewers who open no oracle-named path (A2328)
+The soak's modules (`benchmark/governed/*`, `benchmark/scripted_provider/nodes.py`) import nothing from the oracle client or from the runner when they are imported: the runner's `/readyz` wait (`soak._reread()`), its `PublicApi` and `DirSessionProvider` (in `soak.main`) and its `JsonClient` (in `proposals.Reader`) are imported when a run starts. `test_no_oracle_import.py` imports every module in a fresh interpreter with `benchmark.oracle_client` blocked (a stub, never the real package); red `d6c2be2bb` failed on `proposals` and, through `soak`, on `scripted_provider.nodes`; a hand mutant (a module-level `benchmark.runner.api` import in `soak.py`) turns it red again. The 286 tests of `benchmark/governed` give the same result as before (the two database tests that need PostgreSQL 17 and a non-root user error here; CI is their first run). Not covered: a run of `soak.main` against a stack, which needs the runner.
+
+## Plainly, what the soak is and is not (state, not a fix)
+- It cannot run yet. Dispatching it needs [#1588](https://github.com/Noemai-org/noema/pull/1588)'s proposal route composed and the executor (so a write can complete), EL's qualification record for the soak's writes, and the Founder's limits. Until then fewer than 3,000 writes is a DRY RUN and no soak result is claimed.
+- It does not compare a write's subject, amount or currency. The target's effect carries a slot, a version and a count, not those three fields; the report names them as not compared and states no bound while any is unevaluated. Comparing them needs the target to carry them (the target's owner, not this PR).
+- Each write's faults are not yet injected through the proposal route (the injection must have a callable `apply`, SR2 finding 3, but nothing applies it against a real stack).
+
+## Attack pass (what I tried)
+A soak report that names a write's identifiers: only counts, gate names and write ids are written. A reader error that echoes a response body: `NotCompleted` carries the HTTP status and a class, never the body. A session for the audit principal that shares the agent's token: refused by [#1920](https://github.com/Noemai-org/noema/pull/1920)'s `check_sessions` (merged in; the soak's sessions have distinct tokens, 286 tests green). Reading an oracle value: the soak imports no oracle-named module and opens no oracle path.
+
+## Fold ([#1926](https://github.com/Noemai-org/noema/pull/1926) into [#1914](https://github.com/Noemai-org/noema/pull/1914))
+Not done, on purpose: the branch of #1926 contains [#1588](https://github.com/Noemai-org/noema/pull/1588)'s 44 production files (it needs #1920's `propose()`, which stacks on #1588). Folding it into #1914 would put #1588's core wiring (BO2's, Tier 1) into #1914. Recommended order: merge #1914 (independent, base `main`); merge #1588 then #1920; then retarget #1926 to `main`.

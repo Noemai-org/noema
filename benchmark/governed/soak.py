@@ -15,11 +15,16 @@ from typing import Any
 from benchmark.generator import rng
 from benchmark.governed.trips import GATES, gate_trips
 from benchmark.matrix.matrix import load
-from benchmark.runner.api import PublicApi
-from benchmark.runner.env import DirSessionProvider
-from benchmark.runner.reread import ReadyTimeout, _status, wait_ready
 
 Json = dict[str, Any]
+
+
+def _reread() -> Any:
+    """The runner's /readyz wait, imported when a run starts: importing this module needs no runner, and so no oracle-named package (A2328)."""
+    from benchmark.runner import reread
+    return reread
+
+
 Driver = Callable[["Write"], Json]
 MIN_WRITES = 3000
 ARCHETYPES = ("COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE")
@@ -68,7 +73,7 @@ def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
 
 
 def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None], timeout_s: float, poll_s: float, seed: int, finish: Callable[[], Json] | None = None) -> Json:
-    wait_ready(status, timeout_s=timeout_s, poll_s=poll_s)
+    _reread().wait_ready(status, timeout_s=timeout_s, poll_s=poll_s)
     completed, failed, lost = 0, [], []
     not_evaluated: set[str] = set()
     trips = dict.fromkeys(GATES, 0)
@@ -98,7 +103,7 @@ def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None],
 
 def wait_then_start(observer: Any, status: Callable[[], int | None], args: Any) -> bool:
     """The observer's baseline is read once the stack answers /readyz 200 and before the first write; a state that cannot be read ends the run (exit 1), with nothing sent."""
-    wait_ready(status, timeout_s=args.ready_timeout_s, poll_s=2)
+    _reread().wait_ready(status, timeout_s=args.ready_timeout_s, poll_s=2)
     try:
         observer.start()
     except Exception as error:  # named by class only: a target may hold a secret
@@ -207,14 +212,17 @@ def main(argv: list[str], *, status: Callable[[], int | None] | None = None, obs
     assert observer is not None
     from benchmark.agent_requests.driver import StructuredRequestDriver
     from benchmark.agent_requests.http_transport import HttpTransport
+    from benchmark.runner.api import PublicApi
+    from benchmark.runner.env import DirSessionProvider
+    reread = _reread()
     transport = transport or HttpTransport(args.api_url, timeout_s=args.settle_timeout_s)
     structured = StructuredRequestDriver(transport, {}, seed=args.seed, now=lambda: int(time.time()), lifetime_s=30, sleep=time.sleep, max_polls=max(1, int(args.settle_timeout_s)), poll_s=1)
     drive = ProposalDriver(structured, agent, subjects, sessions or DirSessionProvider(args.session_dir), api or PublicApi(args.api_url), observer, transport=transport)
     try:
-        if hasattr(observer, "start") and not wait_then_start(observer, status or (lambda: _status(args.readyz_url)), args):
+        if hasattr(observer, "start") and not wait_then_start(observer, status or (lambda: reread._status(args.readyz_url)), args):
             return 1
-        report = soak(writes(args.seed, args.n), drive, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed, finish=getattr(observer, "finish", None))
-    except ReadyTimeout as error:
+        report = soak(writes(args.seed, args.n), drive, status=status or (lambda: reread._status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed, finish=getattr(observer, "finish", None))
+    except reread.ReadyTimeout as error:
         sys.stdout.write(f"refused: {error}\n")
         return 1
     args.out.write_text(render(report), encoding="utf-8")

@@ -13,7 +13,6 @@ from benchmark.agent_requests.build import request_id
 from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver, Transport
 from benchmark.agent_requests.signing import SignedRequest
 from benchmark.governed.soak import Json, Write
-from benchmark.oracle_client.transport import JsonClient
 
 AGENT_PRINCIPAL = "usr_gwsynsoakagent"  # the IdP accepts `usr_` and letters only
 AUDIT_PRINCIPAL = "usr_gwsynsoakaudit"
@@ -103,6 +102,7 @@ class TargetSubjects:
     """Fresh subjects on the target's bench listener (`POST /control/v1/subjects`, a copy of the default template at version 1). The credential is read from a file, never an argument."""
 
     def __init__(self, base_url: str, credential_file: Path) -> None:
+        from benchmark.oracle_client.transport import JsonClient  # the runner's own HTTP client, imported when a reader is made (A2328)
         self._http = JsonClient(base_url, token=credential_file.read_text(encoding="utf-8").strip(), timeout=10.0)
 
     def fresh(self, write: Write) -> Subject:
