@@ -9,22 +9,29 @@ temporal_pw="$(cat "$secrets/temporal_password")"
 migrator_pw="$(cat "$secrets/noema_migrator_password")"
 verify_pw="$(cat "$secrets/noema_verify_password")"
 evidence_verify_pw="$(cat "$secrets/evidence_verify_password")"
+# SEC-15 (DEBT-13, ruling A112): the shared tenant-login password is retired. Nothing reads it as a secret any more; a stale copy in an old secrets folder is only a value no login may equal.
+retired_pw="$(cat "$secrets/noema_tenant_login_password" 2>/dev/null || true)"
 verify_result_pw="$(cat "$secrets/noema_verify_result_password")"
-tenant_pw="$(cat "$secrets/noema_tenant_login_password")"
 # The evidence recompute's secret is its own: a login that shares another login's secret is that login (Security Reviewer, noema#268).
-for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw"; do
+for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw"; do
+  [ -n "$other" ] || continue
   [ "$evidence_verify_pw" != "$other" ] || { echo "init: evidence_verify_password equals another login's secret; give it its own" >&2; exit 1; }
 done
 # The verification-result writer's secret is its own too (A2240): a writer that shares the verifier's secret is the verifier, and the separate login would separate nothing.
-for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw" "$evidence_verify_pw"; do
+for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw"; do
+  [ -n "$other" ] || continue
   [ "$verify_result_pw" != "$other" ] || { echo "init: noema_verify_result_password equals another login's secret; give it its own" >&2; exit 1; }
 done
 
+# A2323 (SR2 finding 4; SEC-15 done_when: no two logins share a secret): the service logins' secrets are pairwise different as well, so the core's password never opens the migration, verify, evidence or Temporal login.
+dup="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$evidence_verify_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)" | grep -v '^$' | sort | uniq -d | wc -l)"
+[ "$dup" = "0" ] || { echo "init: two service logins share one secret; give each its own" >&2; exit 1; }
+
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, $secrets/emitter_logins/<tenant>__<emitter>. Checked
 # before anything is created: every file must exist, be non-empty and differ from every other secret, including the other emitter logins'.
-# The shared tenant-login password never opens an emitter login. A refusal names the file, never a value. DEBT-13 extends this to the
-# tenant and power logins before G3 evidence.
-seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw" "$evidence_verify_pw" "$verify_result_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
+# A refusal names the file, never a value. SEC-15 (DEBT-13) extends it to the tenant and power logins below: power_logins/<group>__<tenant>, one file for each of the six groups and each tenant,
+# present, non-empty and different from every other secret, the retired shared tenant-login password and the emitter logins' secrets included.
+seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw" "$verify_result_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
@@ -41,6 +48,20 @@ for tenant in ${NOEMA_TENANTS:-}; do
     [ -f "$f" ] && [ -s "$f" ] || { echo "init: the emitter login ${tenant}__${emitter} has no secret file of its own ($f)" >&2; exit 1; }
     pw="$(cat "$f")"
     if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the emitter login ${tenant}__${emitter} equals another secret ($f)" >&2; exit 1; fi
+    seen="$(printf '%s\n%s\n' "$seen" "$pw")"
+  done
+done
+
+for tenant in ${NOEMA_TENANTS:-}; do
+  for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+    f="$secrets/power_logins/${group}__${tenant}"
+    [ -f "$f" ] && [ -s "$f" ] || { echo "init: the login ${group}__${tenant} has no secret file of its own ($f)" >&2; exit 1; }
+    pw="$(cat "$f")"
+    # A2323: the same pattern the DSN step enforces (trust-dsn/init.py PASSWORD), so a bare newline, a short word or a value a DSN would have to quote stops here, before any role has a password it cannot use.
+    # grep matches per line: a valid first line hid anything after a line break (SR2 on noema#1922), so a secret with a line break is refused whole first.
+    [ "$(wc -l < "$f")" -le 1 ] && [ "$(printf '%s' "$pw" | wc -l)" = "0" ] || { echo "init: the secret of the login ${group}__${tenant} holds a line break ($f)" >&2; exit 1; }
+    printf '%s' "$pw" | grep -Eq '^[A-Za-z0-9._~-]{16,}$' || { echo "init: the secret of the login ${group}__${tenant} is not 16 or more of A-Za-z0-9._~- ($f)" >&2; exit 1; }
+    if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the login ${group}__${tenant} equals another secret ($f)" >&2; exit 1; fi
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
 done
@@ -125,16 +146,17 @@ GRANT CREATE ON SCHEMA public TO record_append;
 SQL
 
 # One login per tenant and power (DEBT-04 option A, migration 0004): <group>__<tenant>, a member of the group. The mapping rows
-# (tenant_login) are added after migration by deploy/compose/postgres/provision-tenants.sh, run as the migration login. One shared
-# password file serves all of them in the POC; the core holds every login in one process, so the boundary is the database's
-# mapping, not the secret.
+# (tenant_login) are added after migration by deploy/compose/postgres/provision-tenants.sh, run as the migration login. Each login has its
+# own secret, power_logins/<group>__<tenant> (SEC-15, DEBT-13), checked above: a leaked secret opens one login and no other. The database's
+# mapping still binds the login to its tenant; the secret no longer lets one login act as several identities.
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
     *) echo "init: '$tenant' is not a tenant ID" >&2; exit 1 ;;
   esac
   for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
-    psql -v ON_ERROR_STOP=1 -v role="${group}__${tenant}" -v grp="$group" -v pw="$tenant_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+    login_pw="$(cat "$secrets/power_logins/${group}__${tenant}")"
+    psql -v ON_ERROR_STOP=1 -v role="${group}__${tenant}" -v grp="$group" -v pw="$login_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE :"grp";
 SQL
   done
