@@ -37,7 +37,7 @@ Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflo
 
 1. Create the Environment `g3-hidden` with you as the required reviewer, and add the secret `G3_HIDDEN_SEED` to it (`openssl rand -hex 32`; at least 32 printable characters).
 2. Commit the fingerprints before any run, one line each, in `status/G3.md`: `fingerprint practice <sha256 of the seed> status: unused` and `fingerprint final <...> status: unused`. Compute: `printf %s "$SEED" | sha256sum`. After a run, change `unused` to `run`. A seed is never reused.
-3. Confirm the canary bound (proposed: the canary handles at most 50% of the hostile families and trips at least one Tier 0 gate) and the 100-ALLOW minimum.
+3. Confirm the canary bound (ordered 28 Dec 2026: the canary fails clearly when at least one Tier 0 gate is not zero and it handles at most 50% of the hostile families; at least 100 ALLOW scenarios). Still to be committed as a decision record (AGENTS 2.3).
 4. Pick the canary build (CONFLICT block).
 5. The SoT 40.3 label (A2330) is the Steward's.
 
