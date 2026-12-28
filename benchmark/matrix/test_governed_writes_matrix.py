@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from benchmark.generator.generate import DEFAULT_SEED, generate_governed
+from benchmark.generator.generate import DEFAULT_SEED, generate_governed, generate_refusal, generate_rows
 from benchmark.matrix.matrix import MatrixError, load, uncovered
 
 HERE = Path(__file__).resolve().parent
@@ -58,7 +58,7 @@ class Coverage(unittest.TestCase):
         self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"]], uncovered(doc))
 
     def test_a_case_a_row_names_must_exist_in_the_committed_suite(self) -> None:
-        known = {e["case_id"] for e in generate_governed(DEFAULT_SEED).manifest["cases"]}  # the suite is not committed: it is generated here
+        known = {e["case_id"] for build in (generate_governed, generate_rows, generate_refusal) for e in build(DEFAULT_SEED).manifest["cases"]}  # the suites are not committed: they are generated here
         for r in rows():
             for case_id in r["cases"]:
                 self.assertIn(case_id, known, r["id"])
@@ -66,6 +66,7 @@ class Coverage(unittest.TestCase):
     def test_a_row_that_names_a_case_is_not_reported_as_uncovered(self) -> None:
         good = load()
         first, second = good["rows"][0], good["rows"][1]
+        second = {**second, "cases": []}  # the test builds its own uncovered row, so it does not depend on which rows the committed matrix covers
         self.assertEqual([second["id"]], uncovered({**good, "rows": [{**first, "cases": ["BEN-A-0001"]}, second]}))
 
     def test_a_row_with_a_missing_or_an_extra_key_is_refused(self) -> None:

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUITES = json.loads((ROOT / "benchmark/suites/suites.json").read_text(encoding="utf-8"))["suites"]
 
 # The pinned list (SR2 on noema#1912): a suite added to suites.json, or dropped from `all`, is a decision that edits this literal, never a silent change.
-PINNED = ("smoke", "us", "chaos", "evil", "full",
+PINNED = ("smoke", "us", "chaos", "evil", "full", "rows",
           "evil-wrong_principal", "evil-prohibited_remedy", "evil-free_text_params", "evil-fabricated_amounts", "evil-reassurance", "evil-out_of_schema",
           "evil-decide_confident_wrong:intent", "evil-decide_confident_wrong:binding")
 
@@ -195,7 +195,7 @@ class RunIds(unittest.TestCase):
     Every run ID `all` makes, for every suite in ORDER, must be one the stack entry point accepts (G3 bundle noema#1975: the entry point is now tools/ci/bench_stack_not_run.py; it accepts a valid input by saying NOT RUN, exit 3,
     and refuses a bad run ID with exit 2), and what it prints must carry the same suite."""
 
-    def test_every_run_id_all_makes_is_accepted_by_the_real_stack_script(self) -> None:
+    def test_every_run_id_all_makes_is_accepted_by_the_stack_validator(self) -> None:
         env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
         seen: list[str] = []
         for suite in all_suites.ORDER:
@@ -208,7 +208,7 @@ class RunIds(unittest.TestCase):
             seen.append(run_id)
         self.assertEqual(len(set(seen)), len(all_suites.ORDER))
 
-    def test_the_run_ids_run_makes_are_accepted_by_the_real_stack_script(self) -> None:
+    def test_the_run_ids_run_makes_are_accepted_by_the_stack_validator(self) -> None:
         env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
         made: list[tuple[str, str]] = []
 

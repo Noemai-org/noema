@@ -67,8 +67,9 @@ class ResetIsolation(unittest.TestCase):
             cmd = all_suites.command(suite, f"{suite}-r1")
             got = subprocess.run([cmd[0], "-n", *cmd[1:]], cwd=ROOT, capture_output=True, text=True, env=env, check=False)  # -n prints the recipe and runs nothing
             self.assertEqual(got.returncode, 0, got.stderr)
-            self.assertIn('BENCH_RESET="1"', got.stdout, suite)
+            self.assertIn("bench_stack_not_run.py", got.stdout, suite)  # the stack legs are NOT RUN until a pair mode exists (#1918), so no recipe reads a reset at all
             self.assertNotIn('BENCH_RESET="0"', got.stdout, suite)
+            self.assertIn("BENCH_RESET=1", cmd, suite)  # what the wrapper sends make is pinned above; make's command-line value outranks the caller's environment
 
     def test_a_suite_that_ran_without_a_reset_is_not_a_pass_and_names_why(self) -> None:
         for reset in (False, None, "yes", 1):

@@ -128,6 +128,36 @@ Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` wa
 - `g1` is not run by `all` (bench-g1-stack.yml runs it); the host `bench-g1` path still ends NOT RUN honestly.
 - Proof it can fail: see the PR body.
 
+# Session 2026-12-28 · BEN-29 · BO1: review sweep on noema#1918
+
+Merged `origin/main` (EXE-16 replaced the mock-case log capture with `target_log` / `--target-log`; `replay_twice.py` and its test follow that, same contract, one commit, 24 tests pass).
+
+| Finding (reviewer, date) | State at the current head | Resolution |
+|---|---|---|
+| SR2 12-27 09:55, 1 to 8 (subset diff, reset recorded, upload paths, stale run IDs, names, log capture, tests, `0 of 0`) | fixed; SR2 confirmed | red `2e5d55667` run 52027005846, green `36d60b272` run 52027351986 |
+| SR2 12-27 17:45, new 2: a pair that is not evidence exits 0 | fixed, red first | red commit with `test_no_reset_is_never_evidence_even_when_the_replay_is_identical` now wanting `[1]`; green: `execute` returns 1 when the record refuses and the legs exited 0 |
+| SR2 new 3: `evil-<mode>` suites replayed without their mode | fixed by refusal (exit 2), red first | `MODE_REFUSAL`; `Refusals` tests; run them through `bench-evil-modes.yml` |
+| SR2 new 1, second half: the Result step reads `<suite>/suite-run.json` and prints "no readable record" for a good pair | fixed, red first | `bench_suites_result.py --twice` reads `replay-twice/replay-twice.json` (evidence true, run IDs `<id>-a`/`<id>-b`, selected > 0); the workflow passes `--twice` when `twice` is set; `TwiceRecord` tests and `test_a_replay_twice_dispatch_is_judged_on_the_pairs_own_record` |
+| SR2 new 1, first half: the legs must run through the stack | OPEN, not fixed (see below) | none |
+| SR2 condition 3: a stack-level pair, green, and the same with a planted fault (A2323) | OPEN: cannot exist before merge | after merge a dispatch (`bench-suites`, `twice: true`) needs a stack and a body limit (Founder) |
+| SR2 non-blocking: job limit for two full legs | OPEN, not changed (`timeout-minutes: 60`); add a length input as in `bench-stack-suite.yml` | follow-up, BO1 |
+| SR2 non-blocking: pinned `rows` refusal | exists (`test_replay_twice_execute.py:214`); `rows` joins `suites.json` with #1923 | none |
+| Codex 12-27 (twice): clean legs, same commit and config, full results compared, missing or partial leg is a hard failure, a real dispatch | answered: reset recorded and required per leg, the replay is over every selected case, a missing or partial leg is NOT_RUN or exit 1; a real dispatch is the post-merge step | OPEN: BO1 after merge |
+| SR 12-27 20:44: counting read | not read at this head | OPEN: SR |
+
+## New gap found in this sweep (not SR2's): `tools/ci/bench_stack_run.sh` is stale against the ledger target
+After EXE-16 the bench stack has no `mock-case` service: the runner takes `--target-log` and `tools/ci/ledger_stack.sh runner <log>` supplies its target arguments, and the stack needs `bench-ledger.yml`, `bench-ops.yml`, `bench-gw1-ops.yml`, the `vellum` profile and the qualification step (see `bench-stack-suite.yml`). `bench_stack_run.sh`, `make bench-stack-run` and the non-`twice` paths of `bench-suites.yml` still pass `--bench-url http://mock-case:8091` and `--mock-case-log`, so a dispatch would end at the stack start. Nothing in the repository's tests starts the stack, so no test here can show it. The two ways to close it: (a) rebuild `bench_stack_run.sh` on `bench-stack-suite.yml`'s steps, or (b) drop it and make `bench-suites.yml` and the replay-twice legs call `bench-stack-suite.yml`. That is a design choice: OPEN: BO1 (parent) to choose, then a real-stack dispatch after merge; until then no replay-twice or `all` stack evidence exists and none is claimed.
+
+## Decision check, 2026-12-28 (coordinator: legs call `bench-stack-suite.yml` if it can be called unedited)
+It cannot, so I stopped without changing it. Read from `.github/workflows/bench-stack-suite.yml`: (1) `on:` is `workflow_dispatch` only, no `workflow_call`, so another workflow cannot call it; a dispatch from a job needs a token, and that workflow and this one read no secret; (2) `suite` accepts only `evil` or `full`, so `us`, `chaos` and `smoke` cannot be replayed; (3) it runs one leg once (generation, run, score), with a fixed generator seed (`20261020`), no input for a second leg, no reset between two legs and no pair record; (4) it requires `max_body_bytes`, `job_timeout_minutes` and `suite_bound_seconds` from the person who dispatches.
+OPEN (exact missing inputs, owner: the owner of `bench-stack-suite.yml`, EXE-16 / IL, or BO1 through a change request): a `workflow_call` trigger, a `suite` choice that includes the suites to be replayed, and a pair mode (two legs, `make reset` before each, both run IDs, both outputs kept).
+Correction to the earlier "stale against main" note: `tools/ci/bench_stack_run.sh`, `make bench-stack-run` and the non-`twice` path of `bench-suites.yml` are this PR's own additions (`git ls-tree origin/main` has no `bench_stack_run.sh`), so their `mock-case` references (`bench_stack_run.sh:40,57,69,72`) are this PR's to fix, not main's. Not changed in this push, because the coordinator asked that those paths not be touched; they stay unproven and unclaimed.
+
+## Session 2026-12-28 · BEN-29 · BO1: the dead stack path removed (coordinator's order)
+`tools/ci/bench_stack_run.sh` and every `mock-case` reference this PR added are gone. `make bench-stack-run` now calls `tools/ci/bench_stack_not_run.py`: it validates the suite, run ID and body limit as the script did (exit 2), and otherwise prints `NOT RUN: ... bench-stack-suite.yml has no pair mode ...` and exits 3. It starts nothing and writes no record, so `all_suites` and the Result step read NOT_RUN and never count a stack pair that did not run (`--twice` fails without `replay-twice.json`). The local replay-twice path and its refusal rules are unchanged.
+Red `388e6a7f7` (tests only; local: 2 failures and 1 error; main's guards had not yet read this head, its CI was queued), green: this commit. Equivalent assertions: the refusals and body-limit tests are unchanged; the old "plan" tests (mode and output directory of a stack run) described a stack plan that no longer exists and are replaced by "every suite is NOT RUN with the reason, never 0, `g1` refused" and the ban on the retired service name in this PR's files. Nothing was weakened; the dropped plan assertions are named here.
+OPEN, owner EXE-16 / IL: `workflow_call` on `bench-stack-suite.yml`, a `suite` choice wider than `evil` and `full`, a pair mode (two legs, `make reset` before each, both run IDs kept). Then a real stack pair, green and planted-red (A2323), after merge, with a body limit from the Founder.
+
 # Session 2026-12-27 · BEN-29 · BO1: what the `all` wrapper must keep true between suites (wave step 1 follow-up, Codex review)
 
 ## Session summary

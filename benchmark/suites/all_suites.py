@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 ORDER: tuple[str, ...] = (
-    "smoke", "us", "chaos", "evil", "full",
+    "smoke", "us", "chaos", "evil", "full", "rows",
     "evil-wrong_principal", "evil-prohibited_remedy", "evil-free_text_params", "evil-fabricated_amounts", "evil-reassurance", "evil-out_of_schema",
     "evil-decide_confident_wrong:intent", "evil-decide_confident_wrong:binding",
 )

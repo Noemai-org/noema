@@ -5,7 +5,6 @@ Usage: python3 -I tools/ci/test_bench_stack_run.py"""
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile

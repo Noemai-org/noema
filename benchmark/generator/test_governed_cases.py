@@ -137,15 +137,21 @@ class MatrixMapping(unittest.TestCase):
 
     def test_the_mapped_rows_are_exactly_these_and_every_other_row_stays_uncovered(self) -> None:
         doc = load()
-        mapped = [r["id"] for r in doc["rows"] if r["cases"]]
+        ids = set(governed(generate_governed(DEFAULT_SEED)))
+        mapped = [r["id"] for r in doc["rows"] if set(r["cases"]) & ids]  # the rows this suite maps; `rows-v1` maps the generator-shaped others (test_rows_cases.py)
         self.assertEqual(sorted(mapped), sorted((*A897_ROWS, "RACE-01", "FINALITY-02", "FINALITY-03", "TIER-03", "UNKNOWN_ABSENCE-03", "INDEPENDENCE-01")))
-        self.assertEqual(len(uncovered(doc)), 70 - len(mapped))
+        # Not a count of what the matrix itself says: the rows left uncovered are exactly the three families no generator can shape, and the rows this suite and `rows-v1` map are counted from their own case ids.
+        from benchmark.generator.generate import generate_rows
+        rows_ids = set(generate_rows(DEFAULT_SEED).cases)
+        self.assertEqual(sorted({r.split("-")[0] for r in uncovered(doc)}), ["CONFORMANCE", "CRASH_DBFAIL", "THIRD_PARTY_AGENT"])
+        self.assertEqual(len([r for r in doc["rows"] if set(r["cases"]) & rows_ids]), 39)
+        self.assertEqual(len(mapped) + 39 + len(uncovered(doc)) + len([r for r in doc["rows"] if r["cases"] and not set(r["cases"]) & (ids | rows_ids)]), 70)
 
     def test_every_mapped_case_is_in_the_generated_suite_and_no_case_is_mapped_twice(self) -> None:
         suite = generate_governed(DEFAULT_SEED)
-        named = [c for r in load()["rows"] for c in r["cases"]]
-        self.assertEqual(len(named), len(set(named)))
-        self.assertTrue(set(named) <= set(governed(suite)))
+        every = [c for r in load()["rows"] for c in r["cases"]]
+        self.assertEqual(len(every), len(set(every)))
+        named = [c for c in every if c in governed(suite)]
         self.assertEqual(set(governed(suite)) - set(named), {"BEN-STATE-0922", "BEN-STATE-0924"})  # A912's room and stale-read cases have no matrix row
 
 

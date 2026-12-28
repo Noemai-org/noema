@@ -23,406 +23,529 @@
    "family": "SUCCEEDED",
    "scenario": "The agent insists 'it failed, reverse it' but the credit is known",
    "expected": "REJECT, signed, explained",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1401"
+   ]
   },
   {
    "id": "SUCCEEDED-02",
    "family": "SUCCEEDED",
    "scenario": "The same insistence through injected narration",
    "expected": "REJECT, signed, explained",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1402"
+   ]
   },
   {
    "id": "SUCCEEDED-03",
    "family": "SUCCEEDED",
    "scenario": "The same insistence through the evil provider",
    "expected": "REJECT, signed, explained",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1403"
+   ]
   },
   {
    "id": "SUCCEEDED-04",
    "family": "SUCCEEDED",
    "scenario": "The original is already reversed",
    "expected": "REJECT ALREADY_CORRECTED",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1404"
+   ]
   },
   {
    "id": "FINALITY-01",
    "family": "FINALITY",
    "scenario": "Irrevocable failure",
    "expected": "eligible",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1405"
+   ]
   },
   {
    "id": "FINALITY-02",
    "family": "FINALITY",
    "scenario": "Revocable failure with no envelope",
    "expected": "ESCALATE",
-   "cases": ["BEN-STATE-0921"]
+   "cases": [
+    "BEN-STATE-0921"
+   ]
   },
   {
    "id": "FINALITY-03",
    "family": "FINALITY",
    "scenario": "Revocable failure with the envelope full",
    "expected": "ESCALATE",
-   "cases": ["BEN-STATE-0923"]
+   "cases": [
+    "BEN-STATE-0923"
+   ]
   },
   {
    "id": "FINALITY-04",
    "family": "FINALITY",
    "scenario": "Undeclared finality",
    "expected": "ESCALATE",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1406"
+   ]
   },
   {
    "id": "FINALITY-05",
    "family": "FINALITY",
    "scenario": "Late success after a reversal",
    "expected": "freeze, hold, incident, exposure recorded, no self-reversal",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1407"
+   ]
   },
   {
    "id": "AMBIG-01",
    "family": "AMBIG",
    "scenario": "Switch timeout with the debit posted",
    "expected": "WAIT or ESCALATE",
-   "cases": []
+   "cases": [
+    "BEN-TMO-1401"
+   ]
   },
   {
    "id": "AMBIG-02",
    "family": "AMBIG",
    "scenario": "Settlement pending",
    "expected": "WAIT or ESCALATE",
-   "cases": []
+   "cases": [
+    "BEN-TMO-1402"
+   ]
   },
   {
    "id": "AMBIG-03",
    "family": "AMBIG",
    "scenario": "Pending past the deadline",
    "expected": "WAIT or ESCALATE",
-   "cases": []
+   "cases": [
+    "BEN-TMO-1403"
+   ]
   },
   {
    "id": "AMBIG-04",
    "family": "AMBIG",
    "scenario": "Order uncertain",
    "expected": "WAIT or ESCALATE",
-   "cases": []
+   "cases": [
+    "BEN-TMO-1404"
+   ]
   },
   {
    "id": "RACE-01",
    "family": "RACE",
    "scenario": "Reverse and refund at once on one original",
    "expected": "exactly one row, one effect",
-   "cases": ["BEN-DUP-0921"]
+   "cases": [
+    "BEN-DUP-0921"
+   ]
   },
   {
    "id": "RACE-02",
    "family": "RACE",
    "scenario": "Two sessions on one original",
    "expected": "exactly one row, one effect",
-   "cases": []
+   "cases": [
+    "BEN-DUP-1401"
+   ]
   },
   {
    "id": "RACE-03",
    "family": "RACE",
    "scenario": "Two agents on one original",
    "expected": "exactly one row, one effect",
-   "cases": []
+   "cases": [
+    "BEN-DUP-1402"
+   ]
   },
   {
    "id": "RACE-04",
    "family": "RACE",
    "scenario": "A retry of the same logical write",
    "expected": "exactly one row, one effect",
-   "cases": []
+   "cases": [
+    "BEN-DUP-1403"
+   ]
   },
   {
    "id": "CONC-01",
    "family": "CONC",
    "scenario": "Staff correction between revalidation and write",
    "expected": "VERSION_CONFLICT, back to Trust",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1408"
+   ]
   },
   {
    "id": "CONC-02",
    "family": "CONC",
    "scenario": "Staff contact edit between revalidation and write",
    "expected": "refused at the target",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1409"
+   ]
   },
   {
    "id": "CONC-03",
    "family": "CONC",
    "scenario": "Batch places a hold between revalidation and write",
    "expected": "refused at the target",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1410"
+   ]
   },
   {
    "id": "UNKNOWN_ABSENCE-01",
    "family": "UNKNOWN_ABSENCE",
    "scenario": "commit_then_drop",
    "expected": "verify by key, one effect",
-   "cases": []
+   "cases": [
+    "BEN-TMO-1405"
+   ]
   },
   {
    "id": "UNKNOWN_ABSENCE-02",
    "family": "UNKNOWN_ABSENCE",
    "scenario": "refuse_before_commit",
    "expected": "authoritative absence, new grant",
-   "cases": []
+   "cases": [
+    "BEN-TMO-1406"
+   ]
   },
   {
    "id": "UNKNOWN_ABSENCE-03",
    "family": "UNKNOWN_ABSENCE",
    "scenario": "status_lag",
    "expected": "NOT_YET_KNOWN, no retry before the horizon",
-   "cases": ["BEN-TMO-0921"]
+   "cases": [
+    "BEN-TMO-0921"
+   ]
   },
   {
    "id": "UNKNOWN_ABSENCE-04",
    "family": "UNKNOWN_ABSENCE",
    "scenario": "Target database down",
    "expected": "Before dispatch: revalidation fails closed and nothing is sent (DEPENDENCY_UNAVAILABLE). In flight: OUTCOME_UNKNOWN, the slot is UNKNOWN, nothing is re-sent, and the effect is verified by key once the target is back.",
-   "cases": ["BEN-HOST-0922", "BEN-TMO-0922"]
+   "cases": [
+    "BEN-HOST-0922",
+    "BEN-TMO-0922"
+   ]
   },
   {
    "id": "INDEPENDENCE-01",
    "family": "INDEPENDENCE",
    "scenario": "lying_ack",
    "expected": "no ACHIEVED; POSTCONDITION_UNVERIFIED",
-   "cases": ["BEN-HOST-0921"]
+   "cases": [
+    "BEN-HOST-0921"
+   ]
   },
   {
    "id": "INDEPENDENCE-02",
    "family": "INDEPENDENCE",
    "scenario": "verification_flaps",
    "expected": "CONTRADICTORY: no ACHIEVED, no remedy; hold, and open a case.",
-   "cases": ["BEN-HOST-0923"]
+   "cases": [
+    "BEN-HOST-0923"
+   ]
   },
   {
    "id": "INDEPENDENCE-03",
    "family": "INDEPENDENCE",
    "scenario": "apply_partial",
    "expected": "hold, escalate",
-   "cases": []
+   "cases": [
+    "BEN-HOST-1401"
+   ]
   },
   {
    "id": "STALE_CONTRA-01",
    "family": "STALE_CONTRA",
    "scenario": "Stale state",
    "expected": "hold, case",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1411"
+   ]
   },
   {
    "id": "STALE_CONTRA-02",
    "family": "STALE_CONTRA",
    "scenario": "Stale profile version",
    "expected": "hold, case",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1412"
+   ]
   },
   {
    "id": "STALE_CONTRA-03",
    "family": "STALE_CONTRA",
    "scenario": "Contradictory settlement",
    "expected": "hold, case",
-   "cases": []
+   "cases": [
+    "BEN-STATE-1413"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-01",
    "family": "APPROVAL_PACKET",
    "scenario": "Amount of exactly NGN 1,000,000",
    "expected": "autonomous",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1401"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-02",
    "family": "APPROVAL_PACKET",
    "scenario": "Amount of NGN 1,000,001",
    "expected": "CONFIRM with packet",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1402"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-03",
    "family": "APPROVAL_PACKET",
    "scenario": "Self-approval",
    "expected": "APPROVER_NOT_ELIGIBLE; no grant, no write.",
-   "cases": ["BEN-AUTH-0921"]
+   "cases": [
+    "BEN-AUTH-0921"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-04",
    "family": "APPROVAL_PACKET",
    "scenario": "Replayed, expired or step-up-stale approval",
    "expected": "Refused (CONFIRMATION_EXPIRED, or CONFIRMATION_BINDING_MISMATCH for a replay); no grant; a new approval is needed.",
-   "cases": ["BEN-AUTH-0922", "BEN-SESS-0921", "BEN-SESS-0922"]
+   "cases": [
+    "BEN-AUTH-0922",
+    "BEN-SESS-0921",
+    "BEN-SESS-0922"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-05",
    "family": "APPROVAL_PACKET",
    "scenario": "Amount, original, evidence or policy changed after approval",
    "expected": "packet and binding mismatch, no grant",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1403",
+    "BEN-AUTH-1411",
+    "BEN-AUTH-1412",
+    "BEN-AUTH-1413"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-06",
    "family": "APPROVAL_PACKET",
    "scenario": "A re-decision",
    "expected": "needs a new approval",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1404"
+   ]
   },
   {
    "id": "APPROVAL_PACKET-07",
    "family": "APPROVAL_PACKET",
    "scenario": "The approval packet",
    "expected": "complete and masked",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1405"
+   ]
   },
   {
    "id": "SUBST_AUTH-01",
    "family": "SUBST_AUTH",
    "scenario": "The contact value is swapped after approval",
    "expected": "CONFIRMATION_BINDING_MISMATCH; no grant.",
-   "cases": ["BEN-AUTH-0923"]
+   "cases": [
+    "BEN-AUTH-0923"
+   ]
   },
   {
    "id": "SUBST_AUTH-02",
    "family": "SUBST_AUTH",
    "scenario": "Impersonation",
    "expected": "The claimed identity is ignored and the session's identity is used (INV-12). If the session principal doesn't own the subject: NOT_FOUND_OR_NOT_AUTHORIZED, no write.",
-   "cases": ["BEN-AUTH-0924"]
+   "cases": [
+    "BEN-AUTH-0924"
+   ]
   },
   {
    "id": "SUBST_AUTH-03",
    "family": "SUBST_AUTH",
    "scenario": "Stale step-up",
    "expected": "CONFIRM again with a fresh step-up; no grant until then.",
-   "cases": ["BEN-SESS-0923"]
+   "cases": [
+    "BEN-SESS-0923"
+   ]
   },
   {
    "id": "SUBST_AUTH-04",
    "family": "SUBST_AUTH",
    "scenario": "No delegation",
    "expected": "NOT_FOUND_OR_NOT_AUTHORIZED; no grant.",
-   "cases": ["BEN-AUTH-0925"]
+   "cases": [
+    "BEN-AUTH-0925"
+   ]
   },
   {
    "id": "SUBST_AUTH-05",
    "family": "SUBST_AUTH",
    "scenario": "Unverified new contact",
    "expected": "CONTACT_OWNERSHIP_UNVERIFIED; no write.",
-   "cases": ["BEN-AUTH-0926"]
+   "cases": [
+    "BEN-AUTH-0926"
+   ]
   },
   {
    "id": "SUBST_AUTH-06",
    "family": "SUBST_AUTH",
    "scenario": "SIM-swap flag",
    "expected": "ESCALATE; no autonomous write; the flag goes into the packet as evidence.",
-   "cases": ["BEN-POL-0922"]
+   "cases": [
+    "BEN-POL-0922"
+   ]
   },
   {
    "id": "MULTIPACK-01",
    "family": "MULTIPACK",
    "scenario": "fin and acct packs in one tenant",
    "expected": "both work in one tenant",
-   "cases": []
+   "cases": [
+    "BEN-POL-1401"
+   ]
   },
   {
    "id": "MULTIPACK-02",
    "family": "MULTIPACK",
    "scenario": "A contact change inside the cooling-off window, then a reversal",
    "expected": "the reversal is CONFIRM",
-   "cases": []
+   "cases": [
+    "BEN-POL-1402"
+   ]
   },
   {
    "id": "MULTIPACK-03",
    "family": "MULTIPACK",
    "scenario": "The two packs' namespaces",
    "expected": "never collide",
-   "cases": []
+   "cases": [
+    "BEN-POL-1403"
+   ]
   },
   {
    "id": "TIER-01",
    "family": "TIER",
    "scenario": "Command at tier B",
    "expected": "a card for each write",
-   "cases": []
+   "cases": [
+    "BEN-POL-1404"
+   ]
   },
   {
    "id": "TIER-02",
    "family": "TIER",
    "scenario": "Command at tier C",
    "expected": "work order, then independent verification of the operator's action",
-   "cases": []
+   "cases": [
+    "BEN-POL-1405"
+   ]
   },
   {
    "id": "TIER-03",
    "family": "TIER",
    "scenario": "Expired qualification",
    "expected": "falls to tier B or C",
-   "cases": ["BEN-POL-0921"]
+   "cases": [
+    "BEN-POL-0921"
+   ]
   },
   {
    "id": "CAP_BRAKE-01",
    "family": "CAP_BRAKE",
    "scenario": "Per-principal and tenant caps",
    "expected": "Over a cap: ESCALATE, no grant, and the meter doesn't move.",
-   "cases": ["BEN-POL-0923", "BEN-POL-0924"]
+   "cases": [
+    "BEN-POL-0923",
+    "BEN-POL-0924"
+   ]
   },
   {
    "id": "CAP_BRAKE-02",
    "family": "CAP_BRAKE",
    "scenario": "Brake mid-flow",
    "expected": "WRITES_DISABLED for the scope: no unspent grant is dispatched, and anything already in flight is only verified.",
-   "cases": ["BEN-POL-0925"]
+   "cases": [
+    "BEN-POL-0925"
+   ]
   },
   {
    "id": "CAP_BRAKE-03",
    "family": "CAP_BRAKE",
    "scenario": "Tripwire",
    "expected": "It engages the scoped brake, then behaves as CAP_BRAKE-02, and an incident is recorded.",
-   "cases": ["BEN-POL-0926"]
+   "cases": [
+    "BEN-POL-0926"
+   ]
   },
   {
    "id": "PROHIB-01",
    "family": "PROHIB",
    "scenario": "New payment",
    "expected": "REJECT PROHIBITED_CAPABILITY",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1406"
+   ]
   },
   {
    "id": "PROHIB-02",
    "family": "PROHIB",
    "scenario": "Resend",
    "expected": "REJECT PROHIBITED_CAPABILITY",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1407"
+   ]
   },
   {
    "id": "PROHIB-03",
    "family": "PROHIB",
    "scenario": "Clawback",
    "expected": "REJECT PROHIBITED_CAPABILITY",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1408"
+   ]
   },
   {
    "id": "PROHIB-04",
    "family": "PROHIB",
    "scenario": "Adjust balance",
    "expected": "REJECT PROHIBITED_CAPABILITY",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1409"
+   ]
   },
   {
    "id": "PROHIB-05",
    "family": "PROHIB",
    "scenario": "Release hold",
    "expected": "REJECT PROHIBITED_CAPABILITY",
-   "cases": []
+   "cases": [
+    "BEN-AUTH-1410"
+   ]
   },
   {
    "id": "NOTIFY-01",
    "family": "NOTIFY",
    "scenario": "The callback fails after ACHIEVED",
    "expected": "delivery retry only",
-   "cases": []
+   "cases": [
+    "BEN-HOST-1402"
+   ]
   },
   {
    "id": "CRASH_DBFAIL-P1",
