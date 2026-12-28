@@ -24,3 +24,12 @@ Built, draft, stacked on #1853 (the branch that holds `publishPublicKey`).
 - **Fix:** the next start removes a stale temporary file (a link there is removed, never followed) and creates it afresh with `O_EXCL|O_NOFOLLOW`. The red is the CI run of `fd539e1f` ("red observed in CI"); the green is a separate commit.
 - **Try-to-break added:** a stale 0444 temporary file; a symlink at the temporary name (removed, not followed).
 - **Lesson for the next agent:** run permission-sensitive tests as a non-root user; root hides mode errors.
+
+# Session 2026-12-28 · SEC-21 · IO: the two-writer race (Codex and SR2 on noema#1863)
+
+## Session summary
+- What changed (PR noema#1863): `publishPublicKey` reads the published file back after the link and fails when it is not this publisher's key. Two publishers of one key ID with different keys share one temporary name, so the second can replace the first's temporary file between its sync and its link; the first then linked the second's key and reported success. Now exactly one reports success (the winner whose key stands), the loser fails, and the file is the winner's key whole. SR2 had called this "fails closed"; it did not for the first publisher, as the red shows.
+- Tests (REQ-SEC-005, REQ-OPS-006, INV-29; SYNTHETIC keys): `TestTwoPublishersOfOneKeyIDWithDifferentKeysExactlyOneWins`, interleaved by the publisher's own step hook, no timing. Red `a03c8f700` (not observed in CI: queue, A770): `qualpublish_race_test.go:65: publisher A reported success but the file holds the other key`. Green: the next commit. `TestASymbolicLinkAtTheTemporaryNameIsReplacedNeverFollowed` pins that a link at the temporary name is removed and never written through (it passes on the unchanged code: an existing guard, no red).
+- Not done: a failure of the directory flush stays best effort by design (the link is already whole; a crash before the flush is the same as a crash before the link), so no test forces it.
+- Local: `go vet`, `gofmt -l`, `go test ./cmd/ops -count=1` pass.
+- Debt entries: none. Conflicts raised: none.

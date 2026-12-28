@@ -118,6 +118,11 @@ func publishPublicKey(dir, keyID string, pub []byte) error {
 		}
 		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
 	}
+	// The temporary name is shared by every publisher of this key ID, so a second publisher may have replaced the file between this one's sync and its link: what was linked is then the other's key. The
+	// published file is read back, and a publisher whose own key is not what stands there fails (A2225; the loser fails, the file is the winner's whole).
+	if cerr := checkPublished(path, keyID, want); cerr != nil {
+		return cerr
+	}
 	publishStep("linked")
 	if err := os.Remove(tmp); err != nil {
 		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
