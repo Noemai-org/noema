@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	qualtier "github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/alerting"
@@ -168,7 +169,7 @@ func TestOBS04HotPathSpend(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd := controller.SpendCommand{Grant: sg.Grant, IdempotencyKey: keyOf("fin.transaction:" + record), LogicalAction: logicalWrite, GovernedWrite: true,
+		cmd := controller.SpendCommand{Tier: controller.TierCheck{ConnectorRef: s.trust.step.ConnectorRef, Command: s.trust.step.ConnectorCommand, Min: qualtier.Tier(s.trust.step.MinConnectorTier), Need: qualtier.NeedAutonomous}, Grant: sg.Grant, IdempotencyKey: keyOf("fin.transaction:" + record), LogicalAction: logicalWrite, GovernedWrite: true,
 			Facts: &controller.DispatchFacts{Mode: "AUTONOMOUS", QualifiedTier: "A", QualificationCurrent: true, Correction: true}}
 		l.time(func() {
 			res, err := led.Spend(ctx, cmd)
