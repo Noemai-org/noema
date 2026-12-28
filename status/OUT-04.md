@@ -257,3 +257,20 @@ Decision required from: the Architect
 - Exact next step: SR reads the merge; confirm with HO that nothing else should follow ESCALATING for this reason.
 - Open questions (HO): does the handoff arrivals round pick up an ESCALATE with EVALUATION_FAILED unchanged?
 - Do not touch: HO's branches.
+
+# Session 2026-12-28 13:00 WAT · OUT-04 · corrections to the lines above (answer to SR2 and C1)
+
+Earlier sections are kept as written; these lines say which of them no longer hold at head `994686210`.
+
+| Earlier line | Now |
+|---|---|
+| "not pushed, no pull request yet" (sessions of 24 and 25 Dec) | Pushed; this is noema#1940, Draft, base `main`. |
+| "The code was added in place to `enums.v1`, `v2` and `v3`" and the audit row naming `enums.v1` to `enums.v4` | Superseded (AGENT-15, SR2 and C1): `EVALUATION_FAILED` is in the next version, `contracts/schemas/enums.v6.json` (`7b344ab3c`), and `enums.v1` to `enums.v5` and `errors.v5` are unchanged. Tests: `tools/contracts/test_a2315_enums_v6.py`. |
+| T10 clause for `EVALUATION_FAILED` and `trust/intake/a2315_t10_test.go` | Removed at `994686210`: main (noema#1942, A2309) has no handoff start and no A1256 continuation. docs#457 still names the clause; the CONFLICT block is on the PR. |
+| `StartHandoff`, `startOwed`, the issued-grant carry-over | Removed at `994686210`; the handoff is the ESCALATE decision on the Record (A1906). |
+
+Allowlist actually touched (read from the branch's file list): `contracts/`, `tools/contracts/`, `tools/codegen/shape_refusals.json`, `trust/decide`, `trust/intake`, `orchestrator/` and its Trust adapter, `orchestrator/investigations`, `cmd/core` (wait files), generated types.
+
+Deploy order: readers of `enums.v6` and of the Decision Record first (they refuse an unknown reason code), then Trust and the core.
+
+Still open: A2323 (a composed-core run of a failed evaluation to ESCALATED; the evaluation in these tests is a double), the Architect's choice on the CONFLICT block, a fresh SR, SR2 and C1 read of the #1942 merge, and HO's answer on the arrivals round.
