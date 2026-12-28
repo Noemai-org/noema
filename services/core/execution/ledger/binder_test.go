@@ -232,3 +232,48 @@ func TestA1437ASlotReadWithNoLoginOrNoDeadlineIsAnErrorNeverAnAnswer(t *testing.
 		t.Errorf("an empty key: held %v, %v; want an error", held, err)
 	}
 }
+
+// EXE-05 (REQ-EXE-009, INV-31, INV-37): SlotHeld answers what the spend of a new grant would meet. A DISPATCHED slot is held, and stays held after a finding of absence, because the finding does not
+// release it: the spend still refuses. An APPLIED slot is held too. A slot never reserved, and one that was released, are free.
+func TestSlotHeldAnswersWhatTheSpendWouldMeet(t *testing.T) {
+	w := newWorld(t)
+	r := w.storeBinder()
+	want := func(what string, held bool) {
+		t.Helper()
+		if got, err := r.SlotHeld(ctx(t), tenant, "orig:TX1"); err != nil || got != held {
+			t.Fatalf("%s: held %v, %v; want %v", what, got, err, held)
+		}
+	}
+	want("never reserved", false)
+	if res, err := w.led.Spend(ctx(t), governedSpend(slotGrant(w, t, 1, "orig:TX1"), "SYNTHETIC_ONCE")); err != nil || !res.Spent {
+		t.Fatalf("spend: %+v, %v", res, err)
+	}
+	want("dispatched", true)
+	w.plantFinding(t, "fnd_absent", "orig:TX1", "EFFECT_ABSENT_CONFIRMED", "1 second")
+	want("dispatched, the effect found absent", true)
+	if res, err := w.led.Spend(ctx(t), governedSpend(slotGrant(w, t, 2, "orig:TX1"), "SYNTHETIC_ONCE")); err != nil || res.Spent || res.SlotAnswer == "" {
+		t.Fatalf("the spend of a second grant: %+v, %v; want refused by the slot", res, err)
+	}
+	for state, held := range map[string]bool{"APPLIED": true, "UNKNOWN": true, "RELEASED": false} {
+		tx, err := w.admin.Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range []string{`SET LOCAL session_replication_role = replica`, `ALTER TABLE effect_slot DROP CONSTRAINT IF EXISTS effect_slot_release_evidence`, `UPDATE effect_slot SET state = '` + state + `'`} { // planted: only the read is tested
+			if _, err := tx.Exec(ctx(t), q); err != nil {
+				t.Fatalf("%s: %v", state, err)
+			}
+		}
+		if err := tx.Commit(ctx(t)); err != nil {
+			t.Fatal(err)
+		}
+		want(state, held)
+	}
+	r.Pool = nil
+	if held, err := r.SlotHeld(ctx(t), tenant, "orig:TX1"); err == nil || held {
+		t.Errorf("no login: held %v, %v; want an error", held, err)
+	}
+	if held, err := w.storeBinder().SlotHeld(context.Background(), tenant, "orig:TX1"); err == nil || held {
+		t.Errorf("no deadline: held %v, %v; want an error", held, err)
+	}
+}

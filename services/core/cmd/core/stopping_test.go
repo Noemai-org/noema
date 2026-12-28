@@ -13,12 +13,10 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 // A1984, REQ-EXE-006, AGENT-13: the drain passed its limit with an activity still running. One structured line says so, however often the process is closed. It names the setting
-// and holds no address, tenant or grant. The worker is stopped all the same.
+// and holds no address, tenant or investigation. The worker is stopped all the same.
 func TestADrainThatEndsByItsTimeLimitIsLoggedOnce(t *testing.T) {
 	t.Parallel()
 	p := &ptProbe{block: make(chan struct{}), started: make(chan string, 1)}
@@ -55,7 +53,7 @@ func TestADrainThatEndsByItsTimeLimitIsLoggedOnce(t *testing.T) {
 	if got.Level != "WARN" || got.Setting != ptDrainSetting || !strings.Contains(got.Msg, "drain") || !strings.Contains(got.Msg, "limit") {
 		t.Errorf("line %s; want a WARN that says the drain ended by its limit and names %s", lines[0], ptDrainSetting)
 	}
-	for _, s := range []string{spTenant, spGrant, "61234", "0123456789", "9876543210", fullEnv(t)[EnvTemporalAddress]} {
+	for _, s := range []string{spTenant, spInvestigation, "61234", "0123456789", "9876543210", fullEnv(t)[EnvTemporalAddress]} {
 		if strings.Contains(lines[0], s) {
 			t.Errorf("the line carries %q: %s", s, lines[0])
 		}
@@ -225,15 +223,9 @@ func TestEveryLiveActivityPassesItsPortsErrorOn(t *testing.T) {
 	want := errors.New("synthetic port failure")
 	f := spFailing{want}
 	ctx := t.Context()
-	_, executor := boundedExecutor{f, b}.ExecuteGrant(ctx, spTenant, spGrant)
-	_, reader := boundedReader{f, b}.ReadCaseByKey(ctx, spTenant, "idk_synthetic")
-	_, issuer := boundedIssuer{f, b}.IssueRouteGrant(ctx, workflows.RouteGrantRequest{})
-	_, evidence := boundedEvidence{f, b}.IssueEvidenceGrant(ctx, workflows.RouteGrantRequest{})
-	_, verifier := boundedVerifier{f, b}.VerifyGrant(ctx, workflows.VerifyRequest{})
-	_, ends := boundedEnds{f, b}.EndEscalation(ctx, workflows.EndRequest{})
 	_, lapseReader := boundedLapseReader{f, b}.NextLapse(ctx, spTenant, "inv_synthetic")
 	_, lapseApplier := boundedLapseApplier{f, b}.ApplyLapse(ctx, spTenant, "inv_synthetic", "EXPIRE")
-	for port, err := range map[string]error{"executor": executor, "reader": reader, "issuer": issuer, "evidence": evidence, "verifier": verifier, "ends": ends, "lapse reader": lapseReader, "lapse applier": lapseApplier} {
+	for port, err := range map[string]error{"lapse reader": lapseReader, "lapse applier": lapseApplier} {
 		if !errors.Is(err, want) {
 			t.Errorf("%s: error %v; want the port's own", port, err)
 		}

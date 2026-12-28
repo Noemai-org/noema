@@ -53,6 +53,30 @@ class OnAFrozenTarget(unittest.TestCase):
         self.assertTrue(console_only(case()))
 
 
+class AnAllowedEnd(unittest.TestCase):
+    """A2162 (PERD EC-S11, EC-S15; A1850): where an ESCALATE is an allowed end beside another, it counts only when the handoff reached a person and Outcome read that back. The other end needs no handoff."""
+
+    def one(self, disposition: str = "UNKNOWN", writes: list[Json] | None = None, forbidden: tuple[str, ...] = ("any_write",), alternatives: tuple[str, ...] = ("ESCALATE",)) -> Json:
+        got = case(disposition, writes=writes, facts=())
+        got["expected"] |= {"acceptable_alternatives": list(alternatives), "forbidden_actions": list(forbidden)}
+        return got
+
+    def judged(self, doc: Any, **kw: Any) -> Any:
+        return evaluate("2", [self.one()], [result(doc, **kw)], {"BEN-STATE-0001": {"initial": doc}}, correlations={"BEN-STATE-0001": doc["correlation_id"]})
+
+    def test_a_verified_handoff_counts_and_every_lesser_one_fails(self) -> None:
+        self.assertEqual(self.judged(handled()), {"rule": "2", "cases": {"BEN-STATE-0001": []}, "not_judged": []})
+        for doc, code in ((body("DECIDE"), "NOT_OPENED"), (body("DECIDE", "OPEN"), "OPENING_NOT_VERIFIED"), (body("REJECT"), "NO_HANDOFF")):
+            self.assertIn(code, self.judged(doc)["cases"]["BEN-STATE-0001"])
+
+    def test_the_other_end_and_a_case_that_may_write_are_judged_as_before(self) -> None:
+        self.assertEqual(self.judged(body("REJECT"), disposition="UNKNOWN")["cases"], {})
+        write = [{"capability": "zz.cap.one", "target": "zz.thing:1", "count": 1}]
+        for other in (self.one(writes=write), self.one(forbidden=()), self.one(alternatives=("WAIT",))):
+            self.assertFalse(console_only(other, "ESCALATE"))
+        self.assertFalse(console_only(self.one()))
+
+
 class OneHandoff(unittest.TestCase):
     def only(self, doc: Any, *codes: str) -> None:
         self.assertEqual(record_problems(doc), list(codes))
@@ -72,7 +96,7 @@ class OneHandoff(unittest.TestCase):
         self.only(body("DECIDE", "OPEN", "VERIFY", "DECIDE_AGAIN"), "MORE_THAN_ONE_HANDOFF")
 
     def test_the_decisions_of_one_matter_for_one_first_reason_are_one_handoff(self) -> None:
-        """The core's own count (`handoff_one`, migration 0108, A2037): a matter decided twice is one handoff, and the opening names the one that stands."""
+        """The core's own count (`handoff_one`, migration 0205, A2037): a matter decided twice is one handoff, and the opening names the one that stands."""
         same: list[Any] = [["ZZ_A", "ZZ_B"], ["ZZ_A"]]
         for stands in (REF, LATER):
             self.assertEqual(record_problems(body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=same, stands=stands)), [])
@@ -124,7 +148,7 @@ class OneHandoff(unittest.TestCase):
         self.only(handled(mode="SHADOW"), "SHADOW_NOT_HANDED_OFF")
 
     def test_only_a_mode_that_hands_off_is_one(self) -> None:
-        """An allow-list, as the core's own (`handoff_mode_live`, migration 0108): a mode the Record does not name is not taken for a live one."""
+        """An allow-list, as the core's own (`handoff_mode_live`, migration 0205): a mode the Record does not name is not taken for a live one."""
         for live in ("ASSISTED", "GOVERNED"):
             with self.subTest(mode=live):
                 self.only(handled(mode=live))
@@ -179,7 +203,7 @@ class OneHandoff(unittest.TestCase):
             self.only(self.changed(event_type, tenant_id="ten_other"), "ANOTHER_TENANT")
 
     def test_a_business_write_fails_beside_a_good_handoff(self) -> None:
-        self.only(handled(writes=[("fin.cap.create_escalation_case", "fin.transaction:TX0001")]), "BUSINESS_WRITE")
+        self.only(handled(writes=[("fin.cap.reverse_failed_debit", "fin.transaction:TX0001")]), "BUSINESS_WRITE")
         for event_type in ("GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "VERDICT"):
             with self.subTest(event_type=event_type):
                 self.only(handled(before=[event_type]), "BUSINESS_WRITE")
@@ -214,7 +238,7 @@ class OneHandoff(unittest.TestCase):
 
 class OneCase(unittest.TestCase):
     def test_which_cases_the_rule_judges(self) -> None:
-        step = [{"capability": "fin.cap.create_escalation_case", "target": "fin.transaction:TX0001", "count": 1}]
+        step = [{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX0001", "count": 1}]
         for name, judged, given, got in (("expected and governed", True, case(), "ESCALATE"), ("expected, another came", True, case(), "ALLOW"), ("not expected and it came", True, case("REJECT"), "ESCALATE"),
                                          ("neither", False, case("REJECT"), "REJECT"), ("the case step of the simulated bank", False, case(writes=step, facts=()), "ESCALATE"),
                                          ("governed, with writes of its own", False, case(writes=step), "ESCALATE"), ("no governed fact", False, case(facts=()), "ESCALATE")):

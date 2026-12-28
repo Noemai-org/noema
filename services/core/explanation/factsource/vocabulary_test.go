@@ -17,9 +17,8 @@ func vocabulary(edit func(map[string]any)) []byte {
 	kind := func(id, grouping string) map[string]any { return map[string]any{"id": id, "grouping": grouping} }
 	amount := kind("order.total", "subject.amount")
 	amount["unit_ref"] = "XTS"
-	doc := map[string]any{"schema_version": "1.0", "pack_id": "zz", "label": "SYNTHETIC",
-		"fact_kinds": []any{amount, kind("order.holder", "subject.identifier_suffix"), kind("order.placed", "subject.time"),
-			kind("ticket.ref", "case.reference"), kind("ticket.team", "case.team"), kind("ticket.due", "case.committed_time")},
+	doc := map[string]any{"schema_version": "2.0", "pack_id": "zz", "label": "SYNTHETIC",
+		"fact_kinds":             []any{amount, kind("order.holder", "subject.identifier_suffix"), kind("order.placed", "subject.time")},
 		"identifier_suffix_word": map[string]any{"en": "ending", "en-NG": "wey end"}}
 	if edit != nil {
 		edit(doc)
@@ -41,7 +40,7 @@ func packData(t *testing.T, raw []byte) factsource.PackData {
 	if err := json.Unmarshal([]byte(`[{"locale":"en","number":"#,###","date":"D MMM YYYY","time":"HH:mm"}]`), &formats); err != nil {
 		t.Fatal(err)
 	}
-	return factsource.PackData{PackID: "zz", Vocabulary: raw, Units: units, LocaleFormats: formats, Zone: time.UTC, OwnerQueues: map[string]string{"Q": "Desk"}}
+	return factsource.PackData{PackID: "zz", Vocabulary: raw, Units: units, LocaleFormats: formats, Zone: time.UTC}
 }
 
 func gap(t *testing.T, err error) string {
@@ -58,7 +57,7 @@ func TestAWholeConfigComesFromThePacksData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := factsource.Kinds{Amount: "order.total", Suffix: "order.holder", Time: "order.placed", CaseRef: "ticket.ref", CaseTeam: "ticket.team", CaseClock: "ticket.due"}
+	want := factsource.Kinds{Amount: "order.total", Suffix: "order.holder", Time: "order.placed"}
 	if c.Kinds != want || c.Formats.Suffix != "wey end {digits}" {
 		t.Fatalf("kinds %+v suffix %q", c.Kinds, c.Formats.Suffix)
 	}
@@ -109,13 +108,17 @@ func TestAVocabularyOutsideItsClosedShapeIsRefused(t *testing.T) {
 		"an unknown grouping":         func(m map[string]any) { second(m)["grouping"] = "subject.name" },
 		"a grouping twice":            func(m map[string]any) { second(m)["grouping"] = "subject.time" },
 		"one id twice":                func(m map[string]any) { second(m)["id"] = "order_total" },
-		"a case kind missing":         func(m map[string]any) { m["fact_kinds"] = kinds(m)[:5] },
-		"an amount with no unit":      func(m map[string]any) { delete(first(m), "unit_ref") },
-		"a unit the pack lacks":       func(m map[string]any) { first(m)["unit_ref"] = "ZZZ" },
-		"a unit on another kind":      func(m map[string]any) { second(m)["unit_ref"] = "XTS" },
-		"a word with a figure":        func(m map[string]any) { m["identifier_suffix_word"] = map[string]any{"en": "ending 12"} },
-		"a word with a placeholder":   func(m map[string]any) { m["identifier_suffix_word"] = map[string]any{"en": "{digits}"} },
-		"an empty word":               func(m map[string]any) { m["identifier_suffix_word"] = map[string]any{"en": " "} },
+		"a place missing":             func(m map[string]any) { m["fact_kinds"] = kinds(m)[:2] },
+		"a fact about a work item": func(m map[string]any) {
+			m["fact_kinds"] = append(kinds(m), map[string]any{"id": "ticket.ref", "grouping": "case.reference"})
+		},
+		"version 1":                 func(m map[string]any) { m["schema_version"] = "1.0" },
+		"an amount with no unit":    func(m map[string]any) { delete(first(m), "unit_ref") },
+		"a unit the pack lacks":     func(m map[string]any) { first(m)["unit_ref"] = "ZZZ" },
+		"a unit on another kind":    func(m map[string]any) { second(m)["unit_ref"] = "XTS" },
+		"a word with a figure":      func(m map[string]any) { m["identifier_suffix_word"] = map[string]any{"en": "ending 12"} },
+		"a word with a placeholder": func(m map[string]any) { m["identifier_suffix_word"] = map[string]any{"en": "{digits}"} },
+		"an empty word":             func(m map[string]any) { m["identifier_suffix_word"] = map[string]any{"en": " "} },
 	} {
 		if _, err := factsource.ConfigFromPack("en", packData(t, vocabulary(edit))); !errors.Is(err, factsource.ErrConfig) {
 			t.Errorf("%s: %v", name, err)

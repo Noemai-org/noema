@@ -38,6 +38,8 @@ DOCKER = """#!/usr/bin/env python3
 import json, os, sys
 open(os.environ["CALLS"], "a").write(json.dumps(sys.argv[1:]) + "\\n")
 if "closes-at" in sys.argv: print("none")
+if sys.argv[-3:] == ["ps", "-q", "bench-runner"]: print("c1")  # the runner is running and not paused (A2141)
+if sys.argv[1] == "inspect": print("true false")
 if "-f" in sys.argv[sys.argv.index("logs"):] if "logs" in sys.argv else False: os.execv("/bin/sleep", ["sleep", "20"])
 """
 
@@ -127,12 +129,12 @@ class Gw1Suite(unittest.TestCase):
         self.assertEqual([True, True], [all(word in lines[i - 1] for word in ("SYNTHETIC", "A2186", "OD-P-321")) for i in first], "each job says that they are SYNTHETIC and who approved them")
 
     def test_no_other_file_gives_an_operator_a_value(self) -> None:
-        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the two bench workflows and nowhere else."""
+        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the bench workflows (A2233, A2267) and nowhere else."""
         given = re.compile(r"NOEMA_OPS_OPERATOR_(?:(?:MAX_LIFETIME|SKEW|STEPUP_MAX_AGE)_SECONDS\"?(?:\s*[:=]\s*[\"']?\d|:?[-=]\d)|STEPUP_(?:ALLOWED|POSSESSION)_AMR\"?(?:\s*[:=]\s*[\"']?\w|:?[-=]\w))")
         tests = re.compile(r"(^|/)test_[^/]*$|_test\.go$")
         files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
         found = [f for f in files if f and not tests.search(f) and (ROOT / f).is_file() and given.search((ROOT / f).read_text(errors="replace"))]
-        self.assertEqual([".github/workflows/bench-g1-stack.yml", ".github/workflows/bench-gw1-stack.yml"], sorted(found))
+        self.assertEqual([f".github/workflows/bench-{n}.yml" for n in ("evil-modes", "g1-stack", "g2-run", "gw1-stack", "smoke-pr", "stack-suite")], sorted(found))  # EXE-16: the stacks that write, and the two of main that still carry them
         for text in ('NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"', "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS=300", "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-60}", "NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS=300", 'NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: "synthetic"', "${NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR:-synthetic}"):
             self.assertRegex(text, given)
 
@@ -257,6 +259,7 @@ class Gw1HandoffsOverlay(unittest.TestCase):
         env = cfg["services"]["ops"]["environment"]
         self.assertEqual({**values, "NOEMA_OPS_OPERATOR_KEY_DIR": "/run/operator-keys", "NOEMA_OPS_MODE_EVIDENCE_DIR": "/run/mode-evidence", "NOEMA_PACK_DIR": "/run/packs"},
                          {k: env[k] for k in (*values, "NOEMA_OPS_OPERATOR_KEY_DIR", "NOEMA_OPS_MODE_EVIDENCE_DIR", "NOEMA_PACK_DIR")})
+        self.assertEqual("bench", env.get("NOEMA_PROFILE"))  # A2236: with any other profile, or none, the core refuses the synthetic login and these stacks' values
         # A2116: a GW1 tenant is bound to two packs, so the operator's route reads both, as the core and the provisioning command do. With one, it refuses GOVERNED for a capability of the other.
         sets = {k: env.get(k) for k in ("NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS")}
         self.assertEqual({"NOEMA_PACK_SET_ROOT": "/run/pack-set", "NOEMA_PACK_SET_MANIFESTS": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"}, sets)
@@ -267,6 +270,21 @@ class Gw1HandoffsOverlay(unittest.TestCase):
             self.assertTrue(findings(broken), f"no finding for: {name}")
         for name in values:
             self.assertNotEqual(0, self.config(OVERLAY.name, **{**values, name: ""}).returncode, f"{name} has no default")
+
+    def test_no_deployable_profile_carries_the_synthetic_login(self) -> None:
+        """A2236 (INV-12): dev, ci and demo hold no operator setting, no synthetic factor and no profile that would let the core take one, even with the bench's values in the environment."""
+        values = {**TOKEN, "NOEMA_PROFILE": "bench"}
+        for profile in ("dev", "ci", "demo"):
+            with self.subTest(profile):
+                done = subprocess.run(["docker", "compose", "-f", str(COMPOSE / "docker-compose.yml"), "--profile", profile, "config", "--format", "json"], capture_output=True, text=True, timeout=60, env={**os.environ, **values})
+                self.assertEqual(0, done.returncode, done.stderr[:400])
+                services = json.loads(done.stdout)["services"]
+                self.assertTrue(services)
+                for name, svc in services.items():
+                    env, command = svc.get("environment") or {}, [str(c) for c in (svc.get("command") or [])]
+                    self.assertNotIn(env.get("NOEMA_PROFILE"), ("bench", "test"), name)
+                    self.assertEqual([], [k for k, v in env.items() if k in TOKEN or v == "synthetic"], name)
+                    self.assertEqual([], [c for c in command if c == "synthetic" or c.startswith(("--profile", "--operator-"))], name)
 
     def test_the_stack_does_not_start_without_the_operators_keys(self) -> None:  # read from the file: Compose versions print this setting differently
         keys = next(v for v in yaml.safe_load(OVERLAY.read_text())["services"]["ops"]["volumes"] if isinstance(v, dict))

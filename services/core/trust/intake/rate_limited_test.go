@@ -121,27 +121,6 @@ func TestTheRateQueryNamesTheEvaluation(t *testing.T) {
 	}
 }
 
-// A1968: the hourly limit never blocks a handoff. A step of the handoff plan is not asked about, even when the person has used the hour up; every other capability of the set still is, and
-// a set that holds both is refused for the other one alone.
-func TestA1968TheRateIsNeverAskedAboutAHandoffStep(t *testing.T) {
-	rf := &rateFake{over: map[string]bool{tCreateCap: true}}
-	ev, f := writeEv(t, []string{tCreateCap}, rf)
-	ev.svc.Escalation = planSet{tCreateCap: true}
-	_, trace := run(t, ev, decide.T11Policy)
-	wentOn(t, "a handoff step over the rate", trace, decide.T11Policy)
-	if len(rf.asked) != 0 || !f.called("Evaluate") {
-		t.Fatalf("asked %+v; want no question about a handoff step, and the policy asked", rf.asked)
-	}
-	rf = &rateFake{over: map[string]bool{tCreateCap: true, tWriteCap: true}}
-	ev, _ = writeEv(t, []string{tCreateCap, tWriteCap}, rf)
-	ev.svc.Escalation = planSet{tCreateCap: true}
-	d, trace := run(t, ev, decide.T11Policy)
-	stopped(t, "another write over the rate", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"}, rejectLayers)
-	if len(rf.asked) != 1 || rf.asked[0].CapabilityID != tWriteCap {
-		t.Fatalf("asked %+v; want one question, about the write that is not a handoff step", rf.asked)
-	}
-}
-
 // A1968: the limit never turns a handoff into a refusal. A person who has used the hour up and whose request goes to a person anyway (the policy, the governed gate or a clock says so) gets the
 // ESCALATE that a person under the limit gets; what would go on to a write is refused.
 func TestA1968ARequestThatGoesToAPersonIsNotRefusedForTheRate(t *testing.T) {

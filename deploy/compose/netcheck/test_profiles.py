@@ -2,8 +2,12 @@
 """The two decisions behind the per-profile runtime probes (matrix.py, check 9), offline. SYNTHETIC inputs. They must pass on a
 correct running profile and fail on each way it can be wrong. What a profile must START is profiles.py's (SEC-11, noema#114). Run: python3 deploy/compose/netcheck/test_profiles.py"""
 import importlib.util
+import json
+import inspect
 import pathlib
+import re
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("matrix", pathlib.Path(__file__).resolve().parent / "matrix.py")
 matrix = importlib.util.module_from_spec(spec)
@@ -14,6 +18,16 @@ profiles = importlib.util.module_from_spec(spec_p)
 spec_p.loader.exec_module(profiles)
 
 BASE = "FROM python:3.13-slim\nENV UVICORN_SSL_CERT_REQS=2\nENTRYPOINT [\"python\"]\n"
+
+
+class TheTenantsZone(unittest.TestCase):  # GOV-08, REQ-DATA-002; EL's finding on noema#1845
+    def test_the_pack_the_explainer_and_the_tenants_have_one_zone(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[3]
+        stack = (root / "deploy" / "compose" / "bench-stack.yml").read_text(encoding="utf-8")
+        zones = {name: re.findall(rf'^ +{name}: "([^"]+)"', stack, re.M) for name in ("NOEMA_EXPLAINER_ZONE", "NOEMA_TENANT_TIMEZONE")}
+        zones["the pack's tenant_zone"] = [json.loads((root / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))["tenant_zone"]]
+        for name, found in zones.items():
+            self.assertEqual(found, [profiles.TENANT_TIMEZONE], name)
 
 
 class ModelDockerfileRule(unittest.TestCase):  # Codex P2 on noema#670: Docker takes both ENV forms, so the rule reads both
@@ -41,12 +55,12 @@ class ModelDockerfileRule(unittest.TestCase):  # Codex P2 on noema#670: Docker t
 
 class LiveFindings(unittest.TestCase):
     def test_exactly_what_compose_declares_has_no_finding(self) -> None:
-        declared = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db", "mock-case-credentials"}
-        running = declared - {"mock-case-credentials"}  # a one-shot sidecar has exited
+        declared = {"core", "model", "ui", "postgres", "temporal", "standin", "standin-anchor", "standin-credentials"}
+        running = declared - {"standin-credentials", "standin-anchor"}  # a one-shot sidecar has exited
         self.assertEqual(matrix.live_findings("demo", declared, running), [])
 
     def test_a_service_that_runs_but_is_not_declared_is_a_finding(self) -> None:
-        declared = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db"}
+        declared = {"core", "model", "ui", "postgres", "temporal", "standin"}
         got = matrix.live_findings("demo", declared, declared | {"hostility-proxy"})
         self.assertEqual(got, ["demo: hostility-proxy is running but is not part of this profile"])
 
@@ -90,13 +104,23 @@ class LiveFindings(unittest.TestCase):
 
     # A506 (interim): the rows the final composition reads, each checked by value; the grant lifetime must not exceed the record lifetime (EL's loader refuses it if it does).
     def test_the_a506_rows_are_in_the_table_and_the_lifetimes_are_ordered(self) -> None:
-        want = {'NOEMA_RECORD_READ_DSN_DIR': '/run/record-read-dsn', 'NOEMA_ORCHESTRATOR_DSN_DIR': '/run/orchestrator-dsn', 'NOEMA_EDGE_DSN_DIR': '/run/edge-dsn', 'NOEMA_ORCHESTRATOR_KEY_DIR': '/run/orchestrator-keys', 'NOEMA_EDGE_KEY_DIR': '/run/edge-keys', 'NOEMA_INPUT_HASH_KEY_FILE': '/run/input-hash/key', 'NOEMA_ORCHESTRATOR_KEY_MAX_ACTIVE': '2', 'NOEMA_TEMPORAL_NAMESPACE': 'default', 'NOEMA_TEMPORAL_TASK_QUEUE': 'noema-investigations', 'NOEMA_TEMPORAL_TLS_CA_FILE': '/run/tls/ca.crt', 'NOEMA_TRUST_ESCALATION_GRAPH': 'fin.graph.escalate', 'NOEMA_TRUST_GRANT_LIFETIME_MS': '600000', 'NOEMA_TRUST_RECORD_LIFETIME_MS': '600000', 'NOEMA_TRUST_TX_TIMEOUT_MS': '10000'}
+        want = {'NOEMA_RECORD_READ_DSN_DIR': '/run/record-read-dsn', 'NOEMA_ORCHESTRATOR_DSN_DIR': '/run/orchestrator-dsn', 'NOEMA_EDGE_DSN_DIR': '/run/edge-dsn', 'NOEMA_ORCHESTRATOR_KEY_DIR': '/run/orchestrator-keys', 'NOEMA_EDGE_KEY_DIR': '/run/edge-keys', 'NOEMA_INPUT_HASH_KEY_FILE': '/run/input-hash/key', 'NOEMA_ORCHESTRATOR_KEY_MAX_ACTIVE': '2', 'NOEMA_TEMPORAL_NAMESPACE': 'default', 'NOEMA_TEMPORAL_TASK_QUEUE': 'noema-investigations', 'NOEMA_TEMPORAL_TLS_CA_FILE': '/run/tls/ca.crt', 'NOEMA_TRUST_GRANT_LIFETIME_MS': '600000', 'NOEMA_TRUST_RECORD_LIFETIME_MS': '600000', 'NOEMA_TRUST_TX_TIMEOUT_MS': '10000'}
         for name, value in want.items():
             self.assertEqual(profiles.BENCH_CORE_SETTINGS.get(name), value, name)
         self.assertEqual(profiles.settings_order_problems(profiles.BENCH_CORE_SETTINGS), [])
         for grant, record in (("600001", "600000"), ("x", "600000"), ("600000", "")):
             bad = dict(profiles.BENCH_CORE_SETTINGS, NOEMA_TRUST_GRANT_LIFETIME_MS=grant, NOEMA_TRUST_RECORD_LIFETIME_MS=record)
             self.assertTrue(profiles.settings_order_problems(bad), (grant, record))
+
+    # A2128, A2147 (EXE-02, noema#1748): the Execution sweeper's two required settings, SYNTHETIC bench values pinned by number; no base or other-profile file may carry them (a real tenant has no default).
+    def test_the_execution_sweeper_settings_are_pinned_and_only_in_the_bench_setup(self) -> None:
+        want = {'NOEMA_EXECUTION_RECOVER_INTERVAL_MS': '60000', 'NOEMA_EXECUTION_RECOVER_TIMEOUT_MS': '5000'}
+        for name, value in want.items():
+            self.assertEqual(profiles.BENCH_CORE_SETTINGS.get(name), value, name)
+        compose = pathlib.Path(profiles.__file__).resolve().parent.parent
+        for f in sorted(compose.glob('*.yml')):
+            carried = [n for n in want if n in f.read_text(encoding='utf-8')]
+            self.assertEqual(carried, list(want) if f.name == 'bench-stack.yml' else [], f.name)
 
     def test_a_table_that_breaks_an_ordering_is_found(self) -> None:
         table = dict(profiles.BENCH_CORE_SETTINGS)
@@ -110,28 +134,52 @@ class LiveFindings(unittest.TestCase):
         self.assertNotIn("dev", matrix.LIVE_PROFILES)  # dev is the stack every other check runs on
 
 
+class Mode2TLSFiles(unittest.TestCase):  # EL's finding 1 on noema#1634 (A2056): rule 9 refuses the script's files by name
+    def test_rule_9_names_exactly_the_files_mode2_tls_local_writes(self) -> None:
+        script = (pathlib.Path(__file__).resolve().parents[1] / "mode2_tls_local.sh").read_text(encoding="utf-8")
+        line = next(line for line in script.splitlines() if line.startswith("files="))
+        self.assertEqual(set(line.split("=", 1)[1].strip('"').split()), set(profiles.MODE2_TLS_FILES))
+
+
 class LiveExpectation(unittest.TestCase):
     def test_open_only_when_the_target_runs_and_a_network_is_shared(self) -> None:
-        demo = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db"}
-        self.assertEqual(matrix.live_expectation("core", "mock-case", demo), "open")
-        self.assertEqual(matrix.live_expectation("core", "hostility-proxy", demo), "refused", "not running in demo")
-        self.assertEqual(matrix.live_expectation("core", "mock-case-truth", demo), "refused", "bench_net is not the core's")
-        ci = demo | {"hostility-proxy", "webhook-relay"}
+        some = {"core", "model", "ui", "postgres", "temporal", "standin"}
+        self.assertEqual(matrix.live_expectation("core", "standin", some), "open")
+        self.assertEqual(matrix.live_expectation("core", "hostility-proxy", some), "refused", "not running")
+        self.assertEqual(matrix.live_expectation("core", "standin-control", some), "refused", "bench_net is not the core's")
+        ci = some | {"hostility-proxy", "webhook-relay"}
         self.assertEqual(matrix.live_expectation("core", "hostility-proxy", ci), "open")
         self.assertEqual(matrix.live_expectation("core", "hostility-proxy-control", ci), "refused")
-        self.assertEqual(matrix.live_expectation("model", "mock-case", ci), "refused")
+        self.assertEqual(matrix.live_expectation("model", "standin", ci), "refused")
         self.assertEqual(matrix.live_expectation("ui", "core", ci), "open")
 
     def test_the_truth_and_control_listeners_follow_their_container(self) -> None:
-        self.assertEqual(matrix.SERVICE_OF["mock-case-truth"], "mock-case")
+        self.assertEqual(matrix.SERVICE_OF["standin-control"], "standin")
         self.assertEqual(matrix.SERVICE_OF["hostility-proxy-control"], "hostility-proxy")
 
     def test_no_runtime_service_may_reach_the_oracle_in_any_profile(self) -> None:
-        everything = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db", "hostility-proxy", "webhook-relay", "evil-provider"}
+        everything = {"core", "model", "ui", "postgres", "temporal", "standin", "hostility-proxy", "webhook-relay", "evil-provider"}
         for source in matrix.RUNTIME:
             for target in matrix.ORACLE_TARGETS:
                 if target in matrix.TARGETS and not target.startswith("sentinel-"):
                     self.assertEqual(matrix.live_expectation(source, target, everything), "refused", (source, target))
+
+
+class EachFileIsGivenOnce(unittest.TestCase):  # BEN-12: two merges each added the mode overlay, and Compose refused the doubled list on some runs only
+    def test_no_optional_stack_gives_compose_the_same_file_twice(self) -> None:
+        seen = []
+
+        def record(cmd, **_):
+            seen.append([cmd[i + 1] for i, a in enumerate(cmd) if a == "-f"])
+            return mock.Mock(returncode=0, stdout="{}", stderr="")
+
+        flags = [name for name in inspect.signature(profiles.resolved).parameters if name.startswith("with_")]
+        self.assertIn("with_modes", flags)
+        with mock.patch.object(profiles.subprocess, "run", record):
+            for flag in flags:
+                profiles.resolved("bench", **{flag: True})
+        for flag, files in zip(flags, seen, strict=True):
+            self.assertEqual(sorted(set(files)), sorted(files), flag)
 
 
 if __name__ == "__main__":

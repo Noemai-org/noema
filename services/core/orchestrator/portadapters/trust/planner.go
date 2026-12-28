@@ -136,7 +136,7 @@ func pathOf(graphID string, doc contracts.PlanV1, admitted []planner.Admission) 
 
 // magnitudeAsInteger returns the step's params with the magnitude parameter as an integer. A fact reaches the plan as text, and the capability's schema asks for an integer, so the
 // planner converts, and only from plain decimal digit text (A1325): no sign, no point, no separator, no leading zero or other leading character, no overflow, nothing empty. Anything
-// else is refused and the case is not planned. A value that is already a number is left alone. The params of the graph are never changed in place.
+// else is refused and the action is not planned. A value that is already a number is left alone. The params of the graph are never changed in place.
 func (p PlannerAdapter) magnitudeAsInteger(s PlanGraphStep) (map[string]any, error) {
 	if p.Magnitudes == nil {
 		return s.Params, nil

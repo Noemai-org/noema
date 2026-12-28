@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -73,6 +74,21 @@ type Ledger struct {
 	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for an agent's grant (actor_kind AGENT, or any grant carrying a delegation, A1677) as the last read before the commit, after
 	// the brake and the policy reads. Optional for a deployment with no agent ingress: nil refuses every agent grant (fail closed) and never touches a human grant.
 	AgentKeys controller.AgentKeys
+	// Modes reads, inside the spend transaction, whether the setting the grant is bound to is still in force (REQ-TRU-017; INV-17). The production composition always sets it; a test of another rule
+	// may leave it nil, as it may controller.Controller.Modes.
+	Modes ModeReader
+	// Quals reads, inside the spend transaction, the qualification of the connector a tiered write goes through (REQ-EXE-010; INV-34). A spend that carries a tier check is refused without it: nothing is spent.
+	Quals QualificationReader
+}
+
+// QualificationReader is controller.Qualifier's question, asked in the transaction that spends the grant. An error means the qualification could not be read: nothing is spent.
+type QualificationReader interface {
+	QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error)
+}
+
+// ModeReader is the mode gate of the spend: controller.ModeGate's question, asked in the transaction that spends the grant. An error means the setting could not be read: nothing is spent.
+type ModeReader interface {
+	CheckIn(ctx context.Context, tx pgx.Tx, g controller.Grant) (controller.ModeAnswer, error)
 }
 
 var (

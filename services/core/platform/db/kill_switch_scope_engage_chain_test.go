@@ -1,9 +1,9 @@
 package db_test
 
 // EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A866, A1002, A1769, A1826; SYNTHETIC): one test after the whole chain of kill-switch-scope migrations (0055, 0073,
-// 0121, 0123). It asserts the three properties together: (1) an engage and a clear stamp `last_engaged_at` from the database's clock, and it never moves back (0123, in
+// 0220, 0221). It asserts the three properties together: (1) an engage and a clear stamp `last_engaged_at` from the database's clock, and it never moves back (0221, in
 // kill_switch_scope_apply_t); (2) a repeat that changes no state leaves `changed_by`, `changed_at` and `last_engaged_at` alone, through the admin function and through the tripwire's
-// engage function (0073 and 0123 in apply, 0121 in engage); (3) kill_switch_scope_engage_t sets `last_engaged_at` when it engages a clear scope (0121).
+// engage function (0073 and 0221 in apply, 0220 in engage); (3) kill_switch_scope_engage_t sets `last_engaged_at` when it engages a clear scope (0220).
 
 import (
 	"strings"
@@ -73,7 +73,7 @@ func TestAfterTheWholeChainBothPathsStampTheEpochAndARepeatKeepsTheAttribution(t
 	repeat("a repeat engage through kill_switch_scope_engage_t", engageExec, true)
 	repeat("a repeat engage through kill_switch_scope_apply_t", applyCtl(true), true)
 
-	// (1) a clear never moves the epoch back (0123 moves it on, to the clear); the admin's next engage moves it; a repeat clear changes nothing
+	// (1) a clear never moves the epoch back (0221 moves it on, to the clear); the admin's next engage moves it; a repeat clear changes nothing
 	if _, err := applyCtl(false)(); err != nil {
 		t.Fatal(err)
 	}

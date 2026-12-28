@@ -144,7 +144,7 @@ func (s GrantRequests) build(ctx context.Context, tenantID string, f Facts, auth
 		Subject:          f.Subject,
 	}
 	if NeedsEpoch(out.Bindings) && f.Epoch >= 1 {
-		// A798: the epoch stored with the decision's intent, never a live read of the case list (INV-21); a missing one is not bound and Build refuses it (INV-19).
+		// A798: the epoch stored with the decision's intent, never a live read of the list (INV-21); a missing one is not bound and Build refuses it (INV-19).
 		epoch := f.Epoch
 		in.Epoch = &epoch
 	}

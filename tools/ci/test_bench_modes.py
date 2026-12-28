@@ -18,7 +18,7 @@ import bench_modes  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
 FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to
-WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
+WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b"), "bench-stack-suite.yml": ("stack-suite",), "bench-evil-modes.yml": ("mode",), "bench-smoke-pr.yml": ("smoke",)}
 Json = dict[str, Any]
 
 
@@ -78,7 +78,7 @@ class TheRecordOfTheModes(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(ROOT / "tools/ci/bench_modes.py"), "--seeds", str(SEEDS), "--tenants", "ten_aa ten_bb"], input=text, capture_output=True, text=True, timeout=20)
         good = run("\n".join(map(json.dumps, lines())) + "\n")
         self.assertEqual((good.returncode, good.stderr), (0, ""))
-        self.assertEqual(good.stdout.count("fin.cap.create_escalation_case GOVERNED"), 2)
+        self.assertEqual(good.stdout.count("fin.cap.refund_unmatched_charge GOVERNED"), 2)
         self.assertEqual((run("").returncode, run("not json\n").returncode, run("[]\n").returncode), (1, 1, 1))
 
 
@@ -107,7 +107,7 @@ class OnlyThroughModeinit(unittest.TestCase):
             for job in jobs:
                 env = doc["jobs"][job]["env"]
                 self.assertEqual(("1", "1"), (env.get("NOEMA_BENCH_MODES"), env.get("NOEMA_BENCH_OPS")), f"{name} {job}")
-                self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up$|reset_and_up", "bench-up seeds the modes and reads them back")
+                self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up( |$)|reset_and_up", "bench-up seeds the modes and reads them back")
 
     def test_every_stack_job_gives_the_operators_token_its_five_settings(self) -> None:
         """OD-P-321, A2209: `modeinit` verifies a token for each setting, and bench-modes.yml has no default for them, so a job that leaves one out cannot start its stack. SYNTHETIC values, for these stacks alone."""
@@ -117,7 +117,8 @@ class OnlyThroughModeinit(unittest.TestCase):
             for job in jobs:
                 env = yaml.safe_load(text)["jobs"][job]["env"]
                 self.assertEqual(want, {k: env.get(f"NOEMA_OPS_OPERATOR_{k}") for k in want}, f"{name} {job}")
-        self.assertIn('factor  = "synthetic"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), "the only factor the bench's operator can name")
+        self.assertRegex((ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), r"\bfactor +(?:string +)?= operatorkeys\.SyntheticFactor\b", "the only factor the bench's operator can name")
+        self.assertIn('const SyntheticFactor = "synthetic"', (ROOT / "services/core/cmd/internal/operatorkeys/profile.go").read_text(), "the factor that a deployment refuses is that one (A2236)")
 
     def test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold(self) -> None:
         """The first GW1 run with modes (26 Dec 2026): its tenants hold two packs and it set the modes of one, so the core rightly granted no write of the other, and two cases got no decision."""

@@ -155,7 +155,7 @@ func (w *world) open(tenant, ref string) {
 	})
 }
 
-// verified stands for Outcome's row. What the row must prove is tested where it is made (0110); here it only stands.
+// verified stands for Outcome's row. What the row must prove is tested where it is made (0207); here it only stands.
 func (w *world) verified(tenant, ref, basis string) time.Time {
 	w.t.Helper()
 	at := w.clk.Now()

@@ -29,6 +29,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
 
+## Excused: `enums.v4.json` (TRU-21, A2285)
+
+`enums.v5` is v4 plus one core reason code, `CAPABILITY_MODE_NOT_SET`. Every list and value of v4 stays correct, and only the schemas that carry the reason of a Trust refusal read v5 (`decision-record.v2` and `v3`, and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6`). It becomes legacy when a ruling moves the other contracts to v5.
+
 ## Excused: `intent-object.v4.json` (BEN-39 P1c)
 
 `intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
@@ -76,6 +80,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `intent-node.v1.json` | `intent-node.v2.json` |  |
 | contracts/schemas | `intent-object.v1.json`, `intent-object.v2.json`, `intent-object.v3.json` | `intent-object.v4.json` |  |
 | contracts/schemas | `intent-slot.v1.json`, `intent-slot.v2.json` | `intent-slot.v3.json` |  |
+| packs/schemas | `explanation_vocabulary.v1.json` | `explanation_vocabulary.v2.json` | Superseded by explanation_vocabulary.v2.json (A2307, A2308, AGENT-15): the explainer tells no work-item facts and says action where v1 said case. The v1 file is not edited. The core reads v2 only: it refuses a vocabulary whose schema_version is not 2.0 (factsource test, case 'version 1'), and every pack's vocabulary, the frozen work-item pack's included, is version 2.0, so no data file uses v1. No new schema, record or code may depend on it (A1383). |
 | packs/schemas | `manifest.v1.json`, `manifest.v2.json` | `manifest.v3.json` | manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3. |
 | contracts/schemas | `memory-observation.v1.json` | `memory-observation.v2.json` |  |
 | contracts/schemas | `money.v1.json` | `money.v2.json` | money.v2 carries `CurrencyCode` as the ISO 4217 pattern (ruling A905, N18), not an enum; money.v1 is the NGN-only enum and is still referenced by candidates-request.v1, candidates-response.v1 and v2, and intent-slot.v1 and v2. |

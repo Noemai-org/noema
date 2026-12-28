@@ -42,9 +42,6 @@ func portsKept(t *testing.T, bounded any) {
 // the second decision of a voided handoff was lost here, and only the rehearsal showed it.
 func TestTheBoundOfTheActivitiesKeepsEveryPort(t *testing.T) {
 	b := activityBound{mustGate(t, time.Second), time.Second}
-	acts := &workflows.EscalateActivities{}
-	everyPort(t, acts, boundedExecutor{}, boundedReader{}, boundedIssuer{}, boundedEvidence{}, boundedVerifier{}, boundedEnds{}, boundedCreate{})
-	portsKept(t, b.handoff(acts))
 	lapse := &workflows.LapseActivities{}
 	everyPort(t, lapse, boundedLapseReader{}, boundedLapseApplier{})
 	portsKept(t, b.lapses(lapse))

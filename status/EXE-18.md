@@ -201,6 +201,30 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: `services/core/orchestrator/portadapters/modegate/README.md`.
 - Do not touch: `record-event` stays at its version; no event type is added.
 
+
+# Session 2026-12-25 11:00 WAT · EXE-18 (A2125: the names of the pack's effect table)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2125: the naming defect at `cmd/core/compose_governed.go:143` | Trust asks by the core's twelve names; the pack's table has the four names A1067 replaced; the four rows were never found | the gate maps the core's name to the pack's row when it is built |
+
+## Session summary
+- What changed: `cmd/core/compose_governed.go` (`rowsByCoreName`, `declared`), `trust/lattice` (`Names`).
+- Why: a matter that is already corrected read as "not enough evidence", so the answer was WAIT. It is now REJECT with the pack's own reason. The three pending classes still answer WAIT, for their own state.
+- **It is logic, so SR reads it (A2125):** it changes which row a compared string finds.
+- Risks, and how they are contained: no class that was refused is allowed now; the test says so for each of the four. The pack's file, its hash and every stored name stay as they are.
+- Tests added (REQ-TRU-013, REQ-RES-001; INV-14, INV-32): `cmd/core/compose_governed_names_test.go`.
+- Regression cases added: the same file.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads it, after noema#1794.
+- Open questions (owner): none.
+- Files to read first: `trust/reconcile/legacy_names_test.go`.
+- Do not touch: the names in `packs/fintech/limits/effect_lattice.json`.
+
 # Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
 
 ## Session summary
@@ -381,3 +405,94 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): none new.
 - Files to read first: `adapters/outcome_e2e/casepath_test.go`.
 - Do not touch: the removed `bridge` case adapters.
+
+# Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
+
+## Session summary
+- What changed (noema#1787): `main` at `ed479bcd2` is merged in, without a conflict. Then the migrations move from 0103 to 0114 to **0200 to 0211**, in the same order, because `main` now holds `0199_record_verification_result.sql` (SR's condition 1, A2151). Only file names, comments and documents changed; no SQL statement did. Older sections of the status files keep the old numbers.
+- SR's condition 4, where the coverage of `StoredName` went: nowhere, because the function is gone. The sealer writes the neutral names (`context-snapshot.v2`), which `evidence/snapshot/document_test.go` and `evidence/reconciler/reconciler_test.go` assert; the readers' tests cover the old names in a stored version 1 snapshot.
+- Risks, and how they are contained: a database that already holds 0199 now takes these after it, in name order.
+- Tests added: none. Regression cases added: none. Conflicts raised: none.
+- Debt entries: the overlay test that no workflow runs (SR's condition 2), in the register of the `docs` repository.
+
+## Pre-work for the next agent
+- Exact next step: the Founder's approval and the merge. Release C then renumbers its 0115 and 0116 to 0212 and 0213; its 0116 replaces a function of 0207, so it must run after it.
+- Open questions (owner): none new.
+- Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
+- Do not touch: the SQL of 0200 to 0211, which C1 has read.
+
+# Session 2026-12-26 13:40 WAT · EXE-18 · release B on release A's final head, and A2236
+
+## Session summary
+- What changed (noema#1792): release A at `5e7a2deda` is merged in, with `main`; and noema#1884, which makes the core refuse the synthetic login and the synthetic stacks' values in a deployment. The GW1 ops process now says that it runs in the profile `bench`.
+- Why: A2235 (one integration pass) and A2236 (the condition on OD-P-321's values).
+- Where A2236's test is: the core's refusal and its failing tests are noema#1884, because this pull request carries pack data and may not change the core (A1053). Here a case fails unless the GW1 ops process names the profile, and one holds that dev, ci and demo carry no operator setting, no synthetic factor and no such profile.
+- Found by the merge: `main`'s reconcile step asks whether the runner is ready (A2141), and this suite's stand-in docker did not answer, so the step made no call. The stand-in answers now; no assertion changed.
+- Migration names in comments follow release A's numbers (0205).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
+- Do not touch: the three values.
+
+# Session 2026-12-26 14:20 WAT · EXE-18 · release C on release B's final head
+
+## Session summary
+- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0217 and 0218 (0212 and 0213 until 26 Dec 2026, 14:50 WAT; noema#1790 holds 0213 to 0216 and noema#1881 claims 0212, A2237): 0218 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
+- Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
+- Adversarial QA: 5 hand mutants of the fix, all caught; the order itself is caught by the red. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
+- Debt entries: none. Conflicts raised: none.
+- Merge order: this release refuses GOVERNED for a capability whose pack declares no handoff, and the account pack declares none until noema#1831 (G2). Between the two merges the GW1 stack does not start (G2's rehearsal on noema#1794). That is a refusal, not a wrong write.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
+- Do not touch: the three values of docs#444.
+
+# Session 2026-12-26 14:45 WAT · EXE-18, the mode of a handoff in a tenant with several packs (HO)
+
+## Session summary
+- What changed: a handoff about no capability asks the mode gate of every pack of the tenant's set (`modegate.HandoffGate`). A named capability is still asked of its own pack.
+- Why: a hostile read of `main` after release A. A2121 opens such a handoff when "one of the tenant's capabilities at least" is live. Each pack's Recorder asked only its own registry, which caps another pack's capability to OFF. In a tenant bound to `fin@1` and `acct@1` with only `fin` live, a matter that `acct` escalated was recorded as SHADOW: nobody could open it, it was not in the waiting count and it raised no alert. The same answer hid the live tenant from the alert on a capability that is OFF or READ.
+- Risks, and how they are contained: the gate answers only which mode an ESCALATE names. No grant, cap or write rests on it (`TrustGate.Authorize` is unchanged), and it never answers above ASSISTED.
+- Tests added (REQ-TRU-017, REQ-TRU-010): `cmd/core/handoff_mode_packs_test.go` (the two real packs, a real PostgreSQL, the composition's parts), `modegate/tenantmode_test.go`.
+- Regression cases added: `cmd/core/handoff_mode_packs_test.go`. Red `c925dcb89`: `asked by acct@1, a capability of fin@1 is live: SHADOW; want ASSISTED`.
+- Hand mutants: 5, all caught (the named capability asked of every pack; a tenant with no set answered SHADOW; an unreadable pack skipped; only the last pack counted; the composition without the set).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read after release C merges, then the Founder's merge.
+- Open questions (owner): none.
+- Files to read first: `modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
+- Do not touch: nothing held.
+
+# Session 2026-12-26 21:30 WAT · EXE-18, release C on `main` (HO)
+
+## Session summary
+- What changed (PR links): noema#1794 targets `main`; its conflict with release B's merge is resolved. No logic changed in this session.
+- Decided: the Founder answered the CONFLICT block on 26 Dec 2026. Release C may merge for synthetic targets only, and the case connector's check is built next (docs#450, OD-P-341). The check is on `feat/EXE-16-case-connector-tier`.
+- SR2's note on `Held.Ref` (a hold that comes back with the same four values raises no second event): a tenant cannot remove a destination. `handoff-setting.v1` has one value, `CONSOLE_ONLY`, and a setting's rows are neither edited nor deleted, so the case is not reachable. A pack rolled back to the same version gives the same reference; `mode-held-payload.v1` says that: once for each config version, reason and pack version. The minor that adds a way to remove a destination must add the setting's version to the reference.
+- `core-frozen-diff` failed at `625f7b97c` because its run was made for the old base, `release/EXE-18-finance-pack`. Against `origin/main` it reports `scope ok (169 files)`.
+- Risks, tests, regression cases, debt entries, conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: after the merge, retarget the stacked pull requests, close noema#1728 with a link, and read `main` once with hostile eyes.
+- Open questions (owner): the minimum tier of the case commands (Founder).
+- Files to read first: `services/core/trust/modes/hold.go`.
+- Do not touch: migrations 0217 and 0218 once merged.
+
+# Session 2026-12-26 22:55 WAT · EXE-18, a pack Trust cannot decode refuses the handoff about nothing (HO; Codex's review of noema#1887)
+
+## Session summary
+- What changed (PR links): noema#1887. A pack of a version Trust does not decode used to be left out when a handoff about no capability asks every pack of the tenant. It now stays in the list, and the handoff is refused for that tenant (`modegate.ErrPackUnread`), whatever the other packs answer. A named capability is still answered by its own pack, and other tenants are not touched.
+- Why: Codex's P1. A malformed pack, and a minor of version 3 the core does not know, already stop the start (`errPackRouteLoad`). A `pack.v2` was the gap. No pack in the repository is one, so no tenant changes today.
+- Tests added (REQ-TRU-017, INV-12): `TestAHandoffAboutNothingIsRefusedWhenOnePackOfTheTenantCannotBeDecoded`, over PostgreSQL with the two real packs and one that cannot be decoded. Red: `50065e25728ee4c6b2a9e7e8073439546a1ebade`.
+- Hand mutants: 6, all caught.
+- Risks: a tenant given a `pack.v2` gets no handoff about nothing until the pack is replaced. That is the refusal asked for.
+- Debt entries, conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read once release C (noema#1794) has merged and the base is `main`.
+- Open questions (owner): none.
+- Files to read first: `orchestrator/portadapters/modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
+- Do not touch: nothing in particular.

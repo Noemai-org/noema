@@ -58,8 +58,7 @@ type heldRate struct {
 // grantCountSQL counts the grants Trust issued to one principal for one capability in the last hour of the database clock (TRU-11; migration 0041 is its index). It is the one
 // count of T11's check before the decision and of the grant-issue transaction's count again.
 const grantCountSQL = `SELECT count(*) FROM decision_grant
-		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'
-		AND NOT EXISTS (SELECT 1 FROM decision_record d WHERE d.tenant_id = decision_grant.tenant_id AND d.decision_id = decision_grant.decision_id AND d.disposition_decision_id IS NOT NULL)`
+		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`
 
 // notThisInputSQL leaves out of the count the grants of the decision stored for the asking evaluation's own input: the intent, its hash and the snapshot (A186). T11's check uses
 // it, so a retry of a stored ALLOW is not refused by its own grant (A662, DEBT-59). The grant issue counts without it, so another grant of the same input never passes the rate.

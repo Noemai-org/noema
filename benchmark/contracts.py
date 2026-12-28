@@ -73,6 +73,10 @@ def pretty_bytes(document: Any) -> bytes:
     return (json.dumps(document, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def _line(path: list[str | int], message: str) -> str:
+    return f"{'/'.join(map(str, path)) or '(root)'}: {message}"
+
+
 class Contracts:
     """All /contracts schemas, loaded once, with a validator per schema name."""
 
@@ -90,11 +94,12 @@ class Contracts:
 
     def errors(self, name: str, document: Any) -> list[str]:
         """Every violation of contracts/schemas/<name>.v1.json (or <name>.json when name ends in .v<major>, e.g. "reconstruction.v2"), as 'path: message', sorted. Empty when valid."""
+        return [_line(*f) for f in self.located(name, document)]
+
+    def located(self, name: str, document: Any) -> list[tuple[list[str | int], str]]:
+        """Every violation of the schema `errors` names, as (path, message), in the order of `errors`. An index of the path is an int and a key of the document is a str."""
         if name not in self._validators:
             file = f"{name}.json" if re.search(r"\.v[0-9]+$", name) else f"{name}.v1.json"
             self._validators[name] = _Validator(self._schemas[file], registry=self._registry)
-        found = [
-            f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:160]}"
-            for e in self._validators[name].iter_errors(document)
-        ]
-        return sorted(found)
+        found = [([*e.absolute_path], str(e.message[:160])) for e in self._validators[name].iter_errors(document)]
+        return sorted(found, key=lambda f: _line(*f))

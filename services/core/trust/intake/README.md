@@ -12,7 +12,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 - TRU-04 – Three-layer authority – tasks.csv says In progress (blocked: true)
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
-- TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
+- TRU-10 – Disposition and action decision linkage: every action decision carried disposition_decision_id while a handoff had write steps; none has now (A2309)
 - TRU-12 – Mode 2-compatible Trust interface kept clean: Trust takes a typed request, not a conversation – tasks.csv says In progress
 - TRU-14 – The TRUST_REFUSED Record event (A205, Q4): a Trust refusal is a Record event of its own kind, defined ... – tasks.csv says Backlog (blocked: true)
 - RES-02 – Rules R3 to R7 from pack data – tasks.csv says Backlog
@@ -21,6 +21,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 ## What is done
 
 - Steps T1 to T6 (intent, session, kill switch, capability, scope, role), T7 to T9 (target resolution, ownership, evidence), T10 (reconciliation and freeze), T11 (policy, once per capability of the authorized set, `policy_combine.go`), T12 (clocks, dispatch budget, and ESCALATE for a write the target acknowledged and whose effect it does not show, PERD 30.2, A1549 D-2; the alert of that row is written by `outcome/store` with the verdict, A1964), T13 to T15 (confirmation, plan, record and grants through the `Recorder` port). `doc.go` states every step is built.
+- The end of T11 for a write that would go on: `steps_governed.go` (the finality gate), then `steps_modes.go` (A2285, REQ-TRU-017): a capability of the plan with no mode setting ends in REJECT with `CAPABILITY_MODE_NOT_SET`, on the Record.
 - Clarification and continuation evaluation (`clarify_record.go`, `ports_clarify.go`, `ports_continuation.go`).
 - A part of the message that is missing (`clarify_missing.go`, A1971): the pack's question for that slot is asked (reason `MISSING_SLOT`), or the message is handed off when the pack has no text for it or no round is left. A spoken turn that was not heard well is asked about before anything is searched for with it (A1970).
 - The version of a question's candidate set: the next one of the intent when the decision itself records the set (A1290), the recorded one otherwise. A fact that cannot be got ends in UNKNOWN and is reported as `CLARIFY_FACTS` (AMB-02).
@@ -41,7 +42,8 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 
 - Import rules in `doc.go`: only `trust/decide`, `trust/clocks`, `trust/policy`, `trust/reconcile`, `internal/contracts`, `platform/clock` and the standard library; never execution, outcome, evidence, understanding, orchestrator, a provider or a model.
 - Refuse before read (REQ-TRU-002): nothing about a target is read before T7. No floats; thresholds are pack data (REQ-OPS-003).
-- Every REJECT is recorded once, before it is returned, and the Recorder writes `DECISION_MADE` and `TRUST_REFUSED` for it (TRU-14, A1955). For example, a policy rule that refuses a later step of a handoff is recorded, though that step answers no turn. A later step refused before the policy is keyed by the step itself (`early_key.go`): its tenant, principal, correlation, intent, capability, facts and prior decision. A retry gives the same record. Two kinds are returned with no record: a request that names no intent Trust can verify, and a first evaluation that names no turn and is refused before the policy. An UNKNOWN, the kill switch included, is never recorded as a REJECT. `every_reject_recorded_test.go` lists every place.
+- Every REJECT is recorded once, before it is returned, and the Recorder writes `DECISION_MADE` and `TRUST_REFUSED` for it (TRU-14, A1955). For example, a policy rule that refuses a later step of a handoff is recorded, though that step answers no turn. A later step refused before the policy is keyed by the step itself (`early_key.go`): its tenant, principal, correlation, intent, capability, facts and prior decision. A retry gives the same record. One kind is returned with no record: a first evaluation that names no turn and is refused before the policy. A request that names no intent Trust can verify has no decision to record: `Service.Refusals` writes one `TRUST_REFUSED` with the hash of the raw reference (`refusal.go`, A2156).
+- An UNKNOWN is recorded only when the kill switch made it (`kill_switch.go`, A2161): one `DECISION_MADE` with `WRITES_DISABLED`, no `TRUST_REFUSED`, no grant. If a record fails, the answer is UNKNOWN `INTERNAL_ERROR`. No UNKNOWN is recorded as a REJECT. `every_reject_recorded_test.go` lists every place.
 - INV-14: the core holds no capability ID or pack ID. `/services/core/trust/` is protected in CODEOWNERS (Tier 1).
 - Never push a test that names a `ses_` reference without running the pinned secret scan first (AGENTS.md section 15).
 - Trust is deterministic, uses no model and no float for anything it decides on, and reads time only through `platform/clock` (INV-21).

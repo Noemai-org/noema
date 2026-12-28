@@ -12,9 +12,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/principalid"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
 // Errors of the request store.
@@ -23,10 +25,13 @@ var (
 	ErrRequestConflict = errors.New("trustpg2: the request or answer conflicts with what is stored")
 	// ErrAlreadyAnswered: the request already has an answer other than a replay of this one (A341: the first answer wins).
 	ErrAlreadyAnswered = errors.New("trustpg2: the request was already answered")
-	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0122). Nothing was recorded.
+	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0213). Nothing was recorded.
 	ErrApprovalReplayed = errors.New("trustpg2: the approval token was already used")
 	// ErrSelfApproval: the answerer is the request's requester and the requirement is not SELF (REQ-TRU-017 (a), INV-25). The store refuses it as a second line behind the route. Nothing was recorded.
 	ErrSelfApproval = errors.New("trustpg2: the requester cannot answer their own request")
+	// ErrRequestSignature: the request has no signature Trust's verifier accepts over its body (A2276): none stored, one that is another body's, a key Trust does not hold, or a store with no verifier. The
+	// answer is refused, nothing is stored, and the refusal is recorded (CONFIRMATION_REFUSED, once for each principal and request).
+	ErrRequestSignature = errors.New("trustpg2: the request has no valid signature")
 	// ErrRequestForm: a field is not in the contract's form, or the context has no deadline.
 	ErrRequestForm = errors.New("trustpg2: the request or answer is not in the contract's form")
 	// ErrPrincipalColon: a principal or approver id holds a colon. The Record's actor is <kind>:<id> (A761), so such an id cannot be recorded as an actor: the store refuses it, and the caller can tell
@@ -56,6 +61,8 @@ type AnswerRecord struct {
 type RequestRecord struct {
 	Request confirm.Request
 	Answer  *AnswerRecord
+	// Signed is true only when the verifier accepted the signature Trust put on the request, over the body rebuilt from the stored row (A2276).
+	Signed bool
 }
 
 // AnswerInput is an approver's answer, with the identity and roles the authenticated session gave (INV-12).
@@ -108,6 +115,21 @@ type Requests struct {
 	Pool   *pgxpool.Pool
 	IDs    *ids.Generator
 	Events RequestEvents
+	// Verifier checks the signature Trust put on a request's body when it made the request (A2276; SoT §47.4). Without one, every answer is refused: a store that cannot verify does not accept (fail closed).
+	Verifier RequestVerifier
+}
+
+// RequestVerifier is what the store holds of Trust's identity: the check of a request's signature, and nothing that signs (INV-29). trust/grants.Verifier is one.
+type RequestVerifier interface {
+	VerifyConfirmationRequestBody(b grants.ConfirmationRequestBody, sig contracts.CommonV1Sig) error
+}
+
+// signatureOK is true only when the row carries a signature and key ID and the verifier accepts them over the body rebuilt from the row itself.
+func (r Requests) signatureOK(body grants.ConfirmationRequestBody, sig, kid *string) bool {
+	if r.Verifier == nil || sig == nil || kid == nil {
+		return false
+	}
+	return r.Verifier.VerifyConfirmationRequestBody(body, contracts.CommonV1Sig{KeyId: *kid, Value: *sig}) == nil
 }
 
 var (
@@ -129,7 +151,7 @@ const (
 )
 
 // mapErr turns a refusal of the database's integrity checks into ErrRequestConflict, and the two typed refusals of an answer into their errors; any other error is wrapped as it is.
-// approvalJTIKey is the unique constraint of migration 0122.
+// approvalJTIKey is the unique constraint of migration 0213.
 const approvalJTIKey = "confirmation_answer_approval_jti_key"
 
 func mapErr(what string, err error) error {
@@ -169,12 +191,14 @@ func (r Requests) Latest(ctx context.Context, tenantID, principalID, intentID st
 		expires time.Time
 	)
 	b := &out.Request.Binding
+	var binding string
+	var sig, kid *string
 	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
-			requirement, requester_id, expires_at, COALESCE(approval_packet_hash, '')
+			requirement, requester_id, expires_at, COALESCE(approval_packet_hash, ''), binding_hash, signature, sig_key_id
 		FROM confirmation_request WHERE tenant_id = $1 AND principal_id = $2 AND intent_id = $3
 		ORDER BY requested_at DESC, confirmation_request_id DESC LIMIT 1`, tenantID, principalID, intentID).
 		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion,
-			&out.Request.Requirement, &out.Request.RequesterID, &expires, &b.PacketHash)
+			&out.Request.Requirement, &out.Request.RequesterID, &expires, &b.PacketHash, &binding, &sig, &kid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RequestRecord{}, false, nil
 	}
@@ -182,6 +206,8 @@ func (r Requests) Latest(ctx context.Context, tenantID, principalID, intentID st
 		return RequestRecord{}, false, fmt.Errorf("trustpg2: read the request: %w", err)
 	}
 	out.Request.ExpiresAt = expires.Unix()
+	out.Signed = r.signatureOK(grants.ConfirmationRequestBody{TenantID: tenantID, PrincipalID: b.PrincipalID, RequesterID: out.Request.RequesterID, IntentID: intentID, ConfirmationRequestID: out.Request.ID,
+		BindingHash: binding, ApprovalPacketHash: b.PacketHash, CapabilityID: b.CapabilityID, ApproverRequirement: out.Request.Requirement, ExpiresAt: grants.RequestExpiry(expires)}, sig, kid)
 	var (
 		a  AnswerRecord
 		at time.Time
@@ -342,13 +368,27 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var correlation, binding, requirement, requester string
-	err = tx.QueryRow(ctx, `SELECT correlation_id, binding_hash, requirement, requester_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &binding, &requirement, &requester)
+	var correlation, requirement, requester, binding, packet, capability, principal, intent string
+	var expires time.Time
+	var sig, kid *string
+	err = tx.QueryRow(ctx, `SELECT correlation_id, requirement, requester_id, binding_hash, COALESCE(approval_packet_hash, ''), capability_id, expires_at, signature, sig_key_id, principal_id, intent_id
+		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &requirement, &requester, &binding, &packet, &capability, &expires, &sig, &kid, &principal, &intent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: no such request", ErrRequestConflict)
 	}
 	if err != nil {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
+	}
+	// A2276: the answer is taken only for a request Trust signed. The signature is checked against the body rebuilt from this very row, in the answer's own transaction. A request with none (also one made
+	// before migration 0229), another body's, a key Trust does not hold, or a store with no verifier is refused: the answer's transaction is dropped, and the refusal is recorded in its own (once for each
+	// principal and request) as CONFIRMATION_REFUSED of reason CONFIRMATION_BINDING_MISMATCH.
+	if !r.signatureOK(grants.ConfirmationRequestBody{TenantID: a.TenantID, PrincipalID: principal, RequesterID: requester, IntentID: intent, ConfirmationRequestID: a.RequestID, BindingHash: binding,
+		ApprovalPacketHash: packet, CapabilityID: capability, ApproverRequirement: requirement, ExpiresAt: grants.RequestExpiry(expires)}, sig, kid) {
+		_ = tx.Rollback(ctx)
+		if _, nerr := r.NoteRefusal(ctx, RefusalInput{TenantID: a.TenantID, RequestID: a.RequestID, PrincipalID: a.ApproverID, PrincipalKind: a.ApproverKind, Reason: confirm.RefusalBindingMismatch}); nerr != nil {
+			return "", errors.Join(ErrRequestSignature, nerr)
+		}
+		return "", ErrRequestSignature
 	}
 	if a.Approval != nil && a.Approval.BindingHash != binding {
 		return "", fmt.Errorf("%w: the approval is for another action", ErrRequestConflict)
@@ -392,7 +432,7 @@ type RefusalInput struct {
 	RequestID     string
 	PrincipalID   string
 	PrincipalKind string // the actor kind the session gave, as for an answer
-	Reason        string // confirm.RefusalApproverNotEligible, the one reason of a route refusal
+	Reason        string // confirm.RefusalApproverNotEligible (a route refusal) or confirm.RefusalBindingMismatch (a request that fails its signature, A2276)
 }
 
 // NoteRefusal records a refused answer as SECURITY_EVENT CONFIRMATION_REFUSED at most once for each principal and request (A1789: not one Record line for each attempt). The mark and the event are
@@ -409,7 +449,7 @@ func (r Requests) NoteRefusal(ctx context.Context, in RefusalInput) (bool, error
 		return false, ErrPrincipalForm
 	}
 	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !principalid.Valid(in.PrincipalID) ||
-		!kindRe.MatchString(in.PrincipalKind) || in.Reason != confirm.RefusalApproverNotEligible {
+		!kindRe.MatchString(in.PrincipalKind) || (in.Reason != confirm.RefusalApproverNotEligible && in.Reason != confirm.RefusalBindingMismatch) {
 		return false, ErrRequestForm
 	}
 	tx, err := r.Pool.Begin(ctx)

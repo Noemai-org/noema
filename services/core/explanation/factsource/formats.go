@@ -30,8 +30,8 @@ type Formats struct {
 	Time, TimeOtherYear string
 }
 
-// Kinds are the pack's names of the fact kinds this package makes: the subject's amount, identifier suffix and time, and the case's reference, team and committed time.
-type Kinds struct{ Amount, Suffix, Time, CaseRef, CaseTeam, CaseClock string }
+// Kinds are the pack's names of the fact kinds this package makes: the subject's amount, identifier suffix and time.
+type Kinds struct{ Amount, Suffix, Time string }
 
 const (
 	maxExponent = 4
@@ -47,11 +47,10 @@ func (k Kinds) Subject() []string {
 	}
 	return []string{k.Amount, k.Suffix, k.Time}
 }
-func (k Kinds) ofCase() []string { return []string{k.CaseRef, k.CaseTeam, k.CaseClock} }
 
 func (k Kinds) usable() bool {
 	seen := map[string]bool{}
-	for _, s := range append(k.Subject(), k.ofCase()...) {
+	for _, s := range k.Subject() {
 		if len(s) > maxKind || !kindShape.MatchString(s) || seen[strings.ReplaceAll(s, ".", "_")] { // the fact id is the kind with its dots as underscores: one id is one fact
 			return false
 		}

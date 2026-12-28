@@ -750,6 +750,7 @@
             "HANDOFF_OPENED",
             "INCIDENT_OPENED",
             "POLICY_EVALUATED",
+            "POLICY_NO_RULE_MATCHED",
             "POST_REMEDY_WATCH_CLOSED",
             "POST_REMEDY_WATCH_OPENED",
             "RECEIPT",
@@ -1266,12 +1267,7 @@
           "then": {
             "properties": {
               "payload": {
-                "description": "A choice with one form today: a later form is a new branch, which a client meets as one it does not know (AGENT-15, docs/api/v1-compatibility.md).",
-                "anyOf": [
-                  {
-                    "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
-                  }
-                ]
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedServedPayload"
               }
             }
           }
@@ -1366,12 +1362,26 @@
           "then": {
             "properties": {
               "payload": {
-                "description": "A choice with one form today: a later form is a new branch, which a client meets as one it does not know (AGENT-15, docs/api/v1-compatibility.md).",
-                "anyOf": [
-                  {
-                    "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedPayload"
-                  }
-                ]
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedServedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "POLICY_NO_RULE_MATCHED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyNoRuleMatchedPayload"
               }
             }
           }

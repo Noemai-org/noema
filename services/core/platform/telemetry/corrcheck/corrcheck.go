@@ -1,10 +1,10 @@
-// Package corrcheck checks the correlation chain of a case in the Record, of a log line and of a metric series (OBS-04; REQ-AUD-004, REQ-OBS-002; SoT 43.11, 49; AGENT-13; PERD 44.2).
+// Package corrcheck checks the correlation chain of an action in the Record, of a log line and of a metric series (OBS-04; REQ-AUD-004, REQ-OBS-002; SoT 43.11, 49; AGENT-13; PERD 44.2).
 // Standard library, plus the row type of the Record and the sample type of the registry. It reads; it writes nothing and repairs nothing.
 //
 // A finding names a kind, the event, and a fixed sentence. It never carries a payload value, a log value or a label value: the checker's output is safe to log (AGENT-13).
 //
 // What the Record check covers, from the identifiers the emitters write today (verified against a real run, adapters/outcome_e2e): every row carries a correlation ID of the contract's shape
-// that is the case's own, the same one in the signed body and, where a payload names it, in the payload; every row has its event ID (the record_event_id of SoT 43.11); a grant event's object
+// that is the action's own, the same one in the signed body and, where a payload names it, in the payload; every row has its event ID (the record_event_id of SoT 43.11); a grant event's object
 // is a grant, a decision event's a decision, a verdict event's a verdict; a receipt names the grant it is of, a verification read names its receipt and verdict, a verdict names its receipt;
 // and each link points to an event of the same case. The checks are rules of the chain's own shape, not a second source of truth: the Record is.
 package corrcheck
@@ -59,7 +59,7 @@ func finding(r chain.Row, k Kind, detail string) Finding {
 	return Finding{Kind: k, Seq: r.Seq, EventID: r.EventID, EventType: r.EventType, Detail: detail}
 }
 
-// CheckCorrelation checks the rows of one case, all the rows of the correlation, in any order. With completed set, the case must hold a verdict and every read's verdict must be one of the case's.
+// CheckCorrelation checks the rows of one action, all the rows of the correlation, in any order. With completed set, the action must hold a verdict and every read's verdict must be one of the action's.
 func CheckCorrelation(rows []chain.Row, correlationID string, completed bool) []Finding {
 	var out []Finding
 	docs := make([]map[string]any, len(rows)) // the parsed payloads
@@ -73,6 +73,9 @@ func CheckCorrelation(rows []chain.Row, correlationID string, completed bool) []
 			} else {
 				docs[i] = m
 			}
+		}
+		if r.AboutHandoff() {
+			continue // it is not the verdict of a write (A1891)
 		}
 		switch r.EventType {
 		case "GRANT_ISSUED":
@@ -124,6 +127,9 @@ func str(doc map[string]any, key string) (string, bool) {
 }
 
 func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, receipts, verdicts map[string]bool, completed bool) []Finding {
+	if r.AboutHandoff() {
+		return checkHandoffVerdict(r, doc)
+	}
 	var out []Finding
 	if p, ok := objectPrefix[r.EventType]; ok && !strings.HasPrefix(r.ObjectRef, p) && !r.AboutHandoff() {
 		out = append(out, finding(r, LinkAbsent, "the event's object is not the identifier its type is of"))
@@ -190,10 +196,21 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 	return out
 }
 
+// checkHandoffVerdict checks the verdict on the opening of a handoff (handoff-verdict-payload.v1): it names the handoff it is about, and no receipt.
+func checkHandoffVerdict(r chain.Row, doc map[string]any) []Finding {
+	switch ref, ok := str(doc, "handoff_ref"); {
+	case !ok:
+		return []Finding{finding(r, LinkAbsent, "the verdict names no handoff")}
+	case ref != r.ObjectRef:
+		return []Finding{finding(r, LinkConflict, "the verdict's handoff is not the event's object")}
+	}
+	return nil
+}
+
 var grantEvent = map[string]bool{"REVALIDATION_PASSED": true, "GRANT_SPENT": true, "DISPATCH_ATTEMPTED": true, "RECEIPT": true}
 var payloadRequired = map[string]bool{"RECEIPT": true, "VERIFICATION_READ": true, "VERDICT": true, "GRANT_SPENT": true}
 
-// CheckChain groups a tenant's rows by correlation and checks each case (as not completed: whether a case is completed is the caller's to say, CheckCorrelation). A row with no correlation ID cannot be
+// CheckChain groups a tenant's rows by correlation and checks each action (as not completed: whether an action is completed is the caller's to say, CheckCorrelation). A row with no correlation ID cannot be
 // grouped and is reported on its own.
 func CheckChain(rows []chain.Row) []Finding {
 	var out []Finding

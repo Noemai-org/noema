@@ -81,19 +81,26 @@ func (w *us18World) approve(id, sub string, role session.Role, token string) int
 	return rec.Code
 }
 
-func TestARemedyAboveThePacksThresholdIsGrantedOnlyOnTheApproversToken(t *testing.T) {
-	t.Parallel()
-	w := newThresholdWorld(t, 1)
-	id := w.ask()
+// approvalToken is the approver's token for the request, for exactly the packet that was shown. The request must ask for another person.
+func (w *us18World) approvalToken(id string) string {
+	t := w.t
+	t.Helper()
 	var decision, binding, packet, requirement string
 	if err := w.admin.QueryRow(deadline(t), `SELECT r.binding_hash, r.approval_packet_hash, r.requirement, p.packet_json::jsonb ->> 'decision_id' FROM confirmation_request r JOIN approval_packet p USING (tenant_id, confirmation_request_id)
 		WHERE r.confirmation_request_id = $1`, id).Scan(&binding, &packet, &requirement, &decision); err != nil || requirement != "MAKER_CHECKER" {
 		t.Fatalf("the request asks for %q (%v), want another person", requirement, err)
 	}
-	w.seal("BB2", us18Pack.Before)
 	now := w.clk.Now()
-	token := aaSign(t, map[string]any{"iss": "iss.synthetic", "aud": "approver", "sub": n13Approver, "tenant_id": confTenant, "jti": "jti_threshold", "iat": now.Add(-time.Second).Unix(), "exp": now.Add(30 * time.Second).Unix(),
+	return aaSign(t, map[string]any{"iss": "iss.synthetic", "aud": "approver", "sub": n13Approver, "tenant_id": confTenant, "jti": "jti_threshold", "iat": now.Add(-time.Second).Unix(), "exp": now.Add(30 * time.Second).Unix(),
 		"auth_time": now.Add(-2 * time.Second).Unix(), "amr": []string{"hwk"}, "binding_hash": binding, "decision_id": decision, "packet_hash": packet})
+}
+
+func TestARemedyAboveThePacksThresholdIsGrantedOnlyOnTheApproversToken(t *testing.T) {
+	t.Parallel()
+	w := newThresholdWorld(t, 1)
+	id := w.ask()
+	w.seal("BB2", us18Pack.Before)
+	now, token := w.clk.Now(), w.approvalToken(id)
 	for name, code := range map[string]int{
 		"the approver's session with no token":       w.approve(id, n13Approver, session.RoleApprover, ""),
 		"the approver's session as the token":        w.approve(id, n13Approver, session.RoleApprover, w.iss.Token(apiKid, edgetest.Good(now, session.RoleApprover))),
@@ -113,6 +120,30 @@ func TestARemedyAboveThePacksThresholdIsGrantedOnlyOnTheApproversToken(t *testin
 		t.Fatalf("the approver with the token: status %d, want 202", code)
 	}
 	w.grantedOnce("above the threshold", w.failures...)
+}
+
+// US-18 (REQ-TRU-009, REQ-RES-004; INV-25, A897, A1965): the correction waits for another person, the original is undone meanwhile, and the approval arrives late. The confirmed compensation freezes the
+// target, and the late approval is still refused by name: no grant and no dispatch, one REJECT that names the old request, and the person is told the new state.
+func TestUS18ALateApprovalOfACorrectionAlreadyReversedIsRefusedByNameAndExplained(t *testing.T) {
+	t.Parallel()
+	w := newThresholdWorld(t, 1)
+	id := w.ask()
+	token := w.approvalToken(id)
+	w.seal("BB2", us18Pack.After)
+	if code := w.approve(id, n13Approver, session.RoleApprover, token); code != http.StatusAccepted {
+		t.Fatalf("the late approval: status %d, want 202: the answer itself is a fact", code)
+	}
+	if len(w.failures) != 0 || len(w.results) != 1 || w.results[0].Investigation.State != "REJECTED" {
+		t.Fatalf("the continuation: %+v, failures %v; want one run that ends REJECTED", w.results, w.failures)
+	}
+	if n := w.count(`SELECT count(*) FROM decision_record WHERE tenant_id = $1 AND outcome = 'REJECT' AND confirmation_request_id = $2`, confTenant, id); n != 1 {
+		t.Errorf("%d REJECT decisions name the old request, want 1", n)
+	}
+	if text := w.results[0].Answer; !strings.Contains(strings.ToLower(text), "revers") {
+		t.Errorf("the person is told %q, want the new state", text)
+	}
+	w.nothingWritten()
+	w.chainVerifies()
 }
 
 // grantedOnce says the write was granted once and reached the Executor once.

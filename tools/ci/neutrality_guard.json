@@ -139,29 +139,9 @@
  "exempt_imports": [
     {"package": "services/core/evidence/effectsource", "import": "github.com/Noemai-org/noema/services/core/adapters/native", "reason": "A1330 (A949, A1225): the builder of the governed-write connector lives in evidence, which may import the connector layer; cmd/core calls Build and imports no adapter"},
   {
-   "package": "services/core/evidence/caseread",
-   "import": "github.com/Noemai-org/noema/services/core/adapters",
-   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
-  },
-  {
-   "package": "services/core/evidence/caseread",
-   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
-   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
-  },
-  {
    "package": "services/core/evidence/standinsource",
    "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
-   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
-  },
-  {
-   "package": "services/core/execution/casesource",
-   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
-   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
-  },
-  {
-   "package": "services/core/execution/casesource",
-   "import": "github.com/Noemai-org/noema/services/core/adapters/caseconnector",
-   "reason": "A949, A1893: the case source builder joins the case system's client to its connector for the generic dispatcher and revalidator; the per-capability switch that imported the connector layer is retired (EXE-16)"
+   "reason": "A949: the stand-in source builder lives in the evidence package, which may import the connector layer; cmd/core calls it and imports no adapter (A1225)"
   }
  ],
  "channel_products": [
