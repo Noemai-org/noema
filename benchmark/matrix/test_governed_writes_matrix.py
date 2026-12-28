@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, generate_governed
+from benchmark.matrix import matrix
 from benchmark.matrix.matrix import MatrixError, load, uncovered
 
 HERE = Path(__file__).resolve().parent
@@ -35,8 +36,19 @@ class Shape(unittest.TestCase):
 
     def test_every_row_states_a_scenario_and_an_expected_result(self) -> None:
         for r in rows():
-            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r) - {"tests"}, r["id"])
+            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r) - {"tests", "partial"}, r["id"])
             self.assertTrue(r["scenario"].strip() and r["expected"].strip(), r["id"])
+
+    def test_partial_is_a_one_line_gap_on_exactly_the_rows_the_matrix_reports_partial(self) -> None:
+        """BEN-35 (SR2 on noema#1933): `partial` is the only key added to the row shape; it is a non-empty single line, and a row has it only when `partial_rows` reports the row."""
+        reported = {rid for rid, _ in matrix.partial_rows(load())}
+        for r in rows():
+            if "partial" in r:
+                self.assertTrue(isinstance(r["partial"], str) and r["partial"].strip() and "\n" not in r["partial"], r["id"])
+                self.assertIn(r["id"], reported)
+            else:
+                self.assertNotIn(r["id"], reported)
+        self.assertEqual({"CRASH_DBFAIL-P1", "CRASH_DBFAIL-P3", "CRASH_DBFAIL-P5", "CRASH_DBFAIL-P7"}, reported)
 
     def test_the_fault_kinds_of_section_7_are_listed_exactly(self) -> None:
         self.assertEqual(FAULT_KINDS, load()["fault_kinds"])

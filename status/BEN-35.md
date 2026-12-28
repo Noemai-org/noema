@@ -101,3 +101,6 @@ Every review comment on the PR, at head after this push. A planted fault in the 
 ## Pre-work for the next agent
 - Exact next step: after noema#1919 merges, plant the P2 and P6 faults with its `.plant/` mechanism (red commit alone, then green) and link both runs here.
 - Do not touch: the Go tests the rows name.
+
+## 2026-12-28 · CI red on `benchmark` at `c771d15b3` (run 52311316908, job 161782363896)
+Finding: `test_governed_writes_matrix.Shape.test_every_row_states_a_scenario_and_an_expected_result` allowed only `tests` beside the five keys, so the new `partial` key on P1, P3, P5 and P7 failed it (my local run covered `test_matrix_gate` and `test_crash_rows`, not that file). Fix, option (b): the allowed set now includes `partial`; the other keys are unchanged. Added `test_partial_is_a_one_line_gap_on_exactly_the_rows_the_matrix_reports_partial` (non-empty, single line, present only on rows `partial_rows` reports, and exactly P1, P3, P5, P7). No renderer or README lists the row keys other than `matrix.py` (`OPTIONAL_KEYS`). The whole `benchmark/matrix` suite (34 tests) and `benchmark.generator.test_governed_writes_matrix` pass locally.
