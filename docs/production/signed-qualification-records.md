@@ -14,7 +14,7 @@ A **qualification record** says that one model or speech version (a provider, a 
 
 ## 2. Why it is debt
 
-A reviewed pull request could add a record that looks consistent but was made from different evidence, so an unqualified version appears qualified. The consistency checks cannot detect a self-consistent forgery. No test guards that case; DEBT-17 says one is to be written with the removal.
+A reviewed pull request could add a record that looks consistent but was made from different evidence, so an unqualified version appears qualified. The consistency checks cannot detect a self-consistent forgery. No test guards that scenario; DEBT-17 says one is to be written with the removal.
 
 How much it matters today: the model service's run-time check that would use the record (`require_qualified`) is **not wired** (`model-pinning.md`, section 2), so no run-time control depends on a record yet. Once it is wired, a forged record would weaken a control on which provider choice rests (BD-16, AGENT-28). No Tier 0 gate or invariant depends on the record. DEBT-17 is **Open**, Tier 1, owner B (the Benchmark Owner, with the Founders), filed 6 Nov 2026 with noema#199.
 

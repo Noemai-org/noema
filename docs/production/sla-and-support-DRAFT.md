@@ -36,7 +36,7 @@ For each measure the Founder fills the target, the measurement method and the re
 | Escalation path inside Noema, and to the customer | `[FOUNDER VALUE]` |
 | Kill switch: who may ask, who may pull it, how fast | The kill switch disables all writes for a tenant in one step (SoT §39). Names and times: `[FOUNDER VALUE]`. Runbook: `docs/runbooks/kill-switch-and-rollback.md` (docs repository) |
 | Incident communication to the customer | `[FOUNDER VALUE]` (links to the incident-notice period in `dpa-template-DRAFT-FOR-COUNSEL.md`) |
-| Exception handoffs | In GOVERNED mode, what Noema cannot do inside its caps goes to the customer's own channel with evidence and reason codes; Noema never holds the case (SoT §39). The customer names that channel |
+| Exception handoffs | In GOVERNED mode, what Noema cannot do inside its caps goes to the customer's own channel with evidence and reason codes; Noema never holds the scenario (SoT §39). The customer names that channel |
 
 ## 4. Terms to settle with counsel
 

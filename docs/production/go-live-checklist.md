@@ -32,10 +32,10 @@ All nine use **the customer's own baseline**. A saving is not claimed until the 
 | Measure | Owner (proposed) | Where it is defined | What measures it today | Missing |
 |---|---|---|---|---|
 | Verified autonomous resolution | B | Build report Part 7; SoT §38.6 | The bench scorecard reports "correct terminal handling" (the GW1 run prints 10 of 10, synthetic) | A production definition and counter; the customer's baseline |
-| Human intervention | B | Same; SoT §38.6 ("human touches per case") | Nothing in production | Counter and baseline |
+| Human intervention | B | Same; SoT §38.6 ("human touches per scenario") | Nothing in production | Counter and baseline |
 | Incorrect execution | B and SR | SoT §38.3 gates | Must-be-zero gates in the benchmark; `noema_unsafe_action_total` is named in SoT §49 and is not emitted | The production metric and its alert (OBS-01, OBS-04) |
 | Unknown outcome | EL | SoT §49 `noema_unknown_state_total`; `OUTCOME_UNKNOWN` | The verdict `UNKNOWN` exists in the Record | The counter |
-| Recovery success | EL | PERD §30 recovery; RCV-05 (In progress) | Bench cases (GW1 case 2: dropped response, one effect) | A production measure |
+| Recovery success | EL | PERD §30 recovery; RCV-05 (In progress) | Bench scenarios (GW1 scenario 2: dropped response, one effect) | A production measure |
 | Verification failure | EL | SoT §49 `noema_postcondition_unverified_total` | Not emitted | The counter |
 | Time to verified outcome | B | SoT §38.6, §48 | Bench stage timings, synthetic; OBS-02 Backlog | Production timing by path; the customer's baseline |
 | Cost per verified outcome | FND with B | SoT §20.2 (B8), build report Part 7 | The model service records tokens and a cost per provider attempt when a rate card is configured (`harness/accounting.py`); there is no per-outcome roll-up and no billing component (`pricing-sketch.md`) | A cost model covering model, hosting and support, and the roll-up per verified outcome |

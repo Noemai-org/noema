@@ -20,9 +20,9 @@ A billable event is one verified outcome that the Record can show. It is counted
 
 | Counted class | What must be true | Record evidence (PERD §32.2) | Built today |
 |---|---|---|---|
-| Verified success | The Outcome Verdict is `ACHIEVED` (or `COMPENSATED`: `[FOUNDER VALUE]` whether it counts), reached by independent read-back, never by a write response (INV-04, AGENT-21) | The `VERDICT` event of the case, with `correlation_id`, linked to its decision, grant and receipt | The verdict and its Record event are built; no billing event is |
+| Verified success | The Outcome Verdict is `ACHIEVED` (or `COMPENSATED`: `[FOUNDER VALUE]` whether it counts), reached by independent read-back, never by a write response (INV-04, AGENT-21) | The `VERDICT` event of the scenario, with `correlation_id`, linked to its decision, grant and receipt | The verdict and its Record event are built; no billing event is |
 | Verified safe refusal | Trust returned `REJECT` with a reason, signed and explained, and no effect exists on the target | The decision event and its explanation | Built as decisions; counting is not |
-| Verified escalation | Trust returned `ESCALATE`, the case was routed to a person, and no write happened | The decision event and the Record events of the escalation case (exact types: `contracts/perd-32-2-event-types.md`; I have not mapped them) | Built as decisions; counting is not |
+| Verified escalation | Trust returned `ESCALATE`, the scenario was routed to a person, and no write happened | The decision event and the Record events of the escalation scenario (exact types: `contracts/perd-32-2-event-types.md`; I have not mapped them) | Built as decisions; counting is not |
 | Unresolved or unknown | The verdict is `UNKNOWN` or `PENDING_EXTERNAL` at the period's close | The `VERDICT` or watch events | Counting not built. Whether it is billed at all: `[FOUNDER VALUE]` (SoT §19.3 lists it as a counted class, not as a paid one) |
 | Nothing | A wrong action, a duplicate, an unverified write | Any Tier 0 breach | Earns nothing, by SoT §19.3 |
 
@@ -30,7 +30,7 @@ Mapping `COMPENSATED` and `PARTIALLY_ACHIEVED` to a class is not in the SoT. It 
 
 ## 3. The link from an invoice line to the Record
 
-Each invoice line carries the `correlation_id` of its case. From it the customer can ask for the case's reconstruction (`GET /v1/reconstructions/{correlation_id}`, PERD §39.4) and see every step, ask Noema to verify the Record's chain with its verifier job (there is no customer-facing verify route today), and check that the verdict was reached by independent read-back. A line whose case cannot be reconstructed is not billed. Billing code must read the Record and must never write to it, and must never call a model (INV-01).
+Each invoice line carries the `correlation_id` of its scenario. From it the customer can ask for the scenario's reconstruction (`GET /v1/reconstructions/{correlation_id}`, PERD §39.4) and see every step, ask Noema to verify the Record's chain with its verifier job (there is no customer-facing verify route today), and check that the verdict was reached by independent read-back. A line whose scenario cannot be reconstructed is not billed. Billing code must read the Record and must never write to it, and must never call a model (INV-01).
 
 **What does not exist:** a billing or metering component, a usage contract under `contracts/schemas/`, a counting job, an invoice format or a customer-facing usage export. A task for it is not in the plan I read. If the Founder wants it built, it needs a task card and a decision on where the count lives, and it must be a read of the Record, not a second source of truth (Postgres is the only authoritative store, INV-30).
 
@@ -46,7 +46,7 @@ Each invoice line carries the `correlation_id` of its case. From it the customer
 | Premium for high-assurance capabilities, private or regional deployment | `[FOUNDER VALUE]` |
 | Support tier | `[FOUNDER VALUE]`; see `sla-and-support-DRAFT.md` |
 | Currency, invoicing period, payment terms, tax | `[COUNSEL]` and `[FOUNDER VALUE]` |
-| Disputed lines | A disputed line is resolved by reconstructing its case from the Record. Rule and time limit: `[FOUNDER VALUE]` |
+| Disputed lines | A disputed line is resolved by reconstructing its scenario from the Record. Rule and time limit: `[FOUNDER VALUE]` |
 
 ## 5. Rules
 

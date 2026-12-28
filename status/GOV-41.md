@@ -106,3 +106,13 @@ No CONFLICT DETECTED block: no two binding sources disagree in a way that stops 
 - What changed: `pricing-sketch.md` section 3 no longer names `GET /v1/record/verify` (not served; the chain is verified by Noema's verifier job). `gw1-evidence-bundle.md` section 3 now words the claim as "10 specified cases, including clean-path, fault and refusal cases" (SR, EL and SR2 findings).
 - Still open, not for IO: the gate names and artifacts of the GW1 run are confirmed by the Benchmark Owner before the page leaves the company; every `[FOUNDER VALUE]` and `[COUNSEL]` blank; question 4 above and DEBT-17 wording follow A2010 (qualsig moves to Ed25519) in a later edit once that lands.
 - Tests: none possible for prose; paths checked by grep.
+
+---
+
+# Session 2026-12-28 · GOV-41 (Founder order: read every finding, mark Ready)
+
+## Session summary
+- What changed: README rule 6 added (every default and figure is a synthetic POC setting, not a production control; nothing here says real customer data or provider traffic is allowed; voice is a demo input only, F-4). Prose "case" reworded to "scenario" in the six files that used it (quoted SoT §38.8 wording and the `case.created` event name are left exact).
+- Codex (NOT READY at 28875248b and 07dfb02cd): the drafts stay blank and marked; this push adds the real-data and POC-versus-production statement it asked for. Counsel and owner validation and immutable GW1 artifact provenance are not fixable in code: they wait for counsel, the Founder and the Benchmark Owner.
+- Attack pass (documents only): grep for price, percentage, hour and day figures, certification and compliance words, `GET /v1/record/verify`, `Vellum`, secrets (gitleaks): nothing new found; the injected-fault citation check of the first session still applies.
+- Still open: eight questions above; DEBT-17 HMAC wording follows A2010.

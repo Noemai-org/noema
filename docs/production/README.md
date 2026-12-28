@@ -15,7 +15,8 @@ This folder holds the documents a first customer pilot needs next to the code: w
 3. **Legal text is a draft for counsel.** A file marked DRAFT FOR COUNSEL is not legal advice and is not for signature. A blank for counsel reads `[COUNSEL]`.
 4. **Synthetic data only.** Every figure is SYNTHETIC. No real customer, partner or personal data is in this folder (AGENTS §10).
 5. **Nothing here defines a requirement.** The SoT, the PERD, the plan and `/contracts` do. If a file here disagrees with them, they win (AGENTS §9).
-6. **Defined terms** (Record, Outcome Verdict, Operating mode, Outcome watch and the rest) are in SoT Appendix A in the `docs` repository (`docs/NOEMA_SOURCE_OF_TRUTH.md`).
+6. **Not a readiness statement for real data.** Every default and figure named here is a synthetic POC setting, not a production control. Nothing here says Noema may receive real customer data or send it to a model or speech provider: that needs the exact provider terms, region, retention, deletion and incident obligations approved and committed first (PERD R-18, GOV-25). Voice is a demo input channel only, not a product (F-4); no customer-facing text here may offer it.
+7. **Defined terms** (Record, Outcome Verdict, Operating mode, Outcome watch and the rest) are in SoT Appendix A in the `docs` repository (`docs/NOEMA_SOURCE_OF_TRUTH.md`).
 
 ## What is done (the files)
 
