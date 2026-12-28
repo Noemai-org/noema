@@ -112,3 +112,16 @@ Two agents pushed to this branch in the same hour under the same login. IO's red
 ## Pre-work for the next agent
 - Exact next step: when [#1920](https://github.com/Noemai-org/noema/pull/1920)'s driver is merged, run `rows` and read the 37 from their own results.
 - Do not touch: the EXECUTED wording (not a pass).
+
+## Findings table at the current head, read 2026-12-28 18:2xZ ([#1923](https://github.com/Noemai-org/noema/pull/1923))
+Source: every review, inline comment and issue comment on the PR (Codex x4 reviews, SR2, IO, BO1). No inline comments exist. Check runs at `63fcdc1e8`: 4 skipped, 21 or more queued, none completed (runner queue saturated; no green claim).
+| Finding | Source | State |
+|---|---|---|
+| COMPLETED counted as COVERED | SR2 1 | fixed |
+| Ruled reason scored by disposition only | SR2 2, Codex | open: Architect |
+| rows in all (37 need [#1920](https://github.com/Noemai-org/noema/pull/1920)) | SR2 3 | recorded: NOT_RUN |
+| Colon and setup-go | SR2 4 | fixed by merging [#1912](https://github.com/Noemai-org/noema/pull/1912) |
+| Merge order and conflicts | SR2 cond 1 | done in merge `6a726870b`, `f095863d8`, `63fcdc1e8` |
+| Wire executed into a workflow | SR2 cond 3 | open: BO1 / Architect |
+| Scorer/driver integration run | Codex | open: [#1920](https://github.com/Noemai-org/noema/pull/1920)'s driver
+No finding I had not already held. Replies posted as one issue comment naming each.
