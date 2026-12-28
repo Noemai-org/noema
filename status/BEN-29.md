@@ -125,3 +125,30 @@ Not run locally: a dispatch, the bench stack, `make reset`.
 | SR 27 Dec 20:45 | counting read NOT READY: Draft and substance | open by design |
 
 Not run here: a dispatch, the bench stack, `make reset`.
+
+# Session 2026-12-28 · BEN-29, dispatch and the `all` wrapper ([#1912](https://github.com/Noemai-org/noema/pull/1912)), Founder order
+
+## Session summary
+- What changed: `main` merged (`4dbd0e2`); one test, `test_no_dispatchable_suite_name_carries_a_colon_into_the_default_run_id` (SR2 on [#1923](https://github.com/Noemai-org/noema/pull/1923), non-blocking 2). No workflow or wrapper edit.
+- Why: the default run ID `<suite>-gh<run id>` must stay a safe run ID for every suite a person can dispatch; the test fails if a suite option ever carries a colon.
+- Risks, and how they are contained: test only.
+- Tests added (REQ-BEN-004, REQ-TST-005): the colon pin. Hand mutant (a suite option `evil:x`) fails it; the clean tree passes.
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: the overlap with [#1918](https://github.com/Noemai-org/noema/pull/1918) on the dispatch files is resolved in [#1923](https://github.com/Noemai-org/noema/pull/1923)'s merge: the stack script stays gone and `make bench-stack-run` ends NOT RUN.
+
+## Attack pass (hand mutants of `benchmark/suites/all_suites.py`, applied to a copy and reverted)
+| Mutant | Result |
+|---|---|
+| another run's record accepted | caught |
+| `make reset` not required (`reset_done`) | caught |
+| the exit code ignored for a COMPLETE record | caught |
+| a recorded NOT_RUN read as something else | caught |
+| the worst exit ignores NOT_RUN | caught |
+| `reset_done` any truthy value accepted | caught |
+- Also tried: a suite name with a colon in the dispatch default (the pin above); a timeout or cancel mid-suite (`interrupted` is recorded, FAILED, not left as an old record).
+- NOT DONE, needs a value from the Founder: the green dispatch (one suite, then `all`) and the red dispatch with a fault planted against the real stack. `bench-suites.yml` requires `max_body_bytes`, `job_minutes` and `suite_timeout_seconds` with no default, and the repository approves none. I did not invent them. Also the one-suite path ends NOT RUN until `bench-stack-suite.yml` can be called (EXE-16 / IL).
+
+## Pre-work for the next agent
+- Exact next step: once the Founder gives the three values, dispatch `all` and one suite, then a planted-fault red, and link the runs in the PR body.
+- Do not touch: the suite order and exclusions, the run-ID slug.

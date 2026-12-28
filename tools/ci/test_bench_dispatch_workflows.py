@@ -40,6 +40,16 @@ class Dispatch(unittest.TestCase):
         self.assertIn("tools/ci/bench_suites_result.py", result)
         self.assertNotIn("0) exit 0", result)
 
+    def test_no_dispatchable_suite_name_carries_a_colon_into_the_default_run_id(self) -> None:  # SR2 on noema#1923, non-blocking 2, owner BO1
+        import re
+
+        text = (W / "bench-suites.yml").read_text(encoding="utf-8")
+        options = re.search(r"suite:.*?options: \[([^\]]*)\]", text, re.S)
+        assert options is not None
+        for name in (o.strip() for o in options.group(1).split(",")):
+            self.assertNotIn(":", name, name)
+            self.assertRegex(f"{name}-gh1234567890", r"^[A-Za-z0-9._-]+$")
+
     def test_nightly_fails_when_it_did_not_run(self) -> None:
         text = (W / "bench-nightly.yml").read_text(encoding="utf-8")
         self.assertNotIn("0|3) exit 0", text)
