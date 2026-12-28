@@ -18,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -76,7 +77,9 @@ var (
 // `authority.principal_must_own`).
 type nodeInfo struct {
 	required []string
-	owned    []string
+	// order is the required slots as the pack declares them (A803 item 4); required is the same names, sorted.
+	order []string
+	owned []string
 	// capabilitySlots are the node's slots whose values are capability IDs: the Reference slots the pack declares with `references: capability` (A370). Which slot that is, is the pack's.
 	capabilitySlots []string
 }
@@ -161,6 +164,7 @@ func readPack(raw []byte) (id, version string, nodes map[string]nodeInfo, err er
 				info.owned = append(info.owned, name)
 			}
 		}
+		info.order = slices.Clone(info.required)
 		sort.Strings(info.required)
 		sort.Strings(info.owned)
 		sort.Strings(info.capabilitySlots)
@@ -177,6 +181,7 @@ type StoredIntents struct {
 	packID      string
 	packVersion string
 	nodes       map[string]nodeInfo
+	named       map[string]namedref.Slot // the slot of each node a person can name by its written reference (AMB-01)
 	own         func(node string) string // GW1 (A1390): the write a node asks for by being that node; none unless the composition sets it
 }
 
@@ -201,7 +206,11 @@ func NewStoredIntents(pools TenantPools, pack []byte, timeout time.Duration) (*S
 	if err != nil {
 		return nil, err
 	}
-	return &StoredIntents{pools: pools, timeout: timeout, packID: id, packVersion: version, nodes: nodes}, nil
+	named, err := namedref.Parse(pack)
+	if err != nil {
+		return nil, packErr("the reference formats are not usable")
+	}
+	return &StoredIntents{pools: pools, timeout: timeout, packID: id, packVersion: version, nodes: nodes, named: named}, nil
 }
 
 // WithOwnCapability returns the adapter with the answer to "which write does this node ask for by being the node it is" set (GW1, A1390): the pack's own reading of the one write that roots the
@@ -288,11 +297,11 @@ func (s *StoredIntents) Get(ctx context.Context, tenantID, intentID string, vers
 	if err != nil {
 		return intake.AdmittedIntent{}, err
 	}
-	obj, err := decode(a.JSON)
+	obj, agent, err := decode(a.JSON)
 	if err != nil {
 		return intake.AdmittedIntent{}, fmt.Errorf("%w: the document does not decode", ErrStoredIntent)
 	}
-	return s.build(a, obj)
+	return s.build(a, obj, agent)
 }
 
 // LatestVersion is the newest stored version of the tenant's intent; an intent the tenant does not have is intake.ErrNotFound.
@@ -331,7 +340,7 @@ func (s *StoredIntents) Verify(ctx context.Context, a intake.AdmittedIntent) err
 	if err != nil {
 		return err
 	}
-	obj, err := decode(row.JSON)
+	obj, agent, err := decode(row.JSON)
 	if err != nil {
 		return fmt.Errorf("%w: the document does not decode", intake.ErrInvalid)
 	}
@@ -343,7 +352,7 @@ func (s *StoredIntents) Verify(ctx context.Context, a intake.AdmittedIntent) err
 	if err := intentstore.Verify(row); err != nil {
 		return fmt.Errorf("%w: %w", intake.ErrInvalid, err)
 	}
-	stored, err := s.build(row, obj)
+	stored, err := s.build(row, obj, agent)
 	if err != nil {
 		return err
 	}
@@ -355,14 +364,56 @@ func (s *StoredIntents) Verify(ctx context.Context, a intake.AdmittedIntent) err
 
 func sameIntent(a, b intake.AdmittedIntent) bool {
 	return a.TenantID == b.TenantID && a.IntentID == b.IntentID && a.Version == b.Version && a.IntentNode == b.IntentNode && a.IntentHash == b.IntentHash &&
-		a.CorrelationID == b.CorrelationID && a.PrincipalID == b.PrincipalID && a.TargetRef == b.TargetRef && a.RequestedCapability == b.RequestedCapability && a.View.Version == b.View.Version &&
-		slices.Equal(a.View.MaterialFlags, b.View.MaterialFlags) && maps.Equal(a.View.RequiredSlots, b.View.RequiredSlots)
+		a.CorrelationID == b.CorrelationID && a.PrincipalID == b.PrincipalID && a.TargetRef == b.TargetRef && a.NamedRef == b.NamedRef && a.RequestedCapability == b.RequestedCapability && a.View.Version == b.View.Version &&
+		slices.Equal(a.View.MaterialFlags, b.View.MaterialFlags) && maps.Equal(a.View.RequiredSlots, b.View.RequiredSlots) && sameAgent(a.Agent, b.Agent)
 }
 
-func decode(text []byte) (contracts.IntentObjectV3, error) {
+// sameAgent holds the agent Trust carries to the stored one (BEN-39 P5b): both none, or the same delegation.
+func sameAgent(a, b *intake.AgentActor) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// decode reads a stored document by its schema version: intent-object.v3 (Mode 1), or intent-object.v5 for an agent's proposal (BEN-39 P5, REQ-TRU-011). Each is read closed by
+// its own type. A v5 document is given to build as the members every intent shares (pack, principal id, slots, ambiguity flags), so Trust is given the same AdmittedIntent for a
+// proposal as for a Mode 1 intent of the same node, target and slots; its agent members stay in the stored document and the Record. Any other version is not read.
+func decode(text []byte) (contracts.IntentObjectV3, *intake.AgentActor, error) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(text, &head); err != nil {
+		return contracts.IntentObjectV3{}, nil, err
+	}
+	if head.SchemaVersion == proposalSchemaVersion {
+		return decodeProposal(text)
+	}
 	var o contracts.IntentObjectV3
 	err := json.Unmarshal(text, &o)
-	return o, err
+	return o, nil, err
+}
+
+// proposalSchemaVersion is the version of a proposal-built intent (intent-object.v5 major 5).
+const proposalSchemaVersion = "5.0"
+
+// decodeProposal reads a v5 document, which must be an agent's proposal naming its delegation, and returns the shared members and the agent (BEN-39 P5b): the delegation the grant signs.
+func decodeProposal(text []byte) (contracts.IntentObjectV3, *intake.AgentActor, error) {
+	var v contracts.IntentObjectV5
+	if err := json.Unmarshal(text, &v); err != nil {
+		return contracts.IntentObjectV3{}, nil, err
+	}
+	if v.Source.Mode != contracts.EnumsV4ModeMODE2 || v.Principal.ActorKind == nil || *v.Principal.ActorKind != contracts.EnumsV4ActorKindAGENT || v.Principal.DelegationRef == nil {
+		return contracts.IntentObjectV3{}, nil, errors.New("a version 5 document that is not an agent's proposal under a delegation")
+	}
+	slots := make(map[string]contracts.IntentSlotV2Slot, len(v.Slots))
+	for name, raw := range v.Slots {
+		slots[name] = contracts.IntentSlotV2Slot(raw)
+	}
+	return contracts.IntentObjectV3{SchemaVersion: v.SchemaVersion, IntentNode: contracts.CommonV1PackId(v.IntentNode),
+		Pack:      contracts.IntentObjectV3Pack{PackId: contracts.CommonV1Vertical(v.Pack.PackId), PackVersion: contracts.CommonV1Semver(v.Pack.PackVersion)},
+		Principal: contracts.IntentObjectV3Principal{PrincipalId: contracts.CommonV1PrincipalId(v.Principal.PrincipalId)},
+		Slots:     slots, AmbiguityFlags: v.AmbiguityFlags}, &intake.AgentActor{DelegationRef: string(*v.Principal.DelegationRef)}, nil
 }
 
 // canonical is the RFC 8785 form of the stored document, with numbers kept exact; it has none for a number the form refuses.
@@ -379,7 +430,7 @@ func canonical(text []byte) ([]byte, error) {
 // build makes the AdmittedIntent of a stored row and its decoded document, for the loaded pack. The identity is the document's, which the gate wrote from the session (INV-12).
 // Every ambiguity flag the document carries is material to Trust (the safer reading: the pack's always-material list is not narrowed to, as the orchestrator holds any flag for
 // clarification too), a required slot the document lacks is ABSENT, and a status that is not one of the four, or an absent status on any slot but a Reference, is UNRESOLVED.
-func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObjectV3) (intake.AdmittedIntent, error) {
+func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObjectV3, agent *intake.AgentActor) (intake.AdmittedIntent, error) {
 	if string(obj.Pack.PackId) != s.packID || string(obj.Pack.PackVersion) != s.packVersion {
 		return intake.AdmittedIntent{}, fmt.Errorf("%w: the intent was admitted under another pack or version", ErrStoredIntent)
 	}
@@ -417,7 +468,24 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 		requested = s.own(a.IntentNode)
 	}
 	return intake.AdmittedIntent{TenantID: a.TenantID, IntentID: a.IntentID, Version: a.Version, IntentNode: a.IntentNode, IntentHash: a.IntentHash, CorrelationID: a.CorrelationID,
-		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
+		PrincipalID: principal, TargetRef: target, NamedRef: s.namedIn(a.IntentNode, obj), RequestedCapability: requested, Slots: resolvedSlotText(obj), SlotOrder: slices.Clone(node.order), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required},
+		Agent: agent}, nil
+}
+
+// namedIn is the resource the words of the node's searched slot are the written reference of, or none.
+func (s *StoredIntents) namedIn(node string, obj contracts.IntentObjectV3) string {
+	slot, ok := s.named[node]
+	if !ok {
+		return ""
+	}
+	var head struct {
+		Words string `json:"surface_form"`
+	}
+	if json.Unmarshal(obj.Slots[slot.Name], &head) != nil {
+		return ""
+	}
+	ref, _ := slot.Of(head.Words)
+	return ref
 }
 
 // statusOf reads a slot's status as the Interpreter port does (EL's read of noema#661): a `status` that is the string RESOLVED is resolved, another of the three words is that, and

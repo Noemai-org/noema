@@ -49,7 +49,9 @@ type outcomeWatch struct {
 	Sweeper *postremedy.Sweeper
 	// Writers is the post-remedy writer of each tenant, on that tenant's own logins. The write path opens a watch through it when a correction reaches ACHIEVED.
 	Writers map[string]*postremedy.Writer
-	fatal   chan error
+	// Arrivals verifies the handoffs that arrived and hands their investigations off, in the same round (A1869, A1891).
+	Arrivals handoffArrivals
+	fatal    chan error
 }
 
 // Fatal delivers the error that ended the sweep loop, if it ends on its own (it ends only on a configuration it refuses).
@@ -130,7 +132,7 @@ func checkOutcomeWatch(env Env) (missing []string, err error) {
 // buildOutcomeWatch builds the watch once all its settings are given and the Execution side's Outcome logins exist: one post-remedy writer per tenant on that tenant's own outcome_rw login, its
 // Record read on the tenant's record_read login, and the sweep loop over them in sorted tenant order, started under ctx. With a setting missing, or no Execution parts, it builds nothing and
 // returns no error: /readyz keeps naming the gap. The returned function stops the loop and closes the Record read pools.
-func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, logger *slog.Logger) (*outcomeWatch, func(), error) {
+func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, orch *orchestratorRecorder, deliverers delivererSource, logger *slog.Logger) (*outcomeWatch, func(), error) {
 	noop := func() {}
 	set, missing, err := outcomeWatchSettingsFrom(env)
 	if err != nil {
@@ -167,9 +169,19 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		tenants = append(tenants, tenant)
 	}
 	sort.Strings(tenants)
+	delivers, err := deliverers()
+	if err != nil {
+		closeReaders()
+		return nil, noop, err
+	}
+	w.Arrivals, err = newHandoffArrivals(orch, parts.OutcomePools, rec, delivers, set.Rollback)
+	if err != nil {
+		closeReaders()
+		return nil, noop, err
+	}
 	w.Sweeper = &postremedy.Sweeper{
 		Clock: clk, Every: set.SweepEvery, Timeout: set.SweepTimeout, Tenants: tenants,
-		Sweep: watchSweep(w.Writers, drivers, clk, set.PageLimit),
+		Sweep: withRefusals(watchSweep(w.Writers, drivers, w.Arrivals, clk, set.PageLimit), trust.Refusals, set.PageLimit),
 		OnError: func(tenantID string, err error) {
 			logger.Error("outcome watch sweep", "tenant_id", tenantID, "error_class", fmt.Sprintf("%T", err)) // the error text is never logged (AGENT-13)
 		},
@@ -200,6 +212,8 @@ type dueSweeper interface {
 type exposureIn struct {
 	Signer chain.Signer
 	Logins map[string]*pgxpool.Pool
+	// Refusals closes the ended periods of the refusals with no admitted intent (A2156); nil closes none.
+	Refusals refusalPeriods
 }
 
 // driver is the tenant's exposure driver on its trust_rw login (the meter) and its record_read login (the rows). With no signer or no login there is none, and the sweep runs Outcome's side alone.
@@ -212,9 +226,9 @@ func (e exposureIn) driver(tenant string, reader *pgxpool.Pool, clk clock.Clock,
 	return exposure.Driver{Rows: exposure.PoolRows{Pool: reader}, Meter: &exposure.Meter{Pool: login, Rec: rec, RollbackTimeout: rollback}}, true
 }
 
-// watchSweep is one tenant's sweep: Outcome closes the watches whose window is over, then Trust acts on every close and on every grant that expired unspent. The two run on the one cadence and the
-// one deadline of A1323; neither skips the other, and the errors are joined. A tenant with no writer is an error, never another tenant's sweep (INV-12).
-func watchSweep[W dueSweeper](writers map[string]W, drivers map[string]exposureRunner, clk clock.Clock, limit int) postremedy.SweepFunc {
+// watchSweep is one tenant's sweep: Outcome closes the watches whose window is over, then Trust acts on every close and on every grant that expired unspent, then the handoffs that arrived are
+// verified and their investigations handed off (A1869, A1891). They run on the one cadence and the one deadline of A1323; none skips another, and the errors are joined. A tenant with no writer is an error, never another tenant's sweep (INV-12).
+func watchSweep[W dueSweeper](writers map[string]W, drivers map[string]exposureRunner, arrivals handoffArrivals, clk clock.Clock, limit int) postremedy.SweepFunc {
 	return func(ctx context.Context, tenantID string) (postremedy.SweepReport, error) {
 		w, ok := writers[tenantID]
 		if !ok {
@@ -223,10 +237,10 @@ func watchSweep[W dueSweeper](writers map[string]W, drivers map[string]exposureR
 		rep, err := w.SweepDue(ctx, tenantID, limit)
 		d, has := drivers[tenantID]
 		if !has {
-			return rep, err
+			return rep, errors.Join(err, arrivals.SweepDue(ctx, tenantID, limit))
 		}
 		_, werr := d.ProcessWatchClosed(ctx, tenantID)
 		_, eerr := d.ProcessExpiredGrants(ctx, tenantID, clk.Now())
-		return rep, errors.Join(err, werr, eerr)
+		return rep, errors.Join(err, werr, eerr, arrivals.SweepDue(ctx, tenantID, limit))
 	}
 }

@@ -5,8 +5,8 @@ package packdoc_test
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -156,43 +156,26 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if err != nil || len(got) != len(base)+1 {
 		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
 	}
-	// Pinned here, not read back from the same function: the real pack's case bindings (A1229), by command, with their parameter maps. The neutrality guard (INV-14) keeps
-	// the pack's own ids out of core test files, so the pin is by command and parameter map, and the connector is only required to be the same for both.
-	pinned := map[string]map[string]string{
-		"create_case": {"created_by_intent": "created_by_intent", "epoch": "epoch", "owner_queue": "owner_queue", "priority": "priority", "reason_code": "reason_code", "transaction_ref": "transaction_ref"},
-		"route_case":  {"case_id": "case_id", "owner_queue": "owner_queue", "reason_code": "reason_code"}, // the route acts on the plan case_id (A1315)
-		// The evidence write's binding (UND-15, A1229 and A1316 on this branch): a third case binding, on the same connector.
-		"append_evidence": {"case_id": "case_id", "payload": "payload", "reason_code": "reason_code"},
-	}
-	// The three governed writes (GW1, A1320, A1333) are the pack's other bindings: on one other connector, each to a command named as its capability's last word, with its parameters passed
+	// The three governed writes (GW1, A1320, A1333) are the pack's bindings (A2309: it has no other): on one connector, each to a command named as its capability's last word, with its parameters passed
 	// through under their own names. The neutrality guard (INV-14) keeps the pack's own words out of core test files, so they are pinned by shape and by count.
-	seen, seenGoverned, connector, governedConnector := 0, 0, "", ""
+	governed, connector := 0, ""
 	for id, b := range got {
 		if _, ok := base[id]; !ok {
-			continue
-		}
-		if want, ok := pinned[b.Command]; ok {
-			if !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) || b.ConnectorRef == governedConnector {
-				t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
-				continue
-			}
-			connector = b.ConnectorRef
-			seen++
 			continue
 		}
 		identity := len(b.ParamMap) > 0 && strings.HasSuffix(id, "."+b.Command)
 		for k, v := range b.ParamMap {
 			identity = identity && k == v
 		}
-		if !identity || b.ConnectorRef == "" || b.ConnectorRef == connector || (governedConnector != "" && b.ConnectorRef != governedConnector) {
+		if !identity || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) {
 			t.Errorf("binding %q = %+v is not one of the governed bindings on one connector", id, b)
 			continue
 		}
-		governedConnector = b.ConnectorRef
-		seenGoverned++
+		connector = b.ConnectorRef
+		governed++
 	}
-	if seen != len(pinned) || seenGoverned != 3 {
-		t.Errorf("pinned bindings found = %d case, %d governed, want %d and 3", seen, seenGoverned, len(pinned))
+	if governed != 3 || len(base) != governed {
+		t.Errorf("governed bindings found = %d of %d, want 3 and no other", governed, len(base))
 	}
 	added := 0
 	for id, b := range got {
@@ -263,5 +246,27 @@ func TestASlotResolvedFromWhatThePrincipalHoldsIsInTheViewWithNoResolution(t *te
 	}
 	if len(doc.IntentNodes[0].Slots) == 0 {
 		t.Fatal("the node lost its slots")
+	}
+}
+
+// AMB-03 (AGENT-15): the filler words of an answer are not in the core's view of a pack, and a pack that has them reads like one that has none; whoever matches words reads them from the pack's own bytes.
+func TestAMB03ThePackWithFillerWordsGivesTheSameView(t *testing.T) {
+	plain, err := packdoc.Decode(edited(t, func(map[string]any) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	worded, err := packdoc.Decode(edited(t, func(d map[string]any) {
+		for _, n := range d["intent_nodes"].([]any) {
+			if dis, ok := n.(map[string]any)["disambiguation"].(map[string]any); ok {
+				dis["answer_words"] = []string{"the", "one"}
+				dis["display_template_fallback"] = dis["display_template"]
+			}
+		}
+	}))
+	if err != nil {
+		t.Fatalf("a pack with filler words: %v", err)
+	}
+	if !reflect.DeepEqual(plain, worded) {
+		t.Error("the filler words changed the view")
 	}
 }

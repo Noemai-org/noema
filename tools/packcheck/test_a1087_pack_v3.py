@@ -15,22 +15,23 @@ import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACK = ROOT / "packs" / "fintech_v1.json"
+WORK = ROOT / "packs" / "fixtures" / "workitems" / "fintech_v1.json"  # a pack that binds work items (A2309: the shipped pack binds none)
 
 
-def pack() -> dict:
-    return json.loads(PACK.read_text(encoding="utf-8"))
+def pack(path: Path = PACK) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def problems(edit) -> list[str]:
-    doc = copy.deepcopy(pack())
+def problems(edit, path: Path = PACK) -> list[str]:
+    doc = copy.deepcopy(pack(path))
     edit(doc)
-    return [f"{area}: {message}" for area, message in checks.run(PACK, pack=doc)]
+    return [f"{area}: {message}" for area, message in checks.run(path, pack=doc)]
 
 
 class ArchetypeBindings(unittest.TestCase):
-    def test_the_fintech_pack_binds_its_four_write_capabilities(self) -> None:
+    def test_a_pack_with_work_items_binds_each_archetype_once(self) -> None:
         self.assertEqual(
-            {b["archetype"]: b["capability_id"] for b in pack().get("archetype_bindings", [])},
+            {b["archetype"]: b["capability_id"] for b in pack(WORK).get("archetype_bindings", [])},
             {
                 "CREATE_WORK_ITEM": "fin.cap.create_escalation_case",
                 "ROUTE_WORK_ITEM": "fin.cap.route_to_internal_owner",
@@ -38,26 +39,26 @@ class ArchetypeBindings(unittest.TestCase):
                 "LOG_REFERENCE": "fin.cap.log_complaint_reference",
             },
         )
-        self.assertEqual(checks.run(PACK), [])
+        self.assertEqual(checks.run(WORK), [])
 
     def test_a_binding_of_an_undeclared_capability_is_refused(self) -> None:
-        found = problems(lambda p: p["archetype_bindings"][0].update({"capability_id": "fin.cap.not_declared"}))
+        found = problems(lambda p: p["archetype_bindings"][0].update({"capability_id": "fin.cap.not_declared"}), WORK)
         self.assertTrue(any("archetype_bindings" in m and "not declared" in m for m in found), found)
 
     def test_a_prohibited_capability_has_no_binding(self) -> None:
-        found = problems(lambda p: p["archetype_bindings"][0].update({"capability_id": "fin.cap.transfer_funds"}))
+        found = problems(lambda p: p["archetype_bindings"][0].update({"capability_id": "fin.cap.transfer_funds"}), WORK)
         self.assertTrue(any("archetype_bindings" in m and "non-prohibited write" in m for m in found), found)
 
     def test_one_capability_and_one_archetype_are_bound_once(self) -> None:
-        found = problems(lambda p: p["archetype_bindings"][1].update({"capability_id": p["archetype_bindings"][0]["capability_id"]}))
+        found = problems(lambda p: p["archetype_bindings"][1].update({"capability_id": p["archetype_bindings"][0]["capability_id"]}), WORK)
         self.assertTrue(any("archetype_bindings" in m and "bound twice" in m for m in found), found)
-        found = problems(lambda p: p["archetype_bindings"][1].update({"archetype": p["archetype_bindings"][0]["archetype"]}))
+        found = problems(lambda p: p["archetype_bindings"][1].update({"archetype": p["archetype_bindings"][0]["archetype"]}), WORK)
         self.assertTrue(any("archetype_bindings" in m and "two capabilities" in m for m in found), found)
 
 
 class SubjectVariable(unittest.TestCase):
     def test_a_binding_that_binds_the_subject_names_its_variable(self) -> None:
-        for b in pack()["outcome_bindings"]:
+        for b in pack()["outcome_bindings"] + pack(WORK)["outcome_bindings"]:
             subjects = [n for n, source in b["variables"].items() if source == "SUBJECT"]
             if subjects:
                 self.assertEqual(b.get("subject_variable"), subjects[0], b["capability_id"])
@@ -71,7 +72,7 @@ class SubjectVariable(unittest.TestCase):
             b = next(b for b in p["outcome_bindings"] if "EPOCH" in b["variables"].values())
             b["subject_variable"] = next(n for n, source in b["variables"].items() if source == "EPOCH")
 
-        found = problems(edit)
+        found = problems(edit, WORK)
         self.assertTrue(any("subject_variable" in m for m in found), found)
 
 

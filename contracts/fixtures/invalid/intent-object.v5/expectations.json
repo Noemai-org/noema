@@ -1,0 +1,8 @@
+{
+  "proposal_in_mode_1.json": "const",
+  "session_without_every_fact.json": "contains",
+  "agent_without_agent_id.json": "required",
+  "agent_unspecified_without_facts.json": "const",
+  "agent_step_up_with_one_fact.json": "const",
+  "proposal_with_free_text_raw_ref.json": "pattern"
+}

@@ -47,6 +47,9 @@ type AdmittedIntent struct {
 	// TargetRef is the target the stored intent names, resolved by the adapter from the intent store (never from the request): the target T8 checks the principal owns and the
 	// only target a plan step may act on. Empty for an intent that names none.
 	TargetRef string
+	// NamedRef is the resource the person named by its written reference (AMB-01): the words of the node's searched slot when they are a whole reference in the pack's format, which only the core
+	// writes there. It says what was named, not that it exists or is theirs. Empty for an intent that names none.
+	NamedRef string
 	// RequestedCapability is the capability the stored intent asks for (A370): the value of the node's capability Reference slot, read by the adapter from the stored document and the pack,
 	// never from the request. Empty for an intent that asks for none. T4 and the authorized set read it; Verify holds it to the stored one.
 	RequestedCapability string
@@ -61,6 +64,14 @@ type AdmittedIntent struct {
 	// gave none; a stored epoch is at least one.
 	LogicalResolutionEpoch int
 	View                   decide.IntentView
+	// Agent is set for an intent a third-party agent proposed (Mode 2; A1490 D5, BEN-39 P5b): the delegation the agent acted under, read by the adapter from the stored, hashed document and
+	// never from the request (AGENT-09). Every grant of the intent's ALLOW is issued as the agent's, so Execution's last check before the commit reads it (A1490 D13, S4). nil for every other intent.
+	Agent *AgentActor
+}
+
+// AgentActor is the agent an admitted intent was proposed by, as Trust carries it into the grant: the delegation reference (dlg_...), which the grant signs.
+type AgentActor struct {
+	DelegationRef string
 }
 
 // Intents reads admitted intents. Get returns ErrNotFound for an unknown intent and for another tenant's, the same answer for both.

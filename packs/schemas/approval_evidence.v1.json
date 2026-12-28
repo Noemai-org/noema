@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/schemas/approval_evidence.v1.json",
+  "title": "pack.approval_evidence",
+  "description": "The pack's approval-evidence policy, as pack data (TRU-15; REQ-TRU-009, INV-25; AGENT-16; A828.4, A1774). It says how fresh an approver's login must be when the approval is accepted, which authentication factors count, and which of them proves possession of something an agent cannot hold. The pack, not the code, holds every value; owner is always the Founder and `values_version` rises with every approved change; an agent never changes a value (REQ-AGT-005). Factor names are the `amr` values the approval token carries and are compared exactly. With no such document the core refuses every approval (A1774). Pack data, not a contract (SoT section 51). The shipped pack carries no such file until the Founders supply values; when present it is pinned in the manifest as kind `limits`. SYNTHETIC until adopted.",
+  "type": "object",
+  "$defs": {
+    "factor": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"}
+  },
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "pack_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+    "label": {"enum": ["SYNTHETIC", "VALIDATED"]},
+    "owner": {"const": "Founder"},
+    "values_version": {"type": "integer", "minimum": 1},
+    "source": {"type": "string", "minLength": 1, "maxLength": 400},
+    "max_age_seconds": {"description": "The longest time between the approver's login and the ACCEPT; a login exactly this old is allowed.", "type": "integer", "minimum": 1, "maximum": 86400},
+    "allowed_amr": {"description": "Every factor the token names must be listed here: it must exclude any factor an agent can complete in the person's open browser.", "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/factor"}},
+    "possession_amr": {"description": "At least one factor the token names must be listed here: a possession factor on a separate channel. Every entry must also be in allowed_amr.", "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/factor"}},
+    "channel": {"description": "The declared id of the approval channel the tokens come from (confirmation-event.v2 channel). The Record keeps it with every approval. Absent: an approval cannot be recorded with its channel, so the core refuses every approval.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+  },
+  "required": ["schema_version", "pack_id", "label", "owner", "values_version", "source", "max_age_seconds", "allowed_amr", "possession_amr"],
+  "additionalProperties": false
+}

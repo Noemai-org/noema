@@ -13,7 +13,7 @@
 # and holds no TLS key. Networks the main file declares are repeated here, identically.
 #
 # Profiles: relay, ci, bench, netcheck (A714: the bench and the test profiles only). Never dev or demo unless asked for with --profile relay.
-# In the bench profile mock-case delivers its webhooks to this relay (bench-stack.yml): both read the ONE synthetic signing secret in webhook_relay_credentials, mock-case read-only.
+# No component of the stacks signs and sends webhooks since the synthetic case system was retired (EXE-16, A2307 to A2310).
 networks:
   tushe_net:
     internal: true

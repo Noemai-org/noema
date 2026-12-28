@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "change": "RAISE",
+  "capability_id": "tst.cap.example_write",
+  "segment": "",
+  "after": {
+    "read_enabled": true,
+    "write_mode": "GOVERNED",
+    "config_version": 1
+  },
+  "effective_mode": "ASSISTED",
+  "capped_by": [
+    "TIER"
+  ]
+}

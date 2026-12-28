@@ -9,12 +9,10 @@ package outcomee2e_test
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
 
@@ -47,8 +45,7 @@ func (r recon) items(kind string) []map[string]any {
 // reconstruct builds the body for the stack's correlation as the tenant's record_read login, the only role that may.
 func (s *stack) reconstruct(t *testing.T) (recon, error) {
 	t.Helper()
-	reader := testpg.TenantLogin(t, s.admin, s.dsn, "record_read", tenant)
-	raw, err := reconstruct.Build(bg(t), reader, tenant, correlation)
+	raw, err := reconstruct.Build(bg(t), s.reader(t), tenant, correlation)
 	if err != nil {
 		return recon{}, err
 	}
@@ -62,15 +59,9 @@ func (s *stack) reconstruct(t *testing.T) (recon, error) {
 // The write, the lost response and the verdict of US-06, from the Record alone: the action is the capability that was dispatched, with its
 // attempt and its state; the verification is the verdict; every event has a time.
 func TestTheRealUS06ChainReconstructsFromTheRecordAlone(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
-	plan, err := os.ReadFile(faultFixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bench.loadPlan(t, plan)
+	s := newStack(t)
+	s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 	rc := s.dispatch(t)
-	s.bench.advance(t, "after_receipt")
 	if _, err := s.verify(t, rc.ReceiptID); err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +70,8 @@ func TestTheRealUS06ChainReconstructsFromTheRecordAlone(t *testing.T) {
 		t.Fatalf("the chain that the real emitters wrote does not reconstruct: %v", err)
 	}
 	act := r.items("ACTION")
-	if len(act) != 1 || act[0]["capability_id"] != bridge.CapCreateEscalationCase || act[0]["execution_state"] != "OUTCOME_UNKNOWN" || act[0]["attempt"] != float64(1) {
-		t.Fatalf("ACTION %v, want the create_escalation_case dispatch, attempt 1, OUTCOME_UNKNOWN", act)
+	if len(act) != 1 || act[0]["capability_id"] != capReverse || act[0]["execution_state"] != "OUTCOME_UNKNOWN" || act[0]["attempt"] != float64(1) {
+		t.Fatalf("ACTION %v, want the reversal, attempt 1, OUTCOME_UNKNOWN", act)
 	}
 	ver := r.items("VERIFICATION")
 	if len(ver) != 1 || ver[0]["verdict"] != "ACHIEVED" || ver[0]["verdict_id"] == nil {
@@ -103,15 +94,14 @@ func TestEveryCrashPointOfTheExecutionProtocolLeavesARecordThatReconstructs(t *t
 		if p < controller.PointAfterE7 || p == controller.PointInSpendBeforeCommit {
 			continue // nothing governed has been written yet: there is no write to account for
 		}
-		mc := startMockCase(t)
-		s := newStack(t, mc)
+		s := newStack(t)
 		s.ctl.Boundary = func(at controller.Point) error {
 			if at == p {
 				return controller.ErrCrash
 			}
 			return nil
 		}
-		grant, err := s.trust.issueCreate(bg(t))
+		grant, err := s.trust.issueWrite(bg(t))
 		if err != nil {
 			t.Fatal(err)
 		}

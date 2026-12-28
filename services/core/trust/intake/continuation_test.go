@@ -91,6 +91,9 @@ func TestT14ThePlanRequestCarriesEachCapabilitysPolicyParamsAndNothingElseOnAFir
 	if !reflect.DeepEqual(got.PolicyParams, want) {
 		t.Errorf("PolicyParams %v, want %v", got.PolicyParams, want)
 	}
+	if got.Continuation {
+		t.Error("a first evaluation called itself a continuation (PLN-03, REQ-AG-003)")
+	}
 	if len(got.Capabilities) != 0 || !reflect.DeepEqual(got.Facts, map[string]string{IntentIDFact: tIntent}) || got.EvidencePacket != "" {
 		t.Errorf("a first evaluation carried capabilities %v, facts %v, packet %q; want none but the intent's own fact (A1303)", got.Capabilities, got.Facts, got.EvidencePacket)
 	}
@@ -100,6 +103,7 @@ func TestT14ThePlanRequestCarriesEachCapabilitysPolicyParamsAndNothingElseOnAFir
 func TestT11PolicyParamsAreKeptOnlyForAMatchedPermitWithParams(t *testing.T) {
 	f := newFake13()
 	planFor(f)
+	f.rec = RecordResult{DecisionID: "dec_synth0005"} // the REJECT is recorded, with no grant (A1955)
 	denied := verdict("graph", policy.Reject)
 	denied.PermitMatched = false
 	denied.PermitParams = map[string]string{"owner_queue": "queue_synth_leak"}
@@ -134,6 +138,9 @@ func TestContinuationOfTheRouteStepIsItsOwnDecisionAndGrant(t *testing.T) {
 	pr := f.planReq[0]
 	if !reflect.DeepEqual(pr.Capabilities, []string{capRoute}) || pr.Facts["case_id"] != tCaseID || pr.EvidencePacket != tPacketRef || !pr.WriteRequired {
 		t.Errorf("the plan request %+v, want capability [%s], fact case_id %s, packet %s, write", pr, capRoute, tCaseID, tPacketRef)
+	}
+	if !pr.Continuation {
+		t.Error("the plan request of a continuation does not say so: the planner would refuse the step for the one before it, which has run (PLN-03, REQ-AG-003, A1258)")
 	}
 	if want := map[string]map[string]string{capRoute: {"owner_queue": tQueue}}; !reflect.DeepEqual(pr.PolicyParams, want) {
 		t.Errorf("PolicyParams %v, want %v (the step's capability only)", pr.PolicyParams, want)
@@ -203,9 +210,10 @@ func run13step(t *testing.T, f *f13, p *capPolicy, r *runFake, cap string) Resul
 func TestContinuationIsRefusedByThePolicyOfThatStepAlone(t *testing.T) {
 	f, p, r := stepFake()
 	p.by[capRoute] = verdict("route", policy.Reject)
+	f.rec = RecordResult{DecisionID: "dec_synth0005"}
 	res := run13step(t, f, p, r, capRoute)
-	if res.Decision.Outcome() != decide.Reject || lastTrace(res).Step != decide.T11Policy || f.called("Planner.Plan") != 0 || f.called("Recorder.Record") != 0 {
-		t.Errorf("%s %v, trace %v, calls %v; want REJECT at T11 and nothing planned or recorded", res.Decision.Outcome(), codes13(res.Decision), res.Trace, f.calls)
+	if res.Decision.Outcome() != decide.Reject || lastTrace(res).Step != decide.T11Policy || f.called("Planner.Plan") != 0 || f.called("Recorder.Record") != 1 || res.DecisionID != "dec_synth0005" { // A1955
+		t.Errorf("%s %v, trace %v, calls %v; want REJECT at T11, recorded once and nothing planned", res.Decision.Outcome(), codes13(res.Decision), res.Trace, f.calls)
 	}
 	if got := p.queried(); !reflect.DeepEqual(got, []string{capRoute}) {
 		t.Errorf("the policy was asked about %v, want the step's capability alone", got)

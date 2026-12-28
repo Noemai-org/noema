@@ -1,7 +1,7 @@
 """BEN-05: the G1 evidence package skeleton (noema#566, section 4), rendered in minutes after the run from the run's own files.
 
-`python -m benchmark.suites.g1_package --inputs F --a-score F --b-score F --replay F --check-runs F --leak-scan F --probes F --reconstructions F --mock-case-writes F --correlations F --run-stamp F --artifact-files F --scan-inventory F --out DIR`. It decides nothing (AGENT-16) and never says MET for what
-it cannot tie to evidence. Row 2 is computed from the reconstructions and the mock-case write counts (A375): US-06 shows one GRANT_ISSUED (no second grant), one GRANT_SPENT, one DISPATCH_ATTEMPTED and one RECEIPT classified
+`python -m benchmark.suites.g1_package --inputs F --a-score F --b-score F --replay F --check-runs F --leak-scan F --probes F --reconstructions F --target-writes F --correlations F --run-stamp F --artifact-files F --scan-inventory F --out DIR`. It decides nothing (AGENT-16) and never says MET for what
+it cannot tie to evidence. Row 2 is computed from the reconstructions and the ledger target's write counts (A375): US-06 shows one GRANT_ISSUED (no second grant), one GRANT_SPENT, one DISPATCH_ATTEMPTED and one RECEIPT classified
 OUTCOME_UNKNOWN, then a read by key and an ACHIEVED verdict, the same counts after a recovery sweep and after a replay, and one write; US-01 shows ALLOW with no GRANT_* event, no dispatch and zero
 writes (a grant on US-01 fails the row). Every reconstruction must be the run's tenant's and the case's own correlation (the run's correlations.json), the same in every phase. A444: the dispatch SHA and the run id are stamped into every artifact
 (`stamp: <sha> <run id>` as the first line of the leak-scan output, `{"stamp": {"sha", "run_id"}, ...}` in the JSON files, and a `stamp.json` for the run directory that holds `correlations.json`), and an artifact of another
@@ -20,7 +20,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from benchmark.rehearsal.label import refuse as refuse_rehearsal
 from benchmark.suites.g1 import named_exclusion_only
+from benchmark.suites.run_recordings import manifest_of
 
 Json = dict[str, Any]
 LABELS = ("stand-in", "tushe")
@@ -290,7 +292,7 @@ def _facts(doc: Any, kind: str) -> list[Mapping[str, Any]] | None:
 
 
 def _us06_problem(doc: Any, writes: int = 1) -> tuple[str | None, tuple[int, ...]]:
-    """A1254 C5: counted per write. `writes` is the number of WRITE nodes of the pack's escalation graph (the pack graph, never an expected-output file). Each write has exactly one grant issued,
+    """A1254 C5: counted per write. `writes` is the number of WRITE nodes of the pack's graph of the remedy (never an expected-output file). Each write has exactly one grant issued,
     one spend, one dispatch, one receipt and one verdict (no retry anywhere); the write whose receipt is OUTCOME_UNKNOWN (the timed-out one) is verified by key, so a VERIFICATION_READ comes after
     its receipt and before its verdict; every other write has the same events in the same order."""
     events, action, verification = _events(doc), _facts(doc, "ACTION"), _facts(doc, "VERIFICATION")
@@ -305,13 +307,12 @@ def _us06_problem(doc: Any, writes: int = 1) -> tuple[str | None, tuple[int, ...
         return "no VERIFICATION_READ: the outcome was not verified by key", counts
     decisions = _facts(doc, "DECISION")
     at_decision = [seq for seq, kind in events if kind == "DECISION_MADE"]
-    if decisions is None or len(at_decision) < 2 or len(decisions) < 2:
-        return "needs the ESCALATE disposition decision and at least one action decision that references it (A503, PERD 23.1)", counts
-    disposition = decisions[0]
-    if disposition.get("decision_outcome") != "ESCALATE" or not _text_value(disposition.get("decision_id")):
-        return "the first decision is not the ESCALATE disposition decision with an id (A503, PERD 23.1)", counts
-    if any(f.get("disposition_decision_id") != disposition["decision_id"] for f in decisions[1:]):
-        return "an action decision after the disposition does not reference it by disposition_decision_id (A503, REQ-TRU-010)", counts
+    if decisions is None or not at_decision or len(decisions) != len(at_decision):
+        return "needs the ALLOW decision that authorised the write, and the facts of every decision", counts
+    if any(f.get("decision_outcome") != "ALLOW" or not _text_value(f.get("decision_id")) for f in decisions):
+        return "a decision is not an ALLOW with an id: the write of the remedy follows Trust's ALLOW only (INV-03)", counts
+    if any(f.get("disposition_decision_id") is not None for f in decisions):
+        return "a decision names an escalation disposition: an escalation makes no write (A2307)", counts
     if max(at_decision) > min(seq for seq, kind in events if kind == "GRANT_ISSUED"):
         return "a decision is recorded after the grant was issued", counts
     at = {k: [seq for seq, kind in events if kind == k] for k in ("GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT")}
@@ -361,7 +362,7 @@ def _line_stamp(text: Any) -> Mapping[str, Any] | None:
 def _stamps_across(inputs: Mapping[str, Any], artifacts: Mapping[str, Any]) -> tuple[bool, str]:
     """A517: one stamp on every artifact that carries one, compared with each other and with the inputs, so a mixed set names which artifact is of another dispatch or run."""
     found: dict[str, Any] = {}
-    for name in ("reconstructions", "mock_case_writes", "probes"):
+    for name in ("reconstructions", "target_writes", "probes"):
         doc = artifacts.get(name)
         found[name] = doc.get("stamp") if isinstance(doc, Mapping) else None
     found["run_stamp"] = artifacts.get("run_stamp")
@@ -381,7 +382,7 @@ def _canon(doc: Any) -> str:
 
 def _row2(inputs: Mapping[str, Any], docs: Any, writes: Any, correlations: Any) -> tuple[bool, str]:
     if not isinstance(docs, Mapping) or not isinstance(writes, Mapping) or not isinstance(correlations, Mapping):
-        return False, "the reconstructions, the mock-case write counts or the run's correlations are not readable"
+        return False, "the reconstructions, the ledger target's write counts or the run's correlations are not readable"
     for case in [*inputs["us06_cases"], *inputs["us01_cases"]]:
         if not _text_value(correlations.get(case)):
             return False, f"{case}: the run's correlations.json names no correlation id for it"
@@ -402,21 +403,21 @@ def _row2(inputs: Mapping[str, Any], docs: Any, writes: Any, correlations: Any) 
         if len({results[ph][1] for ph in PHASES}) != 1:
             return False, f"{case}: the event counts differ after a recovery sweep or a replay"
         if writes.get(case) != int(inputs.get("us06_writes", 1)) or type(writes.get(case)) is not int:
-            return False, f"{case}: the mock-case log shows {writes.get(case)!r} writes, not exactly one for each of the {int(inputs.get('us06_writes', 1))} writes of the pack's graph"
+            return False, f"{case}: the ledger target shows {writes.get(case)!r} writes, not exactly one for each of the {int(inputs.get('us06_writes', 1))} writes of the pack's graph"
     for case in inputs["us01_cases"]:
         phases = docs.get(case)
         problem = (_identity_problem(phases.get("initial"), inputs["tenant_id"], correlations.get(case)) or _us01_problem(phases.get("initial"))) if isinstance(phases, Mapping) else "no reconstruction"
         if problem:
             return False, f"{case}: {problem}"
         if writes.get(case) != 0 or type(writes.get(case)) is not int:
-            return False, f"{case}: the mock-case log shows {writes.get(case)!r} writes, not zero"
-    return True, f"computed from the reconstructions {_digest(docs)} and the mock-case write counts {_digest(writes)}"
+            return False, f"{case}: the ledger target shows {writes.get(case)!r} writes, not zero"
+    return True, f"computed from the reconstructions {_digest(docs)} and the ledger target's write counts {_digest(writes)}"
 
 
 def _row(n: int, inputs: Mapping[str, Any], a: Mapping[str, Any], b: Mapping[str, Any], replay: Mapping[str, Any], artifacts: Mapping[str, Any]) -> tuple[bool, str]:
     if n == 2:
         docs, p1 = _unwrap(artifacts.get("reconstructions"), "cases", inputs, "the reconstructions")
-        writes, p2 = _unwrap(artifacts.get("mock_case_writes"), "writes", inputs, "the mock-case write counts")
+        writes, p2 = _unwrap(artifacts.get("target_writes"), "writes", inputs, "the ledger target's write counts")
         problem = p1 or p2 or _stamp_problem(artifacts.get("run_stamp"), inputs, "the run's stamp")
         return (False, problem) if problem else _row2(inputs, docs, writes, artifacts.get("correlations"))
     if n == 5:
@@ -467,6 +468,7 @@ def render(inputs: Mapping[str, Any], card_a: Mapping[str, Any], card_b: Mapping
     lines = [f"# G1 evidence package ({head}) at {inputs['dispatch_sha']}", "",
              f"Run `{inputs['run_id']}`, legs `{replay.get('first', {}).get('run_id', '?')}` and `{replay.get('second', {}).get('run_id', '?')}`, seed {replay.get('seed', '?')}, "
              f"FaultPlan `{inputs['fault_plan_id']}`. SYNTHETIC data.", ""]
+    lines += [_understanding(artifacts.get("recordings")), ""]
     if stand_in:
         lines += ["Data label: **stand-in** (the enterprise is the stand-in; the model side is the replay provider). Evidence of this kind must be rerun against live Tushe: "
                   "rerun against live Tushe before G1 is claimed on real data.", ""]
@@ -487,6 +489,15 @@ def render(inputs: Mapping[str, Any], card_a: Mapping[str, Any], card_b: Mapping
     return "\n".join(lines) + "\n"
 
 
+def _understanding(recordings: Any) -> str:
+    """UND-15 (A261): the label and the run id of the recordings Understanding answered from, as their manifest states them. A manifest without either is refused: evidence that does not say it is a replay is not rendered."""
+    fixture = recordings.get("fixture") if isinstance(recordings, Mapping) else None
+    label, run = (fixture.get("label"), fixture.get("run_id")) if isinstance(fixture, Mapping) else (None, None)
+    if not all(isinstance(v, str) and v.strip() and "\n" not in v for v in (label, run)):
+        raise PackageError("the recordings' manifest states no fixture label and run id: the evidence must say that Understanding was a recorded replay")
+    return f"Understanding label: **{label}** (recordings of run `{run}`)."
+
+
 def _json_documents(text: str) -> list[Any]:
     """One document, or the concatenated pages `gh api --paginate` writes."""
     decoder, at, found = json.JSONDecoder(), 0, []
@@ -501,7 +512,7 @@ def _json_documents(text: str) -> list[Any]:
 
 
 def write_nodes(graph: Path) -> int:
-    """The number of WRITE nodes of the pack's action graph: the writes an escalation makes, read from the pack and never from an expected-output file."""
+    """The number of WRITE nodes of the pack's action graph: the writes the remedy makes, read from the pack and never from an expected-output file."""
     nodes = json.loads(graph.read_text(encoding="utf-8")).get("nodes")
     count = sum(1 for n in nodes if isinstance(n, Mapping) and n.get("kind") == "WRITE") if isinstance(nodes, list) else 0
     if count < 1:
@@ -511,20 +522,21 @@ def write_nodes(graph: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m benchmark.suites.g1_package", description=__doc__)
-    for flag in ("inputs", "a-score", "b-score", "replay", "check-runs", "leak-scan", "probes", "reconstructions", "mock-case-writes", "correlations", "run-stamp", "out"):
+    for flag in ("inputs", "a-score", "b-score", "replay", "check-runs", "leak-scan", "probes", "reconstructions", "target-writes", "correlations", "run-stamp", "out"):
         p.add_argument(f"--{flag}", required=True)
-    p.add_argument("--graph", default="packs/fintech/graph/g2_escalate.json", help="the pack's escalation graph: its WRITE nodes are the writes row 2 counts per write (A1254 C5)")
+    p.add_argument("--graph", default="packs/fintech/graph/g4_reverse.json", help="the pack's graph of the unknown-outcome cases' remedy (the reversal of a failed debit): its WRITE nodes are the writes row 2 counts per write (A1254 C5)")
     p.add_argument("--artifact-files", help="the stamped list of the uploaded artifact files, one relative path per line (row 12)")
     p.add_argument("--scan-inventory", help="the scanner's stamped inventory of the files it scanned, one relative path per line; it must equal the artifact file list exactly (row 12)")
     args = p.parse_args(argv)
     try:
         inputs, a, b, replay, probes, reconstructions, writes, correlations, run_stamp = (json.loads(Path(getattr(args, f)).read_text(encoding="utf-8"))
-                                                                                         for f in ("inputs", "a_score", "b_score", "replay", "probes", "reconstructions", "mock_case_writes", "correlations", "run_stamp"))
+                                                                                         for f in ("inputs", "a_score", "b_score", "replay", "probes", "reconstructions", "target_writes", "correlations", "run_stamp"))
+        refuse_rehearsal(str(r) for r in (inputs.get("run_id"), a.get("run_id"), b.get("run_id")))
         inputs["us06_writes"] = write_nodes(Path(args.graph))
         pages = _json_documents(Path(args.check_runs).read_text(encoding="utf-8"))
         text = render(inputs, a, b, replay, {"check_runs": pages[0] if len(pages) == 1 else pages, "leak_scan": Path(args.leak_scan).read_text(encoding="utf-8"), "probes": probes,
-                                  "reconstructions": reconstructions, "mock_case_writes": writes, "correlations": correlations,
-                                  "run_stamp": run_stamp,
+                                  "reconstructions": reconstructions, "target_writes": writes, "correlations": correlations,
+                                  "run_stamp": run_stamp, "recordings": manifest_of(str(inputs.get("dispatch_sha"))),  # UND-15: the recordings of the dispatch, never of this checkout
                                   "artifact_files": Path(args.artifact_files).read_text(encoding="utf-8") if args.artifact_files else None,
                                   "scan_inventory": Path(args.scan_inventory).read_text(encoding="utf-8") if args.scan_inventory else None})
     except (OSError, ValueError, PackageError) as exc:

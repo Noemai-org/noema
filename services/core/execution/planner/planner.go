@@ -26,7 +26,11 @@ type StepSpec struct {
 
 // Plan is a plan.v1 document that was built from registry handles. Its fields are unexported, so the only way to hold a
 // non-empty Plan is New, which refuses an unregistered or prohibited capability (INV-18). The zero Plan cannot be hashed.
-type Plan struct{ doc contracts.PlanV1 }
+// The core builds its plans with NewPath, which also holds the steps to the pack's action graph (REQ-AG-003).
+type Plan struct {
+	doc      contracts.PlanV1
+	admitted []Admission // how the graph admitted each step; never hashed
+}
 
 func refuse(format string, args ...any) *registry.Error {
 	return &registry.Error{Code: registry.CodeIncomplete, Reason: errPrefix + fmt.Sprintf(format, args...)}

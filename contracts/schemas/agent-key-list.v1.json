@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-key-list.v1.json",
+  "title": "Agent key list (one tenant)",
+  "description": "BEN-39 (OD-P-228 decided by A1507; A1508 (S1), A1515, A1556; D13 of status/BEN-39.md): the file-mounted list of one tenant's third-party agent keys and the delegations bound to them. One file per tenant, read whole and swapped atomically by the core; it is the POC's only trust source for agent keys (no table, no registry service). Strict: unknown members are refused, every key is ES256 on P-256, key ids and delegation ids are unique, and every delegation names a key present in the same file. generation is monotonic: the core refuses a file whose generation is lower than the one it holds (A1556). A delegation is one link (A1502 to A1504): it names the represented principal, the one key it is bound to, the capabilities it may propose (a ceiling, never a grant: Trust evaluates every proposal) and its expiry. There is no parent delegation. Revocation is removing an entry; the reload makes it effective before the next proposal and spend (OD-P-228). The counts of keys and delegations and the file size are Founder configuration (A1518), never in this contract or a code default.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AgentKey"
+      }
+    },
+    "delegations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Delegation"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "generation",
+    "keys",
+    "delegations"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "AgentKey": {
+      "description": "One public key of one agent. The kid is unique in the file and names exactly one agent; an agent may hold more than one key (rotation overlap, A1515).",
+      "type": "object",
+      "properties": {
+        "kid": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentKeyId"
+        },
+        "agent_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentId"
+        },
+        "alg": {
+          "const": "ES256"
+        },
+        "public_key_pem": {
+          "description": "A PEM SubjectPublicKeyInfo of a P-256 key. The core parses it; a key of another curve or type is refused.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^-----BEGIN PUBLIC KEY-----\\n[A-Za-z0-9+/=\\n]+-----END PUBLIC KEY-----\\n?$"
+        }
+      },
+      "required": [
+        "kid",
+        "agent_id",
+        "alg",
+        "public_key_pem"
+      ],
+      "additionalProperties": false
+    },
+    "Delegation": {
+      "description": "One delegation of one link: the principal lets the agent holding kid propose the listed capabilities until expires_at.",
+      "type": "object",
+      "properties": {
+        "delegation_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DelegationId"
+        },
+        "principal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PrincipalId"
+        },
+        "kid": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentKeyId"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "expires_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "delegation_id",
+        "principal_id",
+        "kid",
+        "capabilities",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -25,7 +26,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
-	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 const frzTarget = "tx_FrzTarget01"
@@ -37,7 +37,7 @@ type frzWorld struct {
 
 func newFrzWorld(t *testing.T) *frzWorld {
 	t.Helper()
-	w := newRecWorldWith(t, recorder.NewEscalationSet(recCap))
+	w := newRecWorld(t)
 	clk := clock.NewManual(time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC))
 	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, w.admin, "recorder", nil, "core-trust")}
 	row := NewFreezeRow(FreezeRowConfig{Begin: recPool{w.trust}, Reads: func(string) chain.Queryer { return w.reader }, Appender: app})
@@ -99,7 +99,7 @@ func TestAFreezeSetIsRecordedByTrustAndReadBack(t *testing.T) {
 func TestAFreezeIsClearedOnlyByARecordedEscalationOrResolution(t *testing.T) {
 	w := newFrzWorld(t)
 	w.set(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 50))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 50))
 	if err != nil || esc.DecisionID == "" {
 		t.Fatalf("the escalation: %+v %v", esc, err)
 	}
@@ -127,7 +127,7 @@ func TestAFreezeIsClearedOnlyByARecordedEscalationOrResolution(t *testing.T) {
 
 func TestThereIsNothingToClearWhereNoFreezeIsRecorded(t *testing.T) {
 	w := newFrzWorld(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 51))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 51))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestThereIsNothingToClearWhereNoFreezeIsRecorded(t *testing.T) {
 func TestANewContradictionAfterAClearingFreezesAgain(t *testing.T) {
 	w := newFrzWorld(t)
 	w.set(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 52))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 52))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func payloadOf(t *testing.T, r chain.Row) map[string]any {
 func TestBothFreezeEventsCarryTheTargetReference(t *testing.T) {
 	w := newFrzWorld(t)
 	w.set(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 53))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 53))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestARowThatNamesAnotherTargetInItsPayloadReadsAsUnknown(t *testing.T) {
 func TestAClearingIsRefusedWhereTheRecordedFreezeNamesAnotherTarget(t *testing.T) {
 	w := newFrzWorld(t)
 	w.appendRaw(t, eventSet, frzTarget, map[string]any{"target_ref": "tx_OtherTarget9", "ruleset_id": "fin.recon.rules@2", "rule_id": "R4@2", "evidence": []string{"ev_A1"}, "labels": []string{"l"}})
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 54))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 54))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestAClearingIsRefusedWhereTheRecordedFreezeNamesAnotherTarget(t *testing.T
 func TestADecisionOfAnotherInvestigationCannotClearTheFreeze(t *testing.T) {
 	w := newFrzWorld(t)
 	w.setIn(t, "corr_Other7")
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 60))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 60))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestADecisionOfAnotherInvestigationCannotClearTheFreeze(t *testing.T) {
 
 func TestADecisionRecordedBeforeTheFreezeCannotClearIt(t *testing.T) {
 	w := newFrzWorld(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 61))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 61))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestADecisionRecordedBeforeTheFreezeCannotClearIt(t *testing.T) {
 func TestAClearingWithAnUnknownByIsRefusedWhateverDecisionFollowsTheFreeze(t *testing.T) {
 	w := newFrzWorld(t)
 	w.set(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 62))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 62))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestAFreezeSetThatCannotBeAppendedIsAnErrorAndWritesNothing(t *testing.T) {
 func TestTwoClearingsAtOnceWriteOneClearedEvent(t *testing.T) {
 	w := newFrzWorld(t)
 	w.set(t)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 62))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 62))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,5 +464,34 @@ func TestAnAllowWhoseSealedSnapshotIsNotContradictoryClearsTheFreeze(t *testing.
 	}
 	if got := w.state(t); got != reconcile.FreezeCleared {
 		t.Fatalf("state %v, want FreezeCleared", got)
+	}
+}
+
+// NEU-10, DEBT-72 slice B (INV-21): the freeze row reads the stored classification of a snapshot sealed under either name of a renamed class. The version 1 row is planted as the core wrote it.
+func TestASnapshotOfEitherVersionIsReadByTheFreezeRow(t *testing.T) {
+	const oldName = string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING)
+	for name, storedAs := range map[string]string{"version 1": oldName, "version 2": "FINALITY_PENDING"} {
+		t.Run(name, func(t *testing.T) {
+			w := newFrzWorld(t)
+			w.set(t)
+			allow := w.sealedAllow(t, "FINALITY_PENDING")
+			if name == "version 1" {
+				for _, q := range []string{`ALTER TABLE context_snapshot DISABLE TRIGGER USER`, `UPDATE context_snapshot SET reconciliation_classification = '` + oldName + `'`, `ALTER TABLE context_snapshot ENABLE TRIGGER USER`} {
+					if _, err := w.admin.Exec(recCtx(t), q); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			var got string
+			if err := w.admin.QueryRow(recCtx(t), `SELECT reconciliation_classification FROM context_snapshot`).Scan(&got); err != nil || got != storedAs {
+				t.Fatalf("stored as %q, %v; want %q", got, err, storedAs)
+			}
+			if err := w.liftBy(t, reconcile.ClearedByResolution, allow.DecisionID); err != nil {
+				t.Fatalf("the ALLOW over a snapshot that is not contradictory was refused: %v", err)
+			}
+			if got := w.state(t); got != reconcile.FreezeCleared {
+				t.Fatalf("state %v, want FreezeCleared", got)
+			}
+		})
 	}
 }

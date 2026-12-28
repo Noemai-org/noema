@@ -70,7 +70,7 @@ func TestTheRealRowsFreezeHoldsTheStepUntilClearedAndAgainAfterANewOne(t *testin
 	w, s, snap := frzStepWorld(t)
 	step := svfStep()
 	w.setFreezeFor(t, step.TargetRef)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 52))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 52))
 	if err != nil || esc.DecisionID == "" {
 		t.Fatalf("the escalation: %+v %v", esc, err)
 	}

@@ -28,7 +28,7 @@ var allVerdicts = []contracts.EnumsV1Verdict{
 	contracts.EnumsV1VerdictPENDINGEXTERNAL, contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED,
 }
 
-var allReceipts = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent}
+var allReceipts = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent, orchestrator.ReceiptSlotHeld}
 
 var nonAllowOutcomes = []contracts.EnumsV1DecisionOutcome{
 	contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeCONFIRM, contracts.EnumsV1DecisionOutcomeWAIT,
@@ -143,7 +143,7 @@ func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAC
 		}
 		for i := 1; i < len(trail); i++ {
 			prev, cur := trail[i-1], trail[i]
-			if inSet(prev, pendingStates) && inSet(cur, closedStates) && !(prev == "BLOCKED_UNKNOWN" && cur == "ESCALATED") && !(prev == "AWAITING_EXTERNAL_OUTCOME" && cur == "COMPLETED") {
+			if inSet(prev, pendingStates) && inSet(cur, closedStates) && !(prev == "AWAITING_EXTERNAL_OUTCOME" && cur == "COMPLETED") {
 				t.Fatalf("trail %v: %s was followed by %s", trail, prev, cur)
 			}
 			if prev == "EXECUTING" && cur != "AWAITING_VERIFICATION" {
@@ -210,7 +210,7 @@ func containsState(trail []orchestrator.State, s orchestrator.State) bool {
 func countVoided(w *wfakes) int {
 	n := 0
 	for i := 0; i < w.nExec; i++ {
-		if c := pick(w.receipts, i).Class; c == orchestrator.ReceiptVoided || c == orchestrator.ReceiptBudgetSpent {
+		if c := pick(w.receipts, i).Class; c == orchestrator.ReceiptVoided || c == orchestrator.ReceiptBudgetSpent || c == orchestrator.ReceiptSlotHeld {
 			n++
 		}
 	}

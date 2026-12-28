@@ -62,6 +62,8 @@ func (c *Connector) check(req contracts.ActionConnectorV1ApplyRequest) (plan, st
 	}
 	op, known := c.cfg.Commands[req.Command]
 	switch {
+	case !strings.HasPrefix(string(req.SchemaVersion), "1."): // this adapter speaks action-connector.v1 only; a new major is another contract
+		return plan{}, "UNSUPPORTED_CONTRACT_VERSION"
 	case !known:
 		return plan{}, "UNKNOWN_COMMAND"
 	case req.TenantId != c.cfg.Tenant:

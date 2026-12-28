@@ -21,3 +21,32 @@ Updated 2026-11-24. Plan task EVD-02 (owner C2; REQ-CTX-003). Needs EVD-01: Done
 - Open questions (owner): OD-EVD02-1 and OD-EVD02-2 above.
 - Files to read first: `evidence/freshness/freshness.go`, PERD 21.1 and 21.2, REQ-CTX-003.
 - Do not touch: freshness limits in the pack (AGENT-16).
+
+# Session 2026-12-24 23:15 WAT · EVD-02 slice 2 · G2 (a refresh is on the Record)
+
+## Audit
+| Item (REQ-CTX-003) | On `main` | Missing |
+|---|---|---|
+| No decision uses an item older than its limit | `evidence/layer/status.go` (STALE), T9; every evaluation reads its sources again and seals a new snapshot | - |
+| `limit_set_by` and the limit in the Decision Record | `trust/decide/basis.go` | - |
+| `EVIDENCE_REFRESHED` | The event type; `evidence/freshness` has a `Sink` that nothing implements | The writer: built here |
+
+Overlap: noema#1548 and noema#1658 edit other lines of `evidence/layer/builder.go`. No open pull request writes this event.
+
+## Session summary
+- What changed: `evidence/layer/refresh.go`, called by the builder in the read's own transaction, after `EVIDENCE_READ`. When the read brings a fact, and the last fact of the same source, record, scope, person, reader and correlation is older than the effective limit, one `EVIDENCE_REFRESHED` is appended. It holds both evidence IDs, the source, the limit, what set it, and the time. Nothing else of the read changes.
+- Why: US-15 asks for a refresh that the Record can prove. A re-evaluation reads everything again, so `freshness.Session` (one refresh inside one evaluation) is still not called; its limit and boundary rules are the ones used here.
+- Risks, and how they are contained: an audit event only. If its append fails, the read is not stored (EC-E16).
+- Tests added (REQ-CTX-003, INV-11, INV-16, INV-23, EC-S12 to EC-S15, US-15): `evidence/layer/refresh_test.go`, real PostgreSQL, seen failing first.
+- Regression cases added: `services/core/evidence/layer/refresh_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, each caught: the boundary at `>=` ("at the source's limit"); the source's limit in place of the strictest one ("past the profile's limit"); each of the source, record, scope, person, reader and correlation filters removed (the row of that name); the status rule removed ("no answer", "no settled answer"); the append error ignored (`TestARefreshThatCannotBeRecordedStoresNothing`).
+- Fault cases: another tenant's stale item; a failed read between two facts; two refreshes in a row.
+- Two evaluations at once each record their own refresh: both are true, and neither changes a decision.
+
+## Pre-work for the next agent
+- Exact next step: SR's read.
+- Open questions (owner): OD-EVD02-1 and OD-EVD02-2 stay open.
+- Files to read first: `evidence/layer/refresh.go`.
+- Do not touch: the limits in the pack (AGENT-16).

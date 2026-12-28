@@ -15,8 +15,9 @@ Every fact the core reads gets a status. `AssignStatus` is the one pure function
 ## What is done
 
 - `status.go`: `AssignStatus(Read, Source, now)`, total and deterministic. A value from a corroborating-only source, from authority NONE, or read from the future is UNKNOWN; the rules run most restrictive first. Tests: a table of the PERD section 21.1 rows, 50,000 seeded generated reads, and a Go fuzz target.
-- `classify.go`: `ClassifyError` (adapter error to read class) and `BodyOf`.
+- `classify.go`: `ClassifyError` (a source read's error to read class) and `BodyOf`. Since EVD-07 slice 1 both read the generic port's closed failure set (`platform/sourceread`); a connector's error crosses through `sourceread.Carrier`, and this package imports nothing from `adapters`.
 - `builder.go`: `Builder.Record`; tables `evidence_item` and `evidence_payload` (migration 0008, insert-only, bound to the login's tenant).
+- An item that is no fact and has no event time (a read that failed, timed out or was refused by an open circuit) is effective at its read (CAP-01, 24 Dec 2026). With the zero time it could not be classified, so no UNAVAILABLE snapshot was sealed. A KNOWN item is never given a time.
 - Tests include `tables_test.go`, `cleanup_test.go`, `rollback_internal_test.go`.
 
 ## What is not done
