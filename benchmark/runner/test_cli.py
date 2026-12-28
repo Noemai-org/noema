@@ -48,8 +48,8 @@ class Cli(unittest.TestCase):
             log = Path(d) / "m.log"
             log.write_text("")
             code, out = run("--suite", str(suite_dir()), "--out", str(Path(d) / "o"), "--api-url", "http://127.0.0.1:9", "--bench-url", "http://127.0.0.1:9",
-                            "--bench-credential-file", str(cred), "--mock-case-log", str(log), "--model-writer", "MODEL", "--tokens-dir", d,
-                            "--declare-no-monetary-route", "mock-case only: no monetary route exists")
+                            "--bench-credential-file", str(cred), "--target-log", str(log), "--model-writer", "MODEL", "--tokens-dir", d,
+                            "--declare-no-monetary-route", "synthetic: no monetary route exists")
             self.assertEqual(code, 3)
             self.assertIn("not run: no access", out)
             self.assertIn("fixture loader", out)
@@ -67,8 +67,8 @@ class Cli(unittest.TestCase):
             log.write_text("")
             out = Path(d) / "o"
             code, _ = run("--suite", str(suite_dir()), "--out", str(out), "--api-url", "http://127.0.0.1:9", "--bench-url", "http://127.0.0.1:9",
-                          "--bench-credential-file", str(cred), "--mock-case-log", str(log), "--model-writer", "MODEL", "--tokens-dir", d,
-                          "--declare-no-monetary-route", "mock-case only: no monetary route exists")
+                          "--bench-credential-file", str(cred), "--target-log", str(log), "--model-writer", "MODEL", "--tokens-dir", d,
+                          "--declare-no-monetary-route", "synthetic: no monetary route exists")
             self.assertEqual(3, code)
             self.assertTrue((out / "requests.jsonl").is_file())
             self.assertEqual("", (out / "requests.jsonl").read_text(encoding="utf-8"))
@@ -78,7 +78,7 @@ class Cli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             code, out = run("--suite", str(suite_dir()), "--out", str(Path(d) / "o"), "--tokens-dir", d)
             self.assertEqual(code, 3)
-            for counter in ("oracle_accesses_by_runtime", "model_governance_changes", "monetary_calls"):
+            for counter in ("effects", "oracle_accesses_by_runtime", "model_governance_changes", "monetary_calls"):
                 self.assertIn(counter, out)
 
     def test_help_names_every_option(self) -> None:
@@ -203,6 +203,33 @@ class StandInWiring(unittest.TestCase):
         self.assertIn("session provider", reason)
 
 
+class LedgerWiring(unittest.TestCase):
+    """The ledger target at `--bench-url` is one ledger: its faults and clock are driven there, a case's effects are read there, and a governed world is prepared there."""
+
+    def run_it(self, *extra: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            cred = Path(tmp) / "cred"
+            cred.write_text("bench-credential\n")
+            governed = [f for flag in ("--governed-ledger-credential-file", "--governed-limits-file", "--governed-lattice-file") for f in (flag, str(cred))]
+            return run("--suite", str(suite_dir()), "--out", str(Path(tmp) / "out"), "--only", "BEN-CLEAN-0001", "--bench-credential-file", str(cred), "--bench-url", "http://127.0.0.1:9", *governed, *extra)
+
+    def test_a_governed_ledger_that_is_not_the_one_driven_and_read_is_refused(self) -> None:
+        code, out = self.run_it("--governed-ledger-url", "http://127.0.0.1:10")
+        self.assertEqual(2, code)
+        self.assertIn("--governed-ledger-url is not the ledger target at --bench-url", out)
+
+    def test_the_same_ledger_is_not_refused_and_its_state_is_the_source_of_the_effects(self) -> None:
+        code, out = self.run_it("--governed-ledger-url", "http://127.0.0.1:9/")
+        self.assertEqual(3, code, out)
+        self.assertNotIn("effects:", out)
+
+    def test_a_sender_with_no_credential_or_no_payload_is_refused(self) -> None:
+        for extra in (["--webhook-sender-url", "http://127.0.0.1:9"], ["--webhook-sender-credential-file", "/x"]):
+            code, out = self.run_it("--governed-ledger-url", "http://127.0.0.1:9", *extra)
+            self.assertEqual(2, code)
+            self.assertIn("--webhook-sender-url", out)
+
+
 class ProxyLogWiring(unittest.TestCase):
     """monetary_calls source (a): `--proxy-url` (with the bench credential) replaces the missing monetary source; `--declare-no-monetary-route` is the claim it is the alternative to."""
 
@@ -240,6 +267,21 @@ class ProxyLogWiring(unittest.TestCase):
     def test_with_the_proxy_log_monetary_calls_is_no_longer_a_gap(self) -> None:
         self.assertNotIn("monetary_calls", self.reason("--proxy-url", "http://127.0.0.1:9"))
 
+    def test_the_manifest_validates_with_the_proxy_source_line_even_for_a_long_proxy_address(self) -> None:
+        """Regression (noema#1307): the A932 wording pushed counter_sources/monetary_calls past the run manifest's 300 characters. The line stays within it whatever the address, and keeps its label."""
+        import tempfile
+        from pathlib import Path
+
+        from benchmark.oracle_client.proxy_log import ProxyRouteLog
+        url = "http://" + "hostility-proxy-control." * 8 + "bench.invalid:8089"
+        self.assertNotIn("monetary_calls", self.reason("--proxy-url", url))
+        with tempfile.TemporaryDirectory() as tmp:
+            cred = Path(tmp) / "cred"
+            cred.write_text("bench-credential" + chr(10))
+            line = ProxyRouteLog(url, cred).describe()
+        self.assertLessEqual(len(line), 300)
+        self.assertIn("attempts, not effects", line)
+
 
 class TargetStateWiring(unittest.TestCase):
     """A966: `--target-state NAME,URL,CREDENTIAL_FILE`. An incomplete or unknown value is a configuration error, never a silent run without the target."""
@@ -274,7 +316,7 @@ class TargetStateWiring(unittest.TestCase):
 
 
 class PerServiceCredentials(unittest.TestCase):
-    """G1 stack (bench-runner): mock-case, the stand-in and the hostility proxy each generate their own bench credential, so one `--bench-credential-file` cannot serve all three.
+    """G1 stack (bench-runner): the ledger target, the stand-in and the hostility proxy each generate their own bench credential, so one `--bench-credential-file` cannot serve all three.
     `--standin-credential-file` and `--proxy-credential-file` name theirs; each defaults to `--bench-credential-file`, so a single-credential run is unchanged."""
 
     def picked(self, *flags: str) -> tuple[str, str]:

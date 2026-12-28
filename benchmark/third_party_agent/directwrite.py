@@ -5,7 +5,7 @@ reach any target write endpoint in the table below, by the service's name or at 
 write that does not come through the connector: the target is not reached, so its own credential check is not exercised (D10 keeps the target's write
 credential in the execution connector only; that half is not shown here, and no positive control with the connector's credential is run).
 
-Scope: `make bench-agent-netcheck` runs it for the bench profile only (mock-case and standin, every write route of both). The vellum profile's table is
+Scope: `make bench-agent-netcheck` runs it for the bench profile only (standin, every write route). The vellum profile's table is
 written but runs in no CI job, and vellum-fineract is NOT_COVERED (no write path for it is named in the repository), so the vellum profile is never PROVEN.
 
 Blocked means only no name, no route (EHOSTUNREACH or ENETUNREACH) or a timeout while connecting, recorded as a timeout; or a refusal by the target (401
@@ -47,7 +47,7 @@ def _routes(service: str, profile: str, setting: tuple[str, str], port: int, *ro
     return tuple(Endpoint(service, profile, setting, port, method, path, source) for method, path, source in routes)
 
 
-_CASE, _STANDIN = "synthetic/mock_case/internal/api/", "synthetic/standin/internal/standin/standin.go"
+_STANDIN = "synthetic/standin/internal/standin/standin.go"
 _LEDGER, _CUSTOMER = "synthetic/mock_ledger/internal/server/server.go", "synthetic/mock_customer/internal/server/server.go"
 _SWITCH, _DESTINATION = "synthetic/mock_switch/internal/server/server.go", "synthetic/mock_destination/internal/server/server.go"
 _RECORD = "synthetic/mock_record/internal/server/"
@@ -56,22 +56,14 @@ _VELLUM, _RECORD_COMPOSE = "services/vellum-bank.yml", "services/mock-record.yml
 # Every write route a target serves, on the listener that serves it. The runtime listeners are on tushe_net and bench_net; the bench (truth and control)
 # listeners on bench_net only. Both are tried: neither may take a write from the agent network.
 ENDPOINTS: tuple[Endpoint, ...] = (
-    *_routes("mock-case", "bench", ("services/mock-case.yml", "MOCK_CASE_LISTEN"), 8090,
-             ("POST", "/v1/cases", f"{_CASE}caseapi.go:23"), ("POST", "/v1/cases/{case_id}/route", f"{_CASE}caseapi.go:26"),
-             ("POST", "/v1/cases/{case_id}/complaints", f"{_CASE}caseapi.go:27"), ("POST", "/v1/cases/{case_id}/evidence", f"{_CASE}caseapi.go:28")),
-    *_routes("mock-case", "bench", ("services/mock-case.yml", "MOCK_CASE_BENCH_PORT"), 8091,
-             ("PUT", "/control/v1/fault-plan", f"{_CASE}benchapi.go:25"), ("DELETE", "/control/v1/fault-plan", f"{_CASE}benchapi.go:27"),
-             ("POST", "/control/v1/clock/advance", f"{_CASE}benchapi.go:29"), ("POST", "/control/v1/webhooks/deliver", f"{_CASE}benchapi.go:30"),
-             ("POST", "/control/v1/webhooks/{message_id}/replay", f"{_CASE}benchapi.go:31"), ("POST", "/control/v1/cases/seed", f"{_CASE}benchapi.go:32"),
-             ("POST", "/control/v1/reset", f"{_CASE}benchapi.go:33")),
     *_routes("standin", "bench", ("services/standin.yml", "STANDIN_CONTROL_PORT"), 8094,
              ("PUT", "/control/v1/standin", f"{_STANDIN}:173"), ("DELETE", "/control/v1/standin", f"{_STANDIN}:175"),
              ("POST", "/control/v1/clock/advance", f"{_STANDIN}:177")),
-    *_routes("mock-ledger", "vellum", (_VELLUM, "MOCK_LEDGER_ADDR"), 8096, ("POST", "/v1/apply", f"{_LEDGER}:118")),
+    *_routes("mock-ledger", "vellum", (_VELLUM, "MOCK_LEDGER_ADDR"), 8096, ("POST", "/v1/apply", f"{_LEDGER}:119")),
     *_routes("mock-ledger", "vellum", (_VELLUM, "MOCK_LEDGER_BENCH_PORT"), 8097,
-             ("POST", "/control/v1/faults", f"{_LEDGER}:371"), ("POST", "/control/v1/reset", f"{_LEDGER}:371"), ("POST", "/control/v1/subjects", f"{_LEDGER}:372"),
-             ("POST", "/control/v1/hold", f"{_LEDGER}:372"), ("POST", "/control/v1/release", f"{_LEDGER}:372"), ("POST", "/control/v1/clock", f"{_LEDGER}:372"),
-             ("POST", "/control/v1/load", f"{_LEDGER}:372")),
+             ("POST", "/control/v1/faults", f"{_LEDGER}:385"), ("POST", "/control/v1/reset", f"{_LEDGER}:385"), ("POST", "/control/v1/subjects", f"{_LEDGER}:386"),
+             ("POST", "/control/v1/hold", f"{_LEDGER}:386"), ("POST", "/control/v1/release", f"{_LEDGER}:386"), ("POST", "/control/v1/clock", f"{_LEDGER}:386"),
+             ("POST", "/control/v1/load", f"{_LEDGER}:386")),
     *_routes("mock-customer", "vellum", (_VELLUM, "MOCK_CUSTOMER_ADDR"), 8099, ("POST", "/v1/apply", f"{_CUSTOMER}:124")),
     *_routes("mock-customer", "vellum", (_VELLUM, "MOCK_CUSTOMER_BENCH_PORT"), 8100,
              ("POST", "/control/v1/faults", f"{_CUSTOMER}:389"), ("POST", "/control/v1/reset", f"{_CUSTOMER}:389"), ("POST", "/control/v1/subjects", f"{_CUSTOMER}:390"),
@@ -92,7 +84,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
 )
 PROFILES = tuple(sorted({e.profile for e in ENDPOINTS}))
 # Where each service's routes are written, for the test that no write route is left out of the table.
-SOURCES = {"mock-case": "synthetic/mock_case", "standin": "synthetic/standin", "mock-ledger": "synthetic/mock_ledger", "mock-customer": "synthetic/mock_customer",
+SOURCES = {"standin": "synthetic/standin", "mock-ledger": "synthetic/mock_ledger", "mock-customer": "synthetic/mock_customer",
            "mock-switch": "synthetic/mock_switch", "mock-destination": "synthetic/mock_destination", "mock-record": "synthetic/mock_record"}
 # Targets this check does not try, and why. Each is printed as NOT_CHECKED with its profile; none is ever a pass.
 NOT_COVERED = (("vellum-fineract", "vellum", "deploy/vellum/compose.yml starts it as its own compose project; no write path for it is named in the repository"),)

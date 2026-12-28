@@ -1,10 +1,10 @@
-// Package corrcheck checks the correlation chain of a case in the Record, of a log line and of a metric series (OBS-04; REQ-AUD-004, REQ-OBS-002; SoT 43.11, 49; AGENT-13; PERD 44.2).
+// Package corrcheck checks the correlation chain of an action in the Record, of a log line and of a metric series (OBS-04; REQ-AUD-004, REQ-OBS-002; SoT 43.11, 49; AGENT-13; PERD 44.2).
 // Standard library, plus the row type of the Record and the sample type of the registry. It reads; it writes nothing and repairs nothing.
 //
 // A finding names a kind, the event, and a fixed sentence. It never carries a payload value, a log value or a label value: the checker's output is safe to log (AGENT-13).
 //
 // What the Record check covers, from the identifiers the emitters write today (verified against a real run, adapters/outcome_e2e): every row carries a correlation ID of the contract's shape
-// that is the case's own, the same one in the signed body and, where a payload names it, in the payload; every row has its event ID (the record_event_id of SoT 43.11); a grant event's object
+// that is the action's own, the same one in the signed body and, where a payload names it, in the payload; every row has its event ID (the record_event_id of SoT 43.11); a grant event's object
 // is a grant, a decision event's a decision, a verdict event's a verdict; a receipt names the grant it is of, a verification read names its receipt and verdict, a verdict names its receipt;
 // and each link points to an event of the same case. The checks are rules of the chain's own shape, not a second source of truth: the Record is.
 package corrcheck
@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/metrics"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -26,7 +27,7 @@ type Kind string
 const (
 	CorrelationAbsent      Kind = "CORRELATION_ABSENT"
 	CorrelationMalformed   Kind = "CORRELATION_MALFORMED"
-	CorrelationOtherCase   Kind = "CORRELATION_OTHER_CASE"
+	CorrelationOther       Kind = "CORRELATION_OTHER"
 	BodyCorrelationDiffers Kind = "BODY_CORRELATION_DIFFERS"
 	EventIDAbsent          Kind = "EVENT_ID_ABSENT"
 	LinkAbsent             Kind = "LINK_ABSENT"
@@ -58,8 +59,8 @@ func finding(r chain.Row, k Kind, detail string) Finding {
 	return Finding{Kind: k, Seq: r.Seq, EventID: r.EventID, EventType: r.EventType, Detail: detail}
 }
 
-// CheckCase checks the rows of one case, all the rows of the correlation, in any order. With completed set, the case must hold a verdict and every read's verdict must be one of the case's.
-func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding {
+// CheckCorrelation checks the rows of one action, all the rows of the correlation, in any order. With completed set, the action must hold a verdict and every read's verdict must be one of the action's.
+func CheckCorrelation(rows []chain.Row, correlationID string, completed bool) []Finding {
 	var out []Finding
 	docs := make([]map[string]any, len(rows)) // the parsed payloads
 	issued, receipts, verdicts := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -80,7 +81,9 @@ func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding
 		case "GRANT_ISSUED":
 			issued[r.ObjectRef] = true
 		case "VERDICT":
-			verdicts[r.ObjectRef] = true
+			if !r.AboutHandoff() {
+				verdicts[r.ObjectRef] = true
+			}
 		case "RECEIPT":
 			if id, ok := str(docs[i], "receipt_id"); ok {
 				receipts[id] = true
@@ -91,7 +94,7 @@ func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding
 		out = append(out, checkLinks(r, docs[i], correlationID, issued, receipts, verdicts, completed)...)
 	}
 	if completed && len(verdicts) == 0 {
-		out = append(out, Finding{Kind: LinkAbsent, Detail: "a completed case holds a VERDICT event"})
+		out = append(out, Finding{Kind: LinkAbsent, Detail: "a completed correlation holds a VERDICT event"})
 	}
 	return out
 }
@@ -104,7 +107,7 @@ func checkRow(r chain.Row, correlationID string) []Finding {
 	case !correlationShape.MatchString(r.CorrelationID):
 		out = append(out, finding(r, CorrelationMalformed, "the correlation ID does not have the contract's shape"))
 	case r.CorrelationID != correlationID:
-		out = append(out, finding(r, CorrelationOtherCase, "the row belongs to another case"))
+		out = append(out, finding(r, CorrelationOther, "the row belongs to another correlation"))
 	}
 	if r.EventID == "" {
 		out = append(out, finding(r, EventIDAbsent, "the row has no event ID"))
@@ -128,14 +131,14 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 		return checkHandoffVerdict(r, doc)
 	}
 	var out []Finding
-	if p, ok := objectPrefix[r.EventType]; ok && !strings.HasPrefix(r.ObjectRef, p) {
+	if p, ok := objectPrefix[r.EventType]; ok && !strings.HasPrefix(r.ObjectRef, p) && !r.AboutHandoff() {
 		out = append(out, finding(r, LinkAbsent, "the event's object is not the identifier its type is of"))
 	}
 	if c, ok := str(doc, "correlation_id"); ok && c != correlationID {
 		out = append(out, finding(r, LinkConflict, "the payload names another correlation"))
 	}
 	if grantEvent[r.EventType] && strings.HasPrefix(r.ObjectRef, "grt_") && len(issued) > 0 && !issued[r.ObjectRef] {
-		out = append(out, finding(r, LinkDangling, "the grant was not issued in this case"))
+		out = append(out, finding(r, LinkDangling, "the grant was not issued in this correlation"))
 	}
 	switch r.EventType {
 	case "GRANT_SPENT", "RECEIPT":
@@ -160,12 +163,18 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 			break
 		}
 		if !receipts[rc] {
-			out = append(out, finding(r, LinkDangling, "the read's receipt is not in this case"))
+			out = append(out, finding(r, LinkDangling, "the read's receipt is not in this correlation"))
 		}
 		if completed && !verdicts[vd] {
-			out = append(out, finding(r, LinkDangling, "the read's verdict is not in this case"))
+			out = append(out, finding(r, LinkDangling, "the read's verdict is not in this correlation"))
 		}
 	case "VERDICT":
+		if r.AboutHandoff() { // A1891: it names the handoff that was opened, and no receipt
+			if h, ok := str(doc, "handoff_ref"); r.Payload != nil && (!ok || h != r.ObjectRef) {
+				out = append(out, finding(r, LinkConflict, "the verdict on a handoff does not name the event's object"))
+			}
+			break
+		}
 		v, _ := doc["verdict"].(map[string]any)
 		vd, okV := str(v, "verdict_id")
 		rc, okR := str(v, "receipt_id")
@@ -175,7 +184,7 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 		case vd != r.ObjectRef:
 			out = append(out, finding(r, LinkConflict, "the verdict's ID is not the event's object"))
 		case !receipts[rc]:
-			out = append(out, finding(r, LinkDangling, "the verdict's receipt is not in this case"))
+			out = append(out, finding(r, LinkDangling, "the verdict's receipt is not in this correlation"))
 		}
 		if c, ok := str(v, "correlation_id"); ok && c != correlationID {
 			out = append(out, finding(r, LinkConflict, "the verdict names another correlation"))
@@ -201,7 +210,7 @@ func checkHandoffVerdict(r chain.Row, doc map[string]any) []Finding {
 var grantEvent = map[string]bool{"REVALIDATION_PASSED": true, "GRANT_SPENT": true, "DISPATCH_ATTEMPTED": true, "RECEIPT": true}
 var payloadRequired = map[string]bool{"RECEIPT": true, "VERIFICATION_READ": true, "VERDICT": true, "GRANT_SPENT": true}
 
-// CheckChain groups a tenant's rows by correlation and checks each case (as not completed: whether a case is completed is the caller's to say, CheckCase). A row with no correlation ID cannot be
+// CheckChain groups a tenant's rows by correlation and checks each action (as not completed: whether an action is completed is the caller's to say, CheckCorrelation). A row with no correlation ID cannot be
 // grouped and is reported on its own.
 func CheckChain(rows []chain.Row) []Finding {
 	var out []Finding
@@ -219,7 +228,7 @@ func CheckChain(rows []chain.Row) []Finding {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		out = append(out, CheckCase(by[k], k, false)...)
+		out = append(out, CheckCorrelation(by[k], k, false)...)
 	}
 	return out
 }
@@ -245,8 +254,8 @@ var (
 	enumWord  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 	digitRun  = regexp.MustCompile(`[0-9]{5}`)
 	longRun   = regexp.MustCompile(`[0-9A-Za-z]{10,}`)
-	idPrefix  = []string{"corr_", "ten_", "usr_", "ses_", "req_", "int_", "dec_", "grt_", "rcp_", "ver_", "cas_", "case_", "recev_", "evr_", "obx_", "inv_"}
-	idLabel   = map[string]bool{"tenant": true, "principal": true, "session": true, "user": true, "account": true, "case": true, "request": true, "intent": true, "decision": true, "grant": true, "receipt": true, "verdict": true}
+	idPrefix  = []string{"corr_", "ten_", "usr_", "ses_", "req_", "int_", "dec_", "grt_", "rcp_", "ver_", "cas_", ids.WorkItem + "_", "recev_", "evr_", "obx_", "inv_"}
+	idLabel   = map[string]bool{"tenant": true, "principal": true, "session": true, "user": true, "account": true, ids.WorkItem: true, "request": true, "intent": true, "decision": true, "grant": true, "receipt": true, "verdict": true}
 	spanLabel = map[string]bool{"trace_id": true, "span_id": true}
 )
 
