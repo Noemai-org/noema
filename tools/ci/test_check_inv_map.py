@@ -120,6 +120,59 @@ class TheMapMustNotTrustItself(unittest.TestCase):
         self.assertTrue(self.check(broken))
 
 
+class TheStatusOfARowIsEnforcedInCodeNotTrustedFromTheJson(unittest.TestCase):
+    """SR2 on noema#1917, finding 4: the status of a row was free text in the JSON. INV-03, 07 and 16 changed to NOT_APPLICABLE with the reason "x", or INV-03 to STATIC with an unrelated check, and `problems` returned nothing.
+    Which rows may be STATIC (and with which check), which may be NOT_APPLICABLE, and how long a reason must be, are pinned in the checker, so a change to them is a change to code that is reviewed."""
+
+    def check(self, mutate: Any) -> list[str]:
+        doc = cim.load(ROOT / "tools/ci/inv_map.json")
+        mutate(doc)
+        return cim.problems(doc, ROOT)
+
+    def test_a_tested_row_downgraded_to_not_applicable_with_a_one_letter_reason_is_a_problem(self) -> None:
+        for key in ("03", "07", "16"):
+            def down(d: dict[str, Any], key: str = key) -> None:
+                d["invariants"][key] = {"statement": d["invariants"][key]["statement"], "status": "NOT_APPLICABLE", "reason": "x"}
+            self.assertTrue(any(f"INV-{key}" in p and "NOT_APPLICABLE" in p for p in self.check(down)), key)
+
+    def test_a_tested_row_downgraded_to_static_with_an_unrelated_check_is_a_problem(self) -> None:
+        def down(d: dict[str, Any]) -> None:
+            inv01 = d["invariants"]["01"]
+            d["invariants"]["03"] = {"statement": d["invariants"]["03"]["statement"], "status": "STATIC", "check": "README.md", "proof": inv01["proof"]}
+        self.assertTrue(any("INV-03" in p and "STATIC" in p for p in self.check(down)))
+
+    def test_a_static_row_may_not_name_another_check_than_the_pinned_one(self) -> None:
+        def swap(d: dict[str, Any]) -> None:
+            d["invariants"]["01"]["check"] = "tools/ci/neutrality_guard.py"
+        self.assertTrue(any("INV-01" in p and "check" in p for p in self.check(swap)))
+
+    def test_the_one_not_applicable_row_needs_a_real_reason(self) -> None:
+        def short(d: dict[str, Any]) -> None:
+            d["invariants"]["35"]["reason"] = "not needed in the poc"
+        self.assertTrue(any("INV-35" in p and "reason" in p for p in self.check(short)))
+
+    def test_the_committed_statuses_are_the_pinned_ones(self) -> None:
+        doc = cim.load(ROOT / "tools/ci/inv_map.json")
+        self.assertEqual(sorted(k for k, r in doc["invariants"].items() if r["status"] == "STATIC"), sorted(cim.PINNED_STATIC))
+        self.assertEqual(sorted(k for k, r in doc["invariants"].items() if r["status"] == "NOT_APPLICABLE"), sorted(cim.PINNED_NOT_APPLICABLE))
+
+
+class AHalfCoveredRowSaysWhichHalf(unittest.TestCase):
+    """SR2 on noema#1917, finding 2: INV-04, INV-09 and INV-17 read TESTED while a fault in their own statement left the deep test green. A row that covers one half carries a `note` saying which, and `report` prints every such row."""
+
+    def test_the_rows_that_cover_one_half_must_keep_their_note(self) -> None:
+        for key in ("04", "09", "17"):
+            doc = cim.load(ROOT / "tools/ci/inv_map.json")
+            doc["invariants"][key].pop("note", None)
+            self.assertTrue(any(f"INV-{key}" in p and "note" in p for p in cim.problems(doc, ROOT)), key)
+
+    def test_the_report_prints_every_partial_row(self) -> None:
+        doc = cim.load(ROOT / "tools/ci/inv_map.json")
+        rep = cim.report(doc, ROOT)
+        self.assertTrue({"04", "09", "17"} <= set(rep["partial"]))
+        self.assertEqual(sorted(rep["partial"]), sorted(k for k, r in doc["invariants"].items() if r.get("note") and r["status"] == "TESTED"))
+
+
 class WhatCountsAsAPropertyTest(unittest.TestCase):
     def problems_for(self, source: str, name: str = "a_test.go", ref: str | None = None) -> list[str]:
         d, root = fake_root(source, name)
