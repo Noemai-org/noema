@@ -462,3 +462,14 @@ Closed by the composition (noema#1771): `buildExecutionSide` sets the tenant's o
 
 ## Pre-work for the next agent
 - Exact next step: noema#1168 first, then retarget to `main` (A941).
+
+# Session 2026-12-28 · EXE-13 · IO (noema#1571: EL's findings 1, 3, 4 and 5)
+
+## Session summary
+- What changed (PR noema#1571): `origin/feat/EXE-13-pack-rules` merged in (no rebase; one conflict, in this file, both sides kept). Red `3d9b7f1c1`: `TestAnEventStampedInTheFutureIsNotCountedOrHeldPastItsWindow` (first failing assertion: `observer_future_test.go:23: two windows later a future-stamped event still fires [r]`; red not observed in CI: queue, A770). Green: `Observe` takes an event stamped later than the observer's clock as of now (`execution/tripwire/observer.go`), so it is counted and held for one window only (INV-21).
+- EL finding 4 (held events bounded only by the longest window): the bound is now stated at `Held`: the longest window (pack data) and the void rate. A cap is a limit value; it needs the Founders' value (AGENT-16). Not set by IO.
+- EL finding 5 (a stale-version void names no capability): answered at this head. The live path (`ledger.noteStaleVersion`) reads the capability from the grant's own row and passes it in `controller.StaleVersion.CapabilityID`; only `FromGrantVoided` (no caller yet) reads the payload's optional `capability_id`. No change.
+- Tests added: `TestAnEventStampedInTheFutureIsNotCountedOrHeldPastItsWindow` (REQ-EXE-008; INV-21). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1168, then #1555, then this PR retargets to `main` (A941). The composition PR builds one observer, engager and recorder per tenant.

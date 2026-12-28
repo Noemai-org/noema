@@ -112,13 +112,18 @@ func (o *Observer) Observe(e Event) error {
 		// A1721: a rule counts only signals from verified sessions; an event with no verified principal is not one, so it is not held and moves no count.
 		return nil
 	}
+	now := o.clk.Now()
+	if e.At.After(now) { // the only reading of time is the observer's own clock (INV-21): an event stamped later than now is taken as of now, so it cannot outlive its window
+		e.At = now
+	}
 	o.seq++
 	o.events[e.Signal] = append(o.events[e.Signal], held{Event: e, seq: o.seq})
-	o.pruneLocked(o.clk.Now())
+	o.pruneLocked(now)
 	return nil
 }
 
-// Held is the number of events the observer keeps.
+// Held is the number of events the observer keeps. What it keeps is bounded by the longest window among the pack's rules (pack data, not a number of this code) and by the rate of verified
+// stale-version voids inside it; no cap is chosen here, because a cap is a limit value for the Founders (AGENT-16).
 func (o *Observer) Held() int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
