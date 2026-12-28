@@ -224,3 +224,15 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 - Open questions (owner): none.
 - Files to read first: `tools/ci/go_shards.py`, `tools/ci/test_go_shards.py`.
 - Do not touch: `core.yml`'s `-timeout 20m`.
+
+# Session 2026-12-28 · PLT-02 · review sweep on noema#1951 (IO sub-agent)
+
+| finding | reviewer, head | state | resolution |
+|---|---|---|---|
+| `contracts` and `core-frozen-diff` fail: `test_gwsyn_pack.InNoTenantsPackSet.test_no_deployment_service_manifest_or_tenant_pack_names_it`; the weights file and the measured fixture name the bench pack's connector package (A964) | SR, `0324a0399`, jobs 161204292028 and 161188238486 | fixed | both entries removed from `tools/ci/go_shard_weights.json` and `tools/ci/testdata/go_shard_measured.json`; the package counts the 2 s fallback. The guard passes locally (`python3 -m unittest packs.tests.test_gwsyn_pack`) |
+| `tests (2)` fails: `TestNoFileOutsideTheCoreNamesTheQualificationKeySettings` (`boundary_test.go:139`, A1024); the same two files name `execution/connector/qualsig` | SR, `0324a0399`, job 161207178912 | fixed | `qualsig`, `qualsig/sign` and `qualsig/internal/ring` removed from both files; `mayNameQualificationKeys` is not touched. The test passes locally |
+| Re-measure after the fix | SR | OPEN | what counts is the `tests (n)` durations of the final head and of main after merge |
+| Duplicate of #1948 | SR | OPEN | Founder/Architect: merge one |
+| A1737: red `92fa0159f` has a local result only | SR | open | local result is in the PR comment of 27 Dec; the red run was not observed in CI |
+
+The red for the two fixed findings is the existing guards failing at `0324a0399` in CI; they were also run here before the change (both failed) and after (both pass). No new test was needed: the guards are the tests.
