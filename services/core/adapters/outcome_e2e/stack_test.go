@@ -17,7 +17,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -80,6 +79,7 @@ func (w waiter) Wait(_ context.Context, d time.Duration) error { w.clk.jump(d); 
 type trustStandIn struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // trust_rw
+	admin *pgxpool.Pool // stores the intent a grant is for
 	keys  *sigtest.Ring
 	clk   *tickClock
 	led   *ledger.Ledger
@@ -137,7 +137,7 @@ func (s *trustStandIn) issueCreateAt(ctx context.Context, version string) (strin
 		decisionID += "v" + strings.ReplaceAll(version, ".", "")
 	}
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_us%04d", n), DecisionID: decisionID, PrincipalID: principal, IntentHash: hash(1),
-		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: txRef, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
+		CapabilityID: capCreate, TargetRef: txRef, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
 		PolicyVersion: policyScope + "@" + version, PackVersion: "fintech@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_ab1%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: correlation}
 	canon, err := crypto.CanonicalJSON(g)
@@ -147,6 +147,9 @@ func (s *trustStandIn) issueCreateAt(ctx context.Context, version string) (strin
 	sig, err := s.keys.SignWith(execKeyID, crypto.GrantSigningMessage(canon))
 	if err != nil {
 		return "", err
+	}
+	if err := testpg.AdmitIntent(ctx, s.admin, tenant, correlation, g.IntentHash); err != nil {
+		return "", fmt.Errorf("store intent: %w", err)
 	}
 	// A grant exists only for a recorded ALLOW decision of its tenant (migration 0012): record the decision first.
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`, g.DecisionID, tenant, testpg.DecisionDocJSON(g.DecisionID, tenant, g.IntentHash, g.PolicyVersion, g.CorrelationID)); err != nil {
@@ -255,9 +258,10 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	trust := &trustStandIn{pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
-	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases},
-		Ledger: led, Out: bridge.CaseDispatcher{Case: cases}, IDs: gen}
+	trust := &trustStandIn{admin: admin, pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
+	out, reval := casePath(t, cases, cases, clk)
+	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: reval,
+		Ledger: led, Out: out, IDs: gen}
 
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
 	if err != nil {

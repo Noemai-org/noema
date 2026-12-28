@@ -51,6 +51,10 @@ Before Outcome verifies, something has to turn a stored receipt, the stored plan
 
 From `services/core/`: `go test ./outcome/request/` (the command in the earlier `outcome/README.md`, which runs against a real PostgreSQL through `internal/testpg`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). No database needed.
 
+## Stored receipt alarm (OBS-06, A1790(a); interim, relayed)
+
+`GrantRequests.For` reports a receipt whose signature check says INVALID to its `Alarm` (the `StoredReceiptAlarm` port; required, a source with none is `ErrIncomplete`). The refusal (`ErrReceiptNotVerified`, or `ErrReceiptUnsigned`) stands whatever the alarm answers, a failed alarm is returned beside it with `errors.Join`, and a check that could not tell, was not run or said VALID raises nothing. The alarm is raised before the pack's outcome is read, so a failure of the rest of the build never hides a forged receipt. The implementation is `outcome/store.Store.RaiseStoredReceiptInvalid`; the cause text is `CauseStoredReceiptFailedReverification`.
+
 ## Sources and gaps
 
 - Read: `doc.go`, function list, test list, importers, `git log`.

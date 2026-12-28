@@ -235,64 +235,6 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - No route mounts `AgentMiddleware` (P6).
   - The binding of `cnf.kid` to the proposal signature's kid, and of the key's agent to `agent_id`, is checked in P6 against P2's key list.
 
-## P5: the deterministic ActionProposal-to-Intent builder, the gate's proposal rule and REQ-TRU-011's contract test (Tier 1; stacked on P3; branch `claude/ben-39-p5-builder`)
-
-- **Built.**
-  - `services/core/understanding/proposal/` (new): `NewBuilder` and `Build`. The intent is a function of the verified proposal, the verified agent session and the pack's data; no model is called (INV-01) and the stated reasoning never enters it (AGENT-09). The node is the one whose outcome definitions name the capability's expected outcome; the target fills the subject slot of its resource kind; string parameters fill Reference slots inside their vocabularies; a capability slot holds the proposal's capability; a missing required slot is left out so Trust clarifies. Everything else is a typed refusal with no proposal text.
-  - `services/core/understanding/gate_proposal.go`: `AgentSession`, `AllAgentFacts`, `Gate.AdmitProposal`. Off is `MODE_NOT_ENABLED` (A1499: absent or off means rejected). On, the shared checks of every intent run through the same `check`, and the proposal rule holds the principal to the session member for member (`PRINCIPAL_MISMATCH`), the source to MODE_2 `proposal`, the version to 1 and the flags to none. `Admit` is not changed and still refuses MODE_2.
-  - `services/core/orchestrator/portadapters/trust/intents.go`: `decode` reads a stored document by its schema version; a v5 document must be an agent's proposal (MODE_2, actor AGENT) and is given to `build` as the members every intent shares.
-  - READMEs: `understanding/proposal` (new), `understanding`.
-- **REQ-TRU-011's contract test** (`orchestrator/portadapters/trust/intents_proposal_internal_test.go`): a synthetic MODE_2 proposal, built and admitted through the same gate, gives Trust exactly the `intake.AdmittedIntent` a Mode 1 intent of the same node, target and slots gives it (`reflect.DeepEqual`), with every slot and with a required slot missing. `git diff --stat` of this branch against P3 touches nothing under `services/core/trust`, `services/core/execution` or `services/core/outcome`.
-- **Red, then green.** The red is `6e64fdb5a` (test files only; the packages fail to compile, and the contract test fails on the v3-only read: `member "agent_verification" is not allowed`).
-- **Tests.** Builder: 7 tests (determinism over 20 builds, no reasoning, nothing guessed, 10 refusals, the subject rule, an incomplete session, an unsound pack). Gate: 5 tests (admitted when on, `MODE_NOT_ENABLED` when off, Mode 1's door shut, 19 drifts from the session, an incomplete session). Adapter: 3 tests (the same Trust input, 4 refusals, a stored flag kept).
-- **Hand mutants: 20 of 20 killed:** reasoning copied into a slot; the vocabulary not enforced; an unknown parameter ignored; the target kind unchecked; another capability in the capability slot; a non-Reference type accepted; a missing slot guessed; fewer facts built; two nodes for one outcome; Mode 2 on when off; principal drift accepted; STEP_UP from the caller; the source rule off; the shared checks skipped; version 2 accepted; flags allowed; an incomplete session admitted; a v5 document from no agent read; v5 slots dropped; v5 flags dropped.
-- **Not done in P5.**
-  - Storing a v5 intent: the intent store signs and verifies under each version's label; v5 (`noema/intent-object/v5`) is P6's, with the route (`understanding/intentstore/`).
-  - **The grant does not carry the agent (a gap, not in any task, raised as a CONFLICT block in the PR).** Trust issues no grant with `actor_kind` AGENT or the `delegation_ref` (`trust/grants/issue_v2.go:44`, `trust/recorder/issue.go:36`): `intake.AdmittedIntent` has no actor member (`trust/intake/ports.go:39`). Until it does, P4's check before the E8 commit never fires for an agent's grant, and P8's `CheckRequirementFor` has no actor kind to read at T13 (`trust/intake/gates_t13_t15.go`). Carrying them is a change to the trust package, which REQ-TRU-011's zero-diff reading forbids for the contract test. Safer reading meanwhile (AGENT-20): Mode 2 stays off (`enabled` false), so no agent proposal reaches Trust.
-  - Quantity, Party and TimeRef parameters and integer or boolean values are refused, not mapped (`understanding/proposal/builder.go`, `slotsFor`).
-
-## P5b: the agent's actor carried into the grant (2026-12-20)
-
-- **Why:** the CONFLICT block of P5. Trust never set a grant's `actor_kind` or `delegation_ref`, so P4's last check at the spend (E8) could never see an agent's grant, and an agent's grant would have read as a person's. This PR is the block's alternative 1. It is a Tier 1 change to `trust/`, against REQ-TRU-011's literal zero-diff reading, and the decision stays with the founders and the Architect.
-- **Branch:** `claude/ben-39-p5b-trustactor`, stacked on P5 (`claude/ben-39-p5-builder`). Red commit: test files only. Green commit: the code.
-- **What changes:**
-  - `trust/intake/ports.go`: `AdmittedIntent.Agent` and the `AgentActor` type.
-  - `trust/intake/ports_t13_t15.go`: `RecordRequest.Agent`.
-  - `trust/intake/gates_t13_t15.go`: the ALLOW with steps carries it, through `agentOf`.
-  - `orchestrator/portadapters/trust/intents.go`:
-    - `decode` returns the v5 delegation and refuses a v5 document without one;
-    - `build` sets it;
-    - `sameIntent` compares it.
-  - `orchestrator/portadapters/trust/recorder.go`: refuses a malformed delegation or an agent ALLOW without steps; copies the delegation onto every step.
-  - `trust/grants`:
-    - `Step.Agent` and `AgentActor`, with the delegation shape check;
-    - `Issue` (v1) refuses an agent's step;
-    - `IssueStepV2` issues the v2 grant;
-    - an agent's grant signs the actor kind AGENT, the delegation and SESSION.
-  - `trust/recorder/issue.go`: a step with `Slot` or `Agent` goes to `IssueStepV2`.
-- **REQ-TRU-011 contract test, amended** (`intents_proposal_internal_test.go`): the proposal and the Mode 1 intent give the same `AdmittedIntent` except for `Agent`. The proposal's `Agent` is the session's delegation; the Mode 1 intent's is none.
-- **Tests:**
-  - `trust/grants/issue_agent_test.go`: 6 tests;
-  - `trust/intake/agent_actor_test.go`: 2 tests;
-  - `recorder_slot_test.go`: one adapter test;
-  - `intents_proposal_internal_test.go`: one test and one refusal case;
-  - `trust/recorder/slot_grant_test.go`: one database test, which runs in CI only (the local Postgres has no `pgsodium`).
-- **Hand mutants:** 15 of 15 killed (`scratchpad/gen/mut_p5b.py`):
-  - the intake drops the agent, or `agentOf` always gives none;
-  - the adapter drops the agent from the steps, or does not check the delegation's shape;
-  - a v1 grant is issued to an agent;
-  - the step's delegation shape is not checked;
-  - the actor is not signed, the assurance is not set, or the actor kind is HUMAN;
-  - `IssueStepV2` issues a plain step;
-  - the slot is dropped on an agent's step;
-  - a v5 document without a delegation is read;
-  - `build` ignores the agent;
-  - `sameAgent` always says true, or `sameIntent` ignores the agent.
-  - Not killed locally: the Writer's dispatch (`trust/recorder/issue.go`, `s.Slot != nil || s.Agent != nil`). Only the database test reaches it, in CI. A mis-dispatch fails closed: `Issue` refuses an agent's step.
-- **Not done:**
-  - the T13 STEP_UP rule by actor kind (P8's `CheckRequirementFor` at `trust/intake/gates_t13_t15.go`), which goes into P6 with P8 merged in;
-  - `agentOf`'s zero-step guard (`gates_t13_t15.go`, `agentOf`) is defensive and has no test of its own;
-  - the composition in `cmd/core` (P6).
 ## P2: the key verifier, the per-tenant key list, the proposal signature and the settings contract (Tier 1; stacked on P1d; branch `claude/ben-39-p2-keyverifier`)
 
 - **Built.**
@@ -346,6 +288,20 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The replay lookup from the Record (A1518 "replay and idempotency") is P6, keyed by `signature_sha256` on `PROPOSAL_RECEIVED` (added to record-event.v6 in P1d).
   - The A1518 measurement of the replay lookup against PERD §47 is P6.
   - "The first build task measures real entry size and reports" (A1518, `max_keys` and `max_delegations`): measured with compact JSON and ids of the longest contract length (30 characters): one P-256 key entry is 300 bytes, and one delegation with one capability of 24 characters is 217 bytes. Each further capability adds its length plus 3. Only the Founders change the bounds.
+
+# Session 2026-12-23 · BEN-39 · IL (A1743, Mode 2 mTLS issuance)
+
+## Session summary
+- What changed: `deploy/compose/mode2_tls_local.sh` and `test_mode2_tls_local.sh` (new), one CI step in `compose-scripts.yml`, the compose README line. One bench-only CA per run signs the facade's server certificate (`NOEMA_MCP_LISTEN_TLS_CERT_FILE` and `_KEY_FILE`) and the agent's client certificate; `facade-ca.crt` is the facade's client CA and the agent's CA. No new top-level path (`deploy/compose/` exists), so no change request.
+- Why: A1743: the facade listener is mutual TLS (noema#1595) and nothing issued its certificates.
+- Audit (AGENTS 3a/3b): `main` has `tls_local.sh` (service and operator CAs); neither issues a facade or agent certificate. No open PR touches `deploy/compose/*tls*`.
+- Risks: keys are SYNTHETIC, 24 hours, mode 600, git-ignored (`secrets/`), CA key deleted before the script ends; a refused or failed run leaves none of an earlier set. Production certificates are the customer's, not ours.
+- Tests added: `test_mode2_tls_local.sh`. Seven hand mutants (key mode, CA key kept, lifetime, agent also a server, facade name, old files kept, long CA), all killed; the old-files mutant needed one more test case.
+- Red `49ff98f06` (the script does not exist). Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the Mode 2 compose overlay (BO2) mounts `facade.crt`/`facade.key`/`facade-ca.crt` into the facade and `agent-client.crt`/`.key`/`facade-ca.crt` into the agent, one file per container.
+- Do not touch: `tls_local.sh` and its test.
 
 ## P4: the synchronous key-list reload, its transition event and the check before the E8 commit (Tier 1; stacked on P2; branch `claude/ben-39-p4-reload`)
 

@@ -145,7 +145,7 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
-	if v, ok := node["minItems"].(json.Number); ok { // reason_codes (minor 4.10, A1593)
+	if v, ok := node["minItems"].(json.Number); ok { // rule_ids and reason_codes (minor 4.10, A1593)
 		n, _ := v.Int64()
 		out.minItems = int(n)
 	}
@@ -337,8 +337,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 33 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: DECISION_MADE at 4.15 (A2026); 32 to 33: SIGNING_OUTAGE_RECOVERED at 4.17 (A2133)
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 33", n)
+	if n := len(payloadAllow); n != 34 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: POLICY_NO_RULE_MATCHED at 4.14 (A2303); 32 to 33: DECISION_MADE at 4.15 (A2026)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 34", n)
 	}
 }
 
@@ -411,6 +411,7 @@ func validPayloads() map[string]map[string]any {
 		"SLA_EVALUATED":            {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
 		"HANDOFF_OPENED":           {"handoff_ref": "hof_synth0001"},
 		"SIGNING_OUTAGE_RECOVERED": {"outage_id": "sgo_01HZZZZZZZZZZZZZZZZZZZZZZZ", "started_at": tsA, "ended_at": tsB, "refused": map[string]any{"GRANT_ISSUANCE": jn("4"), "RECORD_APPEND_SIGNING": jn("11")}},
+		"POLICY_NO_RULE_MATCHED":   {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1"},
 		"PLAN_CREATED":             planPayload(),
 		"CONFIRMATION_RECEIVED":    confirmationPayload(),
 		"EXPLANATION_RENDERED":     explanationPayload(),

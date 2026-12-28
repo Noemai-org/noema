@@ -18,6 +18,7 @@ from .caseclock import HostCaseClock
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
 from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_target
+from benchmark.oracle_client.access_metric import AccessCounter
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
@@ -29,6 +30,8 @@ from .drivers import FORGED, PROVIDER_MODES
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .governed_world import VARIANTS, GovernedWorld
+from . import operator_route
+from .handoffs import RouteNotAvailable
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
@@ -82,6 +85,13 @@ def only_ids(only: list[str] | None, only_file: Path | None) -> set[str] | None:
     return ids if (only or only_file is not None) else None
 
 
+def positive_seconds(value: str) -> float:
+    seconds = float(value)
+    if not 0 < seconds < float("inf"):
+        raise argparse.ArgumentTypeError("a positive number of seconds")
+    return seconds
+
+
 TRACEBACK_EVERY_S = 300.0
 
 
@@ -121,6 +131,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--commit-sha", default=None)
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted, destination_credited, replayed, forged_signature); the runner drives exactly the kinds it names (A682)")
     p.add_argument("--webhook-relay-url", help="the webhook relay's own address, for webhook:forged_signature only: the harness posts a delivery signed with a random key to it; no secret is read")
+    p.add_argument("--watch-deadline-timeout-s", type=positive_seconds, help="how long to wait, on real time, for the core's own watch to close at a watch_deadline event (A1001); without it such a case is an error")
     p.add_argument("--policy-publisher-url", help="the helper that publishes a pre-approved policy document by its id (A791, A796); with it the runner drives policy_publish_after_grant: it holds no credential and sends none")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
     p.add_argument("--governed-writes", action="store_true", help="A1096, A1447: write benchmark-case-result.v5 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
@@ -134,6 +145,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
     p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
     p.add_argument("--case-clock", type=Path, help="GW1 (A1668): the directory shared with the host's clock keeper; each case's world starts at its fixed instant of the suite, which the host is asked to move its clock forward to first. Without it a case starts at the host's time")
+    operator_route.add_arguments(p)
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -180,11 +192,19 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
         return 2
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file))
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, watch=args.watch_deadline_timeout_s is not None, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file))
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
         return 0
+    if not args.open_handoffs and any(getattr(args, s[2:].replace("-", "_")) is not None for s in operator_route.SETTINGS):
+        print(f"refused: {', '.join(operator_route.SETTINGS)} need --open-handoffs: without it no handoff would be opened")
+        return 2
+    try:
+        handoffs = operator_route.opener(args) if args.open_handoffs else None
+    except RouteNotAvailable as error:
+        print(f"NOT RUN: {error}")
+        return 3
     if payloads is not None and not args.bench_credential_file:
         print("--webhook-payloads needs --bench-credential-file: the webhook routes of mock-case take the bench credential")
         return 2
@@ -228,6 +248,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     env.case_clock = case_clock
+    env.handoffs = handoffs
+    env.watch_timeout_s = args.watch_deadline_timeout_s
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
     for given in args.variant_tenant:
@@ -245,13 +267,20 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
                                 customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None,
                                 ledgers={t: JsonClient(url, token=read_secret(cred)) for t, (url, cred) in ledgers.items()})
+    accesses = AccessCounter(args.mock_case_log)  # A2154: this side owns the must-be-zero oracle-access counter, for the whole run; it is written whatever the run's end
     if runner is not None:
-        runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
+        try:
+            runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
+        finally:
+            accesses.write(args.out)
         return 0
     progress = Progress(args.progress_log) if args.progress_log else None
-    with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
-        summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
-                            only=selected, progress=progress)
+    try:
+        with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
+            summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
+                                only=selected, progress=progress)
+    finally:
+        accesses.write(args.out)
     counts = summary["counts"]
     if summary["status"] == "NOT_RUN":
         print(f"not run: {summary['not_run_reason']}")

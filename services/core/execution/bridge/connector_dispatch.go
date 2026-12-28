@@ -15,19 +15,30 @@ type Applier interface {
 	Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse
 }
 
-// ConnectorDispatcher is the generic dispatcher of a governed write (GW1, A1320; REQ-EXE-006, REQ-EXE-007, REQ-EXE-011; INV-03, INV-07, INV-12), the generic connector port that the per-capability case
-// switch gives way to (EXE-16). The pack's descriptor decides the connector command and the parameter names (Table.Resolve); the grant decides the subject, the key, the slot and the expected
+// ConnectorDispatcher is the generic dispatcher of a governed write (GW1, A1320; REQ-EXE-006, REQ-EXE-007, REQ-EXE-011; INV-03, INV-07, INV-12), the generic connector port that
+// replaced the per-capability case switch (EXE-16). The pack's descriptor decides the connector command and the parameter names (Table.Resolve); the grant decides the subject, the key, the slot and the expected
 // version; nothing is read from anywhere else. One call sends one apply and never retries. A descriptor, a parameter or a slot that is missing sends nothing (an adapter defect), and an answer that is not
 // one of the contract's is NO_RESPONSE: the outcome is unknown, never a refusal.
+//
+// With Scope it carries the writes that are not governed (scoped_connector.go) and Connector is not used.
 type ConnectorDispatcher struct {
 	Table     *binding.Table
 	Connector Applier
+	Scope     Scope
 }
 
 var _ controller.Dispatcher = ConnectorDispatcher{}
 
+// defect is a request that was not sent.
+func defect(raw string) controller.TransportResult {
+	return controller.TransportResult{Class: controller.TransportDefect, RawCode: raw}
+}
+
 // Dispatch implements controller.Dispatcher.
 func (d ConnectorDispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
+	if d.Scope != nil {
+		return d.dispatchScoped(ctx, req)
+	}
 	if d.Table == nil || d.Connector == nil || req.TargetRef == "" || req.SlotKey == "" || req.IdempotencyKey == "" || req.TenantID == "" {
 		return defect("NO_ADAPTER_FOR_CAPABILITY")
 	}

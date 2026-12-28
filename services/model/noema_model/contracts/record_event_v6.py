@@ -289,6 +289,14 @@ class RecordEventV6PlanCreatedPayloadStepsItem(ContractModel):
 RecordEventV6PolicyEvaluatedPayloadReasonCodesItem: TypeAlias = str
 
 
+class RecordEventV6PolicyNoRuleMatchedPayload(ContractModel):
+    """The payload of a POLICY_NO_RULE_MATCHED event: one policy version was evaluated for a decision and no rule of it matched (TRU-08; REQ-TRU-005, REQ-AUD-001; INV-09; A2303, Interim). Minor 4.14 of record-event.v4 (AGENT... Source: record-event.v6.json#$defs/PolicyNoRuleMatchedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    policy_id: CommonV3PackId
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+
+
 class RecordEventV6PostRemedyWatchClosedPayloadResult(StrEnum):
     """How the watch ended. Source: record-event.v6.json#$defs/PostRemedyWatchClosedPayload/properties/result"""
 
@@ -442,6 +450,7 @@ class RecordEventV6RecordEventType(StrEnum):
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
     TRUST_REFUSED = 'TRUST_REFUSED'
     HANDOFF_OPENED = 'HANDOFF_OPENED'
+    POLICY_NO_RULE_MATCHED = 'POLICY_NO_RULE_MATCHED'
     SIGNING_OUTAGE_RECOVERED = 'SIGNING_OUTAGE_RECOVERED'
     PROPOSAL_RECEIVED = 'PROPOSAL_RECEIVED'
     PROPOSAL_DEDUPLICATED = 'PROPOSAL_DEDUPLICATED'
@@ -778,7 +787,7 @@ class RecordEventV6PolicyEvaluatedPayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     policy_id: CommonV3PackId
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
-    rule_ids: list[CommonV3PackId]
+    rule_ids: Annotated[list[CommonV3PackId], Field(min_length=1)]
     reason_codes: Annotated[list[RecordEventV6PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
 
@@ -889,7 +898,7 @@ class RecordEventV6TripwireFiredPayload(ContractModel):
 
 
 class RecordEventV6TrustRefusedPayload(ContractModel):
-    """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio... Source: record-event.v6.json#$defs/TrustRefusedPayload"""
+    """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15); its reason list is that of minor 4.14 (A2285... Source: record-event.v6.json#$defs/TrustRefusedPayload"""
 
     model_config = ConfigDict(extra="forbid")
     decision_id: CommonV3DecisionId
@@ -976,6 +985,7 @@ RecordEventV6PlanCreatedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()
 RecordEventV6PlanCreatedPayloadStepsItem.model_rebuild()
 RecordEventV6PolicyEvaluatedPayload.model_rebuild()
+RecordEventV6PolicyNoRuleMatchedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchOpenedPayload.model_rebuild()
 RecordEventV6ProposalDeduplicatedPayload.model_rebuild()

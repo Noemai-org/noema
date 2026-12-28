@@ -507,3 +507,25 @@ func TestAShadowCapabilityBehindASpentConfirmationIsRefusedAndNothingIsSpent(t *
 		t.Errorf("%d confirmations spent", n)
 	}
 }
+
+// plainGate is a recorder.ModeGate that is not a recorder.ModeReader: it can authorize a step and bind a grant, and it cannot say what mode a capability is in.
+type plainGate struct{ *modeFake }
+
+func (plainGate) Mode() {} // a method of another shape: the type has no Mode(ctx, tx, tenant, capability), so it is not a ModeReader
+
+// SR on #1797, INV-03, AGENT-20: a CONFIRM that needs a write, with a mode gate that cannot say what mode the capability is in, makes no request: the mode of the capability is unknown, and an unknown mode is not a mode that prompts someone. Nothing is recorded.
+func TestAConfirmWithAGateThatCannotReadTheModeFailsClosedAndLeavesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.w.Modes = plainGate{&modeFake{steps: []answer{{eff: modes.Governed}}}}
+	r := confirmRequest(t, w, "evs_01ABC", true)
+	r.WriteNeeded = &yes
+	if _, err := w.write(t, r, true); err == nil {
+		t.Fatal("a CONFIRM was made with a gate that cannot say the capability's mode")
+	}
+	if n := w.count(t, `SELECT count(*) FROM confirmation_request`); n != 0 {
+		t.Errorf("%d confirmation requests", n)
+	}
+	if got := w.eventsOf(t, "CONFIRMATION_REQUESTED"); len(got) != 0 {
+		t.Errorf("%d CONFIRMATION_REQUESTED events", len(got))
+	}
+}

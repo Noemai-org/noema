@@ -27,6 +27,7 @@ LATER_DEFS += ["DecisionMadePayload"]  # minor 4.15 (A2026; test_tru_record_even
 LATER_DEFS += ["SigningOutageRecoveredPayload"]  # minor 4.17 (A2133; test_sec24_record_event_v417.py); names only
 HELPER_DEFS += ["ConfirmationApproval", "ApprovalSignature", "ShownText"]  # minor 4.14, used by its payloads
 HELPER_DEFS += ["CircuitState", "CircuitChangeReason"]  # minor 4.8 (A1548; test_cap01_record_event_v48.py), with CircuitStateChangedPayload above; names only, no assertion changed
+LATER_DEFS += ["PolicyNoRuleMatchedPayload"]  # minor 4.14 (A2303; test_a2303_policy_no_rule_matched.py); names only
 HELPER_DEFS += ["HandoffRef"]  # minor 4.13 (A1891; test_exe18_record_event_v413.py)
 HELPER_DEFS += ["SigningOutageId", "SigningRefusedCounts"]  # minor 4.17, used by its payload (test_sec24_record_event_v417.py)
 # The JSON of record-event.v4 (4.0) without its description: sorted keys, no spaces, ASCII escapes (json.dumps defaults). Computed from the file of main before 4.1 (noema#1203).
@@ -52,8 +53,8 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
         rest = {key: value for key, value in V4.items() if key != "description"}
         rest["$defs"] = {name: definition for name, definition in V4["$defs"].items() if name not in NEW_DEFS + LATER_DEFS + HELPER_DEFS}
         types = rest["$defs"]["RecordEventType"]["enum"]
-        self.assertEqual(types[-4:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "SIGNING_OUTAGE_RECOVERED"])  # minors 4.9 (A1768), 4.11 (A205), 4.13 (A1891) and 4.17 (A2133) append one type each and change no other (test_exe13_record_event_v49.py, test_tru14_record_event_v411.py)
-        rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-4])
+        self.assertEqual(types[-5:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "SIGNING_OUTAGE_RECOVERED"])  # minors 4.9 (A1768), 4.11 (A205), 4.13 (A1891) 4.14 (A2303) and 4.17 (A2133) append one type each and change no other (test_exe13_record_event_v49.py, test_tru14_record_event_v411.py)
+        rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-5])
         kinds = rest["$defs"]["SecurityKind"]["enum"]
         self.assertEqual(kinds[-1], "PRINCIPAL_REFUSED")  # minor 4.16 (A2135) appends one kind (test_tru_release2c_principal_refused.py)
         rest["$defs"]["SecurityKind"] = dict(rest["$defs"]["SecurityKind"], enum=kinds[:-1])

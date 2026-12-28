@@ -67,6 +67,7 @@ type Config struct {
 	MaxLifetime time.Duration // the longest a token may live (exp - iat); positive. The composition holds it to the session ceiling (Trust imports nothing of the edge)
 	Skew        time.Duration // the leeway on iat and exp; zero or more, below MaxLifetime
 	Policy      Policy
+	RefusedAMR  []string // factors that make a token invalid for every action, a lowering included; a policy may not name one
 	Clock       clock.Clock
 }
 
@@ -77,6 +78,7 @@ type Verifier struct {
 	maxLife time.Duration
 	skew    time.Duration
 	policy  Policy
+	refused []string // factors that make a token invalid
 	clock   clock.Clock
 }
 
@@ -91,7 +93,12 @@ func NewVerifier(c Config) (*Verifier, error) {
 	if !c.Policy.zero() && !c.Policy.valid() {
 		return nil, errors.New("operator: the step-up policy is partly set: it needs an age, the allowed factors and a possession factor that is one of them, or nothing at all")
 	}
-	v := &Verifier{keys: make(map[string]*ecdsa.PublicKey, len(c.Keys)), issuer: c.Issuer, maxLife: c.MaxLifetime, skew: c.Skew, clock: c.Clock,
+	for _, f := range c.RefusedAMR {
+		if f == "" || slices.Contains(c.Policy.AllowedAMR, f) || slices.Contains(c.Policy.PossessionAMR, f) {
+			return nil, errors.New("operator: a refused factor has no name, or the step-up policy names it")
+		}
+	}
+	v := &Verifier{refused: slices.Clone(c.RefusedAMR), keys: make(map[string]*ecdsa.PublicKey, len(c.Keys)), issuer: c.Issuer, maxLife: c.MaxLifetime, skew: c.Skew, clock: c.Clock,
 		policy: Policy{MaxAge: c.Policy.MaxAge, AllowedAMR: slices.Clone(c.Policy.AllowedAMR), PossessionAMR: slices.Clone(c.Policy.PossessionAMR)}}
 	for kid, k := range c.Keys {
 		if kid == "" || k == nil || k.Curve != elliptic.P256() {
@@ -168,6 +175,33 @@ func (v *Verifier) Verify(token, tenantID string, req contracts.ModeChangeReques
 	if err != nil {
 		return Verified{}, fmt.Errorf("operator: the request's action cannot be hashed: %w", err)
 	}
+	return v.forAction(c, tenantID, want)
+}
+
+// PermissionOpen is the permission a token needs to open a handoff. As with a mode change, the caller checks it: this package only says what the token holds.
+const PermissionOpen = "handoff.open"
+
+// OpenActionHash is the hash a token must carry to open one handoff of one tenant: the SHA-256 of the RFC 8785 text of the action, the reference and the tenant. No mode change has the same members, so a token
+// for one action is never a token for the other.
+func OpenActionHash(tenantID, handoffRef string) (string, error) {
+	return crypto.HashOf(map[string]any{"action": PermissionOpen, "handoff_ref": handoffRef, "tenant_id": tenantID})
+}
+
+// VerifyOpen checks the token as Verify does, and that it is for opening this handoff of this tenant (EXE-18, A2021).
+func (v *Verifier) VerifyOpen(token, tenantID, handoffRef string) (Verified, error) {
+	c, err := v.read(token)
+	if err != nil {
+		return Verified{}, err
+	}
+	want, err := OpenActionHash(tenantID, handoffRef)
+	if err != nil {
+		return Verified{}, fmt.Errorf("operator: the action cannot be hashed: %w", err)
+	}
+	return v.forAction(c, tenantID, want)
+}
+
+// forAction holds the token's claims to one tenant and one action, and gives the operator they name.
+func (v *Verifier) forAction(c claims, tenantID, want string) (Verified, error) {
 	if c.Tenant != tenantID || c.ActionHash != want {
 		return Verified{}, ErrNotForThisRequest
 	}
@@ -217,7 +251,7 @@ func (v *Verifier) read(token string) (claims, error) {
 		return claims{}, invalid("claims")
 	}
 	for _, f := range c.AMR {
-		if f == "" {
+		if f == "" || slices.Contains(v.refused, f) {
 			return claims{}, invalid("factors")
 		}
 	}

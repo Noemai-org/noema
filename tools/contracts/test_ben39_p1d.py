@@ -45,7 +45,7 @@ V5_ADDITIVE_MINORS = (
          ]
      }''')),
     ("4.8", "A1548, A1828", "/$defs/CircuitChangeReason", "member", json.loads(r'''{
-         "description": "Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reached the minimum number of calls and their failure ratio reached the capability's declared error rate. COOLDOWN_ELAPSED: OPEN to HALF_OPEN, the cooldown passed and one probe may go. PROBE_SUCCEEDED: HALF_OPEN to CLOSED, the probe succeeded. PROBE_FAILED: HALF_OPEN to OPEN, the probe failed. CHANGE_NOT_RECORDED: HALF_OPEN or CLOSED to OPEN, the change into the state named in from_state could not be appended to the Record, so it was undone before it let any call through (fail closed); from_state is that unrecorded state. Minor 4.6 of record-event.v4.",
+         "description": "Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reached the minimum number of calls and their failure ratio reached the capability's declared error rate. COOLDOWN_ELAPSED: OPEN to HALF_OPEN, the cooldown passed and one probe may go. PROBE_SUCCEEDED: HALF_OPEN to CLOSED, the probe succeeded. PROBE_FAILED: HALF_OPEN to OPEN, the probe failed. CHANGE_NOT_RECORDED: HALF_OPEN or CLOSED to OPEN, the change into the state named in from_state could not be appended to the Record, so it was undone before it let any call through (fail closed); from_state is that unrecorded state. Minor 4.8 of record-event.v4 (A1548).",
          "type": "string",
          "enum": [
              "ERROR_RATE_REACHED",
@@ -382,8 +382,9 @@ V5_ADDITIVE_MINORS = (
      " no v3 event changes; no event of the type existed before, so no stored event is invalidated. record-event.v5 carries the same type"
      " and definition byte for byte (A1062)."),
     ("4.11", "A205, A1828", "/$defs/RecordEventType/enum", "item", "TRUST_REFUSED"),
+    # the definition as 4.14 (A2285) left it: its reason list is that of enums.v5
     ("4.11", "A205, A1828", "/$defs/TrustRefusedPayload", "member", json.loads(r'''{
-         "description": "The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decision's own transaction, beside DECISION_MADE and never in place of it, once for each recorded decision whose outcome is REJECT, the outcome PERD 23.1 defines as not permitted; no other outcome has one. decision_id is that decision, the event's own object_ref; reason_codes are its reasons. No source names the members, so they are the minimum: no gate step, no outcome (DECISION_MADE carries it), no principal, target or capability, no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+         "description": "The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15); its reason list is that of minor 4.14 (A2285). Written by Trust (core-trust) in the decision's own transaction, beside DECISION_MADE and never in place of it, once for each recorded decision whose outcome is REJECT, the outcome PERD 23.1 defines as not permitted; no other outcome has one. decision_id is that decision, the event's own object_ref; reason_codes are its reasons. No source names the members, so they are the minimum: no gate step, no outcome (DECISION_MADE carries it), no principal, target or capability, no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
          "type": "object",
          "properties": {
              "decision_id": {
@@ -397,7 +398,7 @@ V5_ADDITIVE_MINORS = (
                      "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
                      "oneOf": [
                          {
-                             "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                             "$ref": "https://contracts.noema.invalid/enums.v5.json#/$defs/CoreReasonCode"
                          },
                          {
                              "type": "string",
@@ -542,35 +543,20 @@ V5_ADDITIVE_MINORS = (
          "type": "string",
          "pattern": "^hof_[0-9A-Za-z]{2,32}$"
      }''')),
+    ("4.14", "A2285, A1828", "/description", "text",
+     " Minor 4.14 (A2285; AGENT-15, additive; TRU-21): the reason_codes of TrustRefusedPayload read the closed list of enums.v5, which is that of enums.v3 a"
+     "nd one code more, CAPABILITY_MODE_NOT_SET: a write refused because its capability has no mode setting (REQ-TRU-017). No event type and no member is ad"
+     "ded, and a payload that was valid stays valid. record-event.v5 carries the same definition byte for byte (A1062)."),
     ("4.14", "A1956, A1957, A1960, A1828", "/description", "text",
-     " Minor 4.14 (A1956, A1957, A1960, Interim; TRU-15; CAP-01; AGENT-15, additive): the payloads of three types no minor defined,"
-     " PlanCreatedPayload for PLAN_CREATED, ConfirmationReceivedPayload for CONFIRMATION_RECEIVED (with the optional signed approval"
-     " evidence, ConfirmationApproval and ApprovalSignature) and ExplanationRenderedPayload for EXPLANATION_RENDERED (with ShownText, the"
-     " text of a claim, and the optional structured answer); the SecurityKind TRIPWIRE_RULES_REFUSED, for a tripwire document refused at"
-     " load; the GrantVoidReason CIRCUIT_OPEN, so a void by an open circuit is told apart from the kill switch; and an empty rule_ids in"
-     " PolicyEvaluatedPayload, which 4.10 refused: evaluated, no rule matched (TRU-08). No event type is"
-     " added. The payload is not part of the hashed event body, only its hash is, so an event of the three types recorded as 3.0 stays"
-     " valid, and so do a GRANT_VOIDED of 4.7 and a POLICY_EVALUATED of 4.10. record-event.v3 has neither the kind nor the reason, so an event that carries one is"
-     " written at 4.14 or later. record-event.v5 carries the same definitions and values byte for byte (A1062)."),
-    ("4.14", "TRU-08, A1828", "/$defs/PolicyEvaluatedPayload/description", "text",
-     " until minor 4.14, which records it with an empty rule_ids (evaluated, no rule matched, which an absent event does not say)"),
-    ("4.14", "TRU-08, A1828", "/$defs/PolicyEvaluatedPayload/description", "text", " until minor 4.14, and none when no rule matched"),
-    ("4.14", "TRU-08, A1828", "/$defs/PolicyEvaluatedPayload/properties/rule_ids", "relaxed", (json.loads(r'''{
-         "description": "The IDs of the rules of this version that applied (policy-rule.v2 rule_id), each once. Empty since minor 4.14: evaluated, no rule matched.",
-         "type": "array",
-         "items": {
-             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
-         },
-         "uniqueItems": true
-     }'''), json.loads(r'''{
-         "description": "The IDs of the rules of this version that applied (policy-rule.v2 rule_id), at least one, each once.",
-         "type": "array",
-         "items": {
-             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
-         },
-         "minItems": 1,
-         "uniqueItems": true
-     }'''))),
+     " Minor 4.14 (A1956, A1957, A1960, Interim; TRU-15; CAP-01; AGENT-15, additive): the payloads of three types no minor defined, PlanCreatedPayload for P"
+     "LAN_CREATED, ConfirmationReceivedPayload for CONFIRMATION_RECEIVED (with the optional signed approval evidence, ConfirmationApproval and ApprovalSigna"
+     "ture) and ExplanationRenderedPayload for EXPLANATION_RENDERED (with ShownText, the text of a claim, and the optional structured answer); the SecurityK"
+     "ind TRIPWIRE_RULES_REFUSED, for a tripwire document refused at load; and the GrantVoidReason CIRCUIT_OPEN, so a void by an open circuit is told apart "
+     "from the kill switch. One event type is added (A2303, Interim; TRU-08), POLICY_NO_RULE_MATCHED, the last of RecordEventType, with its payload PolicyNo"
+     "RuleMatchedPayload: a policy version was evaluated and no rule of it matched. POLICY_EVALUATED is unchanged and names at least one rule. The payload i"
+     "s not part of the hashed event body, only its hash is, so an event of the three types recorded as 3.0 stays valid, and so does a GRANT_VOIDED of 4.7. "
+     "record-event.v3 has neither the kind nor the reason, so an event that carries one is written at 4.14 or later. record-event.v5 carries the same defini"
+     "tions and values byte for byte (A1062)."),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/SecurityKind/enum", "item", "TRIPWIRE_RULES_REFUSED"),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidReason/description", "text",
      " Minor 4.14 adds CIRCUIT_OPEN, a tenth value: E6 (PERD §27.1, REQ-CAP-003): the capability's circuit does not admit the call (it is"
@@ -579,6 +565,27 @@ V5_ADDITIVE_MINORS = (
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidReason/enum", "item", "CIRCUIT_OPEN"),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidedPayload/description", "text",
      " Minor 4.14 admits the reason CIRCUIT_OPEN."),
+    ("4.14", "A2303, A1828", "/$defs/RecordEventType/enum", "item", "POLICY_NO_RULE_MATCHED"),
+    ("4.14", "A2303, A1828", "/$defs/PolicyNoRuleMatchedPayload", "member", json.loads(r'''{
+        "description": "The payload of a POLICY_NO_RULE_MATCHED event: one policy version was evaluated for a decision and no rule of it matched (TRU-08; REQ-TRU-005, REQ-AUD-001; INV-09; A2303, Interim). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decision's own transaction, before DECISION_MADE; the decision is the event's own object_ref. One event stands for one policy version, as with POLICY_EVALUATED, and a version has one of the two for a decision, never both. policy_id and policy_version are PolicyEvaluatedPayload's; the writer names its own policy_id in policy_version. No rule list, because no rule matched; no reason, because a reason is a rule's; no outcome (DECISION_MADE carries it), no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+        "type": "object",
+        "properties": {
+            "policy_id": {
+                "description": "The policy (policy-version.v1 policy_id).",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+            },
+            "policy_version": {
+                "description": "The policy version that was evaluated, \"<policy_id>@<version>\" (decision-record.v3 policy_version).",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+            }
+        },
+        "required": [
+            "policy_id",
+            "policy_version"
+        ],
+        "additionalProperties": false
+    }''')),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/PlanCreatedPayload", "member", json.loads(r'''{
          "description": "The payload of a PLAN_CREATED event: the plan a decision admitted, by its hash, its steps and the graph edges that admitted each step (PLN-03; REQ-PLN-001, REQ-AG-003, REQ-AUD-001, REQ-AUD-002; A1956, Interim). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core-trust), in the decision's own transaction; the event's own object_ref is the plan. plan.v1 and its hash are unchanged: plan_hash is the hash the grants of the plan carry, so a grant is traced to this event. The steps carry no parameter value. No writer wrote the type before this minor.",
          "type": "object",
@@ -1025,11 +1032,9 @@ def strip_additive_minors(doc, minors):
     """A1828: undo each reviewed additive minor on a copy of doc; refuse an entry whose addition is not there exactly as reviewed.
     ("member", value): a member the minor added to the object at the pointer's parent, with exactly this value. ("item", value): a value the
     minor added to the array at the pointer, present exactly once. ("text", s): a run of text the minor inserted into the string at the pointer,
-    present exactly once. ("relaxed", (now, before)): a member whose bound the minor dropped: exactly now, put back to before, which differs from
-    now by its description and by the lower bounds now no longer has, and by nothing else. The minors are undone newest first, so a later
-    minor's change of an earlier minor's member is undone before that member is compared."""
+    present exactly once."""
     doc = copy.deepcopy(doc)
-    for minor, ruling, pointer, kind, added in reversed(minors):
+    for minor, ruling, pointer, kind, added in minors:
         parts = [part.replace("~1", "/").replace("~0", "~") for part in pointer.split("/")[1:]]
         if kind == "item":
             node = doc
@@ -1047,15 +1052,6 @@ def strip_additive_minors(doc, minors):
             if node.get(leaf) != added:
                 raise AssertionError(f"{minor} ({ruling}): {pointer} is not the reviewed member")
             del node[leaf]
-        elif kind == "relaxed":
-            now, before = added
-            if node.get(leaf) != now:
-                raise AssertionError(f"{minor} ({ruling}): {pointer} is not the reviewed member")
-            bounds = {k for k in before if k not in now}
-            if not bounds or not bounds <= {"minItems", "minLength", "minimum"} or {k: v for k, v in before.items() if k not in bounds | {"description"}} != {
-                    k: v for k, v in now.items() if k != "description"}:
-                raise AssertionError(f"{minor} ({ruling}): {pointer} is not relaxed by a lower bound only")
-            node[leaf] = before
         elif kind == "text":
             if not isinstance(node.get(leaf), str) or node[leaf].count(added) != 1:
                 raise AssertionError(f"{minor} ({ruling}): the reviewed text is not in {pointer} exactly once")
@@ -1087,31 +1083,12 @@ class Ben39P1d(unittest.TestCase):
         v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
         for entry in V5_ADDITIVE_MINORS:
             minor, ruling, pointer, kind, added = entry
-            other = {"text": lambda: added + "x", "member": lambda: {"$ref": "x"}, "item": lambda: "X_NOT_A_MEMBER", "relaxed": lambda: (dict(added[0], uniqueItems=False), added[1])}
-            wrong = (minor, ruling, pointer, kind, other[kind]())
+            wrong = (minor, ruling, pointer, kind, added + "x" if kind == "text" else {"$ref": "x"} if kind == "member" else "X_NOT_A_MEMBER")
             with self.subTest(pointer=pointer, kind=kind), self.assertRaises(AssertionError):
                 strip_additive_minors(v5, [wrong])
         for kind, value in (("item", "TRIPWIRE_FIRED"), ("member", {"x": 1}), ("text", "never in the file")):
             with self.subTest(kind=kind), self.assertRaises(AssertionError):
                 strip_additive_minors({"a": ["TRIPWIRE_FIRED", "TRIPWIRE_FIRED"], "b": {}, "c": "text"}, [("0.0", "test", {"item": "/a", "member": "/b/m", "text": "/c"}[kind], kind, value)])
-
-    def test_a_relaxed_member_differs_by_a_dropped_lower_bound_only(self):
-        """TRU-08, AGENT-15: the kind undoes a dropped bound. It cannot hide a tightened, retyped or renamed member, and a wrong earlier form fails at the member the earlier minor pinned."""
-        now, before = {"type": "array", "uniqueItems": True, "description": "b"}, {"type": "array", "uniqueItems": True, "description": "a", "minItems": 1}
-        strip = lambda present, pair: strip_additive_minors({"m": present}, [("0.0", "test", "/m", "relaxed", pair)])
-        self.assertEqual(strip(now, (now, before)), {"m": before})
-        for present, pair in ((before, (now, before)), (now, (now, dict(now, description="a"))), (now, (now, dict(before, type="string"))), (now, (now, dict(before, maxItems=3))),
-                              (now, (now, dict(before, uniqueItems=False))), (before, (before, now)), (now, (now, {"minItems": 1}))):
-            with self.subTest(present=present, pair=pair), self.assertRaises(AssertionError):
-                strip(present, pair)
-        v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
-        relaxed = [i for i, entry in enumerate(V5_ADDITIVE_MINORS) if entry[3] == "relaxed"]
-        self.assertEqual([V5_ADDITIVE_MINORS[i][2] for i in relaxed], ["/$defs/PolicyEvaluatedPayload/properties/rule_ids"])
-        for i in relaxed:
-            entry = V5_ADDITIVE_MINORS[i]
-            wrong = (*entry[:4], (entry[4][0], dict(entry[4][1], minItems=2)))
-            with self.assertRaises(AssertionError):
-                strip_additive_minors(v5, [*V5_ADDITIVE_MINORS[:i], wrong, *V5_ADDITIVE_MINORS[i + 1:]])
 
     def test_v6_carries_every_v5_definition_unchanged(self):
         """AGENT-15, A1062: v6 is v5 plus the Mode 2 additions; nothing else changes (common.v1 read from common.v3, which carries the same definitions)."""

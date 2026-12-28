@@ -1,0 +1,22 @@
+{
+  "label": "SYNTHETIC",
+  "note": "A2313: the words of the source and of the pack for the two elements the comparison reads.",
+  "entity": "reversal",
+  "source": "fin.src.core_ledger",
+  "field": "original_debit_linked",
+  "list": "entries",
+  "kind": "entry_type",
+  "status": "posting_status",
+  "return": "REVERSAL",
+  "original": "DEBIT",
+  "posted": "POSTED",
+  "undone": "REVERSED",
+  "pending": "PENDING",
+  "amount": "amount_minor",
+  "unit": "currency",
+  "units": [
+    "NGN",
+    "USD",
+    "ngn"
+  ]
+}

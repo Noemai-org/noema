@@ -8,10 +8,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
-// REQ-TRU-001, REQ-API-001; INV-03, INV-07 (A254, interim; PERD 23.3): the core reason codes Trust may write are exactly the closed list of contracts/schemas/enums.v1.json
+// REQ-TRU-001, REQ-API-001; INV-03, INV-07 (A254, interim; PERD 23.3): the core reason codes Trust may write are exactly the closed list of contracts/schemas/enums.v5.json
 // (CoreReasonCode). A code in one and not the other is a Decision Record the contract refuses or a code the contract allows that Trust cannot write.
 func TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList(t *testing.T) {
-	raw, err := os.ReadFile("../../../../contracts/schemas/enums.v1.json")
+	raw, err := os.ReadFile("../../../../contracts/schemas/enums.v5.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList(t *testi
 	if _, err := decide.Core("ROUNDS_EXHAUSTED"); err != nil {
 		t.Errorf("A814: Trust refuses ROUNDS_EXHAUSTED as a core code: %v", err)
 	}
-	if len(listed) != 23 {
-		t.Errorf("the contract lists %d core codes, want 23: the 17 of v1.2, the three of A254 (the fourth name of A254, DECLINED_BY_APPROVER, was already one of the 17; A280 confirms 20), NO_RUNNABLE_CAPABILITY of A531 MISSING_SLOT of A795 and ROUNDS_EXHAUSTED of A814", len(listed))
+	if len(listed) != 24 {
+		t.Errorf("the contract lists %d core codes, want 24: the 17 of v1.2, the three of A254 (the fourth name of A254, DECLINED_BY_APPROVER, was already one of the 17; A280 confirms 20), NO_RUNNABLE_CAPABILITY of A531 MISSING_SLOT of A795 ROUNDS_EXHAUSTED of A814 and CAPABILITY_MODE_NOT_SET of A2285", len(listed))
 	}
 }

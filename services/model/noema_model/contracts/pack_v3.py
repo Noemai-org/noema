@@ -27,6 +27,20 @@ PackV3AdviceCodes: TypeAlias = Annotated[list[Annotated[str, StringConstraints(p
 PackV3ExactNumber: TypeAlias = Annotated[str, StringConstraints(pattern='\\A(?:[0-9]{1,18}(?:\\.[0-9]{1,18})?|[0-9]{1,18}/[1-9][0-9]{0,17})\\Z')]
 
 
+class PackV3HandoffDestinationsItem(StrEnum):
+    """PackV3HandoffDestinationsItem Source: pack.v3.json#$defs/Handoff/properties/destinations/items"""
+
+    CONSOLE = 'CONSOLE'
+    CONNECTOR = 'CONNECTOR'
+
+
+class PackV3HandoffStepsItem(ContractModel):
+    """PackV3HandoffStepsItem Source: pack.v3.json#$defs/Handoff/properties/steps/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    capability_id: CommonV1PackId
+
+
 class PackV3OutcomeBindingDisclosureValue(StrEnum):
     """PackV3OutcomeBindingDisclosureValue Source: pack.v3.json#$defs/OutcomeBinding/properties/disclosure/additionalProperties"""
 
@@ -85,6 +99,7 @@ class PackV3ArchetypeBindingsItemArchetype(StrEnum):
     ROUTE_WORK_ITEM = 'ROUTE_WORK_ITEM'
     APPEND_EVIDENCE = 'APPEND_EVIDENCE'
     LOG_REFERENCE = 'LOG_REFERENCE'
+    DELIVER_HANDOFF = 'DELIVER_HANDOFF'
 
 
 class PackV3CandidateFeaturesItemFilter(StrEnum):
@@ -97,7 +112,7 @@ class PackV3CandidateFeaturesItemFilter(StrEnum):
 
 
 class PackV3CandidateFeaturesItemSourceRole(StrEnum):
-    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
+    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. PARTY_CONTAI... Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
 
     QUANTITY_MINOR = 'QUANTITY_MINOR'
     UNIT = 'UNIT'
@@ -107,6 +122,7 @@ class PackV3CandidateFeaturesItemSourceRole(StrEnum):
     PARTY_KNOWN = 'PARTY_KNOWN'
     PARTY_ORDINAL = 'PARTY_ORDINAL'
     CONTAINER_SUFFIX = 'CONTAINER_SUFFIX'
+    PARTY_CONTAINER_SUFFIX = 'PARTY_CONTAINER_SUFFIX'
 
 
 class PackV3CandidateFeaturesItemValueType(StrEnum):
@@ -155,12 +171,13 @@ class PackV3Policy(ContractModel):
     rules: list[PolicyRuleV2]
 
 
-class PackV3ResourceKindsValue(ContractModel):
-    """PackV3ResourceKindsValue Source: pack.v3.json#/properties/resource_kinds/additionalProperties"""
+class PackV3ResourceKindsValueReferenceFormat(ContractModel):
+    """AMB-01: how a person writes the reference of a resource of this kind, which is the id part of its resource reference: the prefix and then the digits, in one word. The core finds it in the words of a message, in either... Source: pack.v3.json#/properties/resource_kinds/additionalProperties/properties/reference_format"""
 
     model_config = ConfigDict(extra="forbid")
-    time_bounded: bool | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['time_bounded'])
+    prefix: Annotated[str, StringConstraints(pattern='\\A[A-Za-z]([A-Za-z0-9_-]{0,14}[A-Za-z_-])?\\Z')]
+    min_digits: Annotated[int, Field(ge=1, le=32)]
+    max_digits: Annotated[int, Field(ge=1, le=32)]
 
 
 class PackV3UnitsItem(ContractModel):
@@ -170,6 +187,17 @@ class PackV3UnitsItem(ContractModel):
     code: Annotated[str, StringConstraints(pattern='\\A([A-Z]{3}|[a-z][a-z0-9]*\\.unit\\.[a-z][a-z0-9_]*)\\Z')]
     minor_exponent: Annotated[int, Field(ge=0, le=9)]
     display_patterns: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]], Field(min_length=1, max_length=8)]
+
+
+class PackV3Handoff(ContractModel):
+    """Minor 3.1 (EXE-18; A1853, A1854, A1858, A1867, A1883, A1884): how this pack hands an investigation to the enterprise. It names no channel product, no owner, no queue, no priority and no service level: the tenant's set... Source: pack.v3.json#$defs/Handoff"""
+
+    model_config = ConfigDict(extra="forbid")
+    steps: Annotated[list[PackV3HandoffStepsItem], Field(max_length=3)]
+    destinations: Annotated[list[PackV3HandoffDestinationsItem], Field(min_length=1)]
+    destination_has_status: bool
+    terminal_statuses: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=64)]], Field(min_length=1, max_length=32)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['terminal_statuses'])
 
 
 class PackV3OutcomeBinding(ContractModel):
@@ -219,6 +247,15 @@ class PackV3CandidateFeaturesItem(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'source_role', 'values'])
 
 
+class PackV3ResourceKindsValue(ContractModel):
+    """PackV3ResourceKindsValue Source: pack.v3.json#/properties/resource_kinds/additionalProperties"""
+
+    model_config = ConfigDict(extra="forbid")
+    time_bounded: bool | None = Field(default=None)
+    reference_format: PackV3ResourceKindsValueReferenceFormat | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reference_format', 'time_bounded'])
+
+
 class PackV3UnderstandingRanking(ContractModel):
     """How candidates are scored (REQ-AMB-003): the pack's features, the absolute floor and the bound on candidates. Exact numbers are strings (INV-21). Source: pack.v3.json#$defs/Understanding/properties/ranking"""
 
@@ -257,7 +294,8 @@ class PackV3(ContractModel):
     trust_profiles: Annotated[list[TrustProfileV1], Field(min_length=1)]
     outcome_definitions: list[OutcomeDefinitionV1]
     capabilities: list[CapabilityDescriptorV3]
-    archetype_bindings: Annotated[list[PackV3ArchetypeBindingsItem], Field(min_length=1, max_length=4)] | None = Field(default=None)
+    archetype_bindings: Annotated[list[PackV3ArchetypeBindingsItem], Field(min_length=1, max_length=5)] | None = Field(default=None)
+    handoff: PackV3Handoff | None = Field(default=None)
     evidence_sources: list[EvidenceSourceV1]
     policy: PackV3Policy
     clocks: list[ClockV1]
@@ -274,9 +312,11 @@ class PackV3(ContractModel):
     units: Annotated[list[PackV3UnitsItem], Field(min_length=1)] | None = Field(default=None)
     candidate_features: Annotated[list[PackV3CandidateFeaturesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
     locale_formats: list[PackV3LocaleFormatsItem] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'resource_kinds', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'resource_kinds', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
+PackV3Handoff.model_rebuild()
+PackV3HandoffStepsItem.model_rebuild()
 PackV3OutcomeBinding.model_rebuild()
 PackV3Understanding.model_rebuild()
 PackV3UnderstandingLocalesItem.model_rebuild()
@@ -292,5 +332,6 @@ PackV3HandoffRoutesItem.model_rebuild()
 PackV3LocaleFormatsItem.model_rebuild()
 PackV3Policy.model_rebuild()
 PackV3ResourceKindsValue.model_rebuild()
+PackV3ResourceKindsValueReferenceFormat.model_rebuild()
 PackV3UnitsItem.model_rebuild()
 PackV3.model_rebuild()

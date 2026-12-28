@@ -21,20 +21,23 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 const (
-	errPrefix  = "recorder: "
-	schemaV    = "2.0"
-	emitter    = "core-trust"
-	timeLayout = "2006-01-02T15:04:05.000Z"
+	errPrefix    = "recorder: "
+	schemaV      = "2.0"
+	schemaVModes = "2.1" // decision-record.v2 minor 2.1 (A2285): the reason CAPABILITY_MODE_NOT_SET
+	emitter      = "core-trust"
+	timeLayout   = "2006-01-02T15:04:05.000Z"
 
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
-	pgIntegrityViolation  = "23000"                                 // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
-	dispositionKey        = "decision_record_disposition_fkey"      // migration 0012: (tenant, disposition) must be an ESCALATE decision of the same tenant
-	confirmationEventKey  = "confirmation_spend_event_key"          // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
-	confirmationValid     = "confirmation_spend_confirmation_valid" // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
+	pgIntegrityViolation  = "23000"                                   // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
+	dispositionKey        = "decision_record_disposition_fkey"        // migration 0012: (tenant, disposition) must be an ESCALATE decision of the same tenant
+	questionRoundKey      = "decision_record_clarification_round_key" // migration 0224: one question per round of a slot of a conversation
+	confirmationEventKey  = "confirmation_spend_event_key"            // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
+	confirmationValid     = "confirmation_spend_confirmation_valid"   // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
 )
 
 // Errors of Write. Callers compare with errors.Is.
@@ -78,6 +81,9 @@ var (
 	// ErrConfirmationRequestOpen is returned when the action (intent, capability, target) of a CONFIRM already has a request that is neither answered nor expired on the database clock
 	// (A552): a fresh request may supersede only a closed one. Nothing was written.
 	ErrConfirmationRequestOpen = errors.New(errPrefix + "the action already has an open confirmation request")
+	// ErrRoundAsked is returned for a CLARIFY whose round of the slot another decision of the conversation has already asked: two turns were evaluated at once and the other was written first
+	// (REQ-AMB-006, INV-21). Nothing of this one is written.
+	ErrRoundAsked = errors.New(errPrefix + "another decision has already asked this round of the slot")
 	// ErrDispositionNotValid is returned when a decision names a disposition that is not an existing ESCALATE decision of the same tenant (REQ-TRU-010). The caller cannot tell
 	// which of the three it is: a missing decision, another tenant's and one with another outcome are one answer. Nothing is written.
 	ErrDispositionNotValid = errors.New(errPrefix + "the disposition is not an existing escalation decision of the tenant")
@@ -124,9 +130,15 @@ type Writer struct {
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
 	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
 	Reserver Reserver
+	// Handoffs answers which handoff setting an ESCALATE is bound to (EXE-18, TRU-25). The composition always sets it; a Writer built without one writes no binding, so nothing of that ESCALATE can be delivered.
+	Handoffs HandoffSettings
+	// HandoffModes gives the mode the ESCALATE names (EXE-18; A1855). Nil, which only a test uses, names none, and such a handoff is never opened.
+	HandoffModes HandoffModes
 	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
 	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
 	Modes ModeGate
+	// Freezes is the freeze row over the Record (RES-02). A request that carries a freeze is refused with ErrFreezeNotWired when it is nil.
+	Freezes FreezeRows
 	// Outage is told when Trust cannot sign a Decision Record or a grant, and when it can again (SEC-24, A2133). Optional: nil reports nothing. Its failure is joined to the signing failure and never
 	// changes what the writer did: the decision or the step is refused either way.
 	Outage signoutage.Port
@@ -181,7 +193,7 @@ type Request struct {
 	ConfirmationBindingEvidenceHash contracts.CommonV1Hash
 	// TurnID and PrincipalID are the key of an early decision (A581, A590; interim, relayed): the client's request ID of the turn (a lower-case UUID) and the verified principal of the
 	// session (TurnPrincipalID). They are required for an ESCALATE reached before the evidence and the policy were evaluated (an incomplete basis, recorded with the three basis members null, A574, A577,
-	// A663) and named by no other decision: any other request that names one is ErrRequest.
+	// A663) and named by no other decision: any other request that names one is ErrRequest. A REJECT of a later step answers no turn: the intake makes a UUID version 8 from the step (A1955).
 	TurnID          string
 	TurnPrincipalID string // the verified principal of the turn, a key member: never an actor of the Record (INV-12; the events are written as core-trust)
 	// Clarification is what a CLARIFY decision needs besides its question (A563, A786): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
@@ -191,14 +203,26 @@ type Request struct {
 	// of the winning PERMIT rule of each, the facts a continuation learned and the SLA phase of the evaluation. The writer stores them in the decision's own transaction, as Trust's
 	// login; Execution's plan source reads them and refuses a decision with none. Required for an ALLOW with steps and for no other decision (anything else that carries them is ErrRequest).
 	PlanInputs *PlanInputs
+	// PlanCreated is the plan of an ALLOW with write steps, for its PLAN_CREATED event (PLN-03; plan_created.go). Any other decision that carries one is ErrRequest.
+	PlanCreated *PlanCreated
 	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
 	Resolution *ResolutionRequest
+	// HandoffCapabilityID is the capability an ESCALATE is about, when the intent or the step names one (EXE-18): the setting of that capability, else the tenant's default, is the one the handoff is bound to.
+	HandoffCapabilityID string
+	// HandoffStepOf is the ESCALATE disposition whose step this ESCALATE was reached on: such an ESCALATE is not a handoff of its own. Empty for every other decision.
+	HandoffStepOf string
+	// HandoffMatter is what an ESCALATE of its own says of the matter it hands off, for the console to show (EXE-18; AGENT-13, A2044).
+	HandoffMatter HandoffMatter
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
 	// WriteNeeded is whether the request led to a write, as T3 asked the pack's rule (A2026). The Writer records it in DECISION_MADE (record-event.v4 minor 4.15), never in the signed Decision Record.
 	// nil is "the evaluation never asked" (an early decision): nothing is recorded, never false. A request that carries a write step and says false contradicts itself (ErrRequest); one that carries a
 	// step and leaves it nil needed a write.
 	WriteNeeded *bool
+	// SLAEvaluations are the clocks this evaluation evaluated (T12); empty when it evaluated none (TRU-06). The Writer appends one SLA_EVALUATED for each, with the decision.
+	SLAEvaluations []SLARequest
+	// Freeze is the freeze row of the target when that reconciliation is a contradiction or a confirmed compensation; nil otherwise (RES-02, A794). The Writer appends it with the decision.
+	Freeze *reconcile.FreezeSet
 }
 
 // PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.
@@ -232,6 +256,8 @@ type Result struct {
 	// Shadow is true when the capability the decision asked about is in SHADOW (A2026): the decision is recorded as the one Trust would have made, and no grant was issued, no exposure was reserved,
 	// no confirmation request was made and nobody is prompted. A replay of such a decision says it too. The caller must not act on the decision: there is nothing to dispatch.
 	Shadow bool
+	// Unopenable is set when this call wrote an ESCALATE whose handoff nobody can open (A2121). It is nil when a stored decision of the same input was returned, so each one is told once.
+	Unopenable *HandoffUnopenable
 }
 
 var (
@@ -250,7 +276,7 @@ var (
 	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
-// Write checks the request, then in tx: appends DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
+// Write checks the request, then in tx: appends POLICY_EVALUATED, or POLICY_NO_RULE_MATCHED, for each policy version evaluated (TRU-08), SLA_EVALUATED for each clock evaluated (TRU-06) and DECISION_MADE, with TRUST_REFUSED after it for a REJECT (TRU-14), inserts the signed record, and for each step issues, inserts and records a grant. It never
 // commits or rolls back; on any error the caller must roll back.
 func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
@@ -268,6 +294,12 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		return Result{}, fmt.Errorf("%w: a decision that carries a write step needed a write", ErrRequest)
 	}
 	if err := w.checkStateEvents(r); err != nil {
+		return Result{}, err
+	}
+	if err := checkHandoff(r); err != nil {
+		return Result{}, err
+	}
+	if err := checkSLAEvaluations(r); err != nil {
 		return Result{}, err
 	}
 	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
@@ -339,7 +371,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 	} else if len(r.Steps) == 0 && r.ConfirmationRequest != nil && writeNeeded != nil && *writeNeeded && w.Modes != nil {
 		// A CONFIRM has no step, so the capability it asks the approver about is the one whose mode counts. A SHADOW capability prompts nobody (SoT v1.18 §39), so no request is made for it.
-		if rd, ok := w.Modes.(ModeReader); ok {
+		rd, ok := w.Modes.(ModeReader)
+		if !ok { // a gate that cannot say what mode the capability is in cannot say it is not SHADOW: no request is made (INV-03, AGENT-20; SR on #1797)
+			return Result{}, fmt.Errorf("%smode gate, the capability of the confirmation: the gate cannot read a mode", errPrefix)
+		}
+		{
 			m, configured, err := rd.Mode(ctx, tx, r.TenantID, r.ConfirmationRequest.CapabilityID)
 			if err != nil {
 				return Result{}, fmt.Errorf("%smode gate, the capability of the confirmation: %w", errPrefix, err)
@@ -377,8 +413,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		stored.Shadow = shadow != nil // the lookup refused a stored decision that holds grants, so what is left here holds none
 		return stored, nil
 	}
-	if r.DispositionDecisionID != "" {
-		if err := requireEscalationDisposition(ctx, tx, r); err != nil {
+	for _, id := range []string{r.DispositionDecisionID, r.HandoffStepOf} {
+		if id == "" {
+			continue
+		}
+		if err := requireEscalationDisposition(ctx, tx, r, id); err != nil {
 			return Result{}, err
 		}
 	}
@@ -417,7 +456,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		basisSnapshot, basisPolicy, basisFreshness = nil, nil, nil // the three required keys hold null: an outcome reached before the evaluation claims none (A574, A577)
 	}
 	rec := contracts.DecisionRecordV2{
-		SchemaVersion: schemaV, TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
+		SchemaVersion: recordVersion(d), TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
 		DecisionId: contracts.CommonV1DecisionId(decisionID), IntentId: contracts.CommonV1IntentId(r.IntentID), IntentHash: r.IntentHash,
 		Outcome: contracts.EnumsV1DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodes(d),
 		Authority: contracts.DecisionRecordV2Authority{Technical: contracts.EnumsV1AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV1AuthorityResult(d.Authority().Policy),
@@ -482,7 +521,17 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	} else if state != "" {
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
 	}
+	unopenable, err := w.bindHandoff(ctx, tx, r, decisionMade)
+	if err != nil {
+		return Result{}, err
+	}
 	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
+		return Result{}, err
+	}
+	if err := w.appendPolicyEvaluated(ctx, tx, r, decisionID); err != nil { // TRU-08
+		return Result{}, err
+	}
+	if err := w.appendSLAEvaluations(ctx, tx, r); err != nil { // TRU-06
 		return Result{}, err
 	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "DECISION_MADE", ObjectRef: decisionID,
@@ -494,6 +543,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": refusalReason(r.RefusalReason)}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
+	}
+	if err := w.appendTrustRefused(ctx, tx, r, decisionID); err != nil { // TRU-14
+		return Result{}, err
 	}
 	var disposition *string
 	if r.DispositionDecisionID != "" {
@@ -513,6 +565,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == pgForeignKeyViolation && pg.ConstraintName == dispositionKey {
 			return Result{}, ErrDispositionNotValid // the database's own refusal, behind the check above
+		}
+		if pg != nil && pg.Code == pgUniqueViolation && pg.ConstraintName == questionRoundKey {
+			return Result{}, ErrRoundAsked
 		}
 		return Result{}, fmt.Errorf("%sinsert decision record: %w", errPrefix, err)
 	}
@@ -593,7 +648,10 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
 		}
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Shadow: shadow != nil}
+	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
+		return Result{}, err
+	}
+	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Shadow: shadow != nil, Unopenable: unopenable}
 	reserved := false
 	steps := r.Steps
 	if shadow != nil {
@@ -649,6 +707,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 func checkReservations(r Request) error {
 	if r.PlanInputs != nil && (len(r.Steps) == 0 || len(r.PlanInputs.Capabilities) == 0 || r.PlanInputs.SLAPhase == "") {
 		return fmt.Errorf("%w: plan inputs belong to a decision with write steps, and name a capability and an SLA phase", ErrRequest)
+	}
+	if err := checkPlanCreated(r); err != nil {
+		return err
 	}
 	if len(r.StepReservations) == 0 {
 		return nil
@@ -804,10 +865,10 @@ func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 
 // requireEscalationDisposition checks, before anything is written, that the disposition a decision names is an existing ESCALATE decision of the same tenant (REQ-TRU-010). A
 // missing decision, another tenant's, one with another outcome and (A542) one of another intent or intent hash are one answer. The database's foreign key (migration 0012) says the first three behind it.
-func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request) error {
+func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request, id string) error {
 	var outcome, intentHash string
 	var intentID *string
-	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, r.DispositionDecisionID).Scan(&outcome, &intentHash, &intentID)
+	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, id).Scan(&outcome, &intentHash, &intentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrDispositionNotValid
 	}
@@ -835,6 +896,16 @@ func reasonStrings(d decide.Decision) []string {
 		out = append(out, c.String())
 	}
 	return out
+}
+
+// recordVersion is the contract version of the record: 2.1 only for one that states the reason that minor added, so every other record is what it was (AGENT-15).
+func recordVersion(d decide.Decision) string {
+	for _, c := range d.Reasons() {
+		if c.String() == decide.ReasonModeNotSet {
+			return schemaVModes
+		}
+	}
+	return schemaV
 }
 
 func reasonCodes(d decide.Decision) []contracts.DecisionRecordV2ReasonCodesItem {

@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,13 +45,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -100,32 +101,19 @@ type g2pTrust struct {
 	clk   *g2pClock
 	plans map[string]controller.PlanStep
 	n     int
-	// TRU-21 (E6b): the tenant's admin emitter login, which seeds one synthetic GOVERNED setting for each capability the world grants; each grant the stand-in issues is bound to it (bindToMode).
-	admin  *pgxpool.Pool
-	seeded map[string]bool
+	// version is the policy version the stand-in decides under ("" is 1.0, the one the world publishes); publish changes it.
+	version string
+	admin   *pgxpool.Pool
 }
 
-// bindToMode seeds the capability's synthetic setting on first use and binds the grant to version 1 of it, as the Writer does at issuance (migration 0081), so Execution's E6b finds the binding it asks for.
-// A world with no admin login binds nothing (the grant is then refused at E6b: fail closed).
-func (s *g2pTrust) bindToMode(ctx context.Context, capability, grantID string) error {
-	if s.admin == nil {
-		return nil
+// publish publishes a version of the policy as the policy publisher would, and the stand-in decides under it from then on.
+func (s *g2pTrust) publish(t testing.TB, version string) error {
+	if err := testpg.PublishPolicy(t, s.admin, g2pTenant, g2pPolicy, version, "sha256:"+strings.Repeat("5", 64)); err != nil {
+		return fmt.Errorf("publish %s: %w", version, err)
 	}
 	s.mu.Lock()
-	first := !s.seeded[capability]
-	if s.seeded == nil {
-		s.seeded = map[string]bool{}
-	}
-	s.seeded[capability] = true
+	s.version = version
 	s.mu.Unlock()
-	if first {
-		if _, err := s.admin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
-			return fmt.Errorf("seed the mode setting of %s: %w", capability, err)
-		}
-	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, g2pTenant, grantID, capability); err != nil {
-		return fmt.Errorf("bind the grant to its mode setting: %w", err)
-	}
 	return nil
 }
 
@@ -153,16 +141,19 @@ func (s *g2pTrust) Plan(_ context.Context, g controller.Grant) (controller.PlanS
 func (s *g2pTrust) issue(ctx context.Context, capability, action string, params map[string]any, conditional bool) (string, error) {
 	s.mu.Lock()
 	s.n++
-	n := s.n
+	n, version, decision := s.n, "1.0", g2pDecision
+	if s.version != "" { // another version in force is another decision
+		version, decision = s.version, g2pDecision+strings.ReplaceAll(s.version, ".", "x")
+	}
 	s.mu.Unlock()
 	paramsHash, err := crypto.HashOf(params)
 	if err != nil {
 		return "", err
 	}
 	now := s.clk.Now()
-	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_g2p%04d", n), DecisionID: g2pDecision, PrincipalID: g2pPrincipal, IntentHash: g2pHash(1),
+	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_g2p%04d", n), DecisionID: decision, PrincipalID: g2pPrincipal, IntentHash: g2pHash(1),
 		CapabilityID: capability, TargetRef: g2pSubject(), ParamsHash: paramsHash, EvidenceSetHash: g2pHash(2), PlanHash: g2pHash(3), PlanStep: int64(n),
-		PolicyVersion: g2pPolicy + "@1.0", PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
+		PolicyVersion: g2pPolicy + "@" + version, PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_g2p%04d", n), SingleUse: true, TenantID: g2pTenant, CorrelationID: g2pCorr}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {
@@ -172,15 +163,16 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', $4, '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`,
-		g.DecisionID, g2pTenant, testpg.DecisionDocJSON(g.DecisionID, g2pTenant, g.IntentHash, g.PolicyVersion, g.CorrelationID), g.IntentHash); err != nil {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, disposition_decision_id, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		VALUES ($1, $2, $3::jsonb || jsonb_build_object('disposition_decision_id', $5::text), 'ALLOW', $5, $4, '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`,
+		g.DecisionID, g2pTenant, testpg.DecisionDocJSON(g.DecisionID, g2pTenant, g.IntentHash, g.PolicyVersion, g.CorrelationID), g.IntentHash, g2pDisposition); err != nil {
 		return "", fmt.Errorf("store decision: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		return "", fmt.Errorf("store grant: %w", err)
 	}
-	if err := s.bindToMode(ctx, capability, g.GrantID); err != nil {
+	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil { // TRU-21: without it nothing dispatches (E6b)
 		return "", err
 	}
 	s.mu.Lock()
@@ -191,26 +183,30 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 }
 
 func (s *g2pTrust) issueCreate(ctx context.Context) (string, error) {
-	return s.issue(ctx, bridge.CapCreateEscalationCase, "ESCALATE_CASE",
+	return s.issue(ctx, tstCreate, "ESCALATE_CASE",
 		map[string]any{"transaction_ref": g2pSubject(), "reason_code": packReasons[0], "created_by_intent": g2pIntent, "epoch": int64(1)}, false)
 }
 
 // IssueEvidenceGrant implements workflows.EvidenceGrantIssuer.
 func (s *g2pTrust) IssueEvidenceGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	return s.issue(ctx, bridge.CapRecordInvestigationEvidence, "RECORD_EVIDENCE", map[string]any{"case_id": req.CaseID, "payload": g2pPayload}, false)
+	return s.issue(ctx, tstEvidence, "RECORD_EVIDENCE", map[string]any{"case_id": req.CaseID, "payload": g2pPayload}, false)
 }
 
 // IssueRouteGrant implements workflows.RouteGrantIssuer: the case is the plan's, and the version the write is conditional on is read at revalidation (A1315).
 func (s *g2pTrust) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	return s.issue(ctx, bridge.CapRouteToInternalOwner, "ROUTE_CASE", map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}, true)
+	return s.issue(ctx, tstRoute, "ROUTE_CASE", map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}, true)
 }
 
 // g2pWorld is the stack of one run.
 type g2pWorld struct {
 	admin *pgxpool.Pool
-	trust *g2pTrust
-	acts  *workflows.EscalateActivities
-	tg    g2pTarget
+	// control is the tenant's one control-plane admin login.
+	control *pgxpool.Pool
+	trust   *g2pTrust
+	acts    *workflows.EscalateActivities
+	tg      g2pTarget
+	// arrivals is the sweep that verifies the handoff and moves its investigation (A1869).
+	arrivals handoffArrivals
 }
 
 func g2pCtx(t *testing.T) context.Context {
@@ -222,12 +218,15 @@ func g2pCtx(t *testing.T) context.Context {
 
 func newG2PWorld(t *testing.T) *g2pWorld {
 	t.Helper()
+	return newG2PWorldOver(t, nil, map[string]packset.Set{g2pTenant: realSet(t)})
+}
+
+// newG2PWorldOver is newG2PWorld over the packs that bind the case system's writes.
+func newG2PWorldOver(t *testing.T, src PackSource, sets map[string]packset.Set) *g2pWorld {
+	t.Helper()
 	ctx := g2pCtx(t)
 	tg := g2pStartTarget(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant G2P')`, g2pTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -258,8 +257,8 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	_, qv := rcvQualKeys(t)
 
 	// The policy the grants are bound to is published, as the policy publisher would; the admitted intent carries the resolved subject and epoch the verifier binds (A783, A798).
-	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_g2p', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
-		g2pTenant, g2pPolicy); err != nil {
+	policyHash := "sha256:" + strings.Repeat("4", 64)
+	if err := testpg.PublishPolicyAt(t, admin, g2pTenant, g2pPolicy, "1.0", &policyHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
@@ -289,33 +288,26 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 
 	envm := envMap{
-		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
+		casesource.EnvURL: tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
-		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvVerifierRecordCapability: firstPackID("cap.record_investigation_evidence"),
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
-	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}, admin: testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")}
+	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
+	governedModes(t, adminLogin, packCapabilities(t)...)
+	trust := &g2pTrust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
-	// The Execution side, as the composition builds it, over the case Site casesource builds.
-	site, gaps, err := casesource.Build(env.Getenv)
-	if err != nil || site == nil || len(gaps) > 0 {
-		t.Fatalf("case site %v %v", gaps, err)
-	}
-	disp, err := site.Dispatcher()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reval, err := site.Revalidator()
-	if err != nil {
-		t.Fatal(err)
+	// The Execution side, as the composition builds it, over the seams completeCaseSeams builds from the pack the tenant serves.
+	caseSeams, gaps, err := completeCaseSeams(env, src, sets, execClk, writePathSeams{})
+	if err != nil || len(gaps) > 0 {
+		t.Fatalf("case seams %v %v", gaps, err)
 	}
 	stepParams, err := stepParamPolicyFromPack(packRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{g2pTenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{g2pTenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: trust, Plans: trust, StepParams: stepParams})
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: caseSeams.Dispatcher, Revalidator: caseSeams.Revalidator, Intents: trust, Plans: trust, StepParams: stepParams})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}
@@ -342,11 +334,30 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		Verifier: loggedVerifier{inner: grantVerifier{sessions: tenantSessions{rec}, verifier: seams.Verifier}},
 		Ends:     ends,
 	}
-	return &g2pWorld{admin: admin, trust: trust, acts: acts, tg: tg}
+	// Trust's ESCALATE disposition, bound to the console as every tenant's is (A2043). Nobody opens it here: the case step of the pack hands the matter over, and its ACHIEVED verdict is the proof (A2048).
+	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
+	version := setHandoff(t, adminLogin, trustRec, g2pTenant, g2pCorr, 0, toConsole)
+	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
+	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
+		g2pDisposition, g2pTenant, testpg.DecisionDocJSON(g2pDisposition, g2pTenant, g2pHash(1), g2pPolicy+"@1.0", g2pCorr), g2pHash(1)); err != nil {
+		t.Fatalf("store the disposition: %v", err)
+	}
+	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, tstDeliverers(t), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &g2pWorld{admin: admin, control: adminLogin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
 func (w *g2pWorld) run(t *testing.T, createGrant string) workflows.EscalateResult {
+	t.Helper()
+	return w.runBudget(t, createGrant, 0)
+}
+
+// runBudget is run with the recovery budget of the case's input (0: a case started without one).
+func (w *g2pWorld) runBudget(t *testing.T, createGrant string, maxDispatches int) workflows.EscalateResult {
 	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
@@ -354,7 +365,7 @@ func (w *g2pWorld) run(t *testing.T, createGrant string) workflows.EscalateResul
 	env.RegisterWorkflowWithOptions(workflows.EscalateCase, workflow.RegisterOptions{Name: workflows.EscalateWorkflowName})
 	env.RegisterActivity(w.acts)
 	env.ExecuteWorkflow(workflows.EscalateWorkflowName, workflows.EscalateInput{TenantID: g2pTenant, CorrelationID: g2pCorr, CreateGrantID: createGrant, PlannedQueue: g2pRouteQueue,
-		DispositionDecisionID: g2pDisposition, RecordEvidence: true, ActivityTimeout: time.Minute, InvestigationID: g2pInv})
+		DispositionDecisionID: g2pDisposition, RecordEvidence: true, ActivityTimeout: time.Minute, InvestigationID: g2pInv, MaxDispatchesPerKey: maxDispatches})
 	if !env.IsWorkflowCompleted() {
 		t.Fatal("the workflow did not complete")
 	}
@@ -416,8 +427,8 @@ func g2pRoutePlan(t *testing.T) []byte {
 	return out
 }
 
-// RCV-04, A1550 (REQ-RCV-005; INV-07, INV-30, AGENT-08): create and evidence ACHIEVED, the route faulted and verified NOT ACHIEVED. The case stops at the route, the investigation ends
-// ESCALATED (never left ESCALATING), nothing is spent or dispatched after the route's verdict, and the target received one write of each step and no fourth one.
+// RCV-04, A1550, A1869 (REQ-RCV-005, REQ-TRU-010; INV-07, INV-30, AGENT-08): create and evidence ACHIEVED, the route faulted and verified NOT ACHIEVED. The case stops at the route. Its end
+// alone moves nothing; the step Outcome verified (the ACHIEVED create) does, with nobody opening the item (A2048), so the investigation ends ESCALATED, nothing is spent or dispatched after the route's verdict, and the target received one write of each step and no fourth one.
 func TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite(t *testing.T) {
 	w := newG2PWorld(t)
 	w.tg.bench(t, http.MethodPut, "/control/v1/fault-plan", g2pRoutePlan(t))
@@ -445,7 +456,16 @@ func TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite(t *testing.T) {
 		t.Fatalf("%d NOT_ACHIEVED verdicts on the route's receipt; want 1", n)
 	}
 
-	// 2. The investigation is handed off once: ESCALATED, with exactly one INVESTIGATION_STATE_CHANGED for it.
+	// 2. The end of the case is no proof that the handoff arrived: the investigation is still ESCALATING. The sweep finds the step's ACHIEVED verdict, verifies the handoff by it and hands the investigation off
+	// once: ESCALATED, with exactly one INVESTIGATION_STATE_CHANGED for it, however often it runs.
+	if n := w.count(t, `SELECT count(*) FROM investigation WHERE tenant_id = $1 AND investigation_id = $2 AND state = 'ESCALATING' AND state_version = 1`, g2pTenant, g2pInv); n != 1 {
+		t.Fatal("the end of the case moved its investigation before the handoff was verified")
+	}
+	for range 2 {
+		if err := w.arrivals.SweepDue(g2pCtx(t), g2pTenant, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var state string
 	var version int64
 	if err := w.admin.QueryRow(g2pCtx(t), `SELECT state, state_version FROM investigation WHERE tenant_id = $1 AND investigation_id = $2`, g2pTenant, g2pInv).Scan(&state, &version); err != nil {
@@ -587,7 +607,7 @@ var (
 	g2pBin       string
 	g2pBuildErr  error
 	g2pDBMu      sync.Mutex
-	g2pDBCount   int
+	g2pDBCount   atomic.Int64
 )
 
 const g2pRolePassword = "test-only-not-a-secret" // SYNTHETIC: the roles exist only on the throwaway test server
@@ -625,8 +645,7 @@ func g2pStartTarget(t *testing.T) g2pTarget {
 	}
 	defer conn.Close(ctx)
 	g2pDBMu.Lock()
-	g2pDBCount++
-	name := fmt.Sprintf("mock_case_rcv04_%d_%d", os.Getpid(), g2pDBCount)
+	name := fmt.Sprintf("mock_case_rcv04_%d_%d", os.Getpid(), g2pDBCount.Add(1))
 	_, err = conn.Exec(ctx, `
 DO $$ BEGIN
   PERFORM pg_advisory_lock(7200310001);

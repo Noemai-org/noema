@@ -55,11 +55,12 @@ DEFINED = {
     "DECISION_MADE": ("4.15", "DecisionMadePayload"),  # A2026: a v3 type whose payload 4.15 defines (mode and write_needed)
     "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
-    "POLICY_EVALUATED": ("4.14", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines; 4.14 admits an empty rule_ids (TRU-08)
+    "POLICY_EVALUATED": ("4.10", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines
     "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
+    "POLICY_NO_RULE_MATCHED": ("4.14", "PolicyNoRuleMatchedPayload"),  # A2303, a new type of minor 4.14
     "HANDOFF_OPENED": ("4.13", "HandoffOpenedPayload"),  # A1891, a new type of minor 4.13
     "SIGNING_OUTAGE_RECOVERED": ("4.17", "SigningOutageRecoveredPayload"),  # A2133, a new type of minor 4.17
-    "TRUST_REFUSED": ("4.11", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11
+    "TRUST_REFUSED": ("4.14", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11; one core code more at 4.14 (A2285)
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
@@ -71,7 +72,6 @@ SERVED = {  # Part B of 4.4: the served subset, by event
     "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
 }
 ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0"],  # 4.14 defines the payload their writers store at 3.0
-        "POLICY_EVALUATED": ["4.10"],  # TRU-08: 4.14 admits an empty rule_ids; an event of 4.10 has at least one
         "SECURITY_EVENT": ["4.14", "4.16"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14; A2135: PRINCIPAL_REFUSED, 4.16
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
@@ -94,7 +94,7 @@ class TheTableIsOneContractFile(unittest.TestCase):
 
     def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type; A1680: and the three types only v6 has
         self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES + V6_ONLY))
-        self.assertEqual(len(table()["versions"]), 77 + 3)  # 76 to 77: SIGNING_OUTAGE_RECOVERED at 4.17 (A2133); 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768); 74 to 75: TRUST_REFUSED at 4.11 (A205); 75 to 76: HANDOFF_OPENED at 4.13 (A1891); + the three types only v6 has (A1680)
+        self.assertEqual(len(table()["versions"]), 78 + 3)  # 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768); 74 to 75: TRUST_REFUSED at 4.11 (A205); 75 to 76: HANDOFF_OPENED at 4.13 (A1891); 76 to 77: POLICY_NO_RULE_MATCHED at 4.14 (A2303); 77 to 78: SIGNING_OUTAGE_RECOVERED at 4.17 (A2133); + the three types only v6 has (A1680)
         self.assertEqual(V6_ONLY, ["AGENT_KEY_LIST_STATE_CHANGED", "PROPOSAL_DEDUPLICATED", "PROPOSAL_RECEIVED"])
         for event_type in V6_ONLY:
             self.assertEqual(table()["versions"][event_type], {"schema_version": "6.0"}, event_type)

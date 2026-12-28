@@ -38,6 +38,10 @@ type orchestratorRecorder struct {
 	stores map[string]*investigations.Store
 	// pools is the per-tenant orchestrator logins the stores run on, kept for recovery's reader (A696).
 	pools map[string]*pgxpool.Pool
+	// waits is told of each investigation that begins to wait for an answer, after its move is committed (AMB-05, compose_lapses.go); nil tells nobody.
+	waits func(ctx context.Context, tenantID, investigationID string, version int64)
+	// waitsTime is told of each investigation that begins to wait for a time (OUT-04, wait_continuation.go); nil tells nobody.
+	waitsTime func(ctx context.Context, tenantID, investigationID string, version int64)
 }
 
 var _ orchestrator.Recorder = (*orchestratorRecorder)(nil)
@@ -60,7 +64,16 @@ func (r *orchestratorRecorder) AppendChange(ctx context.Context, s orchestrator.
 	if err != nil {
 		return err
 	}
-	return st.AppendChange(ctx, s, c)
+	if err := st.AppendChange(ctx, s, c); err != nil {
+		return err
+	}
+	if c.To == "AWAITING_CLARIFICATION" && r.waits != nil {
+		r.waits(ctx, s.TenantID, c.ID, c.ToVersion)
+	}
+	if c.To == "WAITING" && r.waitsTime != nil {
+		r.waitsTime(ctx, s.TenantID, c.ID, c.ToVersion)
+	}
+	return nil
 }
 
 // lookuper turns the Record reader of noema#535 into the store's Lookuper: the event a turn names, read as the session's tenant.

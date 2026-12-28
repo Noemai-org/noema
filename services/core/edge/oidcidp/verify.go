@@ -101,6 +101,9 @@ func whole(c Claims, name string) (time.Time, bool) {
 	if !ok {
 		return time.Time{}, false
 	}
+	if t := bytes.TrimSpace(raw); len(t) == 0 || t[0] == '"' { // json.Number would take a quoted number: a time claim is a JSON number, never a string
+		return time.Time{}, false
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var n json.Number
@@ -161,6 +164,12 @@ func (a *Authority) principal(c Claims, kid string) (session.Principal, error) {
 	now := a.cfg.Clock.Now()
 	if iat.After(now.Add(a.cfg.Skew)) || !exp.Add(a.cfg.Skew).After(now) || !exp.After(iat) || exp.Sub(iat) > a.cfg.MaxLifetime {
 		return session.Principal{}, invalid("time")
+	}
+	if _, present := c["nbf"]; present { // optional (RFC 7519 section 4.1.5); when it is there it is a whole number of seconds and the token is not valid before it
+		nbf, ok := whole(c, "nbf")
+		if !ok || nbf.After(now.Add(a.cfg.Skew)) {
+			return session.Principal{}, invalid("time")
+		}
 	}
 	sub, ok := claimString(c, "sub")
 	if !ok || len(sub) > session.MaxSubjectLen || !utf8.ValidString(sub) {

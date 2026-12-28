@@ -14,6 +14,7 @@ cat > "$work/go" <<'GO'
 [ "$1" = build ] && [ "$2" = -o ] || exit 1
 cat > "$3" <<'IDP'
 #!/bin/sh
+if [ "$1" = init ]; then echo "$2" > "$(dirname "$0")/operator-init"; exit 0; fi
 if [ "$1" = issue ]; then shift; while [ $# -gt 0 ]; do [ "$1" = -principal ] && p="$2"; [ "$1" = -role ] && r="$2"; [ "$1" = -ttl ] && t="$2"; shift; done; echo "token-$p-$r-$t"; exit 0; fi
 [ "$1" = keygen ] && [ "$2" = -dir ] || exit 1
 mkdir -p "$3"; echo PRIVATE-STUB > "$3/private.pem"; echo public-stub > "$3/public.pem"
@@ -48,4 +49,11 @@ run BENCH_TENANT=tnt_a BENCH_MAX_BODY_BYTES=1024 BENCH_PRINCIPALS="cust_1:custom
 [ "$(cat "$idp/tokens/cust_1")" = "token-cust_1-customer-10m" ] || fail "the token of cust_1 is not for cust_1 with its role and lifetime"
 [ "$(cat "$idp/tokens/ops_1")" = "token-ops_1-ops-10m" ] || fail "the token of ops_1 is not for ops_1"
 [ "$(stat -c %a "$idp/tokens/cust_1")" = "400" ] || fail "a token file is not mode 0400"
+# The synthetic operator (BEN-42): set up only for a stack whose ops listener takes operator tokens, and then with that listener's own limit as the lifetime; a value that is no number is refused.
+[ ! -e "$idp/operator-token" ] || fail "an operator's issuer was made for a stack that has no operator"
+run BENCH_TENANT=tnt_a BENCH_MAX_BODY_BYTES=1024 NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS= >/dev/null || fail "an empty operator lifetime failed the run"
+[ ! -e "$idp/operator-token" ] || fail "an operator's issuer was made for an empty lifetime"
+if run BENCH_TENANT=tnt_a BENCH_MAX_BODY_BYTES=1024 NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS=5m >/dev/null 2>&1; then fail "accepted an operator lifetime that is not whole seconds"; fi
+run BENCH_TENANT=tnt_a BENCH_MAX_BODY_BYTES=1024 NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS=77 >/dev/null || fail "the operator run failed"
+[ -x "$idp/operator-token" ] && [ "$(cat "$idp/operator-init")" = "-ttl=77s" ] || fail "the operator's issuer was not set up with the listener's own lifetime"
 echo "bench_tokens.sh: ok"
