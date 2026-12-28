@@ -24,7 +24,8 @@ var errVerifierCanWrite = errors.New("record-anchor: the verification login can 
 func verifierCannotWriteResults(ctx context.Context, pool *pgxpool.Pool) error {
 	var can bool
 	err := pool.QueryRow(ctx, `SELECT pg_has_role(current_user, 'record_verify_result', 'MEMBER')
-		OR has_table_privilege(current_user, 'record_verification_result', 'INSERT,UPDATE,DELETE,TRUNCATE')`).Scan(&can)
+		OR has_table_privilege(current_user, 'record_verification_result', 'INSERT,UPDATE,DELETE,TRUNCATE')
+		OR has_any_column_privilege(current_user, 'record_verification_result', 'INSERT,UPDATE')`).Scan(&can)
 	if err != nil {
 		return fmt.Errorf("record-anchor: read the login's privileges on the result table: %w", err)
 	}
@@ -41,8 +42,11 @@ func preflightWriter(ctx context.Context, pool *pgxpool.Pool) error {
 	err := pool.QueryRow(ctx, `SELECT r.rolsuper, pg_has_role(current_user, 'record_verify_result', 'MEMBER'), pg_has_role(current_user, 'record_verify', 'MEMBER'),
 		has_table_privilege(current_user, 'record_verification_result', 'INSERT'),
 		has_table_privilege(current_user, 'record_verification_result', 'SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+		OR has_any_column_privilege(current_user, 'record_verification_result', 'SELECT,UPDATE,REFERENCES')
 		OR has_table_privilege(current_user, 'record_event', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+		OR has_any_column_privilege(current_user, 'record_event', 'SELECT,INSERT,UPDATE,REFERENCES')
 		OR has_table_privilege(current_user, 'record_chain_head', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+		OR has_any_column_privilege(current_user, 'record_chain_head', 'SELECT,INSERT,UPDATE,REFERENCES')
 		OR has_any_column_privilege(current_user, 'tenant', 'SELECT,INSERT,UPDATE,REFERENCES')
 		FROM pg_roles r WHERE r.rolname = current_user`).Scan(&super, &member, &reads, &insert, &more)
 	if err != nil {
