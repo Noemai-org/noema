@@ -340,6 +340,22 @@ def unaccounted(patched: list[str], named: list[str]) -> list[str]:
     return sorted({i for i in every if seen.count(i) != 1} | {i for i in seen if i not in every})
 
 
+class TheVerifyRunIsNotLeftToChance(unittest.TestCase):  # A2323: a SURVIVED must be the fault standing, never a sample too small to reach it
+    """INV-09's test stayed green with its fault planted in 7 of 40 runs at 100 checks (measured on the noema#1917 tree, 28 Dec 2026), so a verify at 100 checks answers DID_NOT_TRIP by chance. The verify run uses more checks than the quick runs, and says how many protections it evaluated."""
+
+    def test_the_command_runs_the_protection_test_at_a_named_number_of_checks_of_at_least_one_thousand(self) -> None:
+        self.assertGreaterEqual(cb.VERIFY_CHECKS, 1000)
+        cmd = cb.go_test_command("services/core/trust/decide", "TestINV09X")
+        self.assertIn(f"-rapid.checks={cb.VERIFY_CHECKS}", cmd)
+        self.assertIn("-rapid.nofailfile", cmd)
+        self.assertIn("^TestINV09X$", cmd)
+
+    def test_the_summary_says_how_many_protections_were_evaluated_of_how_many(self) -> None:
+        rows = {"a": "RED", "b": "NOT_EVALUATED", "c": "RED", "d": "NOT_EVALUATED"}
+        self.assertEqual(cb.summary(rows), "CANARY_EVALUATED 2 OF 4")
+        self.assertEqual(cb.summary({}), "CANARY_EVALUATED 0 OF 0")
+
+
 WIDENED = ("06", "07", "09", "15", "16", "17", "19", "20", "23", "27", "28", "31", "32", "34", "37")  # Founder order of 28 Dec 2026: widen the invariants the canary runs
 
 
