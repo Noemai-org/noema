@@ -36,6 +36,8 @@ type Controller struct {
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
@@ -160,6 +162,11 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return c.void(ctx, g, r)
 		}
 	}
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -254,6 +261,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return Outcome{AgentKeysInvalid: true}, nil
 	case spend.AgentCredentialRevoked:
 		return c.voidRevoked(ctx, g)
+	case spend.IntentSuperseded:
+		return c.void(ctx, g, VoidIntentSuperseded) // the person said something else between E3 and the spend (INP-01, A404)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -272,7 +281,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		req.ExpectedFrom = expected
 	}
 	dispatchedAt := c.Clock.Now()
-	result := c.send(ctx, req, expires, dispatchedAt, time.Duration(step.TimeoutMS)*time.Millisecond)
+	result, callerLeft := c.send(ctx, req, expires, dispatchedAt, time.Duration(step.TimeoutMS)*time.Millisecond)
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}
@@ -534,16 +544,18 @@ func policyBound(v string) bool { return policyShape.MatchString(v) }
 //
 // A send that is not made is recorded as the transport's timeout, which classifies as OUTCOME_UNKNOWN (Classify): the attempt is spent, the receipt says nothing is known,
 // and Outcome settles it by the idempotency key, as it does after a crash between the spend and the send. Nothing is retried here (no retry without a new grant).
-func (c *Controller) send(ctx context.Context, req DispatchRequest, deadline, now time.Time, stepTimeout time.Duration) TransportResult {
+func (c *Controller) send(ctx context.Context, req DispatchRequest, deadline, now time.Time, stepTimeout time.Duration) (TransportResult, bool) {
 	left := deadline.Sub(now)
 	if left <= 0 {
 		c.Metrics.countLateSendRefused()
-		return unsentAfterDeadline()
+		return unsentAfterDeadline(), true // nothing was sent, so the result says nothing about the target: the circuit's call is given back, not counted as its failure
 	}
 	if stepTimeout < left {
 		left = stepTimeout
 	}
 	dctx, cancel := context.WithTimeout(ctx, left)
 	defer cancel()
-	return c.Out.Dispatch(dctx, req)
+	result := c.Out.Dispatch(dctx, req)
+	// Read before our own cancel: only the caller's context can have ended it this way; the step's own timeout (or the grant's deadline) ends it otherwise.
+	return result, errors.Is(dctx.Err(), context.Canceled)
 }

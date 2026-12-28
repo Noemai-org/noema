@@ -67,6 +67,10 @@ class LiveFindings(unittest.TestCase):
         declared = {"core", "model", "ui", "postgres", "temporal", "trust-dsn-init-2"}
         self.assertEqual(matrix.live_findings("bench", declared, declared - {"trust-dsn-init-2"}), ["bench: trust-dsn-init-2 should be running and is not"])
 
+    def test_the_one_shot_notice_token_init_step_may_have_exited_too_by_exact_name(self) -> None:  # BEN-12: it writes the core's pull token and exits
+        declared = {"core", "model", "ui", "postgres", "temporal", "notice-token-init"}
+        self.assertEqual(matrix.live_findings("bench", declared, declared - {"notice-token-init"}), [])
+
     def test_the_one_shot_core_tls_init_step_may_have_exited_in_every_run_profile_by_exact_name(self) -> None:  # A667, EL and SR on noema#971: it runs to completion (restart "no"), so the live matrix must not call it missing
         base = {"core", "model", "ui", "postgres", "temporal"}
         for profile in matrix.LIVE_PROFILES:

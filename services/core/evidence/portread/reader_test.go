@@ -34,25 +34,36 @@ type ports struct {
 	calls   []string
 	scopes  []adapters.Scope
 	budgets []time.Time
+	fault   func(ctx context.Context, call int) error // asked first at each call, by its number; an error is the port's answer
 }
 
-func (p *ports) note(ctx context.Context, name string, s adapters.Scope) {
+func (p *ports) note(ctx context.Context, name string, s adapters.Scope) error {
 	p.calls = append(p.calls, name)
 	p.scopes = append(p.scopes, s)
 	if d, ok := ctx.Deadline(); ok {
 		p.budgets = append(p.budgets, d)
 	}
+	if p.fault != nil {
+		return p.fault(ctx, len(p.calls)-1)
+	}
+	return nil
 }
-func (p *ports) LedgerEntries(ctx context.Context, s adapters.Scope, ref string) (adapters.LedgerRead, error) {
-	p.note(ctx, "ledger", s)
+func (p *ports) LedgerEntries(ctx context.Context, s adapters.Scope, ref string) (out adapters.LedgerRead, err error) {
+	if err := p.note(ctx, "ledger", s); err != nil {
+		return out, err
+	}
 	return p.ledger(ctx, s, ref)
 }
-func (p *ports) SwitchStatus(ctx context.Context, s adapters.Scope, ref string) (adapters.SwitchRead, error) {
-	p.note(ctx, "switch", s)
+func (p *ports) SwitchStatus(ctx context.Context, s adapters.Scope, ref string) (out adapters.SwitchRead, err error) {
+	if err := p.note(ctx, "switch", s); err != nil {
+		return out, err
+	}
 	return p.sw(ctx, s, ref)
 }
-func (p *ports) DestinationStatus(ctx context.Context, s adapters.Scope, ref string) (adapters.DestinationRead, error) {
-	p.note(ctx, "destination", s)
+func (p *ports) DestinationStatus(ctx context.Context, s adapters.Scope, ref string) (out adapters.DestinationRead, err error) {
+	if err := p.note(ctx, "destination", s); err != nil {
+		return out, err
+	}
 	return p.dest(ctx, s, ref)
 }
 

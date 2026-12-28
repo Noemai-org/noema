@@ -31,7 +31,10 @@ func TestASendPastItsDeadlineIsNeverMadeAndIsUnknown(t *testing.T) {
 		spy := &deadlineSpy{}
 		m := &Metrics{}
 		c := &Controller{Out: spy, Metrics: m}
-		got := c.send(context.Background(), DispatchRequest{}, synthNow.Add(-past), synthNow, time.Minute)
+		got, unjudged := c.send(context.Background(), DispatchRequest{}, synthNow.Add(-past), synthNow, time.Minute)
+		if !unjudged {
+			t.Fatalf("deadline %v before now: a send that was never made must be given back to the circuit unjudged, not counted as the target's failure", past)
+		}
 		if spy.calls != 0 {
 			t.Fatalf("deadline %v before now: the target was called %d time(s), want 0", past, spy.calls)
 		}
@@ -56,12 +59,32 @@ func TestTheCallsOwnTimeLimitIsTheShorterOfTheStepAndTheTimeLeft(t *testing.T) {
 	for _, tc := range cases {
 		spy := &deadlineSpy{}
 		c := &Controller{Out: spy}
-		c.send(context.Background(), DispatchRequest{}, synthNow.Add(tc.left), synthNow, tc.step)
+		_, _ = c.send(context.Background(), DispatchRequest{}, synthNow.Add(tc.left), synthNow, tc.step)
 		if spy.calls != 1 {
 			t.Fatalf("%s: calls %d, want 1", tc.name, spy.calls)
 		}
 		if spy.limit > tc.want || spy.limit < tc.want-time.Second {
 			t.Fatalf("%s: the call's time limit was %v, want about %v", tc.name, spy.limit, tc.want)
 		}
+	}
+}
+
+// waitSpy answers only when its context ends, as a target that says nothing does.
+type waitSpy struct{}
+
+func (waitSpy) Dispatch(ctx context.Context, _ DispatchRequest) TransportResult {
+	<-ctx.Done()
+	return TransportResult{Class: TransportTimeout}
+}
+
+func TestTheCallerLeavingIsToldApartFromTheStepsOwnTimeout(t *testing.T) {
+	c := &Controller{Out: waitSpy{}}
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	if _, left := c.send(gone, DispatchRequest{}, synthNow.Add(time.Hour), synthNow, time.Hour); !left {
+		t.Fatal("the caller's context ended and send did not say the caller left")
+	}
+	if _, left := c.send(context.Background(), DispatchRequest{}, synthNow.Add(time.Hour), synthNow, time.Millisecond); left {
+		t.Fatal("the step's own timeout ended the call and send said the caller left: the target's silence would not count against its circuit")
 	}
 }

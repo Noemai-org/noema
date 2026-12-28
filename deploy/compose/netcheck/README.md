@@ -18,6 +18,7 @@ Netcheck proves the network rules of PERD §65.1: each service reaches exactly t
 ## What is done
 
 - `profiles.py` (static check of every profile, `--self-test` with a mutation table), `matrix.py` (live matrix, roles, egress, TEN-01 line), `probe.py`, `mock_case_probe.py`, `standin_probe.py`.
+- `notices.py`: the rule of the notices overlay (BEN-12), its mutants and `test_notices.py`, which needs no Docker.
 - Tests: `test_profiles.py` (20 test functions), `test_ten01.py` (7).
 
 ## What is not done
