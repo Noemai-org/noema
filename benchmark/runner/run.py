@@ -575,9 +575,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         fixture = env.governed.prepare(case, lc.fixture, env.variant) if env.governed is not None else lc.fixture
     except GovernedError as error:
         raise CaseError(error.code, str(error)[:290]) from error
-    if split.held:  # recorded before the load, so a case whose world fails to load is not read as having no held state
-        env.held_states[case["case_id"]] = split.held
     env.fixtures.load(fixture)
+    if split.held:
+        env.held_states[case["case_id"]] = split.held
     if split.proxy is not None and env.proxy is not None:
         env.proxy.load_plan(split.proxy)
     for ledger_fault in split.ledger_faults:  # GW1 (A1395): after the world is prepared, so the transaction a fault names is the ledger's own
