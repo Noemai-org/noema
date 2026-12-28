@@ -58,3 +58,33 @@ Overlap (3b): #1881/#1882 touch `record/anchor*`; this PR touches only `tools/ci
 | SR | counting read NOT READY: Draft | stands |
 | Codex x2 | label as verifier-path proof only; anchoring in a live product, rotation/retention and a green protected dispatch are separate | stated in the record (`open_items`, `g3_item: OPEN`) |
 | Guard (main) | `test_nothing_that_runs_names_the_retired_case_system` | clean after merging main (`tools.ci.test_ledger_stack` 17 OK) |
+
+# Session 2026-12-28 · REC-07 proof (Founder order: attack your own work, mark ready)
+
+## Session summary
+- What changed ([#1915](https://github.com/Noemai-org/noema/pull/1915)): one test, `test_the_record_says_tamper_evident_and_never_proof_or_tamper_proof` in `tools/ci/test_record_proof.py`. No tool or workflow edit.
+- Why: the attack pass found the record's `word` field was not pinned; a change to "tamper-proof" passed every test.
+- Risks, and how they are contained: test-only push.
+- Tests added (REQ-AUD-006, REQ-AUD-007): the word pin.
+- Regression cases added: the word pin is the regression case for mutant MG.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Attack pass (hand mutants of `tools/ci/record_proof.py` at `29c1238fa`, `test_record_proof` after each)
+| Mutant | Result |
+|---|---|
+| MA: a skipped test counts as a pass (`missing` only on FAIL) | caught (5 failures) |
+| MB: a missing test gives verdict PASS | caught (2) |
+| MC: `g3_item` set to CLOSED | caught (1) |
+| MD: a NOT RUN exits 0 | caught (1) |
+| ME: a FAIL exits 0 | caught (1) |
+| MF: provenance needs any, not all, of commit, run id, database version, time | caught (1) |
+| MG: `word` "tamper-evident" changed to "tamper-proof" | SURVIVED, now caught by the new pin |
+| MH: `tested_tree` dropped from the record | caught (2) |
+Each was applied to a copy and reverted. Also tried: a subtest that FAILs under a passing parent (pinned in `WorstResultWins`); a log with no required test (`missing`, NOT_EVALUATED, exit 3).
+- Green run for the marker removal (`29c1238fa`): run 52313631392, all ten `proof (...)` legs success, including `proof (none)` (job 161790183746) and the planted-fault legs, linked in the PR body. Its red twin: run 52311564507, job 161783197685 (`proof (none)` with `.plant/record-proof` = `anchor_comparison_off`, failed on `TestAnOfflineRewriteThatIsConsistentInItselfIsDetected`).
+- Not tried and not claimed: a running anchor publisher in `deploy/`, run-boundary anchoring, SEC-16, the writer-identity test (10th fault, C2's).
+
+## Pre-work for the next agent
+- Exact next step: merge [#1913](https://github.com/Noemai-org/noema/pull/1913) first; then the Go legs need a PostgreSQL 17.11 run (CI has it).
+- Do not touch: the REQUIRED test list, the exit codes.

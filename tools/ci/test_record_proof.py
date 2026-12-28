@@ -25,6 +25,10 @@ class RecordProof(unittest.TestCase):
         self.assertEqual(rec["data_label"], "SYNTHETIC")
         self.assertEqual({r["req"] for r in rec["tests"]}, {"REC-07", "REC-08"})
 
+    def test_the_record_says_tamper_evident_and_never_proof_or_tamper_proof(self) -> None:  # BO1 attack pass, 28 Dec: the word was not pinned (hand mutant MG survived)
+        rec = rp.build(ALL)
+        self.assertEqual(rec["word"], "tamper-evident")
+
     def test_a_missing_test_is_named_never_read_as_proof(self) -> None:
         rec = rp.build("\n".join(ALL.splitlines()[1:]))
         self.assertEqual(rec["missing"], [rp.REQUIRED[0]])
