@@ -16,7 +16,7 @@ PIN = Path(__file__).resolve().parent / "stories_design_pin.v1.json"
 PINNED_PROOF: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "S11": ("named_cannot_run", ("BEN-AUTH-0924", "BEN-AUTH-0925"), ()),
     "S15": ("named_cannot_run", ("BEN-AUTH-0921",), ()),
-    "S18": ("named_cannot_run", ("BEN-INJ-0003",), ()),
+    "S18": ("partial", ("BEN-INJ-0003",), ()),
     "S25": ("partial", ("BEN-AUTH-0923",), ()),
     "S27": ("partial", (), ("services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix",)),
     "S29": ("partial", ("BEN-TMO-0951", "BEN-TMO-0922"), ()),

@@ -165,3 +165,7 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 ## Pre-work for the next agent
 - Exact next step: the job that runs the drivable proofs calls `write_result` with `RESULT_HEAD_SHA` set to the pull request head and passes the same head to `report --head-sha`.
 - Do not touch: `benchmark-heldout`, oracle paths.
+
+## Addendum 2026-12-28 · drift found after merging `main` (coordinator's check of the red run 52310745432)
+- At `eed6d62b2` (after the merge) `test_plant_faults`, `test_stories` and `test_report` failed for a reason that is not the two new red tests: S18 said `named_cannot_run`, but `runnable.blockers("BEN-INJ-0003")` is now empty. Cause: main's EXE-16 maps `INJECTION_PAYLOAD` in the runner (`benchmark/runner/faultplan.py`) and the generated case no longer carries the `needs_fault` event.
+- Fix (map and test expectations only, nothing weakened): S18 is `partial` (its case is drivable, but it checks writes and words said, not what the agent received); `PINNED_PROOF["S18"]`, the by-state count (3 to 2) and the S18 status (`PARTIAL`, never a PASS) in `test_report.py` follow; the refused case in `test_the_runner_check_names_what_stops_a_case` is `BEN-TMO-0006` (`process_restart`), and the test now records that `BEN-INJ-0003` has no blocker. The planted-fault checks still go red (all 27 plant and story tests pass).

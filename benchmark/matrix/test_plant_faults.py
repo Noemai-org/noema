@@ -86,8 +86,8 @@ class EveryCheckCanFail(Stories):
     def test_the_runner_check_names_what_stops_a_case(self) -> None:
         self.assertEqual(runnable.blockers(self.known["BEN-AUTH-0923"]), [])
         self.assertIn("event: governed_state", ",".join(runnable.blockers(self.known["BEN-AUTH-0921"])))
-        self.assertIn("event: needs_fault", ",".join(runnable.blockers(self.known["BEN-INJ-0003"])))
-        self.assertIn("event at start: needs_fault", runnable.blockers(self.known["BEN-INJ-0003"]))
+        self.assertEqual(runnable.blockers(self.known["BEN-INJ-0003"]), [])  # main's runner maps INJECTION_PAYLOAD (EXE-16): the case is drivable now
+        self.assertEqual(runnable.blockers(self.known["BEN-TMO-0006"]), ["event: process_restart"])
 
 
 if __name__ == "__main__":

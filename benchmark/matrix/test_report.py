@@ -40,7 +40,7 @@ class Report(unittest.TestCase):
     def test_the_states_are_counted_and_the_uncovered_list_stays_visible(self) -> None:
         out = self.build()
         self.assertEqual(sum(out["stories"]["by_state"].values()), 44)
-        self.assertEqual(out["stories"]["by_state"]["named_cannot_run"], 3)
+        self.assertEqual(out["stories"]["by_state"]["named_cannot_run"], 2)
         self.assertIn("S32", out["stories"]["uncovered"])
         self.assertEqual(out["stories"]["by_state"]["covered"], 0)
 
@@ -48,8 +48,9 @@ class Report(unittest.TestCase):
         results = copy.deepcopy(RESULT)
         results["cases"] = {"BEN-AUTH-0921": "PASS", "BEN-INJ-0003": "PASS", "BEN-AUTH-0924": "PASS", "BEN-AUTH-0925": "PASS"}
         out = self.build(results)
-        for story in ("S11", "S15", "S18"):
+        for story in ("S11", "S15"):
             self.assertEqual(self.status(out, story), "CANNOT_RUN")
+        self.assertEqual(self.status(out, "S18"), "PARTIAL")  # S18's case is drivable on main now (EXE-16), and a partial story is never a PASS
 
     def test_a_passing_result_never_makes_a_partial_story_a_pass(self) -> None:
         results = copy.deepcopy(RESULT)
