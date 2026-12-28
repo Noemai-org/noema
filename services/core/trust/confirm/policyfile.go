@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"time"
 )
 
@@ -15,6 +14,10 @@ import (
 
 // ErrPolicyFile is returned for a document that is present and cannot be read as the policy. The reason names the member, never a value.
 var ErrPolicyFile = errors.New("confirm: the approval-evidence document cannot be read")
+
+// maxApprovalAgeSeconds is the maximum that `packs/schemas/approval_evidence.v1.json` states for max_age_seconds. The loader holds the document to it, as the schema does, so a value the schema refuses is never read
+// (a test compares it with the schema file). It is the schema's bound, not a limit set here (AGENT-16).
+const maxApprovalAgeSeconds = 86400
 
 type policyFile struct {
 	SchemaVersion string   `json:"schema_version"`
@@ -57,7 +60,7 @@ func LoadEvidencePolicy(files map[string][]byte, path, wantPackID string) (Evide
 		return EvidencePolicy{}, policyRefuse("pack_id is not this pack's")
 	case f.Owner != "Founder" || (f.Label != "SYNTHETIC" && f.Label != "VALIDATED") || f.Source == "" || f.ValuesVersion == nil || *f.ValuesVersion < 1:
 		return EvidencePolicy{}, policyRefuse("header")
-	case f.MaxAgeSeconds == nil || *f.MaxAgeSeconds < 1 || *f.MaxAgeSeconds > math.MaxInt64/int64(time.Second): // the upper bound only keeps the conversion from overflowing; the schema bounds the value
+	case f.MaxAgeSeconds == nil || *f.MaxAgeSeconds < 1 || *f.MaxAgeSeconds > maxApprovalAgeSeconds:
 		return EvidencePolicy{}, policyRefuse("max_age_seconds")
 	}
 	pol := EvidencePolicy{MaxAge: time.Duration(*f.MaxAgeSeconds) * time.Second, AllowedAMR: f.AllowedAMR, PossessionAMR: f.PossessionAMR}
