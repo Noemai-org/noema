@@ -184,3 +184,22 @@ func TestAbsenceIsNotProvenAgainstAStatusThatHoldsADelivery(t *testing.T) {
 		}
 	}
 }
+
+// EL's P2 on noema#1707 (AGENT-07, INV-07): the time of the receiver's signature is whole seconds, digits only. A signature whose time is anything else is not the receiver's statement, even when its MAC is right.
+func TestAReceiverSignatureWhoseTimeIsNotWholeSecondsIsNotAccepted(t *testing.T) {
+	const secret = "SYNTHETIC-receipt-secret"
+	content := []byte(`{"state":"NOT_RECEIVED"}`)
+	header := func(ts string) http.Header {
+		h := http.Header{}
+		h.Set(receiptHeader, "t="+ts+",v1="+fmt.Sprintf("%x", mac(secret, ts, content)))
+		return h
+	}
+	if !signedBy(secret, header("1782291600"), content) {
+		t.Fatal("a signature with a time of whole seconds was refused")
+	}
+	for _, bad := range []string{"", "abc", "-1", "+1782291600", "1782291600.5", " 1782291600", "0x1782291600", "99999999999999999999999"} {
+		if signedBy(secret, header(bad), content) {
+			t.Errorf("a signature with the time %q was accepted", bad)
+		}
+	}
+}
