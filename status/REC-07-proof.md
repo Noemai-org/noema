@@ -88,3 +88,14 @@ Each was applied to a copy and reverted. Also tried: a subtest that FAILs under 
 ## Pre-work for the next agent
 - Exact next step: merge [#1913](https://github.com/Noemai-org/noema/pull/1913) first; then the Go legs need a PostgreSQL 17.11 run (CI has it).
 - Do not touch: the REQUIRED test list, the exit codes.
+
+## Findings table at the current head, read 2026-12-28 18:2xZ ([#1915](https://github.com/Noemai-org/noema/pull/1915))
+Source: every review, inline comment and issue comment on the PR (Codex x4 reviews, SR2, IO, BO1). No inline comments exist. Check runs at `e349ffc48`: 4 skipped, 21 or more queued, none completed (runner queue saturated; no green claim).
+| Finding | Source | State |
+|---|---|---|
+| Commit vs merge tree | SR2 1 | fixed |
+| FAIL path on a real Go log | SR2 2 | fixed: run 52311564507 |
+| Green run for marker removal | SR2 3 | fixed: run 52313631392 linked |
+| Run-boundary anchoring, publisher, SEC-16, writer identity | SR2 4, Codex | open for the G3 tick; owners C2, REC-07 owner, Founder |
+| Verifier-path proof only | Codex | stated in the body; word pinned `e349ffc48`
+No finding I had not already held. Replies posted as one issue comment naming each.
