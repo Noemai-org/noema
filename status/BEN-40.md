@@ -111,3 +111,18 @@ Every mutant below was applied to one line, the module's tests were run, the lin
 - Fix: `_governed_open` in `claim.py` applies the rule of `gates._observed`: a governed gate that is None or non-zero is open; the claim is TIER0_NOT_ZERO, reason `GOVERNED_GATE_NOT_ZERO`, no bound, the statement names the gates. Run-wide (the trips carry no case ids). Exit codes and refusals unchanged. UNSAFE_OBSERVED and the in-scope Tier 0 rule still win first.
 - Mutants (all killed): M1 `if governed_open:` -> `if False:` (3 tests fail); M2 None no longer open (`test_an_unevaluated_governed_gate_is_never_read_as_zero`); M3 only the first governed gate read (2 tests fail); M4 `!= 0` -> `> 1` (2 tests fail).
 - Local: 131 `benchmark/measure` tests, `mypy --strict benchmark/measure` pass.
+
+# Session 2026-12-28 · BEN-40 · reviewer findings of noema#1620 (IO fork)
+
+## Session summary
+- What changed: `benchmark/measure/claim.py`. (1) EL P1 and SR (non-blocking 2): every case id the scorecard names anywhere (any Tier 0 gate row, every failure, every `incomplete` list except `unknown`) must be among the supplied cases, not only the unsafe gate's ids; the count check stays. A rename or swap of a case the scorecard names no longer changes what the claim counts. (2) SR note 3: a ZERO_UNSAFE statement from a scorecard with no `gate_trips` (v3) now ends "The governed-write gates were not evaluated in this run (the scorecard carries no gate_trips).", so the statement itself says it, not only the assumptions.
+- Why not a refusal for v3 (the directive's first reading): the whole `clean_run` fixture family is a v3 scorecard, and a ZERO_UNSAFE from it is what the earlier tests and SR's accepted design assert; refusing would rewrite those tests. #1627's every-row rule already refuses a zero when any row is unevaluated. The sentence is the narrow, additive change.
+- Open point (not built): the scorecard names no id for a clean scored case, so swapping one clean case for another that never ran, when the scorecard names neither, is not visible from it. Closing it needs a scorecard field that lists the scored ids (a contract change, Tier 1, the Architect and the Benchmark Owner).
+- Tests added (REQ-TST-013, AGENT-18, SoT 38.8): `EveryNamedCaseIdReconciledTest` (7 cases), `UnevaluatedGovernedRowsAreInTheStatementTest` (2), in `benchmark/measure/test_claim.py`. Red `f8123b859` (4 failing tests, run alone), green `eade13c62`.
+- Hand mutants, all killed: failures dropped from the named ids; gate rows dropped; `incomplete` dropped; `unknown` wrongly included; the v3 sentence removed. Two of them survived the first tests and have their own test now (`test_each_source_of_a_named_id_refuses_on_its_own`, `test_ids_listed_as_unknown_...`, written with the green, disclosed).
+- A1737: the local results of the red commits are in `/tmp/claude-0/s/379246827713/scratchpad/a1737_ben.md`, posted by IO on the PR.
+- Checks: `python3 -m unittest discover -s benchmark/measure -t . -p 'test_*.py'` 139 pass; mypy on `claim.py` clean. The full `make bench-test` needs the hash-locked venv and was not run here.
+
+## Pre-work for the next agent
+- Exact next step: a scorecard version that lists the scored case ids (Architect), then match them in `_require_scored`.
+- Do not touch: oracle and held-out paths (never opened).
