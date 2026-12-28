@@ -1,5 +1,7 @@
 # Delta to the decision-tables row-security audit: `exposure_release_expired_grant`
 
+> **Historical evidence, superseded on 27 Dec 2026 by [`schema-security-audit-0218.md`](schema-security-audit-0218.md)** (migration-pinned at 0218). Kept unchanged below as the record of what was true at its date. Do not rely on it for the current schema.
+
 **11 Dec 2026 (Repo Steward), for the Security Reviewer.** A delta note, not an edit. [`decision-tables-row-security-audit.md`](decision-tables-row-security-audit.md) is frozen and is **not changed**. Source: ruling A1160 (Architect, Interim, 10 Dec 2026), which orders this note, with A1130 and A1158 (`DEC-2026-12-10-rulings-a1123-a1145` and `DEC-2026-12-11-rulings-a1148-a1166` in the `docs` repository). Not authority and not as-built: **the function does not exist on `main` at the time of writing** (C2's work, noema#1487 and #1488 and their stack). Whatever the migration and the tests say when it lands decides; this note says what the audit must check about it. SYNTHETIC
 
 ## Why the audit needs a delta
