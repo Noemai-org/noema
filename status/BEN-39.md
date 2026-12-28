@@ -929,3 +929,16 @@ Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and wa
 - Exact next step: BO2 merges `origin/claude/ben-39-p6-routes` and `origin/main` into this branch (no rebase) and resolves the 11 files; SR re-reads the non-test logic.
 - Do not touch: the Founders' limit values.
 - Also (CI on the merge of #1588's own fix): `obs06_wiring_test.go` names Mode 2's edge appender (`wire_proposals_mount.go`) in the list of appenders that are not observed, as on #1588. The guard still fails for any new unnamed appender.
+
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1592: SR2's finding on the agent-positive job's operator values)
+
+## Session summary
+- What changed (PR noema#1592): `tools/ci/test_gw1_suite.py` gains `test_the_agent_positive_job_has_the_approved_operator_values_too`, which reads the five operator settings of the `agent-positive` job through the same `environment(...)` helper and asserts they equal the approved SYNTHETIC values (A2149, A2186, OD-P-321) and that the job gives no `OPERATOR_TIMEOUT_S`. The commit message of `044aea0f8` said the value check covered the hostile job; with this test it now does (the message is not rewritten).
+- Evidence (the hand mutant is the red; A770): with `NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS` set to `"999"` at `bench-gw1-stack.yml:1165`, `test_the_operators_values_are_the_approved_ones_and_gw1_v1_has_no_timeout` still passes (it cannot see the third job) and the new test fails (`AssertionError: {'NOE...S': '300' ...} != {'NOE...S': '999' ...}`). The workflow was restored; no workflow file changed.
+- `origin/claude/ben-39-p6b-run` (#1589, moved by IO's push `de33bb1b6`) is merged in, with no conflict.
+- Not done and why: the agent-positive run on a base with #1590 and #1591 and the Founders' limit values (their values, AGENT-16); SR's read of the `.github` line; which of the two P-256 agent drivers stays (BO2's ruling).
+- Tests added (REQ-BEN-009): the one above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1589 merges first, then this PR retargets to `main` (A941).
