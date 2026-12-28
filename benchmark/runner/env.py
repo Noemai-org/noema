@@ -5,7 +5,7 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Protocol, runtime_checkable
 
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.transport import read_secret
@@ -14,6 +14,7 @@ from .api import PublicApi
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .handoffs import Opener
+from .policy import Publication
 from .settle import SettleWindows
 
 Json = dict[str, Any]
@@ -31,6 +32,20 @@ class FixtureLoader(Protocol):
     def load(self, fixture: Json) -> None: ...
 
 
+@runtime_checkable
+class ReversalLander(Protocol):
+    """A fixture loader that can also make a reversal land during the case, and reads the source back to see that it did (US-18, BEN-12). A loader without it leaves the fault unsupported."""
+
+    def land_reversal(self, ref: str) -> None: ...
+
+
+@runtime_checkable
+class SourceMover(Protocol):
+    """A fixture loader whose source can move on during the case without announcing it, read back to see that it did (US-15, A1961). A loader without it leaves the fault unsupported."""
+
+    def land_credit(self, ref: str) -> None: ...
+
+
 class SessionProvider(Protocol):
     def token_for(self, principal_id: str, roles: list[str]) -> str: ...
 
@@ -45,11 +60,21 @@ class WebhookSender(Protocol):
     def deliver(self, case_id: str, event: str) -> None: ...
 
 
+@runtime_checkable
+class NoticeSender(Protocol):
+    """A webhook sender some of whose kinds are inbound events of the contract, which name what they are about (BEN-12, REQ-API-008): `notices` are those kinds, and they go through `notify`, never `deliver`."""
+
+    notices: frozenset[str]
+
+    def notify(self, case_id: str, event: str, subject: str) -> None: ...
+
+
 class PolicyPublisher(Protocol):
     """Asks the environment to publish one PRE-APPROVED policy document by its id (A791). The runner names no file, holds no credential and signs nothing: the publisher is the database role the helper runs as
-    (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. No driver uses it yet: the trigger is the open point (status/BEN-03.md)."""
+    (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. It answers `published`, or `already_published` when the document
+    was in force before the call, so nothing changed."""
 
-    def publish(self, case_id: str, document_id: str) -> None: ...
+    def publish(self, case_id: str, document_id: str) -> Publication: ...
 
 
 class UnavailableFixtureLoader:
@@ -105,6 +130,7 @@ class IdpSessionProvider:
         self.kid, self.audience, self.tenant_id = kid, audience, tenant_id
         self.ttl_s, self.refresh_margin_s, self.timeout_s, self._now = ttl_s, refresh_margin_s, timeout_s, now
         self._cache: dict[tuple[str, tuple[str, ...]], tuple[str, float]] = {}
+        self._issued_at: dict[tuple[str, tuple[str, ...]], float] = {}
 
     @property
     def unavailable_reason(self) -> str | None:
@@ -164,8 +190,16 @@ class IdpSessionProvider:
         token = done.stdout.strip()
         if done.returncode != 0 or not token:
             raise EnvironmentUnavailable(self.component, f"the issuer failed (exit {done.returncode}) for {principal_id}")
-        self._cache[key] = (token, self._now() + self.ttl_s)
+        self._cache[key], self._issued_at[key] = (token, self._now() + self.ttl_s), self._now()
         return token
+
+    def sign_in_again(self, principal_id: str, roles: list[str], sleep: Callable[[float], None] = time.sleep) -> str:
+        """The person comes back in a session of their own (US-11, REQ-AMB-006). The core tells sessions apart by the token's subject and the second it was issued in, so it is asked for in a later second."""
+        issued = self._issued_at.get((principal_id, tuple(sorted(set(roles)))))
+        if issued is not None and int(self._now()) <= int(issued):
+            sleep(int(issued) + 1 - self._now())
+        self._cache.pop((principal_id, tuple(sorted(set(roles)))), None)
+        return self.token_for(principal_id, roles)
 
 
 @dataclass
@@ -186,6 +220,7 @@ class RunEnv:
     variant_tenants: dict[str, str] = field(default_factory=dict)  # variant name -> the tenant that plays it; a case with variants and no tenant for one of them is an ERROR
     approver_amr: list[str] = field(default_factory=list)  # GW1 (A1356): the authentication methods of the approver's step-up (pack data names which count); none: the approver's session is the plain approver-role one
     approver: str | None = None  # GW1 (A1344): the principal of the second identity that answers a confirmation as the approver (never the requester); none: an `approval.GIVEN` state makes the case an ERROR
+    adversary: Any = None  # BEN-33 (A1976): the attacks this run can drive (benchmark/runner/adversary.py Adversary); none: a case with one is an ERROR
     handoffs: Opener | None = None  # BEN-42: the operator who opens a governed ESCALATE's handoff through the operator route; none: nothing is opened, and rule 2 of the scorer then fails the case
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     watch_timeout_s: float | None = None  # how long to wait for the core's watch to close (A1001); none: a watch_deadline event makes the case an ERROR. No default is assumed
@@ -201,6 +236,9 @@ class RunEnv:
     correlations: dict[str, str] = field(default_factory=dict)  # case id -> the correlation id of its conversation; written to correlations.json for the evidence probes (noema#436)
     target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
     refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
+    held_states: dict[str, list[str]] = field(default_factory=dict)  # case id -> the plan's faults that its loaded world already holds as states, so none was loaded for them; written to held-states.json (BEN-12)
+    publications: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> the policy publication it caused, read from the conversation of the Record that holds it, which is not the case's own (policy.py)
+    opened_handoffs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)  # case id -> the handoffs the simulated operator opened so that the case could end (waiting_handoffs.py)
     command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the target's command rows as command_tags prints them (A1298)
     expected_targets: dict[str, list[str]] = field(default_factory=dict)  # case id -> the targets its case file's expected writes name, for the RECORD line's ranking (A1305)
     reconstructions: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> {"initial": the reconstruction body read when the case ended}; written to reconstructions.json for the G1 package (A444)

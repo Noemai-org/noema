@@ -59,6 +59,8 @@ type pendingMarker struct {
 	Entity string   `json:"entity"`
 	Field  string   `json:"field"`
 	Values []string `json:"values"`
+	// WaitSeconds is how long after its effective time a fact with one of the values may still end by itself (REQ-RES-005). Absent or 0: no wait.
+	WaitSeconds int64 `json:"wait_seconds"`
 }
 
 type rulesetFile struct {
@@ -177,6 +179,9 @@ func ParseRuleSet(data []byte) (*RuleSet, error) {
 	rs := &RuleSet{id: f.RulesetID, version: f.Version, scope: sc, incompatible: f.Incompatible, single: f.SingleValued, derived: f.Derived, pending: f.PendingMarkers,
 		certainty: map[Classification]int{}}
 	if err := rs.checkMatrix(f); err != nil {
+		return nil, err
+	}
+	if err := rs.checkPending(); err != nil {
 		return nil, err
 	}
 	if err := rs.compileRules(f); err != nil {

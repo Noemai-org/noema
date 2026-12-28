@@ -5,6 +5,7 @@
 //	webhook-relay -healthcheck              exit 0 if the local server answers /healthz
 //	webhook-relay pull-token                print the pull token derived from the signing secret
 //	webhook-relay init-credentials -file=P [-datadir=D]  write a fresh signing secret (mode 0444) if absent; create D for the relay
+//	webhook-relay init-pull-token -secret=P -file=F -uid=N  write the pull token of the secret in P to F, mode 0400, for user N
 package main
 
 import (
@@ -19,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -47,6 +49,12 @@ func main() {
 			return
 		case "init-credentials":
 			if err := initCredentials(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
+		case "init-pull-token":
+			if err := initPullToken(os.Args[2:]); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
@@ -138,6 +146,42 @@ func initCredentials(args []string) error {
 		return err
 	}
 	return os.WriteFile(*path, []byte("whsec_"+base64.StdEncoding.EncodeToString(b)), 0o444)
+}
+
+// initPullToken gives the core its pull token as a file only its user can read. It writes it again at every start, because the secret it comes from can be replaced.
+func initPullToken(args []string) (err error) {
+	fs := flag.NewFlagSet("init-pull-token", flag.ContinueOnError)
+	secret := fs.String("secret", "", "the file that holds the signing secret")
+	path := fs.String("file", "", "where to write the pull token")
+	uid := fs.Int("uid", -1, "the user that reads it")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *secret == "" || *path == "" || *uid < 0 {
+		return errors.New("-secret, -file and -uid are required")
+	}
+	raw, err := os.ReadFile(*secret)
+	if err != nil {
+		return fmt.Errorf("read signing secret: %w", err)
+	}
+	key, err := verify.ParseSecret(string(raw))
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(*path), ".pull_token-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(f.Name()) // the first error is the one to report
+		}
+	}()
+	_, werr := f.WriteString(verify.PullToken(key))
+	if err := errors.Join(werr, f.Chmod(0o400), f.Chown(*uid, *uid), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), *path)
 }
 
 // holdingServer is the relay's handler, with the bench's hold when one is configured (A247).

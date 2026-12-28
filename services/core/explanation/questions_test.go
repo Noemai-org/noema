@@ -14,12 +14,22 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation"
 )
 
-// summaryKeys are the fallback summaries of a locale, keyed <outcome_id>/<classification>. A key with no slash is the question a slot asks (A757), not a summary: the summary tests
-// run over the first, the question tests below over the second.
+// summaryKeys are the fallback summaries of a locale, keyed <outcome_id>/<classification>. A key with no slash is a question (A757) and a key with two is one part of an answer, `<outcome_id>/<classification>/<part>`
+// (A1957): neither is a summary. The summary tests run over the first, the question tests below over the second, the part tests over the third.
 func summaryKeys(tpl explanation.Templates) []string {
 	var keys []string
 	for _, k := range tpl.Keys("en-NG") {
-		if strings.Contains(k, "/") {
+		if strings.Count(k, "/") == 1 {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+func partKeys(tpl explanation.Templates) []string {
+	var keys []string
+	for _, k := range tpl.Keys("en-NG") {
+		if strings.Count(k, "/") > 1 {
 			keys = append(keys, k)
 		}
 	}
@@ -36,8 +46,8 @@ func questionKeys(tpl explanation.Templates) []string {
 	return keys
 }
 
-// packSlotQuestionKeys reads the question keys the real pack's slots declare. SYNTHETIC test input is not needed: the pack is data.
-func packSlotQuestionKeys(t *testing.T) []string {
+// packQuestionKeys reads the question keys the real pack declares: the ones its slots name, and every one it names, its questions about candidates included. SYNTHETIC test input is not needed: the pack is data.
+func packQuestionKeys(t *testing.T) (slots, all []string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(packTemplates, "..", "..", "fintech_v1.json"))
 	if err != nil {
@@ -53,29 +63,38 @@ func packSlotQuestionKeys(t *testing.T) []string {
 	if err := json.Unmarshal(raw, &pack); err != nil {
 		t.Fatal(err)
 	}
-	var keys []string
 	for _, n := range pack.IntentNodes {
 		for _, s := range n.Slots {
 			if s.QuestionKey != "" {
-				keys = append(keys, s.QuestionKey)
+				slots = append(slots, s.QuestionKey)
 			}
 		}
 	}
-	sort.Strings(keys)
-	return slices.Compact(keys) // A1393: nodes that carry an identical question share its key, so a key is listed once
+	for _, m := range regexp.MustCompile(`"(?:question_key|options_key)":\s*"([^"]+)"`).FindAllSubmatch(raw, -1) {
+		all = append(all, string(m[1]))
+	}
+	sort.Strings(slots)
+	return slices.Compact(slots), all // A1393: nodes that carry an identical question share its key, so a key is listed once
 }
 
-// A757 (interim; AMB-04; A563, A582): the en-NG file holds a text for each SLOT question the pack's slots name, and only those. A question is plain language: one question, no digit,
+// A757 (interim; AMB-04; A563, A582): the en-NG file holds a text for each SLOT question the pack's slots name, and no question the pack does not name. A question is plain language: one question, no digit,
 // no placeholder, nothing the forbidden-claim list blocks. The loader (which accepts any non-empty text under a key) loads it.
 func TestEveryQuestionTheSlotsNameHasAPlainEnglishTextAndNoOtherKeyHasNoSlash(t *testing.T) {
 	tpl := load(t)
-	want := packSlotQuestionKeys(t)
+	want, named := packQuestionKeys(t)
 	if len(want) == 0 {
 		t.Fatal("the pack names no slot question")
 	}
 	got := questionKeys(tpl)
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("en-NG keys with no slash %v, want the pack's slot question keys %v", got, want)
+	for _, key := range want {
+		if !slices.Contains(got, key) {
+			t.Errorf("the pack's slot question %s has no text", key)
+		}
+	}
+	for _, key := range got {
+		if !slices.Contains(named, key) {
+			t.Errorf("the text %s answers no question the pack names", key)
+		}
 	}
 	raw, err := os.ReadFile(filepath.Join(packTemplates, "en-NG.json"))
 	if err != nil {
