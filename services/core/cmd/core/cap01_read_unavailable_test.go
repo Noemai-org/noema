@@ -21,10 +21,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -81,10 +79,7 @@ func newCruWorld(t *testing.T) cruWorld {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	t.Cleanup(cancel)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant CAP-01 reads')`, capTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +103,7 @@ func newCruWorld(t *testing.T) cruWorld {
 	src, dials := droppingSource(t)
 	in := eaIn(t)
 	in.Settings = &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: kind, PrimarySource: firstPackID("src.core_ledger"), SwitchSource: firstPackID("src.switch"),
-		DestinationSource: firstPackID("src.destination"), FinalitySource: firstPackID("src.core_ledger"), CaseSource: firstPackID("src.case_system"), ComplaintSource: firstPackID("src.case_system"),
-		CaseKind: firstPackID("case"), ComplaintKind: firstPackID("complaint_ref"), MaxListBytes: 65536}
+		DestinationSource: firstPackID("src.destination"), FinalitySource: firstPackID("src.core_ledger")}
 	in.Source, in.Pack, in.Clock, in.IDs, in.Trust, in.Signer, in.Classifier, in.Circuits = src, packReading(t, p.Verified.Pack, map[string]string{firstPackID("src.core_ledger"): firstPackID("cap.lookup_transaction"), firstPackID("src.switch"): firstPackID("cap.query_switch_status"),
 		firstPackID("src.destination"): firstPackID("cap.lookup_beneficiary")}), clk, gen, pools, signers[trustRecordIdentity], us18ItemFacts(t, p).(readseal.Reconciler), capLimits(t)
 	in.Evidence = tenantInjectionRecorder{capTenant: &injection.RecordRecorder{Pool: evidence, Appender: &chain.Appender{Clock: clk, IDs: gen,

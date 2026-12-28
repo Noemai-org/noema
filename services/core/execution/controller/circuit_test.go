@@ -56,8 +56,8 @@ func TestAnOpenCircuitVoidsTheGrantAtE6AndNothingIsDispatched(t *testing.T) {
 	gate := &fakeGate{refuse: &breaker.OpenError{State: breaker.Open}}
 	c.Circuits = gate
 	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
-	if err != nil || out.Void != controller.VoidWritesDisabled {
-		t.Fatalf("outcome %+v, %v; want the grant voided at E6 (WRITES_DISABLED)", out, err)
+	if err != nil || out.Void != controller.VoidCircuitOpen {
+		t.Fatalf("outcome %+v, %v; want the grant voided at E6 (CIRCUIT_OPEN)", out, err)
 	}
 	s := w.Snapshot()
 	if len(s.Dispatches) != 0 || hasEvent(s, "GRANT_SPENT") || hasEvent(s, "DISPATCH_ATTEMPTED") || hasEvent(s, "REVALIDATION_PASSED") {
@@ -77,6 +77,23 @@ func TestAGateThatHasNoCircuitForTheCapabilityAlsoVoids(t *testing.T) {
 	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
 	if err != nil || out.Void != controller.VoidWritesDisabled || len(w.Snapshot().Dispatches) != 0 {
 		t.Fatalf("outcome %+v, %v, dispatches %d; want a void and no dispatch", out, err, len(w.Snapshot().Dispatches))
+	}
+}
+
+// The reason tells an operator which of the two stopped the write (noema#1548, condition 1): a switch somebody turned on, or a target that is failing. With both, the switch is the answer.
+func TestTheSwitchAndTheCircuitVoidForTheirOwnReason(t *testing.T) {
+	w, c, g := setup(t)
+	gate := &fakeGate{refuse: &breaker.OpenError{State: breaker.HalfOpen}}
+	c.Circuits = gate
+	w.Mutate(func(w *World) { w.KillSwitch = true })
+	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+	if err != nil || out.Void != controller.VoidWritesDisabled || len(gate.calls) != 0 {
+		t.Errorf("switch on and circuit open: %+v, %v, %d calls of the gate; want WRITES_DISABLED and none", out, err, len(gate.calls))
+	}
+	w, c, g = setup(t)
+	c.Circuits = gate
+	if out, err = c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil || out.Void != controller.VoidCircuitOpen || len(w.Snapshot().Dispatches) != 0 {
+		t.Errorf("a probe already in flight: %+v, %v; want CIRCUIT_OPEN and no dispatch", out, err)
 	}
 }
 
@@ -148,8 +165,8 @@ func TestTwoTimeoutsOpenTheCircuitAndTheNextGrantDispatchesNothing(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if i == 3 && out.Void != controller.VoidWritesDisabled {
-			t.Fatalf("third grant: %+v; want WRITES_DISABLED with the circuit open", out)
+		if i == 3 && out.Void != controller.VoidCircuitOpen {
+			t.Fatalf("third grant: %+v; want CIRCUIT_OPEN with the circuit open", out)
 		}
 	}
 	if n := len(w.Snapshot().Dispatches); n != 2 {

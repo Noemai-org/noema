@@ -122,3 +122,76 @@ Then green: `contracts/schemas/context-snapshot.v2.json`; `tools/codegen/generat
 - Open questions (owner): Q1 to Q5 above (Architect; Q5 the Steward).
 - Files to read first: `contracts/schemas/context-snapshot.v1.json`, `contracts/README.md:586-600`, `trust/reconcile/legacy_names.go`, `explanation/factsource/rowreader/source.go`, `contracts/legacy-versions.json`.
 - Do not touch: `integ/gw1`, the five frozen model-pipeline files, recording files (A1386), `packs/fintech_v1.json` and `en-NG.json` (pack data), the oracle and held-out paths, `contracts/schemas/context-snapshot.v1.json` and `enums.v1/v2` (published; never edited).
+
+# Session 2026-12-19 · DEBT-72 · slice A (contract only; rulings A1099, A1487, A1544)
+
+## Session summary
+- What changed (PR links): noema#1567 (stacked on #1516, base `integ/gw1`): `contracts/schemas/context-snapshot.v2.json` and its fixtures; `tools/contracts/test_context_snapshot_v2.py`; the neutral package `services/core/platform/classname`; `trust/reconcile/legacy_names.go` now reads it (same answers); regenerated Go and Pydantic types and registries; `contracts/INVENTORY.md`, `contracts/README.md` (migration note), `contracts/legacy-versions.json` (`not_legacy` entry for v1, A1449). This file carries the step 1 audit (noema#1557) merged in, with no rebase.
+- Why: A1544 accepted a neutral old-to-new name package that both Trust and the explainer will read, and ordered the contract slice first, red first.
+- Risks, and how they are contained: nothing writes v2, so no byte written today changes (INV-21); `ParseClassification` and `StoredName` give the same answers (their tests are unchanged and pass). The package is not yet imported by the explainer, so F3 is still open for slice B.
+- Tests added (REQ, INV, US or EC IDs): REQ-CTX-004, REQ-STM-002, INV-14, INV-21: `test_context_snapshot_v2.py` (13 tests: v1 bytes pinned; v2 equals the exact transform of v1; twelve names accepted, four old names refused, major 1/3 and "2" refused; empty-set hash rule; no legacy ref; no industry word; fixtures present); `platform/classname/classname_test.go` (both directions, the unchanged eight, closed set, idempotence).
+- Regression cases added: the six valid and twelve invalid fixtures of `context-snapshot.v2` (one per old name among them).
+- Debt entries: none new. DEBT-72 stays open (slice B).
+- Conflicts raised: none. One correction to my own red test, disclosed: the red asserted that v1 refuses major 2; v1's `SchemaVersion` is any `major.minor` (common.v1), so that was wrong about v1. The test now states the real fact (only v2 pins the major) and asserts v1 still accepts its own version. The assertions on v2 were not weakened.
+- Red: `3161f6a7d` (13 contract tests: 12 errors and 1 failure because the schema did not exist; Go `TestCurrentReadsEachRenamedNameUnderBothSpellings` first failure `Current("DEBIT_POSTED_CREDIT_UNCONFIRMED") = "", false; want "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED", true`).
+- Hand mutants, all caught: swap two names in the table (28 failures); `Current` accepts anything (4); `Current` drops the old spelling (22); `Old` returns the new name (8); v2 pattern loosened to any major (2); v2 points at enums.v1 (10).
+
+## Pre-work for the next agent
+- Exact next step: slice B after noema#1516 merges and reviewer V is named (A1544): the explainer (`explanation/factsource/rowreader/source.go`, `explanation/explanation.go`) reads both names through `platform/classname` first, red first; then the writer (`evidence/snapshot/seal.go`, `evidence/reconciler/reconciler.go`) switches to v2 and `StoredName` goes; migration 0020's regex needs no change. Pack keys are not renamed (DEBT-77).
+- Open questions (owner): Founder value for none. Q5 reviewer V (Steward).
+- Files to read first: this file, `contracts/README.md` section "context-snapshot.v2", `services/core/platform/classname/`.
+- Do not touch: `integ/gw1`, the five frozen model-pipeline files, recording files (A1386), pack data.
+
+# Session 2026-12-24 15:10 WAT · NEU-10 · slice A merged with main, slice B (HO, A1979)
+
+## Audit against the plan row's done_when
+| Item | On `main` | In slice A (noema#1567) | In slice B (noema#1741) |
+|---|---|---|---|
+| Slice A merged with a Founder's approval | No | Merged with `main` at `ccdaf0189`; every file outside the slice is `main`'s | No schema change |
+| No byte written changes in slice A | n/a | Yes: nothing writes version 2 | n/a |
+| Replay of a v1 and a v2 snapshot of one evidence set is SAME, one `evidence_set_hash` | No | No | `record/replay/snapshot_versions_test.go`, `TestAMixedHistoryVerifiesAndTheOldSnapshotIsUntouched` |
+| The old four names are never written | No | No | `TestTheSealerWritesVersionTwoUnderTheNeutralName`, `TestTheSealerRefusesAnOldNameAndAWordOutsideTheTwelve` |
+| A table with both name sets is read by the Trust reader | Old names only | Same | `TestDBTrustReadsATableThatHoldsBothNameSets` |
+| ... by the freeze row | Same | Same | `TestASnapshotOfEitherVersionIsReadByTheFreezeRow` |
+| ... by the explainer | No | No | `TestDBATableHoldingBothNameSetsIsExplained` |
+
+Overlap: noema#1601 (`record/reconstruct/project.go`) reads `snapshot_id` and `evidence_set_hash` of the sealed payload. Both versions carry both. The trial merge has no conflict.
+
+## The open questions of the audit
+- **Q1 was answered by A1544** (`DEC-2026-12-19-rulings-a1543-a1559`, docs): one neutral alias package, read by Trust and the explainer; the packs' keys are not renamed (DEBT-77). Built so.
+- Q4: the sealer holds the closed twelve, through the generated `context-snapshot.v2` type.
+
+## Does this change a recorded model request?
+No. A recording is found by the SHA-256 of the request's bytes (`providers/llm/replay.py`). The one model request the core causes is `understanding:compile`, which is made before any evidence is read; an explanation is rendered from templates with no model. Slice B changes no file under `services/model`, `packs`, `benchmark` or `deploy`. The repository's own checks at this head: `test_g1_stack_replay_serves_every_request.py` (five G1 cases, 40 of 40 requests served, and the ten GW1 cases), `test_gw1_stack_compile_route_serves_ten_cases.py` and `test_replay_transport.py`: 44 passed. Nothing was re-recorded. The explanation facts are byte for byte the same under both names, and so are the text, `template_id` and `template_version` of `EXPLANATION_RENDERED`.
+The GW1 workflow was not dispatched.
+
+## What does change
+A new `CONTEXT_SNAPSHOT_SEALED` payload says `2.0`, so its payload hash and the chain hashes after it differ from a run before the switch. No comparison across the switch may claim IDENTICAL. `DECISION_MADE`, `STATE_RECONCILED` and `evidence_set_hash` do not change.
+
+## Red and green
+- The green was pushed 25 minutes after the red (A770); see the pull request for what CI had read of the red by then.
+- Red `10f7def92` (tests alone, with a stub `ParseSealed` that refuses every document). First local failures: `TestTheSealerWritesVersionTwoUnderTheNeutralName`; `TestTheFactsAreTheSameUnderTheStoredOldAndNeutralName`, "the facts differ"; `TestATemplateIsFoundUnderEitherNameOfARenamedClass`, "no template"; `TestADecisionReplaysTheSame...`, "UNKNOWN"; `TestARenamedClassIsStoredUnderItsNeutralName`, `stored as "SETTLEMENT_PENDING", want "FINALITY_PENDING"`. The Trust and freeze-row tests passed on the red: those readers read both names already.
+- Tests changed with the behaviour, none weakened: `seal_test.go` and `input_key_test.go` sealed `CONSISTENT`, a word in no contract, and now seal `SUCCESS_CONFIRMED`; the test of an INSERT refused after the append now uses a reconciliation id the database refuses, because a wrong class is now refused before the append; the tests of `StoredName` went with it; the Reconciler's test now expects the neutral name, for both spellings of the rule set.
+
+## Hand mutants (21, all built and all killed at the final code)
+Reader: any major; version not anchored; version 2 not read; each version read as the other; contract check ignored. Sealer: writes 1.0; writes unchecked; another class in the row. Reconciler: a constant class. Templates: only the old name; only the neutral name; the facts' own name not first; a word outside the twelve finds a key with no class; the validator compares the raw name; a part uses the raw name. Facts: the stored name carried; advice by the stored name; advice under both names; advice keyed as written; a word outside the twelve dropped. In the first round one mutant survived (which of two texts wins when a pack holds both names) and two did not build. The rule became "the name the facts carry comes first", with its own test, and the six template mutants were run on the new code.
+
+## Boundary and try-to-break
+Empty, truncated, doubled and list documents; a repeated or differently cased key; `10.0`, `20.0`, `2`, `2.0-x`, a trailing newline; a neutral name under version 1; an old name under version 2; a failed append; another tenant's login; one class listed under both names. A word outside the twelve in an old row passes to the explainer as before and is blocked with no template. A replay over an unknown version is UNKNOWN, never SAME.
+The neutrality guard (INV-14) refused the first form of the tests, which spelled old names out; they now use the generated `enums.v1` constants. The guard, its baseline and its exemptions are unchanged. The red commit fails that guard too.
+A core from before this change blocks the explanation of a new row in the four classes: it must not run beside the new writer.
+
+## Session summary
+- What changed (PR links): noema#1567 (main merged in), noema#1741 (slice B, stacked on it).
+- Why: DEBT-72, NEU-10, A1979.
+- Risks, and how they are contained: above.
+- Tests added (REQ, INV, US or EC IDs): REQ-CTX-004, REQ-STM-002, REQ-AUD-001, REQ-EXP-001, REQ-EXP-002, REQ-RES-003; INV-14, INV-16, INV-21.
+- Regression cases added: none (no bug fixed).
+- Debt entries: DEBT-72 can close when both pull requests merge (the Steward's edit, in `docs`).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: Voice's independent read of slice B (A1585).
+- Open questions (owner): none for this task. One observation outside it, not changed here: `cmd/core/compose_governed.go:143` looks the neutral classification up in the fintech effect lattice, whose rows use the old names, so the four renamed classes are never found there. It fails closed (never eligible), and it is so on `main` today.
+- Files to read first: `evidence/snapshot/document.go`, `platform/classname`.
+- Do not touch: a stored snapshot, a recording, a pack key.

@@ -19,9 +19,13 @@ type fakeConn struct {
 	reading entityread.Reading
 	err     error
 	asked   []string
+	after   func() // when set: runs once the row has been read
 }
 
 func (f *fakeConn) ReadEntity(_ context.Context, tenant contracts.CommonV1TenantId, entity, ref string) (entityread.Reading, error) {
+	if f.after != nil {
+		defer f.after()
+	}
 	f.asked = append(f.asked, string(tenant)+"|"+entity+"|"+ref)
 	return f.reading, f.err
 }
@@ -229,5 +233,19 @@ func TestWithNoVersionPortThePayloadIsTheRowAlone(t *testing.T) {
 	p := rec.got[0].Payload.(map[string]any)
 	if _, has := p["complete"]; has || len(p) != 2 {
 		t.Fatalf("payload %v", p)
+	}
+}
+
+// INV-17, REQ-EXE-004: the target changes while it is read. The item must never carry a version newer than its facts, or the version check before the spend would pass on facts that are no longer true.
+func TestATargetThatChangesDuringTheReadNeverGivesANewerVersionThanItsRow(t *testing.T) {
+	v, rec := &fakeVersions{token: "v-1"}, &fakeRec{}
+	c := &fakeConn{reading: oneRow(), after: func() { v.token = "v-2" }}
+	r := reader(c, rec)
+	r.Versions = v
+	if _, err := r.ReadTransaction(ctx(t), scope, "cor_1", "S1"); err != nil {
+		t.Fatal(err)
+	}
+	if p := rec.got[0].Payload.(map[string]any); p["version_token"] != "v-1" || p["complete"] != true {
+		t.Fatalf("payload %v, want version v-1", p)
 	}
 }

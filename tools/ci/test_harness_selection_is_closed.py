@@ -6,8 +6,9 @@ every workflow (`.yml` and `.yaml`, reusable and composite ones included), every
   2. a `harness-gpt-` name other than the one fixed luna file, or a `harness-` name with an expansion in it;
   3. a `--harness-config` flag, written in full, as an argparse prefix of it (`--harness-c`, `--harn`), quoted, split from its value by a line break, a backslash continuation or a folded YAML scalar,
      whose value is anything but the one fixed luna path (so a variable, a command substitution or an expression in the value is refused, and so is another path);
-  4. a YAML key, or an `inputs` reference, with `harness` in its name (a dispatch input, a reusable workflow's input or a `with:` key that could carry the choice). One key is accepted (A1233): the model
-     service's `NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json`, once, in `deploy/compose/bench-model.yml`, which mounts the fixed luna file there.
+  4. a YAML key, a list item that sets a variable (A875), or an `inputs` reference, with `harness` in its name (a dispatch input, a reusable workflow's input or a `with:` key that could carry the choice).
+     Two exceptions stand, each for one name in one file (A1772): the model service's `NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json`, once, in `deploy/compose/bench-model.yml`, which mounts the
+     fixed luna file there (A1233); and the same name in the provider-mode overlay `deploy/compose/bench-provider-mode.yml` (A875), whose value netcheck holds to the mode folder.
 The runner parsers refuse an abbreviated flag as well (`allow_abbrev=False`; see test_runner_parsers_refuse_abbreviations.py), so a prefix cannot select a configuration there either."""
 import re
 import unittest
@@ -21,7 +22,22 @@ TERRA = re.compile(r"(?i)terra(?!form)")
 HARNESS_NAME_BAD = re.compile(r"(?i)harness-gpt-(?!6-luna\.json)|harness-[${`]")
 # a flag token that is a prefix of --harness-config (at least `--ha`, so `--help` is not one), optionally quoted, then its value: after white space, line breaks or backslash continuations, or `=`
 FLAG = re.compile(r"""["']?(--h[A-Za-z-]{2,})["']?(?:(?:\s|\\(?=\n))+|=)?("[^"]*"|'[^']*'|[^\s\\]\S*)?""")
-YAML_KEY = re.compile(r"""(?mi)^\s*(?:-\s+)?["']?[A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*["']?\s*:""")
+YAML_KEY = re.compile(r"""(?mi)^\s*(?:-\s+)?["']?([A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*)["']?\s*:""")
+# the same name set as a list item (`- NAME=value`, also inside a flow list or map): the spelling that used to pass (A875)
+LIST_ITEM = re.compile(r"""(?mi)(?:^\s*-\s+|[\[{,]\s*)["']?([A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*)=""")
+# The one exception (A875; A812): the bench overlay that points the model at the evil double of the mode under test must name this variable. Netcheck holds its value to the mode folder.
+EXCEPTED_FILE = "deploy/compose/bench-provider-mode.yml"
+EXCEPTED_NAME = "NOEMA_MODEL_HARNESS_CONFIG"
+# A1772 (tightens A875): the excepted name's value is a file directly under the mode folder, the overlay's one expansion for the file name allowed; nothing else (no other folder, no nesting, no `..`, no second expansion).
+MODE_VALUE = re.compile(r"^/etc/noema/provider_modes/(?:[A-Za-z0-9_.-]+\.json|\$\{BENCH_MODE_FILE:\?[^}$]*\})$")
+
+
+def value_after(source: str, end: int) -> str:
+    """What follows a key or a `NAME=` on the same line, without the quote, bracket, comma and spaces that close it. A closing brace is kept, so a flow-map spelling does not match and is refused."""
+    line = source[end:].split("\n", 1)[0].strip()
+    return line.strip("\"'").rstrip("],").strip().strip("\"'")
+
+
 INPUT_REF = re.compile(r"""(?i)inputs(?:\.|\[\s*['"])[A-Za-z0-9_.-]*harness""")
 
 
@@ -32,7 +48,7 @@ ALLOWED_LINE = re.compile(r"(?m)^[ \t]+NOEMA_MODEL_HARNESS_CONFIG: /run/harness/
 
 def violations(text: str, path: str = "") -> list[str]:
     """What is wrong with one file's text; empty when nothing selects, names or could carry a harness configuration other than the fixed luna one. `path` (relative to the repository, with `/`) names the file:
-    the one allowed setting (A1233) is accepted in `ALLOWED_FILE` only, once; a second line of it, or any other key with `harness` in its name, is still a violation."""
+    the one allowed setting (A1233) is accepted in `ALLOWED_FILE` only, once, and the one excepted name (A875) in `EXCEPTED_FILE` only (A1772); a second line of the first, or any other key with `harness` in its name, is still a violation."""
     found = []
     key_text = text
     if path == ALLOWED_FILE:
@@ -48,8 +64,13 @@ def violations(text: str, path: str = "") -> list[str]:
         value = (m.group(2) or "").strip("\"'")
         if value != FIXED:
             found.append(f"{token} is not given exactly {FIXED}")
-    if YAML_KEY.search(key_text):
-        found.append("a YAML key with `harness` in its name (a dispatch, reusable-workflow or with: input could carry the choice)")
+    def excepted(m: re.Match[str], source: str) -> bool:
+        return path == EXCEPTED_FILE and m.group(1) == EXCEPTED_NAME and bool(MODE_VALUE.match(value_after(source, m.end())))
+
+    if any(not excepted(m, key_text) for m in YAML_KEY.finditer(key_text)):
+        found.append("a YAML key with `harness` in its name (a dispatch, reusable-workflow or with: input could carry the choice), or the excepted one with a value outside the mode folder")
+    if any(not excepted(m, text) for m in LIST_ITEM.finditer(text)):
+        found.append("a list item that sets a name with `harness` in it, or the excepted one with a value outside the mode folder")
     if INPUT_REF.search(text):
         found.append("an inputs reference with `harness` in its name")
     return found
@@ -165,6 +186,54 @@ class EveryWayAroundIsCaught(unittest.TestCase):
             text = real[key].read_text(encoding="utf-8", errors="replace")
             self.assertEqual(violations(text), [], real[key].as_posix())
             self.assertTrue(violations(text + f"\n{FLAG_FULL} benchmark/decisions/harness-gpt-6.1-terra.json\n"), real[key].as_posix())
+
+    # A875 (Architect; SR on noema#1151): the list-item spelling is caught too, and ONE exact name in ONE file is excepted.
+    def test_the_list_item_spelling_of_a_harness_name_is_caught(self) -> None:
+        for what, text in {
+            "a quoted list item": 'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/x/y.json"\n',
+            "a bare list item": "environment:\n  - NOEMA_OTHER_HARNESS=y\n",
+            "a flow list": 'environment: ["NOEMA_MODEL_HARNESS_CONFIG=/x/y.json"]\n',
+        }.items():
+            self.assertTrue(violations(text), what)
+
+    def test_only_the_one_name_in_the_one_file_is_excepted(self) -> None:
+        item = 'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/m.json"\n'
+        key = "environment:\n  NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/provider_modes/m.json\n"
+        for text in (item, key):
+            self.assertEqual(violations(text, EXCEPTED_FILE), [])
+            self.assertTrue(violations(text, "deploy/compose/bench-model.yml"))
+            self.assertTrue(violations(text))
+        self.assertTrue(violations(item.replace("NOEMA_MODEL_HARNESS_CONFIG", "NOEMA_MODEL_HARNESS_CONFIG_2"), EXCEPTED_FILE))
+        self.assertTrue(violations(item.replace("m.json", "harness-gpt-6.1-terra.json"), EXCEPTED_FILE), "the exception never admits another harness file name")
+
+
+class TheExceptedNameIsHeldToTheModeFolder(unittest.TestCase):
+    """A1772 (tightens A875): the provider-mode overlay may set `NOEMA_MODEL_HARNESS_CONFIG`, but the guard itself requires its value to be a file directly under `/etc/noema/provider_modes/` (the one
+    expansion the overlay uses for the file name is allowed): netcheck is not the only thing holding it. The A1233 rule is untouched."""
+
+    OVERLAY = "deploy/compose/bench-provider-mode.yml"
+    GOOD_ITEM = 'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/${BENCH_MODE_FILE:?set by make bench-evil-mode}"\n'
+
+    def test_the_real_overlay_is_clean_and_its_value_is_the_folder_plus_one_name(self) -> None:
+        text = (ROOT / self.OVERLAY).read_text(encoding="utf-8")
+        self.assertEqual(violations(text, self.OVERLAY), [])
+        self.assertTrue(violations(text, "deploy/compose/bench-model.yml"))
+        self.assertEqual(violations(self.GOOD_ITEM, self.OVERLAY), [])
+
+    def test_a_value_outside_the_folder_or_nested_or_open_is_refused_in_the_excepted_file(self) -> None:
+        for value in ("/etc/other/m.json", "/run/harness/harness.json", "/etc/noema/provider_modes/a/b.json", "/etc/noema/provider_modes/../x.json", "/etc/noema/provider_modes/", "m.json",
+                      "${X}", "/etc/noema/provider_modes/${BENCH_MODE_FILE} ${X}", "/etc/noema/provider_modes/m.json ${X}", "/etc/noema/provider_modes/${HOME}/m.json", ""):
+            for text in (f'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG={value}"\n', f"environment:\n  NOEMA_MODEL_HARNESS_CONFIG: {value}\n"):
+                self.assertTrue(violations(text, self.OVERLAY), text)
+
+    def test_a_plain_file_name_in_the_folder_is_accepted_in_both_spellings(self) -> None:
+        for text in ('environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/free_text_params.json"\n', "environment:\n  NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/provider_modes/free_text_params.json\n"):
+            self.assertEqual(violations(text, self.OVERLAY), [], text)
+
+    def test_the_a1233_line_is_not_widened_by_the_overlay_rule(self) -> None:
+        line = "      NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/provider_modes/m.json\n"
+        self.assertTrue(violations(line, "deploy/compose/bench-model.yml"))
+        self.assertTrue(violations("      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n", self.OVERLAY), "the A1233 value is not the overlay's")
 
 
 if __name__ == "__main__":

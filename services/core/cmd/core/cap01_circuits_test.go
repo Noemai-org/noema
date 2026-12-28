@@ -28,10 +28,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -76,6 +74,7 @@ func capLimits(t *testing.T) *circuitLimits {
 // The limits of every circuit are the descriptor's own (ParamsOfV3) and the policy is the execution-limits file's. With no pack, or a pack served without its limits files, no circuit
 // limits exist (no default); two execution-limits files that disagree are refused, and neither is chosen (AGENT-16).
 func TestCAP01TheCircuitLimitsAreThePacksDescriptorLimitsAndItsBreakerPolicy(t *testing.T) {
+	t.Parallel()
 	p := capPack(t)
 	l, err := circuitLimitsOf([]*trustpack.Pack{p})
 	if err != nil || l == nil {
@@ -133,8 +132,58 @@ func TestCAP01TheCircuitLimitsAreThePacksDescriptorLimitsAndItsBreakerPolicy(t *
 	}
 }
 
+// REQ-CAP-003, AGENT-16: an execution-limits file that is there and does not load is refused, never read as a pack with none; another kind of limits file, broken or not, is its own reader's.
+func TestCAP01ABrokenExecutionLimitsFileIsRefusedAndAnotherKindIsNot(t *testing.T) {
+	t.Parallel()
+	v := tiVerified(t)
+	var doc map[string]any
+	for _, raw := range v.Limits {
+		if _, err := limits.Load(bytes.NewReader(raw)); err == nil {
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	without := func(member string) []byte {
+		c := map[string]any{}
+		for k, x := range doc {
+			if k != member {
+				c[k] = x
+			}
+		}
+		raw, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	const own, renamed = "synthetic/limits/execution_limits.json", "synthetic/limits/other.json"
+	for name, c := range map[string]struct {
+		path    string
+		raw     []byte
+		refused bool
+	}{
+		"no breaker policy":             {own, without("circuit_breaker"), true},
+		"no dispatch budget":            {own, without("dispatch_budget"), true},
+		"neither, under its own name":   {own, []byte(`{}`), true},
+		"not JSON, under its own name":  {own, []byte(`{"circuit_breaker":`), true},
+		"a broken one of another name":  {renamed, without("pack_id"), true},
+		"another kind":                  {renamed, []byte(`{}`), false},
+		"another kind that is not JSON": {renamed, []byte(``), false},
+	} {
+		p, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, map[string][]byte{c.path: c.raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l, err := circuitLimitsOf([]*trustpack.Pack{p}); l != nil || errors.Is(err, errCircuitLimits) != c.refused || (err != nil) != c.refused {
+			t.Errorf("%s: %v, %v; want refused %v", name, l, err, c.refused)
+		}
+	}
+}
+
 // Every Controller of the side is gated by the circuits when the served packs give their limits, and by none when they do not (as before).
 func TestCAP01EveryControllerIsGatedByTheCircuitsOfTheServedPacks(t *testing.T) {
+	t.Parallel()
 	d, parts := sideParts(t, "ten_aa", "ten_bb")
 	seams := sideSeams()
 	seams.Circuits = capLimits(t)
@@ -170,10 +219,7 @@ func newCapRecordWorld(t *testing.T) capRecordWorld {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	t.Cleanup(cancel)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant CAP-01')`, capTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -250,9 +296,10 @@ func checkOpenedEvent(t *testing.T, w capRecordWorld, writer, capability string,
 
 // The write side: a circuit of a Controller that opens appends one CIRCUIT_STATE_CHANGED as core-execution over the tenant's execution login, and the next call is refused.
 func TestCAP01AnOpenedWriteCircuitIsRecordedOnceAsCoreExecution(t *testing.T) {
+	t.Parallel()
 	w := newCapRecordWorld(t)
 	l := capLimits(t)
-	capability := firstPackID("cap.create_escalation_case")
+	capability := firstPackID("cap.reverse_failed_debit")
 	app := &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil), Signers: map[string]chain.Signer{executionWriter: w.signers[executionWriter]}}
 	set, err := newCircuitSet(w.clk, l, circuitRecorder{login: func(t string) (*pgxpool.Pool, bool) { return w.logins["execution_rw"], t == capTenant }, app: app, writer: executionWriter, timeout: 30 * time.Second})
 	if err != nil {
@@ -269,6 +316,7 @@ func TestCAP01AnOpenedWriteCircuitIsRecordedOnceAsCoreExecution(t *testing.T) {
 // The read side: the read capabilities the pack's evidence sources name (A1949) guard the three roles' reads; a circuit that opens appends one CIRCUIT_STATE_CHANGED as core-evidence over the tenant's evidence
 // login, and the next read is refused.
 func TestCAP01AnOpenedReadCircuitIsRecordedOnceAsCoreEvidence(t *testing.T) {
+	t.Parallel()
 	w := newCapRecordWorld(t)
 	l := capLimits(t)
 	capability := firstPackID("cap.lookup_transaction")
@@ -293,6 +341,7 @@ func TestCAP01AnOpenedReadCircuitIsRecordedOnceAsCoreEvidence(t *testing.T) {
 // The adapter's reader carries the read circuits and each role's read capability; with no read capability named the reads consult no circuit, as before. A named capability the pack gives no
 // limits for, or no circuit limits at all, names the pack's member and builds nothing (never a default circuit).
 func TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities(t *testing.T) {
+	t.Parallel()
 	in := eaIn(t)
 	in.Circuits = &circuitLimits{params: map[string]breaker.Params{}, policy: breaker.Policy{MinSamples: 1, Cooldown: time.Second}}
 	for _, c := range []string{"acme.cap.read_a", "acme.cap.read_b", "acme.cap.read_c"} {
@@ -392,18 +441,19 @@ func packReading(t *testing.T, pack []byte, reads map[string]string) []byte {
 }
 
 // capReader is the stand-in tenant's reader inside its adapter.
-func capReader(t *testing.T, router tenantEvidence) (*portread.Reader, bool) {
+func capReader(t *testing.T, router tenantEvidence) (*portread.TransactionReader, bool) {
 	t.Helper()
 	a, ok := router["ten_aa"].(*readseal.Adapter)
 	if !ok {
 		return nil, false
 	}
-	r, ok := a.Transactions.(portread.PortScoped) // the port's Scope over the reader (EVD-07 slice 1)
-	return r.Reader, ok
+	r, ok := a.Transactions.(*portread.TransactionReader) // the generic transaction reader (EVD-07 slice 2)
+	return r, ok
 }
 
 // A1949: no evidence setting of the deployment names a capability; which read capability guards a source is the pack's to say. The verifier's and the explainer's settings go with noema#1764.
 func TestCAP01NoEvidenceSettingNamesACapability(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("compose_evidence_settings.go")
 	if err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,7 +55,7 @@ func (c *circuitLimits) has(capabilityID string) bool {
 }
 
 // circuitLimitsOf reads the limits of the served packs. With no pack, no descriptor at v3 or no execution-limits file it is nil and no error: no circuit can be built, as before. Two
-// execution-limits files whose policies differ, or a descriptor whose limits breaker.ParamsOfV3 refuses, is an error: no policy and no limit is chosen for them (AGENT-16).
+// execution-limits files whose policies differ, one that does not load, or a descriptor whose limits breaker.ParamsOfV3 refuses, is an error: no policy and no limit is chosen for them (AGENT-16).
 func circuitLimitsOf(packs []*trustpack.Pack) (*circuitLimits, error) {
 	if len(packs) == 0 {
 		return nil, nil
@@ -65,13 +66,13 @@ func circuitLimitsOf(packs []*trustpack.Pack) (*circuitLimits, error) {
 	}
 	var pol *breaker.Policy
 	for _, p := range packs {
-		for _, raw := range p.LimitsFiles() {
+		for name, raw := range p.LimitsFiles() {
+			if !isExecutionLimits(name, raw) { // each kind of limits file is loaded by its own reader
+				continue
+			}
 			l, err := limits.Load(bytes.NewReader(raw))
 			if err != nil {
-				if isExecutionLimitsFile(raw) { // a file that claims to be execution limits and does not load is a broken one: fail closed, never "no circuits"
-					return nil, fmt.Errorf("%w: an execution-limits file does not load: %w", errCircuitLimits, err)
-				}
-				continue // another limits file of the pack (each kind is loaded by its own reader)
+				return nil, fmt.Errorf("%w: %w", errCircuitLimits, err)
 			}
 			if pol != nil && *pol != l.Breaker {
 				return nil, fmt.Errorf("%w: two execution-limits files give different breaker policies", errCircuitLimits)
@@ -97,16 +98,21 @@ func circuitLimitsOf(packs []*trustpack.Pack) (*circuitLimits, error) {
 	return out, nil
 }
 
-// isExecutionLimitsFile says whether a pinned limits file is meant to be an execution-limits.v1 document: it is not a JSON object, or it carries a circuit_breaker or a dispatch_budget
-// member. A file that is not a JSON object is broken whatever its kind, so it counts too. Other kinds (anchor, session, masking and so on) carry neither member.
-func isExecutionLimitsFile(raw []byte) bool {
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &doc); err != nil {
+// executionLimitsFile is the name of a pack's execution-limits file among the limits files its manifest pins.
+const executionLimitsFile = "execution_limits.json"
+
+// isExecutionLimits says whether a limits file is an execution-limits file, a broken one included: by its name, or by a member that only that contract has.
+func isExecutionLimits(name string, raw []byte) bool {
+	if path.Base(name) == executionLimitsFile {
 		return true
 	}
-	_, cb := doc["circuit_breaker"]
-	_, db := doc["dispatch_budget"]
-	return cb || db
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
+		return false
+	}
+	_, policy := members["circuit_breaker"]
+	_, budget := members["dispatch_budget"]
+	return policy || budget
 }
 
 // circuitRecorder appends CIRCUIT_STATE_CHANGED for one circuit's change in the tenant's own transaction, over the tenant's own login, as one writer identity, and commits. Each change is

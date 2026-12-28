@@ -14,24 +14,17 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 )
 
-func governedEscalate() orchestrator.Decision {
-	d := escalateOwn
-	d.Governed = true
-	return d
-}
-
-// A1432: UNKNOWN continues like NOT_ACHIEVED. Trust is asked again on a fresh snapshot; a governed ESCALATE ends the run in ESCALATING with no error, no second
-// dispatch and no escalation workflow (A1405).
+// A1432: UNKNOWN continues like NOT_ACHIEVED. Trust is asked again on a fresh snapshot; an ESCALATE ends the run in ESCALATING with no error and no second
+// dispatch.
 func TestA1432AnUnknownVerdictGoesBackToTrustUnderAFreshSnapshot(t *testing.T) {
-	w := escalatingWrite(writeDecision("grt_AA11"), governedEscalate())
+	w := escalatingWrite(writeDecision("grt_AA11"), escalateOwn)
 	w.verdicts = []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictUNKNOWN}
-	e := &escPort{}
-	res, err := writeRunnerWith(t, w, e, &queuePort{queue: testQueue}).RunWrite(context.Background(), sess, turn)
+	res, err := newWrite(t, w).RunWrite(context.Background(), sess, turn)
 	if err != nil || res.Investigation.State != "ESCALATING" {
 		t.Fatalf("err %v, final %s; want no error and ESCALATING", err, res.Investigation.State)
 	}
-	if w.nExec != 1 || w.nDecide != 2 || len(e.reqs) != 0 {
-		t.Fatalf("executes %d, decisions %d, escalation starts %d; want 1, 2, 0", w.nExec, w.nDecide, len(e.reqs))
+	if w.nExec != 1 || w.nDecide != 2 {
+		t.Fatalf("executes %d, decisions %d; want 1, 2", w.nExec, w.nDecide)
 	}
 	if len(w.snapshots) != 2 || w.snapshots[0] == w.snapshots[1] {
 		t.Errorf("snapshots %v: the second decision must be on a fresh snapshot", w.snapshots)
@@ -56,11 +49,10 @@ func TestA1435ACompensatedVerdictStillStopsInRecovering(t *testing.T) {
 func TestA1434AResumeFromRecoveringOrEvaluatingAsksTrustAndNeverDispatches(t *testing.T) {
 	for _, st := range []orchestrator.State{"RECOVERING", "EVALUATING"} {
 		t.Run(string(st), func(t *testing.T) {
-			w := escalatingWrite(governedEscalate())
+			w := escalatingWrite(escalateOwn)
 			w.verdicts = []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictUNKNOWN}
-			e := &escPort{}
 			inv := orchestrator.Investigation{ID: turn.InvestigationID, State: st, Version: 7}
-			res, err := writeRunnerWith(t, w, e, &queuePort{queue: testQueue}).ResumeWrite(context.Background(), sess, turn, inv, writeDecision("grt_AA11"))
+			res, err := newWrite(t, w).ResumeWrite(context.Background(), sess, turn, inv, writeDecision("grt_AA11"))
 			if err != nil || res.Investigation.State != "ESCALATING" {
 				t.Fatalf("err %v, final %s; want no error and ESCALATING", err, res.Investigation.State)
 			}
@@ -69,8 +61,8 @@ func TestA1434AResumeFromRecoveringOrEvaluatingAsksTrustAndNeverDispatches(t *te
 			if st == "EVALUATING" {
 				want, verifies = want[1:], 0
 			}
-			if w.nExec != 0 || w.nVerify != verifies || w.nDecide != 1 || len(e.reqs) != 0 {
-				t.Fatalf("executes %d, verifies %d, decisions %d, starts %d; want 0, %d, 1, 0", w.nExec, w.nVerify, w.nDecide, len(e.reqs), verifies)
+			if w.nExec != 0 || w.nVerify != verifies || w.nDecide != 1 {
+				t.Fatalf("executes %d, verifies %d, decisions %d; want 0, %d, 1", w.nExec, w.nVerify, w.nDecide, verifies)
 			}
 			if got := states(w.changes); !equalStates(got, want) {
 				t.Errorf("states %v; want %v", got, want)

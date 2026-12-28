@@ -6,7 +6,9 @@ package portread_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 type permit struct {
@@ -51,7 +54,7 @@ const (
 	capDest    = "pk.cap.read_c"
 )
 
-func guarded(p *ports, rec *recorder, c *circuits) *portread.Reader {
+func guarded(p *ports, rec *recorder, c *circuits) *portread.TransactionReader {
 	r := reader(p, rec)
 	r.Sources.Primary.ReadCapability, r.Sources.Switch.ReadCapability, r.Sources.Destination.ReadCapability = capPrimary, capSwitch, capDest
 	r.Circuits = c
@@ -136,6 +139,26 @@ func TestAReadThatWasMadeIsSettledByWhatItSaysAboutTheSource(t *testing.T) {
 	}
 }
 
+// An answer the reader cannot use counts against the source, once, as the same failure from the connector does; the other reads are settled by their own answers.
+func TestAnAnswerThatCannotBeUsedCountsAgainstTheSource(t *testing.T) {
+	for name, edit := range map[string]func(*sourceread.Answer){
+		"it does not fit the request":     func(a *sourceread.Answer) { a.Observations = nil },
+		"its payload cannot be held":      func(a *sourceread.Answer) { a.Observations[0].Payload = json.RawMessage(`{"size":0.5}`) },
+		"it is not labelled as synthetic": func(a *sourceread.Answer) { a.Provenance.Synthetic = false },
+	} {
+		c := allKnown()
+		r := generic(&gSource{edit: map[string]func(*sourceread.Answer){gSwitch: edit}}, &recorder{})
+		r.Sources.Primary.ReadCapability, r.Sources.Switch.ReadCapability, r.Sources.Destination.ReadCapability, r.Sources.Finality.ReadCapability = capPrimary, capSwitch, capDest, capDest
+		r.Circuits = c
+		if err := gRead(t, r); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if want := []string{capPrimary + ":ok", capSwitch + ":fail", capDest + ":ok"}; !slices.Equal(c.settled, want) {
+			t.Errorf("%s: settled %v; want %v", name, c.settled, want)
+		}
+	}
+}
+
 func TestTheReadTimeoutIsStillTheConfiguredOne(t *testing.T) { // A1548: NOEMA_READ_TIMEOUT_MS unchanged (AGENT-16)
 	p, rec := healthy(), &recorder{}
 	r := guarded(p, rec, allKnown())
@@ -143,7 +166,7 @@ func TestTheReadTimeoutIsStillTheConfiguredOne(t *testing.T) { // A1548: NOEMA_R
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	parent, _ := ctx.Deadline()
-	if _, err := r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1"); err != nil {
+	if _, err := r.ReadTransaction(ctx, portScope, "corr_synthetic", "TX1"); err != nil {
 		t.Fatal(err)
 	}
 	if len(p.budgets) != 3 {
@@ -196,7 +219,7 @@ func TestAReadTheCallerCancelsDoesNotCountAgainstTheSource(t *testing.T) {
 			if c.how == "stays" {
 				r.ReadTimeout = 20 * time.Millisecond
 			}
-			_, _ = r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1") // what the caller gets is not the point here
+			_, _ = r.ReadTransaction(ctx, portScope, "corr_synthetic", "TX1") // what the caller gets is not the point here
 			if len(cs.settled) <= i || cs.settled[i] != source+c.want {
 				t.Errorf("the caller %s: settled %v; want %s%s", c.how, cs.settled, source, c.want)
 			}
@@ -209,7 +232,7 @@ func TestAReadTheCallerCancelsDoesNotCountAgainstTheSource(t *testing.T) {
 		end()
 		return answer(ctx, s, ref)
 	}
-	_, _ = guarded(p, rec, cs).ReadTransaction(ctx, scope, "corr_synthetic", "TX1")
+	_, _ = guarded(p, rec, cs).ReadTransaction(ctx, portScope, "corr_synthetic", "TX1")
 	if len(cs.settled) < 2 || cs.settled[1] != capSwitch+":ok" {
 		t.Errorf("an answer that arrived as the caller left: settled %v; want it counted", cs.settled)
 	}

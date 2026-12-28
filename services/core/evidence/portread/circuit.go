@@ -28,7 +28,7 @@ type readPermit struct {
 
 // circuitAllow asks the circuit of the source's read capability for the session's tenant (INV-12). A refusal, or no circuit for that tenant and capability, is an error that wraps
 // layer.ErrCircuitOpen: the read is not made, and the observation is CIRCUIT_OPEN (fail closed).
-func (r *Reader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
+func (r *TransactionReader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
 	if r.Circuits == nil {
 		return &readPermit{}, nil
 	}
@@ -39,14 +39,14 @@ func (r *Reader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
 	return &readPermit{p: p}, nil
 }
 
-// settle reports what the read said about the source (layer.HealthOf decides it). ctx is the context the read was made on, which ends by its own timeout or because the caller hung up: a read the
+// settle reports what the read said about the source (layer.HealthOf decides it); the generic port says "unavailable" as an error, never as an answer. ctx is the context the read was made on, which ends by its own timeout or because the caller hung up: a read the
 // caller cut says nothing about the source, so it is given back, and one that met its timeout counts (A1548). A state change the circuit cannot record is the circuit's to report; the read's
 // evidence stands either way.
-func (g *readPermit) settle(ctx context.Context, err error, unavailable bool) {
+func (g *readPermit) settle(ctx context.Context, err error) {
 	if g.p == nil || g.settled {
 		return
 	}
-	health := layer.HealthOf(err, unavailable)
+	health := layer.HealthOf(err, false)
 	if health == layer.Unhealthy && errors.Is(ctx.Err(), context.Canceled) {
 		health = layer.HealthNotCounted
 	}

@@ -253,6 +253,24 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 - Files to read first: `cmd/core/cap01_read_unavailable_test.go`, `cmd/core/compose_circuits_report.go`.
 - Do not touch: the packs' limits.
 
+# Session 2026-12-24 17:10 WAT · CAP-01 (a void reason of its own for an open circuit)
+
+## Session summary
+- What changed: branch `feat/CAP-01-void-reason`, stacked on noema#1548 with noema#1745 (record-event minor 4.14) merged in. `execution/controller`: a write its circuit refuses voids the grant with `CIRCUIT_OPEN`.
+- Why: condition 1 of the review of noema#1548. `WRITES_DISABLED` says a person turned writing off; an open circuit says the target is failing. An operator must not read one as the other.
+- `WRITES_DISABLED` stays for the switch (asked first, so it is the reason when both hold) and for a capability that has no circuit or a gate that cannot answer: no circuit is open then.
+- Risks, and how they are contained: only the reason changes. Nothing is dispatched, spent or written in either case, and Trust gets the RecoveryRequest as before. No stored constraint lists the reasons; no migration.
+- Tests (REQ-CAP-003, EC-E08): `TestAnOpenCircuitVoidsTheGrantAtE6AndNothingIsDispatched`, `TestTheSwitchAndTheCircuitVoidForTheirOwnReason`, `TestAGateThatHasNoCircuitForTheCapabilityAlsoVoids`, and the reason in the Record and in `recovery_request` in `TestCAP01ECE08TheCaseSystemIsDown...` (PostgreSQL). Three assertions that named `WRITES_DISABLED` for an open circuit now name `CIRCUIT_OPEN`: the rule changed, no check was loosened.
+- Regression cases, debt, conflicts: none.
+
+## QA
+- Red: `6860e1940`: `circuit_test.go:59: outcome {Void:WRITES_DISABLED ...}, <nil>; want the grant voided at E6 (CIRCUIT_OPEN)`; `cap01_ec_e08_test.go:304`, `:307`, `:310`.
+- Hand mutants, killed: the reason of the switch for an open circuit; `CIRCUIT_OPEN` for a missing circuit; the call allowed when the gate errs.
+- Not run: CI.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1745 and noema#1548 first.
+- Do not touch: the contract files; they come from noema#1745.
 # Session 2026-12-25 · CAP-01 · G2 (noema#1548: SR2's conditions 4 to 7)
 
 ## Session summary
@@ -274,15 +292,32 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 - Files to read first: `evidence/portread/circuit.go`.
 - Do not touch: the packs' limits.
 
-# Session 2026-12-28 · CAP-01 · IO (noema#1548: EL's finding 3 and the findings that are not fixable here)
+# Session 2026-12-25 15:02 WAT · CAP-01 · G2 · EL's findings on noema#1548
 
 ## Session summary
-- What changed (PR noema#1548): `cmd/core/compose_circuits.go` (`circuitLimitsOf` refuses an execution-limits file that does not load, and only skips a limits file of another kind). Red `e3d72705a`: `TestCAP01ABrokenExecutionLimitsFileIsRefusedNotSkipped` (first failing assertion: `cap01_circuits_broken_limits_test.go:51: out-of-range breaker: <nil>, <nil>; want the refusal errCircuitLimits`); green in the next commit. Red not observed in CI: queue (A770).
-- EL, finding 2 (an open circuit has the same void reason as the kill switch): not fixable here. A distinct reason needs an `errors` code (AGENT-15); it is on `feat/CAP-01-void-reason`, after noema#1745.
-- EL, finding 4 (`_ = g.p.Done(...)` drops the recorder error): a note only; the breaker fails closed itself (`execution/breaker`), as the code comment says.
-- Codex (NOT READY): the per-process state is the documented scope of this PR (see "Known limitations" in the body). It is protection, not the authoritative breaker; a shared and durable breaker across replicas is a separately gated dependency and is not claimed here.
-- Tests added: `TestCAP01ABrokenExecutionLimitsFileIsRefusedNotSkipped`, `TestCAP01ALimitsFileOfAnotherKindIsStillSkipped` (REQ-CAP-003; AGENTS section 7). Debt entries: none. Conflicts raised: none.
+- What changed (noema#1830): a broken execution-limits file is refused, not read in part (`4aa132783`, `9b00dc696`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
 
 ## Pre-work for the next agent
-- Exact next step: noema#1745 and #1772 (the distinct void reason); a shared, durable breaker needs its own task and a ruling.
-- Do not touch: the packs' limits.
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.
+
+# Session 2026-12-28 · CAP-01 · fold into main (HO)
+
+## Session summary
+- What changed (PR links): [noema#1548](https://github.com/Noemai-org/noema/pull/1548) now carries one file against `main`: `cmd/core/cap01_circuits_broken_limits_test.go`. Its code change is dropped: `main`'s `circuitLimitsOf` already refuses an execution-limits file that does not load (SR's finding).
+- Why: the test is the regression case for EL's finding 3 and `main` lacked it.
+- Risks, and how they are contained: none in code (test only). Retargeted from the merged base of [noema#1568](https://github.com/Noemai-org/noema/pull/1568) to `main` (A941).
+- Tests added (REQ-CAP-001; INV-07): `TestCAP01ABrokenExecutionLimitsFileIsRefusedNotSkipped`, `TestCAP01ABrokenExecutionLimitsFileIsRefusedAndAnotherKindIsNot`.
+- Attack (AGENTS section 12): hand mutant on `main`'s code, the load error turned into `continue` (the skip): both tests go red; restored, both pass. Wrong-kind file: the second test shows a limits file of another kind is still skipped. The check is on the file's name and content, not the pack.
+- Regression cases added: the two tests above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge this PR.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/compose_circuits.go`.
+- Do not touch: `compose_circuits.go` in this PR (it is `main`'s).

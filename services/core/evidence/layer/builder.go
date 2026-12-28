@@ -257,5 +257,5 @@ func (b *Builder) write(ctx context.Context, tx pgx.Tx, o Observation, r row, no
 		EventType: eventEvidence, ObjectRef: evidenceID, Payload: event}); err != nil {
 		return fmt.Errorf("%sappend %s: %w", builderPrefix, eventEvidence, err)
 	}
-	return nil
+	return b.refreshed(ctx, tx, o, evidenceID, status)
 }

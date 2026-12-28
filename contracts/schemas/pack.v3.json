@@ -35,6 +35,31 @@
           "time_bounded": {
             "description": "Whether candidates of this kind are searched inside a time window. Absent means true. false: the search has no window, is limited to the signed-in tenant and principal, and an answer that reaches the result cap is incomplete.",
             "type": "boolean"
+          },
+          "reference_format": {
+            "description": "AMB-01: how a person writes the reference of a resource of this kind, which is the id part of its resource reference: the prefix and then the digits, in one word. The core finds it in the words of a message, in either letter case, and never asks a model. Absent: a reference in a message is not looked for.",
+            "type": "object",
+            "properties": {
+              "prefix": {
+                "description": "It starts with a letter and does not end in a digit, so that an amount or a date is never read as a reference.",
+                "type": "string",
+                "pattern": "^[A-Za-z]([A-Za-z0-9_-]{0,14}[A-Za-z_-])?$"
+              },
+              "min_digits": {
+                "description": "The fewest digits after the prefix. It is not above max_digits; the core refuses a pack where it is.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              },
+              "max_digits": {
+                "description": "The most digits after the prefix.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              }
+            },
+            "required": ["prefix", "min_digits", "max_digits"],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -67,10 +92,10 @@
       }
     },
     "archetype_bindings": {
-      "description": "A1087 (A1071): which of the four neutral kinds of action each bound capability is, so the core asks for an action by what it does and names no capability. A capability with no entry has no archetype and the core runs none for it. At most one capability per archetype, and only a declared, non-prohibited write capability (checked by packcheck).",
+      "description": "A1087 (A1071): which of the neutral kinds of action each bound capability is, so the core asks for an action by what it does and names no capability. A capability with no entry has no archetype and the core runs none for it. At most one capability per archetype, and only a declared, non-prohibited write capability (checked by packcheck). Minor 3.1 (A1857) adds DELIVER_HANDOFF, which replaces CREATE_WORK_ITEM and ROUTE_WORK_ITEM; those two stay readable for stored packs. A DELIVER_HANDOFF capability is refused at load unless its `side_effect_class` is CREATES_RECORD, it has no `governed_write`, it is not prohibited and its financial and access consequences are NONE (A1890; checked by packcheck and by the core).",
       "type": "array",
       "minItems": 1,
-      "maxItems": 4,
+      "maxItems": 5,
       "items": {
         "type": "object",
         "properties": {
@@ -83,7 +108,8 @@
               "CREATE_WORK_ITEM",
               "ROUTE_WORK_ITEM",
               "APPEND_EVIDENCE",
-              "LOG_REFERENCE"
+              "LOG_REFERENCE",
+              "DELIVER_HANDOFF"
             ]
           }
         },
@@ -93,6 +119,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "handoff": {
+      "$ref": "#/$defs/Handoff"
     },
     "evidence_sources": {
       "type": "array",
@@ -294,7 +323,7 @@
         "type": "object",
         "properties": {
           "source_role": {
-            "description": "A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role.",
+            "description": "A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. PARTY_CONTAINER_SUFFIX (AMB-03, AGENT-15, additive) is the last four digits of what the other party holds, as the source states it for that record: a source may leave it out, and it is never worked out from a name.",
             "type": "string",
             "enum": [
               "QUANTITY_MINOR",
@@ -304,7 +333,8 @@
               "PARTY_NAME",
               "PARTY_KNOWN",
               "PARTY_ORDINAL",
-              "CONTAINER_SUFFIX"
+              "CONTAINER_SUFFIX",
+              "PARTY_CONTAINER_SUFFIX"
             ]
           },
           "key": {
@@ -472,7 +502,112 @@
     "reason_catalogue"
   ],
   "additionalProperties": false,
+  "if": {
+    "properties": {
+      "schema_version": {
+        "const": "3.0"
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "required": [
+        "handoff"
+      ]
+    },
+    "properties": {
+      "archetype_bindings": {
+        "items": {
+          "properties": {
+            "archetype": {
+              "not": {
+                "const": "DELIVER_HANDOFF"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "$defs": {
+    "Handoff": {
+      "description": "Minor 3.1 (EXE-18; A1853, A1854, A1858, A1867, A1883, A1884): how this pack hands an investigation to the enterprise. It names no channel product, no owner, no queue, no priority and no service level: the tenant's settings choose the channel. That each step's capability is bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE, that no step moves money, changes access, is prohibited or is a governed write, and that there is exactly one DELIVER_HANDOFF step when CONNECTOR is a destination and none when it is not, are checked at load by packcheck and again by the core.",
+      "type": "object",
+      "properties": {
+        "steps": {
+          "description": "The handoff's steps, in order. Empty only for a handoff that goes to the console alone: the console item is built from the Record and needs no grant (A1868).",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability_id": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+              }
+            },
+            "required": [
+              "capability_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "destinations": {
+          "description": "Where the handoff may go: the operator console, or a channel or system of the enterprise reached through a connector the tenant's settings name.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "CONSOLE",
+              "CONNECTOR"
+            ]
+          }
+        },
+        "destination_has_status": {
+          "description": "Whether the destination reports a status for what was handed off. When it does not, there is one handoff per investigation and reason (A1883).",
+          "type": "boolean"
+        },
+        "terminal_statuses": {
+          "description": "The destination's own words for a finished handoff, matched exactly. A status that is not listed is not terminal (A1858).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "required": [
+        "steps",
+        "destinations",
+        "destination_has_status"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "destination_has_status": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "terminal_statuses"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "terminal_statuses"
+          ]
+        }
+      }
+    },
     "ExactNumber": {
       "description": "A non-negative decimal or fraction written as a string, such as \"0.35\" or \"7/20\". Never a JSON number: a float would let the same file mean different things on different machines (INV-21; the model service's ranking reader refuses floats).",
       "type": "string",

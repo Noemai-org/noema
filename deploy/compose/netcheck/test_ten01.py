@@ -38,16 +38,16 @@ class Ten01(unittest.TestCase):
         self.assertEqual(len(matrix.ten01_findings(obs, CLEAN_CONFIG)), len(matrix.ORACLE_TARGETS))
 
     def test_an_oracle_credential_in_the_environment_is_a_finding(self) -> None:
-        for name in ("MOCK_CASE_BENCH_TOKEN_FILE", "TUSHE_ADMIN_KEY", "ORACLE_URL", "BENCHMARK_HELDOUT_PATH"):
+        for name in ("MOCK_LEDGER_BENCH_CREDENTIAL_FILE", "TUSHE_ADMIN_KEY", "ORACLE_URL", "BENCHMARK_HELDOUT_PATH"):
             cfg = copy.deepcopy(CLEAN_CONFIG)
             cfg["services"]["model"]["environment"][name] = "x"
             self.assertTrue(matrix.ten01_findings(CLEAN_OBSERVED, cfg), name)
 
     def test_an_oracle_credential_by_secret_or_volume_is_a_finding(self) -> None:
         cfg = copy.deepcopy(CLEAN_CONFIG)
-        cfg["services"]["ui"]["secrets"] = ["mock_case_bench_token"]
+        cfg["services"]["ui"]["secrets"] = ["mock_ledger_bench_token"]
         self.assertTrue(matrix.ten01_findings(CLEAN_OBSERVED, cfg))
-        for vol in ("mock_case_bench_credential", "hostility_proxy_credentials", "mock_case_runtime_credential"):
+        for vol in ("mock_ledger_bench_credential", "hostility_proxy_credentials", "standin_bench_credential"):
             cfg = copy.deepcopy(CLEAN_CONFIG)
             cfg["services"]["core"]["volumes"] = [{"source": vol, "type": "volume"}]
             self.assertTrue(matrix.ten01_findings(CLEAN_OBSERVED, cfg), vol)
@@ -61,7 +61,7 @@ class Ten01(unittest.TestCase):
         # SEC-09, INV-29: the two grant keys are held by the one-shot grant-keys-init step only (it sets the mode and owner the loader needs); the core reads the files it wrote.
         for svc in ("core", "model", "ui"):
             bad = copy.deepcopy(CLEAN_CONFIG)
-            bad["services"][svc]["secrets"] = ["grant_hmac_key_a"]
+            bad["services"][svc]["secrets"] = ["grant_signing_seed_a"]
             self.assertTrue(matrix.ten01_findings(CLEAN_OBSERVED, bad), svc)
 
 if __name__ == "__main__":

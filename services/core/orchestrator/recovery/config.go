@@ -2,17 +2,19 @@ package recovery
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
+	"time"
 )
 
 // The settings of a pass (A330: NOEMA_<AREA>_<WHAT>[_MS|_BYTES], no default in code; AGENT-16). Deployment sets them.
 const (
 	// EnvIdleMS is the age, in whole milliseconds, of an investigation's last move before a pass takes it up.
 	EnvIdleMS = "NOEMA_STM_RECOVERY_IDLE_MS"
-	// EnvBatchSize is the most investigations one pass of one tenant takes.
+	// EnvBatchSize is the most investigations one pass of one tenant resumes, and how many rows it reads at once.
 	EnvBatchSize = "NOEMA_STM_RECOVERY_BATCH_SIZE"
-	// EnvRunTimeoutMS is the longest a live investigation run may take, in whole milliseconds (A477, interim, relayed, not yet committed). A pass reads it only to refuse an idle age that does not exceed it.
+	// EnvRunTimeoutMS is the longest a live investigation run may take, in whole milliseconds (A477, interim, relayed, not yet committed). A pass reads it to refuse an idle age that does not exceed it, and for how long it reads on (share).
 	EnvRunTimeoutMS = "NOEMA_INVESTIGATION_RUN_TIMEOUT_MS"
 )
 
@@ -43,6 +45,14 @@ func (c Config) check() error {
 		return fmt.Errorf("recovery: %s must be greater than %s", EnvIdleMS, EnvRunTimeoutMS)
 	}
 	return nil
+}
+
+// share is how long a pass of one tenant may read on: the time of a batch of runs, each as long as a run may be. It is made of the settings, as the bound of the whole pass is, and saturates.
+func (c Config) share() time.Duration {
+	if int64(c.Batch) > int64(math.MaxInt64/time.Millisecond)/c.RunTimeoutMS {
+		return math.MaxInt64
+	}
+	return time.Duration(c.Batch) * time.Duration(c.RunTimeoutMS) * time.Millisecond
 }
 
 // LoadConfig reads the three settings strictly. A missing or malformed value is an error that names the setting and never echoes the value.

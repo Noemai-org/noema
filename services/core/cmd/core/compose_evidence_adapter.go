@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
@@ -17,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -35,11 +35,9 @@ type evidenceAdapterIn struct {
 	Source   *standinsource.Source
 	// MoreSources are the stand-ins of the other tenants of a deployment with one per tenant (A1402); each tenant is served by its own adapter over its own source.
 	MoreSources []*standinsource.Source
-	// Cases is the case adapter's client, made from the read token only (A1252); nil leaves the case settings named as a gap.
-	Cases caseread.Lists
-	Pack  []byte
-	Clock clock.Clock
-	IDs   evidenceIDs
+	Pack        []byte
+	Clock       clock.Clock
+	IDs         evidenceIDs
 	// Trust is the set of Trust logins: the adapter reads the intent and seals the snapshot as the tenant's own Trust login.
 	Trust map[string]*pgxpool.Pool
 	// Evidence is the per-tenant evidence login and the core-evidence appender, as buildEvidenceRecorder made them.
@@ -50,7 +48,7 @@ type evidenceAdapterIn struct {
 	// The four bounds come from settings that have no default (AGENT-16): the Trust login read, the stand-in read, the seal and the evidence record.
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
 	// Versions is the target's own version token of a governed write's subject (A1425); nil when no governed settings are given.
-	Versions portread.Versions
+	Versions sourceread.Versions
 	// Circuits are the limits of the pack's circuits (CAP-01, A1580). With them and the three read capability settings, each role's read is guarded by its read capability's circuit for
 	// the session's tenant, and each change is recorded as core-evidence over the tenant's evidence login.
 	Circuits *circuitLimits
@@ -72,7 +70,6 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	}
 	haveSource := in.Source != nil && in.Source.Client != nil && in.Source.TenantID != ""
 	need(haveSource, standinsource.EnvURL)
-	need(!isNilValue(in.Cases), caseread.EnvReadTokenFile)
 	need(len(in.Pack) > 0, EnvPackManifest)
 	need(!isNilValue(in.Signer), EnvTrustKeyDir)
 	need(!isNilValue(in.Classifier), EnvPackManifest)
@@ -110,17 +107,16 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 		login, _ := in.Evidence.Login(src.TenantID)
 		adapter, err := src.Adapter(standinsource.Parts{
 			Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
-				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind,
+				Finality:    in.Settings.FinalitySource,
 				PrimaryRead: reads.Primary, SwitchRead: reads.Switch, DestinationRead: reads.Destination},
 			Circuits: circuits,
-			Cases:    in.Cases, MaxListBytes: in.Settings.MaxListBytes,
-			Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
+			Pack:     in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 			Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 			Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
 			Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout, Versions: in.Versions,
 		})
-		if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
-			return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint}
+		if err != nil { // the pack does not give a source the settings name: the role settings are at fault, and no text of the pack is repeated
+			return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality}
 		}
 		out[src.TenantID] = adapter
 	}
@@ -182,11 +178,14 @@ type evidenceFromTrust struct {
 	Circuits *circuitLimits
 	// Held is what the read of a held node needs (A1396): the connector, the pack router and registry, and the classifier of each pack. Its Src is nil when there is no held node to read.
 	Held heldEvidenceIn
+	// Gate is the ports Trust itself refuses a request with (UND-07); empty while Trust is not built, and it then changes nothing.
+	Gate evidenceGate
 }
 
 // composeEvidenceAdapters builds Ports.Evidence from the settings and the parts above. With no adapter settings it does nothing (A1000 names that gap). A bound that is given but invalid stops
 // the process and names the setting; an absent one is a named gap and leaves Ports.Evidence nil, so the orchestrator's own Evidence stays the one that refuses.
 func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec injection.Recorder, ev evidenceFromTrust, c *Components) error {
+	defer func() { c.Ports.Evidence = ev.Gate.before(c.Ports.Evidence) }() // UND-07: whichever reads are built, the gate stands in front of them
 	if c.EvidenceSettings == nil && isNilValue(ev.Held.Src) {
 		return nil
 	}
@@ -204,14 +203,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 		}
 		return recorderSettingMS(env, name)
 	}
-	caseClient, caseGaps, err := caseread.Client(env.Getenv)
-	if err != nil {
-		return err
-	}
 	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits, Log: c.AccessLog}
-	if caseClient != nil {
-		in.Cases = caseClient
-	}
 	if in.Versions, err = versionsFrom(env.Getenv, c.AccessLog); err != nil {
 		return err
 	}
@@ -227,9 +219,6 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	router, gaps := buildEvidenceAdapters(in)
 	if len(srcGaps) > 0 { // some but not all of the stand-in settings: name the missing ones, not the URL as well
 		gaps = append(srcGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == standinsource.EnvURL })...)
-	}
-	if len(caseGaps) > 0 { // one of the two case settings is given: name the other, not the read token as well
-		gaps = append(caseGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == caseread.EnvReadTokenFile })...)
 	}
 	c.EvidenceUnbuilt = append(c.EvidenceUnbuilt, gaps...)
 	var base orchestrator.Evidence

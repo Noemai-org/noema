@@ -7,16 +7,18 @@ package outcomee2e_test
 
 import (
 	"context"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"strings"
 	"testing"
+
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/policystore"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // storeBinder answers the active-version question from the publication store, as the tenant's Execution login. The composite production binder is
@@ -34,11 +36,26 @@ func (b storeBinder) ActivePolicyVersion(ctx context.Context, g controller.Grant
 	return policystore.Active(ctx, b.exec, g.TenantID, id)
 }
 
+// publisher is the login that may publish a policy version in this database: the tenant's Trust login while it holds the right, and the tenant's admin emitter login once the operations path
+// alone holds it (SEC-04, A1963, migration 0222). The database is asked, so this harness runs unchanged before and after that migration: a connector change and a core change are two pull
+// requests (A1053).
+func (s *stack) publisher(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	var byTrust bool
+	if err := s.admin.QueryRow(bg(t), `SELECT has_table_privilege('trust_rw', 'policy_publication', 'INSERT')`).Scan(&byTrust); err != nil {
+		t.Fatal(err)
+	}
+	if byTrust {
+		return s.pools["trust_rw"]
+	}
+	return s.pools["operator"]
+}
+
 func (s *stack) publish(t *testing.T, version string) error {
 	t.Helper()
-	trust := s.pools["trust_rw"]
-	store := &policystore.Store{Appender: &chain.Appender{Clock: clock.NewManual(s.clk.Now()), IDs: ids.New(s.clk, nil), Signers: recordsig.Local("outcome-e2e", nil, "core-trust")}}
-	tx, err := trust.Begin(bg(t))
+	login := s.publisher(t)
+	store := &policystore.Store{Appender: &chain.Appender{Clock: clock.NewManual(s.clk.Now()), IDs: ids.New(s.clk, nil), Signers: recordsig.Local("outcome-e2e", nil, "core-trust", "admin")}}
+	tx, err := login.Begin(bg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,13 +73,12 @@ func (s *stack) useStoreBinder(t *testing.T) {
 }
 
 func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAnyWrite(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	s.useStoreBinder(t)
 	if err := s.publish(t, "1.0"); err != nil {
 		t.Fatal(err)
 	}
-	g1, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g1, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +89,7 @@ func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAny
 	if err := s.publish(t, "2.0"); err != nil {
 		t.Fatal(err)
 	}
-	g2, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g2, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +101,7 @@ func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAny
 		t.Fatalf("the voided grant was spent %d times", n)
 	}
 	// the version that is now active executes
-	g3, err := s.trust.issueCreateAt(bg(t), "2.0")
+	g3, err := s.trust.issueWriteAt(bg(t), "2.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +111,7 @@ func TestAGrantBoundToTheActiveVersionExecutesAndAnotherVersionIsVoidedBeforeAny
 }
 
 func TestADowngradeCannotBePublishedToMakeAnOldGrantValidAgain(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	s.useStoreBinder(t)
 	for _, v := range []string{"1.0", "2.0"} {
 		if err := s.publish(t, v); err != nil {
@@ -106,7 +121,7 @@ func TestADowngradeCannotBePublishedToMakeAnOldGrantValidAgain(t *testing.T) {
 	if err := s.publish(t, "1.0"); err == nil {
 		t.Fatal("the downgrade to 1.0 was published")
 	}
-	g, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,10 +131,9 @@ func TestADowngradeCannotBePublishedToMakeAnOldGrantValidAgain(t *testing.T) {
 }
 
 func TestAPolicyWithNoActiveVersionVoidsTheGrant(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
+	s := newStack(t)
 	s.useStoreBinder(t)
-	g, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
