@@ -31,6 +31,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/proposalgateway"
 )
 
 const mountTenant = "ten_SYNTH01"
@@ -300,5 +301,64 @@ func TestModeTwoTakesBothItsSettingsOrNone(t *testing.T) {
 		if in, _, err := buildAgentIngress(context.Background(), Env{Getenv: e.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil), nil); err == nil || in != nil {
 			t.Errorf("%v: composed %+v", e, in)
 		}
+	}
+}
+
+// A2101, AGENT-16, REQ-SEC-004: Mode 2 takes the agent-edge limits from the file named by NOEMA_AGENT_EDGE_LIMITS_FILE or the core does not start. A missing file, an unreadable
+// one and one with a zero setting each refuse, naming the setting; a complete file passes this step (the build then fails later for the Record logins it does not have
+// here). The values in the file are SYNTHETIC test inputs (AGENT-25), not settings.
+func TestModeTwoTakesItsAgentEdgeLimitsOrTheCoreDoesNotStart(t *testing.T) {
+	clk := clock.NewManual(apiEpoch)
+	idp := newMountIdP(t)
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"schema_version":"1.0","label":"SYNTHETIC","agent_token_lifetime_max_s":240,"proposal_signature_freshness_window_s":40,`+
+		`"proposal_signature_skew_s":10,"key_file_size_cap_bytes":65536,"max_keys":7,"max_delegations":9,"max_delegation_depth":1,"replay_retention_s":61}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	complete := write("limits-ok.json", `{"agent_requests":7,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`)
+	zero := write("limits-zero.json", `{"agent_requests":0,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`)
+	build := func(limits string) error {
+		e := envMap{EnvAgentIngressSettings: settings, EnvAgentKeyListDir: t.TempDir(), EnvInputRecordTimeout: "3s"}
+		for k, v := range idp.env {
+			e[k] = v
+		}
+		if limits != "" {
+			e[EnvAgentEdgeLimits] = limits
+		}
+		in, closer, err := buildAgentIngress(context.Background(), Env{Getenv: e.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil), nil)
+		if err == nil {
+			closer()
+			t.Fatalf("the build succeeded with no Record logins: %+v", in)
+		}
+		return err
+	}
+	for name, limits := range map[string]string{"no limits file named": "", "a file that is not there": filepath.Join(dir, "absent.json"), "a zero setting": zero} {
+		if err := build(limits); !strings.Contains(err.Error(), EnvAgentEdgeLimits) {
+			t.Errorf("%s: err %v, want it to name %s", name, err, EnvAgentEdgeLimits)
+		}
+	}
+	if err := build(complete); strings.Contains(err.Error(), EnvAgentEdgeLimits) {
+		t.Errorf("a complete limits file was refused at the limits step: %v", err)
+	}
+}
+
+// A2101: what the mount reads is what the file says, setting by setting (SYNTHETIC test inputs, AGENT-25).
+func TestTheMountReadsTheAgentEdgeLimitsFileAsGiven(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "limits.json")
+	if err := os.WriteFile(p, []byte(`{"agent_requests":7,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := agentEdgeLimitsOf(Env{Getenv: envMap{EnvAgentEdgeLimits: p}.get, ReadFile: os.ReadFile})
+	want := proposalgateway.Limits{AgentRequests: 7, AgentWindow: 11 * time.Second, TargetDenials: 5, DenialWindow: 13 * time.Second, SecurityEvents: 3, SecurityWindow: 17 * time.Second}
+	if err != nil || l != want {
+		t.Fatalf("read %+v, %v; want %+v", l, err, want)
 	}
 }

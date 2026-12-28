@@ -146,6 +146,7 @@ func us18Hash(seed string) string {
 
 // us18World is the rig. snap is the sealed snapshot the next evidence read answers with.
 type us18World struct {
+	keys            *sigtest.Ring // Trust's Ed25519 stand-in: it signs what the Writer writes and the store verifies it (A2276)
 	t               *testing.T
 	admin           *pgxpool.Pool
 	trust, evidence *pgxpool.Pool
@@ -204,7 +205,7 @@ func newUS18WorldBuilt(t *testing.T, terms trustport.ConfirmationPolicy, clk *cl
 	}
 	w := &us18World{t: t, admin: admin, explainerDSN: us18ExplainerDSN(t, admin, dsn), clk: clk, iss: edgetest.NewIssuer(t), terms: terms, remedy: remedy, packTextsOnly: packTextsOnly,
 		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
-	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode +
+	doc := `{"schema_version":"3.0","intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode +
 		`","slots":{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"` + us18Pack.Target + `"}}}`
 	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
 		confTenant, us18Intent, us18Pack.IntentNode, us18Hash("intent"), us18Corr, doc, apiEpoch.Add(-5*time.Minute)); err != nil {
@@ -212,7 +213,13 @@ func newUS18WorldBuilt(t *testing.T, terms trustport.ConfirmationPolicy, clk *cl
 	}
 	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, admin, "us18", nil, us18Signers()...)}
-	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}}
+	keys := sigtest.Synthetic("us18", "trust.ed25519.1")
+	w.keys = keys                                                 // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
+	requestVerifier, err := grants.NewVerifier(keys.Authoriser()) // A2276: the store verifies the request signature the Writer puts on it
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: requestVerifier}}
 	if remedy != nil {
 		w.stores.signApprovals(remedy.signer)
 	}
@@ -251,7 +258,6 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := sigtest.Synthetic("us18", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
 	logins, err := trustpg.NewPools(pools)
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +278,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 		w.reads = testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "record_read", confTenant)
 	}
 	freezes := trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: us18Begin{w.trust}, Reads: func(string) chain.Queryer { return w.reads }, Appender: app})
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Facts: facts, Signer: w.keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second, Reserver: &exposure.Meter{Rec: app}})
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +331,8 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: kindStores{confirmationStores: w.stores, Timeout: 10 * time.Second}, Answers: w.stores, // A1678: the route reads the requester's kind, as compose_confirmations.go wires it
+		Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
 	if w.remedy != nil {
 		cfg.Evidence = w.remedy.approval
 	}

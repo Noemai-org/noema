@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"slices"
 	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -28,6 +29,7 @@ var errConfirmPolicy = errors.New("cmd/core: the confirmation policy needs the v
 // packConfirmationPolicy is trustport.ConfirmationPolicy over the pack's CONFIRM rules.
 type packConfirmationPolicy struct {
 	requirements map[string]string
+	stepUp       map[string][]string // the actor kinds each capability's CONFIRM rule requires STEP_UP of (A1557); the real pack names none
 	ttl          time.Duration
 	// governed is the terms of the approval of each governed write the pack gives packet texts for (A1337); empty when the pack pins no packet labels or governs no write.
 	governed map[string]trustport.ConfirmationTerms
@@ -47,6 +49,10 @@ func newPackConfirmationPolicy(p *trustpack.Pack, ceiling time.Duration) (packCo
 	if err != nil {
 		return packConfirmationPolicy{}, err
 	}
+	stepUp, err := p.StepUpActorKinds()
+	if err != nil {
+		return packConfirmationPolicy{}, err
+	}
 	governed, err := governedTerms(p, ceiling)
 	if err != nil {
 		return packConfirmationPolicy{}, err
@@ -55,7 +61,7 @@ func newPackConfirmationPolicy(p *trustpack.Pack, ceiling time.Duration) (packCo
 	if err != nil {
 		return packConfirmationPolicy{}, err
 	}
-	return packConfirmationPolicy{requirements: reqs, ttl: ceiling, governed: governed, confirmed: confirmed}, nil
+	return packConfirmationPolicy{requirements: reqs, stepUp: stepUp, ttl: ceiling, governed: governed, confirmed: confirmed}, nil
 }
 
 // GovernedTerms is the terms of the approval of the governed write the stored intent asks for (A1337): the approver requirement, the expiry and the packet texts the pack gives that capability. A
@@ -64,7 +70,11 @@ func (c packConfirmationPolicy) GovernedTerms(ctx context.Context, a intake.Admi
 	if err := ctx.Err(); err != nil {
 		return trustport.ConfirmationTerms{}, err
 	}
-	return c.governed[a.RequestedCapability], nil
+	terms := c.governed[a.RequestedCapability]
+	if terms.Required { // BEN-39 P8 (A1557): a governed write's approval carries its capability's STEP_UP kinds too, so the step-up rule fails closed on both paths
+		terms.StepUpKinds = slices.Clone(c.stepUp[a.RequestedCapability])
+	}
+	return terms, nil
 }
 
 // Terms is the requirement of the capability the stored intent asks for (A370). A capability with no CONFIRM rule, and an intent that asks for none, are not asked for a confirmation.
@@ -76,7 +86,7 @@ func (c packConfirmationPolicy) Terms(ctx context.Context, a intake.AdmittedInte
 	if !ok || a.RequestedCapability == "" {
 		return trustport.ConfirmationTerms{}, nil
 	}
-	terms := trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl, Packet: c.confirmed[a.RequestedCapability]}
+	terms := trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl, StepUpKinds: slices.Clone(c.stepUp[a.RequestedCapability]), Packet: c.confirmed[a.RequestedCapability]}
 	// A1597, A1598: a CONFIRM rule on a write that moves no money still asks for the requirement of its own rule (SELF stays SELF), and its request carries the pack's non-monetary packet, so the answer
 	// rests on a stored packet as the database requires (0071). Any other capability keeps a request with no packet, byte for byte as before.
 	if g, ok := c.governed[a.RequestedCapability]; ok && g.Packet != nil && g.Packet.NonMonetary {
@@ -109,7 +119,7 @@ func (s confirmationStore) Latest(ctx context.Context, tenantID, principalID, in
 	if !found {
 		return trustport.StoredRequest{}, false, nil
 	}
-	out := trustport.StoredRequest{Request: rec.Request}
+	out := trustport.StoredRequest{Request: rec.Request, Signed: rec.Signed}
 	if rec.Answer != nil {
 		out.Answer = &trustport.StoredAnswer{EventID: rec.Answer.EventID, Event: rec.Answer.Event}
 	}

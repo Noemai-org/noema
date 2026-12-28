@@ -72,6 +72,8 @@ type Components struct {
 	packRoutes *packRouter
 	heldSlots  *heldSlots // Trust's view of the effect slots, plugged when the Execution side exists (EXE-05)
 	packFacts  map[string]intakeadapters.FactSource
+	// ownCapability is the node's own write as Trust reads it for each tenant (A1390), for Mode 2's builder (A2250). Nil when Trust is not wired: none is answered.
+	ownCapability ownCapabilityOf
 	// PolicyDocuments are the policy versions of the loaded packs, for the control references the reconstruction shows beside an applied rule (PCK-06, A1958). Not a component; nil without a pack.
 	PolicyDocuments []reconstruct.PolicyDocument
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
@@ -114,6 +116,9 @@ type Components struct {
 	// Proposals is the Mode 2 agent API (POST /v1/proposals, GET /v1/proposals/{proposal_id}; BEN-39 P6, A1679), its own agent authentication included. The two
 	// routes are always mounted with the edge; without it they refuse every request (Mode 2 off, A1499). Not a readiness component: Mode 2 is off by default.
 	Proposals http.Handler
+	// ConfirmationsUnbuilt names the key settings the confirmation route is missing (A2276): /readyz names each after "confirmation route" as "confirmation route: NAME missing" (fixed text, no value).
+	// Not a component.
+	ConfirmationsUnbuilt []string
 }
 
 // Env is the process's configuration source, injected so that tests do not touch the real environment. Nothing read through it has a default (AGENT-16).
@@ -229,6 +234,11 @@ func missing(c Components, api http.Handler) []string {
 		if p.name == "evidence" {
 			for _, n := range c.EvidenceUnbuilt {
 				names = append(names, "evidence: "+n+" missing")
+			}
+		}
+		if p.name == "confirmation route" {
+			for _, n := range c.ConfirmationsUnbuilt {
+				names = append(names, "confirmation route: "+n+" missing")
 			}
 		}
 		if p.name == "outcome watch" {
@@ -483,6 +493,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 			c.PackSets = wired.PackSets
+			c.ownCapability = ownCapabilityFrom(pack, c.packRoutes) // A2250: Mode 2's builder reads a node's own write as Trust does
 			if c.PolicyDocuments, err = heldPolicyDocuments(env, d.Pack, wired.PackSets); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -894,8 +905,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog, Obs: d.Obs,
-		AgentKeys: agentKeysOf(ingress)})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, AgentKeys: agentKeysOf(ingress), Log: c.AccessLog, Obs: d.Obs})
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -956,7 +966,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	rw.plug(clk, logger)
-	if c.Proposals, err = proposalHandler(ingress, nil, nil, ids, ids, clk); err != nil {
+	if c.Proposals, err = modeTwoHandler(ingress, c, surf, env, clk, ids); err != nil {
 		logger.Warn("Mode 2 is configured but not composed; the proposal routes refuse every request", "reason", err.Error()) // fixed text, no value
 		c.Proposals = nil
 	}

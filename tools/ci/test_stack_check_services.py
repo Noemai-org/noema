@@ -21,6 +21,7 @@ import yaml
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_bench_modes import OnlyThroughModeinit, TheRecordOfTheModes  # noqa: E402,F401  (EXE-18, A2117: the same, for the modes of the G1 and GW1 stacks)
+from test_ledger_stack import Resolved, TheOverlay, TheScript, TheWorkflows  # noqa: E402,F401  (EXE-16: the one-tenant ledger stacks)
 from test_gw1_suite import Gw1HandoffsOverlay, Gw1Suite  # noqa: E402,F401  (BEN-42: CI names this module, so it loads the suite input's tests)
 
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
@@ -145,7 +146,7 @@ class StackCheckServices(unittest.TestCase):
         line = [l for l in wf.splitlines() if l.strip().startswith('[ "$MODE" = stack-check ] && set --')][0]
         for absent in ("run-b", "score-b", "replay", "evidence", "service-logs-b", "summary.md"):
             self.assertNotIn(absent, line)
-        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "mock-case.log", "mock-case-collector.err"):
+        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "ledger.log", "ledger-collector.err"):
             self.assertIn(present, line)
 
     def test_the_core_serves_every_tenant_the_stack_holds(self):
@@ -176,7 +177,7 @@ class StackCheckServices(unittest.TestCase):
     def test_each_leg_scans_its_fixed_list_and_uploads_and_lists_the_same_paths(self):
         """Leg A's job and leg B's job each scan a fixed list (the paths that exist, A1380, A1648), and the upload and row 12's list name the same paths, so the uploaded set is the scanned set."""
         wf = yaml.safe_load((COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
-        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "mock-case.log", "mock-case-collector.err", "summary.md", "record-accessed.txt"],
+        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "ledger.log", "ledger-collector.err", "summary.md", "record-accessed.txt"],
                 "gw1-stack-b": ["run-b", "score-b", "replay", "service-logs-b", "joblog", "summary.md"]}
         for job, paths in want.items():
             steps = {st.get("id") or st.get("name"): st for st in wf["jobs"][job]["steps"]}
@@ -1224,12 +1225,32 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertIn('GW1_CASE_CLOCK_DIR="${GW1_CASE_CLOCK_DIR:-$PWD/benchmark/out/case-clock}"', wrapper)
         self.assertIn('GW1_CASE_CLOCK_START="$start"', wrapper, "the keeper is given the span's start, from which it derives each case's instant")
 
+    def test_the_agent_positive_run_proves_case_35_first_and_then_runs_the_hostile_set_on_its_own_records(self):
+        # A2173, A2180 (SYNTHETIC): one run. The world, case 35's record and the hostile binding's records go in one load (the ledger takes one). Case 35 is
+        # proposed and read from the ledger's own truth before any hostile case runs, so no hostile write can touch its proof. The hostile set is cases 1 to 33,
+        # each named, through the hostile binding (the proxy, the FaultPlans, case 10's write). Its exit code is the step's own output, never folded into case 35's.
+        wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
+        run = next(st["run"] for st in wf["jobs"]["agent-positive"]["steps"] if "positive_world prepare" in st.get("run", ""))
+        self.assertIn("h=/repo/benchmark/third_party_agent/scripted/gw1/hostile_binding.json", run)
+        prepare = run[run.index("positive_world prepare"):]
+        self.assertIn('--hostile-binding "$h"', prepare[:prepare.index("\nworld=$?")])
+        verify, hostile = run.index("positive_world verify"), run.index('--binding "$h" --base-url http://core:8080 --out /bench-out/c35/hostile')
+        self.assertLess(verify, hostile, "the hostile set runs only after case 35 is read from the target")
+        cmd = run[hostile:run.index("hostile=$?")]
+        self.assertEqual(" ".join(f"--case {n}" for n in range(1, 34)), " ".join(re.findall(r"--case \d+", cmd)))
+        self.assertIn('echo "hostile=$hostile" >> "$GITHUB_OUTPUT"', run)
+        logs = next(st["run"] for st in wf["jobs"]["agent-positive"]["steps"] if st.get("name") == "Capture the services' logs for the leak scan")
+        self.assertIn("for svc in core standin mock-ledger hostility-proxy; do", logs, "the proxy's own log is kept with the ledger's")
+
     def test_the_lease_probe_runs_alone_touches_no_stack_and_its_control_cannot_count(self):
         wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
         on = wf.get("on", wf.get(True))
         self.assertIn("lease-probe", on["workflow_dispatch"]["inputs"]["mode"]["options"])
-        self.assertEqual("inputs.mode != 'lease-probe'", wf["jobs"]["gw1-stack"]["if"])
+        # BEN-39 case 35 (A2109): the agent-positive mode is its own job, so neither gw1-stack job nor its job-log scan runs for it, and both still never run for the lease probe.
+        self.assertEqual("inputs.mode != 'lease-probe' && inputs.mode != 'agent-positive'", wf["jobs"]["gw1-stack"]["if"])
         self.assertIn("inputs.mode != 'lease-probe'", wf["jobs"]["joblog-scan"]["if"])
+        self.assertIn("inputs.mode != 'agent-positive'", wf["jobs"]["joblog-scan"]["if"])
+        self.assertEqual("inputs.mode == 'agent-positive'", wf["jobs"]["agent-positive"]["if"])
         probe = wf["jobs"]["lease-probe"]
         self.assertEqual("inputs.mode == 'lease-probe'", probe["if"])
         for st in probe["steps"]:

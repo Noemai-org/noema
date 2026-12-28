@@ -1788,8 +1788,8 @@ def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
-EXPLANATION_VOCABULARY_SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v1.json"
-FACT_PLACES = ("subject.identifier_suffix", "subject.time", "case.reference", "case.team", "case.committed_time")  # every pack fills these; subject.amount only a pack with amounts
+EXPLANATION_VOCABULARY_SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v2.json"
+FACT_PLACES = ("subject.identifier_suffix", "subject.time")  # every pack fills these; subject.amount only a pack with amounts
 FACT_SLOT = re.compile(r"\{fact:([^{}]*)\}")
 
 

@@ -54,7 +54,7 @@ type step struct {
 }
 
 // reader plays a scripted sequence per kind of query. It is used for decision-logic tables, including answers the real
-// mock-case cannot produce (two cases for one key); fault evidence comes from the end-to-end tests with real FaultPlans.
+// a real target cannot produce (two effects for one key); fault evidence comes from the end-to-end tests with real FaultPlans.
 type reader struct {
 	mu      sync.Mutex
 	byKey   []step

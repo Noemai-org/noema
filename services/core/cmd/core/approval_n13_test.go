@@ -77,15 +77,16 @@ func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]pac
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "n13", nil)}
 	stores := confirmationStores{}
 	for tenant, pool := range w.trust {
-		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
+		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: w.keys.V}
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant + "," + n13Other
-	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: stores, Answers: stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: func(tenant, id string) {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		w.cont = append(w.cont, tenant+"/"+id)
-	}}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: kindStores{confirmationStores: stores, Timeout: 10 * time.Second}, Answers: stores, // A1678: the route reads the requester's kind, as compose_confirmations.go wires it
+		Clock: w.clk, Timeout: 10 * time.Second, Continue: func(tenant, id string) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.cont = append(w.cont, tenant+"/"+id)
+		}}
 	err := composeApprovalEvidence(env, w.clk, one, sets, w.keys, &cfg)
 	if err != nil || cfg.Evidence == nil {
 		t.Fatalf("the gate: %v, %v", cfg.Evidence, err)
@@ -124,10 +125,17 @@ func (w *n13World) requestFor(tenant, n, capability string) n13Request {
 	if r.binding, err = confirm.BindingHash(b); err != nil {
 		t.Fatal(err)
 	}
+	// A1678: the route reads the requester's kind from the stored intent the request names, so the request names a person's admitted intent (intent-object.v3, no kind).
+	intent := `{"schema_version":"3.0","intent_id":"int_N13` + n + `","tenant_id":"` + tenant + `","correlation_id":"corr_N13I` + n + `","version":1,"status":"VALIDATED","intent_node":"syn.change"}`
+	if _, err := w.admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, 'syn.change', $3, $4, $5::jsonb, now())`,
+		tenant, "int_N13"+n, b.IntentHash, "corr_N13I"+n, intent); err != nil {
+		t.Fatalf("the intent: %v", err)
+	}
+	sig, kid := requestSignature(t, w.keys, tenant, r.id, b.PrincipalID, b.PrincipalID, "int_N13"+n, r.binding, r.packet, b.CapabilityID, "MAKER_CHECKER", expires)
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at)
-		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14)`,
-		tenant, r.id, "int_"+n, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, r.packet, r.binding, expires); err != nil {
+		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at, signature, sig_key_id)
+		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14, $15, $16)`,
+		tenant, r.id, "int_N13"+n, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, r.packet, r.binding, expires, sig, kid); err != nil {
 		t.Fatalf("the request: %v", err)
 	}
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO approval_packet (tenant_id, confirmation_request_id, packet_hash, packet_json) VALUES ($1, $2, $3, $4)`, tenant, r.id, r.packet, string(raw)); err != nil {

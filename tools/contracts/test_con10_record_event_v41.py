@@ -57,6 +57,9 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
             values = rest["$defs"][name]["enum"]
             self.assertEqual(values[-1], value)
             rest["$defs"][name] = dict(rest["$defs"][name], enum=values[:-1])
+        kinds = rest["$defs"]["SecurityKind"]["enum"]
+        self.assertEqual(kinds[-1], "ANCHOR_CORRECTED")  # a kind of SECURITY_EVENT added in place (REC-07, REQ-AUD-007; AGENT-15), not an event type; minor 4.14's value follows it
+        rest["$defs"]["SecurityKind"] = dict(rest["$defs"]["SecurityKind"], enum=kinds[:-1])
         description = rest["$defs"]["GrantVoidReason"]["description"]
         self.assertEqual(description.count(" Minor 4.14 adds CIRCUIT_OPEN"), 1)
         rest["$defs"]["GrantVoidReason"]["description"] = description.partition(" Minor 4.14 adds CIRCUIT_OPEN")[0]

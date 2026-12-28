@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -77,7 +77,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-agent-ingress-up bench-agent-mcp-up bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -96,15 +96,6 @@ bench-test: bench-venv
 bench-reproduce: bench-venv
 	test -n "$(BENCH_OUT)" && rm -rf "$(BENCH_OUT)/reproduce"
 	$(BENCH_PY) -m benchmark.generator reproduce --seed $(BENCH_SEED) --out $(BENCH_OUT)/reproduce --summary $(BENCH_OUT)/reproduce-summary.txt
-
-# mock-case (ENV-08): the synthetic case system. Tests run against a real PostgreSQL; scripts/test.sh starts a
-# throwaway server unless MOCK_CASE_TEST_DATABASE_URL points at one.
-env-mock-case-test:
-	synthetic/mock_case/scripts/test.sh -race ./...
-	cd synthetic/mock_case && test -z "$$(gofmt -l .)" && go vet ./...
-
-env-mock-case-build:
-	docker build -t noema-mock-case:dev synthetic/mock_case
 
 # Hostility proxy (ENV-09): the Go standard library only, so its tests need no database.
 env-proxy-test:
@@ -154,7 +145,7 @@ bench-audit-token:
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
 
-# The oracle client and every translated fault plan against a real mock-case and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
+# The oracle client and every translated fault plan against a real mock-ledger and PostgreSQL. Needs go and PostgreSQL server binaries on this machine.
 bench-live: bench-venv
 	$(BENCH_PY) -m benchmark.oracle_client.live_check
 
@@ -338,10 +329,24 @@ bench-modes-check:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
 
+# BEN-39 P10 (A1730, A1684): the bench stack with Mode 2 mounted (deploy/compose/bench-agent-ingress.yml). The key-list directory is made first, because the core's
+# bind of it never creates a host path; the scripted harness writes the lists into it. Everything else is bench-up's.
+bench-agent-ingress-up:
+	mkdir -p $(BENCH_OUT)/agent-keys
+	$(MAKE) bench-up BENCH_OVERLAY="$(BENCH_OVERLAY) -f deploy/compose/bench-agent-ingress.yml"
+
 # A2253 (as bench-gw1-stack.yml does, A1346, A1351): the kit measures the governed writes against the mocks it starts itself, and the ops route takes what it measured. Before that no governed write is granted. Not as root: PostgreSQL refuses it.
 bench-gw1-qualify:
 	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
 	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
+
+# BEN-39 M2 (A1743, A2114): the same, with the MCP facade (deploy/compose/bench-agent-mcp.yml). The Mode 2 TLS material is made fresh first (deploy/compose/mode2_tls_local.sh: one
+# run, at most 24 hours, each file then mounted into one container). The MCP revision has no default (the M1 [OPEN]): give NOEMA_MCP_PROTOCOL_VERSION, or the stack does not start.
+bench-agent-mcp-up:
+	@test -n "$(NOEMA_MCP_PROTOCOL_VERSION)" || { echo "bench-agent-mcp-up: NOEMA_MCP_PROTOCOL_VERSION is required (the MCP revision is the M1 [OPEN]; no default)" >&2; exit 2; }
+	sh deploy/compose/mode2_tls_local.sh
+	mkdir -p $(BENCH_OUT)/agent-keys
+	$(MAKE) bench-up BENCH_OVERLAY="$(BENCH_OVERLAY) -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-mcp.yml"
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down
