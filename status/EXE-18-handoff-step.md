@@ -31,3 +31,13 @@ A handoff whose target is not resolved (an ESCALATE at T7) gets no grant, becaus
 ## Pre-work for the next agent
 - Exact next step: wire `HandoffSteps` from the served packs and bind the plan step to the tenant's setting (`feat/EXE-18-handoff-plan`).
 - Files to read first: `trust/intake/handoff_step.go`. Do not touch: T1 to T8.
+
+# Session 2026-12-28 · EXE-18 handoff step (IO, review findings on #1715 at head `47ca84e0e`)
+
+| Finding | Answer |
+|---|---|
+| EL P1 (25 Dec) and SR (24 Dec): the body and this file say "the kill switch on" is tested; no test in the diff does | Added `TestTheKillSwitchStopsADeclaredHandoffStepAtT3` (`trust/intake/handoff_step_test.go`): with writes disabled for the tenant a declared handoff step stops at T3 with `UNKNOWN` / `WRITES_DISABLED`, nothing else evaluated; with the switch on the same step goes on and the switch is asked once. The claim was true, so the test passes at once (it is not a red). It was run against two hand mutants, both killed: the `!enabled` refusal at T3 made unreachable (`gates.go`, `if !enabled && false`) and a verified step not treated as a write (`needs = d != nil && false`; the first failing line is `handoff_step_test.go:308`, "writes disabled: UNKNOWN [INTERNAL_ERROR], want UNKNOWN [WRITES_DISABLED]"). |
+| EL P2 and SR (24 Dec) (`gates_t7_t9.go:193-198`): `EvidenceUnavailable` and an empty snapshot return before `handoffStep` is asked, so a handoff with unavailable evidence is escalated again; contradicts the "missing evidence" half of `TestAHandoffRecordsStaleAndMissingEvidenceAsItIsAndGoesOn`'s name | Not fixable in this PR: #1724 carries the fix and the two merge together (HO, A2184: noema#1724 fixes the T12 clock and this early return). It fails closed (no handoff sent, an escalation instead). SR2 found no non-test code that sets `EvidenceUnavailable` true. I did not rename the test (a rename is not a fix, and a test is never weakened). |
+| EL P2 (`steps_t10_t12.go:367-378`): a clock that cannot be evaluated fails the step before the exemption | Same: #1724. Fail-closed, not a safety issue. |
+| SR2 conditions 1 and 2: merge together with #1724; rebuild on `main` (base #1712 conflicts and will not merge) | Not fixable by IO: HO's rebuild once release A (#1787) is in `main` (A2184, A2185). The branch is stacked on the join #1712; this push does not change that. |
+| Codex (the handoff exemption must not bypass kill switch, ownership, budget) | The kill switch is now tested (above); T1 to T8, policy, the dispatch budget and T13 to T15 are unchanged (this file's risks section); the budget is held by `TestAHandoffIsNotStoppedByAClockAndItsBudgetHolds`. |
