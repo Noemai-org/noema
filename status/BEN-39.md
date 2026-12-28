@@ -881,3 +881,15 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: the Architect or Founder names the five event types and says whether the `POLICY_EVALUATED` refusal is for Mode 2 bodies only; then a red test in `record/reconstruct` first. The UI-facing view (alternative (a)) is its own PR afterwards.
 - Files to read first: `contracts/schemas/reconstruction.v5.json`, `services/core/record/reconstruct/project.go`, `payload_allow.go`.
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1589: SR2's survivors and carried note; the base and `main` have moved)
+
+## Session summary
+- What changed (PR noema#1589): `understanding/proposal/builder.go` (a Party surface form that holds an invisible format character, `unicode.Cf`, is refused as PARAM_VALUE, as a control character already was; SR2's and SR's carried note on `builder.go:318`) and two tests of `submit` itself. Red `5618c1777`: `TestA2277ACounterpartyWithAnInvisibleFormatCharacterIsRefused` (first failing assertion: `builder_party_format_test.go:23: left-to-right isolate: err = <nil>, want PARAM_VALUE`; red not observed in CI: queue, A770). Known cost: a name that holds a zero-width non-joiner or joiner is refused too, which fails closed; a pack owner can ask to allow them.
+- SR2's surviving mutant (the closed check inside `submit` is not covered because `Start` checks `isClosed()` first): `TestSubmitRefusesAJobAfterTheShutdownBegan` and `TestSubmitTakesAKeyThatIsInFlightWithoutRunningItTwice` call `submit` itself. The mutant "closed check off" now fails the first (it sends on a closed queue and panics). No product change.
+- Not done, and why: merging `claude/ben-39-p6-routes` (#1588, which merged `main` at `42f76176a`) and `main` (#1830 is on it) into this branch conflicts in 11 files of `cmd/core` (`compose.go` 6 hunks, `wire_gateway_start.go`, `execution_side.go`, `compose_writepath.go`, `wire_decisions_confirmations.go`, tests): both sides restructured the same functions (`plugEscalationPlan` and `rw.plug`; `submit` and main's `enqueue` with a `taken` result; `StepUpKinds` and `Packet` in the confirmation terms). That is a conflict in meaning in Tier 1 wiring; the owner resolves it and SR reads the result (A1224). IO did not guess.
+- Tests added (REQ-INP-003, REQ-API-001): the three above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: BO2 merges `origin/claude/ben-39-p6-routes` and `origin/main` into this branch (no rebase) and resolves the 11 files; SR re-reads the non-test logic.
+- Do not touch: the Founders' limit values.
