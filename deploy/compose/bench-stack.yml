@@ -80,30 +80,12 @@ secrets:
   core_admin_ed25519_seed_1:
     file: ./secrets/core_admin_ed25519_seed_1
 services:
-  # A714 (interim): in the bench profile mock-case delivers its webhooks through the relay's path (A682). The relay's own one synthetic signing secret (webhook_relay_credentials, written by
-  # webhook-relay-credentials) is the shared SYNTHETIC secret file for both ends, mounted into mock-case read-only; the relay trusts mock-case's signature there and nowhere else. The
-  # settings are both set or neither (mock-case refuses one alone). No other profile carries them: ci, dev and demo have no mock-case sender settings and no mount.
-  mock-case:
-    environment:
-      MOCK_CASE_WEBHOOK_TARGET_URL: http://webhook-relay:8090/webhooks
-      MOCK_CASE_WEBHOOK_SIGNING_SECRET_FILE: /run/mock-case/webhook/signing_secret
-    volumes:
-      - webhook_relay_credentials:/run/mock-case/webhook:ro
-    depends_on:
-      webhook-relay-credentials:
-        condition: service_completed_successfully
   core:
     environment:
       NOEMA_STANDIN_URL: "http://hostility-proxy:8080"
       NOEMA_STANDIN_TENANT_ID: "${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
       NOEMA_STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
-      # The case service the core reads (A1094): mock-case's case API with the core's own SYNTHETIC read credential (GET only), from a volume that holds nothing else. Never the
-      # runtime credential and never the bench one, which opens the oracle (TEN-01). The core reads these once the case source is composed (noema#1292).
-      NOEMA_CASE_URL: "http://mock-case:8090"
-      NOEMA_CASE_READ_TOKEN_FILE: /run/case-read/token
-      # A1223: the Execution side (Dispatcher, Revalidator) reads its own SYNTHETIC credential, never the read one: mock-case's execution credential (GET and the connector's two case writes), from a volume that holds nothing else.
-      NOEMA_CASE_EXECUTION_TOKEN_FILE: /run/case-exec/token
       # The session settings of the protected /v1 API (EDG-01; all six or none, no defaults, AGENT-16): the synthetic IdP's PUBLIC key under its key id, the audience, the one tenant,
       # the pack's session limits, and the body limit, which a person gives at dispatch (no value is approved in the repository). `make bench-tokens` makes the key pair under
       # $NOEMA_BENCH_OUT/idp: the core mounts the public key only, never the private key or the issuer binary, which only the runner reads.
@@ -147,11 +129,6 @@ services:
       NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
       NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
       NOEMA_EVIDENCE_SOURCE_FINALITY: "fin.src.settlement"
-      NOEMA_EVIDENCE_SOURCE_CASE: "fin.src.case_system"
-      NOEMA_EVIDENCE_SOURCE_COMPLAINT: "fin.src.case_system"
-      NOEMA_EVIDENCE_CASE_KIND: "fin.case"
-      NOEMA_EVIDENCE_COMPLAINT_KIND: "fin.complaint_ref"
-      NOEMA_EVIDENCE_MAX_LIST_BYTES: "65536"
       # trust.Candidates and trust.Ownership read the stand-in above (A935); the candidate labels take each currency's exponent from the contract table, never from code (M1).
       NOEMA_CURRENCIES_FILE: /run/contracts/currencies.json
       # A754: how long the Evidence Layer waits for its Record append (ms), bench only, no default in code (AGENT-16).
@@ -258,7 +235,6 @@ services:
       # STM-04: the bench Temporal requires a client certificate; the key is the copy core-temporal-tls-init makes (mode 0400, the core's user).
       NOEMA_TEMPORAL_TLS_CERT_FILE: /run/tls/temporal-core.crt
       NOEMA_TEMPORAL_TLS_KEY_FILE: /run/temporal-tls-key/temporal-core.key
-      NOEMA_TRUST_ESCALATION_GRAPH: fin.graph.escalate
       NOEMA_TRUST_GRANT_LIFETIME_MS: "600000"
       NOEMA_TRUST_RECORD_LIFETIME_MS: "600000"
       NOEMA_TRUST_TX_TIMEOUT_MS: "10000"
@@ -270,7 +246,6 @@ services:
       NOEMA_EXPLAINER_SOURCE_LABEL: "Synthetic core ledger"
       NOEMA_EXPLAINER_ZONE: "Africa/Lagos"
       NOEMA_EXPLAINER_LOOKBACK_HOURS: "720" # SYNTHETIC bench value: how far back the explainer searches for the resolved transaction (A1047)
-      NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
       NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"
     volumes:
       - ../../packs:/run/packs:ro
@@ -299,8 +274,6 @@ services:
       - input_hash:/run/input-hash:ro
       - standin_runtime_credential:/run/standin/runtime:ro
       - standin_principal_key:/run/standin/principal:ro
-      - mock_case_read_credential:/run/case-read:ro
-      - mock_case_execution_credential:/run/case-exec:ro
       - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/public.pem:/run/idp/public.pem:ro
       - ../../packs/fintech/limits/session_limits.json:/run/idp/session_limits.json:ro
     depends_on:
@@ -328,8 +301,6 @@ services:
         condition: service_completed_successfully
       tenant-init-admin:
         condition: service_completed_successfully
-      mock-case:
-        condition: service_healthy
       hostility-proxy:
         condition: service_healthy
       standin:
@@ -512,6 +483,7 @@ services:
       PGUSER: postgres
       PGPASSFILE: /run/operator-dsn/pgpass
       NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      NOEMA_TENANT_TIMEZONE: "Africa/Lagos" # GOV-08 (A2172): the synthetic demo tenants' time zone, the same as the pack's tenant_zone and NOEMA_EXPLAINER_ZONE. Tenant data: the core holds no zone.
     depends_on:
       postgres:
         condition: service_healthy
@@ -880,7 +852,7 @@ services:
       - ./secrets/tls/temporal-cli.key:/run/tls/temporal-cli.key:ro
     healthcheck:
       test: ["CMD-SHELL", "temporal operator cluster health --address $$(hostname -i):7233 --tls --tls-ca-path /run/tls/ca.crt --tls-server-name temporal --tls-cert-path /run/tls/temporal-cli.crt --tls-key-path /run/tls/temporal-cli.key"]
-  # The runner writes the suite, the run and the score into the same directory the model writes its cost files to, and reads the live mock-case log from it.
+  # The runner writes the suite, the run and the score into the same directory the model writes its cost files to, and reads the write target's live log from it.
   # The invoking user, so the files on the host are theirs. NOEMA_BENCH_* are set by `make bench-up`.
   bench-runner:
     user: "${NOEMA_BENCH_UID:?set by make bench-up}:${NOEMA_BENCH_GID:?set by make bench-up}"

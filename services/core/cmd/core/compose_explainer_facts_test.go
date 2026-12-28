@@ -12,9 +12,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 )
 
-const factsVocabulary = `{"schema_version":"1.0","pack_id":"tst","label":"SYNTHETIC","fact_kinds":[
- {"id":"item.amount","grouping":"subject.amount","unit_ref":"XTA"},{"id":"account","grouping":"subject.identifier_suffix"},{"id":"item.time","grouping":"subject.time"},
- {"id":"case.ref","grouping":"case.reference"},{"id":"case.team","grouping":"case.team"},{"id":"case.clock","grouping":"case.committed_time"}],
+const factsVocabulary = `{"schema_version":"2.0","pack_id":"tst","label":"SYNTHETIC","fact_kinds":[
+ {"id":"item.amount","grouping":"subject.amount","unit_ref":"XTA"},{"id":"account","grouping":"subject.identifier_suffix"},{"id":"item.time","grouping":"subject.time"}],
  "identifier_suffix_word":{"en":"ending"}}`
 
 const factsPackWith = `{"schema_version":"2.0","pack_id":"tst","understanding":{"locales":[{"code":"en-XT"}]},
@@ -37,7 +36,7 @@ func TestTheFactsConfigIsMadeFromTheVocabularyTheUnitsAndTheLocaleFormatsOfThePa
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Kinds.Amount != "item.amount" || cfg.Kinds.CaseTeam != "case.team" || cfg.Zone != zone || cfg.Units["XTA"].MinorExponent != 2 || cfg.Formats.Suffix != "ending {digits}" {
+	if cfg.Kinds.Amount != "item.amount" || cfg.Kinds.Time != "item.time" || cfg.Zone != zone || cfg.Units["XTA"].MinorExponent != 2 || cfg.Formats.Suffix != "ending {digits}" {
 		t.Errorf("config %+v", cfg)
 	}
 }

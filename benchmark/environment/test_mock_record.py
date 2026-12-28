@@ -1,5 +1,5 @@
 """ENV-25 (A861, A862), REQ-ENV-013, REQ-ENV-008, INV-14, INV-22. RED FIRST: `synthetic/mock_record` (the Vellum Communications record service) does not exist yet; these tests say what its build must meet.
-They read files only and send nothing. Pattern: `synthetic/mock_case` and `deploy/compose/services/mock-case.yml`. SYNTHETIC (AGENT-25)."""
+They read files only and send nothing. Pattern: `synthetic/mock_ledger` and `deploy/compose/services/vellum-bank.yml`. SYNTHETIC (AGENT-25)."""
 import json
 import re
 import subprocess
@@ -133,7 +133,7 @@ class Credentials(unittest.TestCase):
         self.assertEqual([], credential_step_offenders(config, (ROOT / "deploy" / "compose" / "vellum-bank" / "init.sh").read_text(encoding="utf-8")))
 
     def test_the_truth_listener_is_on_the_bench_network_only(self) -> None:
-        """A861: a truth interface for the benchmark only (as mock-case's `bench_net` listener)."""
+        """A861: a truth interface for the benchmark only (as mock-ledger's `bench_net` listener)."""
         text = read(SERVICE / "README.md")
         self.assertRegex(text, r"(?is)truth.*bench_net")
         self.assertIn("bench_net", read(COMPOSE))

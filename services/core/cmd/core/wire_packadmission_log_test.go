@@ -12,7 +12,7 @@ import (
 // A1469 (diagnostic, SYNTHETIC): a refused pack declaration is logged with the tenant, the declared ref and the refs the tenant is bound to, which are pack refs and never a message or a value.
 func TestARefusedPackAdmissionLogsTheTenantTheDeclaredAndTheBoundRefs(t *testing.T) {
 	reg := newPackRegistry(packParts{Ref: "legacy@1.0.0", Required: fixedRequiredNone{}})
-	if err := reg.bind(map[string]packset.Set{"ten_two": realSet(t)}, testPackLimits, nil, func(tenant string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil }); err != nil {
+	if err := reg.bind(map[string]packset.Set{"ten_two": realSet(t)}, testPackLimits, func(tenant string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer

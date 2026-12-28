@@ -13,7 +13,7 @@ func TestTheUnresolvedSubjectIsUnknownUnderTheConfiguredKinds(t *testing.T) {
 	rows := goodRows()
 	rows.SubjectRef = ""
 	f := newWorld(t, rows, func(c *rowreader.Config) {
-		c.Facts.Kinds = factsource.Kinds{Amount: "order.total", Suffix: "order.holder", Time: "order.placed", CaseRef: "ticket.ref", CaseTeam: "ticket.team", CaseClock: "ticket.due"}
+		c.Facts.Kinds = factsource.Kinds{Amount: "order.total", Suffix: "order.holder", Time: "order.placed"}
 	}).facts(t)
 	got := map[string]string{}
 	for _, u := range f.Unknowns {
