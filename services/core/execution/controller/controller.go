@@ -242,6 +242,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	switch {
 	case spend.Replay:
 		return Outcome{Replayed: true}, nil
+	case spend.Expired:
+		return c.void(ctx, g, VoidExpired) // the grant expired between E2 and its commitment (A2079): nothing was spent or sent
 	case spend.WritesDisabled:
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
@@ -277,10 +279,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		req.ExpectedFrom = g.TargetVersions
 	}
 	dispatchedAt := c.Clock.Now()
-	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
-	result := c.Out.Dispatch(dctx, req)
-	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
-	cancel()
+	result, callerLeft := c.send(ctx, req, expires, dispatchedAt, time.Duration(step.TimeoutMS)*time.Millisecond)
 	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
@@ -532,3 +531,31 @@ var policyShape = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]
 // policyBound reports whether v has the form the grant contract requires. Only then can it be compared; equality of two malformed values
 // proves nothing, so it fails closed.
 func policyBound(v string) bool { return policyShape.MatchString(v) }
+
+// send is E9's one call to the target, bounded by the commitment's deadline (A2080; design v4.3 §11.2; INV-03, AGENT-08). The deadline a commitment carries is the grant's
+// own expires_at, read at E2: no other send-by value exists in the product (A2101). The time left is measured on the clock interface, the same clock as E2 and the spend,
+// so a process that froze after the commitment and wakes past the deadline before this check sends nothing; and the call's own time limit is the shorter of the step's
+// timeout and the time left, so a request still in flight at the deadline is abandoned by its context.
+//
+// What this does not close (Codex on #1857): a process that freezes inside Dispatch, after its last look at the context and before the request's bytes leave, can still
+// send them after the deadline. No check made in Noema's process can stop that. Only the target can, by refusing an expired or superseded request atomically with the effect,
+// or by honouring the effect's idempotency key so that a late first send and a later attempt make one effect. Which of these the guarantee rests on is the Architect's decision
+// (status/ING-17-commit-check.md).
+//
+// A send that is not made is recorded as the transport's timeout, which classifies as OUTCOME_UNKNOWN (Classify): the attempt is spent, the receipt says nothing is known,
+// and Outcome settles it by the idempotency key, as it does after a crash between the spend and the send. Nothing is retried here (no retry without a new grant).
+func (c *Controller) send(ctx context.Context, req DispatchRequest, deadline, now time.Time, stepTimeout time.Duration) (TransportResult, bool) {
+	left := deadline.Sub(now)
+	if left <= 0 {
+		c.Metrics.countLateSendRefused()
+		return unsentAfterDeadline(), true // nothing was sent, so the result says nothing about the target: the circuit's call is given back, not counted as its failure
+	}
+	if stepTimeout < left {
+		left = stepTimeout
+	}
+	dctx, cancel := context.WithTimeout(ctx, left)
+	defer cancel()
+	result := c.Out.Dispatch(dctx, req)
+	// Read before our own cancel: only the caller's context can have ended it this way; the step's own timeout (or the grant's deadline) ends it otherwise.
+	return result, errors.Is(dctx.Err(), context.Canceled)
+}
