@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -11,6 +12,7 @@ import (
 )
 
 // handoffGraphVersion is the version of the one-step graph below. It is part of the plan's hash: a change of the params needs a new one, or a grant in flight would name a plan nobody can form again.
+// TestTheHandoffParamsArePinnedToTheGraphVersion fails when the list below or this version changes without the pin beside it.
 const handoffGraphVersion = "1.0.0"
 
 // handoffParams is the closed parameter list of a delivery, each with Trust's own fact that fills it (REQ-TRU-010; A1853, A1854, A1884). No owner, queue, priority, clock, amount or text can be added by a
@@ -30,9 +32,15 @@ type handoffPackGraph struct{ deliveries []string }
 
 var _ plangraphs.Pack = handoffPackGraph{}
 
+// errOneDelivery is the refusal of a graph for no delivery or for more than one: the one step has one node id, so two steps would make a plan hash and a step index ambiguous (EL P2 on noema#1717).
+var errOneDelivery = errors.New("handoff graph: exactly one declared delivery is needed")
+
 func (g handoffPackGraph) ActionGraph(ctx context.Context, intentNode string) (plangraphs.PackGraph, error) {
 	if err := ctx.Err(); err != nil {
 		return plangraphs.PackGraph{}, err
+	}
+	if len(g.deliveries) != 1 {
+		return plangraphs.PackGraph{}, errOneDelivery
 	}
 	out := plangraphs.PackGraph{IntentNode: intentNode, GraphVersion: handoffGraphVersion}
 	for _, id := range g.deliveries {
