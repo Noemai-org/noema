@@ -55,3 +55,12 @@ Assertions changed, none dropped silently:
 - `test_cases_dir.py::test_a_folder_inside_this_repository_is_refused`: was `assertIn("outside", out)`, now `assertIn("SuiteError (refused)", out)`.
 - `test_cases_dir.py::test_the_repositorys_own_heldout_path_is_still_refused` is unchanged (that refusal comes from an earlier hand-written guard, not the loader; it echoes the path the person typed).
 - `test_custodian_paths.py`: two tests (`test_a_repeated_key_does_not_print_the_key`, `test_a_manifest_value_that_fails_its_schema_is_not_printed`) gained an assertion on the loader's own message (`loader_message`), added because the command no longer shows it, so the plant `echoes_values` still turns them red. Nothing removed.
+
+# Session 2026-12-28 · BEN-29 · BO1 fork (Founder order of 28 Dec 2026; [#1930](https://github.com/Noemai-org/noema/pull/1930))
+
+## Reviewers who open no oracle-named path (A2328)
+`custodian.py` and `suite.py` import nothing from `benchmark.oracle_client`. `test_custodian_no_oracle.py` imports them in a fresh interpreter in which that package is a blocked name (a stub, never the real package), runs the loader over a synthetic empty folder (refused as a loader error) and formats a synthetic summary (the scenario's own words never reach the console). A hand mutant (`custodian` importing `benchmark.runner.api`, which imports the oracle client) turns it red.
+What this does NOT do: `benchmark.runner.__main__` imports the oracle client at module level on `main` for every run, and the tests that go through `main` (`test_cases_dir`, `test_custodian_console`, `test_custodian_paths`) need the package present. That import is main's, not this PR's; making it lazy would change every run's start-up and is a refactor of its own. Open for EXE-16 or IL, with this recommendation: move `JsonClient`, `HttpError`, `TransportError` and `read_secret` (the HTTP helpers) out of the package named for the oracle, so that no runner module imports an oracle-named package for plain HTTP.
+
+## Attack pass (what I tried)
+Reading a held-out value from the console or an error: the loader error prints its class and kind only (earlier in this task), a quoted value is replaced by `<value>`, and a run exception prints its class only. A folder named `benchmark-heldout`, a folder inside the checkout, a link, a pipe: refused (the path tests, unchanged). A synthetic marker value in a loader error never reaches stdout or stderr (`test_cases_dir`). No result of mine opens or lists an oracle-named path.
