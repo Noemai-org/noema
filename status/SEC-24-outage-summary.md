@@ -98,3 +98,24 @@ Try-to-break pass: a clock that jumps back (end before start refused, outage sta
 - Open questions (Architect): the second-core waiting set (a database read at each recovery, or accept a late end).
 - Files to read first: `platform/signoutage/README.md`, `record/outage/tracker.go`, `execution/controller/recover.go`.
 - Do not touch: merged migrations 0013, 0072; the SYNTHETIC timing values.
+
+## Session 2026-12-28 · SEC-24 · adversarial pass on the tracker gap (the Architect's order of 28 Dec 2026, Interim)
+
+The gap: the outage tracker (`record/outage`) is not composed in `cmd/core`, so every writer (`chain.Appender`, `recorder`, `controller`) runs with `Outage == nil` in the shipped core. What I tried, and what I found:
+
+| Attempt | Result |
+|---|---|
+| Refusal with no tracker: does the writer still refuse (INV-07)? | Yes. `Append` returns the signing error, the transaction rolls back, no row is left. New test `TestAWriterWithNoTrackerStillRefusesAndWritesNothing`. Mutant (`Append` returns nil on a signing failure) is caught. |
+| A tracker that fails on every call: can it hide the refusal or make the work look done? | No. `signoutage.Join` keeps both errors visible to `errors.Is`; a failing `Recovered` does not fail the append that signed. New test `TestAFailingTrackerNeverHidesTheRefusalNorTurnsItIntoSuccess`. Mutant (`Join` returns only the report error) is caught. |
+| Two cores, one per-process `waiting` set | By design the outage and its counts live in the table; the set only skips a database call. A core that restarted reloads it (`TestARestartMidOutageStillWritesOneSummary`); two sweepers write one event (`TestDoubleRecoveryAndTwoSweepersWriteOneEvent`). |
+| Crash between Refused and Settle; at each step of Settle | Covered, one event, nothing lost (`TestACrashAtEachStepOfSettleLosesNothingAndWritesOneEvent`). |
+| Recovered racing Refused of the same class | Covered (`TestARefusalThatLandsDuringARecoveryOfTheSameClassIsNotForgotten`). |
+| Clock skew (end before start) | Refused, outage stays open (`TestAnEndBeforeTheStartIsRefusedAndTheOutageStaysOpen`). |
+| Wrong tenant / class outside the set / replayed Settle | Covered (`TestWrongTenantIsRefused...`, `TestAClassOutsideTheSetIsNeverCounted`, double settle). |
+| Huge count | Not tested: the columns are bigint, and 2^63 refusals are unreachable in a test. Open point, no known defect. |
+
+Finding: the gap is a visibility gap only. With no tracker in the core, a signing outage refuses work exactly as before and is logged by the caller, but no SIGNING_OUTAGE_RECOVERED summary reaches the Record, so REQ-AUD-001's after-the-fact summary does not exist in production until the tracker is composed. Nothing can turn a refusal into a success. I did not build the composition (not asked).
+
+Open, named follow-up: compose `outage.Tracker` in `cmd/core` (a login per tenant for the emitter, the call timeout from configuration with no default, the sweeper calling `Settle`). Owner: the Architect to assign (EXE/SEC task).
+
+Local note: with the pgsodium shim, `TestAFailedAppendLosesNothingAndIsRetried/lie` fails because the shim's signature verification always returns true; it is a shim artifact, not a code defect (CI uses the real extension). Not observed in CI: queue.
