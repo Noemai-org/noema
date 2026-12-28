@@ -129,7 +129,8 @@ const (
 const ApproverRole = "approver"
 
 const (
-	requirementSelf  = "SELF"
+	// RequirementSelf is the requirement that the requester answers for themselves; the confirmation route reads it from here.
+	RequirementSelf  = "SELF"
 	requirementMaker = "MAKER_CHECKER"
 	rolePrefix       = "ROLE:"
 )
@@ -157,7 +158,7 @@ func eligible(req Request, ev Event) bool {
 		return false
 	}
 	switch {
-	case req.Requirement == requirementSelf:
+	case req.Requirement == RequirementSelf:
 		return ev.ApproverID == req.RequesterID
 	case req.Requirement == requirementMaker:
 		return req.RequesterID != "" && ev.ApproverID != req.RequesterID && holds(ev.ApproverRoles, ApproverRole)
