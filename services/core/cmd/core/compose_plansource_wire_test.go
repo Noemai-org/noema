@@ -24,7 +24,7 @@ var boundCapability = firstPackID("cap.create_escalation_case")
 // psV2Pack is the real synthetic pack written as a pack.v2 (its `revalidation_reads` as objects), from the bytes the manifest verified.
 func psV2Pack(t *testing.T) *trustpack.Pack {
 	t.Helper()
-	v := tiVerified(t)
+	v := workItemsVerified(t) // the frozen pack: its ungoverned writes are what this source must read without a governed declaration
 	var m map[string]any
 	if err := json.Unmarshal(v.Pack, &m); err != nil {
 		t.Fatal(err)

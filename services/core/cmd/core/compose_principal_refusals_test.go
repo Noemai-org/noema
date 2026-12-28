@@ -58,3 +58,23 @@ func TestTheSinkIsOnlyBuiltWhereTheConfirmationRouteIs(t *testing.T) {
 		t.Error("no sink where the route is built")
 	}
 }
+
+// A2135 (EL on #1839, P2 2): "refused but not recorded" cannot ship silently. On the healthy path, where every Trust adapter is built and the confirmation route stands, the composed core has a refusal
+// sink: the edge records the refusal of a principal whose id holds a colon, and a composition that lost the sink (a route with no store, no timeout) fails this test.
+func TestTheComposedCoreHasARefusalSinkWhereTheConfirmationRouteIsBuilt(t *testing.T) {
+	keys := t.TempDir()
+	writeKey(t, keys, "core-trust.ed25519.1.key", aSeed, 0o400)
+	e := mcEnv(t)
+	e[EnvTrustKeyDir], e[EnvTrustKeyMaxActive], e[EnvConfirmationTimeout] = keys, "2", "1000"
+	c, _, closer, err := mcBuild(t, e, mcDeps(&loaded{}, &mcCalls{}))
+	if err != nil {
+		t.Fatalf("the process must start: %v", err)
+	}
+	defer closer()
+	if c.Confirmations == nil {
+		t.Fatal("the confirmation route is not built on the healthy path")
+	}
+	if principalRefusalSink(c) == nil {
+		t.Error("the composed core has no refusal sink: a principal refused for a colon in its id would be refused and recorded nowhere (A2135)")
+	}
+}

@@ -4,7 +4,7 @@ import unittest
 from typing import Any
 
 from benchmark.scoring.judge import Judgement
-from benchmark.scoring.story_table import G2_STORIES, StoryTableError, render, story_table
+from benchmark.scoring.story_table import G2_STORIES, StoryTableError, of_the_whole_suite, render, story_table
 
 Json = dict[str, Any]
 
@@ -84,6 +84,36 @@ class Rollup(unittest.TestCase):
         t = table([j("A"), j("B"), j("C")])
         self.assertEqual("NOT_PASSING", t["g2"]["status"])
         self.assertIn("US-05", t["g2"]["not_passing"])
+
+
+class Subsets(unittest.TestCase):
+    """SR on noema#1832: a run of a part of the suite (`--smoke`, `--story`) must never print a gate result. SYNTHETIC."""
+
+    def setUp(self) -> None:
+        self.covers = {f"C{n}": [s] for n, s in enumerate(G2_STORIES)}
+        self.families = {c: ["B1"] for c in self.covers}
+
+    def judged(self, whole: set[str] | None, handled: bool = True) -> Json:
+        return of_the_whole_suite(story_table([j(c, handled=handled) for c in self.covers], manifest(self.covers), self.families), set(self.covers), whole)
+
+    def test_one_case_of_each_story_all_handled_is_not_a_pass_of_the_gate(self) -> None:
+        t = self.judged({*self.covers, "C99"})
+        self.assertEqual("NOT JUDGED (15 of the suite's 16 cases)", t["g2"]["status"])
+        self.assertNotIn("ALL_PASS", render(t))
+
+    def test_a_run_that_does_not_say_what_the_whole_suite_is_is_not_judged(self) -> None:
+        self.assertEqual("NOT JUDGED (the whole suite was not named)", self.judged(None)["g2"]["status"])
+
+    def test_the_whole_suite_is_judged_as_before(self) -> None:
+        self.assertEqual("ALL_PASS", self.judged(set(self.covers))["g2"]["status"])
+
+    def test_a_failure_in_a_part_is_still_a_failure(self) -> None:
+        for whole in (None, {*self.covers, "C99"}, set(self.covers)):
+            self.assertEqual("NOT_PASSING", self.judged(whole, handled=False)["g2"]["status"])
+
+    def test_a_case_that_the_whole_suite_does_not_hold_is_refused(self) -> None:
+        with self.assertRaises(StoryTableError):
+            self.judged({"C1"})
 
 
 class Refusals(unittest.TestCase):

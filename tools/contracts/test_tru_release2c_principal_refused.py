@@ -1,4 +1,4 @@
-"""TRU-RELEASE-2c, record-event.v4 minor 4.16: the SecurityKind PRINCIPAL_REFUSED (A2135, Interim; PERD REQ-SEC-001, REQ-AUD-001; SoT v1.18 §43.6; AGENT-15).
+"""TRU-RELEASE-2c, record-event.v4 minor 4.17: the SecurityKind PRINCIPAL_REFUSED (A2135, Interim; PERD REQ-SEC-001, REQ-AUD-001; SoT v1.18 §43.6; AGENT-15).
 
 A principal whose id holds a colon cannot sign in or act (A2135): the refusal is a SECURITY_EVENT of this kind, written by Trust, with the session reference as its object and a payload of the reason and a
 digest of the id (the id is never in the Record). The kind is of record-event.v4 and v6 (v5 byte for byte, A1062); a "3.0" event never carries it. No type is added, no payload definition changes. SYNTHETIC."""
@@ -34,7 +34,7 @@ class PrincipalRefusedKind(unittest.TestCase):
 
     def test_the_versions_table_names_4_16_for_security_event(self):
         self.assertEqual(TABLE["SECURITY_EVENT"]["schema_version"], "3.0")  # the writers of the older kinds do not change
-        self.assertEqual(TABLE["SECURITY_EVENT"]["also_written_as"], ["4.14", "4.16"])
+        self.assertEqual(TABLE["SECURITY_EVENT"]["also_written_as"], ["4.14", "4.17"])
 
     def test_the_fixtures_are_valid_in_v4_and_v6_and_a_wrong_kind_is_not(self):
         for version in ("v4", "v5", "v6"):

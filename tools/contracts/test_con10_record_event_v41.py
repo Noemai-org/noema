@@ -23,7 +23,8 @@ LATER_DEFS += ["EffectSlotAppliedPayload", "EffectSlotUnknownPayload", "EffectSl
                "VerificationReadTargetServedPayload", "VerificationReadServedPayload", "VerdictServedPayload", "WatchCreatedServedPayload", "RecoveryRequestedServedPayload", "RevalidationFailedPayload", "GrantVoidedPayload", "CircuitStateChangedPayload", "TripwireFiredPayload", "PolicyEvaluatedPayload", "TrustRefusedPayload", "SlaEvaluatedPayload", "HandoffOpenedPayload"]  # minor 4.4 (A1114; test_rec18_record_event_v44.py): the payload definitions
 HELPER_DEFS = ["ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"]  # minor 4.4: the definitions the new payloads use (none ends in "Payload"); names only, no assertion changed
 LATER_DEFS += ["PlanCreatedPayload", "ConfirmationReceivedPayload", "ExplanationRenderedPayload"]  # minor 4.14 (A1956, A1957, TRU-15; test_g2_record_event_v414.py); names only
-LATER_DEFS += ["DecisionMadePayload"]  # minor 4.15 (A2026; test_tru_record_event_v415.py); names only
+LATER_DEFS += ["TrustRefusedNoIntentPayload", "TrustRefusedSummaryPayload", "TrustRefusedServedPayload", "ExplanationNoClaimPayload", "ExplanationRenderedServedPayload"]  # minor 4.15 (A2156, A2157; test_g2_record_event_v415.py); names only
+LATER_DEFS += ["DecisionMadePayload"]  # minor 4.16 (A2026; test_tru_record_event_v416.py); names only
 HELPER_DEFS += ["ConfirmationApproval", "ApprovalSignature", "ShownText"]  # minor 4.14, used by its payloads
 HELPER_DEFS += ["CircuitState", "CircuitChangeReason"]  # minor 4.8 (A1548; test_cap01_record_event_v48.py), with CircuitStateChangedPayload above; names only, no assertion changed
 LATER_DEFS += ["PolicyNoRuleMatchedPayload"]  # minor 4.14 (A2303; test_a2303_policy_no_rule_matched.py); names only
@@ -54,12 +55,15 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
         self.assertEqual(types[-4:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED"])  # minors 4.9 (A1768), 4.11 (A205), 4.13 (A1891) and 4.14 (A2303) append one type each and change no other (test_exe13_record_event_v49.py, test_tru14_record_event_v411.py)
         rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-4])
         kinds = rest["$defs"]["SecurityKind"]["enum"]
-        self.assertEqual(kinds[-1], "PRINCIPAL_REFUSED")  # minor 4.16 (A2135) appends one kind (test_tru_release2c_principal_refused.py)
+        self.assertEqual(kinds[-1], "PRINCIPAL_REFUSED")  # minor 4.17 (A2135) appends one kind (test_tru_release2c_principal_refused.py)
         rest["$defs"]["SecurityKind"] = dict(rest["$defs"]["SecurityKind"], enum=kinds[:-1])
         for name, value in (("SecurityKind", "TRIPWIRE_RULES_REFUSED"), ("GrantVoidReason", "CIRCUIT_OPEN")):  # minor 4.14 appends one value to each (test_g2_record_event_v414.py)
             values = rest["$defs"][name]["enum"]
             self.assertEqual(values[-1], value)
             rest["$defs"][name] = dict(rest["$defs"][name], enum=values[:-1])
+        kinds = rest["$defs"]["SecurityKind"]["enum"]
+        self.assertEqual(kinds[-1], "ANCHOR_CORRECTED")  # a kind of SECURITY_EVENT added in place (REC-07, REQ-AUD-007; AGENT-15), not an event type; minor 4.14's value follows it
+        rest["$defs"]["SecurityKind"] = dict(rest["$defs"]["SecurityKind"], enum=kinds[:-1])
         description = rest["$defs"]["GrantVoidReason"]["description"]
         self.assertEqual(description.count(" Minor 4.14 adds CIRCUIT_OPEN"), 1)
         rest["$defs"]["GrantVoidReason"]["description"] = description.partition(" Minor 4.14 adds CIRCUIT_OPEN")[0]

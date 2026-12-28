@@ -1,7 +1,7 @@
 package outcomee2e_test
 
 // PLT-12 (REQ-TST-007, REQ-TST-008, REQ-OPS-002): helpers of the named failure tests and the drills. Every fault here is the real component's own: a database login that cannot
-// connect, a table lock that stalls the Record, the target's FaultPlan, a credential the target refuses. Nothing is a stub that returns an error. SYNTHETIC (AGENT-25).
+// connect, a table lock that stalls the Record, a fault of the target or of the wire to it, a credential the target refuses. Nothing is a stub that returns an error. SYNTHETIC (AGENT-25).
 
 import (
 	"context"
@@ -12,68 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
-
-// issueCreateFor is issueCreate for a grant on another transaction, so that several writes are independent of one another (each has its own idempotency key and its own case).
-func (s *trustStandIn) issueCreateFor(ctx context.Context, ref string) (string, error) {
-	s.mu.Lock()
-	s.n++
-	n := s.n
-	s.mu.Unlock()
-	params := map[string]any{"transaction_ref": ref, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
-	paramsHash, err := crypto.HashOf(params)
-	if err != nil {
-		return "", err
-	}
-	now := s.clk.Now()
-	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_us%04d", n), DecisionID: "dec_us06", PrincipalID: principal, IntentHash: hash(1),
-		CapabilityID: capCreate, TargetRef: ref, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
-		PolicyVersion: policyScope + "@1.0", PackVersion: "fintech@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
-		Nonce: fmt.Sprintf("n_ab1%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: correlation}
-	canon, err := crypto.CanonicalJSON(g)
-	if err != nil {
-		return "", err
-	}
-	sig, err := s.keys.SignWith(execKeyID, crypto.GrantSigningMessage(canon))
-	if err != nil {
-		return "", err
-	}
-	if err := testpg.AdmitIntent(ctx, s.admin, tenant, correlation, g.IntentHash); err != nil { // a grant whose case has no stored intent is not spent (INP-01)
-		return "", fmt.Errorf("store intent: %w", err)
-	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`, g.DecisionID, tenant, testpg.DecisionDocJSON(g.DecisionID, tenant, g.IntentHash, g.PolicyVersion, g.CorrelationID)); err != nil {
-		return "", fmt.Errorf("store decision: %w", err)
-	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, tenant, g.DecisionID, g.Nonce, string(canon), policyScope, g.ExpiresAt, execKeyID, sig); err != nil {
-		return "", fmt.Errorf("store grant: %w", err)
-	}
-	s.mu.Lock()
-	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: true, AdapterExists: true, Params: params,
-		KeyFields: controller.KeyFields{SubjectRef: ref, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
-		TimeoutMS: dispatchMS}
-	s.mu.Unlock()
-	return g.GrantID, nil
-}
-
-// totalCreates is every create the target received and every create it committed, whatever the key: the target's own count of effects.
-func (s *stack) totalCreates(t *testing.T) (received, committed int) {
-	t.Helper()
-	for _, c := range s.bench.commands(t) {
-		if c.Operation == "create_case" {
-			received++
-			if c.Committed {
-				committed++
-			}
-		}
-	}
-	return received, committed
-}
 
 // eventCounts is the number of Record events of each type the tenant's chain holds.
 func (s *stack) eventCounts(t *testing.T) map[string]int {
@@ -159,45 +101,36 @@ func (s *stack) stallRecord(t *testing.T) (release func()) {
 	return release
 }
 
-// swappedCase is the case client of the core with one switch: while revoked, it sends every call with a credential the target does not know (the other client), as a core
-// would after its credential was revoked at the target. The target's refusal is real: mock-case answers 401 to a credential it does not hold.
-type swappedCase struct {
-	good, revokedClient adapters.Case
-	revoked             func() bool
+// swapped is the core's connector with one switch: while revoked, it sends every call with a credential the target does not know (the other connector), as a core would after its credential was revoked
+// at the target. The target's refusal is real: the ledger answers 401 to a credential it does not hold.
+type swapped struct {
+	good, bad connector
+	revoked   func() bool
 }
 
-func (c swappedCase) pick() adapters.Case {
+func (c swapped) pick() connector {
 	if c.revoked() {
-		return c.revokedClient
+		return c.bad
 	}
 	return c.good
 }
-func (c swappedCase) CreateCase(ctx context.Context, in adapters.CreateCaseInput) adapters.WriteResult {
-	return c.pick().CreateCase(ctx, in)
+func (c swapped) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	return c.pick().Apply(ctx, req)
 }
-func (c swappedCase) RouteCase(ctx context.Context, in adapters.RouteCaseInput) adapters.WriteResult {
-	return c.pick().RouteCase(ctx, in)
-}
-func (c swappedCase) GetCase(ctx context.Context, tenantID, caseID string) (adapters.CaseRecord, error) {
-	return c.pick().GetCase(ctx, tenantID, caseID)
-}
-func (c swappedCase) FindCases(ctx context.Context, q adapters.CaseQuery) (adapters.CasePage, error) {
-	return c.pick().FindCases(ctx, q)
+func (c swapped) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
+	return c.pick().ReadState(ctx, req)
 }
 
-var _ adapters.Case = swappedCase{}
+// withRevocable is the controller over a connector whose credential the ledger stops accepting while revoked answers true.
+func (s *stack) withRevocable(t testing.TB, revoked func() bool) controller.Controller {
+	t.Helper()
+	dir := t.TempDir()
+	read, write := writeSecret(t, dir, "revoked_read", randomHex(t)), writeSecret(t, dir, "revoked_write", randomHex(t))
+	return s.withConnector(swapped{good: s.conn, bad: newConnector(t, s.tg.URL, read, write), revoked: revoked})
+}
 
 // wallNow and wallSince are the real time, read through platform/clock as every core file must (INV-21), for the one thing these tests measure in real time: how long a recovery took.
 // Every decision in the stack under test is made on the simulated clock.
 func wallNow() time.Time { return clock.System{}.Now() }
 
 func wallSince(start time.Time) time.Duration { return wallNow().Sub(start) }
-
-// withCase is a copy of the controller whose revalidation and dispatch go through the case client c. The path is the
-// one stack_test.go builds (casePath). These tests write no record, so it has no client for records.
-func withCase(t testing.TB, ctl *controller.Controller, clk clock.Clock, c adapters.Case) controller.Controller {
-	t.Helper()
-	out := *ctl
-	out.Out, out.Reval = casePath(t, c, nil, clk)
-	return out
-}

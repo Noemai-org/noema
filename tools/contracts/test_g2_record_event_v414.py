@@ -47,9 +47,9 @@ class TheMinor(unittest.TestCase):
 
     def test_the_table_names_the_version_and_the_version_still_written(self):  # A1136: no writer changes with this minor
         self.assertEqual(TABLE["PLAN_CREATED"], {"schema_version": "4.14", "payload": "PlanCreatedPayload"})
-        for event_type in ("CONFIRMATION_RECEIVED", "EXPLANATION_RENDERED"):
-            self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": ["3.0"]})
-        self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14", "4.16"]})  # minor 4.16 (A2135) adds the kind PRINCIPAL_REFUSED to the same writer list
+        for event_type, also in (("CONFIRMATION_RECEIVED", ["3.0"]), ("EXPLANATION_RENDERED", ["3.0", "4.15"])):  # 4.15 adds a form with no claim (A2157)
+            self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": also})
+        self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14", "4.17"]})  # minor 4.17 (A2135) adds the kind PRINCIPAL_REFUSED to the same writer list
         self.assertEqual(TABLE["GRANT_VOIDED"], {"schema_version": "4.14", "payload": "GrantVoidedPayload"})
         for definition in [*PAYLOADS.values(), "GrantVoidedPayload"]:
             self.assertEqual(drift.PAYLOAD_MINOR[definition], "4.14")
@@ -85,7 +85,7 @@ class TheTwoValues(unittest.TestCase):
     def test_the_kind(self):
         v3 = SCHEMAS["record-event.v3.json"]["$defs"]["SecurityKind"]["enum"]
         self.assertNotIn(KIND, v3)
-        self.assertEqual(defs("v4")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])  # minor 4.16 (A2135) appends one kind after this one
+        self.assertEqual(defs("v4")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])  # minor 4.17 (A2135) appends one kind after this one
         self.assertEqual(defs("v5")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])
         self.assertIn(KIND, defs("v6")["SecurityKind"]["enum"])
 
