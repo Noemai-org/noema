@@ -213,7 +213,7 @@ func packInputsFixture(t *testing.T) (*packRouter, *packRegistry, packset.Set) {
 		t.Fatal(err)
 	}
 	reg := newPackRegistry(packParts{})
-	err = reg.bind(map[string]packset.Set{"ten_aa": set}, testPackLimits, nil, func(_ string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil })
+	err = reg.bind(map[string]packset.Set{"ten_aa": set}, testPackLimits, func(_ string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil })
 	if err != nil {
 		t.Fatal(err)
 	}

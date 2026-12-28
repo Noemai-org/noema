@@ -52,7 +52,7 @@ DEFINED = {
     "PLAN_CREATED": ("4.14", "PlanCreatedPayload"),  # A1956
     "CONFIRMATION_RECEIVED": ("4.14", "ConfirmationReceivedPayload"),  # TRU-15
     "EXPLANATION_RENDERED": ("4.14", "ExplanationRenderedPayload"),  # A1957
-    "DECISION_MADE": ("4.15", "DecisionMadePayload"),  # A2026: a v3 type whose payload 4.15 defines (mode and write_needed)
+    "DECISION_MADE": ("4.16", "DecisionMadePayload"),  # A2026: a v3 type whose payload 4.16 defines (mode and write_needed)
     "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
     "POLICY_EVALUATED": ("4.10", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines
@@ -70,7 +70,8 @@ SERVED = {  # Part B of 4.4: the served subset, by event
     "WATCH_CREATED": "WatchCreatedServedPayload",
     "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
 }
-ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0"],  # 4.14 defines the payload their writers store at 3.0
+ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0", "4.15"],  # 4.14 defines the payload their writers store at 3.0
+        "TRUST_REFUSED": ["4.15"],  # A2156: two further payload forms; EXPLANATION_RENDERED's 4.15 is A2157's
         "SECURITY_EVENT": ["4.14"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 

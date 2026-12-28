@@ -21,6 +21,7 @@ import yaml
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_bench_modes import OnlyThroughModeinit, TheRecordOfTheModes  # noqa: E402,F401  (EXE-18, A2117: the same, for the modes of the G1 and GW1 stacks)
+from test_ledger_stack import Resolved, TheOverlay, TheScript, TheWorkflows  # noqa: E402,F401  (EXE-16: the one-tenant ledger stacks)
 from test_gw1_suite import Gw1HandoffsOverlay, Gw1Suite  # noqa: E402,F401  (BEN-42: CI names this module, so it loads the suite input's tests)
 
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
@@ -145,7 +146,7 @@ class StackCheckServices(unittest.TestCase):
         line = [l for l in wf.splitlines() if l.strip().startswith('[ "$MODE" = stack-check ] && set --')][0]
         for absent in ("run-b", "score-b", "replay", "evidence", "service-logs-b", "summary.md"):
             self.assertNotIn(absent, line)
-        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "mock-case.log", "mock-case-collector.err"):
+        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "ledger.log", "ledger-collector.err"):
             self.assertIn(present, line)
 
     def test_the_core_serves_every_tenant_the_stack_holds(self):
@@ -178,7 +179,7 @@ class StackCheckServices(unittest.TestCase):
     def test_each_leg_scans_its_fixed_list_and_uploads_and_lists_the_same_paths(self):
         """Leg A's job and leg B's job each scan a fixed list (the paths that exist, A1380, A1648), and the upload and row 12's list name the same paths, so the uploaded set is the scanned set."""
         wf = yaml.safe_load((COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
-        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "mock-case.log", "mock-case-collector.err", "summary.md", "record-accessed.txt"],
+        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "ledger.log", "ledger-collector.err", "summary.md", "record-accessed.txt"],
                 "gw1-stack-b": ["run-b", "score-b", "replay", "service-logs-b", "joblog", "summary.md"]}
         for job, paths in want.items():
             steps = {st.get("id") or st.get("name"): st for st in wf["jobs"][job]["steps"]}

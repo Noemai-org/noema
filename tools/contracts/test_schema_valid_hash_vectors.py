@@ -23,7 +23,8 @@ import check_vectors  # noqa: E402
 from validate import load_schemas, make_registry, validator_for  # noqa: E402
 
 VECTORS = json.loads((ROOT / "contracts" / "fixtures" / "golden_vectors.json").read_text(encoding="utf-8"))
-PACK = json.loads((ROOT / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))
+# The vectors name the work-item capabilities, so they are checked against the frozen work-item pack (A2309), not the shipped one.
+PACK = json.loads((ROOT / "packs" / "fixtures" / "workitems" / "fintech_v1.json").read_text(encoding="utf-8"))
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 CAPABILITIES = {c["capability_id"]: c for c in PACK["capabilities"]}

@@ -23,6 +23,7 @@ from benchmark.oracle_client.transport import HttpError, TransportError
 from .api import PublicApi
 from .env import EnvironmentUnavailable, IdpSessionProvider, SessionProvider
 from .evidence import ALLOWED_ROLE, probe_principal
+from .masked_refs import unmasked
 from .reconstruction import ReconstructionError, parse
 from .request_log import RequestRecorder
 
@@ -84,7 +85,7 @@ def reconciled_exposure(run: Path, api: PublicApi, sessions: SessionProvider, *,
                 recorder.begin(case)
                 try:
                     body = api.reconstruction(session_of(case).token_for(probe_principal(), [ALLOWED_ROLE]), correlations[case])
-                    entries[case] = case_exposure(parse(body).with_payloads or [])
+                    entries[case] = case_exposure(parse(unmasked(body)).with_payloads or [])
                 except (ReconstructionError, EnvironmentUnavailable, HttpError, TransportError) as error:
                     entries[case] = {"state": "NOT_EVALUATED", "reason": f"the Record could not be read after the advance ({error.__class__.__name__})"}
                 finally:

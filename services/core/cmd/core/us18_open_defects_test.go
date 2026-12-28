@@ -33,11 +33,7 @@ func TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState(t *testing.T) {
 // US-18 needs an ACCEPT that is recorded. The pack's only confirmable write asks for a confirmation with no approval packet, and the database refuses an ACCEPT of a request that has none
 // (migration 0071; A1597: a confirmation needs a stored packet like every other), so the terms carry the packet that shows the exact action (A1967).
 func TestUS18TheAcceptOfThePacksOwnConfirmationIsRecorded(t *testing.T) {
-	terms, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(us18Labels(t)), us18TTL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := newUS18World(t, terms)
+	w := newUS18World(t, us18PackTerms(t))
 	id := w.ask()
 	rec := confPost(w.h, confToken(w.iss, session.RoleEndUser, us18User), "/v1/confirmations/"+id, confAnswer(id, "ACCEPT"))
 	w.cont.wg.Wait()

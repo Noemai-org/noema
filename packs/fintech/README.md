@@ -45,7 +45,7 @@ The fintech pack tells the core, as data, what a payment-exception investigation
 | `context/` | Injection patterns | [`context/`](context/README.md) |
 | `lexicons/` | Amount and time lexicons, recipient matcher | [`lexicons/`](lexicons/README.md) |
 | `templates/` | Explanation and clarification text | [`templates/`](templates/README.md) |
-| `routing/` | Priority routing table | [`routing/`](routing/README.md) |
+| `routing/` | No table: the pack has no clock | [`routing/`](routing/README.md) |
 | Placeholders | README only | [`trust/`](trust/README.md), [`intents/`](intents/README.md), [`outcomes/`](outcomes/README.md), [`capabilities/`](capabilities/README.md), [`evidence_sources/`](evidence_sources/README.md), [`benchmark_seeds/`](benchmark_seeds/README.md) |
 | Loader | Verifies and reads the pack | [`../../services/core/platform/packload`](../../services/core/platform/packload) |
 | packcheck | Validates the pack | [`../../tools/packcheck`](../../tools/packcheck) |

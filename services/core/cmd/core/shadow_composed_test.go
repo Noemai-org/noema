@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -37,11 +38,10 @@ func (swtGate) Bind(context.Context, pgx.Tx, string, string, modes.Binding) erro
 // withMode is the Recorder adapter of the rig with a mode gate: the same ports and keys as newSwtWorld builds, and nothing else changed.
 func (w *swtWorld) withMode(t *testing.T, g swtGate) *trustport.RecorderAdapter {
 	t.Helper()
-	signers := recordsig.Local("rcv04", nil, trustRecordIdentity, "admin")
-	gen := ids.New(w.trust.clk, nil)
-	a, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: w.trust.keys,
-		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
-		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second, Modes: g})
+	gen := ids.New(w.clk, nil)
+	a, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Modes: g, Begin: swtBegin{w.pools["trust_rw"]}, Facts: swtFacts{w.rcvRig}, Signer: w.keys,
+		Appender: &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.Local("rcv06", nil, trustRecordIdentity)}, Clock: w.clk, IDs: gen,
+		Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)), GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, TxTimeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func (w *swtWorld) withMode(t *testing.T, g swtGate) *trustport.RecorderAdapter 
 func (w *swtWorld) madePayload(t *testing.T, decisionID string) map[string]any {
 	t.Helper()
 	var raw string
-	if err := w.admin.QueryRow(g2pCtx(t), `SELECT payload::text FROM record_event WHERE tenant_id = $1 AND event_type = 'DECISION_MADE' AND object_ref = $2`, g2pTenant, decisionID).Scan(&raw); err != nil {
+	if err := w.admin.QueryRow(rcvCtx(t), `SELECT payload::text FROM record_event WHERE tenant_id = $1 AND event_type = 'DECISION_MADE' AND object_ref = $2`, rcvTenant, decisionID).Scan(&raw); err != nil {
 		t.Fatalf("the DECISION_MADE of %s: %v", decisionID, err)
 	}
 	var p map[string]any
@@ -64,11 +64,11 @@ func (w *swtWorld) madePayload(t *testing.T, decisionID string) map[string]any {
 func TestAShadowCapabilityIsDecidedAndRecordedAndNothingReachesTheTarget(t *testing.T) {
 	w := newSwtWorld(t)
 	shadow := w.withMode(t, swtGate{mode: modes.Shadow})
-	issued, attempts, spent, commands := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), w.eventsOf(t, "GRANT_SPENT", ""), len(w.tg.commands(t))
+	issued, attempts, spent, commands := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), w.eventsOf(t, "GRANT_SPENT", ""), w.tg.effects(t)
 	wr := w.newWrite(t)
 	needed := true
 	wr.req.WriteNeeded = &needed
-	res, err := shadow.Record(g2pCtx(t), wr.req)
+	res, err := shadow.Record(rcvCtx(t), wr.req)
 	if err != nil || !res.Shadow || len(res.GrantIDs) != 0 || res.DecisionID == "" {
 		t.Fatalf("a SHADOW decision: %+v %v; want it recorded with no grant", res, err)
 	}
@@ -76,23 +76,23 @@ func TestAShadowCapabilityIsDecidedAndRecordedAndNothingReachesTheTarget(t *test
 	if p["mode"] != "SHADOW" || p["write_needed"] != true || p["decision_outcome"] != "ALLOW" {
 		t.Errorf("the DECISION_MADE of a SHADOW decision: %v", p)
 	}
-	if n := w.count(t, `SELECT count(*) FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, g2pTenant, res.DecisionID); n != 1 {
+	if n := w.count(`SELECT count(*) FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, rcvTenant, res.DecisionID); n != 1 {
 		t.Errorf("%d Decision Records of the decision it would have made, want 1", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM decision_grant WHERE tenant_id = $1 AND decision_id = $2`, g2pTenant, res.DecisionID); n != 0 {
+	if n := w.count(`SELECT count(*) FROM decision_grant WHERE tenant_id = $1 AND decision_id = $2`, rcvTenant, res.DecisionID); n != 0 {
 		t.Errorf("%d grants stand for a SHADOW decision", n)
 	}
-	if i, a, s, c := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), w.eventsOf(t, "GRANT_SPENT", ""), len(w.tg.commands(t)); i != issued || a != attempts || s != spent || c != commands {
+	if i, a, s, c := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), w.eventsOf(t, "GRANT_SPENT", ""), w.tg.effects(t); i != issued || a != attempts || s != spent || c != commands {
 		t.Errorf("GRANT_ISSUED %d to %d, DISPATCH_ATTEMPTED %d to %d, GRANT_SPENT %d to %d, commands at the target %d to %d; want no change", issued, i, attempts, a, spent, s, commands, c)
 	}
 	// Nothing in the Record lets Execution spend what was never issued: a grant ID that does not exist is not run, and the target still has no command.
-	if run, err := w.acts.Executor.ExecuteGrant(g2pCtx(t), g2pTenant, "grt_shadow0001"); err == nil && run.Acknowledged() {
-		t.Errorf("a grant that was never issued was run: %+v", run)
+	if out, err := w.ctl.Execute(rcvCtx(t), rcvTenant, "grt_shadow0001"); err == nil && out.Receipt != nil && out.Receipt.State == controller.StateAcknowledged {
+		t.Errorf("a grant that was never issued was run: %+v", out)
 	}
-	if n := len(w.tg.commands(t)); n != commands {
+	if n := w.tg.effects(t); n != commands {
 		t.Errorf("the target received %d commands, want none", n-commands)
 	}
-	if _, err := chain.Verify(g2pCtx(t), w.admin, g2pTenant); err != nil {
+	if _, err := chain.Verify(rcvCtx(t), w.admin, rcvTenant); err != nil {
 		t.Errorf("the Record does not verify: %v", err)
 	}
 }
@@ -104,16 +104,16 @@ func TestTheSameWriteUnderGovernedIsGrantedAndDispatchedAndRecordsTheMode(t *tes
 	wr := w.newWrite(t)
 	needed := true
 	wr.req.WriteNeeded = &needed
-	res, err := governed.Record(g2pCtx(t), wr.req)
+	res, err := governed.Record(rcvCtx(t), wr.req)
 	if err != nil || res.Shadow || len(res.GrantIDs) != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil {
+	if err := bindGrantToMode(rcvCtx(t), w.pools["trust_rw"], rcvTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil {
 		t.Fatal(err)
 	}
-	w.trust.mu.Lock()
-	w.trust.plans[res.GrantIDs[0]] = wr.plan
-	w.trust.mu.Unlock()
+	w.mu.Lock()
+	w.plans[res.GrantIDs[0]] = wr.plan
+	w.mu.Unlock()
 	w.dispatched(t, "governed", res.GrantIDs[0])
 	if p := w.madePayload(t, res.DecisionID); p["mode"] != "GOVERNED" || p["write_needed"] != true {
 		t.Errorf("%v", p)

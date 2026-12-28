@@ -247,7 +247,8 @@ PAYLOAD_MINOR = {
     "PlanCreatedPayload": "4.14",  # A1956 (Interim): PLAN_CREATED (test_g2_record_event_v414.py)
     "ConfirmationReceivedPayload": "4.14",  # TRU-15: CONFIRMATION_RECEIVED, with the optional signed approval (test_g2_record_event_v414.py)
     "ExplanationRenderedPayload": "4.14",  # A1957 (Interim): EXPLANATION_RENDERED, with the optional structured answer (test_g2_record_event_v414.py)
-    "DecisionMadePayload": "4.15",  # A2026 (Interim): DECISION_MADE, a type of v3 whose payload 4.15 defines, with the mode and whether a write was needed (test_tru_record_event_v415.py)
+    "TrustRefusedNoIntentPayload": "4.15", "TrustRefusedSummaryPayload": "4.15", "ExplanationNoClaimPayload": "4.15",  # A2156, A2157 (Interim): further forms of TRUST_REFUSED and EXPLANATION_RENDERED, listed in also_written_as (test_g2_record_event_v415.py)
+    "DecisionMadePayload": "4.16",  # A2026 (Interim): DECISION_MADE, a type of v3 whose payload 4.16 defines, with the mode and whether a write was needed (test_tru_record_event_v416.py)
 }
 
 

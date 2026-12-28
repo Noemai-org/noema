@@ -101,9 +101,14 @@ func twoCandidates() []RankedCandidate {
 	return []RankedCandidate{cand("cand_a", 900, "Transfer A", "08:00"), cand("cand_b", 800, "Transfer B", "09:00")}
 }
 
+// twoRefs are the resources of twoCandidates.
+func twoRefs() map[string]string {
+	return map[string]string{"cand_a": "syn.thing:TX4411", "cand_b": "syn.thing:TX88213"}
+}
+
 func newFake() *f7 {
 	return &f7{
-		cands: TargetCandidates{Disambiguation: disambiguation(), Ranked: twoCandidates()},
+		cands: TargetCandidates{Disambiguation: disambiguation(), Ranked: twoCandidates(), Refs: twoRefs()},
 		owned: true,
 		evid: SnapshotEvidence{IntentID: "int_synth0001", IntentVersion: tVersion, Items: []SourceItem{
 			item("evi_synth0001", "fin.src.ledger", 10, 60, contracts.EnumsV1FactStatusKNOWN),

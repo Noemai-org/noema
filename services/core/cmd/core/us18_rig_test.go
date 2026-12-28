@@ -56,7 +56,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 const (
@@ -105,8 +104,35 @@ var us18Pack = func() (s struct {
 	if err := dec.Decode(&s); err != nil || len(s.Before.Items) == 0 || len(s.After.Items) == 0 {
 		panic("testdata/us18_scenario.json does not hold the scenario")
 	}
+	// The shipped pack has no case system (A2309): the story's write is the remedy of a failed entry, and no source answers for cases.
+	s.Capability = firstPackID("cap.reverse_failed_debit")
+	served := shippedSources()
+	for _, at := range []*us18State{&s.Before, &s.After} {
+		at.Items = slices.DeleteFunc(at.Items, func(i us18Item) bool { return !served[i.Source] })
+	}
 	return s
 }()
+
+// shippedSources is the evidence sources of the shipped pack.
+func shippedSources() map[string]bool {
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	if err != nil {
+		panic(err)
+	}
+	var doc struct {
+		Sources []struct {
+			ID string `json:"source_id"`
+		} `json:"evidence_sources"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Sources) == 0 {
+		panic("the pack file declares no evidence source")
+	}
+	out := map[string]bool{}
+	for _, s := range doc.Sources {
+		out[s.ID] = true
+	}
+	return out
+}
 
 var (
 	us18Session = orchestrator.Session{TenantID: confTenant, PrincipalID: us18User, Role: string(session.RoleEndUser), AuthnRef: "ses_" + strings.Repeat("a", 32), PrincipalType: "end_user", AssertedBy: "verifier"}
@@ -212,8 +238,12 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil || ev == nil {
 		t.Fatalf("evidence %v, %v", ev, err)
 	}
+	asked := us18Pack.Capability
+	if own, ok := w.terms.(us18OwnTerms); ok {
+		asked = own.write
+	}
 	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
-		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}, reversed: w.reversed}
+		TargetRef: us18Pack.Target, RequestedCapability: asked, View: decide.IntentView{Version: 1}}, reversed: w.reversed}
 	if w.remedy != nil {
 		d.remedy = &w.remedy.amount
 	}
@@ -242,7 +272,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 		w.reads = testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "record_read", confTenant)
 	}
 	freezes := trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: us18Begin{w.trust}, Reads: func(string) chain.Queryer { return w.reads }, Appender: app})
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(tstCreate), Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second, Reserver: &exposure.Meter{Rec: app}})
 	if err != nil {
 		t.Fatal(err)
@@ -319,11 +349,17 @@ var us18Texts = func() (s struct {
 	return s
 }()
 
-// us18Labels is the pack's own packet labels file with the test texts of its confirmed write added.
+// us18OwnTerms is the confirmation a pack's own rule asks for, and the write the rule names. No rule of the shipped pack asks for one (A2309), so the pack is the one with work items.
+type us18OwnTerms struct {
+	trustport.ConfirmationPolicy
+	write string
+}
+
+// us18Labels is that pack's own packet labels file with the test texts of its confirmed write.
 func us18Labels(t *testing.T) []byte {
 	t.Helper()
 	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(tiVerified(t).PacketLabels, &doc); err != nil {
+	if err := json.Unmarshal(workItemsVerified(t).PacketLabels, &doc); err != nil {
 		t.Fatal(err)
 	}
 	doc["confirmed"] = us18Texts.Confirmed
@@ -489,7 +525,7 @@ func (w *us18World) explainer() orchestrator.Explainer {
 	return explainerport.Port{Explainer: ex}
 }
 
-// seal stores one snapshot of the four sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with.
+// seal stores one snapshot of the sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with.
 func (w *us18World) seal(id string, state us18State) {
 	t := w.t
 	t.Helper()

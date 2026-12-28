@@ -573,7 +573,7 @@ func TestAnAllowWhoseConfirmationWasGivenForAnotherPlanIsRefused(t *testing.T) {
 			second.PlanHash, second.PlanStep = h(5), 2
 			r.Steps = append(r.Steps, second)
 		},
-		"no steps (a confirmation is for a write)": func(r *recorder.Request) { r.Steps, r.DispositionDecisionID = nil, "" },
+		"no steps (a confirmation is for a write)": func(r *recorder.Request) { r.Steps = nil },
 	} {
 		r := allowWith(t, "evs_01ABC", given)
 		mutate(&r)
@@ -752,7 +752,7 @@ func TestAnAllowThatFollowsAnAcceptedAnswerWritesTheResolutionItsSpendNeeds(t *t
 		t.Fatalf("%d resolutions before the ALLOW, want 0", n)
 	}
 	a := allowWith(t, "evs_01DEF", given)
-	a.IntentHash, a.DispositionDecisionID = contracts.CommonV1Hash(in.IntentHash), seededDispositionL
+	a.IntentHash = contracts.CommonV1Hash(in.IntentHash)
 	a.ConfirmationPlanHash, a.ConfirmationBindingEvidenceHash = contracts.CommonV1Hash(in.PlanHash), contracts.CommonV1Hash(in.EvidenceSetHash)
 	a.Steps[0].PrincipalID, a.Steps[0].ParamsHash, a.Steps[0].PlanHash = in.PrincipalID, contracts.CommonV1Hash(in.ParamsHash), contracts.CommonV1Hash(in.PlanHash)
 	if _, err := w.write(t, a, true); err != nil {
@@ -812,7 +812,7 @@ func TestAConfirmWithAPacketSpecBindsThePacketHashAndItsAllowSpendsTheNineValueB
 		t.Fatalf("the answer names %q (%v), want the packet it answered, %q", answered, err, packetHash)
 	}
 	a := allowWith(t, "evs_01DEF", given)
-	a.IntentHash, a.DispositionDecisionID = contracts.CommonV1Hash(in.IntentHash), seededDispositionL
+	a.IntentHash = contracts.CommonV1Hash(in.IntentHash)
 	a.ConfirmationPlanHash, a.ConfirmationBindingEvidenceHash = contracts.CommonV1Hash(in.PlanHash), contracts.CommonV1Hash(in.EvidenceSetHash)
 	a.Steps[0].PrincipalID, a.Steps[0].ParamsHash, a.Steps[0].PlanHash = in.PrincipalID, contracts.CommonV1Hash(in.ParamsHash), contracts.CommonV1Hash(in.PlanHash)
 	if _, err := w.write(t, a, true); err != nil {

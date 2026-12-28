@@ -373,17 +373,6 @@ func TestDecideNamesTheTurnOfTheRunInTheEvaluation(t *testing.T) {
 	}
 }
 
-// A1405: the governed gate's mark reaches the orchestrator's Decision, and an ordinary ESCALATE does not carry it. Proves REQ-TRU-010; INV-03.
-func TestDecidePassesTheGovernedMarkOfAnEscalateOn(t *testing.T) {
-	i := &intentsStub{a: intake.AdmittedIntent{CorrelationID: "c"}}
-	for governed, want := range map[bool]bool{true: true, false: false} {
-		d, err := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, decide.Escalate), DecisionID: "dec_7", Governed: governed}}, i, &recordsStub{}).Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{})
-		if err != nil || d.Governed != want {
-			t.Fatalf("governed=%v: %+v %v", governed, d, err)
-		}
-	}
-}
-
 // TRU-RELEASE-2b (A2026; INV-03, INV-16): a SHADOW decision (an ALLOW or a CONFIRM the Recorder marked) is never handed to the orchestrator as an ALLOW with no grant, which it reads as a read and answers, or as a
 // CONFIRM, which it asks a person about: it is UNKNOWN with its decision ID, the orchestrator's own end with no action. A mark on any other outcome, or with a grant, or with no decision ID, is an error.
 func TestAShadowDecisionIsHandedOnAsUnknownWithItsIDAndNeverAsARead(t *testing.T) {

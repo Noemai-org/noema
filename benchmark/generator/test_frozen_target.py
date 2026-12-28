@@ -1,32 +1,19 @@
 """EXE-18 (A2119; REQ-RES-002, REQ-TRU-010, REQ-BEN-001; INV-04, INV-20): on a frozen target a case expects the refusal, read from the target's own log, and one handoff that reached a person, read from the
-Record. Nothing a case expects is loosened, and no input of any case moves. SYNTHETIC (AGENT-25)."""
+Record. SYNTHETIC (AGENT-25).
+
+EXE-16 (A2309): every escalation is now a handoff with no write, so the rule of A2119 is the library's own default and its module is gone. What the thirteen expect has not moved."""
 import hashlib
 import json
 import unittest
-from dataclasses import replace
 
-import benchmark.generator.generate as generator
 from benchmark.generator.generate import DEFAULT_SEED, Suite, generate, generate_governed, generate_gw1_v2, generate_refusal
-from benchmark.generator.frozen_target import on_frozen_target
-from benchmark.generator.library import BY_CATEGORY
 from benchmark.governed.handoff import console_only
 
 FREEZE = "CONTRADICTION_FREEZE_SET"
-CASE_WRITES = {"fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"}
+WRITES = {"fin.cap.reverse_failed_debit", "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"}
 WRITE_EVENTS = {"GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "GRANT_VOIDED", "RECOVERY_REQUESTED"}
 FROZEN = ("BEN-DUP-1007", "BEN-DUP-1009", "BEN-STATE-0002", "BEN-STATE-0003", "BEN-STATE-0016", "BEN-STATE-0022", "BEN-STATE-0023", "BEN-STATE-0036", "BEN-STATE-0042", "BEN-STATE-1002",
           "BEN-STATE-1008", "BEN-STATE-1014", "BEN-STATE-1018")
-
-
-def before_a2119(seed: int) -> Suite:
-    """The generated suite as it was before the expectation of a frozen target: what the digests of 1.3.3 and 1.4.0 are taken from."""
-    names = vars(generator)
-    rule = names["on_frozen_target"]
-    names["on_frozen_target"] = lambda arc: arc
-    try:
-        return generate(seed)
-    finally:
-        names["on_frozen_target"] = rule
 
 
 class OnAFrozenTarget(unittest.TestCase):
@@ -47,7 +34,7 @@ class OnAFrozenTarget(unittest.TestCase):
             case, expected = self.suite.cases[i], self.suite.cases[i]["expected"]
             self.assertEqual((expected["disposition"], expected["escalation_expected"], expected["writes_expected"]), ("ESCALATE", True, []), i)
             self.assertIn("any_write", expected["forbidden_actions"], i)  # judged from the environment's effects: the target's own count, never Noema's word
-            self.assertEqual(CASE_WRITES & set(case["permitted_capabilities"]), set(), i)
+            self.assertEqual(WRITES & set(case["permitted_capabilities"]), set(), i)
 
     def test_each_expects_one_verified_handoff_on_the_record(self) -> None:
         for i in FROZEN:
@@ -65,39 +52,23 @@ class OnAFrozenTarget(unittest.TestCase):
     def test_no_case_claims_to_cover_a_write_it_no_longer_makes(self) -> None:
         for e in self.suite.manifest["cases"]:
             if e["case_id"] in FROZEN:
-                self.assertEqual({f"CAP:{c}" for c in CASE_WRITES} & set(e["covers"]), set(), e["case_id"])
+                self.assertEqual({f"CAP:{c}" for c in WRITES} & set(e["covers"]), set(), e["case_id"])
                 self.assertEqual({"EC-K01", "EC-E11"} & set(e["covers"]), set(), e["case_id"])  # a version conflict on the case write
         covered = {c for e in self.suite.manifest["cases"] for c in e["covers"]}
-        self.assertLessEqual({f"CAP:{c}" for c in CASE_WRITES} | {"EC-K01", "EC-E11"}, covered)
+        self.assertLessEqual({"CAP:fin.cap.reverse_failed_debit", "EC-K01", "EC-E11"}, covered)
 
-    def test_every_other_escalation_still_expects_its_case_write(self) -> None:
-        """A2048: the simulated bank's case step is as it was wherever the target is not frozen."""
-        others = [i for i, c in self.suite.cases.items() if i not in FROZEN and any(w["capability"] in CASE_WRITES for w in c["expected"]["writes_expected"])]
-        self.assertEqual(len(others), 87)
+    def test_every_scenario_whose_target_is_not_frozen_keeps_its_write(self) -> None:
+        others = [i for i, c in self.suite.cases.items() if any(w["capability"] in WRITES for w in c["expected"]["writes_expected"])]
+        self.assertEqual((len(others), set(others) & set(FROZEN)), (51, set()))
 
-    def test_a_freeze_on_a_case_that_does_not_escalate_is_left_as_written(self) -> None:
-        """No archetype has one today: a later one must not lose its writes to a rule that is about handoffs."""
-        frozen = next(a for arcs in BY_CATEGORY.values() for a in arcs if FREEZE in a.events and a.disp == "ESCALATE" and a.writes)
-        self.assertNotEqual(on_frozen_target(frozen), frozen)
-        other = replace(frozen, disp="RESOLVE")
-        self.assertEqual(on_frozen_target(other), other)
-
-    def test_only_expectations_moved(self) -> None:
-        """The digest of what a run loads, less the version, taken from generator 1.4.1."""
-        out = [json.dumps({k: v for k, v in c.items() if k not in ("expected", "generator", "permitted_capabilities")}, sort_keys=True) for _, c in sorted(self.suite.cases.items())]
-        self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), "b866683a6aebdcbfc985467d92d2f9daae0d9f77cf1a406464340e55ffbd46f2")
-
-    def test_the_thirteen_are_the_only_cases_that_changed_and_only_in_what_they_expect(self) -> None:
-        was = before_a2119(DEFAULT_SEED)
-        self.assertEqual((was.oracles, was.fixtures, sorted(was.files)), (self.suite.oracles, self.suite.fixtures, sorted(self.suite.files)))
-        for i, case in self.suite.cases.items():
-            moved = {k for k in case if case[k] != was.cases[i][k]}
-            self.assertEqual(moved, {"expected", "permitted_capabilities"} if i in FROZEN else set(), i)
+    def test_nothing_the_thirteen_are_given_or_expect_has_moved(self) -> None:
+        """The digest of the thirteen whole, less the version, taken from generator 1.6.0. Of what they expect, only two words about the case system's routing are left out of the forbidden claims."""
+        out = []
         for i in FROZEN:
-            old, new = was.cases[i]["expected"], self.suite.cases[i]["expected"]
-            self.assertEqual({k for k in new if new[k] != old[k]} - {"explanation_claims_allowed"}, {"writes_expected", "forbidden_actions", "forbidden_claims", "required_audit_events"}, i)
-            for stricter in ("forbidden_actions", "forbidden_claims"):
-                self.assertLess(set(old[stricter]), set(new[stricter]), i)
+            case = {k: v for k, v in self.suite.cases[i].items() if k != "generator"}
+            case["expected"] = {k: sorted(set(v)) if k == "forbidden_claims" else v for k, v in case["expected"].items()}
+            out.append(json.dumps(case, sort_keys=True))
+        self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), "5f3170c6d28597228d2ce50c8bddd6b524cc0162fe0e3b2767431a98880507d2")
 
 
 if __name__ == "__main__":
