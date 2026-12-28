@@ -27,7 +27,7 @@ import (
 const (
 	errPrefix = "outage: "
 
-	// EventType is the Record event type of the summary (record-event.v4 minor 4.16).
+	// EventType is the Record event type of the summary (record-event.v4 minor 4.18).
 	EventType = "SIGNING_OUTAGE_RECOVERED"
 
 	pgInsufficientPrivilege = "42501"
@@ -53,6 +53,8 @@ const (
 	PointAfterNext   Point = "after_next"   // the outage is locked and read
 	PointAfterAppend Point = "after_append" // the summary event is appended in the transaction
 	PointAfterMark   Point = "after_mark"   // the outage row has its event, nothing is committed
+	// PointAfterRecover is in Recovered, after the database took the recovery and before the process forgets the class: the place a refusal of the same class from another goroutine can land.
+	PointAfterRecover Point = "after_recover"
 )
 
 // IDSource makes the prefixed ULIDs of PERD 32.3.
@@ -218,6 +220,9 @@ func (t *Tracker) recovered(ctx context.Context, tenantID string, class signouta
 	var ended bool
 	if err := t.Pool.QueryRow(c, `SELECT signing_outage_recovered_t($1, $2, $3)`, tenantID, string(class), at).Scan(&ended); err != nil {
 		return fmt.Errorf("%srecover: %w", errPrefix, mapErr(err))
+	}
+	if err := t.at(PointAfterRecover); err != nil {
+		return err
 	}
 	t.mu.Lock()
 	delete(t.waiting, class)

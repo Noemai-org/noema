@@ -422,3 +422,31 @@ func TestATrackerWithoutItsSettingsRefusesToAct(t *testing.T) {
 		t.Fatal("a tracker without its settings counted")
 	}
 }
+
+// SEC-24 (SR2 on noema#1841; INV-07): a refusal of a class that lands while Recovered of the same class is between the database and the process's own memory is not forgotten. The database
+// ended the first outage and the refusal opened a second; the process still waits for the class, so the second ends on the next success and has its own summary.
+func TestARefusalThatLandsDuringARecoveryOfTheSameClassIsNotForgotten(t *testing.T) {
+	w := newWorld(t)
+	tn := w.tenant(t, tenantA)
+	tr := tn.tracker()
+	refuse(t, tr, tenantA, 1, signoutage.GrantIssuance)
+	w.clk.Advance(time.Minute)
+	landed := false
+	tr.Boundary = func(p outage.Point) error {
+		if p == outage.PointAfterRecover && !landed {
+			landed = true
+			return tr.Refused(ctx(t), tenantA, signoutage.GrantIssuance) // the work of another goroutine, refused just after the first outage ended
+		}
+		return nil
+	}
+	if err := tr.Recovered(ctx(t), tenantA, signoutage.GrantIssuance); err != nil {
+		t.Fatal(err)
+	}
+	w.clk.Advance(time.Minute)
+	if err := tr.Recovered(ctx(t), tenantA, signoutage.GrantIssuance); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := tr.Settle(ctx(t), tenantA); err != nil || n != 2 {
+		t.Fatalf("Settle wrote %d (%v); want 2, one for each outage: the second refusal was forgotten by the process", n, err)
+	}
+}
