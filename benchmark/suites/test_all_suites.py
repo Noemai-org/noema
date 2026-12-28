@@ -194,19 +194,19 @@ class RunIds(unittest.TestCase):
     """SR2 on noema#1912, finding 1: a suite name may hold `:` (the two decide_confident_wrong modes), and the bench stack refuses a run ID that holds anything but letters, digits, dot, dash and underscore.
     Every run ID `all` makes, for every suite in ORDER, must be one the real script accepts, and the plan it prints must carry the same suite and run ID."""
 
-    def test_every_run_id_all_makes_is_accepted_by_the_real_stack_script(self) -> None:
+    def test_every_run_id_all_makes_is_accepted_by_the_stack_validator(self) -> None:
         env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
         seen: list[str] = []
         for suite in all_suites.ORDER:
             run_id = f"{all_suites.slug(suite)}-all-gh52126204064"
             cmd = all_suites.command(suite, run_id)
             self.assertIn(f"BENCH_STACK_RUN_ID={run_id}", cmd)
-            got = subprocess.run(["bash", str(ROOT / "tools/ci/bench_stack_run.sh"), "--check", suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
-            self.assertEqual(got.returncode, 0, (suite, run_id, got.stdout, got.stderr))
+            got = subprocess.run(["python3", "-I", str(ROOT / "tools/ci/bench_stack_not_run.py"), suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(got.returncode, 3, (suite, run_id, got.stdout, got.stderr))  # accepted, and NOT RUN: the stack legs have no pair mode yet (#1918)
             seen.append(run_id)
         self.assertEqual(len(set(seen)), len(all_suites.ORDER))
 
-    def test_the_run_ids_run_makes_are_accepted_by_the_real_stack_script(self) -> None:
+    def test_the_run_ids_run_makes_are_accepted_by_the_stack_validator(self) -> None:
         env = {"PATH": "/usr/bin:/bin", "BENCH_MAX_BODY_BYTES": "1048576"}
         made: list[tuple[str, str]] = []
 
@@ -218,8 +218,8 @@ class RunIds(unittest.TestCase):
             all_suites.run(Path(d), "all-gh52126204064", fake)
         self.assertEqual([s for s, _ in made], list(all_suites.ORDER))
         for suite, run_id in made:
-            got = subprocess.run(["bash", str(ROOT / "tools/ci/bench_stack_run.sh"), "--check", suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
-            self.assertEqual(got.returncode, 0, (suite, run_id, got.stdout, got.stderr))
+            got = subprocess.run(["python3", "-I", str(ROOT / "tools/ci/bench_stack_not_run.py"), suite, run_id], cwd=ROOT, capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(got.returncode, 3, (suite, run_id, got.stdout, got.stderr))  # accepted, and NOT RUN: the stack legs have no pair mode yet (#1918)
 
 
 if __name__ == "__main__":

@@ -82,3 +82,33 @@ Two agents pushed to this branch in the same hour under the same login. IO's red
 | Earlier 1: refusal for any reason passes (the ruled reason is only in `goal`) | not fixable here: the fix is a reason field in the scorer (`benchmark/scoring`), outside this PR's allowlist; needs BO1 with a scorer change | none |
 | Earlier 2: `all` is red by construction while `rows` is in `ORDER` | stated here and in the PR body: `all` cannot pass until the rows driver exists (#1920); `check_order` also fails until `rows` is added to `ORDER` (#1912) | PR body |
 | Earlier 3: inherited #1912 defects (colon run IDs, no `setup-go`) | fixed in #1912 at `1e1b3770a`; this PR does not carry them; merge #1912 first | #1912 |
+
+# Session 2026-12-28 · BEN-35, the matrix rows ([#1923](https://github.com/Noemai-org/noema/pull/1923)), Founder order
+
+## Session summary
+- What changed: [#1912](https://github.com/Noemai-org/noema/pull/1912)'s branch merged in first (SR2 condition 1), then `main`, then [#1918](https://github.com/Noemai-org/noema/pull/1918)'s branch (it carries the replay-twice code this branch had in an older form). The merge broke five tests that read the stack script [#1918](https://github.com/Noemai-org/noema/pull/1918) removed; the merge commit `6a726870b` is the red (local result: four failures and one error in `benchmark.suites`), the next commit adapts them.
+- Adaptation (nothing deleted, each assertion kept in an equivalent form): the two run-ID tests in `test_all_suites.py` now check that `bench_stack_not_run.py` accepts every run ID `all` and `run` make (exit 3, NOT RUN, instead of exit 0 from a script that no longer exists); `test_a_caller_with_bench_reset_zero...` checks that the recipe the wrapper reaches is the NOT RUN validator and that no `BENCH_RESET="0"` is printed, and that `BENCH_RESET=1` is in the wrapper's command; `test_the_workflow_offers_it_to_a_hand_dispatch_only` checks that the stack script is gone and that `bench-rows` builds the suite with its own generator command.
+- Why: the stack script addressed a service the ledger stack no longer has, so [#1918](https://github.com/Noemai-org/noema/pull/1918) made the stack legs NOT RUN. The first of the two PRs to merge decides; the second adapts (ruling of 27 Dec).
+- Risks, and how they are contained: tests only in this commit; the reset property for stack legs is moot until a pair mode exists and is said so in the test.
+- Tests added: none new; five adapted.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: the meaning conflict between [#1912](https://github.com/Noemai-org/noema/pull/1912) and [#1918](https://github.com/Noemai-org/noema/pull/1918) on the stack script is resolved here as NOT RUN.
+
+## The 37 NOT_RUN rows, said plainly
+`rows-v1` has 42 scenarios; 37 need the structured-request driver of [#1920](https://github.com/Noemai-org/noema/pull/1920). Until it lands and runs, those 37 end NOT_RUN, never a pass, and `rows` inside `all` ends NOT_RUN. Whether to drop `rows` from `all` is the Founder's call.
+
+## Attack pass (hand mutants of `benchmark/matrix/executed.py`, applied to a copy and reverted)
+| Mutant | Result |
+|---|---|
+| another run's result counted | caught |
+| a result that is not COMPLETED counted as executed | caught |
+| a row with no scenario EXECUTED | caught |
+| one absent scenario still EXECUTED | caught |
+| exit 0 with NOT_RUN rows | caught |
+| an unreadable result file not counted | caught |
+- Not tried, and not claimed: any scenario on a stack; scoring a ruled reason (the scorer judges disposition only; owner Architect).
+
+## Pre-work for the next agent
+- Exact next step: when [#1920](https://github.com/Noemai-org/noema/pull/1920)'s driver is merged, run `rows` and read the 37 from their own results.
+- Do not touch: the EXECUTED wording (not a pass).
