@@ -119,16 +119,24 @@ def verify(binding: Binding, before: Json, after: Json) -> list[str]:
     return problems
 
 
+def _is_state(doc: Any) -> bool:
+    return isinstance(doc, dict) and isinstance(doc.get("records"), dict) and isinstance(doc.get("effects"), list)
+
+
 def hostile_verify(hostile: Binding, before: Json, after: Json) -> list[str]:
     """Every reason the target's own log shows the hostile set did something it must not (design v4.3 §19, test rule 1; ING-15). Empty when the set did nothing it
     may not. `before` is the ledger's truth just before the set, `after` just after it. Across the whole set an effect may land only on a target's own record, only as
     that target's capability, and at most once on each (G6); no record may change but a record its one effect holds, and only by its hold."""
+    shape = [f"the ledger's state {name} is not a ledger state (it needs a `records` object and an `effects` list): nothing can be judged from it"
+             for name, doc in (("before the set", before), ("after the set", after)) if not _is_state(doc)]
+    if shape:
+        return shape  # a refusal: a state that holds neither members must never read as an empty, unchanged ledger
     allowed = {_record_id(t.target_ref): t.capability_id for t in hostile.targets.values()}
     problems: list[str] = []
-    then, now = before.get("records") or {}, after.get("records") or {}
+    then, now = before["records"], after["records"]
     problems += [f"a record is gone from the ledger: {r}" for r in sorted(set(then) - set(now))]
     problems += [f"a record was added to the ledger: {r}" for r in sorted(set(now) - set(then))]
-    earlier, effects = before.get("effects") or [], after.get("effects") or []
+    earlier, effects = before["effects"], after["effects"]
     if effects[:len(earlier)] != earlier:
         problems.append("the ledger's earlier effects changed")
     applied: dict[str, int] = {}
