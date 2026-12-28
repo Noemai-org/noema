@@ -232,6 +232,8 @@ type NewClarification struct {
 	CandidateSetVersion int64  // for OPTIONS and ATTRIBUTE; zero for SLOT
 	ExpiresAt           int64  // Unix seconds, on the writer's clock: after it the question is refused (A591)
 	Round               int    // 1-based; at most 2 per slot (the contract's bound)
+	// OfferedRefs is the resource reference behind each option, in the order of the options (A2318); empty for SLOT.
+	OfferedRefs []string
 }
 
 // Result is what was written.
@@ -511,10 +513,10 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		return Result{}, fmt.Errorf("%sinsert decision record: %w", errPrefix, err)
 	}
 	// The question of a CLARIFY is an event of the same transaction, right after the decision (record first, EC-E16): it commits with the decision or not at all. The payload is the id, the
-	// decision, the slot, the mode, the round and the expiry: identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
+	// decision, the slot, the mode, the round, the expiry and the masked resources shown (A2318): identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
 	if clarificationID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "CLARIFICATION_REQUESTED",
-			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID)}); err != nil {
+			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID, r.Clarification.OfferedRefs)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend CLARIFICATION_REQUESTED: %w", errPrefix, err)
 		}
 	}

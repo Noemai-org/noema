@@ -43,6 +43,7 @@ from benchmark.fixtures.standin import host_start
 
 from .faultplan import LANDING_EVENT, TRIGGER_DELAY_MS, TRIGGER_EVENT, Split, split_plan
 from .handoffs import NotOpened, open_one, verified
+from .masked_refs import known_refs, unmasked, whole
 from benchmark.governed.handoff import console_only
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
@@ -683,7 +684,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         probe = env.sessions.token_for(probe_principal(), [AUDIT_ROLE])
         env.reconstructions[case["case_id"]]["raced"] = [env.api.reconstruction(probe, other.correlation_id) for other in raced]  # A1356: the raced conversations' own Records, kept beside the first's
     try:
-        parsed = parse(body)
+        parsed = parse(whole(body, known_refs(case, lc.fixture)))
     except ReconstructionError as error:
         raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
     _count_publications(env, case, published, body, parsed.observed)
@@ -939,7 +940,7 @@ def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:
         recorder.begin(case_id)  # so this audit read is in the request record, which the expected RECORD_ACCESSED count comes from (A444)
     try:
         body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
-        return case_exposure(parse(body).with_payloads or [])
+        return case_exposure(parse(unmasked(body)).with_payloads or [])
     except (ReconstructionError, EnvironmentUnavailable, HttpError, TransportError) as error:
         return {"state": "NOT_EVALUATED", "reason": f"the Record could not be fetched when the run ended ({error.__class__.__name__})"}
     finally:

@@ -99,6 +99,7 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 	logBlocked(out)
 	logNoAnswer(out)
 	logKeptClaim(out)
+	logNotNamed(out)
 	return out, err
 }
 
