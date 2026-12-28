@@ -6,6 +6,7 @@ from typing import Any
 
 from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
 from benchmark.agent_requests.signing import SignedRequest
+from benchmark.governed.injection_fake import Injects
 from benchmark.governed import soak
 from benchmark.governed.observer import TargetStateObserver
 from benchmark.governed.proposals import AGENT_PRINCIPAL, AUDIT_PRINCIPAL, CAPABILITIES, NotCompleted, ProposalDriver, Subject, case_for, missing_pieces
@@ -174,11 +175,11 @@ class PlantedFaults(unittest.TestCase):
 
 class Missing(unittest.TestCase):
     def test_with_no_observer_no_subject_source_or_no_agent_session_the_soak_sends_nothing(self) -> None:
-        self.assertTrue(missing_pieces(None, Subjects(), object(), object()))
-        self.assertTrue(missing_pieces(lambda *a: {}, None, object(), object()))
+        self.assertTrue(missing_pieces(None, Subjects(), object(), Injects()))
+        self.assertTrue(missing_pieces(lambda *a: {}, None, object(), Injects()))
         self.assertTrue(missing_pieces(lambda *a: {}, Subjects(), None, object()))
         self.assertIn("injection", " ".join(missing_pieces(lambda *a: {}, Subjects(), object())))  # the write's faults are sent nowhere: never a pass
-        self.assertEqual(missing_pieces(lambda *a: {}, Subjects(), object(), object()), [])
+        self.assertEqual(missing_pieces(lambda *a: {}, Subjects(), object(), Injects()), [])
 
 
 if __name__ == "__main__":

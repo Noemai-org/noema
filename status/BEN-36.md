@@ -170,3 +170,10 @@ These run the real driver, observer, trips and judge against a faked core and a 
 
 ## Pre-work for the next agent
 - Exact next step: after BO2 takes main into #1588, merge #1588 into #1920 then this branch; supply injection via the proposal route.
+
+# Session 2026-12-28 · BEN-36 (review sweep, #1926)
+## Session summary
+- Merged #1920's new head (`c7a437a99`, carrying #1588 `793c6b097`) and #1914's (`aea786210`): no production conflict remained (BO2 resolved the OBS-06 and `execution_side.go` wiring in #1588). `soak.py` conflict: kept #1914's `ledger_state_reader` (the oracle-client import is gone).
+- `pieces.py` read the dispatcher and revalidator from a file main removed; it now reads `compose_governed_route.go` (`test_pieces` was red on the merged tree).
+- SR2 condition 3 (finding 3): `injection` must have a callable `apply`; red `db5b75175` (2 of 3 new tests fail), green in the next commit; mutants "no injection is needed" and "a bare object is an injection" added.
+- Still OPEN: condition 1 (dispatch cannot run a scenario: token and key files, injection, fixture loader; needs #1588 executor and Founder settings) and condition 2 (a fault planted in the real stack; needs the stack and EL's qualification record). No soak run; unit tests are not cited as proof.

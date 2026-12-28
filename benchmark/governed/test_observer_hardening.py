@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from benchmark.governed.injection_fake import Injects
 from benchmark.governed import soak
 from benchmark.governed import observer as module
 from benchmark.governed.observer import ObserverError, TargetStateObserver, events_from
@@ -183,7 +184,7 @@ class TheCommand(unittest.TestCase):
             return code, out.getvalue()
 
     def test_zero_writes_is_refused_not_a_pass(self) -> None:  # finding 6
-        code, text = self.run_main("--n", "0", injection=object())
+        code, text = self.run_main("--n", "0", injection=Injects())
         self.assertEqual(code, 3)
         self.assertIn("at least 1", text)
 

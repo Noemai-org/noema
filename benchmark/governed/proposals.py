@@ -126,6 +126,6 @@ def missing_pieces(observer: Callable[..., Json] | None, subjects: Subjects | No
         out.append("no source of fresh subjects on the target (--control-url and --control-credential-file)")
     if agent is None:
         out.append("no agent signing session (--agent-key-file, --agent-kid, --audience, --tenant-id)")
-    if injection is None:
+    if not callable(getattr(injection, "apply", None)):  # a bare object is not an injection: it must apply a write's finality, envelope and absence to the target (SR2 on #1926)
         out.append(INJECTION)
     return out

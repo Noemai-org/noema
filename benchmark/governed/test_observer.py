@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.agent_requests.driver import Session
+from benchmark.governed.injection_fake import Injects
 from benchmark.governed import soak
 from benchmark.governed.observer import EXTRA, ObserverError, TargetStateObserver, events_from
 from benchmark.governed.proposals import Subject
@@ -158,7 +159,7 @@ class Command(unittest.TestCase):
                     return "t"
 
             with contextlib.redirect_stdout(out):
-                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions(), subjects=Subjects(), agent=Session("", 1, "agent.p256.1", "ten_gwsynbench", "noema-core"), transport=no_stack, injection=object())
+                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions(), subjects=Subjects(), agent=Session("", 1, "agent.p256.1", "ten_gwsynbench", "noema-core"), transport=no_stack, injection=Injects())
             report = (Path(tmp) / "r.md").read_text()
         self.assertEqual(code, 2)
         self.assertIn("DRY RUN", report)
