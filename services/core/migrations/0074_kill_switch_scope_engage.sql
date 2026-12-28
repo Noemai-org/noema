@@ -1,8 +1,8 @@
--- 0075: kill_switch_scope_engage_t, the tripwire's way to engage a brake scope as core-execution.
+-- 0074: kill_switch_scope_engage_t, the tripwire's way to engage a brake scope as core-execution.
 -- EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866, A1002, interim). A tripwire acts as the execution power, with the execution key ring and the execution login of its tenant, so no
 -- emitter or key is added. The login may ENGAGE a CAPABILITY or PRINCIPAL scope of its own tenant and learn the previous state; the function has no "off" argument, and clearing stays the admin
 -- login's (kill_switch_scope_apply_t of 0055). Only members of execution_rw may call it; no login writes the table directly. The kind and the key are checked by the table.
--- The number is a claim (A34; `Migrate` accepts a gap): first 0057, then 0074, then 0075. The function needs the table of 0055 and the `last_engaged_at` column of 0073 (with record_append's
+-- The number is a claim (A34; `Migrate` accepts a gap): 0074 since A1983 (noema#1177 withdrew its own 0074). The function needs the table of 0055 and the `last_engaged_at` column of 0073 (with record_append's
 -- UPDATE on it), both on main, so any number after 0073 is correct; it does not touch kill_switch_scope_apply_t (0073). A renumber of a migration that is not on main is not an edit of a merged one.
 --
 -- It carries what 0073 gave the admin function (A1769, A1826): an engage that finds the scope clear stamps `last_engaged_at` with the clock at that statement, so a grant issued at or
