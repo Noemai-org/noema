@@ -10,7 +10,6 @@ name: noema-local
 include:
   - services/hostility-proxy.yml
   - services/evil-provider.yml
-  - services/mock-case.yml
   - services/webhook-relay.yml
   - services/standin.yml
   - services/bench-runner.yml

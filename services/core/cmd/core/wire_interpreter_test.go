@@ -43,6 +43,10 @@ func TestTheCompositionRefusesAnInterpreterThatWouldNotRecordFailovers(t *testin
 	if in, err := composedInterpreter(cfg); !errors.Is(err, errNoFailoverRecorder) || in != nil {
 		t.Errorf("no failover recorder: %v, %v; want a refusal and no Interpreter", in, err)
 	}
+	cfg.Failovers = (*interpreter.RecordRecorder)(nil)
+	if in, err := composedInterpreter(cfg); !errors.Is(err, errNoFailoverRecorder) || in != nil {
+		t.Errorf("a typed nil failover recorder: %v, %v; want a refusal and no Interpreter", in, err)
+	}
 	cfg.Failovers, cfg.Gate = rec, nil
 	if in, err := composedInterpreter(cfg); err == nil || in != nil {
 		t.Errorf("no gate: %v, %v; the Interpreter's own refusal must still hold", in, err)

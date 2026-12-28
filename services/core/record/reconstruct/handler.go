@@ -67,12 +67,14 @@ type TenantDBs interface {
 // Handler serves REQ-AUD-003. It is wired into cmd/core by the composition root (EL, EDG-01 slice 3c), behind the session check and the audit-only
 // role gate, with SessionAuthorizer.
 type Handler struct {
-	DBs     TenantDBs  // one pool per tenant; every connection logs in as that tenant's record_read login (DEBT-04)
-	Auth    Authorizer // nil means DenyAll
-	IDs     IDSource
-	Log     *slog.Logger  // the access log: RECORD_ACCESSED lines, never the chain
-	Access  AccessSink    // where the RECORD_ACCESSED line of a read is written and a failure of the write is known; nil means LogSink over Log
-	Timeout time.Duration // the deadline for one reconstruction; zero means DefaultTimeout
+	DBs    TenantDBs  // one pool per tenant; every connection logs in as that tenant's record_read login (DEBT-04)
+	Auth   Authorizer // nil means DenyAll
+	IDs    IDSource
+	Log    *slog.Logger // the access log: RECORD_ACCESSED lines, never the chain
+	Access AccessSink   // where the RECORD_ACCESSED line of a read is written and a failure of the write is known; nil means LogSink over Log
+	// Policies are the policy documents the core holds, for the control references of the applied rules (Options.Policies); none means none is shown.
+	Policies []PolicyDocument
+	Timeout  time.Duration // the deadline for one reconstruction; zero means DefaultTimeout
 }
 
 // DefaultTimeout bounds one reconstruction. REQ-AUD-003 asks P95 < 1 s for 200 events [REC]; the deadline is wider
@@ -139,7 +141,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sink := h.sink()
-	res, err := BuildWith(ctx, db, caller.TenantID, corr, Options{Payloads: sink != nil && mayReadPayloads(caller)})
+	res, err := BuildWith(ctx, db, caller.TenantID, corr, Options{Payloads: sink != nil && mayReadPayloads(caller), Policies: h.Policies})
 	switch {
 	case err == nil:
 		// The line is written before anything is served, and nothing is served when it cannot be written (A1110, SR condition 2): a read the log cannot show is not served.

@@ -8,6 +8,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -44,6 +45,9 @@ type clarFacts struct {
 	askedArgs  []string
 	setArgs    []string
 	setCalls   int
+	next       int64 // the version of a set this decision records (AMB-02)
+	nextErr    error
+	nextArgs   []string
 }
 
 func (c *clarFacts) Asked(_ context.Context, tenantID, correlationID, slot string) (int, error) {
@@ -57,7 +61,7 @@ func (c *clarFacts) SetVersion(_ context.Context, tenantID, correlationID, setID
 	return c.version, c.versionErr
 }
 
-func (c *clarFacts) Expiry(context.Context, string) (time.Duration, error) {
+func (c *clarFacts) Expiry(context.Context, string, string) (time.Duration, error) {
 	return c.expiry, c.expiryErr
 }
 
@@ -107,8 +111,9 @@ func TestA803ACandidateSetClarifyIsRecordedEarlyWithTheFactsOfItsQuestion(t *tes
 		t.Fatalf("Record called %d times, want once", len(rec.reqs))
 	}
 	r := rec.reqs[0]
-	want := NewClarification{Slot: "counterparty", CandidateSetID: clSet, CandidateSetVersion: 2, ExpiresAt: clNow + int64(clExpiry/time.Second), Round: 1}
-	if r.Clarification == nil || *r.Clarification != want {
+	want := NewClarification{Slot: "counterparty", CandidateSetID: clSet, CandidateSetVersion: 2, ExpiresAt: clNow + int64(clExpiry/time.Second), Round: 1,
+		OfferedRefs: []string{"syn.thing:TX4411", "syn.thing:TX88213"}} // A2318: the resource behind each option, in the order shown
+	if r.Clarification == nil || !reflect.DeepEqual(*r.Clarification, want) {
 		t.Errorf("clarification %+v, want %+v", r.Clarification, want)
 	}
 	if r.TurnID != clTurn || r.PrincipalID != tPrincipal || len(r.Steps) != 0 || r.PlanHash != "" || r.ConfirmationRequest != nil {
@@ -259,7 +264,38 @@ func TestA803ASlotClarifyCarriesNeitherASetNorAVersion(t *testing.T) { // A803 i
 		t.Fatalf("%s, %d records; want one recorded SLOT CLARIFY", res.Decision.Outcome(), len(rec.reqs))
 	}
 	want := NewClarification{Slot: "counterparty", ExpiresAt: clNow + int64(clExpiry/time.Second), Round: 1}
-	if got := rec.reqs[0].Clarification; got == nil || *got != want || cf.setCalls != 0 {
+	if got := rec.reqs[0].Clarification; got == nil || !reflect.DeepEqual(*got, want) || cf.setCalls != 0 {
 		t.Errorf("clarification %+v, set version read %d times; want %+v and no set read", got, cf.setCalls, want)
+	}
+}
+
+// A2318 (REQ-AUD-003, SoT 38.3): a question whose option has no known resource is not asked, because the Record could not say what it showed. It is UNKNOWN and never a question that disclosed nothing.
+func TestA2318AQuestionWithAnOptionOfNoKnownResourceIsUnknownAndUnrecorded(t *testing.T) {
+	for name, refs := range map[string]map[string]string{"no references": nil, "one is missing": {"cand_a": "syn.thing:TX4411"}, "one is empty": {"cand_a": "syn.thing:TX4411", "cand_b": ""}} {
+		e, rec := clarEval(t, newClarFacts(), []string{"counterparty"})
+		f := newFake()
+		f.cands.SetID, f.cands.Refs = clSet, refs
+		e.svc.Ports.Candidates = f
+		res := runT7(t, e)
+		unknownAndUnrecorded(t, name, res, rec)
+		if res.FailedBecause != "CLARIFY_FACTS" {
+			t.Errorf("%s: failed because %q", name, res.FailedBecause)
+		}
+	}
+}
+
+// A2318: a candidate below the floor is not shown, so its resource is not named.
+func TestA2318OnlyTheResourcesOfTheOptionsAreNamed(t *testing.T) {
+	e, rec := clarEval(t, newClarFacts(), []string{"counterparty"})
+	f := newFake()
+	f.cands.SetID = clSet
+	f.cands.Ranked = append(f.cands.Ranked, cand("cand_c", 10, "Transfer C", "10:00"))
+	f.cands.Refs["cand_c"] = "syn.thing:TX9999"
+	e.svc.Ports.Candidates = f
+	if res := runT7(t, e); res.Decision.Outcome() != decide.Clarify || len(rec.reqs) != 1 {
+		t.Fatalf("%s, %d records", res.Decision.Outcome(), len(rec.reqs))
+	}
+	if got := rec.reqs[0].Clarification.OfferedRefs; !reflect.DeepEqual(got, []string{"syn.thing:TX4411", "syn.thing:TX88213"}) {
+		t.Errorf("offered %v", got)
 	}
 }

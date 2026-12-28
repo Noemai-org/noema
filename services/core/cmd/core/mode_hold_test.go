@@ -48,16 +48,17 @@ func (w *endWorld) decidedIn(t *testing.T, handoffRef string) (mode string) {
 
 func TestA2121AStoredGovernedWithNoDestinationRunsInAssistedAndTheRecordSaysSoOnce(t *testing.T) {
 	w := newEndWorld(t)
-	if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_synthetic_1', now())`, tstCreate); err != nil {
+	tierA(t, w.adm, r4Governed(t))
+	if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_synthetic_1', now())`, r4Governed(t)); err != nil {
 		t.Fatal(err)
 	}
 	quiet := &unopenableHandoffs{log: redactedLog(nil)}
 	for range 2 {
-		if got := w.decidedIn(t, w.escalatedAbout(t, tstCreate, quiet)); got != "ASSISTED" {
+		if got := w.decidedIn(t, w.escalatedAbout(t, r4Governed(t), quiet)); got != "ASSISTED" {
 			t.Errorf("decided in %s; nobody can be handed anything, so want ASSISTED", got)
 		}
 	}
-	want := map[string]any{"written_by": "core-trust", "schema_version": "1.0", "alert": "GOVERNED_HELD_AT_ASSISTED", "capability_id": tstCreate, "config_version": 1.0, "requested_mode": "GOVERNED", "effective_mode": "ASSISTED",
+	want := map[string]any{"written_by": "core-trust", "schema_version": "1.0", "alert": "GOVERNED_HELD_AT_ASSISTED", "capability_id": r4Governed(t), "config_version": 1.0, "requested_mode": "GOVERNED", "effective_mode": "ASSISTED",
 		"reason": "NO_HANDOFF_DESTINATION"}
 	got := w.holds(t)
 	if len(got) != 1 {
@@ -72,7 +73,7 @@ func TestA2121AStoredGovernedWithNoDestinationRunsInAssistedAndTheRecordSaysSoOn
 	}
 
 	setHandoff(t, w.adm, w.rec, endTenant, endCorrelation, 0, toConsole)
-	if got := w.decidedIn(t, w.escalatedAbout(t, tstCreate, quiet)); got != "GOVERNED" {
+	if got := w.decidedIn(t, w.escalatedAbout(t, r4Governed(t), quiet)); got != "GOVERNED" {
 		t.Errorf("a destination is chosen and it is decided in %s, want GOVERNED", got)
 	}
 	if n := len(w.holds(t)); n != 1 {

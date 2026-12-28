@@ -25,7 +25,7 @@ test("A919: backend-projected pack labels are displayed without their code keys"
   const labels = JSON.parse(await readFile(new URL("../../packs/fintech/labels/packet_labels.json", import.meta.url), "utf8"));
   const view = structuredClone(packet);
   view.action.capability = { code: "fin.cap.lookup_transaction", label: labels.capability["fin.cap.lookup_transaction"] };
-  view.eligibility.reason = { code: "fin.reason.sla_breached", label: labels.reason["fin.reason.sla_breached"] };
+  view.eligibility.reason = { code: "fin.reason.finality_not_established", label: labels.reason["fin.reason.finality_not_established"] };
   view.safety.slot_status = { code: "RESERVED", label: labels.slot_status.RESERVED };
   view.safety.connector_tier = { code: "B", label: labels.connector_tier.B };
   view.safety.risk_signals = [{ code: "new_beneficiary", label: labels.risk_signal.new_beneficiary }];

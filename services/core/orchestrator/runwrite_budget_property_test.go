@@ -21,7 +21,7 @@ import (
 var (
 	everyVerdict = []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictACHIEVED, contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED,
 		contracts.EnumsV1VerdictPENDINGEXTERNAL, contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED}
-	everyReceipt = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent}
+	everyReceipt = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent, orchestrator.ReceiptSlotHeld}
 )
 
 func isRetryVerdict(v contracts.EnumsV1Verdict) bool {

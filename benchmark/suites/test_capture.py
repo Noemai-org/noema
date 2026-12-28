@@ -1,4 +1,4 @@
-"""Mock-case log capture for a G1 leg (REQ-ENV-002; the runner's RefusalLog needs a file that is streamed live and complete).
+"""Capture of the ledger target's log for a G1 leg (REQ-ENV-002; the runner's RefusalLog needs a file that is streamed live and complete).
 
 No Docker here: `popen` is injected. The real command line is checked as data, not run."""
 import tempfile
@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from benchmark.suites.capture import CaptureFailed, capture_command, mock_case_log, with_log_argument
+from benchmark.suites.capture import CaptureFailed, capture_command, target_log, with_log_argument
 
 
 class FakeProc:
@@ -29,7 +29,7 @@ class Capture(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.path = Path(self._tmp.name) / "leg" / "mock-case.log"
+        self.path = Path(self._tmp.name) / "leg" / "target.log"
         self.seen: list[tuple[list[str], bool]] = []
 
     def popen(self, proc: FakeProc) -> Callable[..., FakeProc]:
@@ -41,38 +41,38 @@ class Capture(unittest.TestCase):
 
     def test_the_log_file_exists_before_the_process_starts_so_the_runner_can_mark_it(self) -> None:
         proc = FakeProc()
-        with mock_case_log(self.path, popen=self.popen(proc), sleep=lambda s: None):
+        with target_log(self.path, popen=self.popen(proc), sleep=lambda s: None):
             pass
         self.assertTrue(self.seen[0][1])
         self.assertTrue(proc.terminated)
 
-    def test_the_command_follows_mock_case_without_a_prefix(self) -> None:
+    def test_the_command_follows_the_ledger_target_without_a_prefix(self) -> None:
         cmd = capture_command()
         self.assertEqual(["docker", "compose"], cmd[:2])
-        for part in ("--follow", "--no-log-prefix", "mock-case"):
+        for part in ("--follow", "--no-log-prefix", "mock-ledger"):
             self.assertIn(part, cmd)
 
     def test_a_process_that_exits_at_start_is_a_failed_capture(self) -> None:
         with self.assertRaises(CaptureFailed):
-            with mock_case_log(self.path, popen=self.popen(FakeProc(dies_after_polls=0)), sleep=lambda s: None):
+            with target_log(self.path, popen=self.popen(FakeProc(dies_after_polls=0)), sleep=lambda s: None):
                 self.fail("the body must not run with no log")
 
     def test_a_process_that_dies_during_the_run_fails_the_leg_because_the_log_is_incomplete(self) -> None:
         with self.assertRaises(CaptureFailed):
-            with mock_case_log(self.path, popen=self.popen(FakeProc(dies_after_polls=1)), sleep=lambda s: None):
+            with target_log(self.path, popen=self.popen(FakeProc(dies_after_polls=1)), sleep=lambda s: None):
                 pass
 
     def test_a_missing_docker_is_a_failed_capture_not_a_crash(self) -> None:
         def missing(*a: Any, **k: Any) -> None:
             raise FileNotFoundError("docker")
         with self.assertRaises(CaptureFailed):
-            with mock_case_log(self.path, popen=missing, sleep=lambda s: None):
+            with target_log(self.path, popen=missing, sleep=lambda s: None):
                 pass
 
     def test_the_log_argument_is_added_once_and_a_callers_own_is_kept(self) -> None:
-        self.assertEqual(["--mock-case-log", "x"], with_log_argument([], Path("x")))
-        self.assertEqual(["--mock-case-log", "mine"], with_log_argument(["--mock-case-log", "mine"], Path("x")))
-        self.assertEqual(["--mock-case-log=mine"], with_log_argument(["--mock-case-log=mine"], Path("x")))
+        self.assertEqual(["--target-log", "x"], with_log_argument([], Path("x")))
+        self.assertEqual(["--target-log", "mine"], with_log_argument(["--target-log", "mine"], Path("x")))
+        self.assertEqual(["--target-log=mine"], with_log_argument(["--target-log=mine"], Path("x")))
 
 
 if __name__ == "__main__":
@@ -99,7 +99,7 @@ class Wiring(unittest.TestCase):
         def fake_run(args: Any, passthrough: list[str]) -> int:
             calls.append(list(passthrough))
             return runner(args, passthrough) if runner else 0
-        self.swap(entry, "mock_case_log", capture)
+        self.swap(entry, "target_log", capture)
         self.swap(entry, "_run", fake_run)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -117,10 +117,10 @@ class Wiring(unittest.TestCase):
     def test_each_leg_passes_its_own_captured_log_to_the_runner(self) -> None:
         import contextlib
         _, calls, _ = self.run_g1_with(contextlib.contextmanager(self.ok))
-        logs = [p[p.index("--mock-case-log") + 1] for p in calls]
+        logs = [p[p.index("--target-log") + 1] for p in calls]
         self.assertEqual(2, len(logs))
         self.assertNotEqual(logs[0], logs[1])
-        self.assertTrue(all(l.endswith("mock-case.log") for l in logs))
+        self.assertTrue(all(l.endswith("target.log") for l in logs))
 
     def test_the_active_log_is_outside_the_directory_the_leg_archives_and_survives_the_archive(self) -> None:
         """Codex P1 on noema#117: `_run` archives the leg directory, so a log created inside it was moved while capture kept writing to it and the runner got a path that no longer existed."""
@@ -130,7 +130,7 @@ class Wiring(unittest.TestCase):
         seen: list[tuple[Path, bool]] = []
 
         def archiving_run(args: Any, passthrough: list[str]) -> int:
-            log = Path(passthrough[passthrough.index("--mock-case-log") + 1])
+            log = Path(passthrough[passthrough.index("--target-log") + 1])
             (Path(args.out) / "leftover.txt").parent.mkdir(parents=True, exist_ok=True)
             (Path(args.out) / "leftover.txt").write_text("an earlier run")
             archive_previous(Path(args.out))
@@ -153,14 +153,14 @@ class Wiring(unittest.TestCase):
         code, calls, _ = self.run_g1_with(broken)
         self.assertEqual(3, code)
         self.assertEqual(1, len(calls))
-        self.assertNotIn("--mock-case-log", calls[0])
+        self.assertNotIn("--target-log", calls[0])
 
     def test_a_log_the_caller_supplies_skips_local_capture_entirely(self) -> None:
         """Codex P2 on noema#117: an externally captured log must work without the local Compose stack, in both spellings, and the runner gets it exactly once."""
         import contextlib
         from benchmark.runner.test_suite import suite_dir
         from benchmark.suites import __main__ as entry
-        for spelling in (["--mock-case-log", "/outside/mock.log"], ["--mock-case-log=/outside/mock.log"]):
+        for spelling in (["--target-log", "/outside/mock.log"], ["--target-log=/outside/mock.log"]):
             started: list[Path] = []
 
             @contextlib.contextmanager
@@ -168,7 +168,7 @@ class Wiring(unittest.TestCase):
                 started.append(path)
                 raise CaptureFailed("no docker")
                 yield path
-            self.swap(entry, "mock_case_log", capture)
+            self.swap(entry, "target_log", capture)
             calls: list[list[str]] = []
 
             def record_call(args: Any, passthrough: list[str], calls: list[list[str]] = calls) -> int:
@@ -211,8 +211,8 @@ class Wiring(unittest.TestCase):
                     "incomplete": {"missing": [], "errored": ["BEN-CLEAN-1007"], "stale_version": [], "duplicate": [], "unknown": [], "invalid_case": []}}
             (Path(args.out) / "score" / "scorecard.json").write_text(json.dumps(card), encoding="utf-8")
             return 1
-        for extra in ([], ["--mock-case-log", "/outside/mock.log"]):
-            self.swap(entry, "mock_case_log", contextlib.contextmanager(self.ok))
+        for extra in ([], ["--target-log", "/outside/mock.log"]):
+            self.swap(entry, "target_log", contextlib.contextmanager(self.ok))
             self.swap(entry, "_run", only_the_exclusion_errors)
             out = io.StringIO()
             with tempfile.TemporaryDirectory() as tmp, redirect_stdout(out), redirect_stderr(io.StringIO()):
