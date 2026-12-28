@@ -187,3 +187,15 @@ OPEN, owner EXE-16 / IL: `workflow_call` on `bench-stack-suite.yml`, a `suite` c
 ## Pre-work for the next agent
 - Exact next step: after `bench-stack-suite.yml` gains a pair mode, wire the legs to it and add the stack-level red (a planted fault) and green.
 - Do not touch: the refusals, the pair judge.
+
+## Findings table at the current head, read 2026-12-28 18:2xZ ([#1918](https://github.com/Noemai-org/noema/pull/1918))
+Source: every review, inline comment and issue comment on the PR (Codex x4 reviews, SR2, IO, BO1). No inline comments exist. Check runs at `cbd8d1ec3`: 4 skipped, 21 or more queued, none completed (runner queue saturated; no green claim).
+| Finding | Source | State |
+|---|---|---|
+| Result step could not see the pair | SR2 1 | fixed |
+| Non-evidence pair exits 0 | SR2 2 | fixed |
+| evil-mode refused | SR2 3 | fixed |
+| Stack legs and stack-level red/green | SR2 4, Codex | declared open: EXE-16 / IL pair mode; stays NOT RUN |
+| Say NOT RUN up front on the twice input | SR2 | fixed `2c7cb967c` |
+| rows refusal test, .PHONY conflict | SR2 | rows test exists; conflict resolved in [#1923](https://github.com/Noemai-org/noema/pull/1923)
+No finding I had not already held. Replies posted as one issue comment naming each.
