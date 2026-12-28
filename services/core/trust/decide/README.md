@@ -21,6 +21,7 @@ This package builds Trust's one decision per evaluation. Its types make forbidde
 - `gate.go`, `evaluate.go`: steps T1 to T15, `Evaluate` and `EvaluateBound`, panic to UNKNOWN, trace entries.
 - `basis.go`, `basis_builder.go`: the basis (pack version, policy versions, evidence snapshot, freshness) and a builder that is sealed before the Record.
 - `clarify.go`, `bind.go`: the clarification question by attribute and the binding of an answer to a candidate set.
+- `optiontext.go` (AMB-03): `MatchDescribed` finds the one offered candidate whose labels hold every word of a typed answer; filler words come from the pack; any unknown word, or two candidates, is no match.
 - `policyset.go`, `reason.go`, `input.go`, `intent.go`: composite policy version, reason codes and intent admission.
 - Tests include property tests, `ten02_test.go` and `proposer_swap_test.go`.
 

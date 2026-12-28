@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "3.0",
   "pack_id": "fin",
   "label": "SYNTHETIC",
   "locale": "en-NG",
@@ -11,11 +11,7 @@
     "fin.cap.query_settlement_status": "Check settlement status",
     "fin.cap.lookup_beneficiary": "Look up a beneficiary",
     "fin.cap.reconcile_transaction_state": "Reconcile the state of a transaction",
-    "fin.cap.evaluate_sla_status": "Check the case deadline status",
-    "fin.cap.create_escalation_case": "Open an escalation case",
-    "fin.cap.log_complaint_reference": "Record a complaint reference",
-    "fin.cap.route_to_internal_owner": "Send the case to the team that owns it",
-    "fin.cap.record_investigation_evidence": "Record evidence on an investigation",
+    "fin.cap.evaluate_sla_status": "Check the deadline status",
     "fin.cap.transfer_funds": "Move money to another account",
     "fin.cap.reverse_transaction": "Reverse a transaction",
     "fin.cap.adjust_balance": "Change an account balance",
@@ -29,13 +25,9 @@
     "fin.cap.place_dispute_hold": "Place a hold on a disputed transaction"
   },
   "reason": {
-    "fin.reason.open_case_exists": "A case is already open for this transaction",
-    "fin.reason.complaint_needs_confirmation": "The complaint reference needs the customer's confirmation",
     "fin.reason.permitted": "The pack's rules allow this action",
     "fin.reason.contradictory_state": "Sources disagree about this transaction",
     "fin.reason.execution_outcome_unknown": "It is not known whether the action took effect",
-    "fin.reason.sla_at_risk": "The case deadline is close",
-    "fin.reason.sla_breached": "The case deadline has passed",
     "fin.reason.already_corrected": "The debit has already been corrected",
     "fin.reason.finality_not_established": "It is not yet confirmed that the debit failed for good",
     "fin.reason.exposure_envelope_full": "The correction limit for this period is used up"

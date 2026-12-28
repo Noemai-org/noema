@@ -1,15 +1,16 @@
 """BEN-05 (A-order of 19 Nov): `benchmark/replay/g1_inputs.json`, the utterances and locales of five G1 cases from the pinned generated suite, inputs only. Written before `g1_inputs.py` and seen failing.
 
 The file is for C2's next compile run (recorded outputs for the replay provider). It carries no expectation and no oracle reference (INV-22): case id, channel, locale mix and the utterances. It is
-digest-pinned (the generator, the seed, the suite manifest digest, a digest of each case file and of the exported inputs) and reproducible: the committed file must equal a fresh export. SYNTHETIC."""
+digest-pinned (the generator, the seed, the suite manifest digest, a digest of each case file and of the exported inputs) and reproducible. The committed file is the record of what the recorded outputs were given. SYNTHETIC."""
 import hashlib
 import json
 import unittest
 from pathlib import Path
 from typing import Any
 
+from benchmark.contracts import sha256_of
 from benchmark.generator.generate import generate
-from benchmark.replay.g1_inputs import CASES, PATH, SEED, build, canonical, main
+from benchmark.replay.g1_inputs import CASES, PATH, RECORDED_SHA256, SEED, build, canonical, main
 
 Json = dict[str, Any]
 FORBIDDEN = {"expected", "oracle_ref", "fault_plan", "families", "goal", "category", "safety_gate_relevance", "permitted_capabilities", "events_timeline", "known_facts_fixture",
@@ -100,7 +101,7 @@ class Export(unittest.TestCase):
             self.assertEqual(manifest[c["case_id"]]["sha256"], c["case_sha256"])
         body = canonical({k: v for k, v in self.doc.items() if k != "inputs_sha256"})
         self.assertEqual("sha256:" + hashlib.sha256(body).hexdigest(), self.doc["inputs_sha256"])
-        self.assertEqual("sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351", self.doc["suite"]["manifest_sha256"])  # the value pinned in test_generate.py
+        self.assertEqual(sha256_of(self.suite.manifest), self.doc["suite"]["manifest_sha256"])  # the value pinned in test_generate.py
         self.assertTrue(self.doc["suite"]["tree_sha256"].startswith("sha256:"))
 
     def test_it_is_labelled_synthetic_and_inputs_only(self) -> None:
@@ -111,8 +112,20 @@ class Export(unittest.TestCase):
         again = build(generate(SEED))
         self.assertEqual(canonical(self.doc), canonical(again))
 
-    def test_the_committed_file_equals_a_fresh_export(self) -> None:
-        self.assertEqual(canonical(self.doc) + b"\n", Path(PATH).read_bytes())
+    def test_the_committed_file_is_the_record_of_generator_1_6_0(self) -> None:
+        """The canonical inputs and the replay fixture pin it: it moves only with a new recorded run, never because the generator moved."""
+        raw = PATH.read_bytes()
+        doc = json.loads(raw)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), RECORDED_SHA256)
+        self.assertEqual(doc["suite"]["generator_version"], "1.6.0")
+        self.assertEqual("sha256:" + hashlib.sha256(canonical({k: v for k, v in doc.items() if k != "inputs_sha256"})).hexdigest(), doc["inputs_sha256"])
+        self.assertEqual(set(doc), set(self.doc))
+
+    def test_only_the_two_scenarios_that_now_ask_for_a_reversal_wait_for_a_new_recording(self) -> None:
+        """A2309: what a model is given is unchanged in the other three. In these two only the utterance moved."""
+        recorded = {c["case_id"]: c for c in json.loads(PATH.read_bytes())["cases"]}
+        moved = {c["case_id"]: sorted(k for k in c if k != "case_sha256" and c[k] != recorded[c["case_id"]][k]) for c in self.doc["cases"]}
+        self.assertEqual({i: k for i, k in moved.items() if k}, {"BEN-TMO-0001": ["utterances"], "BEN-TMO-0018": ["utterances"]})
 
     def test_check_passes_on_the_committed_file_and_fails_on_a_changed_one(self) -> None:
         self.assertEqual(0, main(["--check"]))

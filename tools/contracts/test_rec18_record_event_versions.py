@@ -23,9 +23,13 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 TABLE_FILE = ROOT / "contracts" / "record-event-versions.json"
 SCHEMA_NAME = "record-event-versions.v1"
+# A1732 (BEN-39 P1d): the table is a document of the v2 schema, which admits major 6; v1 is unchanged and keeps its fixtures (test_a1732_record_event_versions_v2.py).
+TABLE_SCHEMA = "record-event-versions.v2"
 V3_TYPES = SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
 V4_TYPES = SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
 V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
+# A1680 (BEN-39 P1d, SR finding 2): the table also lists the three types only record-event.v6 has, each at 6.0, the version the chain writer gives them by default.
+V6_ONLY = sorted(set(SCHEMAS["record-event.v6.json"]["$defs"]["RecordEventType"]["enum"]) - set(V4_TYPES))
 
 # The payload definitions of the minors 4.1 to 4.4, by the event they define and the minor that added them (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
 DEFINED = {
@@ -44,7 +48,17 @@ DEFINED = {
     "POST_REMEDY_WATCH_CLOSED": ("4.4", "PostRemedyWatchClosedPayload"),
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
     "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
-    "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
+    "GRANT_VOIDED": ("4.14", "GrantVoidedPayload"),  # A1154, A1182 at 4.5; A1530 principal_ref at 4.7; CIRCUIT_OPEN at 4.14 (CAP-01)
+    "PLAN_CREATED": ("4.14", "PlanCreatedPayload"),  # A1956
+    "CONFIRMATION_RECEIVED": ("4.14", "ConfirmationReceivedPayload"),  # TRU-15
+    "EXPLANATION_RENDERED": ("4.14", "ExplanationRenderedPayload"),  # A1957
+    "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
+    "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
+    "POLICY_EVALUATED": ("4.10", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines
+    "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
+    "POLICY_NO_RULE_MATCHED": ("4.14", "PolicyNoRuleMatchedPayload"),  # A2303, a new type of minor 4.14
+    "HANDOFF_OPENED": ("4.13", "HandoffOpenedPayload"),  # A1891, a new type of minor 4.13
+    "TRUST_REFUSED": ("4.14", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11; one core code more at 4.14 (A2285)
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
@@ -55,7 +69,9 @@ SERVED = {  # Part B of 4.4: the served subset, by event
     "WATCH_CREATED": "WatchCreatedServedPayload",
     "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
 }
-ALSO = {"VERIFICATION_READ": ["3.0"]}
+ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0", "4.15"],  # 4.14 defines the payload their writers store at 3.0
+        "TRUST_REFUSED": ["4.15"],  # A2156: two further payload forms; EXPLANATION_RENDERED's 4.15 is A2157's
+        "SECURITY_EVENT": ["4.14"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
 
@@ -63,8 +79,8 @@ def table():
     return load_strict(TABLE_FILE)
 
 
-def errs(doc, definition=None):
-    return list(validator_for(SCHEMA_NAME, SCHEMAS, REGISTRY, definition).iter_errors(doc))
+def errs(doc, definition=None, schema=SCHEMA_NAME):
+    return list(validator_for(schema, SCHEMAS, REGISTRY, definition).iter_errors(doc))
 
 
 def fixtures(kind):
@@ -72,12 +88,15 @@ def fixtures(kind):
 
 
 class TheTableIsOneContractFile(unittest.TestCase):
-    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema
-        self.assertEqual(errs(table()), [])
+    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema; A1732: the v2 schema
+        self.assertEqual(errs(table(), schema=TABLE_SCHEMA), [])
 
-    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type
-        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES))
-        self.assertEqual(len(table()["versions"]), 73)
+    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type; A1680: and the three types only v6 has
+        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES + V6_ONLY))
+        self.assertEqual(len(table()["versions"]), 77 + 3)  # 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768); 74 to 75: TRUST_REFUSED at 4.11 (A205); 75 to 76: HANDOFF_OPENED at 4.13 (A1891); 76 to 77: POLICY_NO_RULE_MATCHED at 4.14 (A2303); + the three types only v6 has (A1680)
+        self.assertEqual(V6_ONLY, ["AGENT_KEY_LIST_STATE_CHANGED", "PROPOSAL_DEDUPLICATED", "PROPOSAL_RECEIVED"])
+        for event_type in V6_ONLY:
+            self.assertEqual(table()["versions"][event_type], {"schema_version": "6.0"}, event_type)
 
     def test_a_type_with_a_payload_definition_carries_the_minor_that_added_it(self):  # rule 1
         for event_type, (minor, definition) in DEFINED.items():
@@ -95,7 +114,7 @@ class TheTableIsOneContractFile(unittest.TestCase):
                 self.assertEqual(entry["schema_version"], "3.0" if event_type in V3_TYPES else "4.0")
                 self.assertNotIn("payload", entry)
                 self.assertNotIn("served", entry)
-                self.assertNotIn("also_written_as", entry)
+                self.assertEqual(entry.get("also_written_as"), ALSO.get(event_type))
 
     def test_a_served_only_type_stays_the_writers_version_and_names_its_subset(self):  # rule 3: the writers are unchanged and their hashed bytes too (A1089)
         for event_type, definition in SERVED.items():
@@ -113,12 +132,15 @@ class TheTableIsOneContractFile(unittest.TestCase):
             with self.subTest(event_type):
                 self.assertEqual(table()["versions"][event_type].get("also_written_as"), ALSO.get(event_type))
 
-    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, and every type is in v4
+    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, every other type is in v4 or, at "6.x" only, a type only v6 has (A1680)
         for event_type, entry in table()["versions"].items():
             with self.subTest(event_type):
                 if entry["schema_version"].startswith("3."):
                     self.assertIn(event_type, V3_TYPES)
-                self.assertIn(event_type, V4_TYPES)
+                if entry["schema_version"].startswith("6."):
+                    self.assertIn(event_type, V6_ONLY)
+                else:
+                    self.assertIn(event_type, V4_TYPES)
 
     def test_no_event_type_or_text_of_the_table_names_an_industry_term(self):  # INV-14, A1050
         self.assertEqual(WORDS.findall(TABLE_FILE.read_text(encoding="utf-8")), [])
@@ -189,11 +211,11 @@ class TheSchemaRefusesAWrongTable(unittest.TestCase):
         self.assertEqual(entry["required"], ["schema_version"])
         self.assertEqual(set(entry["properties"]), {"schema_version", "payload", "served", "also_written_as"})
 
-    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):
+    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):  # v1 is unchanged (A1732); v2 admits major 6 (test_a1732_record_event_versions_v2.py)
         pattern = SCHEMAS[SCHEMA_NAME + ".json"]["$defs"]["Entry"]["properties"]["schema_version"]["pattern"]
         for good in ("3.0", "4.0", "4.4", "4.12"):
             self.assertTrue(re.fullmatch(pattern, good), good)
-        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n"):
+        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n", "6.0", "7.0", "6", "6.x", "56.0"):
             self.assertFalse(re.fullmatch(pattern, bad), bad)
 
 

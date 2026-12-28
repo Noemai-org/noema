@@ -18,6 +18,9 @@
 //	/v1/ops/tenants/{tenant_id}/kill-switch:set
 //	/v1/ops/tenants/{tenant_id}/kill-switch:clear
 //
+// A certificate alone may set and never clear (A2268): a clear also needs the person's own token in the Authorization header, made for that clear of that tenant, with the permission brake.clear and a fresh
+// sign-in. Without it the answer is 403 PERSON_REQUIRED. The certificate still opens the door.
+//
 // Each calls the merged controlplane.Switch, which changes the switch and appends its Record events in one transaction on the tenant's own admin emitter login (migration 0042).
 // This package holds no database login: the Switch it is given holds it, and only the process that builds this listener may mount it (A699).
 package opslistener

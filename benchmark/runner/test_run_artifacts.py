@@ -20,7 +20,7 @@ Json = dict[str, Any]
 
 def small() -> Suite:
     s = suite()
-    return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))], [])
+    return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))], [])
 
 
 def run_with_recorder(rig: Rig, out: Path) -> RequestRecorder:

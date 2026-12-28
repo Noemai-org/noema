@@ -26,5 +26,25 @@
   "1516": {
     "ruling": "A1322",
     "reason": "GW1: the governed-write packs, connectors, core composition, model fixtures and contracts depend on each other; this pull request only, not a precedent"
+  },
+  "1625": {
+    "ruling": "A1785",
+    "reason": "SEC-20 edits three test files in the outcome_e2e harness directory, which the check counts as a connector (A1169); this pull request only, not a precedent"
+  },
+  "1777": {
+    "ruling": "A2127",
+    "reason": "SEC-24 changes the Signer signature (Sign takes a context, A2013); two test files in adapters/outcome_e2e/ call it and count as a connector (A1169); this pull request only, not a precedent"
+  },
+  "1942": {
+    "ruling": "A2309",
+    "reason": "EXE-16 removes the four case-system capabilities and the case connector from the fintech pack and the core; the pack data, the connector (adapters/caseconnector) and the core composition and tests that load them depend on each other; this pull request only, not a precedent"
+  },
+  "1943": {
+    "ruling": "A2307, A2308, A2309",
+    "reason": "EXE-16 renames case to action or scenario in names and text across the core, the pack and the contracts' legacy registry (contracts/LEGACY.md, legacy-versions.json) and adds explanation vocabulary v2; the renames touch the core and the pack together; this pull request only, not a precedent"
+  },
+  "1945": {
+    "ruling": "A2309",
+    "reason": "EXE-16 retires mock-case; the pull request edits test files and test data under the core (adapters, cmd/core, execution, orchestrator, outcome, platform, trust) that held case-system fixtures, and adapters/ is counted as a connector (A1169); this pull request only, not a precedent"
   }
 }

@@ -1,0 +1,15 @@
+{
+  "note": "SYNTHETIC. The evaluation cases of this pack's outcomes (OUT-02, REQ-VER-002): true when the target holds the postcondition, false when it does not. Values: ref, enum, int.",
+  "variables": {"subject_resource": {"ref": "obj_1"}},
+  "outcomes": {
+    "hc.outcome.appointment.rescheduled": [
+      {"name": "a confirmed slot and a valid authorisation", "want": true, "entities": {"slot": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "CONFIRMED"}}], "prior_authorisation": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "VALID"}}]}},
+      {"name": "the slot is only proposed", "want": false, "entities": {"slot": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "PROPOSED"}}], "prior_authorisation": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "VALID"}}]}},
+      {"name": "the authorisation has expired", "want": false, "entities": {"slot": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "CONFIRMED"}}], "prior_authorisation": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "EXPIRED"}}]}},
+      {"name": "the confirmed slot is another subject's", "want": false, "entities": {"slot": [{"appointment": {"ref": "obj_2"}, "status": {"enum": "CONFIRMED"}}], "prior_authorisation": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "VALID"}}]}},
+      {"name": "the valid authorisation is another subject's", "want": false, "entities": {"slot": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "CONFIRMED"}}], "prior_authorisation": [{"appointment": {"ref": "obj_2"}, "status": {"enum": "VALID"}}]}},
+      {"name": "no authorisation", "want": false, "entities": {"slot": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "CONFIRMED"}}], "prior_authorisation": []}},
+      {"name": "no slot", "want": false, "entities": {"slot": [], "prior_authorisation": [{"appointment": {"ref": "obj_1"}, "status": {"enum": "VALID"}}]}}
+    ]
+  }
+}

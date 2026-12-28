@@ -67,14 +67,14 @@ A running core, fixture loader and oracle counters for live runs; the founders a
 |---|---|---|
 | contracts | Case, oracle, result, scorecard and fault-plan schemas | [contracts](../contracts) |
 | services/model | Model service it drives and qualifies | [README](../services/model/README.md) |
-| synthetic | Mock-case, stand-in, tool facade it runs against | [synthetic](../synthetic) |
+| synthetic | Mock-ledger, stand-in, tool facade it runs against | [synthetic](../synthetic) |
 | packs | Pack data the scorer and generator read | [packs](../packs) |
 | deploy/compose | Bench stack, tokens, reset | [deploy/compose](../deploy/compose/README.md) |
 | Benchmark CI | Unit, property, CLI tests, mypy, reproducibility | [benchmark.yml](../.github/workflows/benchmark.yml) |
 | Other workflows | Live, nightly, suites, G1 stack, proxy | [bench-suites.yml](../.github/workflows/bench-suites.yml), [bench-nightly.yml](../.github/workflows/bench-nightly.yml), [bench-g1-stack.yml](../.github/workflows/bench-g1-stack.yml), [hostility-proxy.yml](../.github/workflows/hostility-proxy.yml) |
 
 ## How to run its tests
-From the Makefile: `make bench-test` (every unit and property test and `mypy --strict`), `make bench-reproduce` (generate twice and compare), `make env-proxy-test` (the proxy, Go), `make bench-live` (the oracle client against a real mock-case; needs Go and PostgreSQL), `make bench` (the generated layer end to end; exit 3 is "not run: no access"), `make bench-smoke` (zero-case determinism).
+From the Makefile: `make bench-test` (every unit and property test and `mypy --strict`), `make bench-reproduce` (generate twice and compare), `make env-proxy-test` (the proxy, Go), `make bench-live` (the oracle client against a real mock-ledger; needs Go and PostgreSQL), `make bench` (the generated layer end to end; exit 3 is "not run: no access"), `make bench-smoke` (zero-case determinism).
 
 ## Sources and gaps
 Read: the old README (its "empty, not built" status was stale and is replaced), the Makefile benchmark targets, `.github/CODEOWNERS`, each child README, tasks.csv. Not recorded: the current case count of the generated suite (the generator README says 327 at version 1.4.0; not re-run); which benchmark workflows have run successfully.
