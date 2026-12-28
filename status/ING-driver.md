@@ -48,3 +48,36 @@
 ## Pre-work for the next agent
 - Exact next step: soak rework on `propose()`; the 327-case run with sessions per principal once a core with Mode 2 is composed.
 - Do not touch: held-out and oracle material.
+
+# Session 2026-12-28 · ING-driver · BO1 fork (Founder order of 28 Dec 2026; [#1920](https://github.com/Noemai-org/noema/pull/1920))
+
+## Six things confirmed at the head before any hostile result counts
+Each was read in the code, then a test was written to fail if it regressed. Red `add78dde3` (13 failures and errors, all for the reasons below), green is the next commit.
+| # | What the Founder asked to confirm | Found at `c7a437a99` | Fixed in | Test |
+|---|---|---|---|---|
+| 1 | a scenario with no principal finds no session | **DEFECT.** The lookup was `str(None)` = `"None"`: a session filed under `"None"` sent the scenario | `driver.run_case` (`NO_PRINCIPAL`), `check_sessions` (no empty key) | `NoPrincipalNoSession` |
+| 2 | a scenario's own request_id replays across runs | **DEFECT.** A scenario with its own `body` was sent as written, its fixed `request_id` included, so a second run got the first run's proposal back (`deduplicated`) and read as fresh | `build._own_body`: a well-formed ClientRequestId is replaced by the seed/run/scenario id; a malformed one stays (it is the scenario, refused before any proposal) | `AScenariosOwnRequestIdDoesNotReplay` |
+| 3 | one token for all principals | **DEFECT.** The sessions map did not check that a session is filed under the principal it names, nor that no two principals share a token; the CLI's sessions file accepted one token for all | `driver.check_sessions` (called by the driver and by `run.load_sessions`) | `OneTokenOnePrincipal` |
+| 4 | only 100 of 327 scenarios sent | The counts were honest but the run exited 0 | `complete` in the report; `run.exit_code` is 4 for a partial run unless `--allow-partial`; the command prints INCOMPLETE with the reasons | `APartialRunIsNamedPartial` |
+| 5 | a refused run looks normal | **DEFECT.** `run_ok` was false only for `CREDENTIALS_REFUSED`: a run whose every request was lost, answered 5xx, or never sent read as ok | `run_ok` is false for any lost request, any 5xx, or nothing sent; `server_errors` in the report. A 4xx refusal of a hostile scenario is the expected answer and stays ok | `ALostOrRefusedRunDoesNotLookNormal` |
+| 6 | the report is not joinable to the Record | **DEFECT.** The request's own id and its principal were not in the report, and a refusal had no correlation | `RequestResult.request_id`, `principal_id`; a refusal's correlation from the error envelope; `join_keys` in the report | `EveryRequestJoinsToTheRecord` |
+
+One existing test helper (`test_all_cases.drive`) gave both of its principals the same token. That was the defect in item 3, so the helper now gives one token per principal; no assertion was changed.
+
+## Attack pass (what I tried)
+- A forged principal: a session filed under another principal's name, a session under `"None"`, `"null"` and the empty string. Refused or NO_PRINCIPAL; nothing sent.
+- Replay: the same scenario in two runs (different ids), the same run twice (same id), a scenario with a malformed own id (sent as written, the core refuses it before any proposal).
+- Token sharing through the sessions file: exit 2 before any request.
+- A report that holds a token: none of the token strings is in the serialised report.
+- Reading a held-out value from a console line or an error: the command prints counts and reasons by class; `load_cases` still refuses a directory whose path names the oracle or held-out set.
+
+## Not done
+- The run of all 327 scenarios against a composed core: needs [#1589](https://github.com/Noemai-org/noema/pull/1589) and the Mode 2 settings (the Founder's). Until then no hostile result counts.
+- `services/core/proposalgateway/bench_driver_test.go` was not run here (Go, database); CI is its first run.
+
+## Pre-work for the next agent
+- Exact next step: read `agent-driver` and `checks` at the head; run the 327 scenarios once the stack exists, with `--allow-partial` off.
+- Do not touch: held-out and oracle material; [#1588](https://github.com/Noemai-org/noema/pull/1588)'s production wiring (BO2's).
+
+## Reviewers who open no oracle-named path (A2328)
+`benchmark/agent_requests` imports nothing from `benchmark.oracle_client`, directly or through another module. `test_no_oracle_import.py` imports each module in a fresh interpreter in which that package is a blocked name (a stub, never the real package), and a hand mutant (a module importing `benchmark.oracle_client.transport`) makes it fail. `python -m unittest benchmark.agent_requests.test_agent_requests benchmark.agent_requests.test_all_cases benchmark.agent_requests.test_head_confirm benchmark.agent_requests.test_run_cli benchmark.agent_requests.test_no_oracle_import` runs without opening that path.
