@@ -76,7 +76,9 @@ func (b *buildRig) deps(real bool) awskms.SignerDeps {
 
 func TestASignerSignsWithItsOwnPowersFileAndKey(t *testing.T) {
 	b := newBuildRig(t, "FOUNDER")
-	for keyID, ref := range map[string]string{"trust.ed25519.1": b.trustRef, "core-execution.ed25519.1": b.execRef} {
+	// An ordered slice, not a map: the service's request log is read below in this order, and a map's iteration order is random (SR on noema#1847: the test failed 2 of 20 runs).
+	for _, k := range []struct{ keyID, ref string }{{"trust.ed25519.1", b.trustRef}, {"core-execution.ed25519.1", b.execRef}} {
+		keyID, ref := k.keyID, k.ref
 		s, err := b.s.NewSigner(keyID, b.svc.Public(ref), b.deps(true))
 		if err != nil {
 			t.Fatalf("%s: %v", keyID, err)
