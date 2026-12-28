@@ -171,7 +171,8 @@
    "status": "TESTED",
    "deep": [
     "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs",
-    "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+    "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce",
+    "services/core/execution/controller/inv17_approval_property_test.go::TestINV17ATierBWriteDispatchesOnlyWithTheRecordedApprovalAndOnlyOnce"
    ],
    "mutants": [
     "m17-fact",
@@ -179,9 +180,11 @@
     "m17-tenant",
     "m17-plan",
     "m17-registered",
-    "m17-prohibited"
+    "m17-prohibited",
+    "m17-single-use",
+    "m17-approval"
    ],
-   "note": "the revalidation_reads facts (Revalidate) and, through the planted faults `m17-signature`, `m17-tenant`, `m17-plan`, `m17-registered` and `m17-prohibited`, the signature, tenant, plan hash, registration and prohibition clauses at the Controller (with the capability, parameters, no-adapter and unstored-grant defects run in the same property); single use is exercised (a valid grant presented up to four times is dispatched once) but has no planted fault here, because the spend lives in the Ledger; the approval/ownership clause is not covered"
+   "note": "the revalidation_reads facts (Revalidate) and, through the planted faults `m17-signature`, `m17-tenant`, `m17-plan`, `m17-registered`, `m17-prohibited` and `m17-single-use`, the signature, tenant, plan hash, registration, prohibition and single-use clauses at the Controller (with the capability, parameters, no-adapter and unstored-grant defects run in the same property); `m17-approval` covers the tier B approval clause (a write with no recorded approval is a CONFIRM and writes nothing). Single use is proved at the Controller's answer to a replay (the simulated Ledger refuses it); the Ledger's own UNIQUE constraint is proved by the database tests, not here"
   },
   "18": {
    "statement": "The Planner can emit only registered capability IDs;",
@@ -700,6 +703,22 @@
    "find": "!s.Registered || s.Prohibited || !s.AdapterExists",
    "replace": "!s.Registered || !s.AdapterExists",
    "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-single-use",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "return Outcome{Replayed: true}, nil",
+   "replace": "break",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-approval",
+   "inv": "17",
+   "file": "services/core/execution/controller/tiergate.go",
+   "find": "if g.ConfirmationEventID != nil && *g.ConfirmationEventID != \"\" {",
+   "replace": "if true {",
+   "test": "services/core/execution/controller/inv17_approval_property_test.go::TestINV17ATierBWriteDispatchesOnlyWithTheRecordedApprovalAndOnlyOnce"
   }
  ]
 }
