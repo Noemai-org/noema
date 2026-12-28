@@ -17,6 +17,7 @@ import (
 // acct capability is governed and gets acct's own family; the fin capability declares none and gets no slot; a tenant not bound to acct is refused for the acct capability, never given
 // another pack's answer.
 func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *tes
 // A1161, A774 (write path): the plan params a capability's outcome binding discloses are read from the pack that declares the capability. fin binds params of its routing capability;
 // acct binds its subject parameter (GW1 run 33: the subject comes from the step, not from an intent subject slot), and a capability of acct is never answered with fin's.
 func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +65,7 @@ func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T
 // A1161, A438 (evidence): the evidence scope a capability is read against is the descriptors of the pack that declares it. fin describes fin's entities and acct acct's, and neither holds
 // the other's.
 func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +95,7 @@ func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing
 // A1161, REQ-TRU-012 (Trust): the rate a capability declares is read from the pack that declares it. The fin read is the fin pack's own; the acct pack, a governed pack, is carried since GW1 and answers
 // for its own capability and never from another pack.
 func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPackItCannotDecode(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)

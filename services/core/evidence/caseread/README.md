@@ -16,6 +16,6 @@ Outcome's read-only view of the case system (A1047): `Reader` implements `verifi
 
 ## A1949 (EXE-05): the logged-reference reader
 
-- `ReferenceReader` is Outcome's read-only view of the references logged on a target: what a write of the archetype `LOG_REFERENCE` leaves behind. It names no kind of reference; the pack says which capability logs one and under which entity it is read. The adapter's own method and type names stay in one function (`find`).
+- `ReferenceReader` is Outcome's read-only view of the references logged on a target: what a write of the archetype `LOG_REFERENCE` leaves behind. It names no kind of reference; the pack says which capability logs one and under which entity it is read. The adapter's own method and type names stay in one function (`portread.LoggedReferences`); the reader is in `attachments.go`, beside the reader of attachments.
 - A logged reference names its target only, so its principal, subject and epoch are the target's (A185). A reference or a target of another tenant, another target's reference, and a target that names no principal or subject are refused, never filled in (INV-12).
 - An incomplete list, of targets or of one target's references, is never a complete page (INV-19). A read that names neither a key nor a subject with its principal is refused before anything is read.

@@ -18,6 +18,7 @@ import (
 	"syscall"
 
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 )
 
 const errPrefix = "signing: "
@@ -81,6 +82,14 @@ type Key struct {
 
 // ID is `<identity>.ed25519.<version>` (D4).
 func (k Key) ID() string { return k.identity + ".ed25519." + strconv.Itoa(k.version) }
+
+// KeyID, Algorithm and Sign make a Key a platform/signer.Signer: it signs the bytes it is given and returns nothing but the signature (SEC-21-2). The key file backend and a key service sign through the
+// same SignWith.
+func (k Key) KeyID() string     { return k.ID() }
+func (k Key) Algorithm() string { return "ed25519" }
+func (k Key) Sign(msg []byte) (string, error) {
+	return hex.EncodeToString(ed25519.Sign(k.priv, msg)), nil
+}
 
 func (k Key) redacted() string { return "signing.Key{" + k.ID() + ", key material redacted}" }
 
@@ -281,13 +290,57 @@ func (r *Ring) SignJCS(tag Tag, jcs []byte) (Signed, error) {
 	return r.sign(tag, jcs)
 }
 
-func (r *Ring) sign(tag Tag, canon []byte) (Signed, error) {
+func (r *Ring) sign(tag Tag, canon []byte) (Signed, error) { return signCanon(r.Newest(), tag, canon) }
+
+// SignWith signs a document under the key of any Signer: a ring's newest key (Key) and a key service sign through this one path (SEC-21-2). The message is the tag followed by the RFC 8785
+// bytes of the document (D6). The Signer's key ID must be <identity>.ed25519.<N> and its algorithm Ed25519, the identity must own the tag (a receipt is core-execution's, a verdict is core-outcome's; a
+// Record event may be signed by any emitter's own key), and what the Signer returns must be 128 lower-case hex characters. Anything else is an error and no signature: a key service that is down gives
+// no receipt, no verdict and no Record event (fail closed, INV-03). The document must not carry sig.
+func SignWith(s signer.Signer, tag Tag, doc map[string]any) (Signed, error) {
+	if _, has := doc["sig"]; has {
+		return Signed{}, errors.New(errPrefix + "the document already carries sig")
+	}
+	canon, err := crypto.CanonicalJSON(doc)
+	if err != nil {
+		return Signed{}, fmt.Errorf("%scanonical document: %w", errPrefix, err)
+	}
+	return signCanon(s, tag, canon)
+}
+
+// SignJCSWith is SignWith for bytes that are already a document, and only if they are exactly canonical (SignJCS).
+func SignJCSWith(s signer.Signer, tag Tag, jcs []byte) (Signed, error) {
+	if err := checkCanonical(jcs); err != nil {
+		return Signed{}, err
+	}
+	return signCanon(s, tag, jcs)
+}
+
+// tagOwners names the one identity that signs a kind. A tag with no entry (a Record event) is signed by any emitter's own key.
+var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome"}
+
+func signCanon(s signer.Signer, tag Tag, canon []byte) (Signed, error) {
 	if !tag.known() {
 		return Signed{}, errors.New(errPrefix + "unknown domain tag")
 	}
-	k := r.Newest()
-	sig := ed25519.Sign(k.priv, message(tag, canon))
-	return Signed{KeyID: k.ID(), Value: hex.EncodeToString(sig), SignedJCS: append([]byte(nil), canon...)}, nil
+	if s == nil {
+		return Signed{}, errors.New(errPrefix + "no signer: nothing may sign without one")
+	}
+	id := s.KeyID()
+	m := keyIDRe.FindStringSubmatch(id)
+	if m == nil || s.Algorithm() != "ed25519" {
+		return Signed{}, errors.New(errPrefix + "the signer is not an Ed25519 key named <identity>.ed25519.<version>")
+	}
+	if owner, owned := tagOwners[tag]; owned && m[groupIdentity] != owner {
+		return Signed{}, errors.New(errPrefix + "the signer's identity does not own this kind of document")
+	}
+	sig, err := s.Sign(message(tag, canon))
+	if err != nil {
+		return Signed{}, fmt.Errorf("%sthe signer gave no signature: %w", errPrefix, err)
+	}
+	if !sigRe.MatchString(sig) {
+		return Signed{}, errors.New(errPrefix + "the signer returned a value that is not an Ed25519 signature")
+	}
+	return Signed{KeyID: id, Value: sig, SignedJCS: append([]byte(nil), canon...)}, nil
 }
 
 // Verify reports whether sigHex is a signature by pub over the tag followed by jcs. It accepts only 128 lower-case hex characters.

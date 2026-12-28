@@ -2,8 +2,10 @@
 """The two decisions behind the per-profile runtime probes (matrix.py, check 9), offline. SYNTHETIC inputs. They must pass on a
 correct running profile and fail on each way it can be wrong. What a profile must START is profiles.py's (SEC-11, noema#114). Run: python3 deploy/compose/netcheck/test_profiles.py"""
 import importlib.util
+import inspect
 import pathlib
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("matrix", pathlib.Path(__file__).resolve().parent / "matrix.py")
 matrix = importlib.util.module_from_spec(spec)
@@ -66,6 +68,10 @@ class LiveFindings(unittest.TestCase):
         self.assertEqual(matrix.live_findings("bench", declared, declared - {"grant-keys-init", "trust-dsn-init"}), [])
         declared = {"core", "model", "ui", "postgres", "temporal", "trust-dsn-init-2"}
         self.assertEqual(matrix.live_findings("bench", declared, declared - {"trust-dsn-init-2"}), ["bench: trust-dsn-init-2 should be running and is not"])
+
+    def test_the_one_shot_notice_token_init_step_may_have_exited_too_by_exact_name(self) -> None:  # BEN-12: it writes the core's pull token and exits
+        declared = {"core", "model", "ui", "postgres", "temporal", "notice-token-init"}
+        self.assertEqual(matrix.live_findings("bench", declared, declared - {"notice-token-init"}), [])
 
     def test_the_one_shot_core_tls_init_step_may_have_exited_in_every_run_profile_by_exact_name(self) -> None:  # A667, EL and SR on noema#971: it runs to completion (restart "no"), so the live matrix must not call it missing
         base = {"core", "model", "ui", "postgres", "temporal"}
@@ -145,6 +151,23 @@ class LiveExpectation(unittest.TestCase):
             for target in matrix.ORACLE_TARGETS:
                 if target in matrix.TARGETS and not target.startswith("sentinel-"):
                     self.assertEqual(matrix.live_expectation(source, target, everything), "refused", (source, target))
+
+
+class EachFileIsGivenOnce(unittest.TestCase):  # BEN-12: two merges each added the mode overlay, and Compose refused the doubled list on some runs only
+    def test_no_optional_stack_gives_compose_the_same_file_twice(self) -> None:
+        seen = []
+
+        def record(cmd, **_):
+            seen.append([cmd[i + 1] for i, a in enumerate(cmd) if a == "-f"])
+            return mock.Mock(returncode=0, stdout="{}", stderr="")
+
+        flags = [name for name in inspect.signature(profiles.resolved).parameters if name.startswith("with_")]
+        self.assertIn("with_modes", flags)
+        with mock.patch.object(profiles.subprocess, "run", record):
+            for flag in flags:
+                profiles.resolved("bench", **{flag: True})
+        for flag, files in zip(flags, seen, strict=True):
+            self.assertEqual(sorted(set(files)), sorted(files), flag)
 
 
 if __name__ == "__main__":

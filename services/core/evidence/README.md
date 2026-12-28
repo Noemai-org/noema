@@ -19,7 +19,7 @@ The Evidence Layer is the core's only way to read facts about the world. It read
 
 ## What is done
 
-Packages, each with its own README: [layer](layer/) (status function, item builder), [freshness](freshness/), [snapshot](snapshot/), [injection](injection/), [payloadread](payloadread/), [portread](portread/), [reconciler](reconciler/), [readseal](readseal/), [epochport](epochport/), [candidates_api](candidates_api/), [partymatch](partymatch/), [readhostility](readhostility/) (tests only; its `testdata/` is recorded fault exchanges, data only). `cmd/core` composes `injection`, `payloadread`, `reconciler` and `epochport`.
+Packages, each with its own README: [layer](layer/) (status function, item builder), [freshness](freshness/), [snapshot](snapshot/), [injection](injection/), [payloadread](payloadread/), [portread](portread/), [reconciler](reconciler/), [readseal](readseal/), [epochport](epochport/), [notices](notices/), [noticerelay](noticerelay/), [candidates_api](candidates_api/), [partymatch](partymatch/), [readhostility](readhostility/) (tests only; its `testdata/` is recorded fault exchanges, data only). `cmd/core` composes `injection`, `payloadread`, `reconciler` and `epochport`.
 
 ## What is not done
 
