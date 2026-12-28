@@ -32,17 +32,9 @@ func (s *spyEpochs) EpochOf(_ context.Context, tenantID, principalID, subjectRef
 
 func epochWorld(t *testing.T, out []byte, epoch int, err error) (*world, *spyEpochs) {
 	t.Helper()
-	raw, rerr := os.ReadFile("../../../../packs/fintech_v1.json")
-	if rerr != nil {
-		t.Fatal(rerr)
-	}
-	view, verr := understanding.NewPackView(raw)
-	if verr != nil {
-		t.Fatal(verr)
-	}
 	w := newWorld(t, out)
 	sp := &spyEpochs{c: w.calls, epoch: epoch, err: err}
-	in, nerr := interpreter.New(interpreter.Config{Compiler: w.comp, Gate: mustGate(t), Recorder: w.rec, Saver: w.save, Subject: understanding.SubjectOf(view), Epochs: sp})
+	in, nerr := interpreter.New(interpreter.Config{Compiler: w.comp, Gate: mustGate(t), Recorder: w.rec, Saver: w.save, Subject: packSubject(t), Epochs: sp})
 	if nerr != nil {
 		t.Fatal(nerr)
 	}
@@ -56,13 +48,13 @@ func TestAResolvedSubjectAsksTheEpochPortAndTheSaveCarriesTheAnswer(t *testing.T
 	if _, err := w.in.Interpret(context.Background(), input()); err != nil {
 		t.Fatal(err)
 	}
-	if len(sp.asked) != 1 || sp.asked[0] != [3]string{session.TenantID, session.PrincipalID, "fin.transaction:TX88213"} {
+	if len(sp.asked) != 1 || sp.asked[0] != [3]string{session.TenantID, session.PrincipalID, resolvedSubject} {
 		t.Fatalf("the epoch port was asked %v, want once for the session's tenant and principal and the subject", sp.asked)
 	}
 	if got := strings.Join(w.calls.order, ","); got != "compile,epoch,save" {
 		t.Errorf("order %s, want compile,epoch,save", got)
 	}
-	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 3 || w.save.saved[0].SubjectRef != "fin.transaction:TX88213" {
+	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 3 || w.save.saved[0].SubjectRef != resolvedSubject {
 		t.Errorf("saved %+v, want epoch 3 and the subject", w.save.saved)
 	}
 }
@@ -137,19 +129,41 @@ func TestWithNoEpochPortTheSavedIntentIsAsItWas(t *testing.T) {
 	}
 }
 
-// New refuses half of the pair: a subject reader with no epoch port, or an epoch port with no subject reader.
-func TestNewRefusesAnEpochPortWithoutASubjectReaderAndTheOtherWayRound(t *testing.T) {
-	w := newWorld(t, nil)
-	raw, _ := os.ReadFile("../../../../packs/fintech_v1.json")
-	view, _ := understanding.NewPackView(raw)
-	base := interpreter.Config{Compiler: w.comp, Gate: mustGate(t), Recorder: w.rec, Saver: w.save}
-	onlyPort := base
-	onlyPort.Epochs = &spyEpochs{c: w.calls}
-	onlyReader := base
-	onlyReader.Subject = understanding.SubjectOf(view)
-	for name, c := range map[string]interpreter.Config{"an epoch port only": onlyPort, "a subject reader only": onlyReader} {
-		if _, err := interpreter.New(c); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
+// A2309: nothing can advance an epoch, so a subject reader alone names the subject and the first epoch: the strictest dedupe, since every later intent about the subject has the same one.
+func TestASubjectReaderAloneSavesTheSubjectWithTheFirstEpoch(t *testing.T) {
+	w := newWorld(t, proposal(nil))
+	in, err := interpreter.New(interpreter.Config{Compiler: w.comp, Gate: mustGate(t), Recorder: w.rec, Saver: w.save, Subject: packSubject(t)})
+	if err != nil {
+		t.Fatal(err)
 	}
+	if _, err := in.Interpret(context.Background(), input()); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 1 || w.save.saved[0].SubjectRef != resolvedSubject {
+		t.Errorf("saved %+v, want epoch 1 and the subject", w.save.saved)
+	}
+}
+
+// New refuses an epoch port with no subject reader: there is no subject to ask it about.
+func TestNewRefusesAnEpochPortWithoutASubjectReader(t *testing.T) {
+	w := newWorld(t, nil)
+	c := interpreter.Config{Compiler: w.comp, Gate: mustGate(t), Recorder: w.rec, Saver: w.save, Epochs: &spyEpochs{c: w.calls}}
+	if _, err := interpreter.New(c); err == nil {
+		t.Error("accepted")
+	}
+}
+
+const resolvedSubject = "fin.transaction:TX88213" // the subject the canned proposal names
+
+func packSubject(t *testing.T) func(understanding.AdmittedIntent) (string, bool) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := understanding.NewPackView(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return understanding.SubjectOf(view)
 }

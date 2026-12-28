@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -89,8 +90,13 @@ func main() {
 			fatal("bench listener", err)
 		}
 	}()
-	slog.Info("mock_ledger (SYNTHETIC) listening")
-	if err := listen(env("MOCK_LEDGER_ADDR", ":8096"), server.New(st, read, write, tenant)).ListenAndServe(); err != nil {
+	runtime, err := net.Listen("tcp", env("MOCK_LEDGER_ADDR", ":8096"))
+	if err != nil {
+		fatal("runtime listener", err)
+	}
+	// The addresses are the ones bound, not the ones asked for: a harness asks for port 0 and reads them here, so no port is chosen before a process holds it (noema#525).
+	slog.Info("mock_ledger (SYNTHETIC) listening", "runtime", runtime.Addr().String(), "bench", truth.Addr().String())
+	if err := listen("", server.New(st, read, write, tenant)).Serve(runtime); err != nil {
 		fatal("serve", err)
 	}
 }

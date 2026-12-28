@@ -19,7 +19,7 @@ import (
 // decision_record_input_key) is over exactly these and the confirmation state.
 type inputKey struct {
 	tenant, intentID, intentHash, snapshot, policy string
-	// turn and principal are the key of an early decision (A581, A590; migration 0040): the client's request ID of the turn and the verified principal, with an empty snapshot and policy. They are empty for every other decision.
+	// turn and principal are the key of an early decision (A581, A590; migration 0040): the client's request ID of the turn (or the UUID version 8 the intake made of a later step, A1955) and the verified principal, with an empty snapshot and policy. They are empty for every other decision.
 	turn, principal string
 }
 
@@ -58,7 +58,7 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if err := rec.UnmarshalJSON([]byte(raw)); err != nil {
 		return Result{}, false, fmt.Errorf("%sthe stored decision is not a decision-record.v2 document: %w", errPrefix, err)
 	}
-	if outcome != string(r.Decision.Outcome()) || !sameVersions || dispositionOf(rec) != r.DispositionDecisionID {
+	if outcome != string(r.Decision.Outcome()) || !sameVersions || dispositionOf(rec) != "" { // a record that says it followed a handoff is not the answer to a decision made now (A2309)
 		return Result{}, false, ErrDecisionConflict
 	}
 	if k.turn != "" && (rec.PackVersion != basis.PackVersion || !sameReasons(rec, r.Decision)) {

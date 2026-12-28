@@ -647,3 +647,9 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Green** `1b07167e5`: `actorOf` uses `chain.StoredKind`, as `cmd/core/gatewayidentity.go` does for Mode 1. The two admission tests that asserted the v6 spelling now assert the stored one.
 - **Mutant:** `chain.KindOfStored` in place of `chain.StoredKind` (the build holds) is killed by the new test and both admission tests. The unmutated selection passes.
 - **Lesson for the mutant runs:** a mutant that breaks the build is not a kill. An audit of every earlier mutant script for this is running; its result goes in the final report.
+
+## Merge of main (G2-core #1830 and EXE-16 #1942), 28 Dec 2026 (BO2, A2199 standing authority)
+- `cmd/core/compose.go`: main removed the escalation plumbing (the case system left the core, EXE-16) and builds the worker with `buildComposedWorker` and `rw.plug`. This PR's Mode 2 composition stays and is placed on top of that: `buildAgentIngress` right after the components (without `plugEscalationPlan`, which no longer exists), `AgentKeys: agentKeysOf(ingress)` into `buildWritePath` beside main's `Obs`, and `proposalHandler` after `rw.plug`.
+- `compose_writepath.go` and `execution_side.go`: both sides' fields kept (`AgentKeys` with main's `Circuits` and `Obs`).
+- `wire_readiness_test.go`: main's field list plus `"Proposals"`.
+- Checked: `go vet ./...` clean; lint, neutrality guard, hard_code test, `make codegen-check` and the contracts tests pass. The database-backed tests of `cmd/core` cannot run here (no `pgsodium`; the two proposal tests that need a Record fail the same way on a clean main); CI is the evidence.

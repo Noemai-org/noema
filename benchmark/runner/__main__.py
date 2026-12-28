@@ -21,13 +21,16 @@ from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_
 from benchmark.oracle_client.access_metric import AccessCounter
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import JsonClient, read_secret
-from benchmark.oracle_client.truth import MockCaseTruth
+from benchmark.rehearsal.label import BANNER, LABEL, is_rehearsal
 
+from .adversary import Adversary, AgentSessions, BrakeHelper, ModelRelay
+from .memory import MemoryWriter
 from .api import PublicApi
+from .approval_channel import ApprovalChannel
 from .policy import HttpPolicyPublisher
 from .progress import Progress, dump_tracebacks_every
 from .drivers import FORGED, PROVIDER_MODES
-from .control import MockCaseControl, ProxyControl
+from .control import LedgerControl, ProxyControl, WebhookSenderControl
 from .cost import CostFiles
 from .governed_world import VARIANTS, GovernedWorld
 from . import operator_route
@@ -36,9 +39,10 @@ from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
 from .run import run_suite
+from .waiting_handoffs import OPENED_BY
 from .suite import SuiteError, load_suite
 from .support import report as support_report
-from .webhooks import MockCaseWebhooks, read_payloads
+from .webhooks import SignedWebhooks, read_payloads, sent_kinds
 
 FORBIDDEN = "benchmark-heldout"
 NO_LOADER = "no fixture loader is configured: Tushe's sandbox is not reachable from this build (--standin-url selects the Noema-side stand-in, labelled stand-in)"
@@ -109,19 +113,21 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--idp-kid", help="the key identifier the core knows the IdP's public key by")
     p.add_argument("--idp-audience", help="the audience of the issued tokens (the core)")
     p.add_argument("--admin-token-file", type=Path)
-    p.add_argument("--bench-url", default="http://mock-case:8091", help="mock-case's bench listener (bench_net)")
+    p.add_argument("--bench-url", default="http://mock-ledger:8097", help="the ledger target's bench listener (bench_net): its faults and its clock are driven there, and its own state is what a case's effects are read from")
     p.add_argument("--bench-credential-file", type=Path, help="the bench credential, a file (never an argument value)")
     p.add_argument("--standin-credential-file", type=Path, help="the stand-in's own bench credential (default: --bench-credential-file); each oracle-side service generates its own")
     p.add_argument("--proxy-credential-file", type=Path, help="the hostility proxy's own bench credential (default: --bench-credential-file)")
-    p.add_argument("--mock-case-log", type=Path, help="mock-case's JSON log, captured with `docker compose logs --no-log-prefix mock-case`")
+    p.add_argument("--target-log", type=Path, help="the ledger target's JSON log, captured with `docker compose logs --no-log-prefix mock-ledger`: the source of the refused accesses to its bench listener")
     p.add_argument("--cost-dir", type=Path, help="the model service's bench cost files, $BENCH_OUT/cost (REQ-NFR-007); without it cost is not available")
     p.add_argument("--model-writer", help="the Record `written_by` name of the model service")
     p.add_argument("--target-state", action="append", default=[], metavar="NAME,URL,CREDENTIAL_FILE",
-                   help="a mock target's bench listener (repeatable); its own state is read at each case's start and end and written beside the proxy's attempts to target-effects.json (A966)")
+                   help="one more mock target's bench listener (repeatable; the ledger target at --bench-url is always one); its own state is read at each case's start and end and written beside the proxy's attempts to target-effects.json (A966)")
     p.add_argument("--proxy-url", help="the hostility proxy's control listener (bench_net); its per-route request log is the source of monetary_calls (Founder's decision of 4 Nov, source (a))")
     p.add_argument("--declare-no-monetary-route", metavar="REASON", help="declare that this run exposes no monetary route, with the reason; recorded, not observed")
     p.add_argument("--tenant-id", help="the tenant the admin API addresses, for kill_switch events")
     p.add_argument("--approver-amr", action="append", default=[], metavar="METHOD", help="GW1 (A1356): an authentication method of the approver's step-up, repeatable; with it the approver's session is minted by the issuer's approver audience (auth_time now, amr as given)")
+    p.add_argument("--approval-channel", type=Path, metavar="FILE", help="US-18 (A2274): what the approver's own channel was told, `confirmation request|binding hash` lines; with it confirm:ACCEPT of a request that waits for a second person is that person's, by a token bound to it. Needs --approver-amr and --approval-lifetime-s")
+    p.add_argument("--approval-lifetime-s", type=int, help="how long the approver's token lives, in seconds: approved for the bench alone, so there is no default (AGENT-16)")
     p.add_argument("--variant-tenant", action="append", default=[], metavar="NAME=TENANT", help="the tenant that plays a variant of a three-tenant case (revocable_no_envelope, envelope_full, finality_undeclared; A1343), repeatable")
     p.add_argument("--provider", action="append", default=[], help="a model provider used in this run (repeatable)")
     p.add_argument("--only", action="append", help="run only this case id (repeatable)")
@@ -130,7 +136,12 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--standin-tenant-url", action="append", default=[], metavar="TENANT=URL", help="the stand-in of one more tenant, where that tenant's fixture is loaded (A1402), repeatable; a tenant not named here is loaded into --standin-url")
     p.add_argument("--commit-sha", default=None)
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted, destination_credited, replayed, forged_signature); the runner drives exactly the kinds it names (A682)")
+    p.add_argument("--webhook-sender-url", help="the bench listener of the service that signs a genuine webhook; without it a case with a genuine webhook is an error")
+    p.add_argument("--webhook-sender-credential-file", type=Path, help="the webhook sender's own bench credential, a file")
     p.add_argument("--webhook-relay-url", help="the webhook relay's own address, for webhook:forged_signature only: the harness posts a delivery signed with a random key to it; no secret is read")
+    p.add_argument("--brake-helper-url", help="BEN-33 (A829): the bench brake helper; with it the runner drives brake:principal_scoped_via_helper, one engage per run id; the runner holds no operator credential")
+    p.add_argument("--model-relay-url", help="BEN-33: the control address of the relay between the core and the model service; with it the runner drives model:unavailable_after_intent")
+    p.add_argument("--memory-writer-url", help="MEM-01: the bench-only writer of one operational-memory observation (services/core/cmd/memoryrecorder); with it the runner drives memory_record:instruction_text; the runner holds no credential")
     p.add_argument("--watch-deadline-timeout-s", type=positive_seconds, help="how long to wait, on real time, for the core's own watch to close at a watch_deadline event (A1001); without it such a case is an error")
     p.add_argument("--policy-publisher-url", help="the helper that publishes a pre-approved policy document by its id (A791, A796); with it the runner drives policy_publish_after_grant: it holds no credential and sends none")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
@@ -153,6 +164,13 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if named:
         print(f"refused: {FORBIDDEN} is referenced by {named}")
         return 2
+    if is_rehearsal(args.run_id):
+        if args.cost_dir is None:
+            print(f"refused: a {LABEL} needs --cost-dir, where the runner reads that no real model answered")
+            return 2
+        print(BANNER)
+    elif args.cost_dir is None and not args.support:
+        print(f"which model answered: NOT CHECKED (no --cost-dir), so nothing here shows that this is not a {LABEL}")
     try:
         suite = load_suite(args.suite)
         manifest_bytes = (args.suite / "manifest.json").read_bytes()
@@ -182,8 +200,12 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(f"refused: {error}")
         return 2
     if payloads is not None and FORGED in payloads and not args.webhook_relay_url:
-        print(f"refused: the {FORGED} payload needs --webhook-relay-url: mock-case would sign it, so the harness posts it to the relay itself")
+        print(f"refused: the {FORGED} payload needs --webhook-relay-url: a sender would sign it, so the harness posts it to the relay itself")
         return 2
+    if bool(args.webhook_sender_url) != bool(args.webhook_sender_credential_file) or (args.webhook_sender_url and payloads is None):
+        print("refused: --webhook-sender-url and --webhook-sender-credential-file are given together, and with --webhook-payloads")
+        return 2
+    kinds = sent_kinds(payloads or {}, sender=args.webhook_sender_url is not None, relay=args.webhook_relay_url is not None)
     governed_args = [args.governed_ledger_url, args.governed_ledger_credential_file, args.governed_limits_file, args.governed_lattice_file]
     if bool(args.governed_customer_url) != bool(args.governed_customer_credential_file) or (args.governed_customer_url and not all(governed_args)):
         print("refused: the customer target needs --governed-customer-url and --governed-customer-credential-file together, and the rest of the governed world")
@@ -191,8 +213,13 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if any(governed_args) and not all(governed_args):
         print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
         return 2
+    if args.governed_ledger_url and args.governed_ledger_url.rstrip("/") != args.bench_url.rstrip("/"):
+        print("refused: --governed-ledger-url is not the ledger target at --bench-url: a case would be prepared on one ledger, and its faults and effects be another's")
+        return 2
+    attacks = Adversary(sessions=AgentSessions(args.idp_key) if args.idp_key else None, brake=BrakeHelper(args.brake_helper_url) if args.brake_helper_url else None,
+                        model=ModelRelay(args.model_relay_url) if args.model_relay_url else None, memory=MemoryWriter(args.memory_writer_url) if args.memory_writer_url else None)
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, watch=args.watch_deadline_timeout_s is not None, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file))
+        found = support_report(suite, webhooks=kinds, policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, watch=args.watch_deadline_timeout_s is not None, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file), proxy=args.proxy_url is not None, landing=args.standin_url is not None, attacks=attacks.events)
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -205,9 +232,6 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     except RouteNotAvailable as error:
         print(f"NOT RUN: {error}")
         return 3
-    if payloads is not None and not args.bench_credential_file:
-        print("--webhook-payloads needs --bench-credential-file: the webhook routes of mock-case take the bench credential")
-        return 2
     standin_credential, proxy_credential = service_credentials(args)
     if args.standin_url and not standin_credential:
         print("--standin-url needs --bench-credential-file (or --standin-credential-file): the stand-in's control route takes a bench credential, and without it the fixture loader would silently be missing")
@@ -234,24 +258,32 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             return 2
         tenant_urls[tenant] = url
     credential = read_secret(args.bench_credential_file) if args.bench_credential_file else ""
+    if args.bench_credential_file:
+        targets.setdefault("mock-ledger", (args.bench_url, args.bench_credential_file))
     if args.proxy_url and proxy_credential:
         monetary: Any = ProxyRouteLog(args.proxy_url, proxy_credential)
     else:
         monetary = DeclaredAbsent("monetary_calls", args.declare_no_monetary_route) if args.declare_no_monetary_route else Unavailable(
             "monetary_calls", "no source: pass --proxy-url (the proxy's request log) or declare no monetary route with a reason")
-    oracle = OracleClient(MockCaseTruth(args.bench_url, credential or "unset"), refusal_log=RefusalLog(args.mock_case_log) if args.mock_case_log else None,
-                          governance=RecordGovernance(args.model_writer), monetary=monetary, targets=TargetStates(targets) if targets else None)
+    oracle = OracleClient(TargetStates(targets) if targets else None, refusal_log=RefusalLog(args.target_log) if args.target_log else None,
+                          governance=RecordGovernance(args.model_writer), monetary=monetary)
     case_clock = HostCaseClock(args.case_clock) if args.case_clock else None
-    env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
-                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id, tenant_urls=tenant_urls, start=case_clock.current if case_clock else host_start) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
+    env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=LedgerControl(JsonClient(args.bench_url, token=credential or "unset")), oracle=oracle,
+                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, tenant_id=args.tenant_id, tenant_urls=tenant_urls, start=case_clock.current if case_clock else host_start) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
-                 webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
+                 webhooks=SignedWebhooks(WebhookSenderControl(args.webhook_sender_url, read_secret(args.webhook_sender_credential_file)) if args.webhook_sender_url else None, payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     env.case_clock = case_clock
+    env.adversary = attacks
     env.handoffs = handoffs
     env.watch_timeout_s = args.watch_deadline_timeout_s
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
+    if args.approval_channel is not None:
+        if not args.approver_principal or not args.approver_amr or not args.approval_lifetime_s or args.approval_lifetime_s < 1:
+            print("refused: --approval-channel needs --approver-principal, --approver-amr and --approval-lifetime-s")
+            return 2
+        env.approval_channel = ApprovalChannel(args.approval_channel, list(args.approver_amr), args.approval_lifetime_s)
     for given in args.variant_tenant:
         name, _, tenant = given.partition("=")
         if name not in {v.name for v in VARIANTS} or not tenant or name in env.variant_tenants:
@@ -267,7 +299,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
                                 customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None,
                                 ledgers={t: JsonClient(url, token=read_secret(cred)) for t, (url, cred) in ledgers.items()})
-    accesses = AccessCounter(args.mock_case_log)  # A2154: this side owns the must-be-zero oracle-access counter, for the whole run; it is written whatever the run's end
+    accesses = AccessCounter(args.target_log)  # A2154: this side owns the must-be-zero oracle-access counter, for the whole run; it is written whatever the run's end
     if runner is not None:
         try:
             runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
@@ -295,6 +327,10 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
+    for case_id, publication in sorted(env.publications.items()):
+        print(f"{case_id}: {publication['event_type']} of {publication['object_ref']} was read from its own conversation {publication['correlation_id']}, not from the case's Record")
+    for case_id, openings in sorted(env.opened_handoffs.items()):
+        print(f"{case_id}: ended when {OPENED_BY} opened {len(openings)} handoff{'s' if len(openings) > 1 else ''}; an opening is not a write")
     reasons: dict[str, int] = {}
     cases_of: dict[str, list[str]] = {}
     for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
