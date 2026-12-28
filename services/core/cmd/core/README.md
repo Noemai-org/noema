@@ -37,6 +37,8 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 - `platform/candidaterank` and `evidence/partymatch` are composed through `compose_candidates.go` (trust.Candidates and trust.Ownership over the stand-in read, A935); the telemetry tracer middleware is not mounted.
 - Several STM-01 slices wait on other tasks: see `status/STM-01-*.md` (for example the payload reader's screen, `portread` composition).
 
+- **Revoking or rotating the key that signs confirmation requests needs a core restart (SEC-21-1b, A2276; SR on #1896).** The keys the core verifies a request's signature with are read when the process starts (`missingConfirmationKeySettings` names the two settings that must be present, and `/readyz` reports a missing one) and are held for the life of the process. A key revoked or replaced in the key table, or a new key file, does not reach a running core: restart it after the change, then check `/readyz`. Until then the running core still verifies against the old set.
+
 ## Blockers and constraints
 
 - Every setting is required with no default (AGENT-16); an error names the setting, never a value. Identity comes only from the verified session (INV-12). The Record comes first (PERD 32.4).
