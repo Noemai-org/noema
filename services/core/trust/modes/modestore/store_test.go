@@ -308,7 +308,7 @@ func ptr[T any](v T) *T { return &v }
 
 // realBasis is a committed, VALIDATED record that meets D-25 under SYNTHETIC test values.
 func realBasis() modes.GovernedBasis {
-	b := contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned{IndependentCaseCount: ptr(int64(7)), SelectionMethod: ptr("SYNTHETIC test value"), BoundMethod: ptr("SYNTHETIC test value"), BlockingFailureClasses: []string{"SYNTHETIC_CLASS"}}
+	b := contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned{IndependentScenarioCount: ptr(int64(7)), SelectionMethod: ptr("SYNTHETIC test value"), BoundMethod: ptr("SYNTHETIC test value"), BlockingFailureClasses: []string{"SYNTHETIC_CLASS"}}
 	r := &contracts.CapabilityEvidenceRecordV2{SchemaVersion: "2.0", Label: contracts.CapabilityEvidenceRecordV2LabelVALIDATED, CapabilityId: capID, PackVersion: ptr("tst@1.0"), ConnectorId: ptr("synthetic-conn"),
 		ConnectorQualificationTier: ptr(contracts.CapabilityEvidenceRecordV2ConnectorQualificationTierA), EvidenceToEnterGoverned: b, RecordCommittedIn: ptr("0123abc")}
 	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@1.0", ConnectorID: "synthetic-conn", Tier: "A", Declaring: 1, HandoffDeclared: true, HandoffDestination: true}
