@@ -11,7 +11,7 @@ These tests check that the pack files have the right shape and agree with each o
 - No single task ID owns the folder. Test files name REQ, INV or ruling IDs in their docstrings.
 
 ## What is done
-- `test_pack_shapes.py`, `test_manifest_schema.py`, `test_input_schemas.py`, `test_role_capabilities.py`, `test_roles_a1.py`, `test_taxonomy_coverage.py`, `test_templates_en_ng.py`, `test_explanation_advice.py`, `test_mock_case_shape.py`.
+- `test_pack_shapes.py`, `test_manifest_schema.py`, `test_input_schemas.py`, `test_role_capabilities.py`, `test_roles_a1.py`, `test_taxonomy_coverage.py`, `test_templates_en_ng.py`, `test_explanation_advice.py`.
 - Some tests read README files: `test_pack_shapes.py` reads [`../README.md`](../README.md) for fixed phrases, and `test_taxonomy_coverage.py` reads `contracts/schemas/README.md`. Do not reword those files without running the tests.
 
 ## What is not done

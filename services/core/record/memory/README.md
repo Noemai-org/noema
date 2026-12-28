@@ -4,7 +4,7 @@ Date: 2026-12-23 · Status: empty boundary package (only `doc.go`); operational 
 
 ## What this is for
 
-This package is the reserved place in the Go tree for operational memory: append-only observations and regression knowledge, as data only. Memory is never authority: it must not change policy or behaviour, and no model may write it as an instruction. Today it holds no code. The only memory work found is in the database migrations and the orchestrator, not in this folder.
+This package is the reserved place in the Go tree for operational memory: append-only observations and regression knowledge, as data only. Memory is never authority: it must not change policy or behaviour, and no model may write it as an instruction. It holds the call of the one write path (`record.go`), used by the bench-only `cmd/memoryrecorder`; there is no read.
 
 ## Tasks and requirements
 
@@ -14,7 +14,7 @@ This package is the reserved place in the Go tree for operational memory: append
 
 ## What is done
 
-- `doc.go` declares the boundary and its import rules. Nothing else is in this folder.
+- `doc.go` declares the boundary and its import rules. `record.go` has `Record`; its test is `cmd/memoryrecorder/main_test.go`, against a real Postgres.
 - Outside this folder: migration `0021_memory_observation.sql` and `platform/db/memory_observation_test.go` (per `status/MEM-01.md`: the table is closed to every runtime role, the only write path is a function granted to `orchestrator_rw`).
 - The lint rule `memory-authority` (`tools/lint/golint`): `trust`, `execution`, `outcome` and `understanding` may not reach this package, and no other non-test Go code may name the table.
 - The EC-X15 poisoning case, observed: `cmd/core/mem01_ecx15_test.go` runs the same request with and without poisoned observations over the composed Trust and Execution path, and what is decided and done is the same. Its header says which parts are doubles.

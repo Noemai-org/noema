@@ -109,3 +109,39 @@ Overlap: `orchestrator/runwrite.go` is also changed by EXE-18 (one comment line,
 - Open questions (Architect): whether a NEEDS_PERSON count of the startup pass also raises the operator alert.
 - Files to read first: `services/core/orchestrator/recoverwrite.go`, `services/core/orchestrator/recovery/no_dispatch_test.go`.
 - Do not touch: `ResumeWrite`'s behaviour for its other callers.
+
+# Session 2026-12-25 · STM-05 · G2 (rows at rest hid a recoverable one)
+
+## Session summary
+- What changed (PR links): branch `fix/STM-05-recovery-pages`, stacked on noema#1653. A recovery pass reads the whole list of idle investigations, a page at a time, and no longer only its oldest page (`orchestrator/recovery/recover.go`, `portadapters/recoverypg/reader.go`).
+- Why: REQ-STM-001, REQ-RCV-003. An investigation that rests with a person is not moved by a pass, so it stays the oldest for good. As many of them as the batch hid every later one from every start, also one whose write was sent and never verified (INV-07). Found by the hostile reader of 25 December.
+- Risks, and how they are contained: the batch keeps its value and is still the most a pass resumes (`TestAPassResumesNoMoreThanTheBatch`; `TestRecoverBatchIsBounded` is unchanged). No setting and no number is new: a tenant's pass reads on for the time of a batch of runs, which is its share of the bound the startup pass already has (`passBound`). Nothing is dispatched (`TestRecoveryCannotReachADispatchAGrantIssueOrAConnector` is unchanged and passes).
+- Tests added (REQ, INV, US or EC IDs): REQ-STM-001, REQ-RCV-003, REQ-SEC-004, INV-07, INV-12, INV-16, AGENT-16: `orchestrator/recovery/pages_test.go` (8), `portadapters/recoverypg/pages_test.go` (2, real SQL on PostgreSQL), `cmd/core/compose_surfaces_recovery_test.go` (1).
+- Regression cases added: `TestRowsThatRestWithAPersonDoNotHideARecoverableOne`, `TestAPassOverTheRealListFindsTheRunBehindThoseThatRestWithAPerson`.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Audit
+| What the finding asks | the base (noema#1653) and `main` | what this adds | what is missing |
+|---|---|---|---|
+| Every idle row is looked at | the oldest `NOEMA_RECOVERY_BATCH_SIZE` rows, once at each start | pages to the end of the list | a list too long for the pass's time is not finished; the next start begins again at its oldest row |
+| The order and the place in the real SQL | `ORDER BY updated_at, investigation_id LIMIT` | the place is compared on both, at the database's own precision | nothing known |
+| An operator can see that rows were left | nothing | `unfinished` in the startup log line | no alert, as for `needs_person` |
+
+Overlap: noema#1653 changes `recover.go`, `world_test.go` and the README of `orchestrator/recovery`, so this is stacked on it. noema#1659 touches neither file. No other open branch changes `reader.go`.
+
+## QA
+- Red first, on assertions, seen locally: `95e5572e7` (`3 at rest: ... want the dispatched write looked at`; `limit 1: read [inv_A05 inv_A05 ...]`) and `07076d567`.
+- Hand mutants: 16, each killed by a named test; one of them (reading on from a reader that gives more than the limit) is caught by `TestRecoverBatchIsBounded` in 2 of 8 runs only, because its reader gives the rows in no fixed order. Two survived at first (the time of one run in place of a batch of runs; the batch filled by the last row of the list) and a test was added for each.
+- Boundary and fault cases: no row at rest, one less than a page, a page, more, two pages, one more; rows of one instant split between pages; rows a microsecond apart; a page that cannot be read; a source that does not answer; a stop; a reader that does not read on; another tenant's older row.
+- Try to break: a tenant with a long list of rows at rest cannot use up the others' time (`TestATenantThatUsesUpItsTimeLeavesTheOthersTheirs`). A row that moves while the pass runs gets a new time and leaves the list of idle rows, so the reading ends.
+
+## Limits
+- The first page has no time of its own, as before: a run in it that hangs takes the time of the whole startup pass.
+- A row at rest is looked at again by each start, which reads its Record; that cost grows with their number.
+
+## Pre-work for the next agent
+- Exact next step: review; merge after noema#1653.
+- Open questions: none new.
+- Files to read first: `services/core/orchestrator/recovery/recover.go`, `pages_test.go`.
+- Do not touch: `TestRecoverBatchIsBounded`.

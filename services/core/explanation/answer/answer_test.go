@@ -1,8 +1,7 @@
 package answer_test
 
-// EXP-01 / noema#611, ruling A237 (interim, relayed by the Founder, §3 of the Architect's message not committed): the core, not the UI, sets `done.verified` and `case_ref_masked`.
-// `done.verified` is true only when there is at least one verdict and every verdict is ACHIEVED. `case_ref_masked` is present only after the case_opened outcome has an ACHIEVED
-// verdict. The UI renders what is supplied and derives nothing (REQ-UI-001; PERD 13 rule 6, 40.1). The case-opened outcome ID comes from the pack, never from a literal here (INV-14).
+// EXP-01 / noema#611, ruling A237 (interim, relayed by the Founder, §3 of the Architect's message not committed): the core, not the UI, sets `done.verified`.
+// `done.verified` is true only when there is at least one verdict and every verdict is ACHIEVED. The answer never carries a reference to a target's own work item (A2307, A2309). The UI renders what is supplied and derives nothing (REQ-UI-001; PERD 13 rule 6, 40.1).
 // REQ-EXP-001, REQ-EXP-002, REQ-SEC-003; INV-13, AGENT-13. All data is SYNTHETIC.
 
 import (
@@ -19,9 +18,8 @@ import (
 )
 
 const (
-	caseOpened = "sim.outcome.exception.case_opened" // the pack's id, passed in
+	written    = "sim.outcome.exception.reversed" // the pack's id, passed in
 	statusOnly = "sim.outcome.exception.status_explained"
-	maskedRef  = "CMP-…0001"
 )
 
 var (
@@ -66,13 +64,12 @@ func txs(ss ...string) []answer.Text {
 
 func base() answer.Input {
 	return answer.Input{
-		Found:               txs("Your transfer was debited from your account."),
-		NotKnown:            []answer.NotKnown{{What: tx("Whether the recipient was credited"), Why: tx("The destination has not answered yet.")}},
-		Summary:             tx("We opened a case for you."),
-		Do:                  txs("Keep this message."),
-		DoNot:               txs("Do not send the money again yet."),
-		Next:                tx("We will update you here."),
-		CaseOpenedOutcomeID: caseOpened,
+		Found:    txs("Your transfer was debited from your account."),
+		NotKnown: []answer.NotKnown{{What: tx("Whether the recipient was credited"), Why: tx("The destination has not answered yet.")}},
+		Summary:  tx("We have recorded the correction for you."),
+		Do:       txs("Keep this message."),
+		DoNot:    txs("Do not send the money again yet."),
+		Next:     tx("We will update you here."),
 	}
 }
 
@@ -85,18 +82,18 @@ func TestVerifiedNeedsAtLeastOneVerdictAndEveryVerdictAchieved(t *testing.T) {
 	if answer.Verified(nil) || answer.Verified([]answer.Verdict{}) {
 		t.Error("no verdict is verified")
 	}
-	if !answer.Verified([]answer.Verdict{v(caseOpened, achieved)}) || !answer.Verified([]answer.Verdict{v(caseOpened, achieved), v(statusOnly, achieved)}) {
+	if !answer.Verified([]answer.Verdict{v(written, achieved)}) || !answer.Verified([]answer.Verdict{v(written, achieved), v(statusOnly, achieved)}) {
 		t.Error("every verdict ACHIEVED is not verified")
 	}
 	for _, r := range others {
-		if answer.Verified([]answer.Verdict{v(caseOpened, r)}) {
+		if answer.Verified([]answer.Verdict{v(written, r)}) {
 			t.Errorf("a %s verdict is verified", r)
 		}
-		if answer.Verified([]answer.Verdict{v(caseOpened, achieved), v(statusOnly, r)}) {
+		if answer.Verified([]answer.Verdict{v(written, achieved), v(statusOnly, r)}) {
 			t.Errorf("one ACHIEVED and one %s is verified", r)
 		}
 	}
-	if answer.Verified([]answer.Verdict{v(caseOpened, "")}) || answer.Verified([]answer.Verdict{v(caseOpened, "achieved")}) {
+	if answer.Verified([]answer.Verdict{v(written, "")}) || answer.Verified([]answer.Verdict{v(written, "achieved")}) {
 		t.Error("an empty or lower-case verdict is verified: only the contract's ACHIEVED counts")
 	}
 }
@@ -104,12 +101,12 @@ func TestVerifiedNeedsAtLeastOneVerdictAndEveryVerdictAchieved(t *testing.T) {
 // The built answer carries the core's decision in `done.verified`.
 func TestTheBuiltAnswerCarriesTheVerifiedFlagTheCoreSets(t *testing.T) {
 	in := base()
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
+	in.Verdicts = []answer.Verdict{v(written, achieved)}
 	a, err := answer.Build(in)
 	if err != nil || !a.Done.Verified {
 		t.Fatalf("answer %+v, err %v; want verified", a.Done, err)
 	}
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved), v(statusOnly, contracts.EnumsV1VerdictUNKNOWN)}
+	in.Verdicts = []answer.Verdict{v(written, achieved), v(statusOnly, contracts.EnumsV1VerdictUNKNOWN)}
 	if a, err = answer.Build(in); err != nil || a.Done.Verified {
 		t.Fatalf("answer %+v, err %v; want not verified", a.Done, err)
 	}
@@ -119,60 +116,11 @@ func TestTheBuiltAnswerCarriesTheVerifiedFlagTheCoreSets(t *testing.T) {
 	}
 }
 
-// A237, PERD 40.1: the case reference only after case_opened is ACHIEVED. Anything else drops it (the answer is still built: the customer is told the truth without it).
-func TestTheCaseReferenceIsPresentOnlyAfterCaseOpenedIsAchieved(t *testing.T) {
-	in := base()
-	in.CaseRefMasked = maskedRef
-	cases := map[string][]answer.Verdict{
-		"no verdict":                      nil,
-		"another outcome ACHIEVED":        {v(statusOnly, achieved)},
-		"case_opened UNKNOWN":             {v(caseOpened, contracts.EnumsV1VerdictUNKNOWN)},
-		"case_opened NOT_ACHIEVED":        {v(caseOpened, contracts.EnumsV1VerdictNOTACHIEVED)},
-		"case_opened PENDING_EXTERNAL":    {v(caseOpened, contracts.EnumsV1VerdictPENDINGEXTERNAL)},
-		"case_opened ACHIEVED and FAILED": {v(caseOpened, achieved), v(caseOpened, contracts.EnumsV1VerdictNOTACHIEVED)},
-		"case_opened PARTIALLY_ACHIEVED":  {v(caseOpened, contracts.EnumsV1VerdictPARTIALLYACHIEVED)},
-		"case_opened COMPENSATED":         {v(caseOpened, contracts.EnumsV1VerdictCOMPENSATED)},
-	}
-	for name, vs := range cases {
-		in.Verdicts = vs
-		a, err := answer.Build(in)
-		if err != nil || a.CaseRefMasked != nil {
-			t.Errorf("%s: case ref %v, err %v; want none", name, a.CaseRefMasked, err)
-		}
-	}
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
-	a, err := answer.Build(in)
-	if err != nil || a.CaseRefMasked == nil || *a.CaseRefMasked != maskedRef {
-		t.Fatalf("case_opened ACHIEVED: %v, err %v; want %q", a.CaseRefMasked, err, maskedRef)
-	}
-	// Fail closed: with no case-opened outcome configured, no reference is ever shown; and a reference that was not supplied is not made up.
-	in.CaseOpenedOutcomeID = ""
-	if a, err = answer.Build(in); err != nil || a.CaseRefMasked != nil {
-		t.Errorf("no outcome configured: %v, %v", a.CaseRefMasked, err)
-	}
-	in.CaseOpenedOutcomeID, in.CaseRefMasked = caseOpened, ""
-	if a, err = answer.Build(in); err != nil || a.CaseRefMasked != nil {
-		t.Errorf("no reference supplied: %v, %v", a.CaseRefMasked, err)
-	}
-}
-
-// The reference must be masked (a mask mark, at most four digits in all) or the answer is refused: a raw reference never leaves, even after an ACHIEVED verdict.
-func TestAReferenceThatIsNotMaskedIsRefused(t *testing.T) {
-	in := base()
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
-	for _, bad := range []string{"CMP-2026-00001", "CMP-…00001", "CMP-…0001-0002", strings.Repeat("x…", 40), "no mark here"} {
-		in.CaseRefMasked = bad
-		if _, err := answer.Build(in); err == nil {
-			t.Errorf("%q was accepted", bad)
-		}
-	}
-}
-
 // Every text member is held to the contract: no run of five digits (any script), the length bounds, and the list bounds. A refusal is an error, never a masked guess.
 func TestATextThatBreaksTheContractIsRefused(t *testing.T) {
 	bads := map[string]func(*answer.Input){
 		"a digit run in found":    func(i *answer.Input) { i.Found = txs("Your account 123456789 was debited.") },
-		"digits joined by spaces": func(i *answer.Input) { i.Summary = tx("We opened case 1234 5678 for you.") },
+		"digits joined by spaces": func(i *answer.Input) { i.Summary = tx("We recorded 1234 5678 for you.") },
 		"arabic-indic digits":     func(i *answer.Input) { i.Next = tx("Call ٠١٢٣٤٥٦٧٨٩ today.") },
 		"an empty summary":        func(i *answer.Input) { i.Summary = answer.Text{} },
 		"a summary over 300":      func(i *answer.Input) { i.Summary = tx(strings.Repeat("a", 301)) },
@@ -198,35 +146,11 @@ func TestATextThatBreaksTheContractIsRefused(t *testing.T) {
 	}
 }
 
-// A verdict with no outcome ID must never count as the case-opened outcome when none is configured (an empty ID equals an empty ID).
-func TestAnEmptyOutcomeIDIsNeverTheCaseOpenedOutcome(t *testing.T) {
+// The wire form: schema_version, the five parts, empty lists as lists, and no member the contract does not have. The contract's optional `case_ref_masked` is never sent, whatever the verdicts say: the unit is
+// the action, and a handoff lives in the console and the Record alone (A2307, A2309).
+func TestTheWireFormHasTheFivePartsAndNoCaseReference(t *testing.T) {
 	in := base()
-	in.CaseOpenedOutcomeID, in.CaseRefMasked = "", maskedRef
-	in.Verdicts = []answer.Verdict{v("", achieved)}
-	if a, err := answer.Build(in); err != nil || a.CaseRefMasked != nil {
-		t.Errorf("case ref %v, err %v; want none", a.CaseRefMasked, err)
-	}
-}
-
-// "At most four digits in all": digits that are not next to each other still count, so a reference with five separated digits is refused although no run is long.
-func TestAMaskedReferenceShowsAtMostFourDigitsInAll(t *testing.T) {
-	in := base()
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
-	in.CaseRefMasked = "CMP-1…A2B3C4D5"
-	if _, err := answer.Build(in); err == nil {
-		t.Error("five digits in all were accepted")
-	}
-	in.CaseRefMasked = "CMP-1…A2B3C4D"
-	if _, err := answer.Build(in); err != nil {
-		t.Errorf("four digits in all were refused: %v", err)
-	}
-}
-
-// The wire form: schema_version, the six parts, `case_ref_masked` only when present, empty lists as lists, and no member the contract does not have.
-func TestTheWireFormHasTheSixPartsAndNothingElse(t *testing.T) {
-	in := base()
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
-	in.CaseRefMasked = maskedRef
+	in.Verdicts = []answer.Verdict{v(written, achieved)}
 	a, err := answer.Build(in)
 	if err != nil {
 		t.Fatal(err)
@@ -239,19 +163,13 @@ func TestTheWireFormHasTheSixPartsAndNothingElse(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"schema_version", "found", "not_known", "done", "advice", "next", "case_ref_masked"} {
+	for _, k := range []string{"schema_version", "found", "not_known", "done", "advice", "next"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("missing %s: %s", k, raw)
 		}
 	}
-	if len(m) != 7 {
-		t.Errorf("members %v; want exactly the contract's seven", m)
-	}
-	in.Verdicts = nil
-	a, _ = answer.Build(in)
-	raw, _ = json.Marshal(a)
-	if strings.Contains(string(raw), "case_ref_masked") {
-		t.Errorf("a case reference without its verdict is on the wire: %s", raw)
+	if len(m) != 6 {
+		t.Errorf("members %v; want exactly the contract's six", m)
 	}
 	var round contracts.CustomerAnswerV1
 	if err := json.Unmarshal(raw, &round); err != nil {
@@ -265,11 +183,11 @@ func TestAVerdictThatIsNotAchievedNeedsANotKnownItem(t *testing.T) {
 	for _, r := range others {
 		in := base()
 		in.NotKnown = nil
-		in.Verdicts = []answer.Verdict{v(caseOpened, r)}
+		in.Verdicts = []answer.Verdict{v(written, r)}
 		if _, err := answer.Build(in); err == nil {
 			t.Errorf("%s with no not_known item was accepted", r)
 		}
-		in.Verdicts = []answer.Verdict{v(statusOnly, achieved), v(caseOpened, r)}
+		in.Verdicts = []answer.Verdict{v(statusOnly, achieved), v(written, r)}
 		if _, err := answer.Build(in); err == nil {
 			t.Errorf("ACHIEVED next to %s with no not_known item was accepted", r)
 		}
@@ -281,33 +199,9 @@ func TestAVerdictThatIsNotAchievedNeedsANotKnownItem(t *testing.T) {
 	}
 	in := base()
 	in.NotKnown = nil
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
+	in.Verdicts = []answer.Verdict{v(written, achieved)}
 	if a, err := answer.Build(in); err != nil || !a.Done.Verified {
 		t.Errorf("all ACHIEVED needs no not_known item: %v, %v", a.Done.Verified, err)
-	}
-}
-
-// SR on #618, note 3: the contract's own invalid case references (customer-answer.v1 and investigation-response.v1 fixtures) are refused by Build, even after an ACHIEVED verdict.
-func TestTheContractsInvalidCaseReferencesAreRefused(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..", "contracts", "fixtures", "invalid")
-	files := []string{"customer-answer/case_ref_unmasked.json", "investigation-response/case_ref_unmasked.json", "investigation-response/case_ref_without_a_mask.json", "investigation-response/case_ref_year_and_last_four.json"}
-	for _, f := range files {
-		raw, err := os.ReadFile(filepath.Join(root, f))
-		if err != nil {
-			t.Fatalf("%s: %v", f, err)
-		}
-		var fx struct {
-			Ref string `json:"case_ref_masked"`
-		}
-		if err := json.Unmarshal(raw, &fx); err != nil || fx.Ref == "" {
-			t.Fatalf("%s: no case_ref_masked (%v)", f, err)
-		}
-		in := base()
-		in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
-		in.CaseRefMasked = fx.Ref
-		if _, err := answer.Build(in); err == nil {
-			t.Errorf("%s: %q was accepted", f, fx.Ref)
-		}
 	}
 }
 
@@ -342,7 +236,7 @@ func TestTheBoundsAreTheContractsAndBuildRefusesOneBeyondThem(t *testing.T) {
 		t.Fatalf("the contract's bounds changed: do %d, do_not %d, when %d, found %d; update answer.go and this test", c.Props.Advice.Props.Do.MaxItems, c.Props.Advice.Props.DoNot.MaxItems, c.Props.Next.Props.When.MaxLength, c.Props.Found.MaxItems)
 	}
 	in := base()
-	in.Verdicts = []answer.Verdict{v(caseOpened, achieved)}
+	in.Verdicts = []answer.Verdict{v(written, achieved)}
 	at := func(mut func(*answer.Input), wantOK bool, what string) {
 		t.Helper()
 		x := in
@@ -383,11 +277,10 @@ func TestLengthIsCountedInCharactersNotBytes(t *testing.T) {
 // A3 (Architect, interim, relayed): Build accepts only the renderer's type. The text members of Input are `answer.Text`, which only FromRendered makes, from a Rendered that
 // the renderer itself produced (explanation.Fallback); no text member of Input is a plain string, so no caller can hand Build a model's sentence or a literal.
 func TestNoTextMemberOfInputIsAPlainString(t *testing.T) {
-	allowed := map[string]bool{"CaseOpenedOutcomeID": true, "CaseRefMasked": true} // the pack's outcome ID and the already-masked reference, not customer sentences
 	ty := reflect.TypeOf(answer.Input{})
 	for i := 0; i < ty.NumField(); i++ {
 		f := ty.Field(i)
-		if allowed[f.Name] || f.Name == "Verdicts" {
+		if f.Name == "Verdicts" {
 			continue
 		}
 		switch f.Type.String() {
@@ -405,7 +298,7 @@ func TestNoTextMemberOfInputIsAPlainString(t *testing.T) {
 
 // FromRendered refuses what the renderer did not make: a Rendered built by hand (even with every field set), an empty one, and the zero Text is refused by Build.
 func TestFromRenderedRefusesAHandBuiltRendered(t *testing.T) {
-	forged := explanation.Rendered{Text: "We opened a case for you.", TemplateID: "en-NG/sim.outcome.x/CLASS", TemplateVersion: "1", Claims: []explanation.Claim{{Span: "We opened a case for you.", TemplateID: "en-NG/sim.outcome.x/CLASS"}}}
+	forged := explanation.Rendered{Text: "We have recorded the correction for you.", TemplateID: "en-NG/sim.outcome.x/CLASS", TemplateVersion: "1", Claims: []explanation.Claim{{Span: "We have recorded the correction for you.", TemplateID: "en-NG/sim.outcome.x/CLASS"}}}
 	if _, err := answer.FromRendered(forged); err == nil {
 		t.Error("a hand-built Rendered was accepted")
 	}

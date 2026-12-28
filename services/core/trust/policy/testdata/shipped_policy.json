@@ -1,0 +1,87 @@
+{
+  "synthetic": true,
+  "version": "3.1",
+  "questions": [
+    {
+      "name": "a read is permitted",
+      "target": "fin.cap.lookup_transaction",
+      "effect": "PERMIT",
+      "reason": "fin.reason.permitted",
+      "enums": {},
+      "registered": true
+    },
+    {
+      "name": "a prohibited capability is rejected",
+      "target": "fin.cap.transfer_funds",
+      "effect": "REJECT",
+      "reason": "PROHIBITED_CAPABILITY",
+      "enums": {},
+      "registered": true
+    },
+    {
+      "name": "a debit that is not corrected yet may be reversed",
+      "target": "fin.cap.reverse_failed_debit",
+      "effect": "PERMIT",
+      "reason": "fin.reason.permitted",
+      "enums": {
+        "transaction.failed_debit_state": "NOT_POSTED"
+      },
+      "registered": true
+    },
+    {
+      "name": "a second reversal of one debit is rejected",
+      "target": "fin.cap.reverse_failed_debit",
+      "effect": "REJECT",
+      "reason": "fin.reason.already_corrected",
+      "enums": {
+        "transaction.failed_debit_state": "REVERSED"
+      },
+      "registered": true
+    },
+    {
+      "name": "default deny: create_escalation_case",
+      "target": "fin.cap.create_escalation_case",
+      "effect": "REJECT",
+      "reason": "NO_PERMITTING_RULE",
+      "enums": {},
+      "registered": false
+    },
+    {
+      "name": "default deny: route_to_internal_owner",
+      "target": "fin.cap.route_to_internal_owner",
+      "effect": "REJECT",
+      "reason": "NO_PERMITTING_RULE",
+      "enums": {},
+      "registered": false
+    },
+    {
+      "name": "default deny: record_investigation_evidence",
+      "target": "fin.cap.record_investigation_evidence",
+      "effect": "REJECT",
+      "reason": "NO_PERMITTING_RULE",
+      "enums": {},
+      "registered": false
+    },
+    {
+      "name": "default deny: log_complaint_reference",
+      "target": "fin.cap.log_complaint_reference",
+      "effect": "REJECT",
+      "reason": "NO_PERMITTING_RULE",
+      "enums": {},
+      "registered": false
+    },
+    {
+      "name": "default deny: never_registered",
+      "target": "fin.cap.never_registered",
+      "effect": "REJECT",
+      "reason": "NO_PERMITTING_RULE",
+      "enums": {},
+      "registered": false
+    }
+  ],
+  "writes": [
+    "fin.cap.reverse_failed_debit",
+    "fin.cap.refund_unmatched_charge",
+    "fin.cap.place_dispute_hold"
+  ]
+}

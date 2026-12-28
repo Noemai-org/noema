@@ -15,7 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -33,7 +33,6 @@ type realGrantWorld struct {
 	*stack
 	w     *recorder.Writer
 	req   recorder.Request
-	disp  recorder.Request // the ESCALATE disposition the action decision names (A503)
 	plan  controller.PlanStep
 	steps []grants.Step
 }
@@ -46,7 +45,7 @@ func newRealGrantWorld(t *testing.T) *realGrantWorld {
 // newRealGrantWorldWith is the world whose action decision records the given rules and the versions they came from (US-08: an AT_ADMISSION rule keeps its admission version).
 func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *realGrantWorld {
 	t.Helper()
-	s := newStack(t, startMockCase(t))
+	s := newStack(t)
 	keys := granttest.New(t, "realgrant")
 	gen := ids.New(s.clk, nil)
 	issuer, err := grants.NewIssuer(keys, gen, rand.New(rand.NewSource(5)), time.Hour)
@@ -54,8 +53,7 @@ func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *rea
 		t.Fatal(err)
 	}
 	s.ctl.Keys = keys.Registry(t, nil) // Execution holds the public keys only
-	w := &recorder.Writer{Signer: keys, Issuer: issuer, Appender: &chain.Appender{Clock: s.clk, IDs: gen, Signers: recordsig.Local("outcome-e2e", nil, "core-trust")}, Clock: s.clk, IDs: gen,
-		RecordLifetime: time.Hour, Escalation: recorder.NewEscalationSet(capCreate)}
+	w := &recorder.Writer{Signer: keys, Issuer: issuer, Appender: &chain.Appender{Clock: s.clk, IDs: gen, Signers: recordsig.Local("outcome-e2e", nil, "core-trust")}, Clock: s.clk, IDs: gen, RecordLifetime: time.Hour}
 
 	now := s.clk.Now().Unix()
 	bb, err := decide.NewBasisBuilder("fintech@1.0", now)
@@ -80,72 +78,34 @@ func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *rea
 	if d, err = bb.Attach(d); err != nil {
 		t.Fatal(err)
 	}
-	const target = "fin.transaction:TX1" // the grant's target and the case's transaction are one reference, as in a stored plan (EXE-16: any other is refused at E7)
-	params := map[string]any{"transaction_ref": target, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
-	paramsHash, err := crypto.HashOf(params)
+	params, paramsHash, err := writeParams(txRecord, reasonCode)
 	if err != nil {
 		t.Fatal(err)
 	}
-	perm, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capCreate, target)
+	token, err := s.conn.VersionToken(bg(t), tenant, txRef)
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := grants.Step{PrincipalID: principal, CapabilityID: capCreate, TargetRef: target, ParamsHash: contracts.CommonV1Hash(paramsHash),
-		EvidenceSetHash: contracts.CommonV1Hash(hash(2)), PlanHash: contracts.CommonV1Hash(hash(3)), PlanStep: 1, Permission: perm}
-	// the ESCALATE disposition of the action decision: its own Trust decision with no step and no grant, recorded first through the real writer (A503, steps if and only if a
-	// disposition); the action decision names it
-	reason, err := decide.Core("NOT_AUTHORIZED")
+	perm, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capReverse, txRef)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unresolved, ok := decide.Admit(decide.IntentView{Version: 2, MaterialFlags: []string{"X"}}).Unresolved()
-	if !ok {
-		t.Fatal("the intent is not unresolved")
-	}
-	escalate, err := unresolved.Escalate(reason)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// its own sealed snapshot: the disposition and the action decision are two inputs of the same intent (A186, A542)
-	dsp, err := decide.NewBasisBuilder("fintech@1.0", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := dsp.RecordEvidence("evs_01DSP", []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: now - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300,
-		LimitSetBy: decide.LimitByTrustProfile}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := dsp.RecordPolicy([]decide.PolicyRuleVersion{{RuleID: "r_permit", PolicyID: policyScope, Version: "1.0"}}); err != nil {
-		t.Fatal(err)
-	}
-	if escalate, err = dsp.Attach(escalate); err != nil {
+	step := grants.Step{PrincipalID: principal, CapabilityID: capReverse, TargetRef: txRef, ParamsHash: contracts.CommonV1Hash(paramsHash),
+		EvidenceSetHash: contracts.CommonV1Hash(hash(2)), PlanHash: contracts.CommonV1Hash(hash(3)), PlanStep: 1, Permission: perm,
+		Slot: &grants.GovernedSlot{Family: slotFamily, SubjectRef: txRef, Epoch: 1}, TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: txRef, Source: ledgerSource, VersionToken: token}}}
+	if err := testpg.AdmitIntent(bg(t), s.admin, tenant, correlation, hash(1)); err != nil { // the intent that the decision is on
 		t.Fatal(err)
 	}
 	rw := &realGrantWorld{stack: s, w: w, steps: []grants.Step{step}}
-	rw.disp = recorder.Request{TenantID: tenant, CorrelationID: correlation, IntentID: "int_realgrant", IntentHash: contracts.CommonV1Hash(hash(1)), PolicyID: policyScope, Decision: escalate, Evaluated: dsp}
 	rw.req = recorder.Request{TenantID: tenant, CorrelationID: correlation, IntentID: "int_realgrant", IntentHash: contracts.CommonV1Hash(hash(1)), PolicyID: policyScope, Decision: d,
 		Evaluated: bb, Steps: rw.steps}
-	rw.plan = controller.PlanStep{PlanHash: hash(3), Step: 1, CapabilityID: capCreate, Registered: true, AdapterExists: true, Params: params,
-		KeyFields: controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, TimeoutMS: dispatchMS}
+	rw.plan = s.trust.planStep(hash(3), 1, txRef, params)
 	return rw
 }
 
 // write runs the real writer as Trust's own login and commits; it registers the stored plan the grant binds (E5), which is another task's store.
 func (rw *realGrantWorld) write(t *testing.T) recorder.Result {
 	t.Helper()
-	dtx, err := rw.pools["trust_rw"].Begin(bg(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	disp, err := rw.w.Write(bg(t), dtx, rw.disp)
-	if err != nil {
-		_ = dtx.Rollback(bg(t))
-		t.Fatalf("the disposition: %v", err)
-	}
-	if err := dtx.Commit(bg(t)); err != nil {
-		t.Fatal(err)
-	}
-	rw.req.DispositionDecisionID = string(disp.Record.DecisionId)
 	tx, err := rw.pools["trust_rw"].Begin(bg(t))
 	if err != nil {
 		t.Fatal(err)
@@ -158,11 +118,14 @@ func (rw *realGrantWorld) write(t *testing.T) recorder.Result {
 	if err := tx.Commit(bg(t)); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Grants) != 1 {
-		t.Fatalf("%d grants issued, want 1", len(res.Grants))
+	if len(res.GrantsV2) != 1 {
+		t.Fatalf("%d grants issued, want 1", len(res.GrantsV2))
+	}
+	if err := rw.trust.bindMode(bg(t), string(res.GrantsV2[0].GrantId)); err != nil {
+		t.Fatal(err)
 	}
 	rw.trust.mu.Lock()
-	rw.trust.plans[string(res.Grants[0].GrantId)] = rw.plan
+	rw.trust.plans[string(res.GrantsV2[0].GrantId)] = rw.plan
 	rw.trust.mu.Unlock()
 	return res
 }
@@ -172,11 +135,11 @@ func (rw *realGrantWorld) write(t *testing.T) recorder.Result {
 func TestAGrantTheRealWriterIssuedIsLoadedVerifiedAndExecutedByExecution(t *testing.T) {
 	rw := newRealGrantWorld(t)
 	res := rw.write(t)
-	id := string(res.Grants[0].GrantId)
+	id := string(res.GrantsV2[0].GrantId)
 
 	if sg, err := rw.trust.led.Load(bg(t), tenant, id); err != nil {
 		t.Fatalf("the real ledger cannot load the grant the real writer stored: %v", err)
-	} else if sg.Sig.KeyID != realGrantKeyID || sg.Sig.Value != res.Grants[0].Sig.Value || sg.Grant.GrantID != id {
+	} else if sg.Sig.KeyID != realGrantKeyID || sg.Sig.Value != res.GrantsV2[0].Sig.Value || sg.Grant.GrantID != id {
 		t.Fatalf("the loaded grant %+v and signature %+v are not the issued ones", sg.Grant, sg.Sig)
 	}
 	out, err := rw.ctl.Execute(bg(t), tenant, id)
@@ -203,8 +166,8 @@ func TestARetryOfTheSameInputReturnsTheStoredGrantStillSigned(t *testing.T) {
 	rw := newRealGrantWorld(t)
 	first := rw.write(t)
 	second := rw.write(t)
-	if len(second.Grants) != 1 || second.Grants[0].GrantId != first.Grants[0].GrantId || second.Grants[0].Sig != first.Grants[0].Sig || second.Grants[0].Sig.Value == "" {
-		t.Fatalf("the retry returned %+v, want the stored grant %+v with its signature", second.Grants, first.Grants)
+	if len(second.GrantsV2) != 1 || second.GrantsV2[0].GrantId != first.GrantsV2[0].GrantId || second.GrantsV2[0].Sig != first.GrantsV2[0].Sig || second.GrantsV2[0].Sig.Value == "" {
+		t.Fatalf("the retry returned %+v, want the stored grant %+v with its signature", second.GrantsV2, first.GrantsV2)
 	}
 	if n := rw.count(t, `SELECT count(*) FROM decision_grant`); n != 1 {
 		t.Fatalf("%d grants stored after a retry, want 1", n)
