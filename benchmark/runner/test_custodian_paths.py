@@ -141,12 +141,23 @@ class Silent(unittest.TestCase):
         change(document)  # type: ignore[operator]
         path.write_text(json.dumps(document, sort_keys=True))
 
+    def loader_message(self) -> str:
+        """The loader's own message, read directly: the command now prints only its class and kind, so the loader's redaction (`QUOTED`) is checked here, where the plant `echoes_values` turns it red."""
+        from benchmark.runner import custodian
+        from benchmark.runner.suite import SuiteError
+        try:
+            custodian.load(self.folder)
+        except SuiteError as error:
+            return str(error)
+        return ""
+
     def test_a_repeated_key_does_not_print_the_key(self) -> None:
         path = self.folder / "cases" / f"{scenario_with_faults(self.folder)}.json"
         path.write_text('{"%s": 1, "%s": 2}' % (MARKER, MARKER))
         code, text = self.go()
         self.assertEqual(code, 2, text)
         self.assertNotIn(MARKER, text)
+        self.assertNotIn(MARKER, self.loader_message())
 
     def test_a_manifest_value_that_fails_its_schema_is_not_printed(self) -> None:
         manifest = json.loads((self.folder / "manifest.json").read_text())
@@ -156,6 +167,7 @@ class Silent(unittest.TestCase):
         code, text = self.go()
         self.assertEqual(code, 2, text)
         self.assertNotIn(MARKER, text)
+        self.assertNotIn(MARKER, self.loader_message())
 
     def test_text_that_is_not_json_is_not_printed(self) -> None:
         (self.folder / "manifest.json").write_text(f"{MARKER} is not json")

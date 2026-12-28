@@ -189,7 +189,10 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         suite = custodian.load(args.cases_dir) if args.cases_dir else load_suite(args.suite)
         manifest_bytes = (suite_root / "manifest.json").read_bytes()
     except SuiteError as error:
-        print(f"unusable suite: {error}")
+        if args.cases_dir:  # A2300, INV-22: a loader error's text can echo a case's value; the console gets the class and a stable kind only
+            print(f"unusable suite: {type(error).__name__} ({'refused' if str(error).startswith('refused:') else 'invalid'})")
+        else:
+            print(f"unusable suite: {error}")
         return 2
     idp = [args.idp_key, args.idp_binary, args.idp_kid, args.idp_audience]
     if any(idp) and not (all(idp) and args.tenant_id):

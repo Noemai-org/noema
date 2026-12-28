@@ -47,3 +47,11 @@ Merged main. Red commit `88ab888e0` (alone; 3 failures and 1 error in the new fi
 ## Pre-work for the next agent
 - Exact next step: decide whether a loader `SuiteError` is printed whole for `--cases-dir`; the existing tests expect its text.
 - Do not touch: held-out and oracle material; `--suite`'s guard.
+
+## 2026-12-28 · loader error redaction for `--cases-dir` (coordinator order; INV-22, A2328)
+Red `642507b46` alone (2 failures: a loader error holding `synthetic-secret-value-123` was printed whole), then green. For `--cases-dir` the console prints `unusable suite: SuiteError (refused|invalid)` and exits 2; the message is never printed. `--suite` still prints its errors in full (test added).
+Assertions changed, none dropped silently:
+- `test_cases_dir.py::test_cases_dir_takes_held_out_layer_cases_only`: was `assertIn("HELD_OUT", out)`, now `assertIn("SuiteError (", out)` (the layer name is no longer printed; exit 2 is still asserted).
+- `test_cases_dir.py::test_a_folder_inside_this_repository_is_refused`: was `assertIn("outside", out)`, now `assertIn("SuiteError (refused)", out)`.
+- `test_cases_dir.py::test_the_repositorys_own_heldout_path_is_still_refused` is unchanged (that refusal comes from an earlier hand-written guard, not the loader; it echoes the path the person typed).
+- `test_custodian_paths.py`: two tests (`test_a_repeated_key_does_not_print_the_key`, `test_a_manifest_value_that_fails_its_schema_is_not_printed`) gained an assertion on the loader's own message (`loader_message`), added because the command no longer shows it, so the plant `echoes_values` still turns them red. Nothing removed.

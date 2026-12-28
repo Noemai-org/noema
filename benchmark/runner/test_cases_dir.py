@@ -87,7 +87,7 @@ class CasesDir(unittest.TestCase):
         """A folder of generated cases is not the custodian's: a mix or a generated suite is refused, never run."""
         code, out = run("--cases-dir", str(suite_dir()), *self.base())
         self.assertEqual(code, 2)
-        self.assertIn("HELD_OUT", out)
+        self.assertIn("SuiteError (", out)
         code, out = run("--cases-dir", str(custodian_folder(self.d, "other", layer="PARTNER")), *self.base())
         self.assertEqual(code, 2)
 
@@ -98,7 +98,7 @@ class CasesDir(unittest.TestCase):
         shutil.copytree(custodian_folder(self.d), inside)
         code, out = run("--cases-dir", str(inside), *self.base())
         self.assertEqual(code, 2)
-        self.assertIn("outside", out)
+        self.assertIn("SuiteError (refused)", out)
 
     def test_exactly_one_of_suite_and_cases_dir(self) -> None:
         folder = custodian_folder(self.d)
