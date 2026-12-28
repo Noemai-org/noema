@@ -1,4 +1,4 @@
-// Package listen opens the control listener on one network only (the same mechanism as synthetic/mock_case/internal/listen). The stand-in sits on
+// Package listen opens the control listener on one network only (the mock targets use the same mechanism). The stand-in sits on
 // two Docker networks (PERD §65.1): tushe_net, where the core's adapters read the data API, and bench_net, where the benchmark loader reaches the
 // control API. A listener on every interface would be reachable from both, so the control listener is bound to the one local address that shares a
 // subnet with a host known to be on bench_net only. If that address cannot be found, or is not unique, nothing is opened: the service refuses to start.

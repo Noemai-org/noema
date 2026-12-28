@@ -45,6 +45,8 @@ type Finding struct {
 type Result struct {
 	Anchors  int
 	Findings []Finding
+	// Corrections are the correction anchors that parsed, with where each was found. They are not counted in Anchors.
+	Corrections []FoundCorrection
 	// Newest is the anchor with the latest stamp among those that match the live chain, or nil when none does (or none is stamped at or before the checker's clock).
 	Newest *Newest
 }
@@ -118,10 +120,22 @@ func (c Checker) CheckListed(ctx context.Context, tenantID string, versions []Ve
 		if err != nil {
 			return Result{}, fmt.Errorf("%sread an anchor: %w", errPrefix, err)
 		}
-		res.Anchors++
 		finding := func(kind FindingKind, seq int64) {
 			res.Findings = append(res.Findings, Finding{Kind: kind, TenantID: tenantID, Seq: seq, Key: v.Key, VersionID: v.VersionID})
 		}
+		if IsCorrectionKey(v.Key) {
+			// A correction (REC-07, A2241) is read apart from the anchors: it is no anchor, so it is not counted and is never the newest. One that is not a correction of this tenant, at its own key,
+			// is a malformed object like any other (and counts as an object read, so that the findings never outnumber what was read). The signature is the verifier's to check.
+			c, err := ParseCorrection(body)
+			if err != nil || c.Key() != v.Key || c.TenantID != tenantID || !strings.HasPrefix(v.Key, TenantPrefix(tenantID)) {
+				res.Anchors++
+				finding(FindingMalformed, 0)
+				continue
+			}
+			res.Corrections = append(res.Corrections, FoundCorrection{Doc: c, Key: v.Key, VersionID: v.VersionID})
+			continue
+		}
+		res.Anchors++
 		doc, err := ParseDocument(body)
 		if err != nil || doc.Key() != v.Key || !strings.HasPrefix(v.Key, TenantPrefix(tenantID)) {
 			finding(FindingMalformed, 0)

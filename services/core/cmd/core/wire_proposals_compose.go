@@ -8,8 +8,8 @@ package main
 //     registers the proposal's capability (no model, INV-01), admits it at that pack's schema gate (INV-02) and stores it with INTENT_ADMITTED in the tenant's
 //     own intent store, over the tenant's orchestrator login and the store timeout of Mode 1's Interpreter (NOEMA_STORE_TIMEOUT_MS). A capability no pack of the
 //     tenant registers is the builder's recorded UNKNOWN_CAPABILITY refusal; one that two of its packs register is not admitted at all (no pack is guessed).
-//     The intent's subject and epoch are read as Mode 1 reads them: the pack's subject slot and the epoch setup's reader; with no setup, no subject and the
-//     creation epoch (wire_epoch.go).
+//     The intent's subject is read as Mode 1 reads it: the pack's subject slot; its epoch is the creation epoch, the strictest one, as Mode 1's Interpreter
+//     gives a subject with no epoch port (A2309: the case system left the core, so no reader answers an epoch).
 //   - the run is proposalRuns over Mode 1's one bounded pool of investigation workers, its write runner, the proposal journal's run hold and the start setting
 //     (NOEMA_INVESTIGATION_START_TIMEOUT_MS). Mode 2 adds no worker and no setting.
 //
@@ -209,8 +209,8 @@ func (p *proposalPacks) AdmitProposal(raw []byte, a understanding.AgentSession, 
 	return parts.Gate.AdmitProposal(raw, a, correlationID, enabled)
 }
 
-// SubjectOf is the intent's subject as Mode 1 reads it (understanding.SubjectOf): the pack's subject slot, RESOLVED, of the pack that built it. A pack with no
-// epoch setup has no subject, so the intent has the creation epoch (wire_epoch.go).
+// SubjectOf is the intent's subject as Mode 1 reads it (understanding.SubjectOf): the pack's subject slot, RESOLVED, of the pack that built it. A pack with no subject
+// reader has no subject.
 func (p *proposalPacks) SubjectOf(obj contracts.IntentObjectV5) (string, bool) {
 	parts, ok := p.partsOfIntent(string(obj.TenantId), string(obj.Pack.PackId), string(obj.Pack.PackVersion))
 	if !ok || parts.Subject == nil || parts.View == nil {
@@ -231,17 +231,10 @@ func (p *proposalPacks) SubjectOf(obj contracts.IntentObjectV5) (string, bool) {
 	return string(*slot.ResolvedRef), true
 }
 
-// errNoEpochReader refuses a subject whose epoch no reader can give: an epoch is never assumed for a subject (A520).
-var errNoEpochReader = errors.New("cmd/core: no epoch reader for the proposal's subject")
-
-// EpochOf is the subject's epoch from the epoch setup's reader, which every pack of the composition was given (one setup, wire_understanding_compose.go).
-func (p *proposalPacks) EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error) {
-	for _, parts := range p.reg.packsOf(tenantID) {
-		if parts.Epochs != nil {
-			return parts.Epochs.EpochOf(ctx, tenantID, principalID, subjectRef)
-		}
-	}
-	return 0, errNoEpochReader
+// EpochOf is the creation epoch for every subject (A2309, as Mode 1's Interpreter with a subject and no epoch port): the case system left the core, so there is no
+// reader of an epoch, and the strictest epoch means a later intent about the subject keeps the first one's idempotency key. An epoch is never read from anything else (A520).
+func (p *proposalPacks) EpochOf(_ context.Context, _, _, _ string) (int, error) {
+	return intentstore.CreationEpoch, nil
 }
 
 // modeTwoHandler is the agent API over the ingress with the admission and the run composed from the process's parts: nil without Mode 2's settings, and an

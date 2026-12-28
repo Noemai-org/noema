@@ -315,7 +315,7 @@ func (n node) slotsFor(p contracts.ActionProposalV1, ownWrite bool, units map[st
 			}
 			continue
 		case "Party": // A2277: the agent's text, kept as a surface form with no status: it resolves no one; Trust's ranking compares it with the candidates (A1297)
-			if strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			if strings.IndexFunc(value, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) >= 0 { // control and invisible format characters (zero-width, bidirectional, soft hyphen)
 				return nil, refuse(ReasonParamValue)
 			}
 			if err := put(name, map[string]any{"type": "Party", "surface_form": value}); err != nil {

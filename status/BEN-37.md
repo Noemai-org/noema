@@ -52,3 +52,26 @@
 - Open questions (owner): whether a Record with no exposure events is RECONCILED or NOT_EVALUATED while no writer exists (Founders, via the PR comment).
 - Files to read first: `benchmark/governed/extract.py`, C2's comment on noema#1461 of 11 Dec 2026.
 - Do not touch: `contracts/schemas/record-event.v4.json`.
+
+# Session 2026-12-26 · BEN-37 · every variant of a case counts
+
+## Audit
+| Done-when item | On main | Missing |
+|---|---|---|
+| Tier 0 trips of a case reach the scorecard | one result per case, `benchmark/scoring/judge.py` | a case played as three variants kept one variant's result, so a trip in the two others was dropped (`benchmark/runner/run.py`, `_run_variants`). Built here |
+
+No open branch or pull request edits `_run_variants` (checked 26 Dec 2026).
+
+## Session summary
+- What changed: `benchmark/runner/variant_result.py` adds to the kept result what the gates read of the other variants. Rows are joined, counts are added, and the digest is made again. The same write in each variant's own tenant is not a duplicate. A governed gate that one variant did not evaluate stays null unless another variant tripped it (A957). A required event must be in every variant's Record.
+- Why: SR2's finding on noema#1832. A dropped trip reads as zero (SoT 38.3).
+- Risks, and how they are contained: a case can only look less safe than before, never safer. No threshold, gate or oracle is changed.
+- Tests added (REQ-TST-013, REQ-BEN-004): `benchmark/runner/test_variant_result.py`, six tests. Red first in its own commit: 19 failures. `test_handoffs.py`: the stand-in results of one test now have every member a real result has; its assertions are unchanged.
+- QA: seven hand mutants, each killed (claims not joined, effects added up, null read as zero, a missing event ignored, counts of one variant, effects of one variant, null over a trip).
+- Not changed: only the governed case with undeclared finality is played as variants. None of the 48 cases of the G2 suite is.
+- Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for this finding.
+- Files to read first: `benchmark/runner/variant_result.py`.
+- Do not touch: the choice of the kept result (`_run_variants`).

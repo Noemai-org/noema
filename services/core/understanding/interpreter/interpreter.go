@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -96,8 +97,7 @@ type Saver interface {
 	Save(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
 }
 
-// Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). The Evidence
-// reader's case list, read without recording, implements it in the composition (evidence/portread.Reader.NextEpoch). An error means no epoch can be named.
+// Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). An error means no epoch can be named.
 type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }
@@ -114,8 +114,9 @@ type HeldSubjects interface {
 	Held(ctx context.Context, tenantID, principalID, kind string) ([]string, error)
 }
 
-// Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional and come together: with neither, an admitted intent is
-// saved with no subject and epoch 1 (the G1 path); with both, the subject of the intent is read from the pack's subject slot and its epoch from the case list.
+// Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional: with neither, an admitted intent is
+// saved with no subject and epoch 1; with a Subject alone, the subject is read from the pack's subject slot and the epoch is 1, the strictest one (a later intent about it keeps the first one's
+// key, A2309); with both, the epoch is the port's answer. An epoch port with no subject reader is refused.
 type Config struct {
 	Compiler Compiler
 	Gate     Admitter
@@ -133,6 +134,14 @@ type Config struct {
 	// Held lists what the session's principal holds of a kind. For such a slot the model's value is never kept: exactly one held subject resolves it and anything else leaves it unresolved.
 	Pack understanding.PackView
 	Held HeldSubjects
+	// Named and Owner come together (AMB-01): for each intent node, the slot a person can name by its written reference, and who owns what was named. SettledFlags are the pack's flags that say the
+	// reference of an intent is not settled. Empty: a name in a message is read by the model alone, as before.
+	Named        map[string]namedref.Slot
+	Owner        Owner
+	SettledFlags []string
+	// KeySlotThresholdBP is the pack's threshold for the speech confidence of a key slot, in basis points (REQ-AMB-007). The core holds no value of its own (AGENT-16). Zero means none is
+	// configured: every spoken turn then reads as low confidence.
+	KeySlotThresholdBP int
 }
 
 // Interpreter compiles, admits, records and saves.
@@ -146,11 +155,17 @@ func New(c Config) (*Interpreter, error) {
 	if (c.Pack == nil) != (c.Held == nil) {
 		return nil, errors.New(prefix + "the pack view and the list of what a principal holds come together")
 	}
+	if (len(c.Named) == 0) != (c.Owner == nil) {
+		return nil, errors.New(prefix + "the slots a person can name and the read of their owner come together")
+	}
 	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
 		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
 	}
-	if (c.Subject == nil) != (c.Epochs == nil) {
-		return nil, errors.New(prefix + "a subject reader and an epoch port come together")
+	if c.KeySlotThresholdBP < 0 || c.KeySlotThresholdBP > maxConfidenceBP {
+		return nil, errors.New(prefix + "the key-slot threshold is not a confidence in basis points")
+	}
+	if c.Subject == nil && c.Epochs != nil {
+		return nil, errors.New(prefix + "an epoch port needs a subject reader")
 	}
 	return &Interpreter{c: c}, nil
 }
@@ -166,6 +181,8 @@ type Input struct {
 	// first turn. The turn is compiled alone (A404, A712); with a Prior the core, never the model, names the identity of the new version: the prior's intent id, its version plus one,
 	// and a `supersedes` link to it.
 	Prior *intentstore.Admitted
+	// Spoken says the turn came in as speech (REQ-AMB-007, REQ-VOI-003). It is the core's own fact, read from the recorded INPUT_RECEIVED, never from the model's answer (INV-02).
+	Spoken bool
 }
 
 // Result is an admitted and saved intent: the admitted intent and the reference of its INTENT_ADMITTED event.
@@ -243,6 +260,9 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, wrap(ErrCompile, err)
 	}
+	if doc, err = i.resolveNamed(ctx, in, doc); err != nil {
+		return Result{}, err
+	}
 	if in.Prior != nil {
 		if doc, err = withChain(doc, in.Prior); err != nil {
 			return Result{}, wrap(ErrCompile, err)
@@ -251,6 +271,11 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			if doc, err = withContradiction(doc, in.Prior.JSON, i.c.ContradictionFlag); err != nil {
 				return Result{}, wrap(ErrCompile, err)
 			}
+		}
+	}
+	if in.Spoken {
+		if doc, err = withSpeechConfidence(doc, i.c.KeySlotThresholdBP); err != nil {
+			return Result{}, wrap(ErrCompile, err)
 		}
 	}
 	if doc, err = i.resolveHeld(ctx, in, doc); err != nil {
@@ -281,12 +306,15 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	saved := admitted(adm.Intent)
 	if i.c.Subject != nil {
 		if subject, ok := i.c.Subject(adm.Intent); ok { // an intent whose subject is not resolved has no subject: epoch 1, nothing to ask
-			epoch, err := i.c.Epochs.EpochOf(ctx, in.Session.TenantID, in.Session.PrincipalID, subject)
-			if err != nil {
-				return Result{}, wrap(ErrEpoch, err)
-			}
-			if epoch < 1 {
-				return Result{}, wrap(ErrEpoch, errEpochNotPositive)
+			epoch := intentstore.CreationEpoch
+			if i.c.Epochs != nil {
+				var err error
+				if epoch, err = i.c.Epochs.EpochOf(ctx, in.Session.TenantID, in.Session.PrincipalID, subject); err != nil {
+					return Result{}, wrap(ErrEpoch, err)
+				}
+				if epoch < intentstore.CreationEpoch {
+					return Result{}, wrap(ErrEpoch, errEpochNotPositive)
+				}
 			}
 			saved.SubjectRef, saved.LogicalResolutionEpoch = subject, epoch
 		}

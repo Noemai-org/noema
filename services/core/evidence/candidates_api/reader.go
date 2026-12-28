@@ -285,12 +285,13 @@ func window(from, to string) bool {
 }
 
 // shape turns the rows into candidates, newest first, ties on the candidate id, and numbers the counterparties in that order. A name is used for two things inside this function and for nothing
-// else: the name match, which is computed here, and the equality of two names after normalisation, which decides whether two candidates share an ordinal. Neither puts any of it in the answer.
+// else: the name match, which is computed here, and the equality of two names after normalisation, which decides with the source's suffix whether two candidates share an ordinal (partyNumbers). Neither
+// puts any of it in the answer.
 func (r Reader) shape(req contracts.CandidatesRequestV2, s search, rows []adapters.Candidate) ([]contracts.CandidatesResponseV3Candidate, error) {
 	out := make([]contracts.CandidatesResponseV3Candidate, 0, len(rows))
 	seen := make(map[string]bool, len(rows))
 	times := make(map[string]time.Time, len(rows))
-	norms := make(map[string]string, len(rows))
+	parties := make(map[string]party, len(rows))
 	for _, c := range rows {
 		cand, at, err := r.candidate(req, s.surface, c)
 		if err != nil || seen[c.TransactionRef] {
@@ -301,7 +302,7 @@ func (r Reader) shape(req contracts.CandidatesRequestV2, s search, rows []adapte
 			continue
 		}
 		times[cand.CandidateId] = at
-		norms[cand.CandidateId] = normalName(c.Counterparty)
+		parties[cand.CandidateId] = party{name: normalName(c.Counterparty), suffix: c.CounterpartySuffix}
 		out = append(out, cand)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -312,14 +313,10 @@ func (r Reader) shape(req contracts.CandidatesRequestV2, s search, rows []adapte
 		return out[i].CandidateId < out[j].CandidateId
 	})
 	key, numbered := r.cfg.Fields.Key(sourceread.RolePartyOrdinal)
-	ordinal := make(map[string]int, len(out))
+	ordinals := newPartyNumbers()
 	for i := range out {
-		n := norms[out[i].CandidateId]
-		if _, ok := ordinal[n]; !ok {
-			ordinal[n] = len(ordinal) + 1
-		}
 		if numbered {
-			out[i].Attributes = append(out[i].Attributes, textAttribute(key, strconv.Itoa(ordinal[n])))
+			out[i].Attributes = append(out[i].Attributes, textAttribute(key, strconv.Itoa(ordinals.of(parties[out[i].CandidateId]))))
 		}
 		if !r.cfg.Fields.Check(out[i]) {
 			return nil, refuse(ErrMalformed, nil)
@@ -373,6 +370,10 @@ func (r Reader) candidate(req contracts.CandidatesRequestV2, surface *string, c 
 				return zero, time.Time{}, ErrMalformed
 			}
 			attrs = append(attrs, textAttribute(f.Key, suffix))
+		case sourceread.RolePartySuffix:
+			if c.CounterpartySuffix != "" { // left out when the source does not say (AMB-03); its shape is the port's (Candidate.Validate)
+				attrs = append(attrs, textAttribute(f.Key, c.CounterpartySuffix))
+			}
 		}
 	}
 	scores := map[string]contracts.CandidatesResponseV3Share{}

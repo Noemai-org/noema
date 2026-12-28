@@ -11,7 +11,7 @@ import (
 )
 
 // A1303, REQ-PLN-002, REQ-EXE-002: the plan of the pack's create step carries the admitted intent's id and epoch as its `created_by_intent` and `epoch` params, from the plan request's facts and nowhere
-// else; without the epoch fact the step is not plannable. The pack is the real one; every value is SYNTHETIC.
+// else; without the epoch fact the step is not plannable. The pack is the frozen one with work items: the shipped pack has no create step (A2309). Every value is SYNTHETIC.
 
 type cpIntents struct {
 	node  string
@@ -23,7 +23,10 @@ func (c cpIntents) Slots(_ context.Context, tenant, intent string, version int) 
 }
 
 func TestThePlanOfTheCreateStepCarriesTheIntentIDAndEpochFromTheFacts(t *testing.T) {
-	pack := mustPack(t)
+	pack, err := workItemsSource(t)(Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	plans, err := pack.NodePlans()
 	if err != nil {
 		t.Fatal(err)
