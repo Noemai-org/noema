@@ -20,6 +20,7 @@ export function BenchmarkLatency({ scorecard: input }: { scorecard: unknown }) {
   }
   const value = (n: number | null) => n === null ? "Not available" : String(n);
   return h("section", { "aria-label": "Latency by path" },
+    h("p", null, "SYNTHETIC view."),
     h("h2", null, "Latency by path"),
     h("ul", null, ...Object.entries(scorecard.tier3.latency_by_path).map(([path, latency]) =>
       h("li", { key: path }, path.toLowerCase().replaceAll("_", " "), ": ",
