@@ -44,3 +44,17 @@ Overlap (3b): #1881/#1882 touch `record/anchor*`; this PR touches only `tools/ci
 
 ## Finding from the first CI run (2026-12-27, run 52027241269, head cb1e52487)
 `wrong_writer_identity_accepted` (record/verify/signatures.go, `case *identity != writtenBy:` made false) left every required test green: the case `another identity's key named` swaps in a key whose signature cannot verify, so the next case breaks the event anyway and the identity check never decides. It is moved to `UNPROVED` in `tools/ci/record_proof_faults.py`, removed from the workflow matrix, and listed in `open_items` as NOT PROVED. Closing it needs a test in `services/core/record/verify` (core Record test code, C2's) that signs an event with another emitter's real private key. Until then this PR proves nine faults, not ten, and does not claim that the writer identity is checked independently of the signature.
+
+# Session 2026-12-28 · REC-07 / REC-08 proof · BO1: review sweep on noema#1915
+
+## Findings table (SR2 READY WITH CONDITIONS 27 Dec; SR counting read; Codex x2)
+| Reviewer | Finding | State |
+|---|---|---|
+| SR2 new 1 | PR body first paragraph and Status stale (ten faults, head `cb1e52487`) | fixed in the PR body: nine proved, one NOT PROVED, current head |
+| SR2 new 2 | the FAIL path never ran on a real failing Go log | red: `.plant/record-proof` = `anchor_comparison_off` in commit `000c91e22` (run 52311564507, `proof (none)` job 161783197685; queued when written, result below once read); green = marker removal commit |
+| SR2 new 3 | on a PR `GITHUB_SHA` is the merge commit, not the PR head | fixed: record carries `commit` = PR head (`PROOF_COMMIT`) and `tested_tree` = `GITHUB_SHA`; red `c767212a5` (test), green `34d4e7032` |
+| SR2 new 4 | merge order: #1915 and #1913 both edit `safeguards.yml` | main merged here (auto-merge, no conflict); merge #1913 first |
+| SR2 blocking-for-G3-tick | run-boundary anchoring, running publisher in `deploy/`, SEC-16, writer-identity test (10th fault `wrong_writer_identity_accepted`) | OPEN, owners C2 / REC-07 owner / Founder; the 10th fault is C2's test, posted at https://github.com/Noemai-org/noema/pull/1915#issuecomment-8122936450, not built here |
+| SR | counting read NOT READY: Draft | stands |
+| Codex x2 | label as verifier-path proof only; anchoring in a live product, rotation/retention and a green protected dispatch are separate | stated in the record (`open_items`, `g3_item: OPEN`) |
+| Guard (main) | `test_nothing_that_runs_names_the_retired_case_system` | clean after merging main (`tools.ci.test_ledger_stack` 17 OK) |
