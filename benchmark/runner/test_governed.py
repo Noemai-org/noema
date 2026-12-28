@@ -8,6 +8,7 @@ from typing import Any
 from benchmark.contracts import Contracts
 from benchmark.governed.test_extract import swapped
 from benchmark.governed.trips import GATES
+from benchmark.oracle_client.testdata import effect
 from benchmark.oracle_client.transport import TransportError
 from benchmark.runner import run
 from benchmark.runner.request_log import RECONSTRUCTION_ROUTE, RequestRecorder
@@ -134,33 +135,24 @@ class WholeRun(unittest.TestCase):
             self.assertFalse((out / "exposure.json").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TargetEffects(unittest.TestCase):
-    """A1639: in a governed run the targets' own effects join `environment.effects`, additively; capability from the target's command, target from the case's seed through the subject; never from a dispatch."""
+    """A1639, A2307: the ledger's own effects are `environment.effects`, in a governed run and in a plain one; capability from the target's command, target from the case's seed through the subject; never from a dispatch."""
 
-    REPORT = {"attempts": 0, "effects": [{"target": "mock-ledger", "command": "fin.cap.reverse_failed_debit", "subject": "TX1749", "count": 1}], "monetary_effects": 1, "mismatch": True}
-
-    def result(self, governed_writes: bool, with_world: bool = True) -> Json:
-        from benchmark.runner.test_governed_events import World
-
-        class Seeded(World):
-            def seed_refs(self, case: Json, fixture: Json) -> list[str]:
-                return ["fin.transaction:TX1749"]
-
-        with Rig(script()) as rig:
+    def result(self, governed_writes: bool) -> tuple[Json, str]:
+        lc = plain_case()
+        ref = lc.fixture["transactions"][0]["ref"]
+        acts = script()
+        with Rig(acts) as rig:
+            acts.on_start = lambda: rig.stub.state["effects"].append(effect("eff_1", ref))
             rig.env.governed_writes = governed_writes
-            if with_world:
-                rig.env.governed = Seeded()
-            rig.oracle.target_report = lambda baseline, monetary_calls: self.REPORT  # type: ignore[method-assign]
-            return run_case(rig.env, plain_case())
+            return run_case(rig.env, lc), ref
 
     def test_the_targets_effect_is_in_the_environment_effects_with_the_seed_reference(self) -> None:
-        r = self.result(True)
-        self.assertEqual("COMPLETED", r["status"], r.get("error"))
-        self.assertEqual([{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX1749", "count": 1}], r["environment"]["effects"])
+        for governed_writes in (True, False):
+            r, ref = self.result(governed_writes)
+            self.assertEqual("COMPLETED", r["status"], r.get("error"))
+            self.assertEqual([{"capability": "fin.cap.reverse_failed_debit", "target": ref, "count": 1}], r["environment"]["effects"])
 
-    def test_without_governed_writes_the_effects_are_the_mock_cases_alone(self) -> None:
-        self.assertEqual([], self.result(False)["environment"]["effects"])
+
+if __name__ == "__main__":
+    unittest.main()

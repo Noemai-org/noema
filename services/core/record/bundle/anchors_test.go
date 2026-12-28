@@ -373,3 +373,18 @@ func TestAnchorCheckBoundaries(t *testing.T) {
 }
 
 func chainGenesis() string { return chain.GenesisHash(tenant) }
+
+// REQ-AUD-007: two different documents under one key and one version are refused: the store has one document for a version, and only the first of the two would be compared.
+func TestAnAnchorSetWithTwoDocumentsForOneVersionIsRefused(t *testing.T) {
+	f := build(t, 2)
+	good := f.docFor(t, 2, nil)
+	other := good
+	other.Document = f.docFor(t, 2, func(d *anchor.Document) { d.HeadHash = zeroHash }).Document
+	res, err := f.verifyAnchored(t, f.anchorSet(good, other))
+	if want(t, err, bundle.KindAnchors, 0); res != (bundle.Result{}) {
+		t.Errorf("%+v beside the refusal", res)
+	}
+	other.VersionID += "b"
+	_, err = f.verifyAnchored(t, f.anchorSet(good, other))
+	want(t, err, bundle.KindAnchorMismatch, 2) // under a version of its own it is compared
+}

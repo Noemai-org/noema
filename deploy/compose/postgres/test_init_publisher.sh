@@ -1,7 +1,7 @@
 #!/bin/sh
 # A799: the bench policy publisher's own login in init.sh and provision-tenants.sh, tested with a recording stand-in for psql (no server needed; the real flow is in test_init.sh, run by CI).
 # Proves: nothing is made without NOEMA_POLICY_PUBLISHER; with it, a missing, empty or duplicated secret stops init.sh before any role is created, and a refusal never prints a secret;
-# with valid secrets one policy_publisher__<tenant> login is created per tenant, a member of trust_rw, and provision maps it with the power trust. SYNTHETIC values.
+# with valid secrets one policy_publisher__<tenant> login is created per tenant, a member of record_emitter and never of trust_rw, and provision binds it as an admin emitter login (SEC-04, A1963). SYNTHETIC values.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
@@ -39,20 +39,20 @@ fresh; rm -rf "$work/none"; cp -r "$work/secrets" "$work/none"; rm -rf "$work/no
 NOEMA_SECRETS_DIR="$work/none" sh "$here/init.sh" > /dev/null
 ! grep -q "policy_publisher" "$work/log" || { echo "init.sh made a publisher login without NOEMA_POLICY_PUBLISHER"; exit 1; }
 
-# With it: one login per tenant, a member of trust_rw, with its own password; the secrets are never printed.
+# With it: one login per tenant, a member of record_emitter, with its own password; the secrets are never printed.
 fresh
 out="$(NOEMA_POLICY_PUBLISHER=1 sh "$here/init.sh" 2>&1)"
 case "$out" in *synthetic-*) echo "init.sh printed a secret"; exit 1 ;; esac
 [ "$(grep -c 'role=policy_publisher__' "$work/log")" = "2" ] || { echo "expected two publisher logins"; exit 1; }
 grep -q 'role=policy_publisher__ten_aa -v pw=synthetic-publisher-ten_aa' "$work/log" || { echo "ten_aa's login does not use its own secret"; exit 1; }
 grep -q 'role=policy_publisher__ten_bb -v pw=synthetic-publisher-ten_bb' "$work/log" || { echo "ten_bb's login does not use its own secret"; exit 1; }
-grep -q 'IN ROLE trust_rw;' "$work/log" || { echo "the publisher login is not a member of trust_rw"; exit 1; }
-[ "$(grep -c "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE trust_rw" "$work/log")" = "2" ] || { echo "a publisher login is not a plain login"; exit 1; }
+! grep -A2 'role=policy_publisher__' "$work/log" | grep -q 'trust_rw' || { echo "the publisher login is a member of trust_rw, which may not publish"; exit 1; }
+[ "$(grep -A2 'role=policy_publisher__' "$work/log" | grep -c "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE record_emitter;")" = "2" ] || { echo "a publisher login is not a plain login"; exit 1; }
 
-# provision-tenants.sh maps each with the power trust, only when asked.
+# provision-tenants.sh binds each as an admin emitter login, only when asked.
 fresh; NOEMA_ENV_FILE=/nonexistent sh "$here/provision-tenants.sh" > /dev/null 2>&1
 ! grep -q "policy_publisher" "$work/log" || { echo "provision mapped a publisher without NOEMA_POLICY_PUBLISHER"; exit 1; }
 fresh; NOEMA_ENV_FILE=/nonexistent NOEMA_POLICY_PUBLISHER=1 sh "$here/provision-tenants.sh" > /dev/null 2>&1
 [ "$(grep -c 'role=policy_publisher__' "$work/log")" = "2" ] || { echo "provision did not map two publisher logins"; exit 1; }
-grep -q "provision_tenant_login(:'role', 'trust', :'tenant')" "$work/log" || { echo "the publisher is not mapped with the power trust"; exit 1; }
+grep -q "provision_emitter_login(:'role', :'tenant', 'admin')" "$work/log" || { echo "the publisher is not bound as an admin emitter login"; exit 1; }
 echo "init publisher: ok"

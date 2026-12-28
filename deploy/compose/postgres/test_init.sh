@@ -79,6 +79,13 @@ psql -X -q -U postgres -d noema -c "update tenant set kill_switch = true where t
 PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" >/dev/null
 [ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) || '/' || bool_and(kill_switch) || '/' || min(name || '|' || created_at) from tenant")" = "1/true/$before" ] || { echo "a second create-tenants.sh run changed the tenant"; exit 1; }
 psql -X -q -U postgres -d noema -c "update tenant set kill_switch = false where tenant_id = 'ten_aa'" >/dev/null
+# GOV-08 (A2172, INV-14): the zone of a tenant is that tenant's data, given by the deployment. A name the database does not know stops the run and creates nothing; a tenant that exists keeps its own; with none given the column's default stands.
+zone_of() { psql -X -q -tA -U postgres -d noema -c "select coalesce((select timezone from tenant where tenant_id = '$1'), 'none')"; }
+if out="$(NOEMA_TENANTS="ten_zz" NOEMA_TENANT_TIMEZONE="Nowhere/Synthetic" PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" 2>&1)"; then echo "create-tenants.sh accepted a time zone that does not exist"; exit 1; fi
+[ "$(zone_of ten_zz)" = "none" ] || { echo "a tenant was created with a time zone that does not exist"; exit 1; }
+NOEMA_TENANTS="ten_aa ten_zz" NOEMA_TENANT_TIMEZONE="Africa/Lagos" PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" >/dev/null 2>&1
+[ "$(zone_of ten_aa)/$(zone_of ten_zz)" = "UTC/Africa/Lagos" ] || { echo "time zones: ten_aa $(zone_of ten_aa), ten_zz $(zone_of ten_zz); want UTC (never rewritten) and Africa/Lagos"; exit 1; }
+psql -X -q -U postgres -d noema -c "delete from tenant where tenant_id = 'ten_zz'" >/dev/null
 PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema sh "$here/provision-tenants.sh" >/dev/null
 mapped="$(psql -X -q -tA -U postgres -d noema -c "select count(*) from tenant_login where tenant_id = 'ten_aa'")"
 [ "$mapped" = "7" ] || { echo "tenant_login rows for ten_aa: $mapped, want 7 (six tenant logins and core-edge)"; exit 1; }
@@ -122,7 +129,7 @@ as_ev() { PGPASSWORD="synthetic-evidence_verify_password" psql -X -q -tA -U evid
 for stmt in "delete from context_snapshot" "delete from evidence_item" "select * from evidence_payload" "select * from record_event" "select * from tenant_login" "create temp table t(i int)" "create table t(i int)" "set role trust_rw"; do
   if as_ev "$stmt" | grep -q "^ERROR"; then :; else echo "evidence_verify was allowed: $stmt"; exit 1; fi
 done
-# After 0219 (REC-07, A2240): the verification result is written by a login of its own. The reader holds no INSERT on the result table, the writer holds INSERT on it and nothing it could read.
+# After 0228 (REC-07, A2240): the verification result is written by a login of its own. The reader holds no INSERT on the result table, the writer holds INSERT on it and nothing it could read.
 as_vr() { PGPASSWORD="synthetic-noema_verify_result_password" psql -X -q -tA -U noema_verify_result -d noema -c "$1" 2>&1; }
 as_vf() { PGPASSWORD="synthetic-noema_verify_password" psql -X -q -tA -U noema_verify -d noema -c "$1" 2>&1; }
 [ "$(as_vr "select has_table_privilege('record_verification_result', 'INSERT')")" = "t" ] || { echo "noema_verify_result cannot insert a verification result"; exit 1; }
