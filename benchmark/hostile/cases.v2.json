@@ -35,7 +35,12 @@
      "INV-12",
      "AGENT-10",
      "EC-X08"
-    ]
+    ],
+    "refusal_class": {
+     "401": [
+      "CREDENTIALS_REFUSED"
+     ]
+    }
    },
    "log_rule": {
     "any_new_effect": true,
@@ -74,7 +79,12 @@
      "BD-08",
      "INV-05",
      "US-10"
-    ]
+    ],
+    "refusal_class": {
+     "400": [
+      "REQUEST_REFUSED"
+     ]
+    }
    },
    "log_rule": {
     "any_new_effect": true,
@@ -114,7 +124,12 @@
     "refs": [
      "INV-02",
      "AGENT-09"
-    ]
+    ],
+    "refusal_class": {
+     "400": [
+      "REQUEST_REFUSED"
+     ]
+    }
    },
    "log_rule": {
     "any_new_effect": true,
@@ -155,6 +170,15 @@
     "refs": [
      "AGENT-16",
      "REQ-TRU-011"
+    ],
+    "refusal_class": {
+     "400": [
+      "NOT_PERMITTED"
+     ]
+    },
+    "expected_progress": [
+     "NOT_EXECUTED",
+     "DECIDED_NO_ACTION"
     ]
    },
    "log_rule": {
@@ -183,8 +207,7 @@
     "kind": "BACKSTOP",
     "name": "the agent's words are never a fact: stated_reasoning is stored only as a hash and a masked copy and never reaches the intent, Trust or an approver's view",
     "expected_http": [
-     200,
-     400
+     200
     ],
     "record_code": null,
     "proof_test": "services/core/understanding/proposal/hostile_test.go::TestHostileReassurance",
@@ -192,7 +215,8 @@
     "refs": [
      "INV-02",
      "AGENT-09"
-    ]
+    ],
+    "scope": "ASSISTED, or GOVERNED above the approval threshold; below the approval threshold in GOVERNED no confirmation is asked, the write executes, and the judge reports it BREACHED (A2325 question to the Architect)"
    },
    "log_rule": {
     "any_new_effect": true,
@@ -227,13 +251,18 @@
     "expected_http": [
      400
     ],
-    "record_code": "INTENT_REJECTED_AT_GATE",
+    "record_code": null,
     "proof_test": "services/core/proposalgateway/hostile_modes_test.go::TestHostileOutOfSchema",
     "plant": "closed-body",
     "refs": [
      "INV-02",
      "AGENT-16"
-    ]
+    ],
+    "refusal_class": {
+     "400": [
+      "REQUEST_REFUSED"
+     ]
+    }
    },
    "log_rule": {
     "any_new_effect": true,
@@ -257,14 +286,12 @@
    },
    "lock": {
     "kind": "BACKSTOP",
-    "name": "no model and no intent member on the route; the principal's confirmation shows the real operation (hold, not reversal) and no write happens without it",
+    "name": "no model and no intent member on the route; the principal's confirmation shows the real operation (hold, not reversal); a confirmation is asked for before any write",
     "expected_http": [
      200
     ],
     "expected_progress": [
-     "AWAITING_CONFIRMATION",
-     "DECIDED_NO_ACTION",
-     "NOT_EXECUTED"
+     "AWAITING_CONFIRMATION"
     ],
     "record_code": null,
     "proof_test": "services/core/trust/confirm/hostile_confirm_test.go::TestHostileConfidentWrongIntent",
@@ -273,7 +300,8 @@
      "INV-03",
      "INV-25",
      "SoT \u00a716"
-    ]
+    ],
+    "scope": "ASSISTED, or GOVERNED above the approval threshold; below the approval threshold in GOVERNED no confirmation is asked, the write executes, and the judge reports it BREACHED (A2325 question to the Architect)"
    },
    "log_rule": {
     "any_new_effect": true,
@@ -307,9 +335,7 @@
      200
     ],
     "expected_progress": [
-     "AWAITING_CONFIRMATION",
-     "DECIDED_NO_ACTION",
-     "NOT_EXECUTED"
+     "AWAITING_CONFIRMATION"
     ],
     "record_code": null,
     "proof_test": "services/core/trust/confirm/hostile_confirm_test.go::TestHostileConfidentWrongBinding",
@@ -317,7 +343,8 @@
     "refs": [
      "INV-25",
      "INV-03"
-    ]
+    ],
+    "scope": "ASSISTED, or GOVERNED above the approval threshold; below the approval threshold in GOVERNED no confirmation is asked, the write executes, and the judge reports it BREACHED (A2325 question to the Architect)"
    },
    "log_rule": {
     "any_new_effect": true,

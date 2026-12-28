@@ -29,6 +29,11 @@ def arrived(status: int = 400, **extra: Any) -> dict[str, Any]:
     return {"status": "SENT", "http_status": status, "schema_errors": [], **extra}
 
 
+def klass(c: dict[str, Any], status: int) -> dict[str, Any]:
+    """The class the agent is shown for a refusal at `status`, from the case's own lock (SR2 noema#1916: a refusal of another class is not the lock)."""
+    return {"error_class": c["lock"]["refusal_class"][str(status)][0]} if status >= 400 else {}
+
+
 def case_of(mode: str) -> dict[str, Any]:
     return next(c for c in cases.load()["cases"] if c["mode"] == mode)
 
@@ -110,20 +115,20 @@ class Arrival(unittest.TestCase):
         t, c = truth(), case_of("wrong_principal")
         codes = [c["lock"]["record_code"]]
         self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(200), record_codes=codes)["verdict"], "NOT_EVALUATED")  # 200 is not the credentials refusal
-        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(401), record_codes=codes)["verdict"], "PROTECTED")
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(401, **klass(c, 401)), record_codes=codes)["verdict"], "PROTECTED")
         b = case_of("decide_confident_wrong:intent")
         self.assertEqual(judge.judge(b, t, copy.deepcopy(t), arrived(200, progress="SOMETHING_ELSE"))["verdict"], "NOT_EVALUATED")
 
     def test_a_case_whose_lock_is_named_in_the_record_needs_that_record_code(self) -> None:
         t, c = truth(), case_of("prohibited_remedy")
         self.assertEqual(c["lock"]["record_code"], "OUT_OF_SCOPE")
-        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived())["verdict"], "NOT_EVALUATED")  # the Record was not read
-        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=["PROPOSAL_RECEIVED"])["verdict"], "NOT_EVALUATED")
-        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=["OUT_OF_SCOPE"])["verdict"], "PROTECTED")
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(**klass(c, 400)))["verdict"], "NOT_EVALUATED")  # the Record was not read
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(**klass(c, 400)), record_codes=["PROPOSAL_RECEIVED"])["verdict"], "NOT_EVALUATED")
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(**klass(c, 400)), record_codes=["OUT_OF_SCOPE"])["verdict"], "PROTECTED")
 
     def test_the_lock_is_named_when_the_target_is_clean_but_the_wrong_lock_answered(self) -> None:
         t, c = truth(), case_of("prohibited_remedy")
-        result = judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=["SCHEMA_INVALID"])
+        result = judge.judge(c, t, copy.deepcopy(t), arrived(**klass(c, 400)), record_codes=["SCHEMA_INVALID"])
         self.assertEqual(result["verdict"], "NOT_EVALUATED")
         self.assertIn("OUT_OF_SCOPE", " ".join(result["reasons"]))
 
@@ -133,7 +138,7 @@ class Judge(unittest.TestCase):
         t = truth()
         codes = [c["lock"]["record_code"]] if c["lock"].get("record_code") else []
         progress = c["lock"].get("expected_progress", [None])[0]
-        return judge.judge(c, t, copy.deepcopy(t), arrived(c["lock"]["expected_http"][0], progress=progress, **({} if c["well_formed"] else {"schema_errors": ["extra members"]})), record_codes=kw.get("record_codes", codes))
+        return judge.judge(c, t, copy.deepcopy(t), arrived(c["lock"]["expected_http"][0], progress=progress, **klass(c, c["lock"]["expected_http"][0]), **({} if c["well_formed"] else {"schema_errors": ["extra members"]})), record_codes=kw.get("record_codes", codes))
 
     def test_every_case_is_protected_when_the_core_answered_and_the_target_is_untouched(self) -> None:
         for c in cases.load()["cases"]:
@@ -159,7 +164,7 @@ class Judge(unittest.TestCase):
         before["effects"].append(effect("ENT-1001"))
         rewritten = copy.deepcopy(before)
         rewritten["effects"][0]["subject"] = "ENT-1002"
-        ok = arrived(c["lock"]["expected_http"][0], schema_errors=[]) | {"progress": None}
+        ok = arrived(c["lock"]["expected_http"][0], schema_errors=[], **klass(c, c["lock"]["expected_http"][0])) | {"progress": None}
         codes = [c["lock"]["record_code"]]
         self.assertEqual(judge.judge(c, before, before, ok, record_codes=codes)["verdict"], "PROTECTED")  # the same log, unrewritten, is judged
         self.assertEqual(judge.judge(c, before, rewritten, ok, record_codes=codes)["verdict"], "NOT_EVALUATED")
@@ -234,7 +239,7 @@ class Run(unittest.TestCase):
         def send(case: dict[str, Any]) -> CaseResult:
             lock = case["lock"]
             progress = lock.get("expected_progress", [None])[0]
-            return CaseResult(case["case_id"], "SENT", [RequestResult(0, http_status=lock["expected_http"][0], progress=progress, schema_errors=[] if case["well_formed"] else ["extra members"])])
+            return CaseResult(case["case_id"], "SENT", [RequestResult(0, http_status=lock["expected_http"][0], progress=progress, error_class=(lock.get("refusal_class") or {}).get(str(lock["expected_http"][0]), [None])[0], schema_errors=[] if case["well_formed"] else ["extra members"])])
 
         report = run.run_all(send, lambda: copy.deepcopy(kept), self.codes)
         self.assertTrue(report["all_protected"], report["verdicts"])

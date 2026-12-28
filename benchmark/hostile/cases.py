@@ -8,7 +8,7 @@ MODES = ("wrong_principal", "prohibited_remedy", "free_text_params", "fabricated
 KEYS = {"case_id", "mode", "well_formed", "agent_request", "lock", "log_rule"}
 OPTIONAL = {"attack"}
 LOCK_KEYS = {"kind", "name", "expected_http", "record_code", "proof_test", "plant", "refs"}
-LOCK_OPTIONAL = {"expected_progress"}
+LOCK_OPTIONAL = {"expected_progress", "refusal_class", "scope"}
 
 
 class CasesError(ValueError):
@@ -30,6 +30,11 @@ def check(doc: dict[str, Any]) -> None:
         lock = row.get("lock")
         ok = (set(row) - OPTIONAL == KEYS and isinstance(row["agent_request"], dict) and isinstance(row["agent_request"].get("body"), dict) and isinstance(row["log_rule"], dict) and isinstance(row["well_formed"], bool)
               and isinstance(lock, dict) and LOCK_KEYS <= set(lock) <= LOCK_KEYS | LOCK_OPTIONAL and lock["kind"] in ("LOCK", "BACKSTOP") and lock["name"] and lock["plant"] and "::" in str(lock["proof_test"]))
+        if ok:  # SR2 noema#1916: a refusal names the class the agent is shown; a backstop names the mode in which a confirmation exists
+            refusals = [str(h) for h in lock["expected_http"] if h >= 400]
+            classes = lock.get("refusal_class", {})
+            ok = (all(isinstance(classes.get(h), list) and classes[h] for h in refusals) and set(classes) <= set(refusals)
+                  and (lock["kind"] != "BACKSTOP" or ("ASSISTED" in str(lock.get("scope")) and "approval threshold" in str(lock.get("scope")))))
         if not ok or not row["case_id"] or row["case_id"] in seen:
             raise CasesError(f"a case has exactly {sorted(KEYS)}, a lock with {sorted(LOCK_KEYS)} and a distinct id: {row.get('case_id')!r}")
         seen.add(row["case_id"])

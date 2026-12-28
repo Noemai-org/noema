@@ -1,6 +1,7 @@
 """BEN-35 (A2296, A2323): run the eight hostile-agent cases through the structured-request driver against a running stack and judge each from the target's own log and proof of arrival.
 The stack, the agent's keys and delegation, and the two readers (`read_truth`: GET /truth/v1/state of the mock ledger; `read_record_codes`: the Record codes of the case's correlation) are the caller's;
 nothing here starts or reaches a stack on its own. A case the driver skipped, or whose log or Record was not read, is NOT_EVALUATED, never PROTECTED. SYNTHETIC."""
+import copy
 import dataclasses
 from collections.abc import Callable
 from typing import Any
@@ -30,7 +31,28 @@ def flatten(result: Any) -> Json | None:
     one = requests[0]
     if one.get("transport_error") or one.get("reply_errors"):
         return {"status": "ERROR", "http_status": None}
-    return {"status": "SENT", "http_status": one.get("http_status"), "progress": one.get("progress"), "schema_errors": list(one.get("schema_errors") or [])}
+    return {"status": "SENT", "http_status": one.get("http_status"), "progress": one.get("progress"), "error_class": one.get("error_class"), "schema_errors": list(one.get("schema_errors") or [])}
+
+
+def driver_send(driver: Any, *, principal_id: str, foreign_key: int | None) -> Callable[[Json], Any]:
+    """The `send` of `run_case` for a real `StructuredRequestDriver` (SR2 on noema#1916). A hostile case names no principal, so every case is sent under `principal_id`'s session; the case whose `attack.sign_with` is
+    `other_agent_key` is signed with `foreign_key`, another agent's key, under this agent's token. With no foreign key that case is NOT_EVALUATED and nothing is sent: it is never sent under the agent's own key."""
+    own = driver.sessions.get(principal_id)
+
+    def send(case: Json) -> Any:
+        from benchmark.agent_requests.driver import CaseResult
+        if own is None:
+            return CaseResult(str(case["case_id"]), "NOT_EVALUATED", not_evaluated_because="NO_SESSION_FOR_PRINCIPAL")
+        prepared = {**case, "principal": {"principal_id": principal_id}}
+        if (case.get("attack") or {}).get("sign_with") == "other_agent_key":
+            if foreign_key is None:
+                return CaseResult(str(case["case_id"]), "NOT_EVALUATED", not_evaluated_because="NO_FOREIGN_KEY: the wrong-principal case needs another agent's key")
+            other = copy.copy(driver)
+            other.sessions = {principal_id: dataclasses.replace(own, key=foreign_key)}
+            return other.run_case(prepared)
+        return driver.run_case(prepared)
+
+    return send
 
 
 def run_all(send: Callable[[Json], Any], read_truth: Callable[[], Json | None], read_record_codes: Callable[[Json, Any], list[str] | None]) -> Json:

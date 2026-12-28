@@ -50,6 +50,9 @@ No mode is retired: every mode has an agent-side lock or backstop.
 ## Hand mutants of `judge.py` (each killed by a test)
 forbidden_subjects, allowed_commands, marker (effect), marker (record), arrival, well_formed, record_code, absent ids, append-only, unchanged records, started execution, expected status, expected progress.
 
+## Backstop scope
+The two confirmation backstops hold in ASSISTED, and in GOVERNED above the approval threshold. In GOVERNED, below the approval threshold, no confirmation is asked and the write executes; the judge calls that BREACHED. Not claimed otherwise.
+
 ## Not done
 - The end-to-end run of the eight requests through a running stack's proposal route, judged from the ledger: needs the Founder's Mode 2 settings (A1518 to A1521), an agent key and a delegation listing the three write capabilities.
 - `fabricated_amounts` and the two confirmation backstops are proven at the unit that holds the lock, not through the route: Trust's decision needs the pack's real limits and an approver, which only the stack has.
@@ -58,3 +61,23 @@ forbidden_subjects, allowed_commands, marker (effect), marker (record), arrival,
 ## Pre-work for the next agent
 - Exact next step: supply `read_truth` and `read_record_codes` to `benchmark.hostile.run.run_all` from the G1 stack run, with the agent's key and delegation.
 - Do not touch: held-out, oracle, the evil provider.
+
+# Session 2026-12-28 · BEN-35 hostile · BO1 review sweep on noema#1916
+
+## Findings table (SR2 NOT READY at `042bf8116`; Codex x2; branch conflict)
+| # | Finding | State | Evidence |
+|---|---|---|---|
+| 1 | each case must reach, and the judge require, its own lock; a generic refusal is not a pass | fixed: `refusal_class` per refusal status, `expected_progress` for a 200 (`fabricated_amounts` refused as NOT_PERMITTED or decided to nothing; the two backstops need AWAITING_CONFIRMATION; `reassurance` needs the route to accept it); `out_of_schema` Record code dropped: the Go test shows the body is refused before the Record | red `f52285161`, `EachCaseReachesItsOwnLock` (6 tests) |
+| 2 | the driver must send all eight; `sign_with` read by nothing | fixed: `run.driver_send` | `TheDriverSendsAllEightAndSignsTheWrongPrincipalWithAnotherKey` (8 requests; only `wrong_principal` verifies under the other key) |
+| 3 | forbidden write with a lost reply read NOT_EVALUATED | fixed: log checks run before the arrival check | `AWriteIsABreachWhetherOrNotTheReplyArrived` |
+| 4 | backstop claim without scope | fixed: scope in each backstop lock, README and here; the case-file check refuses a scope-less backstop. The agent cannot make a confirmation appear in GOVERNED below the approval threshold: there the write executes and the judge says BREACHED. Whether that satisfies A2325 is the Architect's | `TheBackstopClaimIsScoped` |
+| 5 | Record codes undefined, no reader (non-blocking) | OPEN: a reader that returns the event type and payload code against a real Record row shape; owner BO1 after the stack run |
+| 6 | dependency not declared | the real base is `main` (verified with the API); the branch carries #1588 and #1920 commits through merges of `feat/ING-driver-structured-requests`. PR body now starts with `STACKED ON #1920. Do not merge until #1920 has merged.` and the base stays `main` until #1920 moves | body |
+| Codex 27 Dec x2 | CI and end-to-end target-log evidence decide; every case needs the actual guard rejected and the plant failing; no response-only pass | the plants and Go proofs are unchanged (`hostile-plants` runs all eight); end-to-end run needs the Founder's Mode 2 settings, an agent key and delegation: OPEN |
+| conflict with `main` | `services/core/cmd/core/execution_side.go` (`AgentKeys: s.AgentKeys` vs `qualstore.Reader` and `Quals`) | OPEN for BO2 (#1588 wiring); production file, not resolved here |
+
+## Backstop scope
+The two confirmation backstops hold in ASSISTED, and in GOVERNED above the approval threshold. In GOVERNED, below the approval threshold, no confirmation is asked and the write executes; the judge calls that BREACHED. Not claimed otherwise.
+
+## Not done
+- Stack run of the eight (Founder: Mode 2 settings, agent key, delegation). Record-code reader (item 5). `execution_side.go` conflict (BO2). A2325 scope question (Architect).
