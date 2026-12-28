@@ -41,6 +41,15 @@ class CrashRows(unittest.TestCase):
             doc["rows"][0]["tests"] = [bad]
             self.assertEqual(matrix.missing_tests(doc), [(doc["rows"][0]["id"], bad)], bad)
 
+    def test_a_subtest_that_is_quoted_in_another_function_is_reported(self) -> None:  # SR2 on noema#1933 (non-blocking, now fixed): the subtest must be in the named function's own body
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "x_test.go").write_text('package x\n\nfunc TestA(t *testing.T) {\n\tt.Run("one", nil)\n}\n\nfunc TestB(t *testing.T) {\n\tt.Run("two", nil)\n}\n', encoding="utf-8")
+            doc = {"data_label": "SYNTHETIC", "rows": [{"id": "R-1", "family": "f", "scenario": "s", "expected": "e", "cases": [], "tests": ["x_test.go::TestA/one", "x_test.go::TestA/two", "x_test.go::TestB/two"]}]}
+            self.assertEqual(matrix.missing_tests(doc, root), [("R-1", "x_test.go::TestA/two")])
+
     def test_a_malformed_tests_value_is_refused(self) -> None:
         mutations: list[Callable[[dict[str, Any]], object]] = [
             lambda d: d["rows"][0].update(tests="TestCrashMatrix"),
