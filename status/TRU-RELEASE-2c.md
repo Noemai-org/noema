@@ -189,3 +189,10 @@ The red re-runs at their SHAs are posted as a comment on the PR.
 ## Pre-work for the next agent
 - Exact next step: #1841 merges this head; SR re-reads (identity paths, A1224).
 - Do not touch: the 4.14 to 4.16 definitions (main's and #1797's).
+
+## Session 2026-12-28 · TRU-RELEASE-2c · the count member renamed (A2309; the Architect's ruling of 28 Dec 2026, Interim)
+
+- Closed the open neutrality point above: `capability-evidence-record.v2` names the count `independent_scenario_count` (v1 keeps `independent_case_count`, unchanged byte for byte) and its descriptions use "scenarios". No guard exemption was needed, and #1954 is not waited on.
+- Red `88f7bdfa4` (tests and fixtures only), green is the next commit. Red evidence (not observed in CI: queue): `tools/contracts/test_tru_release2c_scenario_member.py` `test_both_blocks_of_version_two_name_the_scenario_count` (first assertion: v2 properties lack `independent_scenario_count`); Go `evidence_test.go:26:67: unknown field IndependentScenarioCount`.
+- Readers moved (grep over the tree for `independent_case_count` / `IndependentCaseCount`): `trust/modes/evidence.go` (`CheckGoverned`; v1 to v2 carry-over now field by field, since the structs differ), `evidence_test.go`, `evidence_v2_test.go`, `modestore/store_test.go`, the v2 valid/invalid fixtures, generated v2 Go/Python. Left on the old name on purpose: v1 schema, v1 generated types, v1 documents in `modesource/sources_test.go` and `waiver_refused_test.go`.
+- `test_version_two_is_version_one_without_the_member` was adapted, not weakened: it normalises exactly the count member name and member descriptions, then compares the rest.

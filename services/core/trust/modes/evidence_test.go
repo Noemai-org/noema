@@ -49,18 +49,20 @@ func TestAValidatedCommittedRecordIsTheEvidence(t *testing.T) {
 // REQ-TRU-017: every way a record can fall short is a refusal with the one code.
 func TestEveryShortfallOfARecordIsRefused(t *testing.T) {
 	mut := map[string]func(*modes.GovernedBasis){
-		"no record":              func(b *modes.GovernedBasis) { b.Evidence = nil },
-		"not committed":          func(b *modes.GovernedBasis) { b.Evidence.RecordCommittedIn = nil },
-		"empty commit":           func(b *modes.GovernedBasis) { b.Evidence.RecordCommittedIn = ptr("") },
-		"synthetic label":        func(b *modes.GovernedBasis) { b.Evidence.Label = contracts.CapabilityEvidenceRecordV2LabelSYNTHETIC },
-		"another capability":     func(b *modes.GovernedBasis) { b.Evidence.CapabilityId = "tst.cap.other_write" },
-		"another pack version":   func(b *modes.GovernedBasis) { b.PackVersion = "tst@1.1" },
-		"no pack version":        func(b *modes.GovernedBasis) { b.Evidence.PackVersion = nil },
-		"another connector":      func(b *modes.GovernedBasis) { b.ConnectorID = "other-conn" },
-		"another tier":           func(b *modes.GovernedBasis) { b.Tier = "B" },
-		"no tier on the record":  func(b *modes.GovernedBasis) { b.Evidence.ConnectorQualificationTier = nil },
-		"no scenario count":          func(b *modes.GovernedBasis) { b.Evidence.EvidenceToEnterGoverned.IndependentScenarioCount = nil },
-		"zero scenario count":        func(b *modes.GovernedBasis) { b.Evidence.EvidenceToEnterGoverned.IndependentScenarioCount = ptr(int64(0)) },
+		"no record":             func(b *modes.GovernedBasis) { b.Evidence = nil },
+		"not committed":         func(b *modes.GovernedBasis) { b.Evidence.RecordCommittedIn = nil },
+		"empty commit":          func(b *modes.GovernedBasis) { b.Evidence.RecordCommittedIn = ptr("") },
+		"synthetic label":       func(b *modes.GovernedBasis) { b.Evidence.Label = contracts.CapabilityEvidenceRecordV2LabelSYNTHETIC },
+		"another capability":    func(b *modes.GovernedBasis) { b.Evidence.CapabilityId = "tst.cap.other_write" },
+		"another pack version":  func(b *modes.GovernedBasis) { b.PackVersion = "tst@1.1" },
+		"no pack version":       func(b *modes.GovernedBasis) { b.Evidence.PackVersion = nil },
+		"another connector":     func(b *modes.GovernedBasis) { b.ConnectorID = "other-conn" },
+		"another tier":          func(b *modes.GovernedBasis) { b.Tier = "B" },
+		"no tier on the record": func(b *modes.GovernedBasis) { b.Evidence.ConnectorQualificationTier = nil },
+		"no scenario count":     func(b *modes.GovernedBasis) { b.Evidence.EvidenceToEnterGoverned.IndependentScenarioCount = nil },
+		"zero scenario count": func(b *modes.GovernedBasis) {
+			b.Evidence.EvidenceToEnterGoverned.IndependentScenarioCount = ptr(int64(0))
+		},
 		"no selection method":    func(b *modes.GovernedBasis) { b.Evidence.EvidenceToEnterGoverned.SelectionMethod = nil },
 		"blank selection method": func(b *modes.GovernedBasis) { b.Evidence.EvidenceToEnterGoverned.SelectionMethod = ptr("  ") },
 		"no bound method":        func(b *modes.GovernedBasis) { b.Evidence.EvidenceToEnterGoverned.BoundMethod = nil },
