@@ -69,6 +69,13 @@ class IdpSession(unittest.TestCase):
             with self.assertRaises(EnvironmentUnavailable):
                 p.approval_token_for("cust_1", bad)
 
+    def test_an_approval_token_is_bound_to_one_decision_packet_and_request_and_lives_as_long_as_told(self) -> None:  # US-18, A2274
+        binary = stub(self.dir, COUNTING)
+        self.provider(binary).approval_token_for("cust_1", ["hwk"], bound=("dec_1", "sha256:a", "sha256:b"), ttl_s=300)
+        args = Path(str(binary) + ".args").read_text().split()
+        for part in ("-decision-id=dec_1", "-packet-hash=sha256:a", "-binding-hash=sha256:b", "-ttl=300s", "-aud=approver"):
+            self.assertIn(part, args, part)
+
     def test_a_provider_for_another_tenant_issues_for_that_tenant(self) -> None:
         binary = stub(self.dir, COUNTING)
         self.provider(binary).for_tenant("tnt_b").token_for("cust_1", ["customer"])

@@ -446,7 +446,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "I want to make a formal complaint about the 20k I sent to Emeka this morning"
+        "text": "The N1,000,001 I sent to Emeka this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-POL-0007"
     },
@@ -646,7 +646,7 @@
       "case_id": "BEN-STATE-0042"
     }
   ],
-  "inputs_sha256": "sha256:62b0139930578f95bf56fba05eeff79e782415334713006e71366005f22b2687",
+  "inputs_sha256": "sha256:186a4482bfd4d5d395ab9e2d8b8da335f162353e0a8e6b955efd429255ee03b3",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

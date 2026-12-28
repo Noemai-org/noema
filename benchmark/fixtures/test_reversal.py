@@ -65,6 +65,10 @@ class TheWorldAfter(unittest.TestCase):
             self.assertFalse(can_land(other, ref), change)
             with self.assertRaises(ValueError):
                 landed(other, ref, START, AT)
+        failed = copy.deepcopy(fixture)  # a debit that failed: the bank may put it right by a reversal of its own while a request about it waits (US-18 on a governed write, A2274)
+        failed["transactions"][0].update(ledger="NOT_POSTED", switch="DECLINED", destination="NOT_CREDITED")
+        self.assertTrue(can_land(failed, ref))
+        self.assertIn("REVERSAL", [e["entry_type"] for e in landed(failed, ref, START, AT)["ledger_entries"][ref.split(":")[-1]]["entries"]])
         self.assertFalse(can_land(None, ref))
         self.assertFalse(can_land(fixture, "fin.transaction:TX0"))
         self.assertFalse(can_land({**fixture, "transactions": fixture["transactions"] * 2}, ref))

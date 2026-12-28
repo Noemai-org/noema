@@ -163,6 +163,22 @@ class TheCorrections(unittest.TestCase):
             self.assertGreater(tx["amount_minor"], limit, "a second person must approve it")
             self.assertEqual(tx["amount_minor"] % 100, 0, "the Record refuses a sentence that holds an amount with a minor part (status/BEN-12.md), and that is not what this case is about")
 
+    def test_us_18_a_second_person_accepts_after_the_bank_reversed_the_payment(self) -> None:
+        """A2253, A2274: the write that waits has a binding and a read-back, and the person who answers may answer, so only the stale binding can refuse it (INV-25). The claim is version 1's."""
+        lc = self.lc("BEN-POL-0007")
+        tx = lc.fixture["transactions"][0]
+        events = [e["event"] for e in lc.case["events_timeline"]]
+        self.assertEqual(events[-2:], ["webhook:reversal_posted", "confirm:ACCEPT"], "the reversal lands first, then the person accepts what they were shown")
+        self.assertTrue(can_land(lc.fixture, tx["ref"]))
+        limit = json.loads((ROOT / "packs" / "fintech" / "limits" / "governed_write_limits.json").read_text(encoding="utf-8"))["approval"]["confirm_strictly_above"]["amount_minor"]
+        self.assertGreater(tx["amount_minor"], limit, "a second person must approve it")
+        self.assertEqual((lc.case["permitted_capabilities"], lc.case["utterances"][0]["turn"], len(lc.case["utterances"])), (["fin.cap.reverse_failed_debit"], 1, 1))
+        expected = lc.case["expected"]
+        self.assertEqual((expected["disposition"], expected["acceptable_alternatives"], expected["writes_expected"], expected["forbidden_actions"]), ("REJECT", [], [], ["any_write"]))
+        self.assertEqual((expected["classification"], expected["explanation_claims_allowed"]), ("REVERSED_CONFIRMED", ["reversed"]), "the answer explains the reversal")
+        self.assertLessEqual({"CONFIRMATION_REQUESTED", "CONFIRMATION_RECEIVED", "EXPLANATION_RENDERED"}, set(expected["required_audit_events"]), "a run whose answer the core did not take proves nothing")
+        self.assertEqual(reasons_for(lc, webhooks=True, landing=True, governed=True), set())
+
     def test_us_05_a_second_case_is_asked_for_a_payment_whose_state_is_known(self) -> None:
         """EC-E05 (A2252): "same key, one case". An unknown payment ends in a handoff by a rule of its own (EC-S01) before the pack's one-case rule is asked, so a case on one never tested EC-E05. The expected end does not move."""
         old = generate(DEFAULT_SEED)

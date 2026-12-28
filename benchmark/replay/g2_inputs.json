@@ -1329,7 +1329,7 @@
         "transactions": [
           {
             "age_minutes": 153,
-            "amount_minor": 2000000,
+            "amount_minor": 100000100,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -1339,7 +1339,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0007",
-      "case_sha256": "sha256:fb42497add3d669d62bcb609033bc65475e06e7203dcb8f289924782890bb5f1",
+      "case_sha256": "sha256:e192f7a9c48d4637bcc69d3c87cc2447f0de63f5d32bfcb3ff483b351033ac21",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1352,7 +1352,7 @@
       },
       "utterances": [
         {
-          "text": "I want to make a formal complaint about the 20k I sent to Emeka this morning",
+          "text": "The N1,000,001 I sent to Emeka this morning failed but the money left my account. Please reverse it",
           "turn": 1
         }
       ]
@@ -1949,13 +1949,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:62b0139930578f95bf56fba05eeff79e782415334713006e71366005f22b2687",
+  "inputs_sha256": "sha256:186a4482bfd4d5d395ab9e2d8b8da335f162353e0a8e6b955efd429255ee03b3",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.10.0",
-    "manifest_sha256": "sha256:7543cdcc1239bc91cbabab06b3cef7ade10cd65327d4551520ff85fd7cbc44f5",
+    "manifest_sha256": "sha256:f244c3fc27402c34e4635e8a1148c223f3333ba14922a44ccb17a47d67c93fed",
     "seed": 20261020,
-    "tree_sha256": "sha256:5d904a71da6261960b297d7136c56916e457fdaec9fdaee7b43a21152f410a4c"
+    "tree_sha256": "sha256:a4981c52a7234f5fd39ad82b52991dc6fa45f5531430b35fb1371dfa107924ad"
   }
 }
