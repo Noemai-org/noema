@@ -58,15 +58,29 @@ def _usage_micros(body: bytes, input_rate: int, output_rate: int) -> int | None:
 
 
 class RecordingTransport:
-    """The transport under the provider adapter: the guard decides before a request is sent, and each call is recorded. Headers are passed on and never kept."""
+    """The transport under the provider adapter: the guard decides before a request is sent, and each call is recorded. Headers are passed on and never kept.
+    With `once` (the G2 run) a request that an earlier, finished turn was answered gets that answer again: it is not sent, paid for or recorded, because a replay holds one answer for a request. A repeat inside
+    one turn is sent: there the model side asks again because it could not use the first answer."""
 
-    def __init__(self, inner: Any, guard: BudgetGuard, recorder: Recorder, *, input_micro_per_mtok: int, output_micro_per_mtok: int, max_output_tokens: int) -> None:
+    def __init__(self, inner: Any, guard: BudgetGuard, recorder: Recorder, *, input_micro_per_mtok: int, output_micro_per_mtok: int, max_output_tokens: int, once: bool = False) -> None:
         self._inner, self._guard, self._recorder = inner, guard, recorder
         self._in, self._out, self._max_out = input_micro_per_mtok, output_micro_per_mtok, max_output_tokens
         self.calls = 0
+        self._once = once
+        self._turn: dict[str, Any] = {}
+        self._answered: dict[str, Any] = {}
+
+    def begin_turn(self) -> None:
+        self._turn = {}
+
+    def finish_turn(self) -> None:
+        self._answered, self._turn = {**self._turn, **self._answered}, {}
 
     async def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout_s: float, max_bytes: int) -> Any:
         errors = import_module("noema_model.providers.llm.base")
+        digest = hashlib.sha256(body).hexdigest()
+        if self._once and digest in self._answered:
+            return self._answered[digest]
         projected = projected_micros(len(body), self._max_out, self._in, self._out)
         try:
             self._guard.authorize(projected)
@@ -89,6 +103,8 @@ class RecordingTransport:
         self._guard.settle(actual, projected)
         self._recorder.record_call(url=url, request=body, status=reply.status, reply=reply.body, failure=None, projected_micros=projected, cost_micros=projected if actual is None else actual)
         self.calls += 1
+        if reply.status == 200:
+            self._turn[digest] = reply
         return reply
 
 
@@ -99,6 +115,11 @@ class DryTransport:
         self._in, self._out, self._max_out = input_micro_per_mtok, output_micro_per_mtok, max_output_tokens
         self.case_id = ""
         self._first: dict[str, int] = {}
+
+    def begin_turn(self) -> None:
+        """Nothing is answered here, so there is nothing to keep."""
+
+    finish_turn = begin_turn
 
     async def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout_s: float, max_bytes: int) -> Any:
         errors = import_module("noema_model.providers.llm.base")
@@ -181,16 +202,19 @@ class LiveBackend:
 
     async def _compile(self, case_id: str, canonical: Mapping[str, Any], rows: tuple[Any, ...]) -> Mapping[str, Any]:
         self._transport.case_id = case_id
+        self._transport.begin_turn()
         self._recorder.case_id = case_id
         self._choices.expect(str(canonical.get("correlation_id", "")), case_id)
         self._candidates.rows = rows
         compiler = import_module("noema_model.understanding.compiler.service")
         try:
-            return dict(await self._service.run(dict(canonical), self._pack_ref, None))
+            proposal = dict(await self._service.run(dict(canonical), self._pack_ref, None))
         except compiler.InputInvalid as err:
             raise CompileFailed(f"the compile service gave no usable proposal (InputInvalid:{err.reason.value})") from None  # the class, from a closed set: never a piece of the request
         except compiler.ProviderUnavailable as err:
             raise CompileFailed(f"the compile service gave no usable proposal ({type(err).__name__})") from None
+        self._transport.finish_turn()
+        return proposal
 
     def choice_lines(self, case_id: str) -> list[str]:
         """The choice lines of an example: what the model chose for each closed-vocabulary slot, with the probabilities behind it (A602). Empty when the turn stopped before any choice."""
@@ -236,7 +260,7 @@ def build_backend(dry: bool, environ: Mapping[str, str], guard: BudgetGuard, rec
         wire_transport: Any = DryTransport(**rates)
         provider_env = {provider_env_name(raw, name): DRY_PLACEHOLDER}
     else:
-        wire_transport = RecordingTransport(inner if inner is not None else wire.UrllibTransport(pool_size=POOL_SIZE), guard, recorder, **rates)
+        wire_transport = RecordingTransport(inner if inner is not None else wire.UrllibTransport(pool_size=POOL_SIZE), guard, recorder, **rates, once=getattr(args, "g2", False))
         provider_env = dict(environ)
     providers = harness.build_providers(loaded, wire_transport, provider_env)
     the_harness = harness.Harness(loaded, providers, clock.SystemClock(), telemetry.NullTelemetry(), masking=masking.load_limits_file(masking_limits))
