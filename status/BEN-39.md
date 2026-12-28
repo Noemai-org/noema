@@ -1342,3 +1342,27 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
 - Open questions (owner): none.
 - Files to read first: `services/core/understanding/proposal/builder.go`, `services/core/cmd/core/wire_proposals_compose.go`, `services/core/orchestrator/portadapters/trustpack/pack.go` (OwnCapability).
 - Do not touch: other agents' branches.
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1589: SR2's survivors and carried note; the base and `main` have moved)
+
+## Session summary
+- What changed (PR noema#1589): `understanding/proposal/builder.go` (a Party surface form that holds an invisible format character, `unicode.Cf`, is refused as PARAM_VALUE, as a control character already was; SR2's and SR's carried note on `builder.go:318`) and two tests of `submit` itself. Red `5618c1777`: `TestA2277ACounterpartyWithAnInvisibleFormatCharacterIsRefused` (first failing assertion: `builder_party_format_test.go:23: left-to-right isolate: err = <nil>, want PARAM_VALUE`; red not observed in CI: queue, A770). Known cost: a name that holds a zero-width non-joiner or joiner is refused too, which fails closed; a pack owner can ask to allow them.
+- SR2's surviving mutant (the closed check inside `submit` is not covered because `Start` checks `isClosed()` first): `TestSubmitRefusesAJobAfterTheShutdownBegan` and `TestSubmitTakesAKeyThatIsInFlightWithoutRunningItTwice` call `submit` itself. The mutant "closed check off" now fails the first (it sends on a closed queue and panics). No product change.
+- Not done, and why: merging `claude/ben-39-p6-routes` (#1588, which merged `main` at `42f76176a`) and `main` (#1830 is on it) into this branch conflicts in 11 files of `cmd/core` (`compose.go` 6 hunks, `wire_gateway_start.go`, `execution_side.go`, `compose_writepath.go`, `wire_decisions_confirmations.go`, tests): both sides restructured the same functions (`plugEscalationPlan` and `rw.plug`; `submit` and main's `enqueue` with a `taken` result; `StepUpKinds` and `Packet` in the confirmation terms). That is a conflict in meaning in Tier 1 wiring; the owner resolves it and SR reads the result (A1224). IO did not guess.
+- Tests added (REQ-INP-003, REQ-API-001): the three above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: BO2 merges `origin/claude/ben-39-p6-routes` and `origin/main` into this branch (no rebase) and resolves the 11 files; SR re-reads the non-test logic.
+- Do not touch: the Founders' limit values.
+
+# Session 2026-12-28 · BEN-39 · IO (noema#1592: SR2's finding on the agent-positive job's operator values)
+
+## Session summary
+- What changed (PR noema#1592): `tools/ci/test_gw1_suite.py` gains `test_the_agent_positive_job_has_the_approved_operator_values_too`, which reads the five operator settings of the `agent-positive` job through the same `environment(...)` helper and asserts they equal the approved SYNTHETIC values (A2149, A2186, OD-P-321) and that the job gives no `OPERATOR_TIMEOUT_S`. The commit message of `044aea0f8` said the value check covered the hostile job; with this test it now does (the message is not rewritten).
+- Evidence (the hand mutant is the red; A770): with `NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS` set to `"999"` at `bench-gw1-stack.yml:1165`, `test_the_operators_values_are_the_approved_ones_and_gw1_v1_has_no_timeout` still passes (it cannot see the third job) and the new test fails (`AssertionError: {'NOE...S': '300' ...} != {'NOE...S': '999' ...}`). The workflow was restored; no workflow file changed.
+- `origin/claude/ben-39-p6b-run` (#1589, moved by IO's push `de33bb1b6`) is merged in, with no conflict.
+- Not done and why: the agent-positive run on a base with #1590 and #1591 and the Founders' limit values (their values, AGENT-16); SR's read of the `.github` line; which of the two P-256 agent drivers stays (BO2's ruling).
+- Tests added (REQ-BEN-009): the one above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1589 merges first, then this PR retargets to `main` (A941).
