@@ -6,6 +6,13 @@ import (
 	"time"
 )
 
+// SettleError is the failure to write the summary Record events of ended signing outages after a pass (SEC-24, A2133). It is not a failure of the receipts the pass wrote: the count Recover returns
+// beside it is true, and those receipts stand. A caller that alerts or backs off on the receipt path tells it from one with errors.As.
+type SettleError struct{ Err error }
+
+func (e *SettleError) Error() string { return errPrefix + "settle signing outages: " + e.Err.Error() }
+func (e *SettleError) Unwrap() error { return e.Err }
+
 // Recover is the recovery sweeper of PERD section 27.1: a spent attempt with no receipt (the process died
 // between E8 and E11) gets a receipt with OUTCOME_UNKNOWN, which Outcome then verifies against the target.
 // It never dispatches and has no reference to the Dispatcher (EC-E09, REQ-EXE-006). It returns how many

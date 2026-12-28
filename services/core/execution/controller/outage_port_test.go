@@ -33,7 +33,7 @@ func (r *downRing) SignReceipt(doc map[string]any) (string, string, []byte, erro
 type spyPort struct {
 	mu                         sync.Mutex
 	refused, recovered, settle []string
-	failRefused                error
+	failRefused, failSettle    error
 }
 
 func (s *spyPort) Refused(_ context.Context, tenant string, c signoutage.Class) error {
@@ -52,7 +52,7 @@ func (s *spyPort) Settle(_ context.Context, tenant string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.settle = append(s.settle, tenant)
-	return 0, nil
+	return 0, s.failSettle
 }
 
 func outageRig(t *testing.T) (*World, *controller.Controller, controller.SignedGrant, *downRing, *spyPort) {
@@ -127,5 +127,30 @@ func TestAGoodRunReportsRecoveryOnlyAndNoPortIsTolerated(t *testing.T) {
 	}
 	if _, err := c2.Recover(ctx(t), TenantID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// SEC-24 (EL P2 on noema#1841; REQ-EXE-006, REQ-AUD-001; INV-07): a failure to SETTLE the summary events, after the sweeper's receipts were written, is returned apart from them. The count is the
+// receipts written; the error is a *SettleError, so a caller that alerts or backs off on a failed receipt path can tell it from one (the receipts stand).
+func TestAFailedSettleIsReturnedApartFromTheReceiptsTheSweeperWrote(t *testing.T) {
+	w, c, g, ring, spy := outageRig(t)
+	ring.down.Store(true)
+	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); !errors.Is(err, errKeyService) {
+		t.Fatalf("Execute: %v", err)
+	}
+	ring.down.Store(false)
+	spy.failSettle = errors.New("the Record is unreachable") // SYNTHETIC
+	n, err := c.Recover(ctx(t), TenantID)
+	var se *controller.SettleError
+	if n != 1 || !errors.As(err, &se) || !errors.Is(err, spy.failSettle) {
+		t.Fatalf("Recover = (%d, %v); want one receipt and a *SettleError that wraps the failure", n, err)
+	}
+	if rc := w.Snapshot().Receipts[g.Grant.GrantID+"#1"]; rc.State != controller.StateOutcomeUnknown {
+		t.Fatalf("the receipt did not stand: %+v", rc)
+	}
+	// A receipt failure is not a settle failure: signing down again returns the signing error and no *SettleError.
+	ring.down.Store(true)
+	if _, err := c.Recover(ctx(t), TenantID); errors.As(err, &se) && !errors.Is(err, errKeyService) {
+		t.Fatalf("a receipt failure was reported as a settle failure: %v", err)
 	}
 }
