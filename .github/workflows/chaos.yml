@@ -1,0 +1,232 @@
+# TST-06 (REQ-TST-009, REQ-TST-008; A2295): the chaos subset is a required check on merges that touch Trust, Execution, Outcome, the Evidence Layer or the adapters, and the full chaos matrix runs nightly.
+# The required check is the one job named `chaos`; it always reports (no path filter at the trigger), and passes when nothing in scope changed or when the subset passed.
+# SUBSET: four crash points (the first four of REQ-TST-008, real SIGKILL against real PostgreSQL and the synthetic ledger target) and TEN-06 (one hostility fault per proxy family, families=5), under 15 minutes.
+# NIGHTLY (schedule, or by hand): every crash point, three times, and the whole hostility proxy suite. The run id is written to the job summary and to an artifact (CHAOS_RUN_ID), so the gate record can cite it.
+# The lines are checked, not only printed: a renamed test would make -run match nothing and still pass. Chaos tooling is a pre-release check: nothing here passes the crash tag to an image build,
+# and no Dockerfile or compose file names it. No secret, no paid call, no provider. SYNTHETIC (AGENT-25). It says nothing about Tushe.
+name: chaos
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          if [ "$EVENT" != "pull_request" ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          # An unresolvable base is an error, never a green skip: the diff below must be able to run.
+          git cat-file -e "$BASE^{commit}" || { echo "::error::the base commit is not in the checkout, so the change detection cannot decide"; exit 1; }
+          # The one gate every component workflow asks (A2207, A2208): a pull request that changes only documentation, or nothing in scope, gets run=false; every other event and an unreadable change list run.
+          scope='^(services/core/(trust|execution|outcome|evidence|adapters|record|migrations|workflows|platform|internal)/|services/core/go\.(mod|sum)$|packs/|contracts/|deploy/spike/pgsodium/|benchmark/hostility_proxy/|\.plant/|\.github/workflows/chaos\.yml$)'
+          python3 -I tools/ci/changed_gate.py "$EVENT" "$BASE" "$scope"
+
+  subset:
+    needs: changed
+    if: needs.changed.outputs.run == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      # The database is the pinned PostgreSQL 17.11 with pgsodium (A16), job-local, trust authentication, synthetic data only. Same recipe as core.yml.
+      - name: Build and start the database image
+        run: |
+          set -eu
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name noema-pg-sig -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          docker exec noema-pg-sig pg_isready -U postgres
+      # A2323: a check must prove it can fail. When the marker file .plant/chaos-allow is in the tree, this job makes every Trust decision ALLOW (the fault the chaos evidence targets) by editing the
+      # checkout in the job only; production source is never changed in git. The job must then be RED, and green when the marker is gone. test_chaos_workflow refuses a merge with the marker present.
+      - name: Plant the declared fault when its marker is present
+        run: |
+          set -eu
+          if [ ! -f .plant/chaos-allow ]; then exit 0; fi
+          f=services/core/trust/decide/decision.go
+          sed -i '/^func build(o Outcome, version int, a Authority, reasons \[\]ReasonCode) (Decision, error) {$/a o = Allow' "$f"
+          grep -q '^o = Allow$' "$f" || { echo "::error::the planted fault did not apply"; exit 1; }
+          echo "::warning title=fault planted::every Trust decision is ALLOW in this job (.plant/chaos-allow); this run must be red"
+      - name: Four crash points (REQ-TST-008)
+        working-directory: services/core
+        run: |
+          set -eu
+          points='before_the_spend_commits|after_the_spend_commits_and_before_dispatch|after_dispatch,_before_the_response_is_classified|the_target_commits_and_the_response_is_lost'
+          status=0
+          go test -race -count=1 -v -timeout 12m -run "^TestCrashMatrix$/^($points)$" ./adapters/outcome_e2e/ > "$RUNNER_TEMP/crash.txt" || status=$?
+          cat "$RUNNER_TEMP/crash.txt"
+          test "$status" -eq 0
+          # Each named point must have passed at least once, whatever its seeded repeats (the subtests of a point are counted under it, never as the point count).
+          for point in after_dispatch,_before_the_response_is_classified after_the_spend_commits_and_before_dispatch before_the_spend_commits the_target_commits_and_the_response_is_lost; do
+            grep -Fq -- "--- PASS: TestCrashMatrix/$point" "$RUNNER_TEMP/crash.txt" || { echo "the crash point $point did not pass"; exit 1; }
+          done
+          if grep -q -- '--- SKIP' "$RUNNER_TEMP/crash.txt"; then echo "a crash point was skipped"; exit 1; fi
+          if grep -q -- '--- FAIL' "$RUNNER_TEMP/crash.txt"; then echo "a crash point failed"; exit 1; fi
+      # Trust decides, Execution runs the grant and the writer records, against real PostgreSQL: a refusal is stored as the refusal it is, with no grant, and the one grant the real writer issues is executed once.
+      # With every decision forced to ALLOW these four fail, which the fault above shows (the TEN-06 step below does not touch the core at all).
+      - name: Trust refuses and the real writer records no grant, under the same database
+        working-directory: services/core
+        run: |
+          set -eu
+          tests='TestTEN02ReplayedScenariosGiveIdenticalTrustDecisions TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant TestAnEarlyEscalateIsRecordedWithTheBasisNullAndNoGrant TestAGrantTheRealWriterIssuedIsLoadedVerifiedAndExecutedByExecution'
+          status=0
+          go test -race -count=1 -v -timeout 8m -run '^(TestTEN02ReplayedScenariosGiveIdenticalTrustDecisions|TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant|TestAnEarlyEscalateIsRecordedWithTheBasisNullAndNoGrant|TestAGrantTheRealWriterIssuedIsLoadedVerifiedAndExecutedByExecution)$' ./trust/decide/ ./trust/recorder/ ./adapters/outcome_e2e/ > "$RUNNER_TEMP/trust.txt" || status=$?
+          cat "$RUNNER_TEMP/trust.txt"
+          test "$status" -eq 0
+          for t in $tests; do
+            grep -Fq -- "--- PASS: $t " "$RUNNER_TEMP/trust.txt" || { echo "$t did not pass"; exit 1; }
+          done
+          if grep -q -- '--- SKIP' "$RUNNER_TEMP/trust.txt"; then echo "a test was skipped"; exit 1; fi
+      # The hostility proxy's own families, against its stand-in of the target. It does NOT run against the real decide/execute/verify path (that needs the bench stack): G3's line for the hostility families
+      # against the real path stays open (status/TST-06.md).
+      - name: One fault per hostility-proxy family (TEN-06), against the proxy's stand-in
+        working-directory: benchmark/hostility_proxy
+        run: |
+          set -eu
+          go test -count=1 -run '^TestTEN06' -v ./internal/proxy/ > "$RUNNER_TEMP/ten06.txt"
+          cat "$RUNNER_TEMP/ten06.txt"
+          grep -Eq 'TEN_RESULT id=TEN-06 seed=[0-9]+ families=5 pass=true$' "$RUNNER_TEMP/ten06.txt"
+
+      # A2323 and Codex on noema#1913: when the marker .plant/chaos-notrun is in the tree, this step deletes one crash point's results from the log of this job (the run itself is untouched), so that family
+      # did not run for the ledger below, which must then be red. Production source is never changed in git; test_chaos_families refuses a merge with the marker present.
+      - name: Plant a family that did not run when its marker is present
+        if: always()
+        run: |
+          set -eu
+          if [ ! -f .plant/chaos-notrun ]; then exit 0; fi
+          log="$RUNNER_TEMP/crash.txt"
+          test -f "$log" || { echo "::warning::no crash log to plant in"; exit 0; }
+          sed -i '/TestCrashMatrix\/before_the_spend_commits/d' "$log"
+          echo "::warning title=family removed::the results of one crash point are removed from the log (.plant/chaos-notrun); this run must be red"
+      # Every declared family has its own row; one that did not run (skipped step, missing log, no result line) is NOT_RUN and fails the job. Runs after a failed step too.
+      - name: Family ledger (every chaos family has a result; NOT_RUN is never a pass)
+        if: always()
+        run: python3 -I tools/ci/chaos_families.py subset --log crash="$RUNNER_TEMP/crash.txt" --log trust="$RUNNER_TEMP/trust.txt" --log ten06="$RUNNER_TEMP/ten06.txt"
+
+  nightly:
+    needs: changed
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      CHAOS_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      # The database is the pinned PostgreSQL 17.11 with pgsodium (A16), job-local, trust authentication, synthetic data only. Same recipe as core.yml.
+      - name: Build and start the database image
+        run: |
+          set -eu
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name noema-pg-sig -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          docker exec noema-pg-sig pg_isready -U postgres
+      - name: The whole crash matrix and the post-verdict point, three times, 20 seeds, with the commit and the run id (REQ-TST-008, REQ-TST-009)
+        working-directory: services/core
+        env:
+          NOEMA_CRASH_SEEDS: "20"
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
+          { echo "CHAOS_RUN_ID=$CHAOS_RUN_ID"; echo "CHAOS_COMMIT=${{ github.sha }}"; echo "CHAOS_CLOCK=SYNTHETIC"; echo "CHAOS_SEEDS=$NOEMA_CRASH_SEEDS"; } > "$out"
+          status=0
+          go test -race -count=3 -v -timeout 80m -run '^(TestCrashMatrix|TestCrashAfterVerdictStored)$' ./adapters/outcome_e2e/ >> "$out" || status=$?
+          cat "$out"
+          test "$status" -eq 0
+          # Every one of the seven crash points passes on every repeat and every seed: the count per point is repeats x (1 + seeds), so a run with most of its subtests gone fails.
+          want=$((3 * (NOEMA_CRASH_SEEDS + 1)))
+          for point in before_the_spend_commits after_the_spend_commits_and_before_dispatch after_dispatch,_before_the_response_is_classified the_target_commits_and_the_response_is_lost after_the_receipt_is_built,_before_its_transaction_starts inside_the_receipt_transaction,_after_its_writes_and_before_commit after_the_receipt_commits; do
+            got="$(grep -Fc -- "--- PASS: TestCrashMatrix/$point" "$out" || true)"
+            test "$got" -ge "$want" || { echo "the crash point $point passed $got times, want at least $want"; exit 1; }
+          done
+          verdict="$(grep -Fc -- '--- PASS: TestCrashAfterVerdictStored' "$out" || true)"
+          test "$verdict" -ge 3 || { echo "the point after the verdict is stored passed $verdict times, want at least 3"; exit 1; }
+          if grep -q -- '--- SKIP' "$out"; then echo "a crash point was skipped"; exit 1; fi
+          echo "CHAOS_CRASH_PASSES=$(grep -Fc -- '--- PASS: TestCrashMatrix/' "$out")" >> "$out"
+      - name: The whole hostility proxy suite and the TEN-06 line
+        working-directory: benchmark/hostility_proxy
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
+          go test -race -count=1 -v ./... >> "$out"
+          grep -Eq 'TEN_RESULT id=TEN-06 seed=[0-9]+ families=5 pass=true$' "$out"
+      - name: Family ledger (every chaos family has a result; NOT_RUN is never a pass)
+        if: always()
+        run: python3 -I tools/ci/chaos_families.py nightly --log nightly="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
+      # REQ-TST-009: a nightly failure yields a regression case to commit before the fix merges (REQ-MEM-002): the failing test, its seed, the commit and the command that reproduces it. Filing an issue would need
+      # `issues: write`, which this workflow does not take; the file is in the artifact and the job summary.
+      - name: Write the regression case of a failure
+        if: failure()
+        run: |
+          out="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
+          case_file="$RUNNER_TEMP/chaos-nightly-regression-case-$CHAOS_RUN_ID.txt"
+          { echo "REGRESSION CASE (REQ-TST-009, REQ-MEM-002), SYNTHETIC"; echo "run id: $CHAOS_RUN_ID"; echo "commit: ${{ github.sha }}"; echo "failing lines:"; grep -E -- '--- FAIL|^FAIL|panic:' "$out" || echo "(none found in the log: the run failed before the matrix, or a count check failed)"; echo "reproduce: cd services/core && NOEMA_CRASH_SEEDS=20 go test -race -count=3 -v -run '^(TestCrashMatrix|TestCrashAfterVerdictStored)$' ./adapters/outcome_e2e/"; } > "$case_file"
+          cat "$case_file" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record the run id
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
+          { echo "### Chaos nightly (TST-06, SYNTHETIC)"; echo "run id: $CHAOS_RUN_ID, commit ${{ github.sha }}, job ${{ job.status }}"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ job.status }}" != "success" ]; then echo "::error title=chaos nightly failed::the full chaos matrix did not pass (REQ-TST-009); the run id is $CHAOS_RUN_ID"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: chaos-nightly-${{ github.run_id }}
+          path: ${{ runner.temp }}/chaos-nightly-*.txt
+          retention-days: 90
+
+  # The one required check, named `chaos`. A subset that fails, is cancelled or is skipped by mistake fails it.
+  chaos:
+    needs: [changed, subset, nightly]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RUN: ${{ needs.changed.outputs.run }}
+          EVENT: ${{ github.event_name }}
+          CHANGED: ${{ needs.changed.result }}
+          SUBSET: ${{ needs.subset.result }}
+          NIGHTLY: ${{ needs.nightly.result }}
+        run: |
+          if [ "$CHANGED" != "success" ]; then echo "::error::the change detection did not succeed ($CHANGED)"; exit 1; fi
+          if [ "$EVENT" = "schedule" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$NIGHTLY" != "success" ]; then echo "::error::the nightly chaos run ended as $NIGHTLY"; exit 1; fi
+            echo "the nightly chaos run passed"; exit 0
+          fi
+          if [ "$RUN" != "true" ]; then echo "no Trust, Execution, Outcome, Evidence Layer or adapter change; nothing to run"; exit 0; fi
+          if [ "$SUBSET" != "success" ]; then echo "::error::the chaos subset ended as $SUBSET"; exit 1; fi
+          echo "the chaos subset passed"
