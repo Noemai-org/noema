@@ -5,8 +5,13 @@ package db_test
 // login, never from an argument; only the edge's own emitter login may claim; no role reads or changes the table directly. Every value is SYNTHETIC.
 
 import (
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
 const (
@@ -101,5 +106,79 @@ func TestNoRoleReachesTheNonceTableDirectly(t *testing.T) {
 		`INSERT INTO agent_request_nonce (tenant_id, key_id, nonce, held_until) VALUES ('ten_a', 'k', 'n', now())`} {
 		_, err := w.login(t, a).Exec(ctx(t), q)
 		wantCode(t, err, denied, "the edge login running "+q)
+	}
+}
+
+// SR2 on #1902 (REQ-SEC-004, A920): Compose migrates as noema_migrator, not a superuser, so that login owns the table and the claim function, and the forced row security
+// applies inside the function. INSERT ... ON CONFLICT reads the conflicting row, so the row must pass a SELECT policy as well as the INSERT one. On a database the
+// non-superuser login migrated, the edge's first claim is true and its second is false. Every value is SYNTHETIC.
+func TestTheEdgeClaimsOnADatabaseTheNonSuperuserMigrationLoginMigrated(t *testing.T) {
+	admin, _, dsn := nonSuperMigrated(t)
+	qualTenants(t, admin, "ten_a", "ten_b")
+	a, b := testpg.EmitterLogin(t, admin, dsn, "ten_a", "core-edge"), testpg.EmitterLogin(t, admin, dsn, "ten_b", "core-edge")
+	claim := func(p *pgxpool.Pool) (bool, error) {
+		var ok bool
+		err := p.QueryRow(ctx(t), `SELECT agent_request_nonce_claim_t($1, $2, $3)`, nonceKey, nonceA, nonceUntil()).Scan(&ok)
+		return ok, err
+	}
+	if ok, err := claim(a); err != nil || !ok {
+		t.Fatalf("the first claim = %v, %v; want true", ok, err)
+	}
+	if ok, err := claim(a); err != nil || ok {
+		t.Fatalf("the second claim of the same key and nonce = %v, %v; want false (a replay)", ok, err)
+	}
+	if ok, err := claim(b); err != nil || !ok {
+		t.Fatalf("another tenant's claim of the same pair = %v, %v; want true: the read policy admits only the login's own tenant", ok, err)
+	}
+	if ok, err := claim(b); err != nil || ok {
+		t.Fatalf("that tenant's second claim = %v, %v; want false", ok, err)
+	}
+}
+
+// Codex on #1902: claims of one pair made at the same moment, by the same tenant's edge on separate connections, end with exactly one first claim and every other
+// a replay; the primary key decides, not the order the calls arrive in. Another tenant's identical claims, at the same moment, are their own pair. REQ-SEC-004.
+func TestConcurrentClaimsOfOnePairMakeExactlyOneFirstClaim(t *testing.T) {
+	const copies = 16
+	w := newTenantWorld(t)
+	logins := map[string]*pgxpool.Pool{"ten_a": w.login(t, edgeLogin(t, w, "ten_a")), "ten_b": w.login(t, edgeLogin(t, w, "ten_b"))}
+	c := ctx(t)
+	type result struct {
+		tenant string
+		ok     bool
+		err    error
+	}
+	results := make(chan result, 2*copies)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for tenant, pool := range logins {
+		for i := 0; i < copies; i++ {
+			wg.Add(1)
+			go func(tenant string, pool *pgxpool.Pool) {
+				defer wg.Done()
+				<-start
+				var ok bool
+				err := pool.QueryRow(c, `SELECT agent_request_nonce_claim_t($1, $2, $3)`, nonceKey, nonceA, nonceUntil()).Scan(&ok)
+				results <- result{tenant, ok, err}
+			}(tenant, pool)
+		}
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	first := map[string]int{}
+	for r := range results {
+		if r.err != nil {
+			t.Fatalf("a concurrent claim for %s failed: %v; every claim must answer first or replay", r.tenant, r.err)
+		}
+		if r.ok {
+			first[r.tenant]++
+		}
+	}
+	if first["ten_a"] != 1 || first["ten_b"] != 1 {
+		t.Fatalf("first claims per tenant = %v; want exactly one for each of ten_a and ten_b among %d copies each", first, copies)
+	}
+	var rows int
+	if err := w.admin.QueryRow(c, `SELECT count(*) FROM agent_request_nonce WHERE key_id = $1 AND nonce = $2`, nonceKey, nonceA).Scan(&rows); err != nil || rows != 2 {
+		t.Fatalf("the table holds %d rows of the pair (%v); want 2, one for each tenant", rows, err)
 	}
 }

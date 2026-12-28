@@ -100,7 +100,7 @@ def scope_for(*, aud: str, tenant_id: str, method: str, path: str, body: bytes, 
 
 
 def new_nonce() -> str:
-    """22 base64url characters (16 random bytes): inside the header's 16 to 64."""
+    """22 base64url characters (16 random bytes): inside the nonce bound of A2248, 22 to 128."""
     return b64url(secrets.token_bytes(16))
 
 
@@ -108,7 +108,7 @@ def signature_header(kid: str, created: int, expires: int, nonce: str, sig: byte
     return f"kid={kid}, created={created}, expires={expires}, nonce={nonce}, sig={b64url(sig)}"
 
 
-_HEADER = re.compile(r"^kid=(agk_[0-9A-Za-z]{2,32}), created=(0|[1-9][0-9]{0,15}), expires=(0|[1-9][0-9]{0,15}), nonce=([A-Za-z0-9_-]{16,64}), sig=([A-Za-z0-9_-]{86})$")
+_HEADER = re.compile(r"^kid=(agk_[0-9A-Za-z]{2,32}), created=(0|[1-9][0-9]{0,15}), expires=(0|[1-9][0-9]{0,15}), nonce=([A-Za-z0-9_-]{22,128}), sig=([A-Za-z0-9_-]{86})$")
 
 
 def parse_signature_header(value: str) -> tuple[str, int, int, str, bytes]:
