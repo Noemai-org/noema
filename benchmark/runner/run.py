@@ -137,9 +137,11 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
 
 def _land_reversal(env: RunEnv, ref: str) -> None:
     """US-18 (BEN-12): the source itself changes, and is read back, before the webhook that announces it is sent. A reversal that did not land is the case's ERROR and no webhook is sent."""
-    assert isinstance(env.fixtures, ReversalLander)  # `split_plan` admitted the fault only because the loader can land it
+    lander = env.fixtures
+    if not isinstance(lander, ReversalLander):  # `split_plan` admits the fault only when the loader can land it; an explicit check, so it holds with assertions off
+        raise CaseError("REVERSAL_NOT_LANDED", "the fixture loader cannot land a reversal")
     try:
-        env.fixtures.land_reversal(ref)
+        lander.land_reversal(ref)
     except EnvironmentUnavailable as error:
         raise CaseError("REVERSAL_NOT_LANDED", str(error)[:290]) from None
 

@@ -234,3 +234,11 @@ Stacked on #1675. SYNTHETIC generated suite, seed 20261020.
 ## Pre-work for the next agent
 - Exact next step: the benchmark owner decides how these four cases reach the core. They were written for an operator or auditor who asks by conversation, and the core has no such route. Either the cases drive the surface that role has, or an edge refusal becomes a scored result. Both change cases or scoring, so neither is done here.
 - Do not touch: the expectations of the four cases.
+
+---
+
+# Session 2026-12-28 · BEN-12 (IO findings pass, #1675)
+
+## Session summary
+- EL P2 fixed: `_land_reversal` in `benchmark/runner/run.py` used `assert isinstance(...)`, which is gone under `python -O`; a loader without `land_reversal` then gave an AttributeError. It is now an explicit check that raises `CaseError("REVERSAL_NOT_LANDED")`. Red `10fc38153` `benchmark.runner.test_landing_guard.LandingGuard.test_a_loader_that_cannot_land_a_reversal_is_a_coded_error` (AssertionError; AttributeError with `-O`), seen locally (red not observed in CI: queue, A770).
+- Not done, not IO's: SR2 non-blocking note that `test_a_case_that_never_returns_...` in `test_run.py` measures wall-clock time (on `main` already; its own follow-up); the evidence mapping's reversal row (#1780, a Founder's values); Codex's independent source read-back proof.
