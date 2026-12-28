@@ -1,5 +1,5 @@
 """EXE-18 (A1857, A1858, A1868, A1884, A1890; PERD REQ-TRU-010, REQ-EXE-010; INV-05, INV-14): what packcheck refuses in a pack's handoff. A pack cannot label a refund, a hold or any other write
-as a handoff. SYNTHETIC: each case is the fintech pack with a handoff added in memory; the shipped pack is not changed.
+as a handoff. SYNTHETIC: each case is the fixture pack with work items and a handoff added in memory; no pack file is changed.
 Usage: python3 -I tools/packcheck/test_exe18_handoff.py"""
 import json
 import sys
@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checks  # noqa: E402
 
-PACK = Path(__file__).resolve().parent.parent.parent / "packs" / "fintech_v1.json"
+PACK = Path(__file__).resolve().parents[2] / "packs/fixtures/workitems/fintech_v1.json"  # a pack that writes to a system of work items (A2309: the shipped pack does not)
 DELIVER, EVIDENCE, REFERENCE = "fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.log_complaint_reference"
 REFUND, HOLD = "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"
 

@@ -21,12 +21,6 @@ type Service struct {
 	Runnable Runnable
 	// Handoffs is optional (A531): whether the pack routes a reason code to a handoff for the intent node. It is asked only when no authorized capability is runnable. Nil means no handoff.
 	Handoffs Handoffs
-	// Escalation is optional (A562): which capabilities belong to the pack's escalation plan. A decision records the ESCALATE disposition it follows only when one of its steps is in the set
-	// (REQ-TRU-010); a read or a step outside the set never carries one. Nil means no step is an escalation step, so none carries a disposition (fail closed). The composition builds it from pack data.
-	Escalation EscalationSteps
-	// Dispositions is optional (A1256): the Record's own answer about the disposition a continuation names. With it, a step of the escalation plan passes T10's escalate branch when the
-	// disposition is a recorded ESCALATE of the same intent and correlation for the same reason. Nil means no step passes it (fail closed, as before).
-	Dispositions Dispositions
 	// Rates is optional (TRU-11, REQ-TRU-012): the per-principal rate check of T11. Nil means no capability is rate limited, so a deployment that has not composed the adapter limits nothing;
 	// a composed adapter that cannot answer is an error and T11 fails closed. It is a field of the Service and not of Ports because cmd/core wires every Ports field and refuses to start
 	// without it; the adapter is composed after the G1 run (status/TRU-11.md).
@@ -44,19 +38,12 @@ type Service struct {
 	Governed Governed
 	// Refusals is optional (A2156): where a refusal at T1 with no admitted intent is recorded. Nil means it is returned and not recorded, as before; the composition always sets it.
 	Refusals Refusals
-	// MatterReasons is optional (A2158): the reason of the case a step logs a reference on, from the sealed evidence. Nil means none is read, and Execution refuses such a write for want of a key.
-	MatterReasons MatterReasons
 	// Slots is optional (EXE-05): whether the effect slot of a plan step is already held, asked at the end of T12. Nil asks nothing, and Execution's own refusal of the grant stays; the composition sets
 	// it wherever it can send a governed write.
 	Slots EffectSlots
 	// Modes is optional (A2285, REQ-TRU-017): whether each capability of the plan has a mode setting, asked last at T11 of a write that would go on. One that has none is refused there with ReasonModeNotSet, and the
 	// refusal is recorded. Nil asks nothing; the Recorder's own mode gate then still issues no grant. The composition always sets it.
 	Modes ModeSettings
-}
-
-// EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
-type EscalationSteps interface {
-	Contains(capabilityID string) bool
 }
 
 // Result is the outcome of one evaluation: the decision and the trace of the steps it reached.
@@ -73,8 +60,6 @@ type Result struct {
 	FailedBecause string
 	// FailedError is the error that failed the step, for a report that describes it by type and static text only (A1310); nil when no step failed with an error.
 	FailedError error
-	// Governed is true for an ESCALATE that came from the governed gate (A1405): a Record-only handoff, which no escalation workflow follows. False for every other decision.
-	Governed bool
 }
 
 // ErrNotBuilt is what a step that does not exist yet returns: the evaluation ends in UNKNOWN INTERNAL_ERROR at that step (fail closed, INV-16).
@@ -153,10 +138,8 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	case decide.Allow, decide.Confirm:
 		res.DecisionID, res.GrantIDs, res.ConfirmationRequestID = e.late.recorded.DecisionID, append([]string(nil), e.late.recorded.GrantIDs...), e.late.requestID
 	case decide.Escalate:
-		// A534 (interim, relayed, not yet committed): an ESCALATE the evaluation accepted was recorded before it was returned (recordEscalate in run), with no step and no grant; its decision ID is what the action decisions
-		// that follow it name as their disposition.
+		// A534 (interim, relayed, not yet committed): an ESCALATE the evaluation accepted was recorded before it was returned (recordEscalate in run), with no step and no grant.
 		res.DecisionID = e.late.recorded.DecisionID
-		res.Governed = e.late.governedEscalate // A1405
 	case decide.Clarify:
 		// A803 (interim, relayed): a CLARIFY the evaluation accepted was recorded before it was returned (recordClarify in run), early, with no step and no grant; with no ClarificationFacts it carries no ID.
 		res.DecisionID = e.late.recorded.DecisionID

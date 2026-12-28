@@ -15,6 +15,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/resourceref"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -124,7 +125,11 @@ func renderedPayload(e explanation.Event) (map[string]any, error) {
 	case len(e.Rules) != 0:
 		return nil, errors.New(prefix + "a rendered explanation carries no rule")
 	}
-	first, err := claim(e.Text, e.FactIDs)
+	refs, err := disclosedRefs(e.Discloses)
+	if err != nil {
+		return nil, err
+	}
+	first, err := claim(e.Text, e.FactIDs, refs)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +142,7 @@ func renderedPayload(e explanation.Event) (map[string]any, error) {
 		if !ok || !advicePartRe.MatchString(part) {
 			return nil, errors.New(prefix + "the advice is not a part of the answer's template")
 		}
-		second, err := claim(a.Text, a.FactIDs)
+		second, err := claim(a.Text, a.FactIDs, refs)
 		if err != nil {
 			return nil, err
 		}
@@ -150,14 +155,26 @@ func renderedPayload(e explanation.Event) (map[string]any, error) {
 // noClaimPayload is the form of an unread refusal (OUT-04, A2157): the decision, the template and no claim. That nothing was read is the Explainer's to say, from the stored rows; a text that a fact
 // filled, or that has an advice, is not of this form and is refused here too. The text itself passed the checks of a claim before.
 func noClaimPayload(e explanation.Event) (map[string]any, error) {
-	if !refusalRe.MatchString(e.RefusalOf) || len(e.FactIDs) != 0 || e.Advice != nil {
+	if !refusalRe.MatchString(e.RefusalOf) || len(e.FactIDs) != 0 || e.Advice != nil || e.Discloses != "" {
 		return nil, errors.New(prefix + "a refusal with no claim names one decision and has no fact and no advice")
 	}
 	return map[string]any{"decision_id": e.RefusalOf, "claims": []any{}, "validator_result": "PASSED", "template_id": e.TemplateID, "template_version": e.TemplateVersion}, nil
 }
 
-// claim is one text of the answer as the reconstruction serves it, bound to the facts that filled it.
-func claim(text string, factIDs []string) (map[string]any, error) {
+// disclosedRefs is the resource the answer's facts are about, as each claim of the answer names it (SoT 38.3): one reference, or none for an answer that states no fact. The Record's
+// guard admits a long digit run in it with the shape and the limits of A2159 (A2318); past them the append fails and the answer is not told.
+func disclosedRefs(ref string) ([]string, error) {
+	if ref == "" {
+		return []string{}, nil
+	}
+	if _, _, _, err := resourceref.Parse(ref); err != nil {
+		return nil, errors.New(prefix + "the disclosed resource is not a resource reference")
+	}
+	return []string{ref}, nil
+}
+
+// claim is one text of the answer as the reconstruction serves it, bound to the facts that filled it. refs is what the answer discloses.
+func claim(text string, factIDs, refs []string) (map[string]any, error) {
 	switch {
 	case text == "" || utf8.RuneCountInString(text) > maxClaimText:
 		return nil, fmt.Errorf("%sthe text is not 1 to %d characters, the most the reconstruction serves", prefix, maxClaimText)
@@ -171,7 +188,7 @@ func claim(text string, factIDs []string) (map[string]any, error) {
 		}
 		seen[id] = true
 	}
-	out := map[string]any{"text": text, "disclosed_refs": []string{}, "bound_fact_status": nil}
+	out := map[string]any{"text": text, "disclosed_refs": refs, "bound_fact_status": nil}
 	if len(factIDs) > 0 {
 		out["bound_fact_status"] = "KNOWN" // the validator admits only KNOWN facts into a claim (INV-13)
 		out["fact_ids"] = factIDs
@@ -183,7 +200,7 @@ func claim(text string, factIDs []string) (map[string]any, error) {
 }
 
 func blockedPayload(e explanation.Event) (map[string]any, error) {
-	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil || e.Answer != nil || e.RefusalOf != "" {
+	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil || e.Answer != nil || e.RefusalOf != "" || e.Discloses != "" {
 		return nil, errors.New(prefix + "a blocked explanation carries rule codes only, never text")
 	}
 	if len(e.Rules) == 0 {

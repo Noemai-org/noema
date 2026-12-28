@@ -24,7 +24,7 @@ from .common import one, st
 from .corrected import corrected_suite
 from .generate import DEFAULT_SEED, Json, Suite
 from .g2_families import G2_STORIES
-from .lib_gw1 import ABOVE_LIMIT, REVERSE_TEXT, state
+from .common import ABOVE_LIMIT, REVERSE_TEXT, state
 from .n13_suite import CORRECTED as N13_CORRECTED
 
 G2_VERSION = "1.10.0"  # the generator version of this suite; a case that is not corrected keeps its own

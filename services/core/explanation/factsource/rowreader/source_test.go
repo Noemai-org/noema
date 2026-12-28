@@ -3,12 +3,11 @@ package rowreader_test
 // EXP-01 / A710 (the Architect's order of 26 Nov 2026, interim, relayed: the explainer row reader behind explanation.FactsSource is C2's; A550, A556, A665, A675 stand): the Source turns what
 // the stored rows say (rowreader.Rows: the decision, its sealed classification, the subject of its intent, and the receipts and verdicts of its investigation) into the
 // explanation-facts.v2 the Explainer reads. Only a KNOWN fact fills a slot (A155); an absent, ambiguous or mismatched row is a typed error and no fact; a receipt is a pointer and never proof
-// (INV-04, INV-07): a case reference needs an ACKNOWLEDGED receipt with its acknowledgement AND an ACHIEVED verdict. Every value below is SYNTHETIC. REQ-EXP-001, REQ-EXP-002, REQ-SEC-004;
+// (INV-04, INV-07): only the verdict of the decision's own grant says what was achieved. Every value below is SYNTHETIC. REQ-EXP-001, REQ-EXP-002, REQ-SEC-004;
 // INV-04, INV-07, INV-12, INV-13, INV-14, INV-19, INV-21; AGENT-09, AGENT-13, AGENT-17.
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -28,35 +27,32 @@ const (
 	decision  = "dec_case01"
 	corr      = "corr_abc123"
 	txnRef    = contracts.CommonV1ResourceRef("syn.transaction:TX0001")
-	caseCap   = "syn.cap.create_case"
-	caseOut   = "syn.outcome.case_opened"
+	writeCap  = "syn.cap.write"
+	writeOut  = "syn.outcome.written"
 )
 
 var (
 	lagos = time.FixedZone("WAT", 3600)
 	now   = time.Date(2026, 11, 12, 9, 50, 0, 0, time.UTC)
-	ack   = "CMP-2026-0001"
 )
 
 func factsCfg() factsource.Config {
 	return factsource.Config{Units: map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}},
 		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
-		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Movements Operations"}}
+		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time"}, Zone: lagos}
 }
 
 func cfg() rowreader.Config {
-	return rowreader.Config{Facts: factsCfg(), Label: "case system", CaseCapability: caseCap, QueueParam: "owner_queue",
-		Locales: []string{"en-NG", "pcm", "yo", "ha", "ig"}}
+	return rowreader.Config{Facts: factsCfg(), Locales: []string{"en-NG", "pcm", "yo", "ha", "ig"}}
 }
 
-// caseExec is the case receipt of the decision, acknowledged and verified.
-func caseExec() rowreader.Execution {
-	a := ack
-	return rowreader.Execution{GrantID: "grt_0001", CapabilityID: caseCap, ReceiptID: "rcp_0001", State: "ACKNOWLEDGED", ExternalAck: &a, OwnGrant: true, Verdict: "ACHIEVED", OutcomeID: caseOut}
+// writeExec is the receipt of the decision's write, acknowledged and verified.
+func writeExec() rowreader.Execution {
+	return rowreader.Execution{GrantID: "grt_0001", CapabilityID: writeCap, ReceiptID: "rcp_0001", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "ACHIEVED", OutcomeID: writeOut}
 }
 
 func goodRows() rowreader.Rows {
-	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "EXECUTION_OUTCOME_UNKNOWN", SubjectRef: string(txnRef), Executions: []rowreader.Execution{caseExec()}}
+	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "EXECUTION_OUTCOME_UNKNOWN", SubjectRef: string(txnRef), Executions: []rowreader.Execution{writeExec()}}
 }
 
 type readerFake struct {
@@ -155,144 +151,28 @@ func unknownOf(f contracts.ExplanationFactsV3, kind string) (contracts.Explanati
 	return contracts.ExplanationFactsV3UnknownsItem{}, false
 }
 
-// The whole answer of a verified case: the case reference (year dropped, masked), the movement facts of the seam, the pack's outcome from the verdict, the sealed classification, the
-// correlation of the decision and the locale of the conversation; the team and the clock are unknowns because nothing the rows hold names them (A206, A692).
-func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
+// The whole answer of a verified write: the movement facts of the seam and nothing else, the pack's outcome from the verdict, the sealed classification, the correlation of the decision and the locale of the
+// conversation. What the target answered to the write is never told, whatever it said: the unit is the action and its proven outcome (A2307, A2309; INV-04).
+func TestAVerifiedWriteGivesTheSubjectsFactsAndTheEnvelope(t *testing.T) {
 	w := newWorld(t, goodRows())
 	f := w.facts(t)
-	if f.SchemaVersion != "3.0" || f.CorrelationId != corr || f.Locale != "en-NG" || string(f.OutcomeId) != caseOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
+	if f.SchemaVersion != "3.0" || f.CorrelationId != corr || f.Locale != "en-NG" || string(f.OutcomeId) != writeOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
 		t.Fatalf("envelope %+v", f)
 	}
 	got := byKind(f)
-	if got["case.ref"].ValueMasked != "CMP-0001" || got["case.ref"].SourceLabel != "case system" || got["case.ref"].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN ||
-		string(got["case.ref"].AsOf) != "2026-11-12T09:50:00Z" {
-		t.Errorf("case.ref = %+v", got["case.ref"])
-	}
 	for _, k := range []string{"item.amount", "account", "item.time"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("no %s fact", k)
 		}
 	}
-	if len(f.Facts) != 4 {
-		t.Errorf("%d facts, want 4: %+v", len(f.Facts), f.Facts)
-	}
-	for _, k := range []string{"case.team", "case.clock"} {
-		if _, ok := got[k]; ok {
-			t.Errorf("a %s fact with no source", k)
-		}
-		if _, ok := unknownOf(f, k); !ok {
-			t.Errorf("no unknown for %s", k)
-		}
+	if len(f.Facts) != 3 || len(f.Unknowns) != 0 {
+		t.Errorf("facts %+v unknowns %+v, want the subject's three and no unknown", f.Facts, f.Unknowns)
 	}
 	if w.r.gotTen != tenantA || w.r.gotDec != decision || w.p.gotTen != tenantA || w.p.gotRef != txnRef || w.l.gotC != corr {
 		t.Errorf("the seams were asked for %q %q, %q %q, %q", w.r.gotTen, w.r.gotDec, w.p.gotTen, w.p.gotRef, w.l.gotC)
 	}
 	if f.Facts == nil || f.Unknowns == nil || f.Actions == nil || f.Advice == nil || f.NextSteps == nil {
 		t.Errorf("a required array is nil: %+v", f)
-	}
-}
-
-// INV-04, INV-07: a case reference needs the ACHIEVED verdict. A pending, failed, unknown, compensated or absent verdict gives the three case unknowns and no fact.
-func TestACaseReferenceNeedsAnAchievedVerdict(t *testing.T) {
-	for _, v := range []string{"PENDING_EXTERNAL", "NOT_ACHIEVED", "UNKNOWN", "PARTIALLY_ACHIEVED", "COMPENSATED", ""} {
-		rows := goodRows()
-		rows.Executions[0].Verdict = v
-		if v == "" {
-			rows.Executions[0].OutcomeID = ""
-			rows.Executions = append(rows.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "ACHIEVED", OutcomeID: "syn.outcome.other"})
-		}
-		f := newWorld(t, rows).facts(t)
-		if _, ok := byKind(f)["case.ref"]; ok {
-			t.Errorf("verdict %q: a case.ref fact", v)
-		}
-		for _, k := range []string{"case.ref", "case.team", "case.clock"} {
-			if _, ok := unknownOf(f, k); !ok {
-				t.Errorf("verdict %q: no unknown for %s", v, k)
-			}
-		}
-	}
-}
-
-// INV-07: a receipt that is not ACKNOWLEDGED shows no reference, whatever its row holds and whatever the verdict says; an ACKNOWLEDGED receipt with no acknowledgement shows none either.
-func TestOnlyAnAcknowledgedReceiptWithItsAcknowledgementGivesAReference(t *testing.T) {
-	for _, st := range []string{"DISPATCHED", "OUTCOME_UNKNOWN", "REJECTED_BY_TARGET", "REJECTED_STALE_VERSION", "FAILED_TERMINAL", ""} {
-		rows := goodRows()
-		rows.Executions[0].State = st
-		if _, ok := byKind(newWorld(t, rows).facts(t))["case.ref"]; ok {
-			t.Errorf("state %q: a case.ref fact", st)
-		}
-	}
-	for name, a := range map[string]*string{"nil": nil, "empty": ptr(""), "blank": ptr("  ")} {
-		rows := goodRows()
-		rows.Executions[0].ExternalAck = a
-		f := newWorld(t, rows).facts(t)
-		if _, ok := byKind(f)["case.ref"]; ok {
-			t.Errorf("acknowledgement %s: a case.ref fact", name)
-		}
-		if u, ok := unknownOf(f, "case.ref"); !ok || u.WhyCode != "FIELD_UNUSABLE" {
-			t.Errorf("acknowledgement %s: unknown %+v", name, u)
-		}
-	}
-}
-
-func ptr(s string) *string { return &s }
-
-// A case reference never shows more than four digits (A207, INV-19): the source masks, whatever the target acknowledged.
-func TestAReferenceWithLongDigitRunsIsMasked(t *testing.T) {
-	rows := goodRows()
-	rows.Executions[0].ExternalAck = ptr("CASE-0012345678")
-	f := newWorld(t, rows).facts(t)
-	if v := byKind(f)["case.ref"].ValueMasked; v == "" || strings.Contains(v, "0012345") {
-		t.Errorf("case.ref = %q", v)
-	}
-}
-
-// The owner queue is a param of the signed receipt's step_params, under the name the pack's binding gives (config: no default); a name the table does not hold, a value that is not a
-// string, and no configured param are an unknown, never a guess.
-func TestTheOwnerQueueIsReadFromTheReceiptsStepParams(t *testing.T) {
-	queue := func(v string) rowreader.Rows {
-		rows := goodRows()
-		rows.Executions[0].StepParams = map[string]json.RawMessage{"owner_queue": json.RawMessage(v), "other": json.RawMessage(`"SYNTH_QUEUE"`), "": json.RawMessage(`"SYNTH_QUEUE"`)}
-		return rows
-	}
-	f := newWorld(t, queue(`"SYNTH_QUEUE"`)).facts(t)
-	if got := byKind(f)["case.team"].ValueMasked; got != "Movements Operations" {
-		t.Errorf("case.team = %q", got)
-	}
-	for name, v := range map[string]string{"not in the table": `"OTHER_QUEUE"`, "a number": `7`, "null": `null`, "an object": `{"a":1}`, "an empty string": `""`} {
-		f := newWorld(t, queue(v)).facts(t)
-		if _, ok := byKind(f)["case.team"]; ok {
-			t.Errorf("%s: a case.team fact", name)
-		}
-		if u, ok := unknownOf(f, "case.team"); !ok || u.WhyCode != "QUEUE_NOT_NAMED" {
-			t.Errorf("%s: unknown %+v", name, u)
-		}
-	}
-	noParam := newWorld(t, queue(`"SYNTH_QUEUE"`), func(c *rowreader.Config) { c.QueueParam = "" }).facts(t)
-	if _, ok := byKind(noParam)["case.team"]; ok {
-		t.Errorf("no configured param: a case.team fact")
-	}
-	if _, ok := unknownOf(noParam, "case.team"); !ok {
-		t.Errorf("no configured param: no unknown")
-	}
-}
-
-// A decision with no case receipt is not an error (J1: a status answer, no case): the case kinds are unknowns. Two case receipts are a duplicate case, which this source cannot choose
-// between: an error and no fact.
-func TestNoCaseReceiptIsUnknownsAndTwoAreAmbiguous(t *testing.T) {
-	rows := goodRows()
-	rows.Executions[0].CapabilityID = "syn.cap.other"
-	f := newWorld(t, rows).facts(t)
-	if len(unknownKinds(f, "case.ref", "case.team", "case.clock")) != 3 {
-		t.Errorf("unknowns %+v", f.Unknowns)
-	}
-	two := goodRows()
-	second := caseExec()
-	second.GrantID, second.ReceiptID = "grt_0002", "rcp_0002"
-	two.Executions = append(two.Executions, second)
-	f2, err := newWorld(t, two).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
-	if !errors.Is(err, rowreader.ErrAmbiguous) || len(f2.Facts) != 0 {
-		t.Errorf("two case receipts: facts %+v err %v", f2, err)
 	}
 }
 
@@ -328,8 +208,8 @@ func TestTheOutcomeComesFromTheDecisionsOwnVerdicts(t *testing.T) {
 		t.Errorf("two outcomes: %+v %v", f, err)
 	}
 	same := goodRows()
-	same.Executions = append(same.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "ACHIEVED", OutcomeID: caseOut})
-	if f, err := ask(same); err != nil || string(f.OutcomeId) != caseOut {
+	same.Executions = append(same.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "ACHIEVED", OutcomeID: writeOut})
+	if f, err := ask(same); err != nil || string(f.OutcomeId) != writeOut {
 		t.Errorf("one outcome twice: %+v %v", f, err)
 	}
 }
@@ -504,15 +384,6 @@ func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
 		"no clock": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, k *clock.Clock) {
 			*k = nil
 		},
-		"no label": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
-			c.Label = ""
-		},
-		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
-			c.CaseCapability = ""
-		},
-		"a capability of a pack that opens no target": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
-			c.OpensNoTarget = true
-		},
 		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Zone = nil
 		},
@@ -568,7 +439,7 @@ func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV3, error) {
 }
 
 // US-01: an ALLOW decision with no grant of its own is explained from its record: the configured no-write outcome, the sealed classification (the reason class the templates key on), the
-// movement facts, and the case kinds as unknowns; no write is claimed and nothing the record holds beyond that is shown.
+// movement facts and no unknown; no write is claimed and nothing the record holds beyond that is shown.
 func TestANoWriteDecisionIsExplainedFromItsRecord(t *testing.T) {
 	w := newWorld(t, noWriteRows(), withNoWrite)
 	f, err := askFacts(t, w)
@@ -584,7 +455,7 @@ func TestANoWriteDecisionIsExplainedFromItsRecord(t *testing.T) {
 			t.Errorf("no %s fact", k)
 		}
 	}
-	if len(f.Facts) != 3 || len(unknownKinds(f, "case.ref", "case.team", "case.clock")) != 3 {
+	if len(f.Facts) != 3 || len(f.Unknowns) != 0 {
 		t.Errorf("facts %+v unknowns %+v", f.Facts, f.Unknowns)
 	}
 }
@@ -594,17 +465,17 @@ func TestAVerdictRowWinsOverTheRecord(t *testing.T) {
 	rows := goodRows()
 	rows.DecisionOutcome = string(contracts.EnumsV1DecisionOutcomeALLOW)
 	f, err := askFacts(t, newWorld(t, rows, withNoWrite))
-	if err != nil || string(f.OutcomeId) != caseOut {
-		t.Errorf("outcome %q err %v, want %q", f.OutcomeId, err, caseOut)
+	if err != nil || string(f.OutcomeId) != writeOut {
+		t.Errorf("outcome %q err %v, want %q", f.OutcomeId, err, writeOut)
 	}
 }
 
 // Never explain a write from the record alone: a decision with a grant of its own and no verdict (no receipt yet, or a receipt not yet verified) is ErrNoVerdict.
 func TestAWriteWithNoVerdictIsNeverExplainedFromTheRecord(t *testing.T) {
 	grantOnly := noWriteRows()
-	grantOnly.Executions = []rowreader.Execution{{GrantID: "grt_0001", CapabilityID: caseCap, OwnGrant: true}}
+	grantOnly.Executions = []rowreader.Execution{{GrantID: "grt_0001", CapabilityID: writeCap, OwnGrant: true}}
 	receiptOnly := noWriteRows()
-	e := caseExec()
+	e := writeExec()
 	e.Verdict, e.OutcomeID = "", ""
 	receiptOnly.Executions = []rowreader.Execution{e}
 	for name, rows := range map[string]rowreader.Rows{"grant only": grantOnly, "receipt, no verdict": receiptOnly} {
@@ -618,7 +489,7 @@ func TestAWriteWithNoVerdictIsNeverExplainedFromTheRecord(t *testing.T) {
 // A grant of another decision of the investigation does not make this decision a write.
 func TestAnotherDecisionsGrantDoesNotMakeThisDecisionAWrite(t *testing.T) {
 	rows := noWriteRows()
-	e := caseExec()
+	e := writeExec()
 	e.OwnGrant = false
 	rows.Executions = []rowreader.Execution{e}
 	f, err := askFacts(t, newWorld(t, rows, withNoWrite))
@@ -736,7 +607,7 @@ func TestTheMovementSeamSeesTheCallersScopeInItsContext(t *testing.T) {
 // A1649: after a write the explanation follows the Outcome verdict, not the original's classification. The outcomes the pack declares so (data) take the verdict as their variant; every other
 // outcome keeps the sealed classification; a verdict the pack has no variant for is still a variant name, and the explainer blocks it (no template), never a false text.
 func TestAnOutcomeThePackExplainsByVerdictCarriesTheVerdictAsItsVariant(t *testing.T) {
-	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{caseOut: true} }
+	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{writeOut: true} }
 	rows := goodRows()
 	rows.Classification = "REJECTED_CONFIRMED" // the original's state, which the write has changed
 	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "ACHIEVED" {
@@ -751,7 +622,7 @@ func TestAnOutcomeThePackExplainsByVerdictCarriesTheVerdictAsItsVariant(t *testi
 		t.Errorf("an outcome the pack does not explain by verdict keeps the classification: %q", f.Classification)
 	}
 	two := goodRows()
-	two.Executions = append(two.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "NOT_ACHIEVED", OutcomeID: caseOut})
+	two.Executions = append(two.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "NOT_ACHIEVED", OutcomeID: writeOut})
 	if _, err := newWorld(t, two, byVerdict).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); !errors.Is(err, rowreader.ErrAmbiguous) {
 		t.Errorf("two different verdicts of one outcome: %v", err)
 	}
@@ -787,7 +658,7 @@ func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *
 		}
 	}
 	own := rejectRows("syn.reason.syn_reason")
-	own.Executions = []rowreader.Execution{caseExec()}
+	own.Executions = []rowreader.Execution{writeExec()}
 	own.Executions[0].OwnGrant = true
 	if yes, _ := newWorld(t, own, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
 		t.Error("a REJECT with a grant of its own was declared explainable")
@@ -856,8 +727,8 @@ func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
 
 // A1649: a source answers only the outcomes of its own pack when it is given them; another pack's outcome is ErrOtherOutcome, so the caller asks the source of that pack. A malformed outcome id is refused.
 func TestASourceAnswersOnlyTheOutcomesOfItsOwnPack(t *testing.T) {
-	own := func(c *rowreader.Config) { c.Outcomes = map[string]bool{caseOut: true} }
-	if f := newWorld(t, goodRows(), own).facts(t); string(f.OutcomeId) != caseOut {
+	own := func(c *rowreader.Config) { c.Outcomes = map[string]bool{writeOut: true} }
+	if f := newWorld(t, goodRows(), own).facts(t); string(f.OutcomeId) != writeOut {
 		t.Errorf("an outcome of its own pack: %q", f.OutcomeId)
 	}
 	other := func(c *rowreader.Config) { c.Outcomes = map[string]bool{"syn.outcome.elsewhere": true} }
@@ -929,7 +800,7 @@ func TestRESAHandoffOnAnUnclearStateIsExplainedAsThatState(t *testing.T) {
 		r := noWriteRows()
 		r.DecisionOutcome, r.Classification = outcome, class
 		if own {
-			r.Executions = []rowreader.Execution{{GrantID: "grt_0001", CapabilityID: caseCap, OwnGrant: true}}
+			r.Executions = []rowreader.Execution{{GrantID: "grt_0001", CapabilityID: writeCap, OwnGrant: true}}
 		}
 		return r
 	}

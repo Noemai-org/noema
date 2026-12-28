@@ -27,7 +27,7 @@ func TestThePlanInputsReachTheWritersRequestAsACopy(t *testing.T) {
 // A917, A1009: the inputs are stored in the decision's own transaction, so Execution's plan source can recompute the plan; without them the decision has no row. (Needs the database.)
 func TestRecordStoresThePlanInputsWithTheDecision(t *testing.T) {
 	w := newRecWorld(t)
-	r := w.action(t, 1)
+	r := recRequest(t, 1)
 	r.PlanInputs = &intake.RecordPlanInputs{Capabilities: []string{"x.cap.one"}, PolicyParams: map[string]map[string]string{"x.cap.one": {"p": "v"}}, Facts: map[string]string{"k": "v"}, SLAPhase: "AT_RISK"}
 	got, err := w.a.Record(recCtx(t), r)
 	if err != nil {
@@ -44,7 +44,7 @@ func TestRecordStoresThePlanInputsWithTheDecision(t *testing.T) {
 
 func TestRecordWithNoPlanInputsStoresNoRow(t *testing.T) {
 	w := newRecWorld(t)
-	if _, err := w.a.Record(recCtx(t), w.action(t, 1)); err != nil {
+	if _, err := w.a.Record(recCtx(t), recRequest(t, 1)); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -59,7 +59,7 @@ func TestRecordWithNoPlanInputsStoresNoRow(t *testing.T) {
 func TestASealedFactIsInThePlanInputsRowAndInNoOtherTable(t *testing.T) {
 	const sealed = "+0000000071-SYNTHETIC-SEALED-CONTACT"
 	w := newRecWorld(t)
-	r := w.action(t, 1)
+	r := recRequest(t, 1)
 	r.PlanInputs = &intake.RecordPlanInputs{Capabilities: []string{"x.cap.one"}, PolicyParams: map[string]map[string]string{"x.cap.one": {"p": "v"}}, Facts: map[string]string{"contact_value": sealed}, SLAPhase: "AT_RISK"}
 	if _, err := w.a.Record(recCtx(t), r); err != nil {
 		t.Fatal(err)

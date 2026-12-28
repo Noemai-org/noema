@@ -385,37 +385,4 @@ func TestTheRealMappingKeepsTheCaseAndComplaintRowsOfVersion2(t *testing.T) {
 	}
 }
 
-// --- the stand-in's lists already carry the marker (A438: "the stand-in's case list gets that marker") ---------------------------------------
-
-func TestTheMockCasePagesCarryTheCompletenessMarkerTheMappingReads(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "synthetic", "mock_case", "internal", "api", "openapi.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Components struct {
-			Schemas map[string]struct {
-				Required []string `json:"required"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"CasePage", "ComplaintPage"} {
-		req := doc.Components.Schemas[name].Required
-		has := func(k string) bool {
-			for _, r := range req {
-				if r == k {
-					return true
-				}
-			}
-			return false
-		}
-		if !has("items") || !has("complete") {
-			t.Errorf("%s requires %v: the mapping reads `items` and the marker `complete`", name, req)
-		}
-	}
-}
-
 var _ = reconcile.Known

@@ -13,8 +13,8 @@ Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1
 `read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
 request served as before.
 
-The manifest's pin moves again by ruling A2313 (Interim, relayed, not yet committed): a reversal is confirmed only when its amount and currency are the debit's, so the evidence mapping (version 8) and the
-rule set (version 5, R9) change. The pack's own pin does not move, and no model request carries either file."""
+Both pins move again on 26 Dec 2026, by ruling A2309 (Interim, relayed, not yet committed): the POC has no case system, so the pack loses its four capabilities, their bindings, graphs, reasons and texts, and
+the clock that started from that system's record. The label and the policy version stay. The manifest's pin moves once more by ruling A2313 (Interim, relayed): the evidence mapping (version 8) and the rule set (version 5, R9) of the reversal change. No model request changes: the served and compiled requests are pinned by their own tests."""
 import hashlib
 import json
 import unittest
@@ -22,8 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "878de23ed7880f75fb154fa0196027a14dc3f32cdbbe52cbf7a0fd00c1cb4cb4"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "eacaf8f4164b1aaffd263c917e39a44bd8f869fefa9568175a53659cdd6fbd0f"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "5383d43d4060f2e05a19d3798cde6506e5dc52201cd55d9e3f4cd326bcb1266c"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "ad133e8b1eb74ba35a7e44777042b029e9c1f3234074a36ad04231183e4e3490"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:

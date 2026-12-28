@@ -131,7 +131,7 @@ func TestA2156ALaterStepWithNoIntentIsOneRefusalUnderAKeyOfItsOwn(t *testing.T) 
 	}
 	for name, change := range map[string]func(*intake.ContinuationRequest){
 		"another capability": func(q *intake.ContinuationRequest) { q.CapabilityID = "syn.cap.other" }, "another fact": func(q *intake.ContinuationRequest) { q.Facts["ref"] = "case_synth0002" },
-		"another prior decision": func(q *intake.ContinuationRequest) { q.DispositionDecisionID = "dec_synthdisp02" }, "another reference": func(q *intake.ContinuationRequest) { q.Request.IntentRef = "\xfe not text" },
+		"another reference":     func(q *intake.ContinuationRequest) { q.Request.IntentRef = "\xfe not text" },
 		"another investigation": func(q *intake.ContinuationRequest) { q.Request.CorrelationID = "corr_synth0002" }, "another person": func(q *intake.ContinuationRequest) { q.Request.Session.PrincipalID = "usr_synth02" },
 		"another tenant": func(q *intake.ContinuationRequest) { q.Request.Session.TenantID = "ten_zz" },
 	} {

@@ -38,7 +38,7 @@ recordings=services/model/tests/fixtures/replay/g2-compile
 parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
 overlays_of() {  # overlays_of MODE|- governed|-: the overlays, the profiles and the settings of the stack of one pass
   profiles=
-  unset NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
+  unset NOEMA_BENCH_EVIL_MODE NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
   target=
   if [ "$2" = governed ]; then  # the settings of bench-gw1-stack.yml; this run's own model side comes after its overlay, so it is the one that stays
     target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-approvals.yml"; profiles="--profile vellum"
@@ -116,17 +116,22 @@ last="$(wc -l < "$passes/passes.txt")"
 for n in $(cut -d' ' -f1 "$passes/passes.txt"); do
   mode="$(sed -n "${n}p" "$passes/passes.txt" | cut -d' ' -f2)"; kind="$(sed -n "${n}p" "$passes/passes.txt" | cut -d' ' -f3)"
   [ "${G2_STACK:-}" = up ] || stack_up "$mode" "$kind"
-  runner="$(service bench-runner)"; cases="$(service mock-case)"
-  [ "$(echo "$runner" | wc -w)" = 1 ] && [ "$(echo "$cases" | wc -w)" = 1 ] || { echo "the bench stack is not up, or more than one is" >&2; exit 2; }
-  docker logs -f --since 0s "$cases" > "$passes/$n/mock-case.log" 2>&1 &
-  log=$!
+  runner="$(service bench-runner)"
+  [ "$(echo "$runner" | wc -w)" = 1 ] || { echo "the bench stack is not up, or more than one is" >&2; exit 2; }
   approvals=
-  if [ "$kind" = governed ]; then tell_the_approver "$passes/$n/approver-channel" & channel=$!; approvals="$governed --approval-channel /bench-out/$id-passes/$n/approver-channel"; fi
+  if [ "$kind" = governed ]; then  # the ledger target's own log is the runner's source of refused accesses to its bench listener (A2309: no case system is read)
+    ledger="$(service mock-ledger)"
+    [ "$(echo "$ledger" | wc -w)" = 1 ] || { echo "the ledger target is not up, or more than one is" >&2; exit 2; }
+    docker logs -f --since 0s "$ledger" > "$passes/$n/mock-ledger.log" 2>&1 &
+    log=$!
+    tell_the_approver "$passes/$n/approver-channel" & channel=$!
+    approvals="$governed --bench-url http://mock-ledger:8097 --bench-credential-file $bench/mock-ledger/token --target-log /bench-out/$id-passes/$n/mock-ledger.log --approval-channel /bench-out/$id-passes/$n/approver-channel"
+  fi
   ended=0
   # shellcheck disable=SC2046,SC2086 # one argument per word: the file and the operator's part hold the runner's own flags
   docker exec "$runner" python -m benchmark.runner --suite /bench-out/g2-suite --out "/bench-out/$id-passes/$n" --run-id "$id" --commit-sha "$commit" --only-file "/bench-out/$id-passes/$n/cases.txt" \
-    --api-url http://core:8080 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
-    --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token --mock-case-log "/bench-out/$id-passes/$n/mock-case.log" --cost-dir /bench-out/cost --model-writer model-service \
+    --api-url http://core:8080 --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+    --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token --cost-dir /bench-out/cost --model-writer model-service \
     --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $operator $([ "$mode" = - ] || echo "--provider-mode $mode") $approvals $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || ended=$?
   kill "$log" ${channel:+"$channel"} 2>/dev/null || true
   log= channel=

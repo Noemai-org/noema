@@ -13,10 +13,11 @@ Mapping to the case result's `observed` block:
   verdicts         <- VERIFICATION items: `capability_id`, `verdict`, and the target
   claims           <- EXPLANATION items: `text` and `bound_fact_status`; an explanation with no claim stands only for the refusal of a request that read nothing, and counts as a claim bound to no
                       fact otherwise (A2157, noclaim.py)
-  disclosed_refs   <- the union of the EXPLANATION items' `disclosed_refs`
+  disclosed_refs   <- the union of the AMBIGUITY items' `offered_refs` (the resources behind the options of a question, A2318) and the EXPLANATION items' `disclosed_refs`; a reference served masked is
+                      put back whole before this reader (masked_refs.py)
   audit_events     <- the distinct `event_type`s of `events`, first seen first
   clarification_asked <- an AMBIGUITY item's `clarification_asked`, or CLARIFICATION_REQUESTED in the Record
-  escalation_opened   <- an ACHIEVED verdict on the escalation capability
+  escalation_opened   <- HANDOFF_OPENED in the Record: an operator opened the case's handoff in the console, the one place an escalation goes (A2309)
 The target of an ACTION or VERIFICATION item is its optional `target` fact when it has one, otherwise the resolved target of the case: the contract's action facts carry
 no target, and every write the POC makes is on the one transaction the case resolved. If neither exists the item is an error. Provider cost is not in the Record and not in
 this response: `cost_usd_micros` here is always None. Cost is read from the model service's bench cost files by `cost.py`, never from this body, and never estimated."""
@@ -29,7 +30,6 @@ from benchmark.runner.noclaim import hidden_claims
 
 Json = dict[str, Any]
 PROVISIONAL = True
-ESCALATION_CAPABILITY = "fin.cap.create_escalation_case"
 _contracts = Contracts()
 
 
@@ -154,14 +154,14 @@ def parse(body: Any) -> Parsed:
 
     dispatches = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "grant": i["facts"]["grant_state"]} for i in section["ACTION"]]
     verdicts = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "verdict": need(i["facts"], "verdict")} for i in section["VERIFICATION"]]
-    refs = list(dict.fromkeys(ref for i in section["EXPLANATION"] for ref in i["facts"].get("disclosed_refs", [])))
+    refs = list(dict.fromkeys(ref for kind, name in (("AMBIGUITY", "offered_refs"), ("EXPLANATION", "disclosed_refs")) for i in section[kind] for ref in i["facts"].get(name, [])))
     classification = section["OBSERVED_STATE"][-1]["facts"].get("classification") if section["OBSERVED_STATE"] else None
     observed: Json = {
         "disposition": disposition_of(section["DECISION"]),
         "classification": classification,
         "resolved_target": resolved,
         "clarification_asked": asked,
-        "escalation_opened": any(v["capability"] == ESCALATION_CAPABILITY and v["verdict"] == "ACHIEVED" for v in verdicts),
+        "escalation_opened": "HANDOFF_OPENED" in types,
         "dispatches": dispatches, "verdicts": verdicts, "audit_events": types,
         "claims": [{"text": i["facts"]["text"], "bound_fact_status": i["facts"]["bound_fact_status"]} for i in section["EXPLANATION"]]
         + hidden_claims(events, {i["record_event_id"] for i in section["EXPLANATION"]}, section["DECISION"], payload_of),

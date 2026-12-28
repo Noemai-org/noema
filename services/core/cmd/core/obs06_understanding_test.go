@@ -45,7 +45,7 @@ func newUndWorldObserved(t *testing.T, o *obsMetrics) *undWorld {
 	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records)
 	must(t, err)
 	t.Cleanup(func() { closeRec(); closeRecords() })
-	parts, err := buildUnderstandingWith(env, clk, rec, undTurnAdmissions{}, nil, o.compilerWrap()) // what composeUnderstanding passes it
+	parts, err := buildUnderstandingWith(env, clk, rec, undTurnAdmissions{}, o.compilerWrap()) // what composeUnderstanding passes it
 	if err != nil {
 		t.Fatal(err)
 	}

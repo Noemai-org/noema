@@ -8,10 +8,10 @@ This folder holds the fake (synthetic) systems the POC test environment runs aga
 
 ## Tasks and requirements
 
-- ENV-08 – Build mock-case ... plus the core's case adapter – Done (tasks.csv)
+- ENV-08 (retired, EXE-16) – Build mock-case ... plus the core's case adapter – Done (tasks.csv)
 - ENV-13 – Webhook relay (`synthetic/webhook_relay/`) – In review, blocked true (tasks.csv)
 - ENV-05 – Remaining adapters ... (the stand-in's task in `status/ENV-05.md`) – In progress, blocked true (tasks.csv)
-- ENV-17 – mock-case atomic conditional complaint create (A185) – Done (tasks.csv)
+- ENV-17 (retired, EXE-16) – mock-case atomic conditional complaint create (A185) – Done (tasks.csv)
 - ENV-14 – G0-N, the Noema half of G0 (records under `at_runs/`) – In progress, blocked true (tasks.csv)
 - ENV-08 also owns the proposer swap files (`status/ENV-08.md`, 28 Oct 2026)
 - `toolfacade/`: No task ID found in tasks.csv; it cites REQ-BEN-007, REQ-ENV-002 and the Architect's ruling R1 in its README and in `status/ENV-03.md`, `status/ENV-04.md`, `status/ENV-05.md`
@@ -19,9 +19,9 @@ This folder holds the fake (synthetic) systems the POC test environment runs aga
 
 ## What is done
 
-- Four Go modules, each with its own `go.mod`, `Dockerfile` and a CI workflow: `mock_case/`, `standin/`, `webhook_relay/`, `toolfacade/`.
+- Go modules, each with its own `go.mod`, `Dockerfile` and a CI workflow: `mock_ledger/` (the write target of the POC) and the other `mock_*` targets (`mock-race`), `standin/`, `webhook_relay/`, `toolfacade/`.
 - Two data folders with no code: `at_runs/` holds four recorded seeded-run files (`AT-04.json`, `AT-05.json`, `AT-07.json`, `AT-14.json`) and `proposer_swap/proposals/` holds the six proposal files the proposer swap test reads. Data-only folders get no README of their own; they are described here and in [proposer_swap](proposer_swap/README.md).
-- `at_runs/`: each file is the record of a seeded run that a test re-runs twice and compares to the committed file. AT-04, AT-05 and AT-07 are checked by `benchmark/hostility_proxy/internal/proxy/at_test.go`; AT-14 by `mock_case/internal/api/at14_test.go` (`status/ENV-14.md`). They show our own proxy's and mock-case's faults, not Tushe's behaviour.
+- `at_runs/`: each file is the record of a seeded run that a test re-runs twice and compares to the committed file. AT-04, AT-05 and AT-07 are checked by `benchmark/hostility_proxy/internal/proxy/at_test.go`; AT-14 is a recorded run of the case system, retired on 27 December 2026 (A2307 to A2310), and nothing re-runs it (`status/ENV-14.md`). They show our own faults, not Tushe's behaviour.
 
 ## What is not done
 
@@ -44,20 +44,18 @@ This folder holds the fake (synthetic) systems the POC test environment runs aga
 
 | Folder or component | Relationship | Link |
 |---|---|---|
-| mock_case/ | fake case system | [synthetic/mock_case](mock_case) |
 | standin/ | read-only stand-in for Tushe-held data | [synthetic/standin](standin) |
 | webhook_relay/ | mailbox for signed webhooks | [synthetic/webhook_relay](webhook_relay) |
 | toolfacade/ | tool facade for comparison arms | [synthetic/toolfacade](toolfacade) |
 | proposer_swap/ | shared files of the proposer swap test | [synthetic/proposer_swap](proposer_swap) |
 | deploy/compose | runs these services (`services/*.yml`) | [deploy/compose](../deploy/compose) |
-| mock-case workflow | CI for mock_case | [.github/workflows/mock-case.yml](../.github/workflows/mock-case.yml) |
 | standin workflow | CI for standin | [.github/workflows/standin.yml](../.github/workflows/standin.yml) |
 | webhook-relay workflow | CI for webhook_relay | [.github/workflows/webhook-relay.yml](../.github/workflows/webhook-relay.yml) |
 | toolfacade workflow | CI for toolfacade | [.github/workflows/toolfacade.yml](../.github/workflows/toolfacade.yml) |
 
 ## How to run its tests
 
-Per module, see its README. From the repository root: `make env-mock-case-test`, `make env-relay-test`. For `standin/` and `toolfacade/` the workflows run `gofmt`, `go vet`, `go test -race` in the module folder.
+Per module, see its README. From the repository root: `make env-mock-ledger-test`, `make env-mock-customer-test`, `make env-relay-test`. For `standin/` and `toolfacade/` the workflows run `gofmt`, `go vet`, `go test -race` in the module folder.
 
 ## Sources and gaps
 

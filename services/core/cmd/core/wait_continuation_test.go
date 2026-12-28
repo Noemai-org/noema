@@ -89,7 +89,7 @@ func TestOUT04ATimerIsStartedForEachWait(t *testing.T) {
 	t.Parallel()
 	w := newWtWorld(t)
 	w.waits() // no worker yet: this start is lost
-	c := &escStartRecorder{}
+	c := &timerStartRecorder{}
 	w.start(c)
 	want := "lapse_" + clzTenant + "_" + resInv + "_"
 	if len(c.calls) != 1 || c.calls[0].opts.ID != want+"3" {

@@ -48,8 +48,6 @@ type lateState struct {
 	policyConfirmReason  string // T11 went on past a policy CONFIRM: the rule's reason code, which the CONFIRM T13 records carries (A1573)
 	noPolicyConfirm      bool   // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
 	confirmRequired      bool   // the governed gate found the write step above the approval threshold (A1337)
-	governedEscalate     bool   // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
-	governedWrite        bool   // the governed gate answered for the plan's write step (its capability is governed): an ESCALATE later in this evaluation is Record-only too (A1436)
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business
@@ -276,9 +274,6 @@ func (e *evaluation) t14(ctx context.Context) decide.StepResult {
 	if e.intent == nil {
 		return decide.FailStep(errNoIntent)
 	}
-	if err := e.readMatterReason(ctx); err != nil {
-		return decide.FailStep(err) // A2158: with no reason to key the write there is no plan and no grant
-	}
 	p, ok, err := e.validPlan(ctx)
 	switch {
 	case err != nil:
@@ -316,7 +311,7 @@ func (e *evaluation) planRequest() PlanRequest {
 		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.
 		r.Capabilities = append([]string(nil), e.first...)
 	}
-	r.Facts = withMatterReason(WithSealedFacts(WithOriginalMagnitude(WithIntentFacts(r.Facts, *a), e.original), e.sealedFacts), e.matterReason)
+	r.Facts = WithSealedFacts(WithOriginalMagnitude(WithIntentFacts(r.Facts, *a), e.original), e.sealedFacts)
 	return r
 }
 
@@ -513,7 +508,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, PlanPath: plan.Path, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
-		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
+		PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {
 		e.late.overRate = errors.Is(err, ErrOverRate) // A1675: run ends such an evaluation in REJECT RATE_LIMITED
 		return decide.FailStep(err)
@@ -530,29 +525,6 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	}
 	e.late.recorded = RecordResult{DecisionID: res.DecisionID, GrantIDs: append([]string(nil), res.GrantIDs...)}
 	return decide.Stop(d)
-}
-
-// recordedDisposition is the disposition the Decision Record names (A562, REQ-TRU-010): the one the continuation follows, and only when a step of the decision is in the pack's escalation plan.
-// A read, a step outside the set, or a service with no escalation set names none (fail closed).
-func (e *evaluation) recordedDisposition(steps []RecordStep) string {
-	d := e.disposition()
-	if d == "" || e.svc.Escalation == nil {
-		return ""
-	}
-	for _, s := range steps {
-		if e.svc.Escalation.Contains(s.CapabilityID) {
-			return d
-		}
-	}
-	return ""
-}
-
-// disposition is the ESCALATE decision a continuation follows, as the caller named it (A534); empty for a first evaluation and for a continuation that names none.
-func (e *evaluation) disposition() string {
-	if e.step == nil {
-		return ""
-	}
-	return e.step.disposition
 }
 
 // recordEscalate records the ESCALATE that the evaluation has ACCEPTED, through the Recorder, before it is returned (A534, interim, relayed; EC-E16, INV-25): the decision with the evaluated
@@ -581,7 +553,7 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 	a := e.intent
 	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
-	req.HandoffCapabilityID, req.HandoffStepOf = e.handoffFacts()
+	req.HandoffCapabilityID = e.handoffCapability()
 	req.HandoffMatter = e.handoffMatter()
 	if !d.HasCompleteBasis() {
 		// A663, A581, A590 (interim, relayed): an ESCALATE reached before the evidence and the policy were evaluated is recorded with its basis null, keyed by the turn. A request that names no
@@ -599,16 +571,12 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 	return d, trace
 }
 
-// handoffFacts is what an ESCALATE says of its handoff (EXE-18; REQ-TRU-010): the capability it is about, the step's own or the one the intent asks for, and, when it was reached on a step of the pack's
-// escalation plan, the disposition that step follows, so that it is never a second handoff. The Recorder checks that disposition and refuses one that is not this intent's (INV-25).
-func (e *evaluation) handoffFacts() (capabilityID, stepOf string) {
+// handoffCapability is the capability an ESCALATE is about (EXE-18; REQ-TRU-010): the step's own, or the one the intent asks for.
+func (e *evaluation) handoffCapability() string {
 	if e.step == nil {
-		return e.intent.RequestedCapability, ""
+		return e.intent.RequestedCapability
 	}
-	if e.svc.Escalation != nil && e.svc.Escalation.Contains(e.step.capabilityID) {
-		stepOf = e.step.disposition
-	}
-	return e.step.capabilityID, stepOf
+	return e.step.capabilityID
 }
 
 // recordRefusal records a REJECT of T1 to T11 that no step recorded itself (A680, A1955, interim, relayed; A574, A581, A590; EC-E16, INV-25): once, through the Recorder, before it is

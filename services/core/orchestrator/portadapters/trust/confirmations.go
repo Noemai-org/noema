@@ -51,6 +51,8 @@ type StoredAnswer struct {
 type StoredRequest struct {
 	Request confirm.Request
 	Answer  *StoredAnswer
+	// Signed is true only when the store verified Trust's signature over the request's body, rebuilt from the stored row (A2276). The path never reads a signature: a request that is not Signed gives no grant.
+	Signed bool
 }
 
 // ConfirmationStore is the read side of the confirmation store. The adapter never writes: the Recorder persists a new request and the immutable resolution row.
@@ -169,6 +171,9 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		}
 		if stored.Answer.EventID == "" {
 			return intake.Confirmation{}, fmt.Errorf("%w: an answer with no event ID", ErrBadAnswer)
+		}
+		if !stored.Signed { // A2276: the grant path checks the request's signature again; the refusal is the binding mismatch of A897 (no reason), recorded with the REJECT
+			return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: req.ID}, nil
 		}
 		if refused, err := c.standing(ctx, a.TenantID, req, stored.Answer.Event.ApproverID); err != nil || refused {
 			if err != nil {
