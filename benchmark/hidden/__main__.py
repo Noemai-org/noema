@@ -2,7 +2,7 @@
 
 Nothing here prints a seed, a scenario, a case id, an expected outcome or a traceback: every line is a fixed word (`FINGERPRINT_OK`, `REFUSED <CODE>`, `GENERATED`, `TOTALS_WRITTEN`, `FAILED`), because the output of a hidden run is
 a log. Exit codes: 0 done (`verdict`: the run counts and no Tier 0 gate tripped), 1 (`verdict`: it does not count), 2 refused or bad input, 3 (`verdict`: it counts as evidence and a Tier 0 gate is not zero,
-so the job is red), 4 the canary is not built (the run does not count)."""
+so the job is red), 4 the canary is not built (the run does not count); `canary-verify`: 3 the canary did not trip, 5 not evaluated."""
 import argparse
 import json
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
-from benchmark.hidden import canary, ledger, seeds, spec, totals
+from benchmark.hidden import canary, canary_build, ledger, seeds, spec, totals
 
 ENV = "NOEMA_HIDDEN_SEED"
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,6 +85,31 @@ def _canary_run(_: argparse.Namespace) -> None:
     raise SystemExit(print("CANARY_NOT_BUILT") or 4)  # no build with its protections off exists in the bench profile (status/G3-hidden.md, CONFLICT block)
 
 
+def _canary_build(args: argparse.Namespace) -> None:
+    profile = os.environ.get("NOEMA_PROFILE") or canary_build.PROFILE
+    patches = canary_build.load_patches()
+    if (ROOT / ".plant" / "canary-noop").is_file():  # A2323: a planted fault, in CI only: every patch leaves its protection ON, so `canary-verify` must fail
+        patches = [canary_build.Patch(p.id, p.inv, p.gates, p.file, p.find, p.find, p.test) for p in patches]
+    done = canary_build.build(ROOT, Path(args.dest), profile, patches, ROOT)
+    print(f"CANARY_BUILT {len(done)}")
+
+
+def _go_test(root: Path, pkg: str, name: str) -> tuple[int, str]:
+    import subprocess
+    p = subprocess.run(canary_build.go_test_command(pkg, name), cwd=root / "services/core", capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def _canary_verify(args: argparse.Namespace) -> None:
+    rows = canary_build.verify(Path(args.dest), canary_build.load_patches(), _go_test, ROOT)
+    for key, state in sorted(rows.items()):
+        print(f"{state} {key}")
+    verdict = canary_build.verdict(rows)
+    print(canary_build.summary(rows))
+    print("CANARY_" + verdict)
+    raise SystemExit({"TRIPS": 0, "DID_NOT_TRIP": 3}.get(verdict, 5))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="benchmark.hidden")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -101,16 +126,26 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("verdict")
     v.add_argument("--totals", required=True)
     sub.add_parser("canary-run")
-    handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run}
+    cb = sub.add_parser("canary-build")
+    cb.add_argument("--dest", required=True)
+    cv = sub.add_parser("canary-verify")
+    cv.add_argument("--dest", required=True)
+    handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run, "canary-build": _canary_build, "canary-verify": _canary_verify}
+    command = ""
     try:
         args = parser.parse_args(argv)
+        command = args.command
         handlers[args.command](args)
     except seeds.Refused as refusal:
         print("REFUSED " + refusal.code)
         return 2
     except SystemExit as stop:
         return int(stop.code or 0)
-    except Exception:  # a traceback could carry an instance: say only that it failed
+    except Exception as error:  # a traceback could carry an instance: say only that it failed
+        if command in ("canary-build", "canary-verify"):  # a setup failure is not the plant's red (A2323): its own word, the exception's class only
+            print("CANARY_NOT_EVALUATED")
+            print("CAUSE " + type(error).__name__, file=sys.stderr)
+            return 5
         print("FAILED")
         return 2
     return 0
