@@ -94,6 +94,8 @@ class JsonClient:
                 envelope = json.loads(raw).get("error", {})
             except (ValueError, AttributeError):
                 envelope = {}
+            if not isinstance(envelope, dict):  # a mock target's error is a plain text
+                envelope = {"message": envelope}
             raise HttpError(error.code, str(envelope.get("code", "UNKNOWN")), str(envelope.get("message", ""))[:200]) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
             raise TransportError(f"{method} {path}: {type(error).__name__}") from None

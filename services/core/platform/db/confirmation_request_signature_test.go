@@ -1,6 +1,6 @@
 package db_test
 
-// SEC-21-1b, migration 0220 (A2276; REQ-SEC-005, REQ-TRU-009, REQ-SEC-004; INV-03, INV-12; SoT §47.4, F-5): confirmation_request holds Trust's signature over the request in two columns, signature and
+// SEC-21-1b, migration 0229 (A2276; REQ-SEC-005, REQ-TRU-009, REQ-SEC-004; INV-03, INV-12; SoT §47.4, F-5): confirmation_request holds Trust's signature over the request in two columns, signature and
 // sig_key_id, written with the row. The database cannot check an Ed25519 signature for this table; it checks the form, that the two are both set or both null, and (migration 0032) that the row is
 // immutable, so a signature cannot be added to, moved or removed from a stored request. A row with neither column is a valid row (one written before the migration): refusing it is Trust's code. Real
 // PostgreSQL and real Trust logins. All data is SYNTHETIC.

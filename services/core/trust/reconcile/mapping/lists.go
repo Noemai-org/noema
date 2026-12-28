@@ -77,7 +77,7 @@ func checkListRow(r rowSpec, rsScope, extra predicate.Scope, known map[string]bo
 		if !ok {
 			return listSpec{}, fmt.Errorf("entity %s has no field %q", r.Entity, name)
 		}
-		if spec.Path == "" || spec.AnyOf != "" || spec.Where != nil || spec.Value != "" {
+		if spec.Path == "" || spec.AnyOf != "" || spec.Where != nil || spec.Value != "" || spec.SameAs != nil {
 			return listSpec{}, fmt.Errorf("%s.%s: a list field has a path (and a map for an enum), and nothing else", r.Entity, name)
 		}
 		f := listField{path: spec.Path, typ: typ}

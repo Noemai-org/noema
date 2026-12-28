@@ -80,6 +80,7 @@ func (s *reqSink) Expired(_ context.Context, _ pgx.Tx, e trustpg2.ExpiredEvent) 
 
 type reqWorld struct {
 	keys  *granttest.Keys // Trust's keys: they sign the requests Open makes and the stores verify with them (A2276)
+	dsn   string
 	admin *pgxpool.Pool
 	clk   *clock.Manual
 	sink  *reqSink
@@ -110,7 +111,7 @@ func newReqWorld(t *testing.T) *reqWorld {
 	mk := func(tenant string) trustpg2.Requests {
 		return trustpg2.Requests{Pool: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), IDs: ids.New(clk, nil), Events: sink, Verifier: keys.V}
 	}
-	return &reqWorld{keys: keys, admin: admin, clk: clk, sink: sink, a: mk("ten_aa"), b: mk("ten_bb")}
+	return &reqWorld{keys: keys, admin: admin, dsn: dsn, clk: clk, sink: sink, a: mk("ten_aa"), b: mk("ten_bb")}
 }
 
 func reqBinding(plan string) confirm.BindingInput {

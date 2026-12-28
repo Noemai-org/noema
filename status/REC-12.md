@@ -77,3 +77,15 @@ Overlap with #1516 (`git diff origin/main...origin/integ/gw1`): none of `record/
 - Exact next step: a command that publishes anchors and one that runs the auditor's export and check. Until then a real tenant has no anchor and the result is `NONE`.
 - Open questions (owner): whether a bundle with an `UNTRUSTED_KEY` finding may be exported (Founders); a size limit of the anchor set (Architect).
 - Do not touch: `record/chain`, `record/anchor`.
+
+# Session 2026-12-25 15:02 WAT · REC-12 · G2 · EL's findings on noema#1540
+
+## Session summary
+- What changed (noema#1830): two different anchor documents for one version are refused (`86e8da5a1`, `748d63597`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

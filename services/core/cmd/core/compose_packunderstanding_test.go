@@ -54,7 +54,7 @@ func TestEachBoundPackGetsItsOwnGateRequiredSlotsRuleSetAndMapping(t *testing.T)
 	set := realSet(t)
 	got := map[string]packParts{}
 	for _, ref := range set.Refs() {
-		p, err := loadPackParts(set, ref, testPackLimits, nil)
+		p, err := loadPackParts(set, ref, testPackLimits)
 		if err != nil {
 			t.Fatalf("%s: %v", ref, err)
 		}
@@ -80,11 +80,11 @@ func TestEachBoundPackGetsItsOwnGateRequiredSlotsRuleSetAndMapping(t *testing.T)
 
 func TestAPackWhoseSetRefDisagreesWithItsOwnReferenceIsRefused(t *testing.T) {
 	set := realSet(t)
-	if _, err := loadPackParts(set, firstNext, testPackLimits, nil); err == nil {
+	if _, err := loadPackParts(set, firstNext, testPackLimits); err == nil {
 		t.Fatal("a ref the set does not hold was built")
 	}
 	// the pack file's version must be of the set ref's major: the first pack holds the 1.x.y pack
-	p, err := loadPackParts(set, firstSet, testPackLimits, nil)
+	p, err := loadPackParts(set, firstSet, testPackLimits)
 	if err != nil || p.SetRef != firstSet {
 		t.Fatalf("%v %+v", err, p)
 	}
@@ -93,7 +93,7 @@ func TestAPackWhoseSetRefDisagreesWithItsOwnReferenceIsRefused(t *testing.T) {
 func TestTheRegistryChoosesTheDeclaredPackOfTheSessionsTenantOnly(t *testing.T) {
 	set := realSet(t)
 	reg := newPackRegistry(packParts{Ref: "legacy@1.0.0", Required: fixedRequiredNone{}})
-	if err := reg.bind(map[string]packset.Set{"ten_two": set}, testPackLimits, nil, func(tenant string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil }); err != nil {
+	if err := reg.bind(map[string]packset.Set{"ten_two": set}, testPackLimits, func(tenant string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	for declared, want := range map[string]string{firstFull: firstFull, "acct@1.0.0": "acct@1.0.0"} {
@@ -119,7 +119,7 @@ func TestATenantBoundToOnePackNeedsNoDeclarationAndOnlyThatPackIsSelectable(t *t
 	set := realSet(t)
 	reg := newPackRegistry(packParts{Ref: "legacy@1.0.0", Required: fixedRequiredNone{}})
 	one := soloSet(t, set, firstSet)
-	if err := reg.bind(map[string]packset.Set{"ten_one": one}, testPackLimits, nil, func(tenant string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil }); err != nil {
+	if err := reg.bind(map[string]packset.Set{"ten_one": one}, testPackLimits, func(tenant string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := reg.Select("ten_one", ""); err != nil || p.Ref != firstFull {

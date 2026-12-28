@@ -80,6 +80,9 @@ type AnswerInput struct {
 	StandingLabel string
 	// ApprovalJTI is the once-only id of the approval token that earned an ACCEPT (TRU-15); empty when no token was used. The database keeps it unique per tenant.
 	ApprovalJTI string
+	// Approval is what the evidence of that token showed (TRU-15), for the Record; nil when no token was used. Only an ACCEPT with a token id carries it, and its binding hash must be the
+	// stored request's: anything else is refused and nothing is stored.
+	Approval *confirm.ApprovalFacts
 	// There is no time field: answered_at is the database's now() (A368 (ii)). The store records the roles as the session gave them and does not re-check eligibility: the route is the check.
 }
 
@@ -89,7 +92,8 @@ type (
 	ReceivedEvent struct {
 		TenantID, CorrelationID, RequestID, EventID, ApproverID, ApproverKind string
 		Accepted                                                              bool
-		StandingLabel                                                         string // A1787: set only when the synthetic standing source answered
+		Approval                                                              *confirm.ApprovalFacts // nil when the answer was admitted without approval evidence
+		StandingLabel                                                         string                 // A1787: set only when the synthetic standing source answered
 	}
 	// RefusedEvent is a refused answer attributable to a verified principal (A1789): SECURITY_EVENT CONFIRMATION_REFUSED.
 	RefusedEvent struct {
@@ -345,6 +349,9 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if !kindRe.MatchString(a.ApproverKind) {
 		return "", ErrRequestForm
 	}
+	if (a.Approval == nil) != (a.ApprovalJTI == "") || (a.Approval != nil && (!a.Approval.Valid() || a.Response != confirm.Accept)) { // a token is stored with its evidence, or neither is
+		return "", ErrRequestForm
+	}
 	roles := make([]string, 0, len(a.Roles))
 	for _, role := range a.Roles {
 		if !safeRe.MatchString(role) {
@@ -373,7 +380,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
 	}
 	// A2276: the answer is taken only for a request Trust signed. The signature is checked against the body rebuilt from this very row, in the answer's own transaction. A request with none (also one made
-	// before migration 0220), another body's, a key Trust does not hold, or a store with no verifier is refused: the answer's transaction is dropped, and the refusal is recorded in its own (once for each
+	// before migration 0229), another body's, a key Trust does not hold, or a store with no verifier is refused: the answer's transaction is dropped, and the refusal is recorded in its own (once for each
 	// principal and request) as CONFIRMATION_REFUSED of reason CONFIRMATION_BINDING_MISMATCH.
 	if !r.signatureOK(grants.ConfirmationRequestBody{TenantID: a.TenantID, PrincipalID: principal, RequesterID: requester, IntentID: intent, ConfirmationRequestID: a.RequestID, BindingHash: binding,
 		ApprovalPacketHash: packet, CapabilityID: capability, ApproverRequirement: requirement, ExpiresAt: grants.RequestExpiry(expires)}, sig, kid) {
@@ -382,6 +389,9 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 			return "", errors.Join(ErrRequestSignature, nerr)
 		}
 		return "", ErrRequestSignature
+	}
+	if a.Approval != nil && a.Approval.BindingHash != binding {
+		return "", fmt.Errorf("%w: the approval is for another action", ErrRequestConflict)
 	}
 	// REQ-TRU-017 (a), INV-25: a second line behind the route. Only a SELF request is answered by its requester; for any other requirement the requester, and a request that does not name one,
 	// answer nothing (the same rule as trust/confirm). The refusal is read in the answer's own transaction, so no answer can slip in between.
@@ -407,7 +417,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return stored, nil
 	}
 	if err := r.Events.Received(ctx, tx, ReceivedEvent{TenantID: a.TenantID, CorrelationID: correlation, RequestID: a.RequestID, EventID: event, ApproverID: a.ApproverID, ApproverKind: a.ApproverKind,
-		Accepted: a.Response == confirm.Accept, StandingLabel: a.StandingLabel}); err != nil {
+		Accepted: a.Response == confirm.Accept, Approval: a.Approval, StandingLabel: a.StandingLabel}); err != nil {
 		return "", fmt.Errorf("trustpg2: record CONFIRMATION_RECEIVED: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
