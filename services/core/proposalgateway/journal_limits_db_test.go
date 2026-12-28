@@ -72,7 +72,7 @@ func withLimits(w dbWorld, l Limits) dbWorld {
 }
 
 func TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended(t *testing.T) {
-	w := withLimits(newDBWorld(t), Limits{AgentRequests: 2, AgentWindow: 10 * time.Minute, TargetDenials: 1000, DenialWindow: time.Hour})
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 2, AgentWindow: 10 * time.Minute, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	ctx := context.Background()
 	if _, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_FIRST1", h1, s1)); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended(t *testing.T) {
 }
 
 func TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents(t *testing.T) {
-	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 2, DenialWindow: 30 * time.Minute})
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 2, DenialWindow: 30 * time.Minute, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	ctx := context.Background()
 	const target, other = "work.item:IT-7", "work.item:IT-8"
 	sig := func(c string) string { return "sha256:" + repeat(c) }
@@ -197,7 +197,7 @@ func TestTheAgentsRateIsCountedUnderTheAgentsLock(t *testing.T) {
 func TestKParallelAgentsOfOnePrincipalCannotPassTheDenialThrottle(t *testing.T) {
 	const limit = 2
 	const k = limit + 3
-	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: limit, DenialWindow: time.Hour})
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: limit, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	ctx := context.Background()
 	const target = "work.item:IT-9"
 	sig := func(i int) string { return "sha256:" + repeat(string("bcdef789"[i])) } // hex, as a real signature hash
@@ -295,13 +295,13 @@ func TestTheDenialThrottleIsCountedUnderTheLockOfThePrincipalAndTheTarget(t *tes
 // a received proposal (the receipt already counts), a Mode 1 refusal, another principal's or another agent's. At the limit AgentRate and Receive both refuse,
 // and nothing is appended; past the window nothing counts. CI only: the setup appends.
 func TestA1725TheAgentsRateCountsEveryRequestThatReachedSettle(t *testing.T) {
-	w := withLimits(newDBWorld(t), Limits{AgentRequests: 5, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour})
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 5, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	ctx := context.Background()
 	stored := chain.StoredKind("end_user") + ":usr_SYNTH01" // the principal as the gate's refusal stores it
 	rate := func() error { return w.j.AgentRate(ctx, "ten_aa", "agt_SYNTH01", stored, w.clk.Now()) }
 	sec := func(agent, kind, corr string) {
 		if err := w.j.Security(ctx, SecurityEvent{TenantID: "ten_aa", CorrelationID: corr, PrincipalKind: "end_user", PrincipalID: "usr_SYNTH01", AgentID: agent,
-			Kind: kind, Code: "SESSION_INVALID"}); err != nil {
+			Kind: kind, Code: "SESSION_INVALID", At: w.clk.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -346,7 +346,7 @@ func TestA1725TheAgentsRateCountsEveryRequestThatReachedSettle(t *testing.T) {
 		t.Fatal("a receipt at the limit was appended")
 	}
 	// Past the window nothing counts, the refusals included, even at a rate of one.
-	one := withLimits(w, Limits{AgentRequests: 1, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour})
+	one := withLimits(w, Limits{AgentRequests: 1, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	if err := one.j.AgentRate(ctx, "ten_aa", "agt_SYNTH01", stored, w.at(time.Hour+time.Second)); err != nil {
 		t.Fatalf("after the window: %v", err)
 	}

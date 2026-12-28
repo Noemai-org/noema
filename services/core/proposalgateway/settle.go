@@ -6,7 +6,9 @@ package proposalgateway
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
 	"github.com/Noemai-org/noema/services/core/edge/session"
@@ -15,9 +17,10 @@ import (
 )
 
 // settle decides what a request verify refused is answered with, the Record first. A signature the Record already holds a refusal for is answered with that
-// refusal, whatever the list says now. Otherwise a body outside the contract is the gate's refusal (INTENT_REJECTED_AT_GATE, SHAPE), any other refusal after
-// the session is a SECURITY_EVENT of its kind (A1510 item 2), and a request whose Authorization header fails is refused unrecorded (it has no session). A Record that cannot take the event makes the answer UNDETERMINED, never a refusal the Record does not hold. nil means the request
-// verified and its signature was never refused.
+// refusal, whatever the list says now. Otherwise a body outside the contract is the gate's refusal (INTENT_REJECTED_AT_GATE, SHAPE), and a body that names an
+// identity is also a PRINCIPAL_OVERRIDE_ATTEMPT (A1497 item 1, A1683); any other refusal after the session is a SECURITY_EVENT of its kind (A1510 item 2); a
+// request whose Authorization header fails is refused unrecorded (it has no session). A Record that cannot take the event makes the answer UNDETERMINED, never a
+// refusal the Record does not hold (A1679; A1518 + AGENTS §3b, BO2 merge decision 1). nil means the request verified and its signature was never refused.
 func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure, correlationID string) *Refusal {
 	if v.SignatureSHA256 != "" {
 		code, found, err := g.c.Journal.RefusedSignature(ctx, in.Agent.Tenant, v.SignatureSHA256)
@@ -28,6 +31,11 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 			return answerFor(code)
 		}
 	}
+	if signedRequest(f) {
+		if r := g.overSignedLimit(ctx, in); r != nil {
+			return r
+		}
+	}
 	switch {
 	case f == nil:
 		return nil
@@ -35,14 +43,11 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 		if err := g.c.Admit.Reject(ctx, v.Session, correlationID, []understanding.Reason{understanding.ReasonShape}); err != nil {
 			return undetermined("RECORD_INTEGRITY_FAILURE")
 		}
-		return f.r
-	case f.kind == "":
+	}
+	if f.kind == "" {
 		return f.r
 	}
-	if err := g.c.Journal.Security(ctx, securityOf(in, v, correlationID, f.kind, f.recorded())); err != nil {
-		return undetermined("RECORD_INTEGRITY_FAILURE")
-	}
-	return f.r
+	return g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, f.kind, f.r, f.recorded())
 }
 
 // underRate is the agent's rate (A1725, case 33), checked first: before settle reads or appends anything, so every request of the agent that reaches settle
@@ -64,10 +69,23 @@ func (g *Gateway) underRate(ctx context.Context, in Inbound, f *failure) *Refusa
 	return nil
 }
 
-// recordedRefusal records r through w as a SECURITY_EVENT of kind on the request's signature, then answers it; UNDETERMINED if the Record cannot take it.
-// Under a hold, w is the Held, so the event is written on the hold's connection (A1727).
-func (g *Gateway) recordedRefusal(ctx context.Context, w securityWriter, in Inbound, v Verified, correlationID, kind string, r *Refusal) *Refusal {
-	if err := w.Security(ctx, securityOf(in, v, correlationID, kind, r.Code)); err != nil {
+// recordedRefusal records r through w (the request's Held while it holds its key, so on the hold's connection, A1727) as a SECURITY_EVENT of kind on the request's signature, under the internal code (r's own when code is empty), then answers it;
+// UNDETERMINED if the Record cannot take it. An event the per-agent limit drops (A1510 item 2, BEN-39 P7b) is logged with the correlation and the kind only
+// (AGENT-13), and the refusal is answered as it is.
+func (g *Gateway) recordedRefusal(ctx context.Context, w securityWriter, in Inbound, v Verified, correlationID, kind string, r *Refusal, code string) *Refusal {
+	recorded := r.Code
+	if code != "" {
+		recorded = code
+	}
+	err := w.Security(ctx, g.securityOf(in, v, correlationID, kind, recorded))
+	switch {
+	case errors.Is(err, ErrSecurityEventsLimited):
+		slog.Info("agent security event suppressed by the per-agent limit", "correlation_id", correlationID, "kind", kind)
+		if slices.Contains(signedKinds, kind) { // its evaluated result is not in the Record: it is not the answer (A1518; BO2 merge decision 4)
+			return refusedAgentRate
+		}
+	case err != nil:
+		slog.Warn("agent security event not recorded", "correlation_id", correlationID, "kind", kind)
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	return r
@@ -79,7 +97,7 @@ const kindInFlight = "IDEMPOTENCY_COLLISION"
 // inFlight records PROPOSAL_IN_FLIGHT, then answers it (A1679, EL on noema#1588: a refusal after a valid session is recorded). The event names no signature:
 // TRY_LATER is the class whose identical request may succeed unchanged (errors.v5), so the identical request must never be answered again from the Record.
 func (g *Gateway) inFlight(ctx context.Context, w securityWriter, in Inbound, correlationID string) *Refusal {
-	return g.recordedRefusal(ctx, w, in, Verified{}, correlationID, kindInFlight, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT"))
+	return g.recordedRefusal(ctx, w, in, Verified{}, correlationID, kindInFlight, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT"), "")
 }
 
 // Oversized answers a body over the agent routes' limit (A1679, EL on noema#1588). The agent session verified, so the refusal is recorded before it is answered:
@@ -93,13 +111,37 @@ func (g *Gateway) Oversized(ctx context.Context, a session.AgentPrincipal, h htt
 	if params, err := proposalsig.ParseHeader(h.Values(proposalsig.Header)); err == nil {
 		v.SignatureSHA256 = sigHash(params.Signature)
 	}
-	return g.recordedRefusal(ctx, g.c.Journal, Inbound{Agent: a}, v, correlationID, kindSignatureInvalid, refusedRequest("INPUT_INVALID"))
+	return g.recordedRefusal(ctx, g.c.Journal, Inbound{Agent: a}, v, correlationID, kindSignatureInvalid, refusedRequest("INPUT_INVALID"), "")
 }
 
-// securityOf is the SECURITY_EVENT of one refusal: the token's tenant, principal and agent (the session the edge verified), the signature's hash and the code.
-func securityOf(in Inbound, v Verified, correlationID, kind, code string) SecurityEvent {
+// signedRequest is true when the agent's key signed the request: it verified, or verify refused it after the signature held (a body fault, or a kind of the
+// signed class). A request refused before the signature held, or with no session, is not.
+func signedRequest(f *failure) bool {
+	return f == nil || f.shape || slices.Contains(signedKinds, f.kind)
+}
+
+// overSignedLimit refuses a request the agent's key signed while the agent's signed class of SECURITY_EVENTs is over its limit, before it is evaluated (A1510
+// item 2 against A1518, AGENT-20: BO2 merge decision 4). An event over the limit may be dropped, but then no signed request of the agent is answered with an
+// evaluated result until the class is below its limit again. The unsigned class is never read here, so a stolen token that fills it blocks none of the agent's
+// signed requests (A1683). A Record that cannot answer is UNDETERMINED. The read takes no lock: two requests that both read the class below its limit are
+// caught when their events are appended (recordedRefusal).
+func (g *Gateway) overSignedLimit(ctx context.Context, in Inbound) *Refusal {
+	over, err := g.c.Journal.SecurityLimited(ctx, in.Agent.Tenant, in.Agent.AgentID, g.c.Now().UTC())
+	if err != nil {
+		return undetermined("RECORD_INTEGRITY_FAILURE")
+	}
+	if over {
+		slog.Info("agent request refused while its signed security events are over the per-agent limit", "agent_id", in.Agent.AgentID)
+		return refusedAgentRate
+	}
+	return nil
+}
+
+// securityOf is the SECURITY_EVENT of one refusal: the token's tenant, principal and agent (the session the edge verified), the signature's hash, the code
+// and the gateway's time (INV-21).
+func (g *Gateway) securityOf(in Inbound, v Verified, correlationID, kind, code string) SecurityEvent {
 	return SecurityEvent{TenantID: in.Agent.Tenant, CorrelationID: correlationID, PrincipalKind: in.Agent.PrincipalType, PrincipalID: in.Agent.ID, Kind: kind,
-		AgentID: in.Agent.AgentID, SignatureSHA256: v.SignatureSHA256, Code: code}
+		AgentID: in.Agent.AgentID, SignatureSHA256: v.SignatureSHA256, Code: code, At: g.c.Now().UTC()}
 }
 
 // answerFor is the refusal a recorded code is answered with again. A code this path never records is UNDETERMINED (fail closed).

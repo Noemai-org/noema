@@ -20,7 +20,7 @@ import (
 )
 
 // synthLimits are SYNTHETIC test values (AGENT-25), never the Founders'.
-var synthLimits = Limits{AgentRequests: 3, AgentWindow: 10 * time.Minute, TargetDenials: 2, DenialWindow: 30 * time.Minute}
+var synthLimits = Limits{AgentRequests: 3, AgentWindow: 10 * time.Minute, TargetDenials: 2, DenialWindow: 30 * time.Minute, SecurityEvents: 4, SecurityWindow: 15 * time.Minute}
 
 func TestEveryAgentEdgeLimitIsRequiredWithNoDefault(t *testing.T) {
 	if err := synthLimits.Valid(); err != nil {

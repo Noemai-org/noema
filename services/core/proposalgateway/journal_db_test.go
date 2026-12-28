@@ -39,7 +39,7 @@ type dbWorld struct {
 var dbT0 = time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
 
 // roomyLimits are SYNTHETIC limits no test of P6 reaches (AGENT-25): the journal refuses every receipt without limits (BEN-39 P7).
-var roomyLimits = Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour}
+var roomyLimits = Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour}
 
 func newDBWorld(t *testing.T) dbWorld {
 	t.Helper()
