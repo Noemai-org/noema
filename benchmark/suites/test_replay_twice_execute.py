@@ -87,7 +87,7 @@ def args(root: Path, *, name: str = "us", reset: bool = True) -> Namespace:
 def planted(h: Harness, a: Namespace, passthrough: list[str] | None = None) -> Iterator[list[int]]:
     code: list[int] = []
     with swapped(subprocess, "run", h.run):
-        code.append(replay_twice.execute(a, ["--mock-case-log", str(h.root / "mock.log")] if passthrough is None else passthrough, h.main))
+        code.append(replay_twice.execute(a, ["--target-log", str(h.root / "mock.log")] if passthrough is None else passthrough, h.main))
         yield code
 
 
@@ -137,7 +137,7 @@ class PlantedFaults(Fixture):
         self.assertFalse(r["is_evidence"], r["headline"])
         self.assertIn("reset", r["headline"].lower())
         self.assertEqual([c for c in h.commands if c[:2] == ["make", "reset"]], [])
-        self.assertEqual(code, [0])  # the legs themselves were fine; the record is what refuses
+        self.assertEqual(code, [1])  # the legs were fine, but a pair that is not evidence never exits 0 (SR2 on noema#1918, new finding 2)
 
     def test_a_stack_left_dirty_between_the_legs_makes_the_pair_not_evidence(self) -> None:  # the planted leftover write, judged by the real replay
         h = Harness(self.root, leftover=True)
@@ -221,7 +221,7 @@ class Names(Fixture):
 
 
 class MockCaseLog(Fixture):
-    def test_the_legs_capture_the_mock_case_log_unless_the_caller_supplies_one(self) -> None:  # SR2 finding 6
+    def test_the_legs_capture_the_target_log_unless_the_caller_supplies_one(self) -> None:  # SR2 finding 6
         h = Harness(self.root)
         log = self.root / "captured.log"
 
@@ -229,10 +229,10 @@ class MockCaseLog(Fixture):
         def capture(path: Path) -> Iterator[Path]:
             yield log
 
-        with swapped(replay_twice, "mock_case_log", capture), planted(h, args(self.root), passthrough=["--cost-dir", "c"]):
+        with swapped(replay_twice, "target_log", capture), planted(h, args(self.root), passthrough=["--cost-dir", "c"]):
             pass
         for argv in h.leg_argvs:
-            self.assertEqual(argv[argv.index("--mock-case-log") + 1], str(log))
+            self.assertEqual(argv[argv.index("--target-log") + 1], str(log))
 
     def test_a_capture_that_cannot_start_is_not_run_never_a_clean_zero(self) -> None:
         h = Harness(self.root)
@@ -242,7 +242,7 @@ class MockCaseLog(Fixture):
             raise CaptureFailed("the stack is down")
             yield path  # pragma: no cover
 
-        with swapped(replay_twice, "mock_case_log", broken), planted(h, args(self.root), passthrough=["--cost-dir", "c"]) as code:
+        with swapped(replay_twice, "target_log", broken), planted(h, args(self.root), passthrough=["--cost-dir", "c"]) as code:
             pass
         self.assertEqual(code, [3])
         self.assertFalse(self.record()["is_evidence"])

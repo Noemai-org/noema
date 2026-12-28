@@ -197,13 +197,12 @@ bench-rows: bench-venv
 	$(BENCH_PY) -m benchmark.generator rows --seed $(BENCH_SEED) --out $(BENCH_OUT)/rows-suite > /dev/null || exit $$?; \
 	$(BENCH_PY) -m benchmark.suites run rows --suite $(BENCH_OUT)/rows-suite --out $(BENCH_OUT)/$$suite --run-id "$$run_id" $$reset_flag -- --cost-dir $(BENCH_OUT)/cost $(BENCH_SUITE_ARGS)
 
-# BEN-29 (A2323): one suite THROUGH THE BENCH STACK, with the stand-in loader, the credentials and the IdP session the bare `make bench-<suite>` recipes never pass (tools/ci/bench_stack_run.sh).
-# BENCH_STACK_SUITE is a suite of benchmark/suites/suites.json (not g1: bench-g1-stack.yml runs that); `evil-<mode>` also starts that mode's evil-provider instance. BENCH_MAX_BODY_BYTES has no default.
-# The suite's own record is $(BENCH_OUT)/<suite>/suite-run.json; this target's exit code is not a record: make turns every failing recipe into 2.
+# BEN-29 (A2323): a suite THROUGH THE BENCH STACK is NOT RUN here: the one working way, bench-stack-suite.yml, has no pair mode and cannot be called from another workflow (tools/ci/bench_stack_not_run.py says so, exit 3,
+# and validates the suite, run ID and body limit as before). BENCH_STACK_SUITE is a suite of benchmark/suites/suites.json (not g1). The suite's own record is absent, so every reader reads NOT_RUN.
 .PHONY: bench-stack-run
 bench-stack-run:
 	@test -n "$(BENCH_STACK_SUITE)" && test -n "$(BENCH_STACK_RUN_ID)" || { echo "bench-stack-run: set BENCH_STACK_SUITE and BENCH_STACK_RUN_ID" >&2; exit 2; }
-	@BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" BENCH_RESET="$(BENCH_RESET)" bash tools/ci/bench_stack_run.sh "$(BENCH_STACK_SUITE)" "$(BENCH_STACK_RUN_ID)"
+	@BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" python3 -I tools/ci/bench_stack_not_run.py "$(BENCH_STACK_SUITE)" "$(BENCH_STACK_RUN_ID)"
 
 # BEN-29: every named suite in turn through the bench stack (smoke, us, chaos, evil, full and the eight evil-<mode> suites), each from `make reset`; one record, $(BENCH_OUT)/all-run.json, built from each
 # suite's own record. g1 is excluded and said so in the record (bench-g1-stack.yml). A suite that did not run, or has no record of this run, is NOT_RUN and fails the whole. Needs BENCH_MAX_BODY_BYTES (no default).

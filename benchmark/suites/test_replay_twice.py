@@ -3,7 +3,7 @@ Only a clean run whose replay is IDENTICAL on every case is evidence; the record
 import unittest
 from pathlib import Path
 
-from benchmark.suites.replay_twice import record, replay_argv
+from benchmark.suites.replay_twice import record, refusal, replay_argv
 
 REPORT = {"verdict": "IDENTICAL", "full_coverage": True, "first": {"run_id": "full-1-a"}, "second": {"run_id": "full-1-b"}, "commit_sha": "abc", "seed": 7,
           "case_coverage": {"covered": 320, "of": 320}, "open_exclusions": []}
@@ -28,6 +28,17 @@ class Record(unittest.TestCase):
         self.assertFalse(r["is_evidence"])
         self.assertEqual(r["run_ids"], ["chaos-9-a", "chaos-9-b"])
         self.assertIn("NOT RUN", r["headline"])
+
+
+class Refusals(unittest.TestCase):
+    def test_a_mode_suite_is_refused_until_its_legs_run_in_the_stack_with_that_mode(self) -> None:  # SR2 on noema#1918, new finding 3
+        for name in ("evil-fabricated_amounts", "evil-decide_confident_wrong:intent", "evil-reassurance"):
+            self.assertIsNotNone(refusal(name), name)
+            self.assertIn("evil", refusal(name) or "")
+
+    def test_the_suites_that_can_be_replayed_are_not_refused(self) -> None:
+        for name in ("us", "chaos", "evil", "smoke", "full"):
+            self.assertIsNone(refusal(name), name)
 
 
 class Argv(unittest.TestCase):
