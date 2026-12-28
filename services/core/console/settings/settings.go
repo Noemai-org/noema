@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +62,23 @@ const (
 	EnvWriteTimeoutMS          = "NOEMA_CONSOLE_WRITE_TIMEOUT_MS"
 	EnvIdleTimeoutMS           = "NOEMA_CONSOLE_IDLE_TIMEOUT_MS"
 	EnvMaxHeaderBytes          = "NOEMA_CONSOLE_MAX_HEADER_BYTES"
+
+	// The write side (UI-08 slice 2). The console's only way to write is the ops process over mutual TLS: its address, the CA that signed its certificate, the console's own client certificate (a
+	// transport identity: it names the backend and never a person, and it is not a Noema signing key), the time one call may take, where an action's sign-in returns, and how long a begun action lives.
+	EnvOIDCActionRedirectURI = "NOEMA_CONSOLE_OIDC_ACTION_REDIRECT_URI"
+	EnvOpsURL                = "NOEMA_CONSOLE_OPS_URL"
+	EnvOpsCAFile             = "NOEMA_CONSOLE_OPS_CA_FILE"
+	EnvOpsClientCertFile     = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
+	EnvOpsClientKeyFile      = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
+	EnvOpsTimeoutMS          = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
+	EnvActionPendingSeconds  = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
+	// The three-part fresh-login policy (A2138.2): the age is EnvFreshLoginMaxAgeSeconds; these are the factors the token must name. Both required, no default.
+	EnvFreshAllowedAMR    = "NOEMA_CONSOLE_FRESH_LOGIN_ALLOWED_AMR"
+	EnvFreshPossessionAMR = "NOEMA_CONSOLE_FRESH_LOGIN_POSSESSION_AMR"
 )
+
+// ActionCallbackPath is the one path the identity provider returns to from a sign-in for an action.
+const ActionCallbackPath = "/console/v1/actions/callback"
 
 // CallbackPath is the one path the identity provider returns to.
 const CallbackPath = "/console/v1/login/callback"
@@ -83,6 +100,7 @@ const (
 type OIDC struct {
 	Issuer, ClientID, ClientSecretFile, RedirectURI, AuthorizeURL, TokenURL string
 	KeysFile, Alg, GroupsClaim, GroupMapFile                                string
+	ActionRedirectURI                                                       string
 }
 
 // Settings is every setting, once all are given and valid.
@@ -105,6 +123,10 @@ type Settings struct {
 
 	HeaderTimeout, ReadTimeout, WriteTimeout, IdleTimeout time.Duration
 	MaxHeaderBytes                                        int
+
+	OpsURL, OpsCAFile, OpsClientCertFile, OpsClientKeyFile string
+	OpsTimeout, ActionPending                              time.Duration
+	FreshAllowedAMR, FreshPossessionAMR                    []string
 }
 
 var (
@@ -121,7 +143,8 @@ func Names() []string {
 		EnvOIDCIssuer, EnvOIDCClientID, EnvOIDCClientSecretFile, EnvOIDCRedirectURI, EnvOIDCAuthorizeURL, EnvOIDCTokenURL, EnvOIDCKeysFile, EnvOIDCAlg, EnvOIDCGroupsClaim, EnvOIDCGroupMapFile,
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
 		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
-		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes}
+		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
+		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds, EnvFreshAllowedAMR, EnvFreshPossessionAMR}
 }
 
 // loader collects the first invalid setting by name; it never keeps a value.
@@ -223,7 +246,27 @@ func Load(get func(string) string) (Settings, error) {
 	s.WriteTimeout = l.millis(EnvWriteTimeoutMS)
 	s.IdleTimeout = l.millis(EnvIdleTimeoutMS)
 	s.MaxHeaderBytes = l.whole(EnvMaxHeaderBytes, 1<<20)
+	o.ActionRedirectURI = l.url(EnvOIDCActionRedirectURI, Real, ActionCallbackPath)
+	// A2138.3: the action's return address is the exact registered one, compared as text: the console's own origin as written in the login's return address, and the fixed path. No case folding,
+	// no trailing slash, no prefix, no wildcard.
+	if rr := mustParse(o.RedirectURI); rr != nil {
+		if o.RedirectURI != "https://"+rr.Host+CallbackPath {
+			l.bad(EnvOIDCRedirectURI, "must be exactly https://host:port"+CallbackPath)
+		} else if o.ActionRedirectURI != "https://"+rr.Host+ActionCallbackPath {
+			l.bad(EnvOIDCActionRedirectURI, "must be exactly the console's own origin and "+ActionCallbackPath+", character for character")
+		}
+	}
+	s.OpsURL, s.OpsCAFile, s.OpsClientCertFile, s.OpsClientKeyFile = l.opsURL(EnvOpsURL), get(EnvOpsCAFile), get(EnvOpsClientCertFile), get(EnvOpsClientKeyFile)
+	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
+	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 
+	s.FreshAllowedAMR, s.FreshPossessionAMR = l.factors(EnvFreshAllowedAMR), l.factors(EnvFreshPossessionAMR)
+	for _, f := range s.FreshPossessionAMR {
+		if !slices.Contains(s.FreshAllowedAMR, f) {
+			l.bad(EnvFreshPossessionAMR, "must list only factors that are also allowed")
+			break
+		}
+	}
 	if len(l.errs) == 0 { // the relations hold only between valid numbers
 		switch {
 		case s.SessionIdle > s.SessionAbsolute:
@@ -266,6 +309,40 @@ func (l *loader) url(name string, class Class, wantPath string) string {
 	}
 	if wantPath != "" && u.Path != wantPath {
 		l.bad(name, "must name the console's callback path")
+	}
+	return raw
+}
+
+var factorRe = regexp.MustCompile(`\A[A-Za-z0-9._:-]{1,64}\z`)
+
+// factors reads a comma-separated list of authentication factors: no empty item, no space, no repeat.
+func (l *loader) factors(name string) []string {
+	items := strings.Split(l.get(name), ",")
+	seen := map[string]bool{}
+	for _, f := range items {
+		if !factorRe.MatchString(f) || seen[f] {
+			l.bad(name, "must be a comma-separated list of distinct factor names with no space")
+			return nil
+		}
+		seen[f] = true
+	}
+	return items
+}
+
+func mustParse(raw string) *url.URL {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil
+	}
+	return u
+}
+
+// opsURL checks the address of the ops process: https only, whatever the class (the listener requires mutual TLS), a host and no path, user information, query or fragment.
+func (l *loader) opsURL(name string) string {
+	raw := l.get(name)
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		l.bad(name, "must be https://host:port with no path, user information, query or fragment")
 	}
 	return raw
 }

@@ -280,6 +280,8 @@ var Types = map[string]func() any{
 	"console-action-detail.v1#Stage":                                                    func() any { return new(ConsoleActionDetailV1Stage) },
 	"console-action-detail.v1#Stage/properties/kind":                                    func() any { return new(ConsoleActionDetailV1StageKind) },
 	"console-action-detail.v1#Stage/properties/state":                                   func() any { return new(ConsoleActionDetailV1StageState) },
+	"console-action-result.v1":                                                          func() any { return new(ConsoleActionResultV1) },
+	"console-action-start.v1":                                                           func() any { return new(ConsoleActionStartV1) },
 	"console-actions-list.v1":                                                           func() any { return new(ConsoleActionsListV1) },
 	"console-approvals-list.v1":                                                         func() any { return new(ConsoleApprovalsListV1) },
 	"console-capabilities.v1":                                                           func() any { return new(ConsoleCapabilitiesV1) },

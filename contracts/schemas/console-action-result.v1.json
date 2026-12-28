@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-action-result.v1.json",
+  "title": "Console action result (v1)",
+  "description": "UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 \u00a739, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carries no token, tenant, person or one-time ID (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The answer to one stop or one release of the kill switch (the tenant's own, with `capability` or `principal` scopes named in `scope`): applied, or refused with plain words. A stop needs no fresh login; a release does, and a certificate alone never releases (A2023). Nothing is closed, assigned or queued. When the ops process cannot be reached the page is told so with errors.v3, never with a guess.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "brake.engage",
+        "brake.clear"
+      ]
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "APPLIED",
+        "REFUSED"
+      ]
+    },
+    "text": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+    },
+    "refused": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "NOT_PERMITTED",
+                "STEP_UP_REQUIRED",
+                "TOKEN_REPLAYED",
+                "TOKEN_NOT_FOR_REQUEST",
+                "INVALID_CONFIG"
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "code",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "result",
+    "text",
+    "refused"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "result": {
+        "const": "APPLIED"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "then": {
+    "properties": {
+      "refused": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "refused": {
+        "not": {
+          "type": "null"
+        }
+      }
+    }
+  }
+}

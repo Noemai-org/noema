@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -55,6 +56,31 @@ func (r Role) Actions() []contracts.ConsoleCommonV1ActionKind {
 	return append([]contracts.ConsoleCommonV1ActionKind(nil), actions[r]...)
 }
 
+// permissionOf names the permission an action needs; ok is false for an action that is not one of the map's (the approver's answer of an approval is not).
+func permissionOf(k contracts.ConsoleCommonV1ActionKind) (string, bool) {
+	switch k {
+	case contracts.ConsoleCommonV1ActionKindModeChange, contracts.ConsoleCommonV1ActionKindBrakeEngage, contracts.ConsoleCommonV1ActionKindBrakeClear, contracts.ConsoleCommonV1ActionKindHandoffOpen:
+		return string(k), true
+	}
+	return "", false
+}
+
+// The permissions the enterprise's groups may carry (A2022): exactly the four writes of the ops role.
+var permissionNames = map[string]bool{"mode.change": true, "brake.engage": true, "brake.clear": true, "handoff.open": true}
+
+// ActionsFor returns the actions of the role that a person holding these permissions may start: an action that needs a permission is offered only with it; the approver's answer needs none of
+// this map's. The order is the role's.
+func (r Role) ActionsFor(permissions []string) []contracts.ConsoleCommonV1ActionKind {
+	var out []contracts.ConsoleCommonV1ActionKind
+	for _, k := range actions[r] {
+		need, mapped := permissionOf(k)
+		if !mapped || slices.Contains(permissions, need) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Contract is the role's value in console-common.v1.
 func (r Role) Contract() contracts.ConsoleCommonV1Role { return contracts.ConsoleCommonV1Role(r) }
 
@@ -65,10 +91,14 @@ const (
 )
 
 // Map is the group map. It is read once and never changes.
-type Map struct{ groups map[string]Role }
+type Map struct {
+	groups      map[string]Role
+	permissions map[string][]string
+}
 
 type file struct {
-	Groups map[string]json.RawMessage `json:"groups"`
+	Groups      map[string]json.RawMessage `json:"groups"`
+	Permissions json.RawMessage            `json:"permissions"`
 }
 
 // Load reads and checks the map. It refuses an unknown member, an unknown role, an empty or overlong group name, a duplicate group and a map that grants nothing.
@@ -77,7 +107,10 @@ func Load(r io.Reader) (*Map, error) {
 	if err != nil || len(raw) > maxFile {
 		return nil, errors.New("access: the group map cannot be read or is too large")
 	}
-	if err := noDuplicateGroups(raw); err != nil {
+	if err := noDuplicateGroups(raw, "groups"); err != nil {
+		return nil, err
+	}
+	if err := noDuplicateGroups(raw, "permissions"); err != nil {
 		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -111,11 +144,66 @@ func Load(r io.Reader) (*Map, error) {
 			return nil, fmt.Errorf("access: a group maps to a role that is not ops, approver or audit")
 		}
 	}
+	if len(f.Permissions) > 0 {
+		perms, err := loadPermissions(f.Permissions, m.groups)
+		if err != nil {
+			return nil, err
+		}
+		m.permissions = perms
+	}
 	return m, nil
 }
 
-// noDuplicateGroups refuses a group written twice: the decoder keeps the last of two, which would let a later line quietly change an earlier one.
-func noDuplicateGroups(raw []byte) error {
+// loadPermissions reads the permissions of the groups: every group named has a role, the role is ops, the list is not empty, every permission is one of the four and none is repeated.
+func loadPermissions(raw json.RawMessage, groups map[string]Role) (map[string][]string, error) {
+	var in map[string][]string
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&in); err != nil || in == nil {
+		return nil, errors.New("access: the permissions are not a map of groups to lists")
+	}
+	out := make(map[string][]string, len(in))
+	for g, list := range in {
+		role, ok := groups[g]
+		if !ok {
+			return nil, errors.New("access: a group with permissions has no role")
+		}
+		if role != Ops {
+			return nil, errors.New("access: only the ops role holds a permission to act")
+		}
+		if len(list) == 0 {
+			return nil, errors.New("access: a group names no permission")
+		}
+		seen := map[string]bool{}
+		for _, p := range list {
+			if !permissionNames[p] || seen[p] {
+				return nil, errors.New("access: a permission is unknown or repeated")
+			}
+			seen[p] = true
+		}
+		out[g] = slices.Clone(list)
+	}
+	return out, nil
+}
+
+// Permissions is the union of the permissions of the groups the map names, sorted and without repeat. A group the map does not name adds nothing, and a map with no permissions gives none (A2022).
+func (m *Map) Permissions(groups []string) []string {
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, g := range groups {
+		for _, p := range m.permissions[g] {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// noDuplicateGroups refuses a group written twice under one top-level key: the decoder keeps the last of two, which would let a later line quietly change an earlier one.
+func noDuplicateGroups(raw []byte, section string) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return errors.New("access: the group map is not the expected document")
@@ -125,7 +213,7 @@ func noDuplicateGroups(raw []byte) error {
 		if err != nil {
 			return errors.New("access: the group map is not the expected document")
 		}
-		if key != "groups" {
+		if key != section {
 			var skip json.RawMessage
 			if err := dec.Decode(&skip); err != nil {
 				return errors.New("access: the group map is not the expected document")

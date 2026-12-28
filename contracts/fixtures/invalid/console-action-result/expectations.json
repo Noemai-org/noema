@@ -1,0 +1,8 @@
+{
+  "applied_with_refusal.json": "type",
+  "refused_without_refusal.json": "not",
+  "kind_is_a_mode_change.json": "enum",
+  "carries_person.json": "additionalProperties",
+  "text_with_account_number.json": "pattern",
+  "result_unknown.json": "enum"
+}
