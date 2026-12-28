@@ -25,6 +25,7 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 - The candidate Ranker and Labeller exist as children (`ranker/`, `labeller/`), but no non-test code outside them imports them and no composition step was found, so the Candidates adapter is not wired into `cmd/core`. The Reader's state was not re-checked (see the Candidates section at the end).
 - Old open item: the sealed snapshot does not name its intent (a migration and contract change proposed in `status/TRU-07-evidence.md`).
 - TRU-14 handoffs and TRUST_REFUSED event are Backlog per tasks.csv.
+- `refusals.go` (`RefusalAdapter`, A2156) records a refusal with no admitted intent in one transaction with its count, and closes ended periods (`SweepDue`). If the count fails, the refusal is written on its own. `Port.Decide` uses it for a reference that names no intent and still returns the same error.
 
 ## Blockers and constraints
 

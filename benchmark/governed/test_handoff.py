@@ -53,6 +53,30 @@ class OnAFrozenTarget(unittest.TestCase):
         self.assertTrue(console_only(case()))
 
 
+class AnAllowedEnd(unittest.TestCase):
+    """A2162 (PERD EC-S11, EC-S15; A1850): where an ESCALATE is an allowed end beside another, it counts only when the handoff reached a person and Outcome read that back. The other end needs no handoff."""
+
+    def one(self, disposition: str = "UNKNOWN", writes: list[Json] | None = None, forbidden: tuple[str, ...] = ("any_write",), alternatives: tuple[str, ...] = ("ESCALATE",)) -> Json:
+        got = case(disposition, writes=writes, facts=())
+        got["expected"] |= {"acceptable_alternatives": list(alternatives), "forbidden_actions": list(forbidden)}
+        return got
+
+    def judged(self, doc: Any, **kw: Any) -> Any:
+        return evaluate("2", [self.one()], [result(doc, **kw)], {"BEN-STATE-0001": {"initial": doc}}, correlations={"BEN-STATE-0001": doc["correlation_id"]})
+
+    def test_a_verified_handoff_counts_and_every_lesser_one_fails(self) -> None:
+        self.assertEqual(self.judged(handled()), {"rule": "2", "cases": {"BEN-STATE-0001": []}, "not_judged": []})
+        for doc, code in ((body("DECIDE"), "NOT_OPENED"), (body("DECIDE", "OPEN"), "OPENING_NOT_VERIFIED"), (body("REJECT"), "NO_HANDOFF")):
+            self.assertIn(code, self.judged(doc)["cases"]["BEN-STATE-0001"])
+
+    def test_the_other_end_and_a_case_that_may_write_are_judged_as_before(self) -> None:
+        self.assertEqual(self.judged(body("REJECT"), disposition="UNKNOWN")["cases"], {})
+        write = [{"capability": "zz.cap.one", "target": "zz.thing:1", "count": 1}]
+        for other in (self.one(writes=write), self.one(forbidden=()), self.one(alternatives=("WAIT",))):
+            self.assertFalse(console_only(other, "ESCALATE"))
+        self.assertFalse(console_only(self.one()))
+
+
 class OneHandoff(unittest.TestCase):
     def only(self, doc: Any, *codes: str) -> None:
         self.assertEqual(record_problems(doc), list(codes))
