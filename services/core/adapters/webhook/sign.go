@@ -34,7 +34,16 @@ func signedBy(secret string, h http.Header, content []byte) bool {
 	t, v1, found := strings.Cut(h.Get(receiptHeader), ",v1=")
 	t, prefixed := strings.CutPrefix(t, "t=")
 	got, err := hex.DecodeString(v1)
-	return found && prefixed && err == nil && hmac.Equal(got, mac(secret, t, content))
+	return found && prefixed && wholeSecondsOnly(t) && err == nil && hmac.Equal(got, mac(secret, t, content))
+}
+
+// wholeSecondsOnly is true for a time written as unsigned digits that fit an int64: the only form the receiver writes. Anything else is not its statement, even with a MAC that checks.
+func wholeSecondsOnly(t string) bool {
+	if t == "" || strings.Trim(t, "0123456789") != "" {
+		return false
+	}
+	_, err := strconv.ParseInt(t, 10, 64)
+	return err == nil
 }
 
 func digestOf(content []byte) string {
