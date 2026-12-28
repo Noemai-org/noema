@@ -60,11 +60,11 @@ func TestTheWorkerIsStartedInOrderAndStoppedOnce(t *testing.T) {
 		log = append(log, "dial:"+c.Namespace)
 		return &fakeConn{log: &log}, nil
 	}
-	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, &workflows.EscalateActivities{})
+	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, timerOf(&workflows.LapseActivities{}))
 	if err != nil || rw == nil {
 		t.Fatalf("%v, %v", rw, err)
 	}
-	want := []string{"dial:noema", "worker:noema-core", "workflow:" + workflows.EscalateWorkflowName, "activities", "start"}
+	want := []string{"dial:noema", "worker:noema-core", "workflow:" + workflows.LapseWorkflowName, "activities", "start"}
 	if !reflect.DeepEqual(log, want) {
 		t.Fatalf("events %v, want %v", log, want)
 	}
@@ -81,7 +81,7 @@ func TestADialThatFailsBuildsNoWorker(t *testing.T) {
 	dial := func(context.Context, *WorkerConfig) (Connection, error) {
 		return nil, errors.New("dial tcp secret-host:7233: connection refused")
 	}
-	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, &workflows.EscalateActivities{})
+	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, timerOf(&workflows.LapseActivities{}))
 	if rw != nil || err == nil || len(log) != 0 {
 		t.Fatalf("%v, %v, %v", rw, err, log)
 	}
@@ -99,7 +99,7 @@ func TestAWorkerThatDoesNotStartClosesItsConnection(t *testing.T) {
 	dial := func(context.Context, *WorkerConfig) (Connection, error) {
 		return &fakeConn{log: &log, startErr: errors.New("poller failed for secret-host:7233")}, nil
 	}
-	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, &workflows.EscalateActivities{})
+	rw, err := startWorker(deadlineCtx(), cfgFor(), dial, timerOf(&workflows.LapseActivities{}))
 	if rw != nil || err == nil || !errors.Is(err, ErrWorkerNotStarted) || strings.Contains(err.Error(), "secret-host") {
 		t.Fatalf("%v, %v", rw, err)
 	}
@@ -108,16 +108,16 @@ func TestAWorkerThatDoesNotStartClosesItsConnection(t *testing.T) {
 	}
 }
 
-// No configuration, no activities, no dialer and no deadline are refused before anything is dialled.
+// No configuration, nothing to run, no dialer and no deadline are refused before anything is dialled.
 func TestStartWorkerRefusesWhatItCannotRun(t *testing.T) {
 	dialled := 0
 	dial := func(context.Context, *WorkerConfig) (Connection, error) { dialled++; return nil, errors.New("x") }
-	acts := &workflows.EscalateActivities{}
+	acts := timerOf(&workflows.LapseActivities{})
 	for name, call := range map[string]func() (*RunningWorker, error){
-		"no config":     func() (*RunningWorker, error) { return startWorker(deadlineCtx(), nil, dial, acts) },
-		"no activities": func() (*RunningWorker, error) { return startWorker(deadlineCtx(), cfgFor(), dial, nil) },
-		"no dialer":     func() (*RunningWorker, error) { return startWorker(deadlineCtx(), cfgFor(), nil, acts) },
-		"no deadline":   func() (*RunningWorker, error) { return startWorker(context.Background(), cfgFor(), dial, acts) },
+		"no config":      func() (*RunningWorker, error) { return startWorker(deadlineCtx(), nil, dial, acts) },
+		"nothing to run": func() (*RunningWorker, error) { return startWorker(deadlineCtx(), cfgFor(), dial) },
+		"no dialer":      func() (*RunningWorker, error) { return startWorker(deadlineCtx(), cfgFor(), nil, acts) },
+		"no deadline":    func() (*RunningWorker, error) { return startWorker(context.Background(), cfgFor(), dial, acts) },
 	} {
 		if rw, err := call(); rw != nil || !errors.Is(err, ErrWorkerNotStarted) {
 			t.Errorf("%s: %v, %v", name, rw, err)
@@ -125,5 +125,13 @@ func TestStartWorkerRefusesWhatItCannotRun(t *testing.T) {
 	}
 	if dialled != 0 {
 		t.Errorf("dialled %d times for refused calls", dialled)
+	}
+}
+
+// timerOf registers the one workflow of the core, the clarification timer (AMB-05), with these activities.
+func timerOf(a *workflows.LapseActivities) func(registry) {
+	return func(r registry) {
+		r.RegisterWorkflowWithOptions(workflows.ClarificationLapse, workflow.RegisterOptions{Name: workflows.LapseWorkflowName})
+		r.RegisterActivity(a)
 	}
 }

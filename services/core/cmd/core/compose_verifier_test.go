@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -30,12 +31,7 @@ import (
 func vEnv(t *testing.T, over map[string]string) Env {
 	t.Helper()
 	dir := outcomeKeyDir(t)
-	tok := filepath.Join(t.TempDir(), "case.token")
-	if err := os.WriteFile(tok, []byte("synthetic-runtime-token\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
 	m := map[string]string{
-		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_READ_TOKEN_FILE": tok,
 		EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	for k, v := range over {
@@ -63,7 +59,17 @@ func vIn(t *testing.T, tenants ...string) verifierIn {
 	t.Helper()
 	_, parts := sideParts(t, tenants...)
 	clk := clock.NewManual(time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC))
-	return verifierIn{Parts: parts, Clock: clk, IDs: ids.New(clk, nil), Pack: wpPack(t)}
+	return verifierIn{Parts: parts, Clock: clk, IDs: ids.New(clk, nil), Pack: wpPack(t), Effects: shippedEffects(t)}
+}
+
+// shippedEffects is one connector that reads the effect of each governed capability of the shipped pack.
+func shippedEffects(t *testing.T) map[string]effectread.Source {
+	t.Helper()
+	out := map[string]effectread.Source{}
+	for _, id := range governedCapabilities(t) {
+		out[id] = effectread.StubSource{}
+	}
+	return out
 }
 
 // With none of the six settings nothing is built and nothing new is named: the Execution side's own "verifier not built" stays.
@@ -99,11 +105,12 @@ func TestSomeVerifierSettingsNameTheMissingOnesInFixedText(t *testing.T) {
 	}
 }
 
-// The case settings are the reader's: with the verifier's settings given and the case's absent, the two case names are the gap.
-func TestWithoutTheCaseSettingsTheVerifierNamesThem(t *testing.T) {
-	e := vOver(vOver(vEnv(t, nil), "NOEMA_CASE_URL", ""), "NOEMA_CASE_READ_TOKEN_FILE", "")
-	s, gaps, err := completeVerifierSeam(e, vIn(t, "ten_aa"), writePathSeams{})
-	want := "execution: NOEMA_CASE_URL missing|execution: NOEMA_CASE_READ_TOKEN_FILE missing"
+// INV-04: a write is proved by reading its effect on the target, so with the verifier's settings given and no connector there is no verifier, and the gap says so.
+func TestWithNoConnectorThatReadsAnEffectTheVerifierIsNotBuiltAndSaysSo(t *testing.T) {
+	in := vIn(t, "ten_aa")
+	in.Effects = nil
+	s, gaps, err := completeVerifierSeam(vEnv(t, nil), in, writePathSeams{})
+	want := "execution: verifier: no connector reads an effect"
 	if err != nil || strings.Join(gaps, "|") != want || s.Verifier != nil {
 		t.Fatalf("verifier %v, gaps %q, err %v; want %q", s.Verifier, strings.Join(gaps, "|"), err, want)
 	}
@@ -113,7 +120,7 @@ func TestWithoutTheCaseSettingsTheVerifierNamesThem(t *testing.T) {
 func TestEverySettingBuildsTheVerifierPortAndTheWritePathStopsNamingIt(t *testing.T) {
 	in := wpEnv(wpIn(t, "ten_aa", "ten_bb"))
 	e := vEnv(t, nil)
-	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack}
+	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack, Effects: shippedEffects(t)}
 	seams, gaps, err := completeVerifierSeam(e, vi, in.Seams)
 	if err != nil || len(gaps) != 0 {
 		t.Fatalf("gaps %v, err %v", gaps, err)
@@ -202,49 +209,54 @@ func TestTheReceiptKeysAreTheExecutionRingsPublicKeys(t *testing.T) {
 	}
 }
 
-// INV-14: the pack's bindings give the outcome definition, the subject variable (the one SUBJECT source), the sources and the retry safety; the core names no capability.
+// INV-14: the pack's bindings give the outcome definition, the subject variable, the sources and the retry safety; the core names no capability. The four kinds of source are the fixture pack's.
 func TestThePacksBindingsGiveTheOutcomeDefinitionTheSubjectVariableAndTheSources(t *testing.T) {
-	p, err := wpPack(t)(Env{})
+	raw := workItemsPackBytes(t)
+	o, err := newPackOutcomes(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := newPackOutcomes(p.PackBytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := o.For(context.Background(), "ten_aa", firstPackID("cap.log_complaint_reference"))
+	logs := firstPackID("cap.log_complaint_reference")
+	got, err := o.For(context.Background(), "ten_aa", logs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Definition.OutcomeID != firstPackID("outcome.exception.complaint_logged") || got.Definition.SettleWindowSeconds != 30 || got.Definition.SuccessPredicate == "" ||
-		got.SubjectVariable != "subject_resource" || got.Capability.ID != firstPackID("cap.log_complaint_reference") || got.Capability.RetrySafety != "QUERYABLE_BY_KEY" {
+		got.SubjectVariable != "subject_resource" || got.Capability.ID != logs || got.Capability.RetrySafety != "QUERYABLE_BY_KEY" {
 		t.Fatalf("outcome %+v", got)
 	}
 	if got.Bindings["subject_resource"].Kind != request.FromSubject || got.Bindings["logical_resolution_epoch"].Kind != request.FromEpoch {
 		t.Errorf("bindings %+v", got.Bindings)
 	}
-	opened, err := o.For(context.Background(), "ten_aa", firstPackID("cap.create_escalation_case"))
+	opened, err := o.For(context.Background(), "ten_aa", packCap(t, raw, opensTarget))
 	if err != nil || opened.Bindings["intent_id"].Kind != request.FromIntentID {
 		t.Errorf("opened %+v, err %v", opened, err)
 	}
-	// A1316 (changes an assertion): the binding declares its subject variable, whatever its source. The route's is the SUBJECT, the evidence write's is the plan's case id.
-	routed, err := o.For(context.Background(), "ten_aa", firstPackID("cap.route_to_internal_owner"))
+	// A1316: the binding declares its subject variable, whatever its source. The route's is the SUBJECT, the evidence write's is the plan's case id.
+	routed, err := o.For(context.Background(), "ten_aa", packCap(t, raw, routesTarget))
 	if err != nil || routed.SubjectVariable != "subject_resource" || routed.Bindings["subject_resource"].Kind != request.FromSubject || routed.Bindings["case_id"].Kind != request.FromPlanParam {
 		t.Errorf("routed %+v, err %v", routed, err)
 	}
-	recorded, err := o.For(context.Background(), "ten_aa", firstPackID("cap.record_investigation_evidence"))
+	recorded, err := o.For(context.Background(), "ten_aa", packCap(t, raw, addsEvidence))
 	if err != nil || recorded.SubjectVariable != "case_id" || recorded.Bindings["case_id"].Kind != request.FromPlanParam || recorded.Bindings["case_id"].Name != "case_id" {
 		t.Errorf("recorded %+v, err %v", recorded, err)
-	}
-	// A1317: only the route updates a record an earlier write created, so only its reads ask for the key of the record's latest update.
-	if !routed.Capability.FollowUp || opened.Capability.FollowUp || recorded.Capability.FollowUp {
-		t.Errorf("follow-up: route %v, create %v, evidence %v; want true, false, false", routed.Capability.FollowUp, opened.Capability.FollowUp, recorded.Capability.FollowUp)
 	}
 	if _, err := o.For(context.Background(), "ten_aa", firstPackID("cap.not_in_the_pack")); err == nil {
 		t.Error("a capability the pack does not bind was accepted")
 	}
-	if _, err := o.For(context.Background(), "", firstPackID("cap.log_complaint_reference")); err == nil {
+	if _, err := o.For(context.Background(), "", logs); err == nil {
 		t.Error("a call with no tenant was accepted")
+	}
+	// The shipped pack: every governed write has an outcome of its own with a subject.
+	shipped, err := newPackOutcomes(wpPackBytes(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range governedCapabilities(t) {
+		w, err := shipped.For(context.Background(), "ten_aa", id)
+		if err != nil || w.Capability.ID != id || w.SubjectVariable == "" || w.Definition.SuccessPredicate == "" || w.Definition.SettleWindowSeconds <= 0 || w.Capability.FollowUp {
+			t.Errorf("%s: %+v, err %v; want its own outcome, subject and settle window, and no follow-up", id, w, err)
+		}
 	}
 }
 
@@ -257,22 +269,19 @@ func wpPackBytes(t *testing.T) []byte {
 	return p.PackBytes()
 }
 
-// A1125, OUT-07: the entity the case reader serves is the one the outcome bound to the capability that opens a target reads, and only when it reads exactly one. A capability with no bound outcome
-// and an outcome that reads no entity or several are a typed refusal (ErrTargetEntity); the first binding is never taken.
+// A1125, OUT-07: the entity a reader serves is the one the outcome bound to its capability reads, and only when it reads exactly one. A capability with no bound outcome and an outcome that reads no
+// entity or several are a typed refusal (ErrTargetEntity); the first binding is never taken.
 func TestTheTargetEntityIsTheOneEntityOfTheCapabilitysBoundOutcome(t *testing.T) {
-	p, err := wpPack(t)(Env{})
+	raw := workItemsPackBytes(t)
+	o, err := newPackOutcomes(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := newPackOutcomes(p.PackBytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := o.targetEntityOf(packCap(t, p.PackBytes(), opensTarget))
+	got, err := o.targetEntityOf(packCap(t, raw, opensTarget))
 	if err != nil || got != "case" {
 		t.Fatalf("entity %q, err %v; want case", got, err)
 	}
-	if other, err := o.targetEntityOf(packCap(t, p.PackBytes(), addsEvidence)); err != nil || other == got {
+	if other, err := o.targetEntityOf(packCap(t, raw, addsEvidence)); err != nil || other == got {
 		t.Errorf("another capability's outcome gave %q (%v); the entity follows the capability, not the first binding", other, err)
 	}
 	for _, c := range []string{"", firstPackID("cap.not_bound")} {

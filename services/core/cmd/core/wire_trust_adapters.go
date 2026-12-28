@@ -16,9 +16,6 @@ import (
 // the four that read the pack: Capabilities, Scope and Authority (trustpack), RateLimits (the descriptors' rates, TRU-11), and PackVersion, from the manifest-verified pack (compose_packsource.go). Every other adapter waits on a data source or an adapter that is not on main (see
 // status/STM-01-main-composition.md), and is named in one startup error: no fake, no invented source and no quiet nil. A pack-free adapter does not exist: each reads the pack.
 
-// EnvTrustEscalationGraph names the escalation graph of the pack (A319, A346: the pack has no field for it). Required once a pack is given; no default (A330).
-const EnvTrustEscalationGraph = "NOEMA_TRUST_ESCALATION_GRAPH"
-
 // PackSource gives the manifest-verified pack (A333, noema#773). Production is productionPack (compose_packsource.go): it must never read an unverified pack.
 type PackSource func(env Env) (*trustpack.Pack, error)
 
@@ -60,7 +57,7 @@ func unsetAdapters(a TrustAdapters) []string {
 }
 
 // trustAdaptersSource is the production TrustAdapters source over a pack source. It returns the adapters it built together with an *UnbuiltAdaptersError naming the rest, so a caller
-// that wants to start Trust does not plug it (the composition starts without it and /readyz names the gap). With no pack it builds nothing and names "Pack" first. A setting error (the escalation graph) and a pack that fails to load or verify are their own errors and build nothing.
+// that wants to start Trust does not plug it (the composition starts without it and /readyz names the gap). With no pack it builds nothing and names "Pack" first. A pack that fails to load or verify is its own error and builds nothing.
 func trustAdaptersSource(pack PackSource) func(Env, reconstruct.TenantDBs, clock.Clock) (TrustAdapters, error) {
 	return func(env Env, _ reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error) {
 		p, err := pack(env)
@@ -80,13 +77,9 @@ func trustAdaptersSource(pack PackSource) func(Env, reconstruct.TenantDBs, clock
 			}
 			return TrustAdapters{}, &UnbuiltAdaptersError{Names: append(names, unsetAdapters(TrustAdapters{Clock: clk})...), Cause: err}
 		}
-		graph := env.Getenv(EnvTrustEscalationGraph)
-		if graph == "" {
-			return TrustAdapters{}, fmt.Errorf("cmd/core: the Trust adapters need %s", EnvTrustEscalationGraph)
-		}
-		caps, err := trustpack.NewCapabilities(p, graph)
+		caps, err := trustpack.NewCapabilities(p)
 		if err != nil {
-			return TrustAdapters{}, fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
+			return TrustAdapters{}, fmt.Errorf("cmd/core: the pack's capabilities: %w", err)
 		}
 		scope, err := trustpack.NewScope(p)
 		if err != nil {

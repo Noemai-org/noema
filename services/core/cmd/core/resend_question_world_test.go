@@ -134,9 +134,9 @@ func rqNode(t *testing.T, node string) (outcome, role string) {
 // stand-in recorder gives the item the state of the world at that moment.
 func (w *rqWorld) evidence(t *testing.T) orchestrator.Evidence {
 	t.Helper()
-	a, err := eaSource(t).Adapter(standinsource.Parts{Pack: []byte(eaPack), Intents: rqStored{}, Reconciler: rqState{w}, Sealer: rqState{w}, Tx: rqState{w}, Rec: rqState{w}, Clock: w.clk, Cases: eaCases(t),
-		MaxListBytes: 1 << 16, ReadTimeout: time.Second, SealTimeout: 5 * time.Second, Roles: standinsource.Roles{TransactionSlot: rqSlot, ResourceKind: "syn.subject", Primary: "acme.src.primary",
-			Switch: "acme.src.switch", Destination: "acme.src.destination", Finality: "acme.src.final", Case: "acme.src.case", Complaint: "acme.src.case", CaseKind: "syn.case", ComplaintKind: "syn.complaint"}})
+	a, err := eaSource(t).Adapter(standinsource.Parts{Pack: []byte(eaPack), Intents: rqStored{}, Reconciler: rqState{w}, Sealer: rqState{w}, Tx: rqState{w}, Rec: rqState{w}, Clock: w.clk,
+		ReadTimeout: time.Second, SealTimeout: 5 * time.Second, Roles: standinsource.Roles{TransactionSlot: rqSlot, ResourceKind: "syn.subject", Primary: "acme.src.primary",
+			Switch: "acme.src.switch", Destination: "acme.src.destination", Finality: "acme.src.final"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func (w *rqWorld) runner(t *testing.T) *orchestrator.WriteRunner {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := rowreader.NewSource(rowreader.Config{Facts: facts, Label: "SYNTHETIC", CaseCapability: "syn.cap.case", NoWriteOutcome: w.outcome, Advice: w.advice, ExplainsHandoffs: unclearStates(), Locales: []string{"en-NG"}},
+	source, err := rowreader.NewSource(rowreader.Config{Facts: facts, NoWriteOutcome: w.outcome, Advice: w.advice, ExplainsHandoffs: unclearStates(), Locales: []string{"en-NG"}},
 		rqDecisions{w}, rqNoSubject{}, localeFake{}, w.clk)
 	if err != nil {
 		t.Fatal(err)

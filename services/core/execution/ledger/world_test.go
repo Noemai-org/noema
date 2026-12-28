@@ -3,12 +3,13 @@ package ledger_test
 import (
 	"context"
 	"fmt"
-	"github.com/Noemai-org/noema/services/core/execution/signing"
-	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/signing"
+	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -107,7 +108,7 @@ func (b *binder) DecisionStillAllowed(context.Context, controller.Grant) (bool, 
 }
 func (b *binder) Plan(_ context.Context, g controller.Grant) (controller.PlanStep, error) {
 	return controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: true, AdapterExists: true,
-		Params: b.params, KeyFields: b.fields, TimeoutMS: int64(time.Second / time.Millisecond), Conditional: true}, nil
+		Params: b.params, KeyFields: b.fields, ConnectorRef: "sim-conn", ConnectorCommand: "sim.cmd", MinConnectorTier: "B", TimeoutMS: int64(time.Second / time.Millisecond), Conditional: true}, nil
 }
 func (b *binder) WritesEnabled(ctx context.Context, tenantID string) (bool, error) {
 	ok, err := b.l.WritesEnabled(ctx, tenantID)
@@ -163,7 +164,8 @@ func newWorldDSN(t *testing.T) (*world, string) {
 	clk := &tickClock{now: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)}
 	gen := ids.New(clk, nil)
 	keys := sigtest.Synthetic("exec", keyID)
-	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
+	quals := qualified{until: clk.Now().Add(365 * 24 * time.Hour)} // SYNTHETIC: every write needs a current qualification (EXE-16)
+	led := &ledger.Ledger{Quals: quals, Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
 	params := map[string]any{"transaction_ref": "TX1", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "epoch": int64(1)}
 	b := &binder{l: led, params: params, fields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
 		PolicyScope: "pol_escalate", LogicalResolutionEpoch: "1"}}
@@ -173,7 +175,7 @@ func newWorldDSN(t *testing.T) (*world, string) {
 	signingtest.Register(t, admin, ring)
 	w.ring = ring
 	led.Rec.Signers = recordsig.All(t, admin, "ledger", map[string]chain.Signer{"core-execution": ring})
-	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
+	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen, Quals: quals}
 	return w, dsn
 }
 

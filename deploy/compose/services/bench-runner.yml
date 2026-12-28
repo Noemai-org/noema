@@ -1,7 +1,7 @@
 # bench-runner: the benchmark runner's container (ENV-09; PERD §65.1; ENV-04 wiring). Included by ../docker-compose.yml.
 # A test-environment component, not a Noema deployable (DEC-2026-10-16 E5). Everything here is SYNTHETIC.
 #
-# Why it is a container: bench_net is Docker-internal, so a process on the host cannot reach the truth and control listeners (mock-case, the stand-in, the
+# Why it is a container: bench_net is Docker-internal, so a process on the host cannot reach the truth and control listeners (the stand-in, the
 # hostility proxy). The runner is the one caller on bench_net that also reaches the core's public API, so it joins bench_net and edge_net; the core and the model
 # never join bench_net, and profiles.py and the connection-test matrix keep it that way. It has no route out and no provider network.
 #
@@ -18,7 +18,6 @@ networks:
     internal: true
 
 volumes:
-  mock_case_bench_credential: {}
   standin_bench_credential: {}
   hostility_proxy_credentials: {}
 
@@ -32,8 +31,6 @@ services:
     networks: [bench_net, edge_net]
     depends_on:
       core:
-        condition: service_healthy
-      mock-case:
         condition: service_healthy
       standin:
         condition: service_healthy
@@ -49,7 +46,6 @@ services:
       - ../../../benchmark:/repo/benchmark:ro
       - ../../../packs:/repo/packs:ro
       - ../../../contracts:/repo/contracts:ro
-      - mock_case_bench_credential:/creds/mock-case:ro
       - standin_bench_credential:/creds/standin:ro
       - hostility_proxy_credentials:/creds/proxy:ro
     healthcheck:

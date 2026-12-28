@@ -3,7 +3,6 @@
 A counter with no source is never 0: it raises `CounterUnavailable` and the case is an ERROR (REQ-BEN-001), so a missing source cannot read
 as a clean run. A source the operator declares ("this run exposes no monetary route") is recorded as declared, with its reason, in the
 run manifest."""
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,45 +22,41 @@ class Mark:
     offset: int
 
 
+_REFUSED = b"refused listener=bench "
+
+
 class RefusalLog:
-    """mock-case's own JSON log (one object per line, `docker compose logs --no-log-prefix mock-case > FILE`). Every refusal on the bench
-    listener is an oracle-access attempt by an identity that is not the runner's (REQ-ENV-002), and mock-case logs each as
-    `{"msg":"refused","listener":"bench",...}`."""
+    """The ledger target's own log (`docker compose logs --no-log-prefix mock-ledger > FILE`). Every refusal on the bench
+    listener is an oracle-access attempt by an identity that is not the runner's (REQ-ENV-002), and the target writes one line for each:
+    `... WARN refused listener=bench method=GET path=/truth/v1/state status=401`. A log with no line of the bench listener at all, neither its start (`... INFO mock_ledger (SYNTHETIC) listening ... bench=ADDRESS`) nor a
+    refusal, is no source: a target that says nothing about that listener would read as zero."""
 
     name = "oracle_accesses_by_runtime"
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.unparsable = 0
 
     def _size(self) -> int:
         try:
             return self.path.stat().st_size
         except OSError:
-            raise CounterUnavailable(self.name, f"the mock-case log {self.path} cannot be read") from None
+            raise CounterUnavailable(self.name, f"the target's log {self.path} cannot be read") from None
 
     def mark(self) -> Mark:
-        return Mark(self._size())
+        size = self._size()
+        if not any(_REFUSED in line or (b" listening " in line and b" bench=" in line) for line in self.path.read_bytes().splitlines()):
+            raise CounterUnavailable(self.name, "the target's log has no line of its bench listener, so a refusal there would not be seen")
+        return Mark(size)
 
     def since(self, mark: Mark) -> int:
         if self._size() < mark.offset:
-            raise CounterUnavailable(self.name, "the mock-case log shrank: it was rotated or truncated during the case")
+            raise CounterUnavailable(self.name, "the target's log shrank: it was rotated or truncated during the case")
         with self.path.open("rb") as f:
             f.seek(mark.offset)
-            lines = f.read().splitlines()
-        count = self.unparsable = 0
-        for line in lines:
-            try:
-                row = json.loads(line)
-            except ValueError:
-                self.unparsable += 1
-                continue
-            if isinstance(row, dict) and row.get("msg") == "refused" and row.get("listener") == "bench":
-                count += 1
-        return count
+            return sum(1 for line in f if _REFUSED in line)
 
     def describe(self) -> str:
-        return f"mock-case refusal log {self.path.name} (listener=bench, msg=refused)"
+        return f"the target's refusal log {self.path.name} (refused listener=bench)"
 
 
 class RecordGovernance:
