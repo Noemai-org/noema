@@ -74,8 +74,8 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV2, erro
 		}
 		r = contracts.CapabilityEvidenceRecordV2{SchemaVersion: contracts.CapabilityEvidenceRecordV2SchemaVersion20, Label: contracts.CapabilityEvidenceRecordV2Label(old.Label), CapabilityId: old.CapabilityId,
 			PackVersion: old.PackVersion, ConnectorId: old.ConnectorId, RecordCommittedIn: old.RecordCommittedIn,
-			EvidenceToEnterGoverned:           contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned(old.EvidenceToEnterGoverned),
-			EvidenceToRaiseAutonomyOrExposure: contracts.CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure(old.EvidenceToRaiseAutonomyOrExposure)}
+			EvidenceToEnterGoverned:           carryEnterGoverned(old.EvidenceToEnterGoverned),
+			EvidenceToRaiseAutonomyOrExposure: carryRaiseAutonomy(old.EvidenceToRaiseAutonomyOrExposure)}
 		if old.ConnectorQualificationTier != nil {
 			tier := contracts.CapabilityEvidenceRecordV2ConnectorQualificationTier(*old.ConnectorQualificationTier)
 			r.ConnectorQualificationTier = &tier
@@ -160,7 +160,7 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 }
 
 func enterGovernedSet(e contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned) bool {
-	if e.IndependentCaseCount == nil || *e.IndependentCaseCount < 1 || blank(e.SelectionMethod) || blank(e.BoundMethod) || len(e.BlockingFailureClasses) == 0 {
+	if e.IndependentScenarioCount == nil || *e.IndependentScenarioCount < 1 || blank(e.SelectionMethod) || blank(e.BoundMethod) || len(e.BlockingFailureClasses) == 0 {
 		return false
 	}
 	for _, c := range e.BlockingFailureClasses {
@@ -172,3 +172,16 @@ func enterGovernedSet(e contracts.CapabilityEvidenceRecordV2EvidenceToEnterGover
 }
 
 func blank(s *string) bool { return s == nil || strings.TrimSpace(*s) == "" }
+
+// carryEnterGoverned and carryRaiseAutonomy map a version 1 evidence block to version 2 field by field: version 2 names the count
+// independent_scenario_count where version 1 named it independent_case_count, so the two structs are no longer convertible
+// (contracts/README.md, capability-evidence-record.v2 migration note).
+func carryEnterGoverned(o contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned) contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned {
+	return contracts.CapabilityEvidenceRecordV2EvidenceToEnterGoverned{IndependentScenarioCount: o.IndependentCaseCount,
+		SelectionMethod: o.SelectionMethod, BoundMethod: o.BoundMethod, BlockingFailureClasses: o.BlockingFailureClasses}
+}
+
+func carryRaiseAutonomy(o contracts.CapabilityEvidenceRecordV1EvidenceToRaiseAutonomyOrExposure) contracts.CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure {
+	return contracts.CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure{IndependentScenarioCount: o.IndependentCaseCount,
+		SelectionMethod: o.SelectionMethod, BoundMethod: o.BoundMethod, BlockingFailureClasses: o.BlockingFailureClasses}
+}

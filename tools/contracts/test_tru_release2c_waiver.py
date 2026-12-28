@@ -50,6 +50,8 @@ class WaiverRemoved(unittest.TestCase):
         v1 = copy.deepcopy(self.doc)
         v1["schema_version"] = "1.0"
         v1["founder_waiver"] = None
+        for block in ("evidence_to_enter_governed", "evidence_to_raise_autonomy_or_exposure"):  # version 1 names the count independent_case_count (A2309)
+            v1[block]["independent_case_count"] = v1[block].pop("independent_scenario_count")
         self.assertNotEqual(errors(V2, v1), [])
         self.assertEqual(errors("capability-evidence-record.v1.json", v1), [])
         self.assertNotEqual(errors("capability-evidence-record.v1.json", self.doc), [], "a version 2 record validated as version 1")
@@ -65,6 +67,15 @@ class WaiverRemoved(unittest.TestCase):
             s["properties"].pop("schema_version")
         a["properties"].pop("founder_waiver")
         a["required"].remove("founder_waiver")
+        # A2309: version 2 also names the count independent_scenario_count (version 1: independent_case_count) and words its
+        # descriptions without 'case'. Normalise exactly those two things and compare everything else, so any other change fails.
+        for s in (a, b):
+            for block in ("evidence_to_enter_governed", "evidence_to_raise_autonomy_or_exposure"):
+                node = s["properties"][block]
+                node["properties"] = {("independent_count" if k.startswith("independent_") else k): v for k, v in node["properties"].items()}
+                node["required"] = ["independent_count" if k.startswith("independent_") else k for k in node["required"]]
+                for member in node["properties"].values():
+                    member.pop("description", None)
         self.assertEqual(a, b)
 
 

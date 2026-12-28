@@ -21,7 +21,7 @@ class CapabilityEvidenceRecordV2EvidenceToEnterGoverned(ContractModel):
     """One evidence requirement of D-25. Every value is Founder data: null or empty means the Founder has not set it, and a requirement with any value unset is not met. Source: capability-evidence-record.v2.json#/properties/evidence_to_enter_governed"""
 
     model_config = ConfigDict(extra="forbid")
-    independent_case_count: Annotated[int, Field(ge=1, le=9007199254740991)] | None
+    independent_scenario_count: Annotated[int, Field(ge=1, le=9007199254740991)] | None
     selection_method: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None
     bound_method: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None
     blocking_failure_classes: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=120)]], Field(max_length=64)]
@@ -31,7 +31,7 @@ class CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure(ContractModel)
     """One evidence requirement of D-25. Every value is Founder data: null or empty means the Founder has not set it, and a requirement with any value unset is not met. Source: capability-evidence-record.v2.json#/properties/evidence_to_raise_autonomy_or_exposure"""
 
     model_config = ConfigDict(extra="forbid")
-    independent_case_count: Annotated[int, Field(ge=1, le=9007199254740991)] | None
+    independent_scenario_count: Annotated[int, Field(ge=1, le=9007199254740991)] | None
     selection_method: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None
     bound_method: Annotated[str, StringConstraints(min_length=1, max_length=2000)] | None
     blocking_failure_classes: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=120)]], Field(max_length=64)]

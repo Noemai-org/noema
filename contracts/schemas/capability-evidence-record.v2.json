@@ -50,8 +50,8 @@
       "type": "object",
       "description": "One evidence requirement of D-25. Every value is Founder data: null or empty means the Founder has not set it, and a requirement with any value unset is not met.",
       "properties": {
-        "independent_case_count": {
-          "description": "How many independent cases. A Founder value; null until set.",
+        "independent_scenario_count": {
+          "description": "How many independent scenarios. A Founder value; null until set.",
           "type": [
             "integer",
             "null"
@@ -60,7 +60,7 @@
           "maximum": 9007199254740991
         },
         "selection_method": {
-          "description": "How the cases are selected. A Founder value; null until set.",
+          "description": "How the scenarios are selected. A Founder value; null until set.",
           "type": [
             "string",
             "null"
@@ -69,7 +69,7 @@
           "maxLength": 2000
         },
         "bound_method": {
-          "description": "How the bound is computed (stated under the SoT §38.8 wording for constructed cases, and separately for real workload). A Founder value; null until set.",
+          "description": "How the bound is computed (stated under the SoT §38.8 wording for constructed scenarios, and separately for real workload). A Founder value; null until set.",
           "type": [
             "string",
             "null"
@@ -89,7 +89,7 @@
         }
       },
       "required": [
-        "independent_case_count",
+        "independent_scenario_count",
         "selection_method",
         "bound_method",
         "blocking_failure_classes"
@@ -100,8 +100,8 @@
       "type": "object",
       "description": "One evidence requirement of D-25. Every value is Founder data: null or empty means the Founder has not set it, and a requirement with any value unset is not met.",
       "properties": {
-        "independent_case_count": {
-          "description": "How many independent cases. A Founder value; null until set.",
+        "independent_scenario_count": {
+          "description": "How many independent scenarios. A Founder value; null until set.",
           "type": [
             "integer",
             "null"
@@ -110,7 +110,7 @@
           "maximum": 9007199254740991
         },
         "selection_method": {
-          "description": "How the cases are selected. A Founder value; null until set.",
+          "description": "How the scenarios are selected. A Founder value; null until set.",
           "type": [
             "string",
             "null"
@@ -119,7 +119,7 @@
           "maxLength": 2000
         },
         "bound_method": {
-          "description": "How the bound is computed (stated under the SoT §38.8 wording for constructed cases, and separately for real workload). A Founder value; null until set.",
+          "description": "How the bound is computed (stated under the SoT §38.8 wording for constructed scenarios, and separately for real workload). A Founder value; null until set.",
           "type": [
             "string",
             "null"
@@ -139,7 +139,7 @@
         }
       },
       "required": [
-        "independent_case_count",
+        "independent_scenario_count",
         "selection_method",
         "bound_method",
         "blocking_failure_classes"

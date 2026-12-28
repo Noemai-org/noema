@@ -33,13 +33,13 @@ func (e *CapabilityEvidenceRecordV2ConnectorQualificationTier) UnmarshalJSON(b [
 // CapabilityEvidenceRecordV2EvidenceToEnterGoverned is generated from capability-evidence-record.v2.json#/properties/evidence_to_enter_governed.
 // One evidence requirement of D-25. Every value is Founder data: null or empty means the Founder has not set it, and a requirement with any value unset is not met.
 type CapabilityEvidenceRecordV2EvidenceToEnterGoverned struct {
-	IndependentCaseCount   *int64   `json:"independent_case_count"`
-	SelectionMethod        *string  `json:"selection_method"`
-	BoundMethod            *string  `json:"bound_method"`
-	BlockingFailureClasses []string `json:"blocking_failure_classes"`
+	IndependentScenarioCount *int64   `json:"independent_scenario_count"`
+	SelectionMethod          *string  `json:"selection_method"`
+	BoundMethod              *string  `json:"bound_method"`
+	BlockingFailureClasses   []string `json:"blocking_failure_classes"`
 }
 
-var CapabilityEvidenceRecordV2EvidenceToEnterGovernedShape = objectShape{name: "CapabilityEvidenceRecordV2EvidenceToEnterGoverned", props: map[string]bool{"independent_case_count": true, "selection_method": true, "bound_method": true, "blocking_failure_classes": true}, required: []string{"independent_case_count", "selection_method", "bound_method", "blocking_failure_classes"}, nonNull: map[string]bool{"blocking_failure_classes": true}, closed: true}
+var CapabilityEvidenceRecordV2EvidenceToEnterGovernedShape = objectShape{name: "CapabilityEvidenceRecordV2EvidenceToEnterGoverned", props: map[string]bool{"independent_scenario_count": true, "selection_method": true, "bound_method": true, "blocking_failure_classes": true}, required: []string{"independent_scenario_count", "selection_method", "bound_method", "blocking_failure_classes"}, nonNull: map[string]bool{"blocking_failure_classes": true}, closed: true}
 
 func (t *CapabilityEvidenceRecordV2EvidenceToEnterGoverned) UnmarshalJSON(b []byte) error {
 	raw, err := CapabilityEvidenceRecordV2EvidenceToEnterGovernedShape.check(b)
@@ -68,13 +68,13 @@ func (t CapabilityEvidenceRecordV2EvidenceToEnterGoverned) MarshalJSON() ([]byte
 // CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure is generated from capability-evidence-record.v2.json#/properties/evidence_to_raise_autonomy_or_exposure.
 // One evidence requirement of D-25. Every value is Founder data: null or empty means the Founder has not set it, and a requirement with any value unset is not met.
 type CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure struct {
-	IndependentCaseCount   *int64   `json:"independent_case_count"`
-	SelectionMethod        *string  `json:"selection_method"`
-	BoundMethod            *string  `json:"bound_method"`
-	BlockingFailureClasses []string `json:"blocking_failure_classes"`
+	IndependentScenarioCount *int64   `json:"independent_scenario_count"`
+	SelectionMethod          *string  `json:"selection_method"`
+	BoundMethod              *string  `json:"bound_method"`
+	BlockingFailureClasses   []string `json:"blocking_failure_classes"`
 }
 
-var CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposureShape = objectShape{name: "CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure", props: map[string]bool{"independent_case_count": true, "selection_method": true, "bound_method": true, "blocking_failure_classes": true}, required: []string{"independent_case_count", "selection_method", "bound_method", "blocking_failure_classes"}, nonNull: map[string]bool{"blocking_failure_classes": true}, closed: true}
+var CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposureShape = objectShape{name: "CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure", props: map[string]bool{"independent_scenario_count": true, "selection_method": true, "bound_method": true, "blocking_failure_classes": true}, required: []string{"independent_scenario_count", "selection_method", "bound_method", "blocking_failure_classes"}, nonNull: map[string]bool{"blocking_failure_classes": true}, closed: true}
 
 func (t *CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposure) UnmarshalJSON(b []byte) error {
 	raw, err := CapabilityEvidenceRecordV2EvidenceToRaiseAutonomyOrExposureShape.check(b)

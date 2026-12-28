@@ -6,7 +6,7 @@
   "connector_id": "synthetic-conn",
   "connector_qualification_tier": "D",
   "evidence_to_enter_governed": {
-    "independent_case_count": 7,
+    "independent_scenario_count": 7,
     "selection_method": "SYNTHETIC test value",
     "bound_method": "SYNTHETIC test value",
     "blocking_failure_classes": [
@@ -14,7 +14,7 @@
     ]
   },
   "evidence_to_raise_autonomy_or_exposure": {
-    "independent_case_count": null,
+    "independent_scenario_count": null,
     "selection_method": null,
     "bound_method": null,
     "blocking_failure_classes": []
