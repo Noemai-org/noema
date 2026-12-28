@@ -2,7 +2,7 @@
 
 Updated 2026-12-28. Debt entry DEBT-121 is proposed in docs#451 (EL's second finding on noema#1844, MEM-01, A2164). Not closed: this PR is the database half; the Compose half follows it.
 
-## State: the database half is built and tested locally on PostgreSQL 17; CI, the independent read of migration 0232 and a decision on D10 (below) are open.
+## State: the database half is built and tested locally on PostgreSQL 17; CI, the independent read of migration 0235 and the Compose half are open; the D10 departure is approved (ruling 5 of 28 Dec 2026, see the 28 Dec 2026 section).
 
 ## Session 2026-12-28 05:00 WAT · DEBT-121
 
@@ -13,10 +13,10 @@ Updated 2026-12-28. Debt entry DEBT-121 is proposed in docs#451 (EL's second fin
 | ... that can only call `memory_observation_record` | the function accepts `orchestrator_rw` members only (`migrations/0021_memory_observation.sql`) | a second accepted group with `EXECUTE` and no table privilege |
 | ... with a test on a real PostgreSQL that it is refused every read and write of intents, decisions, grants, Record events and execution state | `memory_observation_test.go` shows the orchestrator login cannot read memory; nothing shows a login narrower than the orchestrator | the tests of this PR |
 
-Overlap check (AGENTS 3b): paths edited are `services/core/migrations/` (new file only), `services/core/internal/testpg/testpg.go`, `services/core/platform/db/` (tests), `deploy/compose/postgres/init.sh` and `assert_roles.sql`. No open pull request edits the last four. Open PRs claim migration numbers up to 0231 (#1904); this PR takes 0232 and is renumbered at merge if another file merges first (A2304).
+Overlap check (AGENTS 3b): paths edited are `services/core/migrations/` (new file only), `services/core/internal/testpg/testpg.go`, `services/core/platform/db/` (tests), `deploy/compose/postgres/init.sh` and `assert_roles.sql`. No open pull request edits the last four. Open PRs claim migration numbers up to 0231 (#1904); this PR takes 0235 and is renumbered at merge if another file merges first (A2304).
 
 ### Session summary
-- What changed: migration `0232_memory_writer_login.sql` (group role `memory_writer_rw`, power `memory_writer` in `tenant_login`, `memory_observation_record` accepts the group, `EXECUTE` granted to it and nothing else); `init.sh` creates the role and its `CONNECT`; `assert_roles.sql` checks it; `testpg` knows the group; the grant matrix lists it (no grant on any table).
+- What changed: migration `0235_memory_writer_login.sql` (group role `memory_writer_rw`, power `memory_writer` in `tenant_login`, `memory_observation_record` accepts the group, `EXECUTE` granted to it and nothing else); `init.sh` creates the role and its `CONNECT`; `assert_roles.sql` checks it; `testpg` knows the group; the grant matrix lists it (no grant on any table).
 - Why: DEBT-121. The writer today holds the orchestrator's login, which reads and writes intents, waits, investigations, inbound events and the outbox, and appends Record events as the orchestrator.
 - Risks, and how they are contained: a second principal may call the one memory write path. It takes the tenant from its login, holds no table privilege, no other function and no group membership, and is refused when it also belongs to Trust, Execution, Outcome or Evidence. **It differs from D10 of 7 Nov 2026 ("writer role `orchestrator_rw` only"): see the CONFLICT block in the pull request. The pull request stays a draft until that is decided.**
 - Tests added (REQ-MEM-001, REQ-SEC-004, INV-12, INV-29): `TestTheMemoryWriterLoginRecordsAnObservationInItsOwnTenant`, `TestTheMemoryWriterLoginIsRefusedEverythingElse`, `TestTheMemoryWriterLoginCannotWriteAnotherTenantAndNoOtherPowerGainsTheFunction`, `TestAMemoryWriterLoginThatIsAlsoAnotherPowerIsRefused` in `platform/db/memory_writer_login_test.go`; `TestEveryTenantTableHasOnlyTheReviewedGrants` now covers the role.
@@ -38,5 +38,34 @@ Overlap check (AGENTS 3b): paths edited are `services/core/migrations/` (new fil
 ## Pre-work for the next agent
 - Exact next step: after a decision on D10, the Compose half: the writer's own secret per tenant, a DSN step for it (the pattern of the policy publisher, A799), `bench-memory-recorder.yml` and `netcheck` pointing at it, and the entry's removal in `debt.md`.
 - Open questions (Founder): amend D10 to name a second writer for the benchmark, or retire the service (the entry's other removal condition).
-- Files to read first: `services/core/migrations/0232_memory_writer_login.sql`, `services/core/platform/db/memory_writer_login_test.go`.
+- Files to read first: `services/core/migrations/0235_memory_writer_login.sql`, `services/core/platform/db/memory_writer_login_test.go`.
 - Do not touch: `0021_memory_observation.sql` (never edited), the orchestrator's path through `record/memory`.
+
+# Session 2026-12-28 16:20 WAT · DEBT-121 (BO1 fork, Founder order of 28 Dec 2026)
+
+## Session summary
+- What changed ([#1957](https://github.com/Noemai-org/noema/pull/1957)): merged `main` (`a27d88f95`); the migration is renumbered `0232` to `0235` (the unclaimed number after [#1837](https://github.com/Noemai-org/noema/pull/1837)'s `0232`; open claims on 28 Dec 2026: 0230 [#1774](https://github.com/Noemai-org/noema/pull/1774), 0231 [#1828](https://github.com/Noemai-org/noema/pull/1828), 0232 [#1837](https://github.com/Noemai-org/noema/pull/1837), 0233 [#1903](https://github.com/Noemai-org/noema/pull/1903), 0234 [#1904](https://github.com/Noemai-org/noema/pull/1904), 0236 [#1839](https://github.com/Noemai-org/noema/pull/1839), 0237 [#1841](https://github.com/Noemai-org/noema/pull/1841)); a paragraph for it in `services/core/migrations/README.md`; the file header and `init.sh` comment name the new number.
+- Why: ruling 7 of 28 Dec 2026 (every open migration renumbers above main's highest, 0229, at merge in merge order; the first to merge keeps its number) and the order to renumber after [#1837](https://github.com/Noemai-org/noema/pull/1837).
+- The D10 conflict: ruling 5 of 28 Dec 2026 approves the departure (a login of its own, refused everything but one function, is narrower than D10). The Steward records it; the Founder's merge of that record is the decision. This section is not that record.
+- Risks, and how they are contained: a rename only; no SQL body changed. The renumber may collide again; the later pull request to merge renumbers (A2304).
+- Tests added: none (a rename; the four existing tests of the migration are unchanged and run in CI).
+- Debt entries: DEBT-121 stays open until the Compose half lands.
+
+## Review findings at head `f6ca312d3`
+| Finding | Source | Action |
+|---|---|---|
+| Resolve the D10 conflict before applying | Codex review | Approved by the Founder (ruling 5); the Steward's record is the remaining step |
+| Effective privileges on a real PostgreSQL (SET ROLE, PUBLIC grants, owner, search_path, tenant predicates); upgrade; wire the secret | Codex review | Privileges: the four tests read the catalog (CI runs them; not run in this session, no PostgreSQL 17.11 with pgsodium as root). Wiring the secret is the Compose half, not built |
+| Condition 1: D10 departure needs a committed decision | SR2 | Ruling 5 approves; Steward's record pending (owner: Steward) |
+| Condition 2: independent migration read and `TestEveryTenantTable` on PostgreSQL | SR2 | Not run here (needs PostgreSQL 17.11 as a non-root user); CI runs it; the read is C1's, not claimed |
+| Condition 3 (non-blocking): a database with no `memory_writer_rw` stops with a clear message; run notes | SR2 | Answered: the migration stops naming `init.sh`; the README paragraph now says the role is created by `init.sh` |
+
+## Attack pass
+- Renumber collision: another file with `0235` on `main` would make `Migrate` apply both by name; the later pull request renumbers (A2304); no other open PR claims 0235 (read of every open PR's file list, 28 Dec).
+- Out-of-order merge: `migration_order_test.go` proves a database holding a higher number takes a lower one later with an identical catalog; this migration touches one function and one CHECK, neither touched by 0230 to 0237 as claimed (read of their file names only; the SQL was not compared).
+- A reference left on the old number: grep of the tree for `0232` returns only [#1837](https://github.com/Noemai-org/noema/pull/1837)'s own claim text and unrelated hashes.
+- A hand-edited generated file: none.
+
+## Pre-work for the next agent
+- Exact next step: the Compose half after the Steward records D10; renumber again at merge if another file takes `0235` first.
+- Do not touch: `0021_memory_observation.sql`.
