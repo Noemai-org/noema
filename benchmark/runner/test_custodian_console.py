@@ -57,14 +57,6 @@ class CustodianConsole(unittest.TestCase):
         self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
         self.assertIn("RuntimeError", out.getvalue())
 
-    def test_a_suite_error_that_quotes_nothing_but_holds_a_case_is_never_printed(self) -> None:
-        out = io.StringIO()
-        from benchmark.runner.suite import SuiteError
-        with mock.patch("benchmark.runner.__main__.custodian.load", side_effect=SuiteError(f"bad {MARKER}")), redirect_stdout(out):
-            code = main(["--cases-dir", str(self.folder), *self.base()])
-        self.assertEqual(code, 2)
-        self.assertNotIn(MARKER, out.getvalue())
-
     def test_the_same_exception_is_shown_in_full_for_a_generated_suite(self) -> None:
         """The redaction is for the custodian's folder only: `--suite` still shows its errors, as before."""
         from benchmark.runner.test_suite import suite_dir

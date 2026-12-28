@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from benchmark.fixtures.loader import StandInFixtureLoader
 from benchmark.fixtures.standin import host_start
+from benchmark.generator.generate import ROOT
 from .caseclock import HostCaseClock
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
@@ -177,6 +178,12 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if args.cases_dir and args.progress_log:
         print("refused: --progress-log is not kept with --cases-dir (a traceback dump can carry values)")
         return 2
+    if args.cases_dir and runner is not None:
+        print("refused: --cases-dir is not run through another entry point's runner; a custodian run writes only this command's own results")
+        return 2
+    if args.cases_dir and (args.out.resolve() == ROOT or ROOT in args.out.resolve().parents):
+        print("refused: --out must be outside this repository when --cases-dir is given; a custodian run's results are never part of a checkout")
+        return 2
     suite_root = args.cases_dir or args.suite
     try:
         suite = custodian.load(args.cases_dir) if args.cases_dir else load_suite(args.suite)
@@ -318,6 +325,11 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
             summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
                                 only=selected, progress=progress)
+    except Exception as error:
+        if not args.cases_dir:
+            raise
+        print(f"the run stopped: {type(error).__name__}; a custodian run prints nothing from the cases")  # A2300: an exception's text can hold a case's words
+        return 2
     finally:
         accesses.write(args.out)
     counts = summary["counts"]

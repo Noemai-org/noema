@@ -29,3 +29,21 @@ No held-out or oracle material was read. The suites in the tests are synthetic c
 - Fix in `custodian.py`: refuse any entry that is not a plain file or folder (looked at by mode, never opened), and replace quoted values in every refusal with `<value>`.
 - Not done: Windows junctions (not applicable on Linux CI; a junction is a reparse point, not a symlink, and is untested here). A race between the check and the read is not closed: the custodian's folder is assumed not to change during a run.
 - This is a tool-only implementation; it is not held-out evidence until the custodian runs it independently.
+
+# Session 2026-12-28 · BEN-29 · review sweep on noema#1930 (BO1)
+
+Merged main. Red commit `88ab888e0` (alone; 3 failures and 1 error in the new file), then the fix.
+
+| finding | reviewer, date | state | resolution |
+|---|---|---|---|
+| `--cases-dir` with an injected runner (BEN-39's entry) | SR2 17:45 cond. 1 (blocking) | fixed | `main` refuses it (exit 2) before anything is built; `test_an_injected_runner_is_refused_with_cases_dir_and_never_called` is SR2's probe (a fake runner, the synthetic folder) |
+| An exception's text reaches the console; no `except Exception` | SR2 cond. 2 (blocking) | fixed for the run | for `--cases-dir` an exception from the run prints its class name only and exits 2; `test_an_exception_whose_text_holds_a_case_is_never_printed` raises a marker through `run_suite` and fails without the handler. A `SuiteError` from the loader is still printed: `custodian.load` replaces quoted values with `<value>`, and an unquoted word in a loader error is not caught. My attempt to print only the class name for those broke the existing tests that read the refusal text (`test_cases_dir_takes_held_out_layer_cases_only`, `test_echoing_a_value_is_caught`), so I left the loader's behaviour as it was. OPEN, owner BO1 |
+| The case id is not printed with the class name | SR2 cond. 2 | OPEN | the run stops without knowing which case; the handler prints the class only |
+| `--out` inside the checkout | SR2 cond. 3 (blocking) | fixed | refused with `--cases-dir` (exit 2), nothing created; SR2's probe is `test_an_output_folder_inside_this_checkout_is_refused_with_cases_dir`; an `--out` outside the checkout still runs |
+| `load_suite(guard=False)` is public | SR2 (non-blocking) | open | follow-up: BO1 |
+| Someone allowed to read `HELDOUT-COMMAND.md` confirms it; leave Draft; green final head | SR2 cond. 5; Codex | OPEN | owner: Founder. I did not open that document |
+| Symlinks, traversal, replace-on-read races, junctions | Codex | partly | links, pipes, special files and traversal are tested (`test_custodian_paths.py`); Windows junctions and a folder that changes during a run are not covered. The custodian has not run this; it is a tool, not held-out evidence |
+
+## Pre-work for the next agent
+- Exact next step: decide whether a loader `SuiteError` is printed whole for `--cases-dir`; the existing tests expect its text.
+- Do not touch: held-out and oracle material; `--suite`'s guard.
