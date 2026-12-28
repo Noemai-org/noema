@@ -51,11 +51,14 @@ type Rows struct {
 	DecisionID      string
 	DecisionOutcome string   // the Decision Record's outcome (ALLOW, CLARIFY, ...), as its column holds it
 	ReasonCodes     []string // the Decision Record's reason codes, in the order it gives them (A1650: a REJECT is explained only for a reason the pack declares explainable)
-	CorrelationID   string   // the decision's: every other row below names it
-	Classification  string   // the sealed snapshot's reconciliation classification
-	Detected        []string // the locales detected in the conversation, from the same admitted intent (its source.locale_detected), in the order it gives them
-	SubjectRef      string   // the resolved subject of the decision's admitted intent, or empty
-	Executions      []Execution
+	// ConfirmationRequestID is the confirmation request a REJECT rests on (decision_record, migration 0034; A897): the one a person declined, or whose ACCEPT came too late. Empty for every other decision.
+	ConfirmationRequestID string
+	CorrelationID         string   // the decision's: every other row below names it
+	Classification        string   // the sealed snapshot's reconciliation classification
+	Detected              []string // the locales detected in the conversation, from the same admitted intent (its source.locale_detected), in the order it gives them
+	IntentNode            string   // the node of the decision's admitted intent
+	SubjectRef            string   // the resolved subject of the decision's admitted intent, or empty
+	Executions            []Execution
 }
 
 // Execution is one grant of the investigation with the receipt and the current verdict it led to. The receipt fields are empty for a grant that has no receipt, and Verdict and OutcomeID
@@ -118,8 +121,8 @@ func NewReader(pools map[string]Beginner, timeout time.Duration, subjectSlot str
 }
 
 const (
-	decisionSQL = `SELECT json ->> 'correlation_id', json ->> 'intent_id', intent_hash, json ->> 'evidence_snapshot_id', outcome, COALESCE(ARRAY(SELECT jsonb_array_elements_text(json -> 'reason_codes')), ARRAY[]::text[])
-		FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
+	decisionSQL = `SELECT json ->> 'correlation_id', json ->> 'intent_id', intent_hash, json ->> 'evidence_snapshot_id', outcome, COALESCE(ARRAY(SELECT jsonb_array_elements_text(json -> 'reason_codes')), ARRAY[]::text[]),
+		COALESCE((SELECT confirmation_request_id WHERE outcome = 'REJECT'), '') FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
 	snapshotSQL = `SELECT correlation_id, reconciliation_classification FROM context_snapshot WHERE tenant_id = $1 AND snapshot_id = $2`
 	intentSQL   = `SELECT json FROM admitted_intent WHERE tenant_id = $1 AND intent_id = $2 AND intent_hash = $3 AND correlation_id = $4`
 	grantsSQL   = `SELECT grant_id, decision_id, COALESCE(json ->> 'capability_id', '') FROM decision_grant WHERE tenant_id = $1 AND json ->> 'correlation_id' = $2 ORDER BY grant_id`
@@ -164,7 +167,7 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 	out := Rows{DecisionID: decisionID}
 	var intentID, intentHash string
 	var snapshotID *string
-	switch err := tx.QueryRow(ctx, decisionSQL, tenantID, decisionID).Scan(&out.CorrelationID, &intentID, &intentHash, &snapshotID, &out.DecisionOutcome, &out.ReasonCodes); {
+	switch err := tx.QueryRow(ctx, decisionSQL, tenantID, decisionID).Scan(&out.CorrelationID, &intentID, &intentHash, &snapshotID, &out.DecisionOutcome, &out.ReasonCodes, &out.ConfirmationRequestID); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Rows{}, ErrNotFound
 	case err != nil:
@@ -173,11 +176,11 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 	if err := r.classification(ctx, tx, tenantID, snapshotID, &out); err != nil {
 		return Rows{}, err
 	}
-	subject, detected, err := r.subject(ctx, tx, tenantID, intentID, intentHash, out.CorrelationID)
+	intent, err := r.intent(ctx, tx, tenantID, intentID, intentHash, out.CorrelationID)
 	if err != nil {
 		return Rows{}, err
 	}
-	out.SubjectRef, out.Detected = subject, detected
+	out.IntentNode, out.SubjectRef, out.Detected = intent.node, intent.subject, intent.detected
 	execs, err := executions(ctx, tx, tenantID, decisionID, out.CorrelationID)
 	if err != nil {
 		return Rows{}, err
@@ -188,6 +191,12 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 
 func (r *Reader) classification(ctx context.Context, tx pgx.Tx, tenantID string, snapshotID *string, out *Rows) error {
 	if snapshotID == nil || *snapshotID == "" {
+		if out.DecisionOutcome == string(contracts.EnumsV1DecisionOutcomeREJECT) {
+			return nil // refused before anything was read (A574, A680): there is no classification, and the Source explains it only by a decline of the pack (UND-07)
+		}
+		if out.DecisionOutcome == string(contracts.EnumsV1DecisionOutcomeESCALATE) {
+			return r.earlyClass(ctx, tx, tenantID, out)
+		}
 		return ErrNoClassification
 	}
 	var corr string
@@ -203,41 +212,51 @@ func (r *Reader) classification(ctx context.Context, tx pgx.Tx, tenantID string,
 	return nil
 }
 
-// subject reads the one admitted intent of the decision's hash and takes the resolved reference of the pack's subject slot. An intent with no such slot, or one not resolved, has no subject.
-func (r *Reader) subject(ctx context.Context, tx pgx.Tx, tenantID, intentID, intentHash, correlation string) (string, []string, error) {
+// intent reads the one admitted intent of the decision's hash: its node, the languages it was detected in, and the resolved reference of the pack's subject slot. An intent with no such slot, or
+// one not resolved, has no subject.
+func (r *Reader) intent(ctx context.Context, tx pgx.Tx, tenantID, intentID, intentHash, correlation string) (intentFacts, error) {
 	rows, err := tx.Query(ctx, intentSQL, tenantID, intentID, intentHash, correlation)
 	if err != nil {
-		return "", nil, wrapped(ErrStore, err)
+		return intentFacts{}, wrapped(ErrStore, err)
 	}
 	docs, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	if err != nil {
-		return "", nil, wrapped(ErrStore, err)
+		return intentFacts{}, wrapped(ErrStore, err)
 	}
 	switch len(docs) {
 	case 0:
-		return "", nil, ErrMismatch
+		return intentFacts{}, ErrMismatch
 	case 1:
 	default:
-		return "", nil, ErrAmbiguous
+		return intentFacts{}, ErrAmbiguous
 	}
 	var doc struct {
+		Node   string                     `json:"intent_node"`
 		Slots  map[string]json.RawMessage `json:"slots"`
 		Source struct {
 			Detected []string `json:"locale_detected"`
 		} `json:"source"`
 	}
 	if err := json.Unmarshal(docs[0], &doc); err != nil {
-		return "", nil, wrapped(ErrStore, err)
+		return intentFacts{}, wrapped(ErrStore, err)
 	}
+	out := intentFacts{node: doc.Node, detected: doc.Source.Detected}
 	raw, ok := doc.Slots[r.subjectSlot]
 	if !ok {
-		return "", doc.Source.Detected, nil
+		return out, nil
 	}
 	var slot contracts.IntentSlotV2ResourceSlot
 	if slot.UnmarshalJSON(raw) != nil || slot.Status != contracts.IntentSlotV2SlotStatusRESOLVED || slot.ResolvedRef == nil {
-		return "", doc.Source.Detected, nil
+		return out, nil
 	}
-	return string(*slot.ResolvedRef), doc.Source.Detected, nil
+	out.subject = string(*slot.ResolvedRef)
+	return out, nil
+}
+
+// intentFacts is what the reader takes from the decision's admitted intent.
+type intentFacts struct {
+	node, subject string
+	detected      []string
 }
 
 type receiptRow struct {

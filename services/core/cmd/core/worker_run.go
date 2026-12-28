@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -38,30 +40,60 @@ type Connection interface {
 	Close()
 }
 
-// RunningWorker is a started worker and its connection. Stop is safe to call more than once.
+// RunningWorker is a started worker and its connection. Stop is safe to call more than once. gate, when set, is the door of the worker's activities (wire_worker.go, EXE-19).
 type RunningWorker struct {
 	once    sync.Once
 	drained sync.Once // the worker's own stop, run once by a drain or by Stop (A2278)
 	stopped atomic.Bool
 	w       temporalWorker
 	c       Connection
+	gate    *activityGate
+	log     *slog.Logger // optional: where a drain that ended by its limit is reported (A1984)
+	stopErr error
 }
 
-// Stop stops the worker and closes the connection, once.
-func (r *RunningWorker) Stop() {
+// Stop stops the worker and closes the connection, once. With a gate it first refuses every new activity (ErrWorkerStopping) and waits for those in flight for at most the drain bound
+// (REQ-EXE-006, INV-07, AGENT-08); it returns ErrWorkerDrainTimeout when the bound passed with one still running, and the worker is stopped all the same.
+func (r *RunningWorker) Stop() error {
 	if r == nil {
-		return
+		return nil
 	}
 	r.once.Do(func() {
 		r.stopWorker()
 		r.c.Close()
 	})
+	return r.stopErr
 }
 
-// stopWorker stops the worker once: it polls for no new work, and the SDK waits for the work in flight for WorkerStopTimeout (workerOptions) before it cancels what is left.
+// plug gives the worker the process's clock, which times its drain, and the redacting logger, before anything can stop it. It is safe on no worker.
+func (r *RunningWorker) plug(clk clock.Clock, l *slog.Logger) {
+	if r == nil {
+		return
+	}
+	r.log = l
+	if r.gate != nil {
+		r.gate.clk = clk
+	}
+}
+
+// reportDrain logs a drain that ended by its time limit and not because the work finished (A1984). It names the setting and holds no value (AGENT-13); the work's own outcome is what its
+// Record says (INV-07). It runs before the worker is stopped, so a stop that hangs does not lose the line.
+func (r *RunningWorker) reportDrain() {
+	if r.log != nil && errors.Is(r.stopErr, ErrWorkerDrainTimeout) {
+		r.log.Warn("the worker's shutdown drain ended by its time limit with an activity still running", "setting", envWorkerShutdownDrain)
+	}
+}
+
+// stopWorker stops the worker once, by a drain on a signal or by Stop, whichever comes first. With a gate it first refuses every new activity (ErrWorkerStopping) and waits for those in
+// flight for at most the drain bound (REQ-EXE-006, INV-07, AGENT-08); the worker then polls for no new work, and the SDK waits for the work still in flight for WorkerStopTimeout
+// (workerOptions) before it cancels what is left. The connection is not closed here.
 func (r *RunningWorker) stopWorker() {
 	r.drained.Do(func() {
 		r.stopped.Store(true)
+		if r.gate != nil {
+			r.stopErr = r.gate.shut()
+			r.reportDrain()
+		}
 		r.w.Stop()
 	})
 }
@@ -98,7 +130,7 @@ func drainOnStop(ctx context.Context, rw *RunningWorker, bound time.Duration) (w
 
 // startWorker dials, makes the worker for the configured task queue, registers exactly what `workflows` declares and starts it. Anything it cannot run (no configuration, no activities,
 // no dialer, a context with no deadline) is refused before a dial; a worker that does not start closes the connection it opened.
-func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Context, *WorkerConfig) (Connection, error), acts *workflows.EscalateActivities) (*RunningWorker, error) {
+func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Context, *WorkerConfig) (Connection, error), acts *workflows.EscalateActivities, more ...func(registry)) (*RunningWorker, error) {
 	if cfg == nil || acts == nil || dial == nil {
 		return nil, notStarted(errors.New("a part is missing"))
 	}
@@ -110,7 +142,7 @@ func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Conte
 		return nil, notStarted(fmt.Errorf("dial: %w", err))
 	}
 	w := conn.NewWorker(cfg.TaskQueue)
-	registerWorker(w, acts)
+	registerWorker(w, acts, more...)
 	if err := w.Start(); err != nil {
 		conn.Close()
 		return nil, notStarted(fmt.Errorf("start: %w", err))

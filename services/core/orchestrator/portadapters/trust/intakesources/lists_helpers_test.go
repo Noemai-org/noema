@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"slices"
@@ -194,7 +195,7 @@ func realMapping(t *testing.T) *mapping.Mapping {
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
 	m, err := mapping.Parse(mraw, rs,
-		withMappedSources(mraw, []string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}), "fin.map.v1@5", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
+		withMappedSources(mraw, []string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}), packpin.Mapping("fintech"), mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func wholeCoreWith(t *testing.T, mutate func(envMap)) (*Process, string, int) {
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
-	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer the start-up class read (TRU-22); the real check runs against a real database in compose_standing_test.go (as compose_full_test.go)
+	d.StandingStart = noStandingStart
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) {
@@ -51,6 +51,7 @@ func wholeCoreWith(t *testing.T, mutate func(envMap)) (*Process, string, int) {
 
 // With both settings the loop is built and started, /readyz is green, and its failure channel is among the process's.
 func TestTheWholeCoreStartsTheExecutionSweeperWhenBothSettingsAreGiven(t *testing.T) {
+	t.Parallel()
 	p, body, code := wholeCoreWith(t, func(envMap) {})
 	if code != http.StatusOK || p.ExecutionRecovery == nil {
 		t.Fatalf("/readyz %d (%s), loop %v; want 200 and a running loop", code, body, p.ExecutionRecovery)
@@ -74,6 +75,7 @@ func TestTheWholeCoreStartsTheExecutionSweeperWhenBothSettingsAreGiven(t *testin
 
 // AGENT-16: with one setting gone, /readyz names it (and only it), and no loop runs.
 func TestTheWholeCoreWithoutASweeperSettingIsNotReadyAndNamesIt(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{EnvExecutionRecoverIntervalMS, EnvExecutionRecoverTimeoutMS} {
 		p, body, code := wholeCoreWith(t, func(e envMap) { delete(e, name) })
 		if code != http.StatusServiceUnavailable || !strings.Contains(body, "execution recovery: "+name+" missing") || p.ExecutionRecovery != nil {

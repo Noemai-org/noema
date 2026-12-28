@@ -6,11 +6,15 @@ package main
 
 import (
 	"context"
+	"errors"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
 
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 // a2278Worker is a worker with one activity in flight: Stop returns only when that activity reaches a recorded state (release), or never.
@@ -130,4 +134,51 @@ func TestA2278WithNoSignalTheDrainDoesNotStopTheWorker(t *testing.T) {
 		t.Fatal("the worker changed with no signal")
 	}
 	drainOnStop(ctx, nil, time.Minute)() // no worker: nothing to drain
+}
+
+// With the worker's activity gate in place (main's EXE-19), a signal shuts the gate first: no new activity enters, and the SDK worker is stopped only once the work in flight has left
+// the gate or its drain bound has passed. This is the merge of the drain on a signal (A2278) with the gate's drain (REQ-EXE-006, INV-07, AGENT-08).
+func TestA2278OnASignalTheGateRefusesNewActivitiesAndTheWorkerStopsOnlyAfterTheWorkInFlightLeaves(t *testing.T) {
+	rw, w, c := newA2278Worker()
+	rw.gate = &activityGate{drain: time.Minute, clk: clock.System{}}
+	leave, err := rw.gate.enter()
+	if err != nil {
+		t.Fatalf("an activity could not enter an open gate: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	wait := drainOnStop(ctx, rw, time.Minute)
+	cancel()
+	for i := 0; ; i++ {
+		if i > 5_000_000 {
+			t.Fatal("the signal did not shut the gate")
+		}
+		done, err := rw.gate.enter()
+		if errors.Is(err, ErrWorkerStopping) {
+			break
+		}
+		done()
+		runtime.Gosched()
+	}
+	select {
+	case <-w.stopping:
+		t.Fatal("the worker was stopped while an activity was still inside the gate")
+	default:
+	}
+	leave()
+	select {
+	case <-w.stopping:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the worker was not stopped after the work in flight left the gate")
+	}
+	close(w.release)
+	wait()
+	if c.closed() != 0 {
+		t.Fatal("the drain closed the connection; the process closes it")
+	}
+	if err := rw.Stop(); err != nil {
+		t.Fatalf("the drain ended by work leaving, yet Stop returned %v", err)
+	}
+	if c.closed() != 1 || w.stops != 1 {
+		t.Fatalf("closes %d, worker stops %d: want one each", c.closed(), w.stops)
+	}
 }
