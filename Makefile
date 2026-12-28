@@ -35,6 +35,7 @@ net-matrix:
 	python3 deploy/compose/netcheck/test_bench_agent.py
 	python3 deploy/compose/netcheck/test_vellum.py
 	python3 deploy/compose/netcheck/test_notices.py
+	python3 deploy/compose/netcheck/test_memory_recorder.py
 	python3 -I deploy/compose/netcheck/matrix.py
 
 reset:
