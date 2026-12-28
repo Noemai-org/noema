@@ -4,6 +4,7 @@ package settings_test
 // missing value, or with a value labelled SYNTHETIC, refuses to start. Values here are SYNTHETIC test values, never a recommendation.
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -46,6 +47,7 @@ func bench() map[string]string {
 		settings.EnvPageSize:                "25",
 		settings.EnvPageSizeMax:             "50",
 		settings.EnvActionScanMax:           "500",
+		settings.EnvAnalyticsRowsMax:        "20000",
 		settings.EnvHeartbeatSeconds:        "15",
 		settings.EnvRefreshSeconds:          "10",
 		settings.EnvHeaderTimeoutMS:         "5000",
@@ -165,7 +167,7 @@ func TestTheAlgorithmIsOneOfTwoAndNothingElse(t *testing.T) {
 }
 
 func TestNumbersAreWholeAndPositive(t *testing.T) {
-	for _, name := range []string{settings.EnvSessionAbsoluteSeconds, settings.EnvSessionIdleSeconds, settings.EnvFreshLoginMaxAgeSeconds, settings.EnvPageSize, settings.EnvPageSizeMax, settings.EnvActionScanMax, settings.EnvMaxSessions, settings.EnvHeartbeatSeconds, settings.EnvRefreshSeconds, settings.EnvMaxHeaderBytes} {
+	for _, name := range []string{settings.EnvSessionAbsoluteSeconds, settings.EnvSessionIdleSeconds, settings.EnvFreshLoginMaxAgeSeconds, settings.EnvPageSize, settings.EnvPageSizeMax, settings.EnvActionScanMax, settings.EnvAnalyticsRowsMax, settings.EnvMaxSessions, settings.EnvHeartbeatSeconds, settings.EnvRefreshSeconds, settings.EnvMaxHeaderBytes} {
 		for _, bad := range []string{"0", "-1", "1.5", "1e3", "abc", " 5", "5 ", "0x10", "99999999999", "05"} {
 			m := bench()
 			m[name] = bad
@@ -177,7 +179,7 @@ func TestNumbersAreWholeAndPositive(t *testing.T) {
 }
 
 func TestTheRelationsBetweenValuesAreChecked(t *testing.T) {
-	cases := map[string]map[string]string{
+	actions := map[string]map[string]string{
 		"idle above absolute":            {settings.EnvSessionIdleSeconds: "7200"},
 		"fresh age above the ceiling":    {settings.EnvFreshLoginMaxAgeSeconds: "901"},
 		"credential lifetime above 900":  {settings.EnvCredentialMaxLifetime: "901"},
@@ -194,7 +196,7 @@ func TestTheRelationsBetweenValuesAreChecked(t *testing.T) {
 		"redirect carries a fragment":    {settings.EnvOIDCRedirectURI: "https://127.0.0.1:8443/console/v1/login/callback#x"},
 		"authorize url carries userinfo": {settings.EnvOIDCAuthorizeURL: "http://user:pw@127.0.0.1:9000/authorize"},
 	}
-	for name, change := range cases {
+	for name, change := range actions {
 		m := bench()
 		for k, v := range change {
 			m[k] = v
@@ -391,5 +393,21 @@ func TestTheCoreRouteSettingsAreAllGivenOrNone(t *testing.T) {
 		} else if strings.Contains(err.Error(), url) {
 			t.Errorf("%s: the error names the value: %v", name, err)
 		}
+	}
+}
+
+// UI-08 CONSOLE-5 (AGENT-16, A2028): the most rows of one kind that one dashboard or analytics read may hold is the enterprise's own bound; a longer window is refused whole, never cut. It has no default.
+func TestTheAnalyticsRowBoundIsRequiredWithNoDefaultAndIsRead(t *testing.T) {
+	m := bench()
+	s, err := settings.Load(get(m))
+	if err != nil || s.AnalyticsRowsMax != 20000 {
+		t.Fatalf("%v %d", err, s.AnalyticsRowsMax)
+	}
+	delete(m, settings.EnvAnalyticsRowsMax)
+	if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), settings.EnvAnalyticsRowsMax) || strings.Contains(err.Error(), "20000") {
+		t.Fatalf("a missing bound must be refused by name and never by value: %v", err)
+	}
+	if !slices.Contains(settings.Names(), settings.EnvAnalyticsRowsMax) {
+		t.Error("the bound is not in the list of every setting")
 	}
 }

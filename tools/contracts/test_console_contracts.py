@@ -26,13 +26,13 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 ID_BASE = "https://contracts.noema.invalid/"
 NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-action-start", "console-action-result", "console-approvals-list", "console-actions-list",
-         "console-action-detail"]
+         "console-action-detail", "console-measure", "console-dashboard", "console-analytics", "console-definitions"]
 RESPONSES = [n for n in NAMES if n != "console-common"]
 FILES = {n: f"{n}.v1.json" for n in NAMES}
-# Members a page could write, or that would make the console a case manager (A1875: no assignment, queue, priority or case workflow).
+# Members a page could write, or that would make the console an action manager (A1875: no assignment, queue, priority or action workflow).
 WRITABLE = {"assigned_to", "assignee", "owner", "owner_queue", "queue", "priority", "category", "severity", "closed", "close", "resolved", "resolve", "status_to_set", "retry", "resend", "note", "comment",
             "tenant_id", "principal_id", "token", "csrf", "cookie", "session_id", "authn_ref", "hash", "payload", "events", "raw"}
-# A contract never names a channel product (A1900) or an industry (INV-14). Lower case; matched against every property name, enum value and description.
+# A contract never names a channel product (A1900) or an industry (INV-14). Lower action; matched against every property name, enum value and description.
 PRODUCTS = ["slack", "teams", "webhook", "email", "sms", "whatsapp", "pagerduty", "jira", "servicenow", "zendesk", "vellum", "fineract"]
 INDUSTRY = ["customer", "refund", "reversal", "settlement", "payment", "ledger", "debit", "credit", "beneficiary", "dispute", "loan"]
 
@@ -111,7 +111,7 @@ class EveryObjectIsClosed(unittest.TestCase):
 
 
 class NothingToWrite(unittest.TestCase):
-    """A1875, A1906 Q4: responses only. No member a page could write, no case management, no identity, no secret."""
+    """A1875, A1906 Q4: responses only. No member a page could write, no action management, no identity, no secret."""
 
     def test_no_property_name_anywhere_is_writable_or_an_identity_or_a_secret(self):
         for name, file in FILES.items():
@@ -266,7 +266,7 @@ class TheHandoffOpenAction(unittest.TestCase):
         self.assertEqual(seen, {"APPLIED", "UNCHANGED", "REFUSED"})
 
 
-class TheCaseIsNineStagesInOrder(unittest.TestCase):
+class TheActionIsNineStagesInOrder(unittest.TestCase):
     """The Actions screen (A1901 item 6): request, understanding, evidence, decision, approval, grant, action, outcome, proof."""
 
     def test_the_stage_order_is_fixed_by_the_schema(self):

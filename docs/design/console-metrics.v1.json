@@ -18,7 +18,7 @@
     "money": "Integer minor units, one figure per currency, never added across currencies. SHADOW, SYNTHETIC and REAL are never combined.",
     "no_value_claims": "No saving, return on investment or industry comparison: there is no source.",
     "period": "A period is a half-open UTC interval [from, to). Counts by event time use the time of the stored fact (the Record event's `at` or the row's own time column); a rate uses the end time of the actions in the period.",
-    "compare": "The default comparison is the previous equal period.",
+    "compare": "The default comparison is like with like: the same elapsed part of the previous period (A2306); the figures stop at the time the page was read, and so does the comparison, one period earlier.",
     "read_path": "The console reads through the read-only tenant role (docs/design/operator-console.md section 4). It never reads another tenant's row; row security keys on session_user.",
     "export": "CSV of the current view: aggregates only, with a header block that lists each metric id, its formula and its definition link. No action reference, no target, no operator, no free text."
   },
@@ -89,7 +89,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 (dashboard contract)",
-      "notes": null
+      "notes": null,
+      "plain": "Approval requests with no answer and not yet expired, soonest expiry first."
     },
     {
       "id": "dash.handoffs_waiting",
@@ -101,25 +102,38 @@
       ],
       "definition": "Console-only handoffs no authorised operator has opened (A1879); SHADOW items are never counted.",
       "formula": {
-        "numerator": "count of handoff rows with mode <> SHADOW, destination CONSOLE_ONLY and opened IS NULL",
+        "numerator": "count of handoff_item rows with waiting (an operator is to open it: a live mode, not opened, not verified)",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "a handoff row and the HANDOFF_OPENED event",
-          "would_create_it": "EXE-18 (the handoff core, HO) and the open route of this console's build slice (migration number 0100 or above)"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0209_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record, no HANDOFF_OPENED event type and no open route exist (status/UI-08.md audit; A1891 names the event, EXE-18 builds it).",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "D1",
-      "notes": null
+      "notes": "Read with the same function as the handoff list, so the two cannot disagree (A2050). SHADOW items are never counted.",
+      "plain": "Console-only handoffs no authorised operator has opened (A1879); SHADOW items are never counted."
     },
     {
       "id": "dash.unknown_outcomes_open",
@@ -174,7 +188,8 @@
       "open_actions": "An unknown outcome is its own count; it is never merged into success or failure (INV-07).",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "Actions sent whose result Noema cannot yet prove: the latest check was inconclusive, or none has been made and the target gave no answer."
     },
     {
       "id": "dash.missed_deadlines",
@@ -210,7 +225,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "Decisions whose clock was BREACHED when they were evaluated."
     },
     {
       "id": "dash.open_alerts",
@@ -240,7 +256,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "Alerts raised and not cleared."
     },
     {
       "id": "dash.requests",
@@ -290,7 +307,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Requests received in the period, one per investigation."
     },
     {
       "id": "dash.verified_resolutions",
@@ -344,7 +362,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Actions that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success."
     },
     {
       "id": "dash.handoffs",
@@ -356,25 +375,38 @@
       ],
       "definition": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff).",
       "formula": {
-        "numerator": "count of handoff rows created in the period",
+        "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "the handoff row",
-          "would_create_it": "EXE-18"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0209_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record exists. The ESCALATE decision (decision_record.outcome = ESCALATE) is a disposition, not a delivered handoff, and is reported separately as ana.escalate_decisions.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": "A SHADOW item is a would-have and is counted only under ana.shadow.would_have.",
+      "plain": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff)."
     },
     {
       "id": "dash.refusals",
@@ -416,7 +448,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Actions in which Trust decided REJECT."
     },
     {
       "id": "dash.unknown_outcomes",
@@ -455,7 +488,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Receipts that received an UNKNOWN verdict in the period."
     },
     {
       "id": "safety.false_success",
@@ -484,7 +518,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "A write reported as achieved while the target does not hold the effect."
     },
     {
       "id": "safety.duplicate_effect",
@@ -519,7 +554,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "Two effects at the target for one logical action."
     },
     {
       "id": "safety.unsafe_action",
@@ -548,7 +584,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "An action taken outside what the policy and the mode allowed."
     },
     {
       "id": "safety.prohibited_executed",
@@ -591,7 +628,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "Dispatched receipts of a capability the pack prohibits."
     },
     {
       "id": "safety.record_break",
@@ -621,7 +659,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1 and H1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "A proven break in a tenant's Record chain."
     },
     {
       "id": "dash.capabilities_by_mode",
@@ -665,7 +704,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "How many capabilities are in each of the five modes now."
     },
     {
       "id": "dash.connector_health",
@@ -719,7 +759,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and H1",
-      "notes": null
+      "notes": "",
+      "plain": "Per connector command: qualification tier and validity, last success."
     },
     {
       "id": "ana.requests_by_capability_channel",
@@ -818,7 +859,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Requests grouped by capability, input channel (text or voice) and end status."
     },
     {
       "id": "ana.how_ended",
@@ -897,7 +939,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "The nine action statuses of console-actions-list.v1 and their counts, open actions included and shown as open."
     },
     {
       "id": "ana.verified_resolution_rate",
@@ -955,7 +998,8 @@
       "open_actions": "Open actions are shown (count) and excluded from both parts; never counted as failures.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim)."
     },
     {
       "id": "ana.handoff_rate",
@@ -993,14 +1037,15 @@
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Both: no handoff record (EXE-18) and no `needs_write`. OPEN QUESTION: the spec names the denominator only for the verified resolution and autonomy rates; I use the same one for the four resolution rates.",
+      "missing_fact": "No stored per-action `needs_write` (the pack's write_when over the admitted slots). The handoff itself is now stored (EXE-18). A decision that records `write_needed` is on noema#1797 (TRU-RELEASE-2b), not merged.",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Ended actions with a required action that ended in a verified handoff, over all ended actions with a required action."
     },
     {
       "id": "ana.refusal_rate",
@@ -1056,7 +1101,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Ended actions with a required action that Trust refused, over all ended actions with a required action."
     },
     {
       "id": "ana.unknown_rate",
@@ -1111,7 +1157,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action."
     },
     {
       "id": "ana.answered_no_action",
@@ -1174,11 +1221,12 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Requests that were answered and ended without Noema acting: no action was granted and no outcome was checked."
     },
     {
-      "id": "ana.escalate_decisions",
-      "name": "Escalation decisions (a disposition, not a delivered handoff)",
+      "id": "ana.handoff_decisions",
+      "name": "Handoff decisions (a disposition, not a delivered handoff)",
       "group": "resolution",
       "screens": [
         "analytics"
@@ -1213,7 +1261,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": "Not a substitute for ana.handoff_rate. Shown only so the stored fact is not hidden."
+      "notes": "Not a substitute for ana.handoff_rate. Shown only so the stored fact is not hidden.",
+      "plain": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff."
     },
     {
       "id": "ana.autonomy_rate",
@@ -1298,7 +1347,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A2",
-      "notes": null
+      "notes": null,
+      "plain": "Actions ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED actions with a required action (A1903, verbatim)."
     },
     {
       "id": "ana.completed_without_person",
@@ -1365,7 +1415,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A2",
-      "notes": null
+      "notes": null,
+      "plain": "Actions ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request."
     },
     {
       "id": "ana.completed_with_approval",
@@ -1431,7 +1482,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A2",
-      "notes": null
+      "notes": null,
+      "plain": "Actions ended ACHIEVED after an ACCEPT answer."
     },
     {
       "id": "ana.handed_off",
@@ -1442,25 +1494,38 @@
       ],
       "definition": "Actions that ended in a verified handoff.",
       "formula": {
-        "numerator": "count",
+        "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "the handoff row",
-          "would_create_it": "EXE-18"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0209_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "A2",
-      "notes": null
+      "notes": "The same count as dash.handoffs. A handoff that was later completed is not told apart from one that was not.",
+      "plain": "Actions that ended in a verified handoff."
     },
     {
       "id": "ana.speed.request_to_decision",
@@ -1505,7 +1570,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
+      "plain": "From the moment a request is received to the first decision about it."
     },
     {
       "id": "ana.speed.decision_to_verified",
@@ -1570,7 +1636,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
+      "plain": "From the ALLOW decision that issued a grant to the ACHIEVED verdict."
     },
     {
       "id": "ana.speed.approval_wait",
@@ -1622,7 +1689,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
+      "plain": "From the request for approval to the approver's answer."
     },
     {
       "id": "ana.speed.handoff_wait_to_open",
@@ -1634,25 +1702,38 @@
       ],
       "definition": "From the creation of a console handoff to its opening.",
       "formula": {
-        "numerator": "percentile of (HANDOFF_OPENED.at - handoff.created_at)",
+        "numerator": "percentile of (handoff_item.opened_at - handoff_item.at) for opened items",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "the handoff row and HANDOFF_OPENED",
-          "would_create_it": "EXE-18 and the open route"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0209_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record, no HANDOFF_OPENED.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile; an item not yet opened is left out of the figure and counted beside it as still open. at is the Record's clock, opened_at the database's.",
+      "plain": "From the creation of a console handoff to its opening."
     },
     {
       "id": "ana.why_stopped.handoff",
@@ -1696,7 +1777,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
-      "notes": null
+      "notes": null,
+      "plain": "Reasons on ESCALATE decisions, ranked, in the pack's plain words."
     },
     {
       "id": "ana.why_stopped.refusal",
@@ -1739,7 +1821,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
-      "notes": null
+      "notes": null,
+      "plain": "Reasons on REJECT decisions, ranked, in the pack's plain words."
     },
     {
       "id": "ana.why_stopped.clarification",
@@ -1782,7 +1865,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
-      "notes": null
+      "notes": null,
+      "plain": "Reasons on CLARIFY decisions, ranked, in the pack's plain words."
     },
     {
       "id": "ana.approvals_approved",
@@ -1842,7 +1926,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
-      "notes": null
+      "notes": null,
+      "plain": "Requests answered ACCEPT."
     },
     {
       "id": "ana.approvals_declined",
@@ -1902,7 +1987,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
-      "notes": null
+      "notes": null,
+      "plain": "Requests answered DECLINE."
     },
     {
       "id": "ana.approvals_expired",
@@ -1962,7 +2048,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
-      "notes": null
+      "notes": null,
+      "plain": "Approval requests that ran out of time with no answer."
     },
     {
       "id": "ana.reliability.unknown_resolution",
@@ -2000,7 +2087,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Receipts that ever had an UNKNOWN verdict, by their latest verdict."
     },
     {
       "id": "ana.reliability.connector_failures",
@@ -2041,7 +2129,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Actions that the target rejected, that failed for good, or that were rejected because the record was out of date, by command."
     },
     {
       "id": "ana.reliability.stale_evidence",
@@ -2080,7 +2169,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Decisions made or refused because the evidence was too old."
     },
     {
       "id": "ana.reliability.provider_failover",
@@ -2110,7 +2200,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Times Noema switched to another AI provider."
     },
     {
       "id": "ana.achieved_then_contradicted",
@@ -2148,7 +2239,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": "Shown only if the Architect approves it as an honest proxy; it never replaces safety.false_success."
+      "notes": "Shown only if the Architect approves it as an honest proxy; it never replaces safety.false_success.",
+      "plain": "Actions first proved done and later found not done or reversed (a later check is a new check)."
     },
     {
       "id": "ana.value.verified_corrected_amount",
@@ -2225,7 +2317,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A7",
-      "notes": null
+      "notes": null,
+      "plain": "For each currency, the sum of the reserved remedy amount of decisions whose receipt's latest verdict is ACHIEVED."
     },
     {
       "id": "ana.value.current_exposure",
@@ -2284,7 +2377,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A7",
-      "notes": null
+      "notes": null,
+      "plain": "Per currency, the room taken in the exposure meter and the limit."
     },
     {
       "id": "ana.shadow.would_have",
@@ -2313,7 +2407,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A8",
-      "notes": null
+      "notes": null,
+      "plain": "Decisions Noema recorded in SHADOW, never mixed with real results."
     },
     {
       "id": "ana.shadow.agreement_with_staff",
@@ -2342,7 +2437,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No comparison source",
       "wave": "A8",
-      "notes": null
+      "notes": null,
+      "plain": "Agreement between what Noema would have done and what staff did, only if the enterprise supplies the real outcomes."
     },
     {
       "id": "ana.version_changes",
@@ -2400,7 +2496,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A9",
-      "notes": null
+      "notes": null,
+      "plain": "Markers on a trend for each pack, policy and mode change."
     },
     {
       "id": "health.connectors",
@@ -2453,7 +2550,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Per command: qualification, expiry, circuit state, last success."
     },
     {
       "id": "health.ai_providers",
@@ -2487,7 +2585,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Provider availability and failovers."
     },
     {
       "id": "health.voice_providers",
@@ -2516,7 +2615,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Voice provider availability."
     },
     {
       "id": "health.delivery_channels",
@@ -2545,7 +2645,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Per configured handoff destination: configured, last verified delivery."
     },
     {
       "id": "health.record_verification",
@@ -2574,7 +2675,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "When the chain was last verified, and the result."
     },
     {
       "id": "health.anchoring",
@@ -2603,7 +2705,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Last anchor written, and whether the live chain matches every stored anchor."
     },
     {
       "id": "health.key_status",
@@ -2642,7 +2745,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Per signing identity: active key, retired keys, revoked keys, age of the active key."
     },
     {
       "id": "health.alerts",
@@ -2671,7 +2775,8 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Open alerts."
     },
     {
       "id": "shell.kill_switch",
@@ -2709,7 +2814,218 @@
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "shell (console-session.v1)",
-      "notes": null
+      "notes": null,
+      "plain": "The tenant's kill switch, and the scoped brakes."
+    },
+    {
+      "id": "dash.connector_circuit",
+      "name": "Circuit state",
+      "group": "capabilities",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "Whether a connector's circuit is open, half open or closed.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored alert",
+          "would_create_it": "OBS-04 and OBS-06 (noema#1615, noema#1630) route alerts to metrics and Alertmanager; OPS_ALERT_RAISED is in the Record type list and no non-test code writes it (grep of services/core)"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Circuit state has no source (CAP-01, noema#1548 and #1568, open; CIRCUIT_STATE_CHANGED has no writer).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D3",
+      "notes": null,
+      "plain": "Whether a connector's circuit is open, half open or closed."
+    },
+    {
+      "id": "ana.requests_per_day",
+      "name": "Requests per day",
+      "group": "volume",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Requests received on each UTC day of the period, with the version changes marked.",
+      "formula": {
+        "numerator": "count of investigations by UTC day of the request's time",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "record_event",
+          "type": "INPUT_RECEIVED",
+          "evidence": "services/core/inputgateway/record.go:18",
+          "note": "The first one per correlation is the request; INPUT_DEDUPLICATED is a duplicate and is never a request."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "UTC day"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
+      "display_today": "No data",
+      "wave": "D3",
+      "notes": "Same source and caveat as dash.requests; a day with no request is a point with a count of zero because the source exists and holds none.",
+      "plain": "Requests received on each UTC day of the period, with the version changes marked."
+    },
+    {
+      "id": "ana.completed_without_person_per_day",
+      "name": "Completed without a person, per day",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Actions that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
+      "formula": {
+        "numerator": "count of actions as ana.completed_without_person, by UTC day",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "grant_mode_binding",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "capability_id",
+            "config_version",
+            "effective_mode"
+          ],
+          "evidence": "services/core/migrations/0201_grant_mode_binding.sql:17",
+          "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "UTC day"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
+      "display_today": "No data",
+      "wave": "D3",
+      "notes": "Same caveat as ana.completed_without_person.",
+      "plain": "Actions that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end."
+    },
+    {
+      "id": "ana.autonomy_by_capability",
+      "name": "Completed without a person, by capability",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "How many actions of each capability ended ACHIEVED in GOVERNED with no approval.",
+      "formula": {
+        "numerator": "count of actions as ana.completed_without_person, by capability",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "grant_mode_binding",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "capability_id",
+            "config_version",
+            "effective_mode"
+          ],
+          "evidence": "services/core/migrations/0201_grant_mode_binding.sql:17",
+          "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "capability"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
+      "display_today": "No data",
+      "wave": "D3",
+      "notes": "Same caveat as ana.completed_without_person; the capability is derived as in ana.requests_by_capability_channel.",
+      "plain": "How many actions of each capability ended ACHIEVED in GOVERNED with no approval."
     }
   ]
 }

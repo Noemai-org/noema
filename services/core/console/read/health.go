@@ -7,7 +7,6 @@ package read
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -79,8 +78,6 @@ func (d *DB) Health(ctx context.Context, clk clock.Clock, limit int) (Health, er
 	}
 	return h, nil
 }
-
-var errTooMany = errors.New("read: more rows than the bound")
 
 func healthConnectors(ctx context.Context, tx pgx.Tx, limit int) ([]HealthConnector, error) {
 	rows, err := tx.Query(ctx, `SELECT o_connector_id, o_command, o_tier, o_qualified_at, o_valid_until FROM console_health_connectors_t()`)

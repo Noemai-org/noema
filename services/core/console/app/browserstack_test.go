@@ -23,7 +23,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
+	"github.com/Noemai-org/noema/services/core/internal/testpg/consoleseed"
 )
 
 func TestBrowserStack(t *testing.T) {
@@ -58,6 +61,19 @@ func TestBrowserStack(t *testing.T) {
 	configure(third, base+2, 600)
 	third["NOEMA_CONSOLE_ACTION_PENDING_SECONDS"] = "1" // SYNTHETIC: a begun action lives one second, so a spec can let one expire
 	w.port = base
+	consoleseed.Shift = clock.System{}.Now().UTC().Add(-time.Minute).Sub(consoleseed.AsOf)
+	consoleseed.NoControlFacts = true                                       // the capabilities specs own the pack and the mode settings of this database
+	consoleseed.Label = "console"                                           // the signing keys the world already registered for the Record's writers
+	consoleseed.Pools = func(group, tenant, emitter string) *pgxpool.Pool { // the logins the world made already
+		switch emitter {
+		case "core-trust":
+			return s.trust[tenant]
+		case "admin":
+			return s.admin[tenant]
+		}
+		return nil
+	}
+	consoleseed.Seed(t, w.admin, w.baseDSN)
 	control(t, w, s, base+3, core)
 	w.start(t)
 	w2 := *w
@@ -184,6 +200,13 @@ func control(t *testing.T, w *world, s *seeds, port int, core *stubCore) {
 		}
 		answer(rw, out)
 	})
+	// POST /seed-analytics answers that the SYNTHETIC set of internal/testpg/consoleseed is planted: the harness plants it once, before the consoles start (actions open, unknown, expired and answered without an action,
+	// approvals, handoffs with one SHADOW, two currencies and another tenant's, moved so that its "now" is the real now). GET /truth then answers, by independent queries over the stored tables, the numbers a
+	// spec expects on the dashboard: the page must say the same.
+	mux.HandleFunc("POST /seed-analytics", func(rw http.ResponseWriter, _ *http.Request) { answer(rw, map[string]bool{"ok": true}) })
+	mux.HandleFunc("GET /truth", func(rw http.ResponseWriter, r *http.Request) {
+		answer(rw, truth(t, w, r.Context()))
+	})
 	mux.HandleFunc("GET /counts", func(rw http.ResponseWriter, _ *http.Request) {
 		ev, rows, spent := w.recorded(t, "ten_aa")
 		answer(rw, map[string]int{"events": ev, "rows": rows, "spent": spent})
@@ -195,4 +218,29 @@ func control(t *testing.T, w *world, s *seeds, port int, core *stubCore) {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
+}
+
+// truth counts, with queries of its own over the stored tables of tenant ten_aa, what the dashboard should say now: the requests of today and of the day before (and how many actions the day holds at all, for
+// the case where the page says `No data`), the approvals waiting and the unknown outcomes open. It is the browser specs' independent check; the console under test never calls it.
+func truth(t *testing.T, w *world, ctx context.Context) map[string]int64 {
+	t.Helper()
+	now := clock.System{}.Now().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	out := map[string]int64{}
+	one := func(name, q string, args ...any) {
+		var n int64
+		if err := w.admin.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Errorf("truth %s: %v", name, err)
+		}
+		out[name] = n
+	}
+	req := `SELECT count(*) FROM investigation i JOIN record_event e ON e.tenant_id = i.tenant_id AND e.event_id = i.input_received_ref WHERE i.tenant_id = 'ten_aa' AND e.at >= $1 AND e.at < $2`
+	one("requests_today", req, today, today.AddDate(0, 0, 1))
+	one("requests_yesterday", req, today.AddDate(0, 0, -1), today)
+	one("approvals_waiting", `SELECT count(*) FROM confirmation_request q WHERE q.tenant_id = 'ten_aa' AND q.expires_at > $1
+		AND NOT EXISTS (SELECT 1 FROM confirmation_answer a WHERE a.confirmation_request_id = q.confirmation_request_id) AND NOT EXISTS (SELECT 1 FROM confirmation_expiry x WHERE x.confirmation_request_id = q.confirmation_request_id)`, now)
+	one("approvals_all", `SELECT count(*) FROM confirmation_request WHERE tenant_id = 'ten_aa'`)
+	one("unknown_open", `SELECT count(*) FROM execution_receipt r WHERE r.tenant_id = 'ten_aa' AND COALESCE((SELECT v.verdict FROM outcome_verdict v WHERE v.receipt_id = r.receipt_id ORDER BY v.verified_at DESC LIMIT 1), CASE WHEN r.execution_state = 'OUTCOME_UNKNOWN' THEN 'UNKNOWN' END) = 'UNKNOWN'`)
+	one("receipts_all", `SELECT count(*) FROM execution_receipt WHERE tenant_id = 'ten_aa'`)
+	return out
 }

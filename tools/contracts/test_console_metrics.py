@@ -17,7 +17,7 @@ from validate import load_strict  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent.parent
 FILE = ROOT / "docs" / "design" / "console-metrics.v1.json"
 NOTE = ROOT / "docs" / "design" / "console-metrics.md"
-KEYS = {"id", "name", "group", "screens", "definition", "formula", "sources", "computability", "missing_fact", "exclusions", "group_by", "separation", "open_actions", "display_today", "wave", "notes"}
+KEYS = {"id", "name", "group", "screens", "definition", "plain", "formula", "sources", "computability", "missing_fact", "exclusions", "group_by", "separation", "open_actions", "display_today", "wave", "notes"}
 COMPUTABILITY = {"COMPUTABLE", "COMPUTABLE_WITH_CAVEAT", "NOT_COMPUTABLE"}
 ID = re.compile(r"^(dash|ana|safety|health|shell)\.[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 
@@ -123,6 +123,17 @@ class MoneyAndSeparation(unittest.TestCase):
     def test_the_shadow_metrics_never_mix_with_real_results(self):
         self.assertIn("never added to a real count", by_id()["ana.shadow.would_have"]["separation"])
         self.assertEqual(by_id()["ana.shadow.agreement_with_staff"]["display_today"], "No comparison source")
+
+
+class ThePlainWords(unittest.TestCase):
+    """PERD §40.1 (UI-08 CONSOLE-5): every metric has a `plain` sentence the console serves; it holds no code, table, column, file or event name."""
+
+    def test_every_metric_has_a_plain_sentence_with_no_internal_name(self):
+        for m in metrics():
+            with self.subTest(m["id"]):
+                self.assertTrue(m["plain"].strip())
+                self.assertLessEqual(len(m["plain"]), 200)
+                self.assertNotRegex(m["plain"], r"[a-z]+_[a-z]+|\.go|\.sql|\b[A-Z]{2,}(_[A-Z]+)+\b")
 
 
 class TheNoteAndTheFileAgree(unittest.TestCase):

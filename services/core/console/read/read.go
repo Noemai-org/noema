@@ -7,7 +7,7 @@
 //
 // May import: the standard library and the pgx driver.
 //
-// Must never: take a tenant from an argument or a request; write; call a function other than the console's own reads (console_shell_t(), console_capability_settings_t(), console_capability_pending_t(), the four console_health_*_t() and the two handoff reads); put a driver message in an error.
+// Must never: take a tenant from an argument or a request; write; call a function other than the console's own reads (console_shell_t(), console_capability_settings_t(), console_capability_pending_t(), the four console_health_*_t(), the two handoff reads, the approvals and actions reads of migration 0234 and the analytics reads of migration 0235); put a driver message in an error.
 package read
 
 import (
@@ -36,8 +36,9 @@ type Source interface {
 
 // DB reads the shell through a pool of the console login.
 type DB struct {
-	pool    *pgxpool.Pool
-	timeout time.Duration
+	pool     *pgxpool.Pool
+	timeout  time.Duration
+	maxFacts int // the bound of one read of the dashboard's or the analytics' facts; zero refuses (set by WithFactBound)
 }
 
 // ErrUnavailable is the one error of a read that did not give an answer. It holds no driver text.

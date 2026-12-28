@@ -30,7 +30,7 @@ var ownerRegistry = map[string]string{
 // (noema_migrator, record_append) hold what ownership gives them; they are provisioning and Record-function owners, never a runtime login (A920). Read from the catalog of the
 // superuser-migrated database on 22 Dec 2026 and reviewed against the migrations that grant each.
 var reviewedGrants = map[string]map[string]string{
-	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI"},
+	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI", "record_append": "S"},
 	"approval_packet":            {"trust_rw": "SI", "record_append": "S"},
 	"capability_mode_config":     {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"confirmation_answer":        {"trust_rw": "SI", "record_append": "S"},
@@ -42,18 +42,18 @@ var reviewedGrants = map[string]map[string]string{
 	"connector_qualification":    {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"context_snapshot":           {"trust_rw": "SI", "evidence_verify": "S"},
 	"decision_grant":             {"trust_rw": "SI", "execution_rw": "SU", "outcome_rw": "S", "record_append": "S"},
-	"decision_plan_inputs":       {"trust_rw": "SI", "execution_rw": "S"},
+	"decision_plan_inputs":       {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"decision_record":            {"trust_rw": "SI", "execution_rw": "S", "outcome_rw": "S", "record_append": "S"},
 	"effect_slot":                {"execution_rw": "S"},
 	"effect_slot_finding":        {"execution_rw": "S", "outcome_rw": "S"},
 	"evidence_item":              {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI", "evidence_verify": "S"},
 	"evidence_payload":           {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI"},
-	"execution_receipt":          {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "S", "noema_migrator": "SIUDTRG"},
-	"exposure_entry":             {"trust_rw": "S"},
-	"exposure_envelope":          {},
+	"execution_receipt":          {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "noema_migrator": "SIUDTRG", "record_append": "S"},
+	"exposure_entry":             {"trust_rw": "S", "record_append": "S"},
+	"exposure_envelope":          {"record_append": "S"},
 	"exposure_excess":            {"trust_rw": "S"},
 	"exposure_late_success":      {"trust_rw": "S"},
-	"exposure_release":           {"trust_rw": "S"},
+	"exposure_release":           {"trust_rw": "S", "record_append": "S"},
 	"grant_mode_binding":         {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"grant_spend":                {"trust_rw": "S", "execution_rw": "SI", "outcome_rw": "S", "noema_migrator": "S"},
 	"handoff_opened":             {"outcome_rw": "S", "record_append": "SI"},
@@ -68,7 +68,7 @@ var reviewedGrants = map[string]map[string]string{
 	"operator_token_spent":       {"record_append": "SI"},
 	"outbox_event":               {"trust_rw": "SI", "execution_rw": "SI", "outcome_rw": "SI", "orchestrator_rw": "SU"},
 	"outcome_receipt_refusal":    {"outcome_rw": "SI"},
-	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S"},
+	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S", "record_append": "S"},
 	"outcome_watch":              {"trust_rw": "S", "outcome_rw": "S"},
 	"policy_publication":         {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"}, // 0222: only the control plane publishes (A1963)
 	"principal_suspension":       {"record_append": "SI"},
@@ -82,7 +82,7 @@ var reviewedGrants = map[string]map[string]string{
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
-	"tenant_pack_set":            {},
+	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0235)
 	"wait_time":                  {"orchestrator_rw": "SI"},
 	"wait_trigger":               {"orchestrator_rw": "SI"},
 }
@@ -113,6 +113,8 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"capability_mode_pack_set_t":       {how: "login_tenant", executors: "record_emitter"},
 	"console_login_tenant":             {how: "session_user", executors: "record_append"},
 	"console_shell_t":                  {how: "login_tenant", executors: "record_append"},
+	"console_exposure_limits_t":        {how: "login_tenant", executors: "record_append"},
+	"console_versions_t":               {how: "login_tenant", executors: "record_append"},
 	"capability_mode_tenant_class_t":   {how: "login_tenant", executors: "record_append,record_emitter"},
 	"confirmation_tenant_guard":        {how: "session_user"},
 	"context_snapshot_guard":           {how: "session_user"},
@@ -147,6 +149,9 @@ var reviewedTenantSQL = readTenantSQLInventory()
 // reviewedSessionStatements: file -> the exact literals that alter a session or a database setting and were reviewed.
 var reviewedSessionStatements = map[string][]string{
 	"internal/testpg/testpg.go": {"SET pgsodium.enable_event_trigger = 'off'"},
+	// UI-08 CONSOLE-5, test support only (tests import it, no production code does): Seed runs as the administrator of a throwaway test database, never a tenant's or the migration's login. It switches
+	// off the triggers and foreign keys for the length of the seeding (the rows are SYNTHETIC and carry only the columns the console functions read) and switches the receipt trigger back on, ALWAYS, before it returns.
+	"internal/testpg/consoleseed/consoleseed.go": {"SET session_replication_role = replica", "ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify"},
 	// test support, by the superuser of a throwaway database: PublishPolicyAt gives a publication a time of the test's own. No runtime login may make this setting (tenant_session_state_test.go).
 	"internal/testpg/policy.go": {"SET LOCAL session_replication_role = replica"},
 }

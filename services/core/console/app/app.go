@@ -28,6 +28,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/console/access"
 	"github.com/Noemai-org/noema/services/core/console/actions"
 	"github.com/Noemai-org/noema/services/core/console/coreclient"
+	"github.com/Noemai-org/noema/services/core/console/definitions"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/console/read"
@@ -186,6 +187,14 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	if err != nil {
 		return nil, err
 	}
+	facts, err := src.WithFactBound(s.AnalyticsRowsMax)
+	if err != nil {
+		return nil, err
+	}
+	defs, err := definitions.Load()
+	if err != nil {
+		return nil, err
+	}
 	// One console per tenant (A2028), and the class is the database's (migration 0083): a disagreement between the settings and what the login reads is a refusal, never a guess.
 	sh, err := src.Shell(ctx)
 	if err != nil {
@@ -223,7 +232,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	h, err := web.New(web.Config{
 		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Health: src, Reasons: reasons, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
-		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax,
+		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax, Analytics: facts, Definitions: defs,
 		Approvals: src, ActionItems: src, Labels: reasons, ActionScanMax: s.ActionScanMax,
 	})
 	if err != nil {

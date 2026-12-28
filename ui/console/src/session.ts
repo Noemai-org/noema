@@ -102,7 +102,7 @@ export function roleLabel(r: Role): string {
 }
 
 const WILL_SHOW: Record<Screen, string> = {
-  dashboard: "what needs attention, today against the previous period, and the safety strip",
+  dashboard: "what needs attention, today against the same part of the previous period, and the safety strip",
   analytics: "volume, how requests ended, speed, why Noema stopped, and the value of verified corrections",
   capabilities: "each capability's mode, what limits it, and the history of changes",
   approvals: "the actions waiting for an answer, with what is known and what is not",
