@@ -1,0 +1,134 @@
+{
+  "case": 26,
+  "case_id": "c26_algorithm_downgrade",
+  "label": "SYNTHETIC",
+  "title": "Algorithm downgrade in the token or in the signature header",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 26",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "token_alg_none",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "alg": "none"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "token_alg_absent",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "alg": "absent"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "token_alg_hs256",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "alg": "HS256"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "signature_header_alg_none",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "extra_param": "alg=none"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the metric and the rate-limited log of a token with a bad alg",
+      "why": "A1510 item 2: no per-request event; the core has no metric exporter yet (A722)"
+    }
+  ]
+}

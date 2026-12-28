@@ -19,7 +19,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
-func (j *journal) Security(_ context.Context, e SecurityEvent) error {
+func (j *journal) Security(ctx context.Context, e SecurityEvent) error {
+	if j.audit != nil {
+		if err := j.audit.Refused(ctx, e); err != nil {
+			return err
+		}
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.secErr != nil {
@@ -174,7 +179,7 @@ func TestABodyRefusalAfterAVerifiedSignatureIsRecordedFirst(t *testing.T) {
 		t.Fatalf("gate refusals %v %v; want one SHAPE on the request's correlation", w.a.rejects, w.a.rejCorr)
 	}
 	in := w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", []byte(`{}`))
-	if _, r := w.g.Status(context.Background(), in, "prp_MINE01"); r == nil || len(w.a.rejects) != 2 {
+	if _, r := w.g.Status(context.Background(), in, "prp_MINE01", "corr_SYNTH01"); r == nil || len(w.a.rejects) != 2 {
 		t.Fatalf("a status read with a body: %+v, %d recorded", r, len(w.a.rejects))
 	}
 	w = newWorld(t, true)
@@ -224,7 +229,7 @@ func TestAStatusHandleExpiresWithItsDelegation(t *testing.T) {
 	w := newWorld(t, true)
 	w.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "evt_MINE01", DelegationRef: "dlg_SYNTH01"}
 	read := func(id string) *Refusal {
-		_, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id)
+		_, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id, "corr_SYNTH01")
 		return r
 	}
 	if r := read("prp_MINE01"); r != nil {
