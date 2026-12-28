@@ -17,9 +17,8 @@ import (
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
-// knownUnserved are the write capabilities whose outcome reads an entity no reader serves yet. The complaint graph (g3) is not part of the G1 path (A1316 names the case and the evidence readers
-// only); the gap is DEBT-UND-15-1 in debt.md, and this list is exact: when a reader for it lands the entry must be removed, and a new gap is a failure.
-var knownUnserved = map[string]string{firstPackID("cap.log_complaint_reference"): "DEBT-UND-15-1"}
+// knownUnserved are the write capabilities whose outcome reads an entity no reader serves yet, each with its debt entry. There is none. The list is exact: a new gap is a failure.
+var knownUnserved = map[string]string{}
 
 type graphWrite struct{ graph, node, capability string }
 
@@ -52,7 +51,7 @@ func writesOfEveryGraph(t *testing.T) []graphWrite {
 			}
 		}
 	}
-	if len(out) < 4 {
+	if len(out) < 3 { // the three governed writes (A2309)
 		t.Fatalf("only %d write nodes found in the pack's graphs", len(out))
 	}
 	return out
@@ -84,18 +83,13 @@ func TestEveryWriteOfEveryPackGraphHasAVerifiableOutcomeAndAReader(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	caseCap, recordCap := firstPackID("cap.create_escalation_case"), firstPackID("cap.record_investigation_evidence")
 	sources := map[string]effectread.Source{}
 	for _, id := range governedCapabilities(t) {
 		sources[id] = effectread.StubSource{}
 	}
-	governed, gerr := outcomes.effectReaders(sources)
+	readers, gerr := outcomes.effectReaders(sources)
 	if gerr != nil {
 		t.Fatalf("the governed readers: %v", gerr)
-	}
-	readers, rerr := outcomes.readers(caseCap, stubTarget{}, recordCap, stubTarget{}, governed)
-	if rerr != nil {
-		t.Fatalf("the readers of the pack's outcomes: %v", rerr)
 	}
 	unserved := map[string]bool{}
 	for _, w := range writesOfEveryGraph(t) {
@@ -162,15 +156,10 @@ func governedCapabilities(t *testing.T) []string {
 	return out
 }
 
-type stubTarget struct{}
-
-func (stubTarget) FindRecords(context.Context, outcomeverifier.TargetQuery) (outcomeverifier.TargetPage, error) {
-	return outcomeverifier.TargetPage{}, nil
-}
-
 // A1316: the binding declares its subject variable, whatever its source; a binding with none, one that is not among its variables, or one bound to the epoch is refused and never guessed.
 func TestABindingMustDeclareASubjectVariableAmongItsOwn(t *testing.T) {
 	raw := wpPackBytes(t)
+	bound := governedCapabilities(t)[0]
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
@@ -188,7 +177,7 @@ func TestABindingMustDeclareASubjectVariableAmongItsOwn(t *testing.T) {
 			b, _ := json.Marshal(doc)
 			_ = json.Unmarshal(b, &cp)
 			for _, x := range cp["outcome_bindings"].([]any) {
-				if x.(map[string]any)["capability_id"] == firstPackID("cap.record_investigation_evidence") {
+				if x.(map[string]any)["capability_id"] == bound {
 					mutate(x.(map[string]any))
 				}
 			}
@@ -197,7 +186,7 @@ func TestABindingMustDeclareASubjectVariableAmongItsOwn(t *testing.T) {
 			if err != nil {
 				return // a pack the loader refuses is as good a refusal
 			}
-			if _, err := o.For(context.Background(), "ten_aa", firstPackID("cap.record_investigation_evidence")); err == nil {
+			if _, err := o.For(context.Background(), "ten_aa", bound); err == nil {
 				t.Fatal("a binding with no usable subject variable was accepted")
 			}
 		})

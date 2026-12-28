@@ -15,7 +15,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -148,8 +147,8 @@ func LowS(s *big.Int) *big.Int {
 }
 
 // b64 is strict: the unused trailing bits of a segment must be zero, so one token has exactly one spelling. A lenient decoder ignores them,
-// and a token with a respelled last character would verify as the same bytes (found by the fuzz test in CI, 4 Nov 2026).
-var b64 = base64.RawURLEncoding.Strict()
+// and a token with a respelled last character would verify as the same bytes (found by the fuzz test in CI, 4 Nov 2026). It also refuses CR and LF (strictdecoder.go).
+var b64 = strictDecoder{}
 
 // checkSigned checks a token's form, header and ES256 signature and returns the header's kid and the decoded claims bytes; it checks no claim. Verify and
 // VerifyAgent share it, so the two token kinds have one header and signature check.

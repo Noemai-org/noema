@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,7 +37,8 @@ const (
 	maxPayload   = 1 << 20
 )
 
-const packDir = "../../../../../../packs"
+// packDir is the frozen SYNTHETIC pack whose list entities are work items of an enterprise's own case system (A2309): the shipped fintech pack reads no such list.
+const packDir = "../../../../../../packs/fixtures/workitems"
 
 // seed is one evidence item to store with its payload.
 type seed struct {
@@ -194,7 +196,7 @@ func realMapping(t *testing.T) *mapping.Mapping {
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
 	m, err := mapping.Parse(mraw, rs,
-		withMappedSources(mraw, []string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}), "fin.map.v1@5", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
+		withMappedSources(mraw, []string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}), packpin.Mapping("fixtures/workitems/fintech"), mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
 	if err != nil {
 		t.Fatal(err)
 	}

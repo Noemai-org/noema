@@ -43,7 +43,14 @@ const (
 	VerificationFlaps   = "verification_flaps"
 	CrashMidway         = "crash_midway"
 	CommitThenDrop      = "commit_then_drop" // A1395: the apply is made, then the connection ends with no answer
+	RateLimited         = "rate_limited"     // A2309: 429, and nothing is written
+	Unavailable         = "unavailable"      // A2309: 503 for this one apply, and nothing is written
+	CommitThenFail      = "commit_then_fail" // A2309: the apply is made, then the answer is 500
+	KeyCollision        = "key_collision"    // A2309: the answer to a key that another payload used, and nothing is written
 )
+
+// onApply is the kinds that the next apply on their subject suffers.
+var onApply = []string{ApplyPartial, LyingAck, CrashMidway, CommitThenDrop, RateLimited, Unavailable, CommitThenFail, KeyCollision}
 
 // Faults is the set of armed faults. It is safe for concurrent use.
 type Faults struct {
@@ -63,14 +70,14 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 		}
 	}
 	a := &Armed{Fault: f}
-	switch f.Kind {
-	case ApplyPartial, LyingAck, CrashMidway, CommitThenDrop:
+	switch {
+	case slices.Contains(onApply, f.Kind):
 		a.left = f.Count
-	case VerificationFlaps:
+	case f.Kind == VerificationFlaps:
 		a.left = int(f.Params["count"])
-	case TargetDBUnavailable:
+	case f.Kind == TargetDBUnavailable:
 		a.until = time.Now().Add(time.Duration(f.Params["duration_ms"]) * time.Millisecond)
-	case OutsideWriter:
+	case f.Kind == OutsideWriter:
 		for range f.Count {
 			wrote, exists, err := s.outsideWrite(ctx, subject)
 			if err != nil {
@@ -88,12 +95,12 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 	return false, false, nil
 }
 
-// TakeApply gives the kind that the next apply on ref suffers (apply_partial, lying_ack, crash_midway or commit_then_drop), or "".
+// TakeApply gives the kind that the next apply on ref suffers (one of onApply), or "".
 func (f *Faults) TakeApply(ref string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, a := range f.armed {
-		if (a.Kind == ApplyPartial || a.Kind == LyingAck || a.Kind == CrashMidway || a.Kind == CommitThenDrop) && a.Match.Ref == ref && a.left > 0 {
+		if slices.Contains(onApply, a.Kind) && a.Match.Ref == ref && a.left > 0 {
 			a.left--
 			a.Fired++
 			return a.Kind

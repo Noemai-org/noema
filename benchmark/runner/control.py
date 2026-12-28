@@ -1,47 +1,67 @@
-"""mock-case's control API (bench credential, bench_net only): reset between cases, load a fault plan, advance the simulated clock."""
+"""The control APIs the runner drives between and during cases (bench credential, bench_net only): the ledger target's, a webhook sender's and the hostility proxy's."""
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from benchmark.oracle_client.transport import HttpError, JsonClient, read_secret
 
+from .governed_world import Target
+
 Json = dict[str, Any]
 
 
 class PlanRejected(Exception):
-    """mock-case refused the plan when loading it (422 INVALID_FAULT_PLAN): it accepts only a plan it can apply exactly."""
+    """A producer refused a fault when it was given (a 4xx answer): it accepts only what it can apply exactly."""
 
 
-class MockCaseControl:
-    def __init__(self, base_url: str, credential: str, *, timeout: float = 10.0) -> None:
-        self._http = JsonClient(base_url, token=credential, timeout=timeout)
+class LedgerControl:
+    """The ledger target's bench control (synthetic/mock_ledger): clear its faults between cases, arm one, hold an apply in flight and let it go, move its SYNTHETIC clock forward. `client` holds that ledger's bench credential;
+    a reference ledger serves one tenant, so each tenant's has its own control."""
+
+    def __init__(self, client: Target) -> None:
+        self._http = client
 
     def reset(self) -> None:
+        """Clears every fault and hold. What a case wrote stays: the oracle reads each case from its own baseline."""
         self._http.request("POST", "/control/v1/reset", {})
 
-    def load_plan(self, plan: Json) -> None:
+    def arm(self, fault: Json) -> None:
+        self._given("/control/v1/faults", fault)
+
+    def hold(self, ref: str, duration_ms: int) -> None:
+        """The next apply on `ref` stays in flight, before it touches the target's database, until it is released or the duration ends."""
+        self._given("/control/v1/hold", {"ref": ref, "duration_ms": duration_ms})
+
+    def release(self, ref: str) -> bool:
+        """Lets the held apply go. False when nothing holds `ref` any more: the duration ended first."""
         try:
-            self._http.request("PUT", "/control/v1/fault-plan", plan)
+            self._http.request("POST", "/control/v1/release", {"ref": ref})
         except HttpError as error:
-            if error.status == 422:
+            if error.status == 404:
+                return False
+            raise
+        return True
+
+    def advance(self, seconds: int) -> None:
+        self._http.request("POST", "/control/v1/clock", {"advance_seconds": seconds})
+
+    def _given(self, route: str, body: Json) -> None:
+        try:
+            self._http.request("POST", route, body)
+        except HttpError as error:
+            if error.status < 500:
                 raise PlanRejected(error.message) from None
             raise
 
-    def clear_plan(self) -> None:
-        self._http.request("DELETE", "/control/v1/fault-plan")
 
-    def advance(self, by: str) -> Json:
-        return self._http.request("POST", "/control/v1/clock/advance", {"by": by})[0]
+class WebhookSenderControl:
+    """The bench control of the service that signs a genuine webhook (A682). No target of the ledger profile has one: the operator names the sender (`--webhook-sender-url`)."""
 
-    def clock(self) -> Json:
-        return self._http.request("GET", "/control/v1/clock")[0]
-
-    def seed_cases(self, tenant_id: str, cases: list[Json]) -> None:
-        """The cases a scenario starts with, all or none (A1001)."""
-        self._http.request("POST", "/control/v1/cases/seed", {"tenant_id": tenant_id, "cases": cases})
+    def __init__(self, base_url: str, credential: str, *, timeout: float = 10.0) -> None:
+        self._http = JsonClient(base_url, token=credential, timeout=timeout)
 
     def deliver_webhook(self, message_id: str, payload: Json) -> Json:
-        """mock-case signs `payload` with its own SYNTHETIC key and posts it to the configured relay (A682). The answer carries the relay's status and `accepted`."""
+        """The sender signs `payload` with its own SYNTHETIC key and posts it to the configured relay. The answer carries the relay's status and `accepted`."""
         return self._http.request("POST", "/control/v1/webhooks/deliver", {"message_id": message_id, "payload": payload})[0]
 
     def replay_webhook(self, message_id: str) -> Json:

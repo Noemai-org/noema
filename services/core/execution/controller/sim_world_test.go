@@ -1,6 +1,6 @@
 // The deterministic simulation for the spend-and-dispatch protocol (D7, PERD section 27.3). It is test support:
 // World implements the controller's ports in memory, with the guarantees the real ledger gets from a SERIALIZABLE
-// Postgres transaction. It is NOT a substitute for the real Postgres and mock-case runs. Everything is SYNTHETIC.
+// Postgres transaction. It is NOT a substitute for the real Postgres and target runs. Everything is SYNTHETIC.
 package controller_test
 
 import (
@@ -131,6 +131,8 @@ type World struct {
 	// Network.
 	faults func() FaultMode // next fault for each dispatch
 	nextID int
+	// SpentAtOverride, when set, is the spent time that Dispatching reports for every attempt (A2030's age tests); nil: the clock's now.
+	SpentAtOverride *time.Time
 	// IDErr, when set, makes the ID source fail (the entropy source is unavailable).
 	IDErr  error
 	stored map[string]controller.SignedGrant
@@ -148,6 +150,7 @@ func NewWorld(secret []byte) *World {
 		spentGrants:     map[string]bool{}, spentNonces: map[string]bool{}, voids: map[string]controller.VoidReason{}, status: map[string]string{},
 		idem: map[string]*idemRecord{}, receipts: map[string]controller.Receipt{}, Effects: map[string]int{}, Refs: map[string]string{},
 	}
+	w.Qual = &connector.Qualification{Tier: connector.TierA, ExpiresAt: w.Clock.Now().Add(365 * 24 * time.Hour)} // SYNTHETIC: every write needs a current qualification (EXE-16)
 	w.faults = func() FaultMode { return FaultNone }
 	return w
 }
@@ -182,11 +185,9 @@ func PlanParams() map[string]any {
 func (w *World) PlanFor() controller.PlanStep {
 	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
+		ConnectorRef: "sim-conn", ConnectorCommand: "sim.cmd.create_case", MinConnectorTier: tierOrA(w.MinTier),
 		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
 	step.RevalidationReads = w.PlanReads
-	if w.GovernedWrite {
-		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
-	}
 	return step
 }
 
@@ -531,6 +532,14 @@ func (w *World) confirmedRefusalLocked(grant string) bool {
 	return false
 }
 
+// spentAtOf is the spent time reported for an attempt; the caller holds w.mu.
+func (w *World) spentAtOf() time.Time {
+	if w.SpentAtOverride != nil {
+		return *w.SpentAtOverride
+	}
+	return w.Clock.Now()
+}
+
 // Dispatching implements controller.Ledger.
 func (w *World) Dispatching(context.Context, string) ([]controller.Pending, error) {
 	w.mu.Lock()
@@ -539,7 +548,7 @@ func (w *World) Dispatching(context.Context, string) ([]controller.Pending, erro
 	for _, rec := range w.idem {
 		for _, a := range rec.Attempts {
 			if _, done := w.receipts[fmt.Sprintf("%s#%d", a.GrantID, a.Number)]; !done {
-				out = append(out, controller.Pending{GrantID: a.GrantID, TenantID: TenantID, CorrelationID: "corr_sim01", IdempotencyKey: rec.Key, CapabilityID: Capability, SpentAt: w.Clock.Now(), Attempt: a.Number})
+				out = append(out, controller.Pending{GrantID: a.GrantID, TenantID: TenantID, CorrelationID: "corr_sim01", IdempotencyKey: rec.Key, CapabilityID: Capability, SpentAt: w.spentAtOf(), Attempt: a.Number})
 			}
 		}
 	}

@@ -11,11 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/classname"
 	"github.com/Noemai-org/noema/services/core/platform/masking"
 )
 
@@ -198,10 +200,13 @@ func (r Rendered) FromRenderer() bool { return r.sealed }
 
 // Fallback renders the pack template for the facts' locale, outcome and classification. The whole text is one template-bound claim.
 func Fallback(t Templates, f contracts.ExplanationFactsV3) (Rendered, error) {
-	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification)
+	return fallback(t, f, t.summaryKey(f))
 }
 
-// Part is one part of the customer's answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
+// Answer is the contract's answer in parts (A1957), under this package's own name for it.
+type Answer = contracts.CustomerAnswerV1
+
+// Part is one part of the answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
 // two-segment key.
 type Part string
 
@@ -231,7 +236,24 @@ func FallbackPart(t Templates, f contracts.ExplanationFactsV3, p Part) (Rendered
 	if !ok {
 		return Rendered{}, fmt.Errorf("%w: %q is not a part of the answer", ErrNoTemplate, string(p))
 	}
-	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification+"/"+string(p))
+	return fallback(t, f, t.summaryKey(f)+"/"+string(p))
+}
+
+// summaryKey is the key of the summary template the facts select: `<outcome_id>/<classification>`. Where the pack holds none for a renamed classification (A1067), the key is the one the pack
+// holds under the other name of the same class, so a pack and a snapshot may each use either name (A1544; the packs' keys are not renamed, DEBT-77). Nothing else is tried: a verdict, a reject
+// reason and a class with no template keep their own key.
+func (t Templates) summaryKey(f contracts.ExplanationFactsV3) string {
+	outcome, held := string(f.OutcomeId)+"/", t.byLocale[string(f.Locale)]
+	if _, ok := held[outcome+f.Classification]; ok {
+		return outcome + f.Classification
+	}
+	for _, name := range []func(string) (string, bool){classname.Old, classname.Current} {
+		other, _ := name(f.Classification)
+		if _, ok := held[outcome+other]; ok && other != "" {
+			return outcome + other
+		}
+	}
+	return outcome + f.Classification
 }
 
 func fallback(t Templates, f contracts.ExplanationFactsV3, key string) (Rendered, error) {
@@ -323,7 +345,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 		}
 		known[fact.FactId] = fact.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN
 	}
-	want := string(f.Locale) + "/" + string(f.OutcomeId) + "/" + f.Classification
+	want := string(f.Locale) + "/" + t.summaryKey(f)
 	covered := make([]string, 0, len(r.Claims))
 	for i, c := range r.Claims {
 		if !strings.Contains(r.Text, c.Span) || strings.TrimSpace(c.Span) == "" {
@@ -380,7 +402,24 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 		}
 		covered = append(covered, c.Span)
 	}
-	for _, s := range sentences(r.Text) {
+	return append(out, textProblems(t, r.Text, covered, []Rendered{r}, f, forbidden)...)
+}
+
+// validateJoined runs the checks of a text over parts that each passed Validate, joined as a person reads them: a claim or a figure that only the parts together make is found here.
+func validateJoined(t Templates, text string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+	var spans []string
+	for _, r := range parts {
+		for _, c := range r.Claims {
+			spans = append(spans, c.Span)
+		}
+	}
+	return textProblems(t, text, spans, parts, f, forbidden)
+}
+
+// textProblems is checks 1 to 4 of a text, whose valid claims cover the spans and whose parts are rendered templates.
+func textProblems(t Templates, text string, covered []string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+	var out []string
+	for _, s := range sentences(text) {
 		ok := false
 		for _, span := range covered {
 			if strings.Contains(span, s) {
@@ -393,8 +432,8 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 		}
 	}
 	allowed := figureSet(factStrings(f))
-	for _, fig := range figure.FindAllString(r.Text, -1) {
-		if !allowed[normalFigure(fig)] && !coveredByTemplateOnly(t, r, f, fig) {
+	for _, fig := range figure.FindAllString(text, -1) {
+		if !allowed[normalFigure(fig)] && !slices.ContainsFunc(parts, func(r Rendered) bool { return coveredByTemplateOnly(t, r, f, fig) }) {
 			out = append(out, fmt.Sprintf("check 2: %q is not a figure of the facts", fig))
 		}
 	}
@@ -407,7 +446,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 			vocab[w] = true
 		}
 	}
-	for _, w := range words.FindAllString(r.Text, -1) {
+	for _, w := range words.FindAllString(text, -1) {
 		if lw := strings.ToLower(w); !vocab[lw] && !openers[lw] {
 			out = append(out, fmt.Sprintf("check 2: the word %q is not in the facts or the pack's reviewed vocabulary (a name or an invented term)", w))
 		}
@@ -418,17 +457,17 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 			out = append(out, fmt.Sprintf("check 3: the forbidden pattern %q is invalid", p))
 			continue
 		}
-		if re.MatchString(r.Text) {
+		if re.MatchString(text) {
 			out = append(out, fmt.Sprintf("check 3: matches the forbidden pattern %q", p))
 		}
 	}
-	if strings.ContainsAny(r.Text, "{}") {
+	if strings.ContainsAny(text, "{}") {
 		out = append(out, "check 2: the text holds a brace, so a placeholder was not filled or a value was injected")
 	}
 	if !t.masking.Loaded() {
 		return append(out, "check 4: the masking limit is not loaded")
 	}
-	for _, run := range digitRun.FindAllString(r.Text, -1) {
+	for _, run := range digitRun.FindAllString(text, -1) {
 		if n := utf8.RuneCountInString(run); n > t.masking.MaxUnmaskedRun() {
 			out = append(out, fmt.Sprintf("check 4: an unmasked digit run of %d", n))
 		}
@@ -539,7 +578,7 @@ func (t Templates) ExplainableRejects(outcome string) map[string]bool {
 	for _, keys := range t.byLocale {
 		for key := range keys {
 			o, variant, ok := strings.Cut(key, "/")
-			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" {
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" && !strings.Contains(reason, "/") { // a key with a further "/" is a part of that refusal's text
 				out[reason] = true
 			}
 		}

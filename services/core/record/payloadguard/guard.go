@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // Limit is the longest run of digits a payload string may hold.
@@ -168,11 +170,11 @@ var typedIDPrefixes = []string{"req", "corr", "ten", "ses", "inv", "int", "cns",
 // TypedIDPrefixes returns a copy of the prefixes the guard treats as typed IDs.
 func TypedIDPrefixes() []string { return append([]string(nil), typedIDPrefixes...) }
 
-// typedIDs are the typed values of the contracts, whole-string: the typed IDs of contracts/schemas/common.v1.json (a prefix and 2 to 32 letters or digits), the intent
-// reference (`int_...@version`), the content hash (`sha256:` and 64 hex), the keyed hash of the input (`hmac-sha256:` and 64 hex), the idempotency key as PERD 27.2 writes
+// typedIDs are the typed values of the contracts, whole-string: the typed IDs of contracts/schemas/common.v1.json (a prefix and 2 to 32 letters or digits),
+// the content hash (`sha256:` and 64 hex), the keyed hash of the input (`hmac-sha256:` and 64 hex), the idempotency key as PERD 27.2 writes
 // it (`idk_v1_` and 64 hex, which common.v1's IdempotencyKeyId says since noema#564) and the grant nonce of decision-grant.v1
 // (`n_` and 4 to 64 hex), and the lower-case UUID that canonical-input.v2 types the client's request ID as (the input gateway records it in INPUT_RECEIVED; common.v1's RequestId
-// is `req_` and up to 32 characters, which that UUID does not fit: see the PR). guard_test.go reads common.v1.json and fails when the typed ID prefixes here and the contract disagree.
+// is `req_` and up to 32 characters, which that UUID does not fit: see the PR). The intent reference (`int_...@version`) has no pattern here: isIntentRef asks its one parser (CON-08, A337). guard_test.go reads common.v1.json and fails when the typed ID prefixes here and the contract disagree.
 //
 // Every exemption below is structural: the string must have the shape AND its body (the part after the prefix) must hold a letter, so a bare run of digits in a typed shape
 // (`ten_4111111111111111`, `n_4111111111111111`, a 64-digit "hash") is refused. A genuine ID or hash has no letter in its body only with a probability that is negligible
@@ -180,7 +182,6 @@ func TypedIDPrefixes() []string { return append([]string(nil), typedIDPrefixes..
 // (`ten_4111111111111111a`): that is the Architect's call, named in the PR (a bound on the digit run inside an exempt ID would be a threshold).
 var typedIDs = []*regexp.Regexp{
 	regexp.MustCompile(`\A(?:` + strings.Join(typedIDPrefixes, "|") + `)_([0-9A-Za-z]{2,32})\z`),
-	regexp.MustCompile(`\Aint_([0-9A-Za-z]{2,32})@[0-9]+\z`),
 	regexp.MustCompile(`\Asha256:([0-9a-f]{64})\z`),
 	regexp.MustCompile(`\Ahmac-sha256:([0-9a-f]{64})\z`),
 	regexp.MustCompile(`\Aidk_v1_([0-9a-f]{64})\z`),
@@ -297,12 +298,22 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return ErrDigitRun }
 
 // Check refuses a payload (JSON) that holds a string with a digit run over Limit, unless the string as a whole is exempt. A payload that is not JSON is an error.
-func Check(payload []byte) error {
+func Check(payload []byte) error { return CheckEvent("", payload) }
+
+// CheckEvent is Check for the payload of an event of the named type, which is what the Record appends: a resolution may name a reference the target minted (A2159, dropResolvedReferences), and so may the
+// claims of an explanation (A2318, dropDisclosedReferences). In every other type, and with no type, the rule is Check's.
+func CheckEvent(eventType string, payload []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(payload))
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
 		return fmt.Errorf("payloadguard: the payload is not JSON: %w", err)
+	}
+	switch eventType {
+	case candidatesResolved:
+		dropResolvedReferences(v)
+	case explanationRendered:
+		dropDisclosedReferences(v)
 	}
 	var out []Violation
 	walk("", v, &out)
@@ -369,12 +380,63 @@ func longestRun(s string) int {
 	return longest
 }
 
+// CommaJoinedRun is the number of digits in the longest run that separators or ASCII commas join. This guard does not refuse by it: the outward contracts do, at ten (tools/contracts/digit_run.py, A317),
+// and the view that serves an answer holds it to its contract.
+func CommaJoinedRun(s string) int { return longestRun(strings.ReplaceAll(s, ",", " ")) }
+
 // targetReference is the shape of a reference the target system minted, accepted by ruling A193 at two paths for the POC only: the acknowledgement of a receipt
-// (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`). One token of at most 64 characters with no space. A bare number
+// (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`); A2159 adds the record of a resolution (dropResolvedReferences) and A2318 what an explanation discloses (dropDisclosedReferences). One token of at most 64 characters with no space. A bare number
 // passes it: the Architect accepted that knowingly (DEBT-30: before the pilot these get an adapter-declared shape, or a masked reference plus its hash), because the case
 // system's reference form is not known until G0-T and a stricter rule could refuse a real receipt, which is an unknown outcome after the target acted (A201). They appear on
 // audit and ops surfaces only, never on the customer overlay or in an arm.
 var targetReference = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\z`)
+
+// typedReference is the form `<vertical>.<kind>:<id>` that the explanation's recorder requires of a disclosed reference before it appends (explanation/recorder, resourceref.Parse). The exemption of
+// disclosed_refs admits only that form, so a bare number from another writer of the event is still refused (C1 and SR2 on noema#1929).
+var typedReference = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}\z`)
+
+// candidatesResolved is the one event type whose payload names the reference at places of its own (A2159): the ranker's result, platform/candidaterank AuditPayload.
+const candidatesResolved = "CANDIDATES_RESOLVED"
+
+// dropResolvedReferences empties, in the decoded copy of a CANDIDATES_RESOLVED payload, the strings A193's rule accepts there too (A2159, OD-P-314): the top-level `resolved_target` and
+// `resolved_candidate_id`, and the `candidate_id` of each item of the top-level `candidates` list, each only when it has the shape of targetReference. It goes by the structure and not by a path, so a
+// member whose name holds a slash cannot stand for one of them. Every other string stays for the walk. The reader masks what it serves of them (record/reconstruct); the payload itself is not changed.
+func dropResolvedReferences(payload any) {
+	drop := func(v any, member string) {
+		if m, ok := v.(map[string]any); ok {
+			if s, ok := m[member].(string); ok && targetReference.MatchString(s) {
+				m[member] = ""
+			}
+		}
+	}
+	drop(payload, "resolved_target")
+	drop(payload, "resolved_candidate_id")
+	if m, ok := payload.(map[string]any); ok {
+		candidates, _ := m["candidates"].([]any)
+		for _, c := range candidates {
+			drop(c, "candidate_id")
+		}
+	}
+}
+
+// explanationRendered is the event type whose claims name the resources they disclose (A2318).
+const explanationRendered = "EXPLANATION_RENDERED"
+
+// dropDisclosedReferences empties, in the decoded copy of an EXPLANATION_RENDERED payload, the strings of the `disclosed_refs` list of each item of the top-level `claims` list (A2318), each only when it has
+// the typed form and the shape of targetReference: the limits of A2159, by the structure and not by a path. Every other string stays for the walk. The reader masks what it serves of them (record/reconstruct).
+func dropDisclosedReferences(payload any) {
+	m, _ := payload.(map[string]any)
+	claims, _ := m["claims"].([]any)
+	for _, c := range claims {
+		claim, _ := c.(map[string]any)
+		refs, _ := claim["disclosed_refs"].([]any)
+		for i, r := range refs {
+			if s, ok := r.(string); ok && typedReference.MatchString(s) && targetReference.MatchString(s) {
+				refs[i] = ""
+			}
+		}
+	}
+}
 
 // exempt reports whether the whole string is a typed value of the contract (an ID, a hash, a nonce), an RFC 3339 timestamp, a money string at a customer-visible text path (A279, A270, A331), the transport class of a receipt at its two exact paths (A231 as narrowed), the value of a
 // signature at /sig/value or the target's acknowledgement reference at /external_ack.
@@ -409,7 +471,7 @@ func isRFC3339(s string) bool {
 func ScanEvent(eventType, objectRef string, payload []byte) []string {
 	var out []string
 	if len(payload) > 0 {
-		if err := Check(payload); err != nil {
+		if err := CheckEvent(eventType, payload); err != nil {
 			var e *Error
 			if errors.As(err, &e) {
 				for _, v := range e.Violations {
@@ -483,7 +545,16 @@ func DerivedObjectRef(objectRef string, payload []byte) (string, bool) {
 	return path, found
 }
 
+// isIntentRef reports whether s is an intent reference by contracts.ParseIntentRef, the one parser of the form (CON-08, A337), whose ID body holds a letter like every exemption here.
+func isIntentRef(s string) bool {
+	id, _, err := contracts.ParseIntentRef(s)
+	return err == nil && hasLetter(strings.TrimPrefix(id, "int_"))
+}
+
 func isTypedID(s string) bool {
+	if isIntentRef(s) {
+		return true
+	}
 	for _, re := range typedIDs {
 		if bodyHasLetter(re, s) {
 			return true

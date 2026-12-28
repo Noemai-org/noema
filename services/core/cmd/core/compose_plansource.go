@@ -97,7 +97,7 @@ type planSource struct {
 	Graphs   trustport.PlanGraphs
 	Registry *execreg.Registry
 	Facts    planStepFactsReader
-	// Reasons is the pack's case-reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
+	// Reasons is the pack's reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
 	Reasons reasonCatalogue
 	// Magnitudes names each bounded capability's magnitude parameter and its unit (A1325): the plan the grant names is recomputed as Trust planned it, the magnitude as an integer, or its hash differs.
 	Magnitudes trustport.Magnitudes
@@ -211,18 +211,20 @@ func holdsStoredCapabilities(in planInputs, g controller.Grant) error {
 // built. The adapter's own refusals (an unregistered or prohibited capability, a graph that gives no plan) are intake.ErrPlanInvalid, which is a refusal here.
 func (s planSource) recompute(ctx context.Context, g controller.Grant, in planInputs) (doc contracts.PlanV1, hash string, err error) {
 	var built planner.Plan
-	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Magnitudes: s.Magnitudes, Build: func(reg *execreg.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error) {
-		p, err := planner.New(reg, graphVersion, intentNode, specs)
+	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Magnitudes: s.Magnitudes, Build: func(reg *execreg.Registry, r planner.PathRequest) (planner.Plan, error) {
+		p, err := planner.NewPath(reg, r)
 		if err == nil {
 			built = p
 		}
 		return p, err
 	}}
 	// A step's evidence packet is stored among the facts (intake.EvidencePacketFact) and goes back to the planner as the packet, not as a fact, as the evaluation gave it.
+	// A decision that stored one capability may be a continuation (A1258), which the stored inputs do not say. It is planned as one: Trust refused a first evaluation with a gap before any
+	// grant, and the plan must still hash to the grant's.
 	facts, packet := maps.Clone(in.Facts), in.Facts[intake.EvidencePacketFact]
 	delete(facts, intake.EvidencePacketFact)
 	out, err := adapter.Plan(ctx, intake.PlanRequest{TenantID: g.TenantID, CorrelationID: in.CorrelationID, IntentID: in.IntentID, IntentVersion: in.IntentVersion, IntentHash: in.IntentHash,
-		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: in.Capabilities, PolicyParams: in.PolicyParams, Facts: facts, EvidencePacket: packet})
+		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: in.Capabilities, PolicyParams: in.PolicyParams, Facts: facts, EvidencePacket: packet, Continuation: len(in.Capabilities) == 1})
 	switch {
 	case errors.Is(err, intake.ErrPlanInvalid):
 		return contracts.PlanV1{}, "", fmt.Errorf("%w: %w", errPlanRefused, err)
@@ -259,10 +261,10 @@ func stepParamValues(in map[string]contracts.PlanV1StepsItemParamsValue) (map[st
 	return out, nil
 }
 
-// reasonCodeParam is the step parameter that carries the case reason: the key's reason code is read from it (A916).
+// reasonCodeParam is the step parameter that carries the reason: the key's reason code is read from it (A916).
 const reasonCodeParam = "reason_code"
 
-// reasonCatalogue is the pack's case-reason catalogue (`case_reasons`).
+// reasonCatalogue is the pack's reason catalogue (`case_reasons`).
 type reasonCatalogue interface {
 	Has(code string) bool
 }
@@ -308,7 +310,7 @@ func formKeyFields(capabilityID, subject string, params map[string]any, in planI
 		return none, refusePlan("the key's reason code: %v", err)
 	}
 	if reasons == nil || !reasons.Has(reason) {
-		return none, refusePlan("the key's reason code is not a case reason of the pack")
+		return none, refusePlan("the key's reason code is not a reason of the pack")
 	}
 	if in.PolicyID == "" {
 		return none, refusePlan("the decision names no policy id, so the key has no policy scope")
