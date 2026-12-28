@@ -1,12 +1,16 @@
 """BEN-36: the soak driver's ingress calls (A1014: the normal ingress, no new core route; A1046). Each write is sent as the bench tenant's customer to `POST /v1/conversations` with the directive
 `soak.utterance(write)`, which the scripted provider (`benchmark.scripted_provider`) turns into the write's intent node; a confirmation the write asks for is accepted once; the Record is read with an audit
 session. What the target shows (its own state, A932) is the `Observer`'s: none exists yet, `missing_pieces` says what it needs, and the soak command refuses to run without one. SYNTHETIC."""
+from __future__ import annotations
+
 import uuid
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from benchmark.governed.soak import Json, Write, utterance
-from benchmark.runner.api import Conversation, PublicApi
+
+if TYPE_CHECKING:  # annotations only: importing this module needs no runner, and so no oracle-named package (A2328)
+    from benchmark.runner.api import Conversation, PublicApi
 
 BENCH_PRINCIPAL = "usr_gwsynbenchcustomer"  # the IdP accepts `usr_` and letters only (benchmark.runner.evidence.probe_principal)
 AUDIT_PRINCIPAL = "usr_gwsynsoakaudit"
