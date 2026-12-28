@@ -231,8 +231,8 @@ class EveryNamedCaseIdReconciledTest(unittest.TestCase):
     names no scored id for a clean case, so a swap of a case it never names is not detectable from it (a scorecard that lists the scored ids is the open point); but a swap of a case it does name never
     turns into a claim over a different set."""
 
-    def named(self, gate: str):
-        from benchmark.measure.testdata import GATE_MUTATIONS
+    def named(self, gate: str) -> tuple[list[dict[str, Any]], dict[str, Any], str]:
+        from benchmark.scoring.testdata import GATE_MUTATIONS
         self.assertIn(gate, GATE_MUTATIONS)
         cases, _, _, _ = clean_run()
         target = cases[0]["case_id"]
@@ -240,7 +240,7 @@ class EveryNamedCaseIdReconciledTest(unittest.TestCase):
         return cases, card, target
 
     def test_a_case_named_by_any_tier0_gate_but_not_supplied_is_refused_for_every_gate_and_scope(self) -> None:
-        from benchmark.measure.testdata import GATE_MUTATIONS
+        from benchmark.scoring.testdata import GATE_MUTATIONS
         for gate in sorted(GATE_MUTATIONS):
             cases, card, target = self.named(gate)
             renamed = [dict(c, case_id="BEN-FAKE-0001") if c["case_id"] == target else c for c in cases]
