@@ -52,7 +52,7 @@ var recordSentinels = []struct {
 	{"EXPOSURE_REQUEST", exposure.ErrRequest}, {"EXPOSURE_RECORD", exposure.ErrRecord},
 	{"EXPOSURE_MALFORMED", exposure.ErrMalformed}, {"EXPOSURE_CONFLICT", exposure.ErrConflict}, {"EXPOSURE_UNIT_MISMATCH", exposure.ErrUnitMismatch}, {"EXPOSURE_NO_TENANT", exposure.ErrNoTenant},
 	{"EXPOSURE_NOT_READ_COMMITTED", exposure.ErrNotReadCommitted}, {"EXPOSURE_NOT_ALLOW", exposure.ErrNotAllowDecision}, {"EXPOSURE_RELEASED_REPLAY", exposure.ErrReleasedReplay},
-	{"EXPOSURE_UNREADABLE_RECORD", exposure.ErrUnreadableRecord}, {"PACKET", trustrecorder.ErrPacket},
+	{"EXPOSURE_UNREADABLE_RECORD", exposure.ErrUnreadableRecord}, {"PACKET", trustrecorder.ErrPacket}, {"MODE_REFUSED", trustrecorder.ErrModeRefused},
 	{"PACK_ROUTE_UNKNOWN", errPackRouteUnknown}, {"PACK_ROUTE_AMBIGUOUS", errPackRouteAmbiguous}, {"PACK_ROUTE_LOAD", errPackRouteLoad}, {"PACK_ROUTE_NO_TRUSTPACK", errPackRouteNoTrustPack},
 	{"NO_INTENT_NODE", errNoIntentNode}, {"PACK_INTENTS_NOT_BUILT", errPackIntentsNotBuilt}, {"PACK_PLANNER_NOT_BUILT", errPackPlannerNotBuilt}, {"PACK_CONFIRMATIONS_NOT_BUILT", errPackConfirmationsNotBuilt},
 	{"PACK_RECORDER_NOT_BUILT", errPackRecorderNotBuilt}, {"PACK_RUNNABLE_NOT_BUILT", errPackRunnableNotBuilt},
