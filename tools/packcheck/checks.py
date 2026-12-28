@@ -613,6 +613,37 @@ def check_approver_roles(pack: dict) -> list[Problem]:
     return out
 
 
+# BEN-39 P8 (A1557; OD-P-232 open): a CONFIRM rule may require STEP_UP assurance for one actor kind (contracts/schemas/assurance-requirement.v1.json). ACTOR_KINDS is enums.v4's
+# ActorKind; test_required_assurance.py compares both with the contracts.
+ACTOR_KINDS = frozenset({"HUMAN", "SERVICE", "AGENT"})
+STEP_UP = "STEP_UP"
+
+
+def check_required_assurance(pack: dict) -> list[Problem]:
+    """A1557: a rule whose params carry required_assurance has the effect CONFIRM, names STEP_UP and names one contract actor_kind; actor_kind is never set without it.
+    No default is checked for here: whether a pack sets one is OD-P-232."""
+    out: list[Problem] = []
+    for r in pack["policy"]["rules"]:
+        params = r.get("params") or {}
+        has_req, has_kind = "required_assurance" in params, "actor_kind" in params
+        if not has_req and not has_kind:
+            continue
+        rid = r["rule_id"]
+        if not has_req:
+            out.append(("assurance", f"{rid}: actor_kind without required_assurance"))
+        elif r["effect"] != "CONFIRM":
+            out.append(("assurance", f"{rid}: required_assurance on a {r['effect']} rule; only a CONFIRM rule may require it"))
+        elif params["required_assurance"] != STEP_UP:
+            out.append(("assurance", f"{rid}: required_assurance {params['required_assurance']!r} is not {STEP_UP!r}"))
+        elif not has_kind:
+            out.append(("assurance", f"{rid}: required_assurance names no actor_kind"))
+        elif not isinstance(params["actor_kind"], str):  # SR condition 1 on #1583: a list or an object is a check failure, never a crash
+            out.append(("assurance", f"{rid}: actor_kind is not a string"))
+        elif params["actor_kind"] not in ACTOR_KINDS:
+            out.append(("assurance", f"{rid}: actor_kind {params['actor_kind']!r} is not one of {sorted(ACTOR_KINDS)}"))
+    return out
+
+
 def check_routing(pack: dict) -> list[Problem]:
     """REQ-AG-002: routing targets come only from the pack's allowlist; free-form destinations are not representable."""
     out: list[Problem] = []
@@ -668,28 +699,61 @@ def _label_template_problems(where: str, text: str, allowed: frozenset[str]) -> 
     return out
 
 
+def _may_be_absent(pack: dict) -> frozenset[str]:
+    """AMB-03: the pack's fields a label may show and a source may leave out. They are found by their role, so no field's name is listed here (INV-14)."""
+    return frozenset(r["key"] for r in pack.get("candidate_features") or [] if r.get("source_role") == "PARTY_CONTAINER_SUFFIX")
+
+
+def _fallback_problems(d: dict, absent: frozenset[str]) -> list[str]:
+    """AMB-03: a display that shows a value a source may leave out goes with the wording for a set without it, and that wording needs no such value. No other display has one."""
+    needs, text = sorted(absent & set(PLACEHOLDER.findall(d["display_template"]))), d.get("display_template_fallback")
+    if text is None:
+        return [f"display_template: it shows {needs}, which a source may leave out, so display_template_fallback is needed"] if needs else []
+    if not needs:
+        return ["display_template_fallback: display_template shows no value a source may leave out, so it is never used"]
+    return [f"display_template_fallback: {m}" for m in _label_template_problems("template", text, LABEL_ATTRIBUTES - absent)]
+
+
+def answer_words_denied(member: dict) -> frozenset[str] | None:
+    """AMB-03: the words the contract says a filler word is never, read from the description of `answer_words` so that no list of them is kept here (INV-14). None: the description names none."""
+    named = re.search(r"denies or doubts \(([^)]*)\)", member.get("description", ""))
+    return frozenset(re.findall(r"`([^`]+)`", named.group(1))) or None if named else None
+
+
+def _answer_word_problems(words: list) -> list[str]:
+    """AMB-03 (REQ-AMB-005): a filler word is ignored in a person's answer, so one that denies or doubts would turn "not that one" into a choice of it. It is refused with or without a mark beside it."""
+    denied = answer_words_denied(validate.load_strict(validate.SCHEMAS / "intent-node.v2.json")["properties"]["disambiguation"]["properties"]["answer_words"])
+    if denied is None:
+        return ["answer_words: the schema no longer names the words that deny or doubt, so none can be checked"]
+    return [f"answer_words: {w!r} denies or doubts, and a filler word is ignored" for w in words if denied & set(re.findall(r"\w+", str(w).lower()))]
+
+
 def check_disambiguation(pack: dict) -> list[Problem]:
     """A555 (REQ-AMB-004): a node that searches candidates declares the three label members together or none: the question key for OPTIONS mode, the OPTIONS label template and the fixed
     order of askable attributes, each with its own question key and label template. Names are the candidates contract's labelable fields, listed once; question keys are listed once and the
     OPTIONS key is none of them; an attribute's label shows only that attribute (the amount also shows its currency); the display shows any labelable field."""
     out: list[Problem] = []
+    absent = _may_be_absent(pack)
     for node in pack["intent_nodes"]:
         d = node.get("disambiguation") or {}
         present = [m for m in LABEL_MEMBERS if m in d]
+        where = f"{node['node_id']}: disambiguation"
+        if "answer_words" in d:
+            out += [("disambiguation", f"{where}.{m}") for m in _answer_word_problems(d["answer_words"])]
         if not present:
             continue
-        where = f"{node['node_id']}: disambiguation"
         if len(present) != len(LABEL_MEMBERS):
             out.append(("disambiguation", f"{where}: declares {present} without {[m for m in LABEL_MEMBERS if m not in d]}; the three go together"))
             continue
         if not any(s.get("resolution") == "candidate_search" for s in node["slots"]):
             out.append(("disambiguation", f"{where}: the node has no candidate_search slot, so it has no candidate labels"))
-        problems = [f"{where}.display_template: {m}" for m in _label_template_problems("template", d["display_template"], LABEL_ATTRIBUTES)]
+        problems = [f"{where}.display_template: {m}" for m in _label_template_problems("template", d["display_template"], LABEL_ATTRIBUTES | absent)]
+        problems += [f"{where}.{m}" for m in _fallback_problems(d, absent)]
         keys = [d["options_key"]]
         names: list[str] = []
         for i, a in enumerate(d["attribute_order"]):
             at = f"{where}.attribute_order[{i}]"
-            if a["name"] not in ASKABLE_ATTRIBUTES:
+            if a["name"] not in ASKABLE_ATTRIBUTES | absent:
                 problems.append(f"{at}: {a['name']!r} is not an attribute a question may ask by")
             names.append(a["name"])
             keys.append(a["question_key"])
@@ -727,6 +791,12 @@ def slot_question_keys(pack: dict) -> list[tuple[str, str, str]]:
     return [(n["node_id"], s["name"], s["question_key"]) for n in pack["intent_nodes"] for s in n.get("slots", []) if "question_key" in s]
 
 
+def choice_question_keys(pack: dict) -> set[str]:
+    """AMB-02, AMB-03: the keys of the texts that ask a person to choose: each `disambiguation.options_key` and each `attribute_order[].question_key` of the pack. Pack data, never listed in code (INV-14)."""
+    asked = [n.get("disambiguation") or {} for n in pack["intent_nodes"]]
+    return {d["options_key"] for d in asked if "options_key" in d} | {a["question_key"] for d in asked for a in d.get("attribute_order", [])}
+
+
 def check_slot_questions(pack: dict) -> list[Problem]:
     """A757 (interim; AMB-04; A563, A582): a slot's `question_key` names the template of the SLOT-mode question that asks the customer for its value. The key's shape is the schema's.
     Here: a slot resolved by a candidate search is never asked (its value is chosen among candidates, in OPTIONS or ATTRIBUTE mode), and a key is used once across the slots, the OPTIONS
@@ -759,6 +829,30 @@ def check_slot_questions(pack: dict) -> list[Problem]:
     return out
 
 
+def check_read_capabilities(pack: dict) -> list[Problem]:
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads. The pack declares it, it is not prohibited, it has no side effect and it carries a
+    circuit breaker, or the core would have no circuit to ask. One problem for each bad source, which it names. A source that names none is allowed, and two sources may share one capability."""
+    out: list[Problem] = []
+    capabilities = {c["capability_id"]: c for c in pack["capabilities"]}
+    for source in pack["evidence_sources"]:
+        if "read_capability" not in source:
+            continue
+        name = source["read_capability"]
+        cap = capabilities.get(name)
+        if cap is None:
+            fault = "which the pack does not declare"
+        elif cap["prohibited"]:
+            fault = "which is prohibited"
+        elif cap["side_effect_class"] != "NONE":
+            fault = "which has a side effect"
+        elif "circuit_breaker" not in cap["limits"]:
+            fault = "which has no limits.circuit_breaker"
+        else:
+            continue
+        out.append(("read_capability", f"{source['source_id']}: read_capability names {name}, {fault}"))
+    return out
+
+
 def check_archetype_bindings(pack: dict) -> list[Problem]:
     """A1087 (A1071): the pack's optional `archetype_bindings`. Each is of a declared, non-prohibited write capability (a risk class above R0); a capability is bound once and an archetype has
     one capability, or the core would not know which to run."""
@@ -781,6 +875,43 @@ def check_archetype_bindings(pack: dict) -> list[Problem]:
         elif cap["prohibited"] or RANK.get(cap["risk_class"], 0) < 1:
             out.append(("archetype_bindings", f"{where}: only a declared, non-prohibited write capability has an archetype"))
     return out
+
+
+HANDOFF_ARCHETYPES = ("DELIVER_HANDOFF", "APPEND_EVIDENCE", "LOG_REFERENCE")
+
+
+def _handoff_capability_problems(cap_id: str, kind: str, cap: dict | None) -> list[str]:
+    """A1884, A1890: a handoff capability is not prohibited, is no governed write and has no financial or access consequence; the delivery itself creates a record. A member left out is a problem."""
+    if cap is None:
+        return [f"{cap_id} is not declared"]
+    out = [f"{cap_id} is prohibited"] if cap["prohibited"] else []
+    if "governed_write" in cap:
+        out.append(f"{cap_id} is a governed write")
+    out += [f"{cap_id} has a {k} consequence other than NONE" for k in ("financial", "access") if cap.get("consequence_profile", {}).get(k) != "NONE"]
+    if kind == "DELIVER_HANDOFF" and cap.get("side_effect_class") != "CREATES_RECORD":
+        out.append(f"{cap_id} delivers and its side_effect_class is not CREATES_RECORD")
+    return out
+
+
+def check_handoff(pack: dict) -> list[Problem]:
+    """EXE-18 (A1857, A1868, A1884, A1890): a DELIVER_HANDOFF capability and every step of the pack's `handoff` are what a handoff is, so a pack cannot label a refund, a hold or any other write
+    one. The core refuses the same packs at load (platform/packdoc, handoff.go). The tier exemption is never read from here: Execution reads it from the signed qualification record."""
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    kinds = {b["capability_id"]: b["archetype"] for b in pack.get("archetype_bindings", [])}
+    steps = [s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])]
+    out: list[str] = []
+    for cap_id in sorted({c for c, k in kinds.items() if k == "DELIVER_HANDOFF"} | set(steps)):
+        if cap_id in caps and kinds.get(cap_id) not in HANDOFF_ARCHETYPES:
+            out.append(f"the step {cap_id} is not bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE")
+        out += _handoff_capability_problems(cap_id, kinds.get(cap_id, ""), caps.get(cap_id))
+    if "handoff" in pack:
+        deliveries = sum(kinds.get(c) == "DELIVER_HANDOFF" for c in steps)
+        if "CONNECTOR" in pack["handoff"]["destinations"]:
+            if deliveries != 1:
+                out.append("a CONNECTOR destination needs exactly one DELIVER_HANDOFF step")
+        elif deliveries:
+            out.append("a DELIVER_HANDOFF step sends and CONNECTOR is not a destination")
+    return [("handoff", m) for m in out]
 
 
 def check_units(pack: dict) -> list[Problem]:
@@ -975,6 +1106,7 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
     folder = pack_dir / pack_slug(pack) / "templates"
     required = set(required_template_keys(pack, pack_dir))
     asked = {k for _, _, k in slot_question_keys(pack)}  # A757: the text of a SLOT question, in every locale, beside the fallback summaries; a key with no slash is a question, not a summary
+    choices = choice_question_keys(pack)  # A1971: allowed, not required; the core hands off a question that has no text
     for loc in template_locales(pack):
         path = folder / f"{loc}.json"
         if not path.is_file():
@@ -990,9 +1122,12 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
             continue
         for key in sorted((required | asked) - doc.keys()):
             out.append(("templates", f"{loc}: no template for {key}"))
+        advised = {f"{o['outcome_id']}/{state}" for o in pack["outcome_definitions"] for state in pack.get("explanation_advice", {})}  # A1974: an unclear state the pack advises on, produced by a rule or not yet
+        declines = {k for k in doc if re.fullmatch(r"[^/]+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {n["node_id"] for n in pack["intent_nodes"] if not n.get("outcome_definitions")}}  # UND-07: a refusal at a node with no outcome
         verdicts = {f"{o['outcome_id']}/{v}" for o in pack["outcome_definitions"] for v in o["terminal_states"]}  # A1649: an outcome the pack explains by verdict keys a template by a verdict of its own
         rejects = {k for k in doc if re.fullmatch(r"[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {o["outcome_id"] for o in pack["outcome_definitions"]}}  # A1650: an explainable REJECT reason of an outcome of this pack
-        allowed = required | asked | verdicts | rejects | {f"{k}/{p}" for k in required | verdicts | rejects for p in TEMPLATE_PARTS}
+        named = required | verdicts | rejects | advised | declines
+        allowed = named | asked | choices | {f"{k}/{p}" for k in named for p in TEMPLATE_PARTS}
         for key in sorted(doc.keys() - allowed):
             out.append(("templates", f"{loc}: template key {key} is not an outcome/classification (or one of its parts) of this pack"))
         for key in sorted(k for k in doc.keys() & allowed if not isinstance(doc[k], str) or not doc[k].strip()):
@@ -1472,6 +1607,47 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
     return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
+TRIPWIRES_SCHEMA = ROOT / "packs/schemas/tripwires.v1.json"
+
+
+def check_tripwires(doc: dict, pack_id: str | None = None, capabilities: list[dict] | None = None) -> list[Problem]:
+    """EXE-13 (AGENT-16; A833, A1529): the pack's tripwire rules are valid against their schema (closed signal list, a capability scope and nothing wider, distinct_principals on a capability rule, nothing unknown),
+    no two rules share an id, and each rule is on a capability the pack registers and does not prohibit (`capabilities`, the pack's own list): a rule on any other could never act. The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(TRIPWIRES_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("tripwires", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    rules = doc.get("rules") if isinstance(doc, dict) else None
+    if isinstance(rules, list):
+        ids = [r.get("id") for r in rules if isinstance(r, dict)]
+        if len(ids) != len(set(ids)):
+            out.append(("tripwires", "rules: two rules share an id"))
+        prohibited = {c.get("capability_id"): c.get("prohibited", True) for c in capabilities or [] if isinstance(c, dict)}
+        for i, r in enumerate(rules):
+            if isinstance(r, dict) and isinstance(r.get("scope"), dict) and r["scope"].get("kind") == "TENANT":  # A2155: nothing carries such a rule out; the Record verifier stops a tenant (D5)
+                out.append(("tripwires", f"rules/{i}/scope/kind: a rule never stops the whole tenant"))
+            key = r["scope"].get("key") if isinstance(r, dict) and isinstance(r.get("scope"), dict) else None
+            if isinstance(key, str) and prohibited.get(key, True):
+                out.append(("tripwires", f"rules/{i}/scope/key: the capability is {'prohibited' if key in prohibited else 'not registered'} in the pack"))
+    if pack_id is not None and isinstance(doc, dict) and doc.get("pack_id") != pack_id:
+        out.append(("tripwires", "pack_id: the document is not this pack's"))
+    return out
+
+
+APPROVAL_EVIDENCE_SCHEMA = ROOT / "packs/schemas/approval_evidence.v1.json"
+
+
+def check_approval_evidence(doc: dict, want_pack_id: str = "fin") -> list[Problem]:
+    """TRU-15 (AGENT-16; A1774): the pack's approval-evidence policy is valid against its schema (a positive whole age, non-empty lists of distinct factors, nothing unknown) and every possession
+    factor is also an allowed factor, and the document is this pack's own (the schema keeps the pack id a plain name; the check compares it). The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(APPROVAL_EVIDENCE_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("approval_evidence", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if isinstance(doc, dict) and doc.get("pack_id") != want_pack_id:
+        out.append(("approval_evidence", "pack_id: not this pack's"))
+    if isinstance(doc, dict) and isinstance(doc.get("allowed_amr"), list) and isinstance(doc.get("possession_amr"), list):
+        if not set(map(str, doc["possession_amr"])) <= set(map(str, doc["allowed_amr"])):
+            out.append(("approval_evidence", "possession_amr: a possession factor is not an allowed factor"))
+    return out
+
+
 LATTICE_STATES = ("EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE")
 
 
@@ -1612,8 +1788,8 @@ def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
-EXPLANATION_VOCABULARY_SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v1.json"
-FACT_PLACES = ("subject.identifier_suffix", "subject.time", "case.reference", "case.team", "case.committed_time")  # every pack fills these; subject.amount only a pack with amounts
+EXPLANATION_VOCABULARY_SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v2.json"
+FACT_PLACES = ("subject.identifier_suffix", "subject.time")  # every pack fills these; subject.amount only a pack with amounts
 FACT_SLOT = re.compile(r"\{fact:([^{}]*)\}")
 
 
@@ -1662,16 +1838,23 @@ def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dic
     return out
 
 
-PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v2.json"
+PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v3.json"
+PACKET_LABELS_SCHEMA_V2 = ROOT / "packs/schemas/packet_labels.v2.json"  # AGENT-15: a file that says 2.0 stays valid
+PACKET_LABELS_SCHEMAS = {"2.0": PACKET_LABELS_SCHEMA_V2, "3.0": PACKET_LABELS_SCHEMA}
 PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
 
 def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
     """A919 (REQ-TRU-015, REQ-UI-001; INV-14): the pack's approval-packet labels are valid against their schema, and every code the approver's packet view shows has a label: each capability of the pack and each
     code of its reason catalogue, every SlotState and ActorKind of enums.v2, the three connector tiers, and the pack's declared risk signals (at least one); a label for a code that is none of these is refused, a
-    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. The message names the family and the code, never a label text."""
+    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. A file is checked against the schema of the version it says, 2.0 or 3.0, and one that says another is refused by that; a version 3 file may hold the texts of a confirmed write (`check_confirmed_texts`).
+    The message names the family and the code, never a label text."""
     out: list[Problem] = []
-    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
+    version = labels.get("schema_version") if isinstance(labels, dict) else None
+    schema = PACKET_LABELS_SCHEMAS.get(version) if isinstance(version, str) else None
+    if schema is None:
+        return [("packet_labels", f"schema_version {version!r} is not 2.0 or 3.0")]
+    errs = sorted(validate.StrictValidator(validate.load_strict(schema)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
     out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
     if out:
         return out
@@ -1710,6 +1893,27 @@ def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
                 continue
             if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
                 out.append(("packet_labels", f"governed: the text {member} of {code} reads as a code, not plain language"))
+    return out + check_confirmed_texts(labels, pack)
+
+
+def check_confirmed_texts(labels: dict, pack: dict) -> list[Problem]:
+    """TRU-07 (A1967, A1597; REQ-TRU-009, REQ-TRU-015): each entry of the optional `confirmed` is for a capability the pack declares, that is not prohibited and that is not a governed write (its texts are the
+    `governed` ones); its reason code and its tier have a label in the same file, so the packet can show both; and neither text reads as a code. The schema holds the shape. The message names the member, never a text."""
+    out: list[Problem] = []
+    capabilities = {cap["capability_id"]: cap for cap in pack.get("capabilities", [])}
+    for code, entry in sorted(labels.get("confirmed", {}).items()):
+        if code not in capabilities:
+            out.append(("packet_labels", f"confirmed: texts for {code}, which the pack does not declare"))
+        elif capabilities[code].get("prohibited") is not False:
+            out.append(("packet_labels", f"confirmed: texts for {code}, which is prohibited"))
+        elif "governed_write" in capabilities[code] or code in labels["governed"]:
+            out.append(("packet_labels", f"confirmed: texts for {code}, which is governed and has its texts there"))
+        for member, family in (("reason_code", "reason"), ("connector_tier", "connector_tier")):
+            if entry[member] not in labels[family]:
+                out.append(("packet_labels", f"confirmed: the {member} of {code} has no label in {family}"))
+        for member in ("on_approve", "on_decline"):
+            if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", entry[member]) or re.fullmatch(r"[A-Z][A-Z0-9_]*", entry[member].strip()):
+                out.append(("packet_labels", f"confirmed: the text {member} of {code} reads as a code, not plain language"))
     return out
 
 
@@ -1740,8 +1944,8 @@ def check_clarification_times(limits: dict) -> list[Problem]:
 
 def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     """A544 (interim; PERD v1.23 23.1, 23.3, 23.5, REQ-RES-002): the routing members of the pack's trust-limits document name only what the pack declares. An escalation reason of a classification
-    is a catalogue code the pack produces from a state mapping, a clock phase's is one it produces from a clock mapping, a capability allowed under a freeze is a declared capability that is not
-    prohibited, and an anchor event is one a pack clock names, read from an entity the pack's evidence descriptors declare, at a field that descriptor declares as a Timestamp (A575). A classification, a phase or an event is routed at most once.
+    is a catalogue code the pack produces from a state mapping, a clock phase's is one it produces from a clock mapping, a capability allowed under a freeze is a step of the pack's own handoff
+    (A2119), and an anchor event is one a pack clock names, read from an entity the pack's evidence descriptors declare, at a field that descriptor declares as a Timestamp (A575). A classification, a phase or an event is routed at most once.
     No value is checked for being right: a value the documents do not state is not in the file (AGENT-16), and is an open decision, not a check."""
     out: list[Problem] = []
 
@@ -1769,11 +1973,14 @@ def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     for e in entries:
         reason(e["reason_code"], "STATE_MAPPING", f"escalation_reasons[{e['classification']}]")
     caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    steps = {s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])}  # each is bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE (check_handoff)
     for cid in limits.get("allowed_under_freeze", []):
         if cid not in caps:
             bad(f"allowed_under_freeze: capability {cid!r} is not declared by the pack")
         elif caps[cid]["prohibited"]:
             bad(f"allowed_under_freeze: capability {cid!r} is prohibited")
+        elif cid not in steps:
+            bad(f"allowed_under_freeze: capability {cid!r} is not a step of the pack's handoff (INV-20, A2119)")
     phases = limits.get("phase_routes", [])
     once([e["phase"] for e in phases], "phase")
     for e in phases:
@@ -1818,8 +2025,8 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_archetype_bindings(pack) + check_units(pack) + check_candidate_fields(pack)
-    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
+    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_required_assurance(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
     # A544: the pack's trust-limits document sits in the pack's own folder (`fintech_v1.json` is of `fintech/`); a pack with none (a conformance pack) has no routing to check.
@@ -1853,6 +2060,15 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems += check_revocable_window(validate.load_strict(lattice_path), validate.load_strict(governed_file))
         except (ValueError, OSError):
             pass  # the two files' own checks report a file that does not load
+    # TRU-15 (A1774): the pack's approval-evidence policy is Founder data and optional until the Founders supply it (with none, the core refuses every approval); a file that is present must be exactly the schema.
+    approval_path = limits_path.parent / "approval_evidence.json"
+    if approval_path.is_file():
+        try:
+            approval = validate.load_strict(approval_path)
+        except ValueError as exc:
+            problems.append(("approval_evidence", str(exc)))
+        else:
+            problems += check_approval_evidence(approval)
     # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():
@@ -1866,6 +2082,15 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
                 problems += check_governed_limits_drift(governed, validate.load_strict(FIN_GOVERNED_LIMITS))
     elif governed_path.parent.is_dir():
         problems.append(("governed_write_limits", "the pack has a limits folder and no governed_write_limits.json"))
+    # EXE-13: the pack's tripwire rules are Founder data and optional until the Founders supply them; a file that is present must be exactly the schema.
+    tripwires_path = limits_path.parent / "tripwires.json"
+    if tripwires_path.is_file():
+        try:
+            tripwires = validate.load_strict(tripwires_path)
+        except ValueError as exc:
+            problems.append(("tripwires", str(exc)))
+        else:
+            problems += check_tripwires(tripwires, pack.get("pack_id") if isinstance(pack, dict) else "", pack.get("capabilities") if isinstance(pack, dict) else None)
     # A919: the approval-packet labels sit in the pack's labels folder; a pack with a limits folder (one that governs writes and shows packets) must carry them, and a malformed or incomplete file fails here.
     labels_path = limits_path.parent.parent / "labels" / "packet_labels.json"
     if labels_path.is_file():

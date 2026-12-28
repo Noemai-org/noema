@@ -1,0 +1,8 @@
+{
+  "count_zero.json": "minimum",
+  "waiver_free_text.json": "pattern",
+  "bad_tier.json": "enum",
+  "bad_label.json": "enum",
+  "missing_block.json": "required",
+  "committed_in_text.json": "pattern"
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -69,7 +70,7 @@ func hash(c byte) contracts.CommonV1Hash {
 
 func basis(t *testing.T) *decide.BasisBuilder { return basisAt(t, "evs_01ABC") }
 
-// basisAt is basis over another sealed snapshot: the same intent evaluated again is another input (A186), which an escalation action decision is of its disposition (A542).
+// basisAt is basis over another sealed snapshot: the same intent evaluated again is another input (A186).
 func basisAt(t *testing.T, snapshot string) *decide.BasisBuilder {
 	t.Helper()
 	b, err := decide.NewBasisBuilder("sim.pack@1.0.0", epoch.Unix())
@@ -113,54 +114,14 @@ func step(t *testing.T) grants.Step {
 		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: target, Source: "sim.src.ledger", VersionToken: "v7"}}, Permission: p}
 }
 
-// disposition records the ESCALATE disposition of an action decision through the real Writer, as its own Trust decision with no step and no grant (A503), and returns its decision
-// ID. It is for the intent id with the intent hash h, the action decision's own (A542), against its own sealed snapshot, so it is another input than the action decision.
-// dispositionCorr is the correlation of the dispositions world.write records: the Writer binds a disposition to the intent and its hash (A542), not to a correlation, and the correlation
-// reads of noema#945 (DispositionFor) must find none on the world's own correlation.
-const dispositionCorr = "corr_DSP0001"
-
-func (w *world) disposition(t *testing.T, id string, h contracts.CommonV1Hash) string {
-	t.Helper()
-	b := basisAt(t, "evs_01DSP")
-	reason, err := decide.Core("NOT_AUTHORIZED")
-	if err != nil {
-		t.Fatal(err)
-	}
-	u, ok := decide.Admit(decide.IntentView{Version: 2, MaterialFlags: []string{"X"}}).Unresolved()
-	if !ok {
-		t.Fatal("not unresolved")
-	}
-	d, err := u.Escalate(reason)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d, err = b.Attach(d); err != nil {
-		t.Fatal(err)
-	}
-	tx, err := w.trustA.Begin(ctx(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := w.writer.Write(ctx(t), tx, recorder.Request{TenantID: tenantA, CorrelationID: dispositionCorr, IntentID: id, IntentHash: h, PolicyID: "sim.pol", Decision: d, Evaluated: b})
-	if err != nil {
-		_ = tx.Rollback(ctx(t))
-		t.Fatalf("the disposition: %v", err)
-	}
-	if err := tx.Commit(ctx(t)); err != nil {
-		t.Fatal(err)
-	}
-	return string(res.Record.DecisionId)
-}
-
 func (w *world) write(t *testing.T, id string, h contracts.CommonV1Hash) recorder.Result {
 	t.Helper()
-	disp := w.disposition(t, id, h)
 	b := basis(t)
 	tx, err := w.trustA.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := w.writer.Write(ctx(t), tx, recorder.Request{TenantID: tenantA, CorrelationID: corr, IntentID: id, IntentHash: h, PolicyID: "sim.pol", Decision: allow(t, b), Evaluated: b, Steps: []grants.Step{step(t)}, DispositionDecisionID: disp})
+	res, err := w.writer.Write(ctx(t), tx, recorder.Request{TenantID: tenantA, CorrelationID: corr, IntentID: id, IntentHash: h, PolicyID: "sim.pol", Decision: allow(t, b), Evaluated: b, Steps: []grants.Step{step(t)}})
 	if err != nil {
 		_ = tx.Rollback(ctx(t))
 		t.Fatal(err)
@@ -182,14 +143,7 @@ func newWorld(t *testing.T) *world {
 			t.Fatal(err)
 		}
 	}
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 1)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "trustpg")
 	clk := clock.NewManual(epoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
 	issuer, err := grants.NewIssuer(keys, idg, rand.New(rand.NewSource(2)), 10*time.Minute)
@@ -205,7 +159,7 @@ func newWorld(t *testing.T) *world {
 		readerA:  testpg.TenantLogin(t, admin, dsn, "record_read", tenantA),
 		readerB:  testpg.TenantLogin(t, admin, dsn, "record_read", tenantB),
 		appender: app,
-		writer:   &recorder.Writer{Keys: keys, Issuer: issuer, Appender: app, Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute, Escalation: recorder.NewEscalationSet(capability)},
+		writer:   &recorder.Writer{Signer: keys, Issuer: issuer, Appender: app, Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute},
 	}
 	w.pools, err = trustpg.NewPools(map[string]*pgxpool.Pool{tenantA: w.trustA, tenantB: w.trustB})
 	if err != nil {

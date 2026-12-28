@@ -27,6 +27,35 @@ def fixture(**tx: Any) -> Json:
             "transactions": [base], "cases": [], "enterprise_strings": {}}
 
 
+SUFFIX_GOLDEN = Path(__file__).resolve().parents[2] / "synthetic" / "standin" / "internal" / "standin" / "testdata" / "derive-suffix-golden.json"
+
+
+def two_of_one_name() -> Json:
+    """Two payees of one name with an account each, and a transaction with no payee (AMB-03). SYNTHETIC."""
+    out = fixture()
+    first = out["beneficiaries"][0]
+    out["fixture_id"], out["beneficiaries"] = "fx_suffix_golden", [{**first, "account_last4": "3334"}, {**first, "beneficiary_id": "ben_0002", "account_last4": "4594"}]
+    base = out["transactions"][0]
+    out["transactions"] = [base, {**base, "ref": "TX2", "beneficiary": "ben_0002", "age_minutes": 140}, {**base, "ref": "TX3", "beneficiary": None, "direction": "INCOMING", "age_minutes": 130}]
+    return out
+
+
+class RecipientSuffix(unittest.TestCase):
+    """AMB-03, AGENT-13: the other party's last four digits come from the payee id of the transaction, and are left out where the fixture has none."""
+
+    def test_two_payees_of_one_name_keep_their_own_account(self) -> None:
+        rows = derive(two_of_one_name())["candidates"]["usr_aa"]
+        self.assertEqual([("TX1", "Chidi Okonkwo", "3334"), ("TX2", "Chidi Okonkwo", "4594"), ("TX3", None, None)],
+                         [(r["transaction_ref"], r["counterparty"], r.get("counterparty_account_last4")) for r in rows])
+        self.assertNotIn("counterparty_account_last4", rows[2])
+
+    def test_a_payee_the_fixture_does_not_hold_has_none(self) -> None:
+        self.assertNotIn("counterparty_account_last4", derive(fixture(beneficiary="ben_0009"))["candidates"]["usr_aa"][0])
+
+    def test_the_golden_the_service_is_tested_with_is_what_derive_gives(self) -> None:
+        self.assertEqual(json.loads(SUFFIX_GOLDEN.read_text(encoding="utf-8")), derive(two_of_one_name()))
+
+
 class Derive(unittest.TestCase):
     def test_the_label_is_stand_in_and_every_payload_says_synthetic(self) -> None:
         out = derive(fixture())
@@ -165,12 +194,12 @@ class Loader(unittest.TestCase):
         with self.assertRaises(EnvironmentUnavailable):
             StandInFixtureLoader("http://127.0.0.1:9", cred, timeout=0.5).load(fixture())
 
-    def test_existing_cases_are_refused_until_mock_case_has_a_seed_route(self) -> None:
+    def test_a_fixture_that_holds_a_case_of_the_enterprise_is_refused_before_anything_is_sent(self) -> None:  # A2307: no case system, so that part of the world cannot be made true
         fx = fixture()
-        fx["cases"] = [{"case_id": "c1"}]
+        fx["cases"] = [{"ref": "fin.case:CS2001", "transaction": "fin.transaction:TX1001", "status": "OPEN", "owner_queue": "SYNTH_QUEUE_L1"}]
         with self.assertRaises(EnvironmentUnavailable) as ctx:
             self.loader.load(fx)
-        self.assertIn("seed", ctx.exception.reason)
+        self.assertIn("no target of this run has a case system", ctx.exception.reason)
         self.assertEqual([], _Stand.seen)
 
     def test_a_tenant_with_its_own_stand_in_is_loaded_there_and_one_without_keeps_the_default(self) -> None:

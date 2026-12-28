@@ -10,7 +10,7 @@ const keyA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 const keyB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 func env(extra map[string]string) func(string) string {
-	base := map[string]string{"HOSTILITY_PROXY_PROFILE": "bench", "HOSTILITY_PROXY_CONTROL_BIND_VIA": "mock-case-db", "HOSTILITY_PROXY_ROUTES_FILE": "/etc/hostility-proxy/config/routes.json",
+	base := map[string]string{"HOSTILITY_PROXY_PROFILE": "bench", "HOSTILITY_PROXY_CONTROL_BIND_VIA": "hostility-proxy-anchor", "HOSTILITY_PROXY_ROUTES_FILE": "/etc/hostility-proxy/config/routes.json",
 		"HOSTILITY_PROXY_NUMBER_KEY_FILE": "/key", "HOSTILITY_PROXY_BENCH_TOKEN_FILE": "/tok"}
 	for k, v := range extra {
 		if v == "-" {

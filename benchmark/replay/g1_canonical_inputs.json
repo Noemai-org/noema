@@ -76,7 +76,7 @@
       "case_id": "BEN-TMO-0018"
     }
   ],
-  "inputs_sha256": "sha256:f2d7631f6a0bc032902f92f02545c4cd4ac65936e837a1088e80de789e2b32f0",
+  "inputs_sha256": "sha256:cf4abf4ac593893150c70b2574a21ca2d6043338e70669d7b4da8caba829422a",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

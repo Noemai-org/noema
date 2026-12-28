@@ -59,7 +59,7 @@ type trustWiringIn struct {
 	Pack    *trustpack.Pack
 	Tenants []string
 	Pools   map[string]*pgxpool.Pool
-	Keys    *grants.Keys
+	Signer  grants.Signer // Trust's signer (SEC-20)
 	// Understanding is what buildUnderstanding made (the rule set and the one evidence mapping, A333): the Reconciler's own, never a second mapping.
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
@@ -81,6 +81,8 @@ type trustWiringIn struct {
 	ListEntities map[string]intakesources.ListSpec
 	Begin        trustport.TxBeginner
 	Facts        trustport.RecordFactSource
+	// Unopenable is the process's one counter of the handoffs nobody can open (EXE-18, A2121).
+	Unopenable *unopenableHandoffs
 }
 
 // trustWired is what the wiring built and why the rest is not.
@@ -168,7 +170,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	ti := trustInputsIn{
 		Pack: in.Pack, Tenants: in.Tenants, Pools: in.Pools, Timeout: timeout, Clock: in.Clock, RuleSet: in.Understanding.RuleSet, Mapping: in.Understanding.Mapping,
-		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
+		Screen: in.Screen, ListEntities: lists, NoLists: in.ListEntities == nil && lists != nil && len(lists) == 0, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
 	}
 	switch {
 	case len(in.Verified.Pack) > 0:
@@ -178,6 +180,9 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	if timeoutGiven && boundGiven && len(in.Pools) > 0 {
 		ti.Payloads = &trustPayloads{pools: in.Pools, maxBytes: bound} // over the shared logins: no second set
+	}
+	if ti.PolicyVersions, err = policyVersions(in.Env); err != nil {
+		return trustWired{}, err
 	}
 	inputs, err := buildTrustInputs(ti)
 	if err != nil {
@@ -198,6 +203,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	var routedIns *routedInputs
 	var routedDec *routedDecisions
+	loaded := [][]byte{ti.Verified.Pack}
 	var heldCands map[string]heldRanker
 	var heldSrc ownedSource
 	var heldClass map[string]readseal.Reconciler
@@ -205,6 +211,9 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		var own map[string]trustInputsIn
 		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
 			return trustWired{}, err
+		}
+		for _, o := range own {
+			loaded = append(loaded, o.Verified.Pack)
 		}
 		pd := packDecisionsIn{In: in, Base: ti, Inputs: routedIns.byRef, Own: own, Routed: routed}
 		if planGiven {
@@ -225,6 +234,9 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		if routedDec, err = buildRoutedDecisions(pd, routed.router); err != nil {
 			return trustWired{}, err
 		}
+	}
+	if err := servesAPolicy(ti.PolicyVersions, loaded); err != nil {
+		return trustWired{}, err
 	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {
@@ -315,6 +327,7 @@ func (w trustWired) fill(a TrustAdapters) TrustAdapters {
 	}
 	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
 		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
+		a.RateLimits = w.Routed.router // T11's limit too (REQ-TRU-012): the descriptor of the tenant's own pack, never the single pack's
 	}
 	if w.RoutedDecisions != nil { // an adapter the single pack built is replaced by the routed one; one it could not build stays a named gap
 		if w.Decisions.Intents != nil {
@@ -409,7 +422,7 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 
 // decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
 func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts, Obs: in.Obs}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts, Obs: in.Obs, RecordReads: in.RecordReads, Unopenable: in.Unopenable}
 	if len(in.Pools) > 0 {
 		di.Pools = trustport.PoolsOf(in.Pools)
 	}

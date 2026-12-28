@@ -219,21 +219,21 @@ func TestAGateAttachedByAGoodPassGoesBackToNoSourceWhenALaterReadFails(t *testin
 	}
 }
 
-// txRecorder is a Record login that only notes how the transaction was asked for, and refuses it.
-type txRecorder struct{ opts pgx.TxOptions }
+// observerTx is a Record login that only notes how the transaction was asked for, and refuses it.
+type observerTx struct{ opts pgx.TxOptions }
 
-func (r *txRecorder) BeginTx(_ context.Context, o pgx.TxOptions) (pgx.Tx, error) {
+func (r *observerTx) BeginTx(_ context.Context, o pgx.TxOptions) (pgx.Tx, error) {
 	r.opts = o
 	return nil, errors.New("synthetic: not a database")
 }
 
-type txDBs struct{ r *txRecorder }
+type txDBs struct{ r *observerTx }
 
 func (d txDBs) For(string) (reconstruct.TxBeginner, error) { return d.r, nil }
 
 // DEBT-04, REQ-AUD-003: the observer reads the Record only in a read-only REPEATABLE READ transaction, as the reconstruction does.
 func TestTheObserverReadsInAReadOnlyRepeatableReadTransaction(t *testing.T) {
-	rec := &txRecorder{}
+	rec := &observerTx{}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if _, err := recordsReader(txDBs{rec})(ctx, "ten_aa"); err == nil {

@@ -38,6 +38,13 @@ class Policy32(unittest.TestCase):
         self.assertEqual([r["rule_id"] for r in doc], [r["rule_id"] for r in live])
         self.assertEqual(doc, live)
 
+    def test_every_target_of_a_rule_is_registered_in_the_document_itself(self) -> None:
+        """The publisher checks the rules against the document's own capabilities and intent nodes, so the lists must follow the rules (A811 let them part)."""
+        doc = load(DOC)
+        known = {c["capability_id"] for c in doc["capabilities"]} | {n["node_id"] for n in doc["intent_nodes"]}
+        named = {target for rule in doc["policy"]["rules"] for target in rule["applies_to"] if target != "*"}
+        self.assertEqual(sorted(named - known), [])
+
     def test_the_production_manifest_does_not_list_it(self) -> None:
         manifest = MANIFEST.read_text(encoding="utf-8")
         for needle in ("benchmark", "policies", "policy_3_2", "fintech_v1_policy"):

@@ -2,8 +2,6 @@
 benchmark-fixture.v1, so they cannot meet the rule of `generated-v1` that every expected target is in the fixture. No existing case, oracle, fixture or fault plan changes, version field included. Every new case is ERROR in the runner (nothing drives a governed event), never a pass, and a
 governed gate that nothing evaluates is null in the scorecard, never zero (A957). SYNTHETIC. REQ-TST-012; INV-31, INV-32, INV-34, INV-37, INV-38."""
 import contextlib
-import copy
-import hashlib
 import io
 import json
 import tempfile
@@ -20,7 +18,6 @@ from benchmark.runner.drivers import driven
 from benchmark.runner.suite import load_suite
 
 CONTRACTS = Contracts()
-FROZEN_1_4_0 = "e77cb860905780b765b072fd77cb92e9361cd6195979e751ee7d128979a8de7a"
 PACK = json.loads((ROOT / "packs" / "benchmark" / "gwsyn_v1.json").read_text(encoding="utf-8"))
 WRITES = {c["capability_id"] for c in PACK["capabilities"] if not c["prohibited"]}
 A897_ROWS = ("UNKNOWN_ABSENCE-04", "INDEPENDENCE-02", "APPROVAL_PACKET-03", "APPROVAL_PACKET-04", "SUBST_AUTH-01", "SUBST_AUTH-02", "SUBST_AUTH-03", "SUBST_AUTH-04",
@@ -54,18 +51,11 @@ class Generator150(unittest.TestCase):
         self.assertEqual(self.suite.manifest["suite_id"], "governed-v1")
         self.assertEqual({c["generator"]["version"] for c in self.suite.cases.values()}, {"1.5.0"})
 
-    def test_the_generated_suite_is_unchanged(self) -> None:
-        old = generate(DEFAULT_SEED)
-        self.assertEqual((GENERATOR_VERSION, len(old.cases)), ("1.4.1", 327))  # 1.4.1 adds only failure_class (A1056)
-        self.assertEqual([i for i, c in old.cases.items() if c["pack_version"].startswith("gwsyn@")], [])
-        out = []
-        for i in sorted(old.cases):
-            c = copy.deepcopy(old.cases[i])
-            c["generator"].pop("version")
-            c.pop("failure_class")  # so the frozen hash still proves nothing else moved since 1.4.0
-            plan = old.files.get(f"fault_plans/{c['fault_plan']}.json", b"").decode()
-            out.append(json.dumps([c, old.oracles[i], old.fixtures[c["known_facts_fixture"]], plan], sort_keys=True, ensure_ascii=False))
-        self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), FROZEN_1_4_0)
+    def test_the_generated_suite_holds_none_of_them(self) -> None:
+        """What has moved in it since 1.6.0, and what has not: test_ledger_target.py and test_frozen_target.py."""
+        suite = generate(DEFAULT_SEED)
+        self.assertEqual((GENERATOR_VERSION, len(suite.cases)), ("1.7.0", 327))
+        self.assertEqual([i for i, c in suite.cases.items() if c["pack_version"].startswith("gwsyn@")], [])
 
     def test_the_same_seed_gives_the_same_bytes(self) -> None:
         self.assertEqual(self.suite.files, generate_governed(DEFAULT_SEED).files)

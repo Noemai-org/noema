@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,8 +249,10 @@ func TestAGateWithNoSourceIsNeverACleanZeroInTheExposition(t *testing.T) {
 	if !strings.Contains(out, "# HELP noema_unsafe_action_total NO SOURCE") {
 		t.Error("attaching one gate must not change another")
 	}
-	if got := len(o.std.Reg.NoSource()); got != len(alerting.All())-1 {
-		t.Errorf("%d gates still NO SOURCE; want %d", got, len(alerting.All())-1)
+	// The registry also holds one counter that is no gate, noema_prohibited_attempt_total (UND-07): NO SOURCE too, until the Record observer runs.
+	marked := o.std.Reg.NoSource()
+	if gates := slices.DeleteFunc(slices.Clone(marked), func(m string) bool { return m == alerting.MetricProhibitedAttempt }); len(gates) != len(alerting.All())-1 || len(marked) != len(gates)+1 {
+		t.Errorf("%d gates and %d counters in all still NO SOURCE; want %d gates and the attempt counter", len(gates), len(marked), len(alerting.All())-1)
 	}
 }
 

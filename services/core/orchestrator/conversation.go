@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"time"
 	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -23,10 +24,8 @@ var recordEventID = regexp.MustCompile(`\Arecev_[0-9A-Za-z]{2,32}\z`)
 // not in the table is refused. Each applied move is appended to the Record before the run goes on (PERD 32.4, EC-E16); if the append fails the run stops, and nothing
 // after it runs and no answer is returned. It decides, executes and verifies nothing: the Ports do.
 type Runner struct {
-	m         *Machine
-	p         Ports
-	esc       Escalation       // optional, set by WithEscalation (A827)
-	escQueues EscalationQueues // set by WithEscalationQueues (A891); an escalation starts only with it
+	m *Machine
+	p Ports
 }
 
 // NewRunner refuses a missing machine, a machine with no table, or any missing port.
@@ -45,6 +44,8 @@ type Result struct {
 	Investigation Investigation
 	Changes       []Change
 	Answer        string
+	// ReasonCodes are Trust's machine reasons when the run ended on its REJECT, with or without an Answer (A1967): a pack that holds no sentence for the refusal leaves the caller the code.
+	ReasonCodes []string
 }
 
 type run struct {
@@ -53,6 +54,9 @@ type run struct {
 	s       Session
 	inv     Investigation
 	changes []Change
+	reasons []string  // of the REJECT the run ended on
+	until   time.Time // the time the last decision named, when it was a WAIT
+	contra  bool      // the last decision was an UNKNOWN that the Record contradicts
 }
 
 // move applies one command and records it before the run continues. The investigation advances only when the append succeeded.
@@ -61,6 +65,10 @@ func (u *run) move(to State) error {
 	if err != nil {
 		return err
 	}
+	if to == "WAITING" {
+		ch.WaitUntil = u.until
+	}
+	ch.Contradicted = to == "BLOCKED_UNKNOWN" && u.contra
 	if err := u.r.p.Recorder.AppendChange(u.ctx, u.s, ch); err != nil {
 		return fmt.Errorf("%w: moving to %s: %w", ErrRecordFailed, to, err)
 	}
@@ -69,7 +77,7 @@ func (u *run) move(to State) error {
 }
 
 func (u *run) result(answer string) Result {
-	return Result{Investigation: u.inv, Changes: append([]Change(nil), u.changes...), Answer: answer}
+	return Result{Investigation: u.inv, Changes: append([]Change(nil), u.changes...), Answer: answer, ReasonCodes: append([]string(nil), u.reasons...)}
 }
 
 // RunRead runs the read-only path of US-01: RECEIVED, INTERPRETING, EVALUATING, EXPLAINING, COMPLETED. Any other interpretation or decision outcome takes its table
@@ -110,7 +118,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	case GateFailed:
 		return u.finish("REJECTED_AT_GATE")
 	case NeedsClarification:
-		return u.finish("AWAITING_CLARIFICATION")
+		return u.askUnresolved(in.IntentRef)
 	case Admitted:
 	default:
 		return u.result(""), fmt.Errorf("%w: interpretation kind %q", ErrBadPortAnswer, in.Kind)
@@ -132,11 +140,12 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
+		u.until, u.contra = d.WaitUntil, d.Contradicted
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
-		return res, u.startEscalation(in.IntentRef, d)
+		return u.handedOff(in.IntentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)
@@ -162,8 +171,9 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 
 // explainReject takes a Trust REJECT through EXPLAINING when the pack declares its reason explainable (A1650, A1655: the one added arrow EVALUATING to EXPLAINING on such a REJECT). It reports
 // false, having moved nothing, for a REJECT the pack does not declare explainable and for an Explainer that cannot be asked about one: those end EVALUATING to REJECTED as before. An explained
-// REJECT ends EXPLAINING to REJECTED, or EXPLAINING to EXPLAINING_BLOCKED when the validator blocks the text. Trust's decision, its grants and the verdict path are not touched.
+// REJECT ends EXPLAINING to REJECTED, or EXPLAINING to EXPLAINING_BLOCKED when the validator blocks the text. Every REJECT leaves its reason codes in the Result. Trust's decision, its grants and the verdict path are not touched.
 func (u *run) explainReject(d Decision) (Result, bool, error) {
+	u.reasons = d.ReasonCodes
 	x, ok := u.r.p.Explainer.(RejectExplainer)
 	if !ok {
 		return Result{}, false, nil
