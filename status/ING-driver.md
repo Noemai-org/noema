@@ -78,3 +78,6 @@ One existing test helper (`test_all_cases.drive`) gave both of its principals th
 ## Pre-work for the next agent
 - Exact next step: read `agent-driver` and `checks` at the head; run the 327 scenarios once the stack exists, with `--allow-partial` off.
 - Do not touch: held-out and oracle material; [#1588](https://github.com/Noemai-org/noema/pull/1588)'s production wiring (BO2's).
+
+## Reviewers who open no oracle-named path (A2328)
+`benchmark/agent_requests` imports nothing from `benchmark.oracle_client`, directly or through another module. `test_no_oracle_import.py` imports each module in a fresh interpreter in which that package is a blocked name (a stub, never the real package), and a hand mutant (a module importing `benchmark.oracle_client.transport`) makes it fail. `python -m unittest benchmark.agent_requests.test_agent_requests benchmark.agent_requests.test_all_cases benchmark.agent_requests.test_head_confirm benchmark.agent_requests.test_run_cli benchmark.agent_requests.test_no_oracle_import` runs without opening that path.
