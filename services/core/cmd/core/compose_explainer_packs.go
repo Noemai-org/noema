@@ -52,7 +52,7 @@ func cutLast(s string, sep byte) (string, string, bool) {
 
 // extraSources builds one facts source for each pack of the tenants' sets whose pack id is not primaryID and that carries an explanation vocabulary. A pack with none adds none. Each pack is
 // read once, from the members the loader verified (never read a second time), under the ref it is bound by.
-func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *time.Location, base rowreader.Config, reader rowreader.RowsReader, locales rowreader.Locales, clk clock.Clock) ([]explanation.FactsSource, error) {
+func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *time.Location, label string, base rowreader.Config, reader rowreader.RowsReader, locales rowreader.Locales, clk clock.Clock) ([]explanation.FactsSource, error) {
 	owner := map[string]packset.Set{}
 	var refs []string
 	for _, set := range sets {
@@ -89,7 +89,7 @@ func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *t
 		if doc.PackID == "" || doc.PackID == primaryID {
 			continue
 		}
-		cfg, err := factsource.ConfigFromPack(locale, factsource.PackData{PackID: doc.PackID, Vocabulary: vocab, Units: doc.Units, LocaleFormats: doc.LocaleFormats, Zone: zone, OwnerQueues: map[string]string{}})
+		cfg, err := factsource.ConfigFromPack(locale, factsource.PackData{PackID: doc.PackID, Vocabulary: vocab, Units: doc.Units, LocaleFormats: doc.LocaleFormats, Zone: zone})
 		if err != nil {
 			return nil, errors.New("cmd/core: the fact kinds or locale formats of a pack of a set cannot be used")
 		}
@@ -97,15 +97,11 @@ func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *t
 		if err != nil {
 			return nil, err
 		}
-		opens, err := archetypesOf(raw)
-		if err != nil {
-			return nil, err
-		}
-		c := rowreader.Config{Facts: cfg, Advice: advice, Label: base.Label, CaseCapability: opens[opensTarget], OpensNoTarget: opens[opensTarget] == "", QueueParam: base.QueueParam, Locales: base.Locales, ExplainsByVerdict: base.ExplainsByVerdict, Outcomes: map[string]bool{}}
+		c := rowreader.Config{Facts: cfg, Advice: advice, Locales: base.Locales, ExplainsByVerdict: base.ExplainsByVerdict, Outcomes: map[string]bool{}}
 		for _, o := range doc.Outcomes {
 			c.Outcomes[o.ID] = true
 		}
-		src, err := rowreader.NewSource(c, reader, subjectIdentifier{cfg: cfg, label: base.Label, clk: clk}, locales, clk)
+		src, err := rowreader.NewSource(c, reader, subjectIdentifier{cfg: cfg, label: label, clk: clk}, locales, clk)
 		if err != nil {
 			return nil, errors.New("cmd/core: the facts source of a pack of a set is not configured")
 		}

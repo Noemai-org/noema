@@ -97,7 +97,7 @@ type planSource struct {
 	Graphs   trustport.PlanGraphs
 	Registry *execreg.Registry
 	Facts    planStepFactsReader
-	// Reasons is the pack's case-reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
+	// Reasons is the pack's reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
 	Reasons reasonCatalogue
 	// Magnitudes names each bounded capability's magnitude parameter and its unit (A1325): the plan the grant names is recomputed as Trust planned it, the magnitude as an integer, or its hash differs.
 	Magnitudes trustport.Magnitudes
@@ -261,10 +261,10 @@ func stepParamValues(in map[string]contracts.PlanV1StepsItemParamsValue) (map[st
 	return out, nil
 }
 
-// reasonCodeParam is the step parameter that carries the case reason: the key's reason code is read from it (A916).
+// reasonCodeParam is the step parameter that carries the reason: the key's reason code is read from it (A916).
 const reasonCodeParam = "reason_code"
 
-// reasonCatalogue is the pack's case-reason catalogue (`case_reasons`).
+// reasonCatalogue is the pack's reason catalogue (`case_reasons`).
 type reasonCatalogue interface {
 	Has(code string) bool
 }
@@ -310,7 +310,7 @@ func formKeyFields(capabilityID, subject string, params map[string]any, in planI
 		return none, refusePlan("the key's reason code: %v", err)
 	}
 	if reasons == nil || !reasons.Has(reason) {
-		return none, refusePlan("the key's reason code is not a case reason of the pack")
+		return none, refusePlan("the key's reason code is not a reason of the pack")
 	}
 	if in.PolicyID == "" {
 		return none, refusePlan("the decision names no policy id, so the key has no policy scope")

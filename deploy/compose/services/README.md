@@ -9,12 +9,12 @@ Each file here defines the Compose services of one test-environment component, s
 ## Tasks and requirements
 
 - PLT-04 – Docker Compose with the six networks of PERD §65.1 and the profiles dev, ci, bench and demo – Done (tasks.csv)
-- ENV-08 – mock-case – Done; ENV-09 – Hostility proxy – Done; ENV-13 – Webhook relay – In review, blocked true; ENV-05 – stand-in – In progress, blocked true; BEN-03 – Runner skeleton – Done (tasks.csv)
+- ENV-09 – Hostility proxy – Done; ENV-13 – Webhook relay – In review, blocked true; ENV-05 – stand-in – In progress, blocked true; BEN-03 – Runner skeleton – Done (tasks.csv)
 - PERD REQs: REQ-OPS-001, REQ-ENV-002, REQ-ENV-005, REQ-API-008
 
 ## What is done
 
-- `mock-case.yml` (profiles ci, bench, demo, netcheck), `standin.yml` (ci, bench, netcheck), `hostility-proxy.yml` (ci, bench, netcheck), `webhook-relay.yml` (relay, ci, bench, netcheck), `evil-provider.yml` (bench), `bench-runner.yml` (bench); the `mock-case/` sub-folder holds the database role bootstrap.
+- `standin.yml` (profiles ci, bench, netcheck), `hostility-proxy.yml` (ci, bench, netcheck), `webhook-relay.yml` (relay, ci, bench, netcheck), `evil-provider.yml` (bench), `bench-runner.yml` (bench).
 
 ## What is not done
 
@@ -35,8 +35,6 @@ Each file here defines the Compose services of one test-environment component, s
 | Folder or component | Relationship | Link |
 |---|---|---|
 | deploy/compose | parent | [deploy/compose](..) |
-| mock-case/ | database bootstrap | [deploy/compose/services/mock-case](mock-case) |
-| synthetic/mock_case | built by `mock-case.yml` | [synthetic/mock_case](../../../synthetic/mock_case) |
 | synthetic/standin | built by `standin.yml` | [synthetic/standin](../../../synthetic/standin) |
 | synthetic/webhook_relay | built by `webhook-relay.yml` | [synthetic/webhook_relay](../../../synthetic/webhook_relay) |
 | benchmark/hostility_proxy | built by `hostility-proxy.yml` | [benchmark/hostility_proxy](../../../benchmark/hostility_proxy) |

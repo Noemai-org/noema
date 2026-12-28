@@ -18,7 +18,7 @@ import bench_modes  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
 FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to
-WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-smoke-pr.yml": ("smoke",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
+WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b"), "bench-stack-suite.yml": ("stack-suite",), "bench-evil-modes.yml": ("mode",), "bench-smoke-pr.yml": ("smoke",)}
 Json = dict[str, Any]
 
 
@@ -107,7 +107,7 @@ class OnlyThroughModeinit(unittest.TestCase):
             for job in jobs:
                 env = doc["jobs"][job]["env"]
                 self.assertEqual(("1", "1"), (env.get("NOEMA_BENCH_MODES"), env.get("NOEMA_BENCH_OPS")), f"{name} {job}")
-                self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up$|reset_and_up", "bench-up seeds the modes and reads them back")
+                self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up( |$)|reset_and_up", "bench-up seeds the modes and reads them back")
 
     def test_every_stack_job_gives_the_operators_token_its_five_settings(self) -> None:
         """OD-P-321, A2209: `modeinit` verifies a token for each setting, and bench-modes.yml has no default for them, so a job that leaves one out cannot start its stack. SYNTHETIC values, for these stacks alone."""
