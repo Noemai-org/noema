@@ -1,0 +1,1 @@
+PLANT-ON: recover-resend (TST-05, A2323): CI applies tools/ci/plants/recover-resend.patch inside the job; the in-flight crash row must go red. Remove this file for green.
