@@ -1,0 +1,8 @@
+{
+  "settlement_updated": {
+    "synthetic_marker": "settlement"
+  },
+  "reversal_posted": {
+    "synthetic_marker": "reversal"
+  }
+}

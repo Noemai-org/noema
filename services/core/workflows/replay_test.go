@@ -1,12 +1,13 @@
 package workflows_test
 
 // STM-04, the card's worker-restart fault (REQ-EXE-006, REQ-RCV-002; INV-21, INV-30, AGENT-08): what a second worker does with the history a first worker left. The SDK's own
-// replayer runs EscalateCase over that history, as a new worker does before it goes on. This proves DETERMINISM: the case asks for the same steps in the same order, so no step already in the
-// history is asked for again. It is NOT a live restart: no server and no second process run, and the replayer compares each step's type and id, not its input (the grant id). The histories are
+// replayer runs ClarificationLapse over that history, as a new worker does before it goes on. This proves DETERMINISM: the timer asks for the same steps in the same order, so no step already in
+// the history, an applied lapse above all, is asked for again. It is NOT a live restart: no server and no second process run, and the replayer compares each step's type and id, not its input (the action). The histories are
 // built here in the shape a server writes; all values are SYNTHETIC (AGENT-25).
 
 import (
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,14 +27,17 @@ import (
 
 const replayID = "wf_replay_SYNTHETIC"
 
-// historyStep is one activity of the recorded run and what it answered.
+// replayStart is the time of every event of the histories: they carry none, which the SDK reads as the Unix epoch.
+var replayStart = time.Unix(0, 0).UTC()
+
+// historyStep is one step of the recorded run: an activity and what it answered, or, with no activity, a timer that fired.
 type historyStep struct {
 	activity string
 	answer   any
 }
 
-// recorded builds the history of a run up to the start of the workflow task after the last step: the point at which a restarted worker takes the case over.
-func recorded(t *testing.T, in workflows.EscalateInput, steps ...historyStep) *historypb.History {
+// recorded builds the history of a run up to the start of the workflow task after the last step: the point at which a restarted worker takes the timer over.
+func recorded(t *testing.T, in workflows.LapseInput, steps ...historyStep) *historypb.History {
 	t.Helper()
 	payloads := func(v any) *commonpb.Payloads {
 		p, err := converter.GetDefaultDataConverter().ToPayloads(v)
@@ -57,11 +61,21 @@ func recorded(t *testing.T, in workflows.EscalateInput, steps ...historyStep) *h
 	}
 	add(&historypb.HistoryEvent{EventType: enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
 		Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{
-			WorkflowType: &commonpb.WorkflowType{Name: workflows.EscalateWorkflowName}, TaskQueue: queue, Input: payloads(in)}}})
+			WorkflowType: &commonpb.WorkflowType{Name: workflows.LapseWorkflowName}, TaskQueue: queue, Input: payloads(in)}}})
 	scheduled, started := taskStarted()
 	for _, s := range steps {
 		done := add(&historypb.HistoryEvent{EventType: enumspb.EVENT_TYPE_WORKFLOW_TASK_COMPLETED,
 			Attributes: &historypb.HistoryEvent_WorkflowTaskCompletedEventAttributes{WorkflowTaskCompletedEventAttributes: &historypb.WorkflowTaskCompletedEventAttributes{ScheduledEventId: scheduled, StartedEventId: started}}})
+		if s.activity == "" {
+			id := strconv.FormatInt(done+1, 10)
+			timer := add(&historypb.HistoryEvent{EventType: enumspb.EVENT_TYPE_TIMER_STARTED,
+				Attributes: &historypb.HistoryEvent_TimerStartedEventAttributes{TimerStartedEventAttributes: &historypb.TimerStartedEventAttributes{
+					TimerId: id, WorkflowTaskCompletedEventId: done}}})
+			add(&historypb.HistoryEvent{EventType: enumspb.EVENT_TYPE_TIMER_FIRED,
+				Attributes: &historypb.HistoryEvent_TimerFiredEventAttributes{TimerFiredEventAttributes: &historypb.TimerFiredEventAttributes{TimerId: id, StartedEventId: timer}}})
+			scheduled, started = taskStarted()
+			continue
+		}
 		asked := add(&historypb.HistoryEvent{EventType: enumspb.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
 			Attributes: &historypb.HistoryEvent_ActivityTaskScheduledEventAttributes{ActivityTaskScheduledEventAttributes: &historypb.ActivityTaskScheduledEventAttributes{
 				ActivityId: strconv.FormatInt(done+1, 10), ActivityType: &commonpb.ActivityType{Name: s.activity}, TaskQueue: queue, WorkflowTaskCompletedEventId: done}}})
@@ -74,7 +88,7 @@ func recorded(t *testing.T, in workflows.EscalateInput, steps ...historyStep) *h
 	return h
 }
 
-// completed adds the end of the case to a history: the replayer then also gives the result the replayed case reached.
+// completed adds the end of the run to a history: the replayer then also gives the result the replayed run reached.
 func completed(h *historypb.History) *historypb.History {
 	n := int64(len(h.Events))
 	h.Events = append(h.Events,
@@ -90,12 +104,12 @@ type resultReader interface {
 	GetWorkflowResult(workflowID string, valuePtr interface{}) error
 }
 
-// replay runs the case over a history on a replayer that holds no activity at all, and gives the result when the history has an end.
-func replay(t *testing.T, h *historypb.History) (workflows.EscalateResult, error) {
+// replay runs the timer over a history on a replayer that holds no activity at all, and gives the result when the history has an end.
+func replay(t *testing.T, h *historypb.History) (workflows.LapseResult, error) {
 	t.Helper()
 	r := worker.NewWorkflowReplayer()
-	r.RegisterWorkflowWithOptions(workflows.EscalateCase, workflow.RegisterOptions{Name: workflows.EscalateWorkflowName})
-	var res workflows.EscalateResult
+	r.RegisterWorkflowWithOptions(workflows.ClarificationLapse, workflowOptionsNamed(workflows.LapseWorkflowName))
+	var res workflows.LapseResult
 	quiet := log.NewStructuredLogger(slog.New(slog.DiscardHandler))
 	if err := r.ReplayWorkflowHistoryWithOptions(quiet, h, worker.ReplayWorkflowHistoryOptions{OriginalExecution: workflow.Execution{ID: replayID}}); err != nil {
 		return res, err
@@ -110,25 +124,22 @@ func replay(t *testing.T, h *historypb.History) (workflows.EscalateResult, error
 	return res, rr.GetWorkflowResult(replayID, &res)
 }
 
-func replayInput() workflows.EscalateInput {
-	return workflows.EscalateInput{TenantID: "ten_SYN1", CorrelationID: "corr_SYN1", CreateGrantID: "grt_create", PlannedQueue: "REVIEW_QUEUE", RecordEvidence: true,
-		ActivityTimeout: time.Minute, InvestigationID: "inv_SYN1"}
+func replayInput() workflows.LapseInput {
+	return workflows.LapseInput{TenantID: "ten_SYN1", InvestigationID: "inv_SYN1", ActivityTimeout: time.Minute, MaxRounds: 4}
 }
 
+// replaySteps is a run of two lapses: the first is due at once, the second an hour later, and ends the investigation.
 func replaySteps() []historyStep {
-	run := func(g string) workflows.GrantRun {
-		return workflows.GrantRun{GrantID: g, ReceiptID: "rcp_" + g, State: "ACKNOWLEDGED", IdempotencyKey: "key_" + g, Attempt: 1}
-	}
 	return []historyStep{
-		{"ExecuteGrant", run("grt_create")}, {"VerifyRead", workflows.VerdictAchieved}, {"ReadBackCase", workflows.CaseView{CaseID: "case_SYN1", VersionToken: "1"}},
-		{"IssueEvidenceGrant", "grt_evidence"}, {"ExecuteGrant", run("grt_evidence")}, {"VerifyRead", workflows.VerdictAchieved},
-		{"IssueRouteGrant", "grt_route"}, {"ExecuteGrant", run("grt_route")}, {"VerifyRead", workflows.VerdictAchieved}, {"EndEscalation", true},
+		{activity: "ReadLapseDue", answer: workflows.LapseDue{Action: "REMIND", DueAt: replayStart}}, {activity: "ApplyLapse", answer: workflows.LapseApplied{Action: "REMIND", Applied: true}},
+		{activity: "ReadLapseDue", answer: workflows.LapseDue{Action: "EXPIRE", DueAt: replayStart.Add(time.Hour)}}, {},
+		{activity: "ApplyLapse", answer: workflows.LapseApplied{Action: "EXPIRE", Applied: true}},
 	}
 }
 
-// A worker that stops after any step leaves a history the case replays: every step in it is asked for once and in its place, the create included, and the whole history gives the same result.
-// The replayer does not compare the last step of a history that has no end; the next longer history, and the whole one, do.
-func TestEscalateCaseReplaysFromEveryStepOfItsHistory(t *testing.T) {
+// A worker that stops after any step leaves a history the timer replays: every step in it is asked for once and in its place, and the whole history gives the same result. The replayer does not
+// compare the last step of a history that has no end; the next longer history, and the whole one, do.
+func TestTheClarificationTimerReplaysFromEveryStepOfItsHistory(t *testing.T) {
 	steps := replaySteps()
 	for n := 1; n <= len(steps); n++ {
 		if _, err := replay(t, recorded(t, replayInput(), steps[:n]...)); err != nil {
@@ -139,27 +150,15 @@ func TestEscalateCaseReplaysFromEveryStepOfItsHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Status != workflows.StatusVerified || res.Create.GrantID != "grt_create" || res.Route == nil || res.Route.GrantID != "grt_route" || len(res.Verdicts) != 3 {
-		t.Fatalf("the replayed result %+v; want VERIFIED from the recorded create and route", res)
+	if res.Status != workflows.LapseStatusExpired || !slices.Equal(res.Applied, []string{"REMIND", "EXPIRE"}) {
+		t.Fatalf("the replayed result %+v; want EXPIRED after the two lapses", res)
 	}
 }
 
-// A worker stops after a create whose outcome is unknown: the replayed case verifies it, stops and hands off. It never asks for a second create (INV-07, AGENT-08).
-func TestAReplayedUnknownCreateIsNotCreatedAgain(t *testing.T) {
-	unknown := workflows.GrantRun{GrantID: "grt_create", ReceiptID: "rcp_create", State: "OUTCOME_UNKNOWN", TransportClass: "SERVER_5XX", IdempotencyKey: "key_create", Attempt: 1}
-	res, err := replay(t, completed(recorded(t, replayInput(), historyStep{"ExecuteGrant", unknown}, historyStep{"VerifyRead", "NOT_ACHIEVED"}, historyStep{"EndEscalation", true})))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Status != workflows.StatusStopped || res.Reason != workflows.ReasonCreateNotAchieved || res.Create.State != "OUTCOME_UNKNOWN" {
-		t.Fatalf("the replayed result %+v; want STOPPED %s on an unknown create", res, workflows.ReasonCreateNotAchieved)
-	}
-}
-
-// The control: the replayer refuses a history the case would not write. Here the first worker created twice; the case asks for the verdict in that place.
-func TestAHistoryWithASecondCreateDoesNotReplay(t *testing.T) {
-	create := replaySteps()[0]
-	_, err := replay(t, completed(recorded(t, replayInput(), create, create)))
+// The control: the replayer refuses a history the timer would not write. Here the first worker applied one lapse twice; the timer asks Postgres in that place (AGENT-08).
+func TestAHistoryWithASecondApplyDoesNotReplay(t *testing.T) {
+	steps := replaySteps()
+	_, err := replay(t, completed(recorded(t, replayInput(), steps[0], steps[1], steps[1])))
 	if err == nil || !strings.Contains(err.Error(), "nondeterministic") {
 		t.Fatalf("replay gave %v; want a nondeterminism error", err)
 	}

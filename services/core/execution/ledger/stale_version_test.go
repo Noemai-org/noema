@@ -155,16 +155,16 @@ func tail(s []string, n int) []string {
 // EXE-13 (INV-03, A1590): the tripwire observer is told only after the receipt and the void were committed, never inside the transaction. It reads the committed rows as the admin login while it
 // is called, and it is told the grant's own principal.
 type staleWatcher struct {
-	principals []string
-	hook       func()
-	panics     bool
+	seen   []controller.StaleVersion
+	hook   func()
+	panics bool
 }
 
-func (o *staleWatcher) ObserveStaleVersion(principal string, _ time.Time) {
+func (o *staleWatcher) ObserveStaleVersion(v controller.StaleVersion) {
 	if o.hook != nil {
 		o.hook()
 	}
-	o.principals = append(o.principals, principal)
+	o.seen = append(o.seen, v)
 	if o.panics {
 		panic("synthetic observer panic")
 	}
@@ -184,8 +184,8 @@ func TestTheObserverIsToldOnlyAfterTheReceiptAndTheVoidAreCommitted(t *testing.T
 	if out.Receipt == nil || out.Receipt.State != controller.StateRejectedStaleVersion {
 		t.Fatalf("outcome %+v", out)
 	}
-	if len(o.principals) != 1 || o.principals[0] != principal {
-		t.Fatalf("observed %v, want one event with the grant's principal %q", o.principals, principal)
+	if len(o.seen) != 1 || o.seen[0].TenantID != tenant || o.seen[0].CapabilityID != capab || o.seen[0].Principal != principal {
+		t.Fatalf("observed %+v, want one event with the tenant and the grant's own capability %q and principal %q", o.seen, capab, principal)
 	}
 	if receipts != 1 || voids != 1 {
 		t.Fatalf("at the call the committed rows were %d receipts and %d voids, want 1 and 1", receipts, voids)
@@ -215,7 +215,7 @@ func TestOnlyAStaleVersionReceiptIsObserved(t *testing.T) {
 	if out := mustExecute(t, w, g.GrantID); out.Receipt == nil || out.Receipt.State == controller.StateRejectedStaleVersion {
 		t.Fatalf("outcome %+v", out)
 	}
-	if len(o.principals) != 0 {
-		t.Fatalf("observed %v for a receipt that is not a stale-version refusal", o.principals)
+	if len(o.seen) != 0 {
+		t.Fatalf("observed %v for a receipt that is not a stale-version refusal", o.seen)
 	}
 }

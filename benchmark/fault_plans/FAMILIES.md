@@ -26,4 +26,4 @@ Each row is a v1 to v3 effect or kind, and the v4 family that replaces it in a n
 | `DELAYED_SETTLEMENT` | `DELAYED_FINALITY` | v1 and v2 effect |
 | `late_original_success` | `DELAYED_FINALITY` | v3 kind |
 
-A family is produced by the target's own mechanism or by the hostility proxy, never by a mock-case fault. Nothing produces a v4 plan yet: the generator still writes the v3 form, and the producers move when their own tasks do. The core never imports a fault plan (`tools/contracts/test_a1056_contracts.py` scans `services/core` and `services/model`).
+A family is produced by the target's own mechanism or by the hostility proxy. Nothing produces a v4 plan yet: the generator still writes the v3 form, and the producers move when their own tasks do. The core never imports a fault plan (`tools/contracts/test_a1056_contracts.py` scans `services/core` and `services/model`).
