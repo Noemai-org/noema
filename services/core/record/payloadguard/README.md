@@ -15,7 +15,7 @@ No Record payload string may hold a run of more than four digits (so an account 
 
 ## What is done
 
-- `Check` enforces `Limit` (4), with exemptions: typed IDs by shape, RFC 3339 timestamps, and the receipt's transport class at exactly two top-level paths (`/transport_result`, `/raw_status`, a finite vocabulary kept in step with the execution controller by a test).
+- `Check` enforces `Limit` (4), with exemptions: typed IDs by shape, the intent reference by its one parser `contracts.ParseIntentRef` (CON-08, A337; `@007`, `@0` and a version of ten digits are not exempt), RFC 3339 timestamps, and the receipt's transport class at exactly two top-level paths (`/transport_result`, `/raw_status`, a finite vocabulary kept in step with the execution controller by a test).
 - Money exemption: a whole string `AAA 1,234.50` (three capitals, up to nine integer digits) is exempt only at the customer-visible text paths listed in `customerVisibleTextPaths` (A331). `MaskText` has the money exemption; `Mask` does not.
 - One separator set joins digits (spaces, dashes, brackets, dots, slashes, colons, underscores, format characters, combining marks; not the comma), so a split number is refused at append and masked on display by the same rule.
 - `contracts/fixtures/digit_run_vectors.json` ties the Go guard to the model service redactor and the UI scan; `vectors_test.go` and `path_test.go` assert it. A test pins `Limit` to the `masking-limits.v1` pack value.

@@ -1,6 +1,6 @@
 # services/core/orchestrator/portadapters/plangraphs
 
-Date: 2026-12-06 · Status: built; composed in cmd/core (the old note said not yet composed)
+Date: 2026-12-23 · Status: built; composed in cmd/core (the old note said not yet composed)
 
 ## What this is for
 
@@ -15,6 +15,7 @@ Implements `trustport.PlanGraphs` for the Trust Planner. It reads the pack's act
 ## What is done
 
 - `adapter.go`, `types.go`, `adapter_test.go`. Imported by `cmd/core/compose_planner.go` and `compose_trust_wiring.go`.
+- The graph's declared roots and edges go to the planner whole, whichever steps are planned; the planner orders the steps and refuses what is not a path (PLN-03, REQ-AG-003). A runnable capability that two nodes name is `ErrAmbiguousNode`: which node may run is not known, so neither is planned. `path_property_test.go` proves both over random graphs and states.
 
 ## What is not done
 

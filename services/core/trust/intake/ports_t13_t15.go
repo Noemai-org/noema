@@ -148,6 +148,9 @@ type PlanRequest struct {
 	Facts map[string]string
 	// EvidencePacket is the evidence packet for a graph `evidence_packet` param; set only by a continuation evaluation.
 	EvidencePacket string
+	// Continuation is true only for a continuation evaluation (EvaluateStep, A1258): the steps before this one have run, so they are not in this plan. A first evaluation leaves it false, and
+	// the planner then refuses a step whose dependency is not planned with it (PLN-03, REQ-AG-003).
+	Continuation bool
 }
 
 // PlanStep is one step of a plan as plain values: the capability, the target and the hash of the parameters. Its index in Plan.Steps is its plan step number.

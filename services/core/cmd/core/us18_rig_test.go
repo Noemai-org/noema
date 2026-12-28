@@ -1,0 +1,340 @@
+package main
+
+// TRU-07 (US-18; REQ-TRU-009, INV-03, INV-17, INV-25, EC-E16; ruling A897): the rig of the stale-confirmation story over the composed path.
+// Real, over a migrated PostgreSQL: the T9 Evidence adapter as the composition builds it (the pack's profiles, rule set and mapping over sealed snapshots), the T1 to T15 intake, the
+// confirmation path and its store, the Recorder with the grant issuer, the confirmation route, its continuation, the write runner, the investigation store and the composed explainer over the pack's templates.
+// Doubles, because they are not under test: the Interpreter; the intake's stored-intent, capability, scope, role, candidate, ownership, reconciliation, policy and clock reads; the Planner (one
+// fixed step); the facts of a write step; the confirmation terms (us18Terms, unless a test names the pack's); the Executor and Verifier, which count their calls. All data is SYNTHETIC (AGENT-25).
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"math/rand"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/edge"
+	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/edge/session"
+	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
+	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/db"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
+	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+)
+
+const (
+	us18User   = "usr_US18AA"
+	us18Corr   = "corr_US18AA"
+	us18Input  = "recev_US18AA"
+	us18Inv    = "inv_US18AA"
+	us18Intent = "int_US18AA"
+	us18TTL    = 5 * time.Minute
+)
+
+// us18Item is one evidence item of the scenario: the source that gives it and what it says.
+type us18Item struct {
+	Source  string         `json:"source"`
+	Payload map[string]any `json:"payload"`
+}
+
+// us18Pack is the pack-bound half of the story, read from testdata so that no pack name is written in Go (INV-14, A1051): the names, the evidence before the change and the evidence after it, which
+// marks the original entry as undone and adds the entry that undoes it.
+var us18Pack = func() (s struct {
+	PackVersion    string     `json:"pack_version"`
+	Capability     string     `json:"capability"`
+	Target         string     `json:"target"`
+	IntentNode     string     `json:"intent_node"`
+	Policy         string     `json:"policy"`
+	NoWriteOutcome string     `json:"no_write_outcome"`
+	VersionSource  string     `json:"version_source"`
+	AuthorityClass string     `json:"authority_class"`
+	Before         []us18Item `json:"before"`
+	After          []us18Item `json:"after"`
+}) {
+	raw, err := os.ReadFile("testdata/us18_scenario.json")
+	if err != nil {
+		panic(err)
+	}
+	if err := json.Unmarshal(raw, &s); err != nil || len(s.Before) == 0 || len(s.After) == 0 {
+		panic("testdata/us18_scenario.json does not hold the scenario")
+	}
+	return s
+}()
+
+var (
+	us18Session = orchestrator.Session{TenantID: confTenant, PrincipalID: us18User, Role: string(session.RoleEndUser), AuthnRef: "ses_" + strings.Repeat("a", 32), PrincipalType: "end_user", AssertedBy: "verifier"}
+	us18Turn    = orchestrator.Turn{InvestigationID: us18Inv, CorrelationID: us18Corr, Text: "Log my complaint", InputReceivedRef: us18Input, RequestID: "3f2b8c1e-5d4a-4b7e-9a10-2c6d8e0f1a23"}
+)
+
+func us18Hash(seed string) string {
+	sum := sha256.Sum256([]byte("us18 synthetic " + seed))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// us18World is the rig. snap is the sealed snapshot the next evidence read answers with.
+type us18World struct {
+	t               *testing.T
+	admin           *pgxpool.Pool
+	trust, evidence *pgxpool.Pool
+	clk             *clock.Manual
+	run             *orchestrator.WriteRunner
+	cont            *confirmationContinuation
+	h               http.Handler
+	iss             *edgetest.Issuer
+	stores          confirmationStores
+	terms           trustport.ConfirmationPolicy
+
+	mu               sync.Mutex
+	snap             string
+	executed, verify int
+	results          []orchestrator.Result
+	failures         []error
+}
+
+func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
+	t.Helper()
+	ctx := deadline(t)
+	admin, dsn := testpg.NewDatabase(t)
+	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic bank')`, confTenant); err != nil {
+		t.Fatal(err)
+	}
+	w := &us18World{t: t, admin: admin, clk: clock.NewManual(apiEpoch), iss: edgetest.NewIssuer(t), terms: terms,
+		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
+	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode + `"}`
+	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
+		confTenant, us18Intent, us18Pack.IntentNode, us18Hash("intent"), us18Corr, doc, apiEpoch.Add(-5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
+	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "us18", nil)}
+	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}}
+	st := &investigations.Store{Pool: testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", confTenant), Appender: app, Inputs: us18Inputs{}}
+	if _, _, err := st.Start(ctx, us18Session, investigations.StartRequest{InvestigationID: us18Inv, CorrelationID: us18Corr, InputReceivedRef: us18Input}); err != nil {
+		t.Fatal(err)
+	}
+	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{confTenant: st}}
+	w.wire(rec, w.service(app, gen))
+	return w
+}
+
+// service is Trust's real intake over the real Evidence, Confirmations and Recorder.
+func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Service {
+	t := w.t
+	pools := map[string]*pgxpool.Pool{confTenant: w.trust}
+	in := tiIn(t)
+	in.Tenants, in.Pools, in.Clock, in.Timeout = []string{confTenant}, pools, w.clk, 10*time.Second
+	in.Payloads = &trustPayloads{pools: pools, maxBytes: testPayloadMax}
+	ev, err := buildEvidenceInput(in)
+	if err != nil || ev == nil {
+		t.Fatalf("evidence %v, %v", ev, err)
+	}
+	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
+		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}}
+	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := sigtest.Synthetic("us18", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
+	logins, err := trustpg.NewPools(pools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snaps, err := trustport.NewSealedSnapshots(txLogins{logins}, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snaps, PolicyID: us18Pack.Policy, Steps: us18Steps{}, Facts: us18ItemFacts(t, in)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &intake.Service{PackVersion: us18Pack.PackVersion, Clock: w.clk, Runnable: d, Ports: intake.Ports{Intents: d, Writes: d, Capabilities: d, Scope: d, Authority: d, Candidates: d, Ownership: d, Evidence: ev,
+		Reconciler: d, Policies: d, Clocks: d, Confirmations: path, Planner: d, Recorder: rec, Dispatches: d}}
+}
+
+// us18ItemFacts is the mapped facts of an evidence item, from the pack's rule set and mapping: what the Evidence adapter digests, so the Recorder recomputes the same digest.
+func us18ItemFacts(t *testing.T, in trustInputsIn) trustport.ItemFacts {
+	t.Helper()
+	payloads, err := buildScreenedPayloads(in.Payloads, in.Screen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := evidencereconciler.New(evidencereconciler.Config{RuleSet: in.RuleSet, Mapping: in.Mapping, Payloads: payloads, Clock: in.Clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// wire builds the runner, the continuation and the route over the service.
+func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
+	t := w.t
+	tab, err := orchestrator.LoadTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := trustport.Port{Evaluator: svc, Intents: svc.Ports.Intents, Records: us18NoRecords{}, Stopped: func(outcome, at string, reasons []string, cause error) {
+		t.Logf("Trust recorded no decision: %s at %s %v: %v", outcome, at, reasons, cause)
+	}}
+	w.run, err = orchestrator.NewWriteRunner(&orchestrator.Machine{Table: tab},
+		orchestrator.Ports{Interpreter: w, Evidence: w, Trust: trust, Explainer: w.explainer(), Recorder: rec, Admissions: us18Admissions{}},
+		orchestrator.WritePorts{Executor: w, Verifier: w, Journal: us18Journal{}, Bindings: us18NoBindings{}}, orchestrator.WriteConfig{MaxDispatchesPerKey: orchestrator.PERDMaxDispatchesPerKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.cont, err = newConfirmationContinuation(context.Background(), w.stores, tenantWaiting{rec}, us18Admissions{}, w, time.Minute, func(_ string, err error) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.failures = append(w.failures, err)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := sessionEnv(t, w.iss)
+	e[edge.EnvTenants] = confTenant
+	cfg := confirmationRouteConfig{Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	if w.h, err = edge.Load(e.get, os.ReadFile, w.clk, ids.New(w.clk, nil), []edge.Route{confirmationRoute(cfg)}); err != nil || w.h == nil {
+		t.Fatalf("edge: %v, %v", w.h, err)
+	}
+}
+
+// explainer is the composed explainer over the pack's own templates and the tenant's real Trust rows.
+func (w *us18World) explainer() orchestrator.Explainer {
+	e := explainerSettingsFor(w.t)
+	e[EnvExplainerNoWriteOutcome] = us18Pack.NoWriteOutcome
+	in := explainerInput(w.t, e)
+	in.TrustLogins = map[string]*pgxpool.Pool{confTenant: w.trust}
+	ex, gaps, closer, err := buildExplainer(context.Background(), in)
+	if err != nil || ex == nil || len(gaps) > 0 {
+		w.t.Fatalf("explainer %v, gaps %v, %v", ex, gaps, err)
+	}
+	w.t.Cleanup(closer)
+	return explainerport.Port{Explainer: ex}
+}
+
+// seal stores one snapshot of the four sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with.
+func (w *us18World) seal(id string, items []us18Item) {
+	t := w.t
+	t.Helper()
+	ctx := deadline(t)
+	at := w.clk.Now().Add(-10 * time.Second)
+	var evIDs []string
+	var pairs []snapshot.Pair
+	for i, s := range items {
+		canon, err := crypto.CanonicalJSON(s.Payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(canon)
+		hash := "sha256:" + hex.EncodeToString(sum[:])
+		raw, _ := json.Marshal(s.Payload)
+		ev := "evr_" + id + string(rune('a'+i))
+		if _, err := w.evidence.Exec(ctx, `INSERT INTO evidence_payload (payload_ref, tenant_id, json, raw_hash, sensitivity, created_at) VALUES ($1, $2, $3::jsonb, $4, 'S2_internal', $5)`, "pay_"+ev, confTenant, string(raw), hash, at); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.evidence.Exec(ctx, `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at, freshness_sla_seconds, authority_class,
+			resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
+			VALUES ($1, $2, $3, $4, 'rec-' || $4, 'TRUST', $5, $5, 600, $8, 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $6, $7, $5)`,
+			ev, confTenant, us18Corr, s.Source, at, hash, "pay_"+ev, us18Pack.AuthorityClass); err != nil {
+			t.Fatal(err)
+		}
+		evIDs, pairs = append(evIDs, ev), append(pairs, snapshot.Pair{EvidenceID: ev, PayloadHash: hash})
+	}
+	sort.Strings(evIDs)
+	set, err := snapshot.SetHash(pairs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.trust.Exec(ctx, `INSERT INTO context_snapshot (snapshot_id, tenant_id, correlation_id, evidence_ids, reconciliation_id, reconciliation_classification, evidence_set_hash, sealed_at)
+		VALUES ($1, $2, $3, $4, 'rec_synthetic', 'EXECUTION_OUTCOME_UNKNOWN', $5, $6)`, "evs_"+id, confTenant, us18Corr, evIDs, set, w.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	w.mu.Lock()
+	w.snap = "evs_" + id
+	w.mu.Unlock()
+}
+
+func (w *us18World) count(q string, args ...any) int {
+	w.t.Helper()
+	var n int
+	if err := w.admin.QueryRow(deadline(w.t), q, args...).Scan(&n); err != nil {
+		w.t.Fatalf("%s: %v", q, err)
+	}
+	return n
+}
+
+func (w *us18World) events(kind string) int {
+	w.t.Helper()
+	return w.count(`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = $2`, confTenant, kind)
+}
+
+// The runner's ports the rig plays itself.
+
+func (w *us18World) Interpret(context.Context, orchestrator.Session, orchestrator.Turn) (orchestrator.Interpretation, error) {
+	return orchestrator.Interpretation{Kind: orchestrator.Admitted, IntentRef: us18Intent + "@1"}, nil
+}
+
+func (w *us18World) Read(context.Context, orchestrator.Session, string) (orchestrator.EvidenceRef, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return orchestrator.EvidenceRef{SnapshotID: w.snap}, nil
+}
+
+// errUS18Executed ends a run that reached the Executor: the rig has no target, and the call is counted.
+var errUS18Executed = errors.New("the rig's Executor was called")
+
+func (w *us18World) Execute(context.Context, orchestrator.Session, string) (orchestrator.Receipt, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.executed++
+	return orchestrator.Receipt{}, errUS18Executed
+}
+
+func (w *us18World) Verify(context.Context, orchestrator.Session, string, string) (contracts.EnumsV1Verdict, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.verify++
+	return "", errors.New("the rig has no target")
+}
+
+// ContinueAfterConfirmation is the real runner's, with its result kept: the continuation drops it.
+func (w *us18World) ContinueAfterConfirmation(ctx context.Context, s orchestrator.Session, t orchestrator.Turn, inv orchestrator.Investigation, ref string) (orchestrator.Result, error) {
+	res, err := w.run.ContinueAfterConfirmation(ctx, s, t, inv, ref)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.results = append(w.results, res)
+	return res, err
+}
