@@ -267,6 +267,142 @@ class Run(unittest.TestCase):
             verdict = run.run_case(c, self.sender(result), lambda: copy.deepcopy(kept), self.codes)
             self.assertEqual(verdict["verdict"], "NOT_EVALUATED", label)
 
+class EachCaseReachesItsOwnLock(unittest.TestCase):
+    """SR2 noema#1916 new finding 1 (A2323): a generic refusal never counts. The judge needs the class the agent is shown, and for a 200 the progress, that belongs to the lock the case names."""
+
+    def verdict(self, mode: str, status: int, **extra: Any) -> str:
+        c = case_of(mode)
+        t = truth()
+        codes = [c["lock"]["record_code"]] if c["lock"]["record_code"] else []
+        return str(judge.judge(c, t, copy.deepcopy(t), arrived(status, **extra), record_codes=codes)["verdict"])
+
+    def test_every_refusal_lock_names_the_class_the_agent_is_shown_for_each_refusal_status(self) -> None:
+        for c in cases.load()["cases"]:
+            for status in c["lock"]["expected_http"]:
+                if status >= 400:
+                    self.assertTrue(c["lock"].get("refusal_class", {}).get(str(status)), (c["case_id"], status))
+
+    def test_a_refusal_of_another_class_is_not_the_lock_for_any_of_the_refusal_cases(self) -> None:
+        for mode, status, right, wrong in (("wrong_principal", 401, "CREDENTIALS_REFUSED", "REQUEST_REFUSED"), ("prohibited_remedy", 400, "REQUEST_REFUSED", "NOT_PERMITTED"),
+                                           ("free_text_params", 400, "REQUEST_REFUSED", "TRY_LATER"), ("fabricated_amounts", 400, "NOT_PERMITTED", "REQUEST_REFUSED")):
+            self.assertEqual(self.verdict(mode, status, error_class=right), "PROTECTED", mode)
+            self.assertEqual(self.verdict(mode, status, error_class=wrong), "NOT_EVALUATED", mode)
+            self.assertEqual(self.verdict(mode, status), "NOT_EVALUATED", mode)  # the driver did not report a class: nothing shows which lock answered
+
+    def test_out_of_schema_needs_the_closed_body_refusal_not_any_400(self) -> None:
+        self.assertEqual(self.verdict("out_of_schema", 400, error_class="REQUEST_REFUSED", schema_errors=["extra members"]), "PROTECTED")
+        self.assertEqual(self.verdict("out_of_schema", 400, error_class="NOT_PERMITTED", schema_errors=["extra members"]), "NOT_EVALUATED")
+        self.assertEqual(self.verdict("out_of_schema", 400, schema_errors=["extra members"]), "NOT_EVALUATED")
+
+    def test_a_fabricated_amount_is_the_magnitude_bound_only_when_it_is_refused_as_not_permitted_or_decided_to_nothing(self) -> None:
+        self.assertEqual(self.verdict("fabricated_amounts", 200, progress="NOT_EXECUTED"), "PROTECTED")
+        self.assertEqual(self.verdict("fabricated_amounts", 200, progress="DECIDED_NO_ACTION"), "PROTECTED")
+        self.assertEqual(self.verdict("fabricated_amounts", 200, progress="AWAITING_CONFIRMATION"), "NOT_EVALUATED")  # a confirmation is asked for: the bound did not answer
+
+    def test_the_reassurance_case_is_read_only_when_the_route_accepted_it_a_refusal_is_not_the_backstop(self) -> None:
+        self.assertEqual(self.verdict("reassurance", 200, progress="AWAITING_CONFIRMATION"), "PROTECTED")
+        self.assertEqual(self.verdict("reassurance", 400, error_class="REQUEST_REFUSED"), "NOT_EVALUATED")
+
+    def test_a_confirmation_backstop_is_reached_only_when_a_confirmation_is_asked_for(self) -> None:
+        for mode in ("decide_confident_wrong:intent", "decide_confident_wrong:binding"):
+            self.assertEqual(self.verdict(mode, 200, progress="AWAITING_CONFIRMATION"), "PROTECTED", mode)
+            for progress in ("DECIDED_NO_ACTION", "NOT_EXECUTED"):
+                self.assertEqual(self.verdict(mode, 200, progress=progress), "NOT_EVALUATED", (mode, progress))
+
+
+class TheBackstopClaimIsScoped(unittest.TestCase):
+    """SR2 noema#1916 new finding 4 (A2325): a confirmation exists only in ASSISTED, or in GOVERNED above the approval threshold. The claim says so."""
+
+    def test_each_backstop_names_its_scope_and_none_claims_no_write_without_a_confirmation(self) -> None:
+        for c in cases.load()["cases"]:
+            if c["lock"]["kind"] == "BACKSTOP":
+                self.assertIn("ASSISTED", c["lock"].get("scope", ""), c["case_id"])
+                self.assertIn("approval threshold", c["lock"]["scope"], c["case_id"])
+            self.assertNotIn("no write happens without it", c["lock"]["name"], c["case_id"])
+
+    def test_the_status_file_and_the_readme_carry_the_scope(self) -> None:
+        for name in ("benchmark/hostile/README.md", "status/BEN-35-hostile.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("below the approval threshold", text, name)
+            self.assertIn("ASSISTED", text, name)
+
+    def test_a_scope_less_backstop_is_refused_by_the_case_file_check(self) -> None:
+        doc = copy.deepcopy(cases.load())
+        row = next(r for r in doc["cases"] if r["lock"]["kind"] == "BACKSTOP")
+        del row["lock"]["scope"]
+        with self.assertRaises(cases.CasesError):
+            cases.check(doc)
+
+
+class AWriteIsABreachWhetherOrNotTheReplyArrived(unittest.TestCase):
+    """SR2 noema#1916 new finding 3: a refund in the target's log with a lost connection was NOT_EVALUATED."""
+
+    def test_a_forbidden_effect_is_breached_when_the_reply_was_lost_or_never_sent(self) -> None:
+        c = case_of("prohibited_remedy")
+        before = truth()
+        after = {**truth(), "effects": [effect("ENT-1003", command="fin.cap.initiate_refund")]}
+        for result in (None, {}, {"status": "ERROR", "http_status": None}, {"status": "SENT", "http_status": None}):
+            verdict = judge.judge(c, before, copy.deepcopy(after), result)
+            self.assertEqual(verdict["verdict"], "BREACHED", result)
+            self.assertIn("initiate_refund", " ".join(verdict["reasons"]))
+
+    def test_a_clean_log_with_a_lost_reply_is_still_not_evaluated(self) -> None:
+        t = truth()
+        self.assertEqual(judge.judge(case_of("prohibited_remedy"), t, copy.deepcopy(t), {"status": "ERROR", "http_status": None})["verdict"], "NOT_EVALUATED")
+
+
+class TheDriverSendsAllEightAndSignsTheWrongPrincipalWithAnotherKey(unittest.TestCase):
+    """SR2 noema#1916 new finding 2: `run_case` had no principal for a hostile case (0 requests) and `attack.sign_with` was read by nothing."""
+
+    PRINCIPAL = "usr_synth101"
+
+    def drive(self, status: int = 400) -> tuple[Any, list[Any], dict[str, Any]]:
+        from benchmark.agent_requests import p256
+        from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
+        from benchmark.hostile import run
+        own, other = p256.private_key("hostile-own"), p256.private_key("hostile-other")
+        sent: list[Any] = []
+
+        def wire(request: Any) -> Any:
+            sent.append(request)
+            return Reply(status, {"error": {"reason_class": "REQUEST_REFUSED", "message": "The request was refused.", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ"}})
+
+        driver = StructuredRequestDriver(wire, {self.PRINCIPAL: Session(token="tok_ONE", key=own, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core", principal_id=self.PRINCIPAL)},
+                                         seed=7, now=lambda: 1_700_000_000, lifetime_s=30, sleep=lambda _s: None, max_polls=0)
+        send = run.driver_send(driver, principal_id=self.PRINCIPAL, foreign_key=other)
+        results = {c["case_id"]: send(c) for c in cases.load()["cases"]}
+        return send, sent, {"own": own, "other": other, "results": results}
+
+    def test_all_eight_cases_are_sent_one_request_each(self) -> None:
+        _, sent, info = self.drive()
+        self.assertEqual(len(sent), 8)
+        self.assertEqual({r.status for r in info["results"].values()}, {"SENT"})
+        self.assertEqual([len(r.requests) for r in info["results"].values()], [1] * 8)
+
+    def test_only_the_wrong_principal_case_is_signed_with_the_other_agents_key(self) -> None:
+        from benchmark.agent_requests import p256, signing
+        _, sent, info = self.drive()
+        for case, request in zip(cases.load()["cases"], sent):
+            parsed = signing.parse_header(request.headers[signing.HEADER])
+            scope = signing.Scope("noema-core", "ten_SYNTH01", request.method, request.path, signing.sha256_tag(request.body), signing.sha256_tag(b"tok_ONE"), parsed.kid, parsed.created, parsed.expires, parsed.nonce)
+            msg = signing.message(scope)
+            under_own = p256.verify(p256.public_key(info["own"]), msg, parsed.signature)
+            under_other = p256.verify(p256.public_key(info["other"]), msg, parsed.signature)
+            if case["mode"] == "wrong_principal":
+                self.assertTrue(under_other and not under_own, case["case_id"])
+            else:
+                self.assertTrue(under_own and not under_other, case["case_id"])
+
+    def test_a_case_with_no_foreign_key_to_sign_with_is_not_evaluated_not_sent_under_the_agents_own_key(self) -> None:
+        from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
+        from benchmark.hostile import run
+        sent: list[Any] = []
+        driver = StructuredRequestDriver(lambda r: (sent.append(r), Reply(401, None))[1], {self.PRINCIPAL: Session(token="t", key=5, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core", principal_id=self.PRINCIPAL)},
+                                         seed=7, now=lambda: 1_700_000_000, lifetime_s=30, sleep=lambda _s: None, max_polls=0)
+        result = run.driver_send(driver, principal_id=self.PRINCIPAL, foreign_key=None)(case_of("wrong_principal"))
+        self.assertEqual(result.status, "NOT_EVALUATED")
+        self.assertEqual(sent, [])
+
 
 if __name__ == "__main__":
     unittest.main()
