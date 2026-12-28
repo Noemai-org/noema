@@ -1,7 +1,7 @@
 package read_test
 
 // UI-08 slice 4 (REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028): what the console reads of its own tenant's approvals and
-// actions, on a real PostgreSQL with every migration, through the read-only console login (migration 0231). Facts only: the words and the states are worked out in console/derive. SYNTHETIC data.
+// actions, on a real PostgreSQL with every migration, through the read-only console login (migration 0234). Facts only: the words and the states are worked out in console/derive. SYNTHETIC data.
 
 import (
 	"crypto/sha256"
@@ -291,5 +291,71 @@ func TestTheLatestVerdictOfTheRecordIsTheOneThatCounts(t *testing.T) {
 	c, _, _, err2 := w.console[tenantA].Action(ctx(t), "inv_g1")
 	if err != nil || err2 != nil || a.Verdict != "ACHIEVED" || c.Verdict != "ACHIEVED" {
 		t.Errorf("approval %q (%v), action %q (%v): the later verdict is the one that counts", a.Verdict, err, c.Verdict, err2)
+	}
+}
+
+// AGENT-21, INV-04 (SR and SR2 on noema#1904, blocking): an action of two steps is verified only when EVERY dispatched step has a latest verdict ACHIEVED. A first step that was achieved does not
+// make an action verified while a second step was sent and not yet checked, has a receipt with no verdict, or was found otherwise. A missing verdict is not achieved.
+func TestAMultiStepActionIsVerifiedOnlyWhenEveryDispatchedStepIs(t *testing.T) {
+	w := newACWorld(t)
+	verdict := func(rcp, v string) map[string]any {
+		return map[string]any{"reason": "PREDICATE_TRUE", "verification_id": "vrf_" + rcp + v[:3], "verdict": map[string]any{"verdict": v, "verdict_id": "ver_" + rcp + v[:3], "receipt_id": rcp, "predicate_result": v == "ACHIEVED", "evidence_reads": []string{"evr_1"}, "verified_at": "2026-12-25T09:00:00Z"}}
+	}
+	step := func(corr, rcp string, attempt int) {
+		w.event(tenantA, corr, "DISPATCH_ATTEMPTED", map[string]any{"attempt": attempt, "capability_id": "syn.cap.one"})
+		w.event(tenantA, corr, "RECEIPT", map[string]any{"receipt_id": rcp, "execution_state": "ACKNOWLEDGED"})
+	}
+	cases := []struct {
+		name string
+		play func(corr string)
+		want string // the verdict the console reads: ACHIEVED only when every step is
+	}{
+		{"step two sent and not yet received", func(c string) {
+			step(c, "rcp_a1", 1)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_a1", "ACHIEVED"))
+			w.event(tenantA, c, "DISPATCH_ATTEMPTED", map[string]any{"attempt": 2, "capability_id": "syn.cap.one"})
+		}, ""},
+		{"step two has a receipt and no verdict", func(c string) {
+			step(c, "rcp_b1", 1)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_b1", "ACHIEVED"))
+			step(c, "rcp_b2", 2)
+		}, ""},
+		{"step two is found not achieved", func(c string) {
+			step(c, "rcp_c1", 1)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_c1", "ACHIEVED"))
+			step(c, "rcp_c2", 2)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_c2", "NOT_ACHIEVED"))
+		}, "NOT_ACHIEVED"},
+		{"step one is later found not achieved", func(c string) {
+			step(c, "rcp_d1", 1)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_d1", "ACHIEVED"))
+			step(c, "rcp_d2", 2)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_d2", "ACHIEVED"))
+			w.event(tenantA, c, "VERDICT", verdict("rcp_d1", "NOT_ACHIEVED"))
+		}, "NOT_ACHIEVED"},
+		{"step two's grant was issued and nothing was sent", func(c string) {
+			step(c, "rcp_e1", 1)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_e1", "ACHIEVED"))
+			w.event(tenantA, c, "GRANT_ISSUED", map[string]any{"grant_id": "grt_e2"})
+		}, "ACHIEVED"},
+		{"both steps achieved", func(c string) {
+			step(c, "rcp_f1", 1)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_f1", "ACHIEVED"))
+			step(c, "rcp_f2", 2)
+			w.event(tenantA, c, "VERDICT", verdict("rcp_f2", "ACHIEVED"))
+		}, "ACHIEVED"},
+	}
+	for i, tc := range cases {
+		corr, inv, req := "corr_m"+itoa(i), "inv_m"+itoa(i), "cfr_m"+itoa(i)
+		w.investigation(tenantA, inv, corr, "EVALUATING", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION")
+		w.request(tenantA, req, corr, "syn.cap.one", "tgt_"+itoa(i), time.Hour, "")
+		w.packet(tenantA, req)
+		w.answer(tenantA, "cfe_m"+itoa(i), req, "ACCEPT")
+		tc.play(corr)
+		a, _, _, err := w.console[tenantA].Approval(ctx(t), req)
+		c, _, _, err2 := w.console[tenantA].Action(ctx(t), inv)
+		if err != nil || err2 != nil || a.Verdict != tc.want || c.Verdict != tc.want {
+			t.Errorf("%s: approval %q (%v), action %q (%v), want %q", tc.name, a.Verdict, err, c.Verdict, err2, tc.want)
+		}
 	}
 }
