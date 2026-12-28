@@ -33,7 +33,7 @@ Requirements: REQ-EXE-006, REQ-EXE-007, REQ-EXE-010, REQ-CAP-007; INV-03, INV-07
 | no connector for the tenant, parameters outside the closed set, an incomplete request | an adapter defect; nothing was sent |
 | UNKNOWN, or an answer outside the contract | outcome unknown; nothing is sent again |
 
-The read-back is FOUND with one row, ABSENT_AUTHORITATIVE only when the connector itself proves it, and NOT_YET_KNOWN for everything else, a connector that is not configured included.
+The read-back is FOUND with one row, ABSENT_AUTHORITATIVE only when the connector says absent AND the signed qualification record of that connector and command allows it now (`Source.Quals` and `Source.Clock`; `connector.Qualification.ProvesAbsence`; A1900), and NOT_YET_KNOWN for everything else: a connector that is not configured, no record, a record that lists NO_AUTHORITATIVE_ABSENCE, an expired or unreadable record, and a source built with no reader or no clock. A connector's own word is never proof of absence.
 
 ## What the caller must know
 

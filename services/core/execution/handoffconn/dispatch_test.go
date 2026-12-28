@@ -247,7 +247,7 @@ func TestAConnectorsOwnWordIsNeverProofOfAbsence(t *testing.T) {
 		if c.q != nil {
 			src.Quals = c.q
 		}
-		class, _, err := src.EffectRows(t.Context(), "ten_synthetic01", "handoff", ref, "idk_v1_a")
+		class, _, _, err := src.EffectRows(t.Context(), "ten_synthetic01", "handoff", ref, "idk_v1_a")
 		if err != nil || class != c.want {
 			t.Errorf("%s: %s %v, want %s", name, class, err, c.want)
 		}
@@ -257,7 +257,7 @@ func TestAConnectorsOwnWordIsNeverProofOfAbsence(t *testing.T) {
 	}
 	// A connector that says it found the effect is believed without the record: the effect was seen, and a found effect proves nothing about absence.
 	s := &scripted{find: connectorsdk.Found(effect)}
-	class, _, err := handoffconn.Source{Registry: with(t, s), Entity: "handoff", ConnectorOf: mine}.EffectRows(t.Context(), "ten_synthetic01", "handoff", ref, "idk_v1_a")
+	class, _, _, err := handoffconn.Source{Registry: with(t, s), Entity: "handoff", ConnectorOf: mine}.EffectRows(t.Context(), "ten_synthetic01", "handoff", ref, "idk_v1_a")
 	if err != nil || class != "FOUND" {
 		t.Errorf("a found effect with no reader: %s %v", class, err)
 	}
