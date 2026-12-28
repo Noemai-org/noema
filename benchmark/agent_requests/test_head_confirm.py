@@ -131,3 +131,44 @@ class EveryRequestJoinsToTheRecord(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AScenarioFileWithoutAnIdIsRefusedLoudly(unittest.TestCase):
+    """SR2 on noema#1920 (non-blocking condition 2; Founder order of 28 Dec 2026): a scenario file with no `case_id` is refused by name, counted, and the run sends nothing; it is neither skipped nor left to fail later. Synthetic temp dir."""
+
+    def test_load_cases_names_each_file_without_an_id_and_counts_them(self) -> None:
+        from benchmark.agent_requests.run import load_cases
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.json").write_text(json.dumps({"case_id": "SYN-1"}))
+            (root / "b.json").write_text(json.dumps({"principal": {"principal_id": "usr_synth101"}}))
+            (root / "c.json").write_text(json.dumps({"case_id": ""}))
+            (root / "d.json").write_text(json.dumps(["not", "an", "object"]))
+            with self.assertRaises(ValueError) as caught:
+                load_cases(root)
+        text = str(caught.exception)
+        self.assertIn("3 scenario files have no case_id", text)
+        for name in ("b.json", "c.json", "d.json"):
+            self.assertIn(name, text)
+        self.assertNotIn("a.json", text)
+        self.assertNotIn("usr_synth101", text)  # the file's own content is never echoed
+
+    def test_the_command_refuses_and_sends_nothing(self) -> None:
+        from benchmark.agent_requests import run
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cases").mkdir()
+            (root / "cases" / "x.json").write_text(json.dumps({"principal": {"principal_id": "usr_synth101"}}))
+            (root / "sessions.json").write_text(json.dumps({"sessions": {"usr_synth101": {"token": "tok_101", "key_hex": "1", "kid": "k", "tenant_id": "ten_synth", "audience": "aud"}}}))
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = run.main(["--url", "http://127.0.0.1:9", "--sessions", str(root / "sessions.json"), "--cases-dir", str(root / "cases"), "--seed", "1", "--run-id", "r", "--out", str(root / "out.json")])
+            self.assertEqual(code, 2)
+            self.assertFalse((root / "out.json").exists())
+        self.assertIn("x.json", err.getvalue())
+
+    def test_a_directory_of_scenarios_that_all_have_ids_still_loads(self) -> None:
+        from benchmark.agent_requests.run import load_cases
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "a.json").write_text(json.dumps({"case_id": "SYN-1"}))
+            self.assertEqual([c["case_id"] for c in load_cases(Path(tmp))], ["SYN-1"])
