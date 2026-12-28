@@ -92,6 +92,15 @@ class MigrationOrder(unittest.TestCase):
         tip = self.advance_base("0300_theirs.sql")
         self.assertEqual(self.found(base=tip), [])
 
+    def test_a_file_the_base_removed_after_the_branch_was_cut_is_not_new(self):
+        self.git("checkout", "-q", "main")
+        (self.repo / DIR / "0102_middle.sql").unlink()
+        tip = self.commit("the base drops a file")
+        self.git("checkout", "-q", "change")
+        self.write("0200_mine.sql")
+        self.commit("add")
+        self.assertEqual(self.found(base=tip), [])
+
     def test_two_new_migrations_with_one_number_are_refused(self):
         self.write("0200_a.sql")
         self.write("0200_b.sql")

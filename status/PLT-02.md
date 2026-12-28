@@ -207,3 +207,33 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 - Open questions (owner): none.
 - Files to read first: `tools/ci/test_go_shards.py`.
 - Do not touch: nothing.
+
+# Session 2026-12-28 · PLT-02 (C1, A2237: a new migration sorts after every migration on its base)
+
+## Audit table (AGENTS section 3a)
+| Item | What `main` already had | What was missing |
+|---|---|---|
+| A new migration number is above every migration on its base | `Migrate` sorts by name and accepts a gap (`platform/db/db.go:96`); no check of the order of a change's files | `tools/ci/check_migration_order.py`, its test, and a step in the `safeguards` job |
+| The check runs on a merge group | `safeguards.yml` already has `merge_group` and the `merge_group.base_sha` range (A2231) | The new step uses the same range for a merge group |
+
+Overlap (3b): `.github/workflows/safeguards.yml` is edited by other open pull requests; this change adds two steps before the existing "Added-file size check tests" step. `tools/ci/test_merge_group_trigger.py` changes one number (3 range steps become 4).
+
+## Session summary
+- What changed (PR links): noema#1977. A script that lists the migration files a change adds (against the merge base) and refuses any whose number is not above the highest on the base, a duplicate number among the new files, and a new `.sql` that `Migrate` would refuse by name. Wired into `safeguards` for a pull request (against the live tip of its base), a merge group (its base commit) and a push (the commit before).
+- Why: A2237. A database that ran 0199 before a later-merged 0103 would apply them in a different order from a fresh one.
+- Risks, and how they are contained: a legitimate change fails when `main` passes its number; the message names the file and the next free number. A stacked pull request is checked against its own base. A changed or removed merged file is not this check's rule (the checksum is).
+- Tests added: `test_check_migration_order.py` (REQ-TST-005, REQ-DATA-001): 16 cases, including IO's 0103 against 0199, the same number, a number that main passed after the branch was cut, a duplicate, a bad name, a file removed on the base, and the wiring (merge group base, the live base ref).
+- Regression cases added: none (a guard, not a fix).
+- Debt entries: none. Conflicts raised: none.
+
+## Checks done
+- Red `66eff7686` (the test only; fails on import). Posted as "red not observed in CI: queue" if CI has not run it by the green.
+- Hand mutants, each caught by the test: `<=` to `<`; diff against the base instead of the merge base; the duplicate check off; the diff filter changed; the pull-request base read from the event's sha instead of the live ref.
+- `test_merge_group_trigger.py`, `test_docs_only.py`, `test_cancel_superseded.py`, `test_ci_capacity_gates.py`, `check_workflow_permissions.py`, `check_pins.py`, `check_no_admin_in_workflows.py` pass locally.
+- Not observed: a real merge queue (the setting is the Founder's); the step in CI.
+
+## Pre-work for the next agent
+- Exact next step: SR reads (`.github`, `tools/ci`), then a Founder's approval. Renumber the open chains above 0229 (#1685, #1797, #1835, #1837, #1957, #1908) as their authors rebase; this check will fail them until they do.
+- Open questions: whether to also refuse an edited or removed merged file (proposed, not built).
+- Files to read first: `tools/ci/check_migration_order.py`.
+- Do not touch: other pull requests' migration numbers (A771).
