@@ -1,0 +1,10 @@
+{
+  "algorithm_from_request.json": "additionalProperties",
+  "authorization_not_covered.json": "contains",
+  "pass_present_not_covered.json": "contains",
+  "repeated_component.json": "uniqueItems",
+  "no_nonce.json": "required",
+  "other_digest.json": "const",
+  "principal_in_signature.json": "additionalProperties",
+  "other_tag.json": "const"
+}

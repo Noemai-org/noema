@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "audit_id": "adt_SYNTHETIC01",
+  "tenant_id": "ten_SYNTHETIC01",
+  "kind": "RECOMPUTE_DECISION",
+  "subject": {
+    "decision_id": "dec_SYNTHETIC01"
+  },
+  "causes_effect": false,
+  "performed_at": "2026-12-25T10:00:00Z",
+  "recompute": {
+    "status": "NOT_RECOMPUTABLE_EVIDENCE_DELETED",
+    "envelope_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "code_version": "0123456789abcdef0123456789abcdef01234567",
+    "integrity_verified": true
+  }
+}

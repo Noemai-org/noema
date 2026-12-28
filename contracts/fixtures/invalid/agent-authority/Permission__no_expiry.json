@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "tenant_id": "ten_SYNTHETIC01",
+  "permission_id": "prm_SYNTHETIC01",
+  "version": 3,
+  "given_by": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC01"
+  },
+  "deployment_id": "dep_SYNTHETIC01",
+  "operations": [
+    "sample.item.mark_reviewed"
+  ],
+  "resource_scope": "scp_SYNTHETIC01",
+  "limits": [
+    {
+      "limit_ref": "lim_SYNTHETIC01",
+      "unit": "synthetic.actions",
+      "ceiling": 5,
+      "period_seconds": 86400
+    }
+  ],
+  "consent": {
+    "record_ref": "recev_SYNTHETIC01",
+    "sign_in": {
+      "issuer": "idi_SYNTHETIC01",
+      "strength": "synthetic.strong",
+      "signed_in_at": "2026-12-25T09:00:00Z"
+    }
+  },
+  "target_choice": {
+    "agent_may_choose": true,
+    "scope_ref": "scp_SYNTHETIC01",
+    "plain_words": "SYNTHETIC: this agent may choose which of my review items to mark"
+  },
+  "may_delegate": false,
+  "status": "ACTIVE"
+}

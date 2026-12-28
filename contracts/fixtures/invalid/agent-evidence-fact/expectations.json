@@ -1,0 +1,5 @@
+{
+  "a_score.json": "additionalProperties",
+  "yes_repairs_the_principal.json": "const",
+  "a_fact_missing.json": "required"
+}

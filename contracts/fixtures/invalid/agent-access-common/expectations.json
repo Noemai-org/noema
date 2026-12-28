@@ -1,0 +1,12 @@
+{
+  "TypedValue__float_is_not_an_integer.json": "type",
+  "TypedValue__decimal_as_number.json": "type",
+  "TypedValue__decimal_with_leading_zero.json": "pattern",
+  "TypedValue__relative_time.json": "pattern",
+  "TypedValue__time_without_zone.json": "required",
+  "TypedValue__two_kinds_at_once.json": "not",
+  "TypedValue__direction_override.json": "pattern",
+  "TypedValue__unknown_member.json": "additionalProperties",
+  "SwitchView__finishing_without_count.json": "required",
+  "PrincipalRef__unknown_kind.json": "enum"
+}

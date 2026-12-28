@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-evidence-fact.v1.json",
+  "title": "Agent identity evidence facts (ING-01)",
+  "description": "ING-01 (design v4.3 §5.1; REQ-SEC-010, REQ-TRU-020): the identity evidence of one agent request, as separate facts, never a score. One member per fact of the design's table, each established or missing, with the consequence of its absence fixed. The minimum is the strictest of Noema's floor, the enterprise's policy and the operation contract (Trust's, not this contract's). Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "facts": {
+      "description": "Exactly the six facts, each once.",
+      "type": "object",
+      "properties": {
+        "token_genuine": {
+          "$ref": "#/$defs/TokenGenuine"
+        },
+        "deployment_and_permission_active": {
+          "$ref": "#/$defs/DeploymentAndPermissionActive"
+        },
+        "principal_established": {
+          "$ref": "#/$defs/PrincipalEstablished"
+        },
+        "sign_in_strong_and_recent": {
+          "$ref": "#/$defs/SignInStrongAndRecent"
+        },
+        "body_protected": {
+          "$ref": "#/$defs/BodyProtected"
+        },
+        "token_bound_to_key": {
+          "$ref": "#/$defs/TokenBoundToKey"
+        }
+      },
+      "required": [
+        "token_genuine",
+        "deployment_and_permission_active",
+        "principal_established",
+        "sign_in_strong_and_recent",
+        "body_protected",
+        "token_bound_to_key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "facts"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "FactStatus": {
+      "description": "Whether one fact holds. A fact is established or missing; there is no score, weight or sum (design §5.1).",
+      "type": "string",
+      "enum": [
+        "ESTABLISHED",
+        "MISSING"
+      ]
+    },
+    "IfMissing": {
+      "description": "What a missing fact leads to (design §5.1, its 'If missing' column).",
+      "type": "string",
+      "enum": [
+        "REFUSE",
+        "ASK_NEW_SIGN_IN",
+        "ASK_BODY_PROTECTION",
+        "ASK_PRINCIPAL"
+      ]
+    },
+    "PrincipalYesRepairs": {
+      "description": "Whether the principal's yes can repair a missing fact (design §5.1). Only a missing key binding, for that exact action, where the operation allows it, and never for a shared agent (REQ-TRU-020).",
+      "type": "string",
+      "enum": [
+        "NEVER",
+        "FOR_EXACT_ACTION_WHERE_ALLOWED"
+      ]
+    },
+    "TokenGenuine": {
+      "description": "Token genuine, current, from an approved issuer, meant for Noema (design §5.1). The consequence of its absence and whether a yes repairs it are fixed by the design's table.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/FactStatus"
+        },
+        "if_missing": {
+          "const": "REFUSE"
+        },
+        "principal_yes_repairs": {
+          "const": "NEVER"
+        },
+        "source": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        }
+      },
+      "required": [
+        "status",
+        "if_missing",
+        "principal_yes_repairs"
+      ],
+      "additionalProperties": false
+    },
+    "DeploymentAndPermissionActive": {
+      "description": "Deployment and permission active (design §5.1). The consequence of its absence and whether a yes repairs it are fixed by the design's table.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/FactStatus"
+        },
+        "if_missing": {
+          "const": "REFUSE"
+        },
+        "principal_yes_repairs": {
+          "const": "NEVER"
+        },
+        "source": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        }
+      },
+      "required": [
+        "status",
+        "if_missing",
+        "principal_yes_repairs"
+      ],
+      "additionalProperties": false
+    },
+    "PrincipalEstablished": {
+      "description": "Principal established, from the right source for this profile (design §5.1). The consequence of its absence and whether a yes repairs it are fixed by the design's table.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/FactStatus"
+        },
+        "if_missing": {
+          "const": "REFUSE"
+        },
+        "principal_yes_repairs": {
+          "const": "NEVER"
+        },
+        "source": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        }
+      },
+      "required": [
+        "status",
+        "if_missing",
+        "principal_yes_repairs"
+      ],
+      "additionalProperties": false
+    },
+    "SignInStrongAndRecent": {
+      "description": "Sign-in strong and recent enough (design §5.1). The consequence of its absence and whether a yes repairs it are fixed by the design's table.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/FactStatus"
+        },
+        "if_missing": {
+          "const": "ASK_NEW_SIGN_IN"
+        },
+        "principal_yes_repairs": {
+          "const": "NEVER"
+        },
+        "source": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        }
+      },
+      "required": [
+        "status",
+        "if_missing",
+        "principal_yes_repairs"
+      ],
+      "additionalProperties": false
+    },
+    "BodyProtected": {
+      "description": "Request body protected, where needed (design §5.1). The consequence of its absence and whether a yes repairs it are fixed by the design's table.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/FactStatus"
+        },
+        "if_missing": {
+          "const": "ASK_BODY_PROTECTION"
+        },
+        "principal_yes_repairs": {
+          "const": "NEVER"
+        },
+        "source": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        }
+      },
+      "required": [
+        "status",
+        "if_missing",
+        "principal_yes_repairs"
+      ],
+      "additionalProperties": false
+    },
+    "TokenBoundToKey": {
+      "description": "Token usable only by this agent (tied to its key) (design §5.1). The consequence of its absence and whether a yes repairs it are fixed by the design's table.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/FactStatus"
+        },
+        "if_missing": {
+          "const": "ASK_PRINCIPAL"
+        },
+        "principal_yes_repairs": {
+          "const": "FOR_EXACT_ACTION_WHERE_ALLOWED"
+        },
+        "source": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        }
+      },
+      "required": [
+        "status",
+        "if_missing",
+        "principal_yes_repairs"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

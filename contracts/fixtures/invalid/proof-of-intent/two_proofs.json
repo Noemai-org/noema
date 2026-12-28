@@ -1,0 +1,18 @@
+{
+  "kind": "PICKED",
+  "target_ref": "tgt_SYNTHETIC01",
+  "target_version": "v7",
+  "picked": {
+    "option_token": "otk_SYNTHETICONE",
+    "question_ref": "qst_SYNTHETIC01",
+    "shown_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "picked_at": "2026-12-25T09:00:00Z",
+    "confirmation_request_id": "cfr_SYNTHETIC01"
+  },
+  "delegated": {
+    "permission_id": "prm_SYNTHETIC01",
+    "permission_version": 3,
+    "scope_ref": "scp_SYNTHETIC01",
+    "chosen_by": "AGENT"
+  }
+}

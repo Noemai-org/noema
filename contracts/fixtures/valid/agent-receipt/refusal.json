@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "receipt_id": "rcp_SYNTHETIC01",
+  "proposal_id": "prp_SYNTHETIC01",
+  "operation": {
+    "name": "sample.item.mark_reviewed",
+    "contract_version": "1.0.0"
+  },
+  "parts": {
+    "decision": {
+      "decision_id": "dec_SYNTHETIC01",
+      "outcome": "REJECT",
+      "envelope_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "decided_at": "2026-12-25T09:04:00Z",
+      "sig": {
+        "key_id": "core-trust.ed25519.1",
+        "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+      }
+    }
+  },
+  "target_fingerprint": "hmac-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "values_fingerprint": "hmac-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "fingerprint_key_id": "fp.hmac.1",
+  "committed": false,
+  "ended_by": "TRUST",
+  "policy_version": "1.0.0",
+  "operation_contract_version": "1.0.0",
+  "code_version": "0123456789abcdef0123456789abcdef01234567",
+  "issued_at": "2026-12-25T09:05:00Z",
+  "sig": {
+    "key_id": "core-trust.ed25519.1",
+    "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+  }
+}
