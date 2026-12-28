@@ -22,6 +22,7 @@ execution/ledger/spend.go|admitted_intent,decision_grant,grant_spend,idempotency
 execution/slotsettle/settle.go|effect_slot,effect_slot_finding|3|login
 explanation/factsource/rowreader/early_class.go|context_snapshot,decision_record|0|login
 explanation/factsource/rowreader/read.go|admitted_intent,context_snapshot,decision_grant,decision_record,execution_receipt,outcome_verdict|0|login
+explanation/factsource/rowreader/unread.go|context_snapshot,evidence_item|0|login
 internal/sigfixture/sigfixture.go|tenant_login|0|test-support
 internal/testpg/consoleseed/consoleseed.go|admitted_intent,capability_mode_config,confirmation_answer,confirmation_expiry,confirmation_request,decision_grant,decision_plan_inputs,decision_record,execution_receipt,exposure_entry,exposure_envelope,exposure_release,grant_mode_binding,investigation,outcome_verdict,policy_publication,tenant_pack_set|0|test-support
 internal/testpg/intent.go|admitted_intent|0|test-support
@@ -54,9 +55,7 @@ orchestrator/portadapters/trust/intents.go|admitted_intent|0|login
 orchestrator/portadapters/trust/killswitch.go|tenant|0|login
 orchestrator/portadapters/trust/rates.go|decision_grant,decision_record|0|login
 orchestrator/portadapters/trust/reconciler/store.go|context_snapshot,evidence_item|0|login
-orchestrator/portadapters/trust/routescopes.go|context_snapshot|0|login
 orchestrator/portadapters/trustpg/decisions.go|admitted_intent,decision_grant,decision_record|0|login
-orchestrator/portadapters/trustpg/dispositions.go|decision_record|0|login
 orchestrator/portadapters/trustpg/records.go|admitted_intent,decision_grant,decision_record|0|login
 orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
 # trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0215).

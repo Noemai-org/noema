@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: changed
-        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/|services/core/console/|services/core/migrations/|services/core/internal/testpg/|deploy/spike/pgsodium/|\.github/workflows/ui\.yml)'
+        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/|services/core/console/|services/core/cmd/console/|services/core/cmd/ops/|services/core/platform/operatoraction/|services/core/trust/operator/|services/core/migrations/|services/core/internal/testpg/|deploy/spike/pgsodium/|\.github/workflows/ui-console\.yml)'
       - if: steps.changed.outputs.run == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

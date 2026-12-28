@@ -19,7 +19,7 @@ func slaBreached() []clocks.Status {
 
 func TestRecordWritesTheEvaluatedClocksOfTheDecisionOnce(t *testing.T) {
 	for name, build := range map[string]func(w *recWorld) intake.RecordRequest{
-		"an ALLOW with a step":          func(w *recWorld) intake.RecordRequest { return w.action(t, 1) },
+		"an ALLOW with a step":          func(w *recWorld) intake.RecordRequest { return recRequest(t, 1) },
 		"a REJECT":                      func(*recWorld) intake.RecordRequest { return rnaRequest(t, "REJECT", false) },
 		"a decision with no full basis": func(*recWorld) intake.RecordRequest { return recEarlyEscalate(t, recTurn) },
 	} {

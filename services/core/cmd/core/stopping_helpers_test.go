@@ -18,7 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-const spTenant, spGrant = "ten_synthetic_0123456789", "grt_synthetic_9876543210"
+const spTenant, spInvestigation = "ten_synthetic_0123456789", "inv_synthetic_9876543210"
 
 // spDrain is the drain bound of every process here. It is a number no other part of the core waits for, so spClock knows the drain by it.
 const spDrain = 61234 * time.Millisecond
@@ -94,13 +94,16 @@ func spProcess(t *testing.T, ctx context.Context, p *ptProbe, clk spClock, dial 
 		return w, err
 	}
 	d.Surfaces.Recovery = &sfReader{}
-	d.WorkerActivities = func() *workflows.EscalateActivities { return ptActs(p) }
+	d.WorkerRegisters = []func(registry){ptLapses(p)}
 	d.WorkerDial = func(context.Context, *WorkerConfig) (Connection, error) { return dial(log, conn) }
 	proc, err := newProcess(ctx, mcEnvOf(e), clk, ids.New(clk, nil), sink, d)
 	if err != nil {
 		t.Fatalf("the process does not compose: %v", err)
 	}
 	t.Cleanup(proc.Close)
+	if proc.Surfaces.Recovery == nil {
+		t.Fatalf("the core has no recovery runner; its gaps: %v", proc.Surfaces.Gaps)
+	}
 	<-proc.Surfaces.Recovery.Done()
 	return proc, conn, sink, log
 }
@@ -133,9 +136,9 @@ func spWantStopping(t *testing.T, p *Process, when string) {
 
 // spHold puts one activity in flight on the worker and returns when it is inside its port; done is closed when it has returned.
 func spHold(conn *ptConn, p *ptProbe) (done chan struct{}) {
-	acts := conn.w.acts[0].(*workflows.EscalateActivities)
+	acts := conn.w.acts[0].(*workflows.LapseActivities)
 	done = make(chan struct{})
-	go func() { _, _ = acts.ExecuteGrant(context.Background(), spTenant, spGrant); close(done) }()
+	go func() { _, _ = acts.ApplyLapse(context.Background(), spTenant, spInvestigation, "EXPIRE"); close(done) }()
 	<-p.started
 	return done
 }
@@ -159,24 +162,6 @@ func (c spFatalConn) Ready() bool         { return true }
 // spFailing is every port, and each call fails with err.
 type spFailing struct{ err error }
 
-func (f spFailing) ExecuteGrant(context.Context, string, string) (workflows.GrantRun, error) {
-	return workflows.GrantRun{}, f.err
-}
-func (f spFailing) ReadCaseByKey(context.Context, string, string) (workflows.CaseView, error) {
-	return workflows.CaseView{}, f.err
-}
-func (f spFailing) IssueRouteGrant(context.Context, workflows.RouteGrantRequest) (string, error) {
-	return "", f.err
-}
-func (f spFailing) IssueEvidenceGrant(context.Context, workflows.RouteGrantRequest) (string, error) {
-	return "", f.err
-}
-func (f spFailing) VerifyGrant(context.Context, workflows.VerifyRequest) (string, error) {
-	return "", f.err
-}
-func (f spFailing) EndEscalation(context.Context, workflows.EndRequest) (bool, error) {
-	return false, f.err
-}
 func (f spFailing) NextLapse(context.Context, string, string) (workflows.LapseDue, error) {
 	return workflows.LapseDue{}, f.err
 }

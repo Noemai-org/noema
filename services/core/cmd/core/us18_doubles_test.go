@@ -82,6 +82,14 @@ type us18Trust struct {
 	reversed func() bool
 }
 
+// write is the write the intent asks for: the story's own unless the intent names another.
+func (d *us18Trust) write() string {
+	if d.intent.RequestedCapability != "" {
+		return d.intent.RequestedCapability
+	}
+	return us18Pack.Capability
+}
+
 func (d *us18Trust) Get(_ context.Context, tenant, id string, version int) (intake.AdmittedIntent, error) {
 	if tenant != d.intent.TenantID || id != d.intent.IntentID || version != d.intent.Version {
 		return intake.AdmittedIntent{}, intake.ErrNotFound
@@ -95,13 +103,13 @@ func (d *us18Trust) NeedsWrite(context.Context, intake.AdmittedIntent) (bool, er
 }
 func (d *us18Trust) Enabled(context.Context, string) (bool, error) { return true, nil }
 func (d *us18Trust) Requested(context.Context, intake.AdmittedIntent) (intake.Capability, bool, error) {
-	return intake.Capability{ID: us18Pack.Capability, Registered: true}, true, nil
+	return intake.Capability{ID: d.write(), Registered: true}, true, nil
 }
 func (d *us18Trust) Check(_ context.Context, _, id, _ string) (intake.Capability, error) {
 	return intake.Capability{ID: id, Registered: true, RoleAllowed: true}, nil
 }
 func (d *us18Trust) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
-	return []string{us18Pack.Capability}, nil
+	return []string{d.write()}, nil
 }
 func (d *us18Trust) InScope(context.Context, string, string) (bool, error) { return true, nil }
 func (d *us18Trust) RoleAllowed(context.Context, string, string, string) (bool, error) {
@@ -144,9 +152,9 @@ func (d *us18Trust) Count(context.Context, intake.DispatchKey) (intake.DispatchC
 	return intake.DispatchCount{Limit: orchestrator.PERDMaxDispatchesPerKey}, nil
 }
 func (d *us18Trust) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
-	return []string{us18Pack.Capability}, nil
+	return []string{d.write()}, nil
 }
 func (d *us18Trust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Pack.Capability, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params"), Magnitude: d.remedy}},
+	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: d.write(), TargetRef: us18Pack.Target, ParamsHash: us18Hash("params"), Magnitude: d.remedy}},
 		Path: &intake.PlanPath{GraphVersion: "1.0.0", IntentNode: us18Pack.IntentNode, Nodes: []string{"synthetic_write"}}}, nil
 }

@@ -3,26 +3,20 @@ package outcomee2e_test
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"os"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/outcome/receiptsig"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 // INV-04, REQ-AUD-006, Founder decision of 4 Nov 2026: Outcome verifies the receipt's Ed25519 signature before it reads the
 // target. A receipt that does not verify under core-execution's key gives UNKNOWN, a SECURITY_EVENT, and no read at all, even
 // though the target really holds the case (US-06). The key is generated for the run and is SYNTHETIC.
 func TestAReceiptThatDoesNotVerifyIsNeverProof(t *testing.T) {
-	mc := startMockCase(t)
-	s := newStack(t, mc)
-	plan, err := os.ReadFile(faultFixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bench.loadPlan(t, plan)
+	s := newStack(t)
+	s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 	rc := s.dispatch(t)
-	s.bench.advance(t, "after_receipt")
 
 	other, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

@@ -114,7 +114,7 @@ func TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow(t *testi
 	w := newFrzWorld(t)
 	w.setCause(t, reconcile.CauseCompensation)
 	w.setCause(t, reconcile.CauseContradiction)
-	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 72))
+	esc, err := w.a.Record(recCtx(t), escalateRecord(t, 72))
 	if err != nil {
 		t.Fatal(err)
 	}

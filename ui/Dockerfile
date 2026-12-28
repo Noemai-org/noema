@@ -8,6 +8,8 @@ COPY scripts ./scripts
 COPY src ./src
 COPY console ./console
 RUN npm run build
+# The console is its own bundle and host (design note 3): the customer image copies dist without it.
+RUN rm -rf dist/console
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 LABEL noema.service="ui"

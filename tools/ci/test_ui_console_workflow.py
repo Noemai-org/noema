@@ -31,7 +31,7 @@ class UiConsoleWorkflow(unittest.TestCase):
 
     def test_it_runs_when_the_console_or_what_it_runs_on_changes(self):
         j = job("ui-console")
-        for path in ("ui/", "services/core/console/", "services/core/migrations/", r"\.github/workflows/ui\.yml"):
+        for path in ("ui/", "services/core/console/", "services/core/migrations/", r"\.github/workflows/ui-console\.yml"):  # the workflow file itself, under its own name
             self.assertIn(path, j, path)
 
     def test_it_reads_no_secret_and_uses_no_environment(self):
@@ -51,6 +51,21 @@ class UiConsoleWorkflow(unittest.TestCase):
         j = job("ui", UI_WORKFLOW)
         self.assertIn("npm test", j)
         self.assertIn("docker build -t noema-ui:ci ui", j)
+
+    def test_the_customer_ui_image_does_not_carry_the_console(self):
+        """UI-08 (design note 3: the console is its own bundle and host; SR on #1774): ui/Dockerfile builds both, and the stage the customer image copies from drops dist/console first."""
+        docker = (ROOT / "ui" / "Dockerfile").read_text(encoding="utf-8")
+        build, _, final = docker.partition("\nFROM nginxinc")
+        self.assertIn("rm -rf dist/console", build.split("npm run build", 1)[1], "the console bundle is removed after the build and before the customer image copies dist")
+        self.assertIn("COPY --from=build /src/dist /usr/share/nginx/html", final)
+        self.assertNotIn("dist/console", final)
+
+    def test_the_console_job_runs_for_every_path_it_builds_from(self):
+        """SR on #1774: the path filter of ui-console.yml covers the console's own commands, the operator token code and the workflow file."""
+        text = WORKFLOW
+        for path in ("ui/", "services/core/console/", "services/core/cmd/console/", "services/core/cmd/ops/", "services/core/platform/operatoraction/", "services/core/trust/operator/",
+                     "services/core/migrations/", "services/core/internal/testpg/", "deploy/spike/pgsodium/", ".github/workflows/ui-console.yml"):
+            self.assertIn(path.replace(".", r"\."), text, path)
 
 
 if __name__ == "__main__":

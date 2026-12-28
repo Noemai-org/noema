@@ -1,7 +1,7 @@
-# The notices of the G2 run (BEN-12, OUT-04, REQ-API-008): the core pulls from the webhook relay what mock-case sent to it. SYNTHETIC; bench profile only.
+# The notices of the G2 run (BEN-12, OUT-04, REQ-API-008): the core pulls from the webhook relay what an enterprise sent to it. SYNTHETIC; bench profile only.
 # NOT included by docker-compose.yml and by no make target: benchmark/g2_run.sh adds it after bench-stack.yml. G1 and GW1 do not have it, and their core then pulls nothing.
 #
-# Who holds what: the signing secret stays with its writer, mock-case, the relay and the one step below, which derives the pull token from it. The core gets the token as a file and never the secret, so it can
+# Who holds what: the signing secret stays with its writer, the relay and the one step below, which derives the pull token from it. The core gets the token as a file and never the secret, so it can
 # read notices and cannot sign one. The core dials the relay on tushe_net, where both already are; nothing dials the core, and no network or port is added.
 volumes:
   notice_token: {}
