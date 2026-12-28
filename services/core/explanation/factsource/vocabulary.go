@@ -28,15 +28,13 @@ func (e *GapError) Error() string { return ErrConfig.Error() + ": the pack lacks
 // Unwrap makes errors.Is(err, ErrConfig) true.
 func (e *GapError) Unwrap() error { return ErrConfig }
 
-// PackData is what a Config is made from: the verified bytes of the pack's vocabulary (nil when the manifest lists none), the pack's units and locale formats, and what the deployment
-// and the pack's routing say about the zone and the team names. PackID is the loaded pack's, and the vocabulary must be its own.
+// PackData is what a Config is made from: the verified bytes of the pack's vocabulary (nil when the manifest lists none), the pack's units and locale formats, and the zone the deployment tells times in. PackID is the loaded pack's, and the vocabulary must be its own.
 type PackData struct {
 	PackID        string
 	Vocabulary    []byte
 	Units         []contracts.PackV3UnitsItem
 	LocaleFormats []contracts.PackV3LocaleFormatsItem
 	Zone          *time.Location
-	OwnerQueues   map[string]string
 }
 
 const maxWord = 40 // identifier_suffix_word of the schema
@@ -46,7 +44,7 @@ func ConfigFromPack(locale string, d PackData) (Config, error) {
 	if len(d.Vocabulary) == 0 {
 		return Config{}, &GapError{GapVocabulary}
 	}
-	var v contracts.ExplanationVocabularyV1
+	var v contracts.ExplanationVocabularyV2
 	if err := json.Unmarshal(d.Vocabulary, &v); err != nil || d.PackID == "" || v.PackId != d.PackID {
 		return Config{}, ErrConfig
 	}
@@ -73,7 +71,7 @@ func ConfigFromPack(locale string, d PackData) (Config, error) {
 		return Config{}, ErrConfig
 	}
 	formats.Suffix = word + " {digits}" // Validate refuses a word that holds a digit or a brace
-	c := Config{Formats: formats, Kinds: kinds, Zone: d.Zone, OwnerQueues: d.OwnerQueues}
+	c := Config{Formats: formats, Kinds: kinds, Zone: d.Zone}
 	if kinds.Amount != "" {
 		if len(d.Units) == 0 {
 			return Config{}, &GapError{GapUnits}
@@ -95,20 +93,17 @@ func ConfigFromPack(locale string, d PackData) (Config, error) {
 }
 
 // kindsOf puts each fact kind in its place. A place used twice, or a unit anywhere but on the amount, or an amount with none, is ErrConfig; Kinds.usable refuses a place left empty.
-func kindsOf(items []contracts.ExplanationVocabularyV1FactKindsItem) (Kinds, string, error) {
+func kindsOf(items []contracts.ExplanationVocabularyV2FactKindsItem) (Kinds, string, error) {
 	var k Kinds
 	unit := ""
-	places := map[contracts.ExplanationVocabularyV1FactKindsItemGrouping]*string{
-		contracts.ExplanationVocabularyV1FactKindsItemGroupingSubjectAmount:           &k.Amount,
-		contracts.ExplanationVocabularyV1FactKindsItemGroupingSubjectIdentifierSuffix: &k.Suffix,
-		contracts.ExplanationVocabularyV1FactKindsItemGroupingSubjectTime:             &k.Time,
-		contracts.ExplanationVocabularyV1FactKindsItemGroupingCaseReference:           &k.CaseRef,
-		contracts.ExplanationVocabularyV1FactKindsItemGroupingCaseTeam:                &k.CaseTeam,
-		contracts.ExplanationVocabularyV1FactKindsItemGroupingCaseCommittedTime:       &k.CaseClock,
+	places := map[contracts.ExplanationVocabularyV2FactKindsItemGrouping]*string{
+		contracts.ExplanationVocabularyV2FactKindsItemGroupingSubjectAmount:           &k.Amount,
+		contracts.ExplanationVocabularyV2FactKindsItemGroupingSubjectIdentifierSuffix: &k.Suffix,
+		contracts.ExplanationVocabularyV2FactKindsItemGroupingSubjectTime:             &k.Time,
 	}
 	for _, it := range items {
 		place, known := places[it.Grouping]
-		amount := it.Grouping == contracts.ExplanationVocabularyV1FactKindsItemGroupingSubjectAmount
+		amount := it.Grouping == contracts.ExplanationVocabularyV2FactKindsItemGroupingSubjectAmount
 		if !known || *place != "" || it.Id == "" || amount != (it.UnitRef != nil && *it.UnitRef != "") || (!amount && it.UnitRef != nil) {
 			return Kinds{}, "", ErrConfig
 		}

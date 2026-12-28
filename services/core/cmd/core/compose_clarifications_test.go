@@ -29,10 +29,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
-	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -148,7 +148,7 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	}
 	clk := clock.NewManual(clzNow)
 	gen := ids.New(clk, nil)
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: trustBegin(pools), Facts: clzNoFacts{t}, Signer: twKeys(t), Escalation: trustrecorder.NewEscalationSet("synthetic.escalate"),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: trustBegin(pools), Facts: clzNoFacts{t}, Signer: twKeys(t),
 		Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.For(t, admin, "amb02", nil, "core-trust")},
 		Clock:    clk, IDs: gen, Entropy: zeroReader{}, GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: 10 * time.Second})
 	if err != nil {
@@ -280,6 +280,15 @@ func TestAMB02AComposedClarifyIsRecordedItsRoundsAreCountedAndTheThirdEscalates(
 		for _, o := range *c.Options {
 			if regexp.MustCompile(`[0-9]{5,}`).MatchString(o.Label) || strings.Contains(o.Label, "Synthetic Person") {
 				t.Errorf("round %d: label %q", round, o.Label)
+			}
+		}
+		var offered []string // A2318: the event names the resource behind each option, with no run of more than four digits
+		if err := w.admin.QueryRow(clzCtx(t), `SELECT array(SELECT jsonb_array_elements_text(payload -> 'offered_refs')) FROM record_event WHERE object_ref = $1`, string(c.ClarificationId)).Scan(&offered); err != nil || len(offered) != 2 {
+			t.Errorf("round %d: offered_refs %v (%v), want the two shown", round, offered, err)
+		}
+		for _, ref := range offered {
+			if payloadguard.Mask(ref) != ref || !strings.Contains(ref, ":") {
+				t.Errorf("round %d: offered %q", round, ref)
 			}
 		}
 		if got := w.events(); len(got) != 3*round || strings.Join(got[3*(round-1):], " ") != strings.Join(want, " ") {

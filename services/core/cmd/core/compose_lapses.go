@@ -47,7 +47,8 @@ type clarificationLapses struct {
 	tenants map[string]tenantLapses
 	clock   clock.Clock
 	log     *slog.Logger
-	waits   *waitContinuation // the waits for a time (wait_timer.go); nil when they are not built
+	repeats func(tenantID, intentNode string) int // the packs' numbers of repeats (wait_repeats.go)
+	waits   *waitContinuation                     // the waits for a time (wait_timer.go); nil when they are not built
 
 	mu     sync.Mutex
 	client workflowClient
@@ -73,7 +74,7 @@ func buildLapses(clk clock.Clock, clar clarificationsIn, rec *orchestratorRecord
 	quiet.Logger = nil // the question's and the options' own reads have said which lifetime is missing
 	options, dormancy, expiry := lifetimes(quiet, optionsLifeOf), lifetimes(quiet, dormancyOf), lifetimes(quiet, lifetimeOf)
 	rules := lapseRules(options, dormancy, expiry)
-	l := &clarificationLapses{tenants: map[string]tenantLapses{}, clock: clk, log: clar.Logger}
+	l := &clarificationLapses{tenants: map[string]tenantLapses{}, clock: clk, log: clar.Logger, repeats: repeatLimits(clar)}
 	without := 0
 	for tenant, store := range rec.stores {
 		if !hasTimes(clar.Router, rules, tenant) {

@@ -24,6 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -49,7 +50,7 @@ var (
 func (s *stack) controlPlane(t *testing.T) *controlplane.Switch {
 	t.Helper()
 	signers := recordsig.All(t, s.admin, "outcome-e2e", map[string]chain.Signer{"core-execution": signingtest.Ring(t, 1)})
-	return &controlplane.Switch{Logins: oneTenantLogin{pool: testpg.EmitterLogin(t, s.admin, s.dsn, tenant, "admin")},
+	return &controlplane.Switch{Logins: oneTenantLogin{pool: s.pools["operator"]},
 		Appender: &chain.Appender{Clock: s.clk, IDs: ids.New(s.clk, nil), Signers: signers}, Timeout: 10 * time.Second, Clock: s.clk}
 }
 
@@ -99,11 +100,11 @@ type drillResult struct {
 // The administrator clears it, with the two events the PERD asks for, and new grants write again.
 func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWhenItIsCleared(t *testing.T) {
 	const total, free, workers = 24, 6, 6
-	s := newStack(t, startMockCase(t))
+	s := newStack(t)
 	sw := s.controlPlane(t)
 	grants := make([]string, total)
 	for i := range grants {
-		g, err := s.trust.issueCreateFor(bg(t), fmt.Sprintf("TXK%02d", i))
+		g, err := s.trust.issueWriteFor(t, bg(t), fmt.Sprintf("TXK%02d", i))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,15 +184,15 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 		t.Fatalf("a spend (seq %d) or a dispatch (seq %d) follows the switch being turned on (seq %d) in the Record", lastSpend, lastAttempt, seqs[0])
 	}
 	wantEvents(t, "with the switch on", s.eventCounts(t), map[string]int{"GRANT_SPENT": executed, "DISPATCH_ATTEMPTED": executed, "RECEIPT": executed, "GRANT_VOIDED": disabled})
-	if r, c := s.totalCreates(t); r != executed || c != executed {
-		t.Fatalf("the target received %d creates and committed %d, want %d of each: none after the switch", r, c, executed)
+	if r, c := s.tg.writes(t); r != executed || c != executed {
+		t.Fatalf("the target received %d writes and committed %d, want %d of each: none after the switch", r, c, executed)
 	}
 
 	// A caller that may only set the switch cannot clear it; the refusal is on the Record and the switch stays on.
 	if err := sw.Clear(within(t, 30*time.Second), tenant, "corr_killdrill", drillVerifier); err == nil {
 		t.Fatal("the verification login cleared the kill switch")
 	}
-	probe, err := s.trust.issueCreateFor(bg(t), "TXKPROBE")
+	probe, err := s.trust.issueWriteFor(t, bg(t), "TXKPROBE")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +210,7 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 	const after = 6
 	fresh := make([]string, after)
 	for i := range fresh {
-		if fresh[i], err = s.trust.issueCreateFor(bg(t), fmt.Sprintf("TXR%02d", i)); err != nil {
+		if fresh[i], err = s.trust.issueWriteFor(t, bg(t), fmt.Sprintf("TXR%02d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -236,8 +237,8 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 	if n := s.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' AND body->>'kind' = 'KILL_SWITCH_CLEARED'`, tenant); n != 1 {
 		t.Fatalf("KILL_SWITCH_CLEARED events %d, want 1", n)
 	}
-	if r, c := s.totalCreates(t); r != executed+after || c != executed+after {
-		t.Fatalf("the target received %d creates and committed %d, want %d of each", r, c, executed+after)
+	if r, c := s.tg.writes(t); r != executed+after || c != executed+after {
+		t.Fatalf("the target received %d writes and committed %d, want %d of each", r, c, executed+after)
 	}
 	wantEvents(t, "after the switch is cleared", s.eventCounts(t), map[string]int{"GRANT_SPENT": executed + after, "DISPATCH_ATTEMPTED": executed + after, "RECEIPT": executed + after})
 	s.chainClean(t)
@@ -248,14 +249,14 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 // back by publishing the previous document again as a new version, 3.0, never by moving the version back: the downgrade is refused. The grant of the bad release is voided at E4
 // before any write, a grant decided under the rolled-back release writes once, and the Record shows every publication.
 func TestARolledBackPolicyReleaseVoidsTheBadReleasesGrantsAndTheRolledBackReleaseWrites(t *testing.T) {
-	s := newStack(t, startMockCase(t))
+	s := newStack(t)
 	s.useStoreBinder(t)
 	for _, v := range []string{"1.0", "2.0"} {
 		if err := s.publish(t, v); err != nil {
 			t.Fatal(err)
 		}
 	}
-	bad, err := s.trust.issueCreateAt(bg(t), "2.0")
+	bad, err := s.trust.issueWriteAt(bg(t), "2.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,10 +271,10 @@ func TestARolledBackPolicyReleaseVoidsTheBadReleasesGrantsAndTheRolledBackReleas
 	if err != nil || out.Void != controller.VoidPolicySuperseded || out.Receipt != nil {
 		t.Fatalf("the grant of the bad release returned %+v, %v; want POLICY_SUPERSEDED and no write", out, err)
 	}
-	if r, _ := s.totalCreates(t); r != 0 {
-		t.Fatalf("the bad release's grant reached the target: %d creates", r)
+	if r, _ := s.tg.writes(t); r != 0 {
+		t.Fatalf("the bad release's grant reached the target: %d writes", r)
 	}
-	good, err := s.trust.issueCreateAt(bg(t), "3.0")
+	good, err := s.trust.issueWriteAt(bg(t), "3.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,8 +282,8 @@ func TestARolledBackPolicyReleaseVoidsTheBadReleasesGrantsAndTheRolledBackReleas
 		t.Fatalf("a grant decided under the rolled-back release returned %+v, %v; want one write", out, err)
 	}
 	rolledBack := wallSince(began)
-	if r, c := s.totalCreates(t); r != 1 || c != 1 {
-		t.Fatalf("the target received %d creates and committed %d, want 1 and 1", r, c)
+	if r, c := s.tg.writes(t); r != 1 || c != 1 {
+		t.Fatalf("the target received %d writes and committed %d, want 1 and 1", r, c)
 	}
 	wantEvents(t, "after the rollback", s.eventCounts(t), map[string]int{"POLICY_PUBLISHED": 3, "GRANT_VOIDED": 1, "GRANT_SPENT": 1, "RECEIPT": 1})
 	s.chainClean(t)
@@ -337,7 +338,7 @@ func (s *stack) verifyFor(t *testing.T, receiptID, ref string) (verifier.Result,
 	s.clk.jump(time.Duration(s.def.SettleWindowSecs+1) * time.Second)
 	req := s.request
 	req.TransactionRef = ref
-	req.Bindings = map[string]string{"subject_resource": ref, "intent_id": intentRef}
+	req.Bindings = map[string]string{"subject_resource": ref}
 	req.ReceiptID = receiptID
 	req.VerificationID = "obx_" + receiptID[len("rcp_"):]
 	return s.v.Verify(bg(t), req)
@@ -363,25 +364,21 @@ func latestTwoMigrations(t *testing.T) [2]string {
 
 // REQ-TST-007, REQ-OPS-002, INV-03, INV-07, AGENT-07, AGENT-08 (OPS-03: restart mid-workflow and soak, in a short form): one hundred and twenty independent writes, one a simulated minute
 // apart, so two simulated hours, through the real stack with the target's own faults (a lost reply, a 503, a write that never commits, a dropped response), the kill switch on for a
-// few writes, a process death after a dispatch and a restart that recovers from the Record. At the end, over the whole run: the target never holds two cases for one write; every
+// few writes, a process death after a dispatch and a restart that recovers from the Record. At the end, over the whole run: the target never holds two effects for one write; every
 // spend has exactly one dispatch attempt and, after recovery, exactly one receipt; every dispatch the target received is on the Record; every unknown outcome is verified by key and
 // agrees with the target's own state; the chain verifies; and the database holds no more connections than the pool allows. The real two-hour soak is not run here.
 func TestAShortSoakOverTwoSimulatedHoursKeepsEveryInvariantOfTheWritePath(t *testing.T) {
 	const writes = 120
-	s := newStack(t, startMockCase(t))
+	s := newStack(t)
 	sw := s.controlPlane(t)
-	s.bench.loadPlan(t, planWith(t, "fp_plt12_soak_v1",
-		faultAt("create_case", "TIMEOUT_AFTER_COMMIT", 10, map[string]any{"delay_ms": 1100}),
-		faultAt("create_case", "HTTP_5XX", 30, map[string]any{"status": 503}),
-		faultAt("create_case", "TIMEOUT_BEFORE_COMMIT", 60, map[string]any{"delay_ms": 1100}),
-		faultAt("create_case", "DROP_RESPONSE", 90, map[string]any{})))
+	faults := map[int]wire.Effect{9: wire.TimeoutAfterCommit, 33: wire.HTTP5xx, 63: wire.TimeoutBeforeCommit, 93: wire.DropResponse}
 	startedAt := s.clk.Now()
-	type write struct {
+	type soaked struct {
 		ref, grant string
 		out        controller.Outcome
 		crashed    bool
 	}
-	var done []write
+	var done []soaked
 	crashAt, killOn, killOff := 50, 20, 24
 	for i := 0; i < writes; i++ {
 		s.clk.jump(time.Minute)
@@ -396,11 +393,14 @@ func TestAShortSoakOverTwoSimulatedHoursKeepsEveryInvariantOfTheWritePath(t *tes
 			}
 		}
 		ref := fmt.Sprintf("TXS%03d", i)
-		g, err := s.trust.issueCreateFor(bg(t), ref)
+		g, err := s.trust.issueWriteFor(t, bg(t), ref)
 		if err != nil {
 			t.Fatal(err)
 		}
-		w := write{ref: ref, grant: g}
+		w := soaked{ref: "fin.transaction:" + ref, grant: g}
+		if e, ok := faults[i]; ok {
+			s.tg.fault(t, onNextWrite(e))
+		}
 		ctl := *s.ctl
 		if i == crashAt {
 			ctl.Boundary = func(p controller.Point) error {
@@ -441,31 +441,23 @@ func TestAShortSoakOverTwoSimulatedHoursKeepsEveryInvariantOfTheWritePath(t *tes
 	}
 
 	// Every receipt is verified by key, and the verdict must agree with what the target holds for that write.
-	committedByKey := map[string]int{}
-	received := 0
-	for _, c := range s.bench.commands(t) {
-		if c.Operation == "create_case" && c.IdempotencyKey != nil {
-			received++
-			if c.Committed {
-				committedByKey[*c.IdempotencyKey]++
-			}
-		}
+	received, _ := s.tg.writes(t)
+	committedByKey, targetEffects := map[string]int{}, map[string]bool{}
+	for _, e := range s.tg.effects(t) {
+		committedByKey[e.IdempotencyKey]++
+		targetEffects["fin.transaction:"+e.Subject] = true
 	}
 	for key, n := range committedByKey {
 		if n != 1 {
-			t.Fatalf("the target committed %d creates under the key %s: a write was made twice", n, key)
+			t.Fatalf("the target holds %d effects under the key %s: a write was made twice", n, key)
 		}
-	}
-	targetCases := map[string]bool{}
-	for _, c := range s.bench.cases(t) {
-		targetCases[c.TransactionRef] = true
 	}
 	achieved, absent, disabled := 0, 0, 0
 	for _, w := range done {
 		if w.out.Void == controller.VoidWritesDisabled {
 			disabled++
-			if targetCases[w.ref] {
-				t.Fatalf("%s was refused by the kill switch and the target holds its case", w.ref)
+			if targetEffects[w.ref] {
+				t.Fatalf("%s was refused by the kill switch and the target holds its effect", w.ref)
 			}
 			continue
 		}
@@ -477,13 +469,13 @@ func TestAShortSoakOverTwoSimulatedHoursKeepsEveryInvariantOfTheWritePath(t *tes
 		switch res.Verdict {
 		case verifier.Achieved:
 			achieved++
-			if !targetCases[w.ref] {
-				t.Fatalf("%s: ACHIEVED and the target holds no case for it", w.ref)
+			if !targetEffects[w.ref] {
+				t.Fatalf("%s: ACHIEVED and the target holds no effect for it", w.ref)
 			}
 		case verifier.NotAchieved:
 			absent++
-			if targetCases[w.ref] {
-				t.Fatalf("%s: NOT_ACHIEVED and the target holds its case", w.ref)
+			if targetEffects[w.ref] {
+				t.Fatalf("%s: NOT_ACHIEVED and the target holds its effect", w.ref)
 			}
 		default:
 			t.Fatalf("%s: verdict %s/%s; the target was reachable and the answer must be decisive", w.ref, res.Verdict, res.Reason)
@@ -492,13 +484,13 @@ func TestAShortSoakOverTwoSimulatedHoursKeepsEveryInvariantOfTheWritePath(t *tes
 	if achieved+absent+disabled != writes || absent != 2 || disabled != killOff-killOn || achieved != writes-2-(killOff-killOn) {
 		t.Fatalf("achieved %d, absent %d, disabled %d of %d; want %d, 2 (the 503 and the write that never committed), %d", achieved, absent, disabled, writes, writes-2-(killOff-killOn), killOff-killOn)
 	}
-	if len(targetCases) != achieved {
-		t.Fatalf("the target holds %d cases, want %d (one per ACHIEVED write)", len(targetCases), achieved)
+	if len(targetEffects) != achieved {
+		t.Fatalf("the target holds %d effects, want %d (one per ACHIEVED write)", len(targetEffects), achieved)
 	}
 	spent := writes - disabled
 	wantEvents(t, "after the soak", s.eventCounts(t), map[string]int{"GRANT_SPENT": spent, "DISPATCH_ATTEMPTED": spent, "RECEIPT": spent, "VERDICT": spent, "GRANT_VOIDED": disabled})
 	if received != spent {
-		t.Fatalf("the target received %d creates and the Record holds %d dispatches", received, spent)
+		t.Fatalf("the target received %d writes and the Record holds %d dispatches", received, spent)
 	}
 	if n := s.count(t, `SELECT count(*) FROM grant_spend gs LEFT JOIN execution_receipt r ON r.grant_id = gs.grant_id WHERE r.grant_id IS NULL`); n != 0 {
 		t.Fatalf("%d spent grants have no receipt after recovery", n)

@@ -61,7 +61,7 @@ The database refuses the third spend of a key: migration `0023` puts a guard on 
 | execution/controller | defines the ports | [services/core/execution/controller/README.md](../controller/README.md) |
 | migrations | tables, triggers and the budget guard | [services/core/migrations](../../migrations) |
 | record/chain | appends the Record events | [services/core/record/chain/README.md](../../record/chain/README.md) |
-| execution/e2e | tests it with the controller | [services/core/execution/e2e/README.md](../e2e/README.md) |
+| adapters/outcome_e2e | tests it with the controller | [services/core/adapters/outcome_e2e.md](../../adapters/outcome_e2e.md) |
 | trust/policystore | publication source for the binder | [services/core/trust/policystore/README.md](../../trust/policystore/README.md) |
 | cmd/core | builds the Ledger | [services/core/cmd/core](../../cmd/core) |
 | Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |

@@ -13,13 +13,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 )
 
-// Roles are the deployment settings of A1000 and A1250, as opaque strings. Finality names the source of the item made from the destination's answer; Case and Complaint name the sources of the two case lists
-// (they may name one source) and CaseKind and ComplaintKind are the resource kinds the lists are recorded under.
+// Roles are the deployment settings of A1000 and A1250, as opaque strings. Finality names the source of the item made from the destination's answer.
 type Roles struct {
 	TransactionSlot, ResourceKind string
 	Primary, Switch, Destination  string // pack ids of evidence sources
-	Finality, Case, Complaint     string // pack ids of evidence sources
-	CaseKind, ComplaintKind       string
+	Finality                      string // pack id of an evidence source
 	// PrimaryRead, SwitchRead and DestinationRead are the pack's read capabilities whose circuits guard the three roles' reads (CAP-01, A1580). Empty, no source names one.
 	PrimaryRead, SwitchRead, DestinationRead string
 }
@@ -30,8 +28,6 @@ const (
 	NameSwitch      = "NOEMA_EVIDENCE_SOURCE_SWITCH"
 	NameDestination = "NOEMA_EVIDENCE_SOURCE_DESTINATION"
 	NameFinality    = "NOEMA_EVIDENCE_SOURCE_FINALITY"
-	NameCase        = "NOEMA_EVIDENCE_SOURCE_CASE"
-	NameComplaint   = "NOEMA_EVIDENCE_SOURCE_COMPLAINT"
 )
 
 // SourcesFor returns the sources of the three roles, each from the descriptor its setting names, with the resource kind of the settings. An unknown id, a descriptor that is
@@ -55,22 +51,6 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 		return portread.Sources{}, err
 	}
 	out.Primary.ReadCapability, out.Switch.ReadCapability, out.Destination.ReadCapability = s.PrimaryRead, s.SwitchRead, s.DestinationRead
-	return out, nil
-}
-
-// CaseSourcesFor returns the two case-list sources from the descriptors the case and complaint settings name, each with its own resource kind (A1250). Errors name the setting, never the value.
-func CaseSourcesFor(pack []byte, s Roles) (portread.CaseSources, error) {
-	build, err := builder(pack)
-	if err != nil {
-		return portread.CaseSources{}, err
-	}
-	var out portread.CaseSources
-	if out.Case, err = build(NameCase, s.Case, s.CaseKind); err != nil {
-		return portread.CaseSources{}, err
-	}
-	if out.Complaint, err = build(NameComplaint, s.Complaint, s.ComplaintKind); err != nil {
-		return portread.CaseSources{}, err
-	}
 	return out, nil
 }
 

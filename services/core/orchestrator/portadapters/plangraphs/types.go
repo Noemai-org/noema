@@ -60,7 +60,7 @@ type ParamSpec struct {
 
 // PlanContext is what the plan needs besides the admitted intent: the capabilities to plan now, and the run-time values the params draw on. The intake's PlanRequest carries the
 // same fields (a parallel lane, TRU-14 continuation); the mapping is Runnable <- the runnable capability ids (noema#782 runnable.Runnable), PolicyParams <- the winning PERMIT
-// rule's params per capability, Facts <- the verified run-time facts (case_id), EvidencePacket <- the sealed evidence packet reference. Nothing in it is free text.
+// rule's params per capability, Facts <- the verified run-time facts (the action's id), EvidencePacket <- the sealed evidence packet reference. Nothing in it is free text.
 type PlanContext struct {
 	Runnable       []string
 	PolicyParams   map[string]map[string]string
