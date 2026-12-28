@@ -152,3 +152,15 @@ Not run here: a dispatch, the bench stack, `make reset`.
 ## Pre-work for the next agent
 - Exact next step: once the Founder gives the three values, dispatch `all` and one suite, then a planted-fault red, and link the runs in the PR body.
 - Do not touch: the suite order and exclusions, the run-ID slug.
+
+## Findings table at the current head, read 2026-12-28 18:2xZ ([#1912](https://github.com/Noemai-org/noema/pull/1912))
+Source: every review, inline comment and issue comment on the PR (Codex x4 reviews, SR2, IO, BO1). No inline comments exist. Check runs at `6122ea68e`: 4 skipped, 21 or more queued, none completed (runner queue saturated; no green claim).
+| Finding | Source | State |
+|---|---|---|
+| Run ID with colon | SR2 1 | fixed `1e1b3770a`, pinned `6122ea68e` |
+| setup-go and limits as required inputs | SR2 2 | fixed |
+| Evil modes route (A2325) | SR2 3 | fixed `6ce32b508` |
+| No stack-level dispatch run, green and red | SR2 4, Codex | open: needs Founder values (three limits) and a callable `bench-stack-suite.yml` (EXE-16 / IL) |
+| Conflict with #1918 and #1923 | Codex | resolved in [#1923](https://github.com/Noemai-org/noema/pull/1923)'s merge |
+| Skipped or stale suite emits aggregate | Codex | covered by the record checks (run ID, reset, exit); six mutants caught
+No finding I had not already held. Replies posted as one issue comment naming each.
