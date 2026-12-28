@@ -192,6 +192,13 @@ class RealWorkflow(unittest.TestCase):
     def test_every_script_of_the_real_workflow_does_what_it_should(self) -> None:  # REQ-TST-009
         self.assertEqual(problems(PATH.read_text(encoding="utf-8")), [])
 
+    def test_the_nightly_points_are_every_row_of_the_crash_matrix(self) -> None:  # REQ-TST-009, A2323: the stand-in for the nightly names the matrix's rows, all of them (SR2 on noema#1919)
+        text = (ROOT / "services" / "core" / "adapters" / "outcome_e2e" / "crash_test.go").read_text(encoding="utf-8")
+        block = text.split("var killPoints = []killPoint{", 1)[1].split("\n}\n", 1)[0]
+        rows = tuple(n.replace(" ", "_") for n in re.findall(r'\{name: "([^"]+)"', block))
+        self.assertEqual(8, len(rows), rows)
+        self.assertEqual(sorted(rows), sorted(ALL_POINTS))
+
     def test_no_fault_is_planted_in_a_merged_tree(self) -> None:  # A2323: the marker exists only on the commit that shows the check red
         self.assertFalse((ROOT / ".plant").exists(), ".plant/ is in the tree: a fault is planted")
 
