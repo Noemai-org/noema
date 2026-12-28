@@ -40,7 +40,8 @@
    ],
    "mutants": [
     "m04-answered"
-   ]
+   ],
+   "note": "the transition table only (a verdict reaches an answered state only if it is ACHIEVED); the half that Outcome reads its evidence after the definition's settle window is not covered: SR2 removed the settle-window check (outcome/verifier/verifier.go) and this test stayed green"
   },
   "05": {
    "statement": "No capability outside the registry is callable;",
@@ -90,7 +91,8 @@
    ],
    "mutants": [
     "m09-snapshot"
-   ]
+   ],
+   "note": "the basis is complete (every version a decision rested on is recorded); the AT_ADMISSION rule (the version in force at admission) is not covered by this row, and TestAtAdmissionUsesTheVersionInForceAtAdmission is not mapped"
   },
   "10": {
    "statement": "Every consequential decision is reconstructable from the Record alone.",
@@ -168,7 +170,8 @@
    ],
    "mutants": [
     "m17-fact"
-   ]
+   ],
+   "note": "the revalidation_reads facts only (Revalidate); signature, scope, single use, plan hash, ownership and registration, the rest of the INV-17 sentence, are not covered by this row (INV-03 covers expiry only)"
   },
   "18": {
    "statement": "The Planner can emit only registered capability IDs;",
@@ -292,9 +295,9 @@
   "30": {
    "statement": "Temporal workflow history is never authoritative.",
    "status": "STATIC",
-   "check": "services/core/workflows/escalate_test.go",
+   "check": "services/core/workflows/lapse_test.go",
    "proof": "tools/ci/test_inv_static_proofs.py::test_inv30_a_workflow_that_imports_an_io_package_turns_the_purity_test_red",
-   "note": "the purity test reads escalate.go only; a new workflow file is not scanned until the test lists it"
+   "note": "the purity test reads lapse.go only; a new workflow file is not scanned until the test lists it"
   },
   "31": {
    "statement": "One remedy per effect.",

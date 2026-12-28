@@ -28,18 +28,18 @@ class StaticProofs(unittest.TestCase):
         self.assertEqual(c["cross-service"], ("PASS", "['cross-service']"))
 
     def test_inv30_a_workflow_that_imports_an_io_package_turns_the_purity_test_red(self) -> None:
-        path = ROOT / "services/core/workflows/escalate.go"
+        path = ROOT / "services/core/workflows/lapse.go"
         original = path.read_text(encoding="utf-8")
-        run = ["go", "test", "-count=1", "./workflows", "-run", "^TestWorkflowCodeImportsNothingThatDoesIO$"]
+        run = ["go", "test", "-count=1", "./workflows", "-run", "^TestTheLapseWorkflowFileReadsNoWallClockAndImportsNoIO$"]
         self.assertEqual(subprocess.run(run, cwd=ROOT / "services/core", capture_output=True).returncode, 0, "green with no violation planted")
         try:
             self.assertEqual(original.count('import (\n'), 1)
-            path.write_text(original.replace('import (\n', 'import (\n\t_ "os"\n', 1), encoding="utf-8")
+            path.write_text(original.replace('import (\n', 'import (\n\t_ "database/sql"\n', 1), encoding="utf-8")
             planted = subprocess.run(run, cwd=ROOT / "services/core", capture_output=True, text=True)
         finally:
             path.write_text(original, encoding="utf-8")
         self.assertNotEqual(planted.returncode, 0)
-        self.assertIn("--- FAIL: TestWorkflowCodeImportsNothingThatDoesIO", planted.stdout)
+        self.assertIn("--- FAIL: TestTheLapseWorkflowFileReadsNoWallClockAndImportsNoIO", planted.stdout)
 
 
 if __name__ == "__main__":

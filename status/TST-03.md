@@ -47,3 +47,14 @@ Two existing property tests were renamed to the TestINV form (INV-11, INV-32, IN
 ## Pre-work for the next agent
 - Exact next step: for each GAP, write `TestINV<nn>` (rapid) over the real code, add its fault to `inv_mutants.json` in the map (the `mutants` list), and move the row to TESTED; `python3 tools/ci/inv_mutants.py run` must show RED. INV-11 needs the database job (Postgres image `noema-pg-sig:ci`, `NOEMA_TEST_DATABASE_URL`) in `property-deep.yml`.
 - Do not touch: `testdata/rapid`.
+
+# Session 2026-12-28 · TST-03 · IO: SR2's blocking conditions on noema#1917 at `c88a1d2d7`
+
+| SR2 condition | Action | Evidence |
+|---|---|---|
+| 1 (blocking): the checker must refuse a downgrade (INV-03 to NOT_APPLICABLE with reason "x"; INV-03 to STATIC with an unrelated check) | `check_inv_map.py` pins which rows may be STATIC, and with which check (`PINNED_STATIC`), which may be NOT_APPLICABLE (`PINNED_NOT_APPLICABLE`), and a reason of at least 80 characters | red `88585455c` (`TheStatusOfARowIsEnforcedInCodeNotTrustedFromTheJson`, 5 tests, failed first at the downgrade of INV-03/07/16 to NOT_APPLICABLE "x": no problem returned); green in the commit after it |
+| 2 (blocking): INV-04, INV-09 and INV-17 are TESTED while a fault in their own statement stays green | the second path SR2 allowed: a `note` on each row stating the covered half; `report` prints every partial row; the checker requires the note on the rows that cover one half (`PARTIAL_ROWS`) | `AHalfCoveredRowSaysWhichHalf` (2 tests), red in `88585455c`; `check_inv_map.py report` prints 9 TESTED PARTIAL rows |
+| main moved: `main` removed `workflows/escalate.go` and its purity test (EXE-16), so the INV-30 STATIC row pointed at a file that no longer exists and `check_inv_map.py check` failed after merging `main` | INV-30 now names `lapse_test.go::TestTheLapseWorkflowFileReadsNoWallClockAndImportsNoIO`; its proof plants `database/sql` in `lapse.go` and sees that test go red | `test_inv_static_proofs.py` (3 OK, run locally with the Go toolchain); `check_inv_map.py check` OK; the row's note says the test reads `lapse.go` only |
+| 3 (blocking): one run at the deep default (10000 checks), INV-11 and INV-36 shown | not fixable by IO: a workflow dispatch from a branch is not possible before the workflow is on `main`; needs a person to dispatch | none |
+| 4 (blocking): split the EXE-INV24 commits, or record the owner's and Founder's decision; a ruling on the two retry-safe values | not fixable by IO: needs the Founder's or Architect's decision and the values (AGENT-16); IO changes no value | none |
+| 5 INV-35 NOT_APPLICABLE confirmation; 6 A2326/A2323 not committed; 7 nightly deep run | not fixable by IO: Founder or Architect; Steward; needs the workflow on `main` | none |

@@ -21,6 +21,14 @@ PROPERTY = re.compile(r"rapid\.(Check|MakeCheck|Run)\b|\*rapid\.T\b")
 SKIP = re.compile(r"\.(Skip|SkipNow|Skipf)\(")
 BUILD_CONSTRAINT = re.compile(r"(?m)^\s*(//go:build|// \+build)\b")
 DB_MARKERS = ("testpg", "NOEMA_TEST_DATABASE_URL")
+# The status of a row is not free text (SR2 on noema#1917, finding 4): which rows may be STATIC, with which check, and which may be NOT_APPLICABLE are pinned here, so moving a row out of TESTED is a change to
+# this file, which is reviewed, not to the JSON alone. A reason must say something (at least MIN_REASON characters). Rows that cover one half of their invariant must keep a `note` that says which (PARTIAL_ROWS).
+PINNED_STATIC: dict[str, str] = {
+    "01": "tools/lint/run.py", "14": "tools/ci/neutrality_guard.py", "22": "deploy/compose/netcheck/profiles.py", "29": "tools/lint/run.py", "30": "services/core/workflows/lapse_test.go",
+}
+PINNED_NOT_APPLICABLE: tuple[str, ...] = ("35",)
+MIN_REASON = 80
+PARTIAL_ROWS: tuple[str, ...] = ("04", "09", "11", "17", "21", "22", "24", "25", "30", "31", "36")
 
 
 def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -156,6 +164,18 @@ def problems(doc: dict[str, Any], root: Path, whole: bool = True) -> list[str]:
                 out.append(f"INV-{key}: supporting {ref} does not exist")
         if status == "NOT_APPLICABLE" and not str(row.get("reason", "")).strip():
             out.append(f"INV-{key}: NOT_APPLICABLE without a reason")
+        if whole and status == "NOT_APPLICABLE":
+            if key not in PINNED_NOT_APPLICABLE:
+                out.append(f"INV-{key}: NOT_APPLICABLE is not allowed for this invariant (only {', '.join(PINNED_NOT_APPLICABLE)}; the set is pinned in check_inv_map.py)")
+            if len(str(row.get("reason", "")).strip()) < MIN_REASON:
+                out.append(f"INV-{key}: the NOT_APPLICABLE reason is shorter than {MIN_REASON} characters")
+        if whole and status == "STATIC":
+            if key not in PINNED_STATIC:
+                out.append(f"INV-{key}: STATIC is not allowed for this invariant (only {', '.join(sorted(PINNED_STATIC))}; the set is pinned in check_inv_map.py)")
+            elif row.get("check") != PINNED_STATIC[key]:
+                out.append(f"INV-{key}: the STATIC check is {row.get('check')!r}; the pinned check is {PINNED_STATIC[key]!r}")
+        if whole and key in PARTIAL_ROWS and not str(row.get("note", "")).strip():
+            out.append(f"INV-{key}: this row covers one half of its invariant and must carry a note that says which")
         if status == "GAP":
             for field in ("reason", "owner", "closes_with"):
                 if not str(row.get(field, "")).strip():
@@ -204,7 +224,8 @@ def report(doc: dict[str, Any], root: Path) -> dict[str, Any]:
         by_status[row["status"]] += 1
     return {"total": len(doc["invariants"]), "by_status": by_status,
             "gaps": sorted(k for k, r in doc["invariants"].items() if r["status"] == "GAP"),
-            "not_applicable": sorted(k for k, r in doc["invariants"].items() if r["status"] == "NOT_APPLICABLE")}
+            "not_applicable": sorted(k for k, r in doc["invariants"].items() if r["status"] == "NOT_APPLICABLE"),
+            "partial": sorted(k for k, r in doc["invariants"].items() if r["status"] == "TESTED" and str(r.get("note", "")).strip())}
 
 
 def gaps_exit(doc: dict[str, Any]) -> int:
@@ -234,6 +255,8 @@ def main(argv: list[str]) -> int:
         print(f"INV-01..INV-{rep['total']:02d}: TESTED {s['TESTED']}, STATIC {s['STATIC']}, NOT_APPLICABLE {s['NOT_APPLICABLE']}, GAP {s['GAP']}")
         for k in rep["not_applicable"]:
             print(f"  INV-{k} not applicable: {doc['invariants'][k]['reason']}")
+        for k in rep["partial"]:
+            print(f"  INV-{k} TESTED, PARTIAL: {doc['invariants'][k]['note']}")
         for k in rep["gaps"]:
             row = doc["invariants"][k]
             print(f"  INV-{k} GAP (owner {row['owner']}): {row['reason']}")
