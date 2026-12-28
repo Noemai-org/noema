@@ -12,6 +12,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -168,6 +169,11 @@ func runStopped(ctx context.Context, chainRows slotanswer.ChainRows, now time.Ti
 	if err != nil {
 		return err
 	}
+	return stoppedIn(rows, now, run, correlationID)
+}
+
+// stoppedIn is runStopped over a Record that was read.
+func stoppedIn(rows []chain.Row, now time.Time, run time.Duration, correlationID string) error {
 	var last time.Time
 	for _, r := range rows {
 		if r.CorrelationID != correlationID {

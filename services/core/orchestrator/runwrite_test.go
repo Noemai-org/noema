@@ -6,8 +6,8 @@ package orchestrator_test
 // crash. Grants are issued with the decision (Decision.GrantIDs), with no planner caller in the POC. Every identifier is SYNTHETIC.
 //
 // These are the eight tests of the G1 card, written before RunWrite exists, so the package does not compile. The ports here are plain doubles of services built
-// elsewhere (Trust, the Execution Controller, the Outcome verifier, the Record journal); the real-stack run against mock-case is the separate end-to-end task
-// (execution/e2e). The doubles are scripted by the answer each port gives; none of them fakes a target fault.
+// elsewhere (Trust, the Execution Controller, the Outcome verifier, the Record journal); the real-stack run against the write target is the separate end-to-end task
+// (adapters/outcome_e2e). The doubles are scripted by the answer each port gives; none of them fakes a target fault.
 
 import (
 	"context"

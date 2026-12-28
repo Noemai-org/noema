@@ -95,3 +95,10 @@ The sorted lists of failing tests on the base head (`origin/feat/UI-08-console-h
 - Exact next step: IO pushes, opens the stacked PR, renumbers 0223 at merge. C1 reads the migration; SR reads the route and the page.
 - Files to read first: `migrations/0223_console_health.sql`, `console/web/health.go`, `contracts/schemas/console-health.v1.json`.
 - Do not touch: the other slices' branches; `0100`, `0101`, `0103` (merged-order rules).
+
+# Session 2026-12-28 · UI-08 console slice 6 · the number (IO)
+
+## Session summary
+- What changed: the migration is `0233_console_health.sql` (it was `0223`, then `0230`; it is no longer a placeholder). The header of the file, the ledger line of `services/core/migrations/README.md` and `console/read/health.go` say 0233. Main holds 0220 to 0227 and group A of wave 3 takes 0228 and 0229; the console stack takes 0230 (console_read), 0231 (capabilities), 0232 (handoffs), 0233 (health), 0234 (approvals and actions), 0235 (dashboard and analytics). The file differs from the one C1 read in its number and its header sentence alone.
+- Tests added: none (a renumbering). Debt: none.
+- Pre-work for the next agent: C1 reads 0233 once more (A685).

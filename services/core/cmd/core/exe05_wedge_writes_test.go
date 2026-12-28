@@ -157,23 +157,15 @@ func (r *rcvRig) wantAchieved(t *testing.T, res orchestrator.Result, c wedgeCase
 	}
 }
 
-// wantHandedOver: Trust, asked again after NOT_ACHIEVED, gave the matter to a person: ESCALATE with no second grant, and the run ends ESCALATING. For the write the governed gate answers for, the handoff
-// is Record-only (A1405, A1436); for the others the escalation starts. A target that acknowledged what it did not do also raises the defect alert (PERD 30.2).
+// wantHandedOver: Trust, asked again after NOT_ACHIEVED, gave the matter to a person: ESCALATE with no second grant, and the run ends ESCALATING. The handoff is the console's and the Record's (A2309). A target that acknowledged what it did not do also raises the defect alert (PERD 30.2).
 func (r *rcvRig) wantHandedOver(t *testing.T, res orchestrator.Result, fault string) {
 	t.Helper()
 	last := r.decisions[len(r.decisions)-1]
-	if res.Investigation.State != "ESCALATING" || len(r.grants) != 1 || r.grantsIssued() != 1 || len(r.decisions) != 2 || last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || last.Governed != r.remedy {
-		t.Errorf("final %s, grants %v, decisions %+v (states %v); want ESCALATING on Trust's ESCALATE, governed %v, with one grant", res.Investigation.State, r.grants, r.decisions, r.states(), r.remedy)
+	if res.Investigation.State != "ESCALATING" || len(r.grants) != 1 || r.grantsIssued() != 1 || len(r.decisions) != 2 || last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
+		t.Errorf("final %s, grants %v, decisions %+v (states %v); want ESCALATING on Trust's ESCALATE with one grant", res.Investigation.State, r.grants, r.decisions, r.states())
 	}
 	if !r.remedy && !slices.Equal(last.ReasonCodes, []string{"INSUFFICIENT_EVIDENCE"}) {
 		t.Errorf("reasons %v; want INSUFFICIENT_EVIDENCE", last.ReasonCodes)
-	}
-	starts := 1
-	if r.remedy {
-		starts = 0
-	}
-	if r.escStarts != starts {
-		t.Errorf("%d escalations started; want %d", r.escStarts, starts)
 	}
 	if alerted := r.has("OPS_ALERT_RAISED", "") > 0; fault == "lying_ack" && !alerted {
 		t.Errorf("no OPS_ALERT_RAISED for a target that acknowledged and wrote nothing: %v", r.events())

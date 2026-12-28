@@ -41,7 +41,7 @@ var (
 	packUnit         = readShippedPack().Units[0].Code
 	packReasons      = readShippedReasons()
 	packResourceKind = readShippedKind()
-	// packEndUserRole is the role the pack's role file gives the capability that opens a case: the end user's.
+	// packEndUserRole is the role the pack's role file gives the capability that puts a failed entry right: the end user's.
 	packEndUserRole = readEndUserRole()
 )
 
@@ -67,7 +67,7 @@ func readShippedKind() string {
 	panic("the pack file has no resource slot")
 }
 
-// readEndUserRole finds, in packs/fintech/role_capabilities.json, the one role that is allowed the capability firstPackID gives for an escalation and no ops role.
+// readEndUserRole finds, in packs/fintech/role_capabilities.json, the one role that is allowed the capability firstPackID gives for the remedy of a failed entry and no ops role.
 func readEndUserRole() string {
 	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech", "role_capabilities.json"))
 	if err != nil {
@@ -79,7 +79,7 @@ func readEndUserRole() string {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		panic(err)
 	}
-	want := firstPackID("cap.create_escalation_case")
+	want := firstPackID("cap.reverse_failed_debit")
 	found := ""
 	for role, caps := range doc.Roles {
 		for _, c := range caps {
@@ -92,7 +92,7 @@ func readEndUserRole() string {
 		}
 	}
 	if found == "" {
-		panic("the role file gives the escalation capability to no end-user role")
+		panic("the role file gives the remedy to no end-user role")
 	}
 	return found
 }

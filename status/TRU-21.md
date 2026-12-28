@@ -220,7 +220,7 @@ Free text only, no behaviour change: refusal messages, comments, README, migrati
 |---|---|---|
 | A capability with no mode set is refused with a recorded reason | It was refused: the mode gate at T15 (`NO_CONFIG`). The evaluation ended UNKNOWN, no decision was recorded, and only a log line said why. The user had already been asked to confirm. | `trust/intake/steps_modes.go`: the last question of T11. REJECT, recorded before it is returned, with no confirmation asked. |
 | A closed code, never free text | `modes.CodeNoConfig` is internal. `MODE_NOT_ENABLED` is about the deployment mode (REQ-TRU-011). | `CAPABILITY_MODE_NOT_SET` in `CoreReasonCode`. |
-| Additive contract change with the AGENT-15 steps | `enums.v1` to `v4` are pinned. | `enums.v5`; minors 2.1, 3.1 and 4.14; the notes in `INVENTORY.md` and `README.md`; the models regenerated. |
+| Additive contract change with the AGENT-15 steps | `enums.v1` to `v4` are pinned. | `enums.v5`; minors 2.1, 3.1 and 4.15; the notes in `INVENTORY.md` and `README.md`; the models regenerated. |
 | Failing test first | | Red commit `000842ea0`, pull request noema#1895. |
 
 ## Session summary
@@ -230,7 +230,7 @@ Free text only, no behaviour change: refusal messages, comments, README, migrati
 - Risks, and how they are contained: the question permits nothing. The Recorder's gate still reads the setting in the transaction that issues the grant, so a setting that appears or goes between the two is judged there. A setting that cannot be read ends in UNKNOWN, never "not set". The tenant is the session's; a tenant with no login is an error.
 - Tests added (REQ-TRU-017, REQ-TRU-001, REQ-AUD-001, REQ-SEC-004; INV-03, INV-25): `trust/intake/mode_not_set_test.go`, `trust/recorder/mode_not_set_test.go`, `modegate/settings_test.go`, `cmd/core/mode_not_set_test.go` (the whole turn over real PostgreSQL, and its control), `tools/contracts/test_a2285_enums_v5.py`.
 - Regression cases added: the same.
-- Tests changed, none weakened: the pins that name the newest list, the minor of `TRUST_REFUSED` (4.11 to 4.14), the hash of `decision-record.v2`, and the golden `governed_body.v4.json` (the version of one event and the hashes that follow from it).
+- Tests changed, none weakened: the pins that name the newest list, the minor of `TRUST_REFUSED` (4.11 to 4.15), the hash of `decision-record.v2`, and the golden `governed_body.v4.json` (the version of one event and the hashes that follow from it).
 - Not done here: a write refused because the mode is OFF, READ or SHADOW, or because an ASSISTED step has no named approver, still leaves a log line only (A2285 names the missing mode alone). `errors.v5` maps no class to the code, so an agent is shown `UNDETERMINED`; the class is the Founder's (A1717).
 - The registry of the docs repository gets the same line in docs#449.
 - Debt entries: none. Conflicts raised: none.
