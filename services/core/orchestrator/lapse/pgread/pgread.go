@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -112,6 +113,9 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 				return lapse.Investigation{}, "", err
 			}
 		case "INPUT_RECEIVED", "INVESTIGATION_RESUMED", "CLARIFICATION_ANSWERED":
+			if strings.HasPrefix(row.ObjectRef, "inv_") {
+				continue // the core's own repeat of an evaluation names the investigation (A2160); a person's resume names the intent
+			}
 			if at.After(in.LastActivity) {
 				in.LastActivity = at
 			}

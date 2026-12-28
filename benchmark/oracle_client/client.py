@@ -1,6 +1,6 @@
 """The oracle client: the benchmark runner's one reader of ground truth (REQ-BEN-002, REQ-ENV-002). It holds the bench credential and reads the
 environment after a run; it never talks to Noema, so it cannot be steered by it."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .counters import CounterUnavailable, DeclaredAbsent, Mark, RecordGovernance, RefusalLog, Unavailable
