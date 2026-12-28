@@ -2,16 +2,46 @@ package db_test
 
 // SEC-13 (DEBT-01 closure evidence), criterion 2 of the register's removal condition: a receipt reaches execution_receipt only through a verifier that
 // holds a public key and cannot sign, with INSERT out of execution_rw's reach. REQ-AUD-006, REQ-EXE-004, INV-04. These tests read the catalog of the
-// migrated test cluster, so a later migration that adds a second path into execution_receipt, or hands execution_rw a privilege, fails them.
+// migrated test cluster and fail on the 24 kinds of second path or extra privilege that debt01_mutants_test.go plants (writer functions and procedures, views, rules, child tables, extra
+// INSERT triggers, a swapped or rewritten verifier, table and column privileges, role membership, EXECUTE on the receipt and key functions). They do not prove that no other path exists: a
+// function that reaches the table without naming it and without EXECUTE is not seen, and the catalog of a test cluster is not the deployed database.
 // They pin a control EXE-08 built (migration 0013); they are not a new control. All identities are SYNTHETIC test roles (AGENT-25).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// verifierTextHash is the SHA-256 of the verifier's source text as migration 0013 wrote it: the characters between the dollar quotes of CREATE FUNCTION public.execution_receipt_verify().
+func verifierTextHash(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../../migrations/0013_receipt_signature.sql")
+	if err != nil {
+		t.Fatalf("the migration that created the verifier is not readable: %v", err)
+	}
+	text := string(raw)
+	at := strings.Index(text, "CREATE FUNCTION public.execution_receipt_verify()")
+	if at < 0 {
+		t.Fatal("migration 0013 no longer creates public.execution_receipt_verify()")
+	}
+	open := strings.Index(text[at:], "AS $$")
+	if open < 0 {
+		t.Fatal("the verifier's dollar quote is not where the pin expects it")
+	}
+	body := text[at+open+len("AS $$"):]
+	end := strings.Index(body, "$$;")
+	if end < 0 {
+		t.Fatal("the verifier's closing dollar quote is not where the pin expects it")
+	}
+	sum := sha256.Sum256([]byte(body[:end]))
+	return hex.EncodeToString(sum[:])
+}
 
 // debt01Violations reads the catalog of one migrated database and returns every way a receipt could reach execution_receipt other than receipt_insert and
 // its verifying trigger, or a runtime login could reach a signing key. Empty means the control holds. It is shared by the clean-database test and by the planted-fault tests
@@ -112,17 +142,25 @@ func debt01Violations(t *testing.T, pool *pgxpool.Pool, extraRuntimeRoles ...str
 		}
 	}
 
-	// 6. The verifier: the trigger execution_receipt_verify runs the function of the same name, BEFORE INSERT FOR EACH ROW (tgtype bits 1 row + 2 before + 4 insert = 7), has no WHEN condition,
-	// is ENABLE ALWAYS, and the function body still checks the signature.
-	triggers := strs("triggers", `SELECT t.tgname || '|' || f.proname || '|' || t.tgenabled::text || '|' || (t.tgtype & 31)::text || '|' || (t.tgqual IS NULL)::text
-		FROM pg_trigger t JOIN pg_proc f ON f.oid = t.tgfoid
-		WHERE t.tgrelid = 'public.execution_receipt'::regclass AND NOT t.tgisinternal AND t.tgname = 'execution_receipt_verify'`)
-	if len(triggers) != 1 || triggers[0] != "execution_receipt_verify|execution_receipt_verify|A|7|true" {
-		out = append(out, fmt.Sprintf("the verifying trigger is %v, want [execution_receipt_verify|execution_receipt_verify|A|7|true]", triggers))
+	// 6. The verifier. (a) Of the triggers on the table that fire on INSERT there is exactly one, and it is execution_receipt_verify running the function public.execution_receipt_verify()
+	// itself (a same-named function in another schema does not count), BEFORE INSERT FOR EACH ROW (tgtype bits 1 row + 2 before + 4 insert = 7), no WHEN condition, ENABLE ALWAYS. A second trigger
+	// that fires on INSERT could rewrite the row after the verifier ran.
+	triggers := strs("triggers", `SELECT t.tgname || '|' || (t.tgfoid = 'public.execution_receipt_verify()'::regprocedure)::text || '|' || t.tgenabled::text || '|' || (t.tgtype & 31)::text || '|' || (t.tgqual IS NULL)::text
+		FROM pg_trigger t WHERE t.tgrelid = 'public.execution_receipt'::regclass AND NOT t.tgisinternal AND (t.tgtype & 4) <> 0 ORDER BY 1`)
+	if len(triggers) != 1 || triggers[0] != "execution_receipt_verify|true|A|7|true" {
+		out = append(out, fmt.Sprintf("the triggers that fire on INSERT are %v, want exactly [execution_receipt_verify|true|A|7|true]", triggers))
 	}
-	if v := strs("verifier body", `SELECT p.proname FROM pg_proc p WHERE p.oid = 'public.execution_receipt_verify()'::regprocedure
-		AND p.prosrc ~ 'noema_sig\.verify\(\s*''receipt''' AND p.prosrc ~ 'signature not verified'`); len(v) != 1 {
-		out = append(out, "the verifier no longer calls noema_sig.verify for a receipt and refuses on failure")
+	// (b) The verifier's text is the text migration 0013 created, byte for byte (a comment that repeats the required words, or any other rewrite, changes it). A later migration that
+	// changes the verifier on purpose must change this pin in the same pull request, which is the point.
+	if v := strs("verifier text", `SELECT p.proname FROM pg_proc p WHERE p.oid = 'public.execution_receipt_verify()'::regprocedure
+		AND encode(sha256(pg_catalog.convert_to(p.prosrc, 'UTF8')), 'hex') = $1`, verifierTextHash(t)); len(v) != 1 {
+		out = append(out, "the verifier's text is no longer the text migration 0013 created")
+	}
+
+	// 7. No table inherits from the receipt table or is its parent, so no child can take rows the verifier never sees.
+	if v := strs("inheritance", `SELECT i.inhrelid::regclass::text || ' inherits ' || i.inhparent::regclass::text FROM pg_inherits i
+		WHERE i.inhparent = 'public.execution_receipt'::regclass OR i.inhrelid = 'public.execution_receipt'::regclass ORDER BY 1`); len(v) != 0 {
+		out = append(out, fmt.Sprintf("inheritance on execution_receipt = %v", v))
 	}
 	return out
 }
