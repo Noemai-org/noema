@@ -13,11 +13,10 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/recoverypg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/platform/db"
+	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 )
 
 // rsNoAllow answers no recorded ALLOW: the candidate then carries no decision, which is enough to see which rows the pass takes up.
@@ -30,10 +29,7 @@ func (rsNoAllow) AllowOf(context.Context, string, string) (orchestrator.Decision
 func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	const tenant = "ten_rs"
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, tenant); err != nil {
 		t.Fatal(err)
@@ -48,8 +44,19 @@ func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testin
 			VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'usr_01', $5, 'ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')`, tenant, inv, "recev_"+sfx, "corr_"+sfx, string(session.RoleEndUser)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := admin.Exec(ctx, `UPDATE investigation SET state = $3, state_version = 1, updated_at = now() - interval '10 minutes' WHERE tenant_id = $1 AND investigation_id = $2`,
+		// The states are planted, not reached: the guard of 0208 would rightly refuse an ESCALATED with no verified handoff, and how a state is reached is not this test's question.
+		tx, err := admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE investigation SET state = $3, state_version = 1, updated_at = now() - interval '10 minutes' WHERE tenant_id = $1 AND investigation_id = $2`,
 			tenant, inv, state); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,7 +65,7 @@ func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testin
 	if err != nil {
 		t.Fatalf("the reader over the composition's recovery states: %v", err)
 	}
-	got, err := reader.Idle(ctx, tenant, 60000, 50)
+	got, err := reader.Idle(ctx, tenant, 60000, 50, recovery.Place{})
 	if err != nil {
 		t.Fatal(err)
 	}

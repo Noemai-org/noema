@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // actorsJSON is the one machine-readable source of the emitter and principal-kind sets (PERD v1.17 section 32.1). The writer and the
@@ -66,20 +67,29 @@ var (
 		"SECURITY_EVENT", "PROVIDER_FAILOVER", "MEMORY_OBSERVATION_RECORDED",
 	)
 	securityKinds = setOf("INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED",
-		"KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED")
-	// eventTypesV4 are the Record event types of contracts/schemas/record-event.v4.json: the v3 set and the sixteen types of governed writes (CON-10, A870, A879).
+		"KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED", "ANCHOR_CORRECTED")
+	// eventTypesV4 are the Record event types of contracts/schemas/record-event.v4.json: the v3 set, the sixteen types of governed writes (CON-10, A870, A879), TRIPWIRE_FIRED (minor 4.9, A1768) and
+	// TRUST_REFUSED (minor 4.11, A205).
 	// A test (schema_versions_test.go) requires this set to equal the schema's enum. A type that is in both sets is written as "3.0" unless the caller names a v4 minor.
 	eventTypesV4 = setOf(append(sorted(eventTypes), "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED",
 		"APPROVAL_PACKET_ISSUED", "APPROVAL_GRANTED", "APPROVAL_EXPIRED", "EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED",
-		"INCIDENT_OPENED", "CONNECTOR_QUALIFIED", "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED")...)
+		"INCIDENT_OPENED", "CONNECTOR_QUALIFIED", "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED",
+		"TRIPWIRE_FIRED",             // minor 4.9 (A1768): a tripwire firing, written by Execution
+		"TRUST_REFUSED",              // minor 4.11 (A205), its payload last changed at 4.14 (A2285): a Trust refusal, written by Trust beside DECISION_MADE
+		"HANDOFF_OPENED",             // minor 4.13 (A1891): an operator opened a console-only handoff
+		"POLICY_NO_RULE_MATCHED")...) // minor 4.14 (A2303): a policy version was evaluated and no rule of it matched
 	// eventTypesV6 are the Record event types of contracts/schemas/record-event.v6.json (BEN-39 P1d): the v4 set (which v5 carries unchanged) and the three
 	// Mode 2 types. A test (v6_test.go) requires this set to equal the schema's enum.
 	eventTypesV6 = setOf(append(sorted(eventTypesV4), "PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED")...)
-	// securityKindsV6 are the SecurityKinds of record-event.v6: the v3 set and the three Mode 2 kinds, written only after a valid agent session (A1490).
-	securityKindsV6 = setOf(append(sorted(securityKinds), "DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED")...)
+	// securityKindsV4 are the SecurityKinds of record-event.v4: the v3 set and TRIPWIRE_RULES_REFUSED (minor 4.14, A1960), which a "3.0" event never carries.
+	securityKindsV4 = setOf(append(sorted(securityKinds), "TRIPWIRE_RULES_REFUSED")...)
+	// securityKindsV6 are the SecurityKinds of record-event.v6: the v4 set and the three Mode 2 kinds, written only after a valid agent session (A1490).
+	securityKindsV6 = setOf(append(sorted(securityKindsV4), "DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED")...)
 	// grantVoidReasons are the nine reasons PERD 27.1 and REQ-EXE-003 name for a void grant, kept distinct.
 	grantVoidReasons = setOf("INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED",
 		"REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION")
+	// grantVoidReasonsV4 are the reasons of record-event.v4 and v6: the nine and CIRCUIT_OPEN (minor 4.14, CAP-01), which a "3.0" event never carries.
+	grantVoidReasonsV4      = setOf(append(sorted(grantVoidReasons), "CIRCUIT_OPEN")...)
 	providerFailoverReasons = setOf("PROVIDER_ERROR", "TIMEOUT", "REFUSED_REPLY")
 )
 
@@ -170,10 +180,16 @@ func ContractEmitters() []string { return sorted(actors.contractSet) }
 // PrincipalKinds lists the accepted kinds of a person's principal, sorted.
 func PrincipalKinds() []string { return sorted(actors.principalKinds) }
 
-// GrantVoidReasons lists the accepted GRANT_VOIDED reasons, sorted.
+// GrantVoidReasons lists the GRANT_VOIDED reasons of record-event.v3, sorted.
 func GrantVoidReasons() []string { return sorted(grantVoidReasons) }
 
-// SecurityKinds lists the accepted SECURITY_EVENT kinds, sorted.
+// GrantVoidReasonsV4 lists the GRANT_VOIDED reasons of record-event.v4 and v6, sorted.
+func GrantVoidReasonsV4() []string { return sorted(grantVoidReasonsV4) }
+
+// SecurityKindsV4 lists the SecurityKinds of record-event.v4, sorted.
+func SecurityKindsV4() []string { return sorted(securityKindsV4) }
+
+// SecurityKinds lists the SECURITY_EVENT kinds of record-event.v3, sorted.
 func SecurityKinds() []string { return sorted(securityKinds) }
 
 // EventTypes lists the accepted Record event types, sorted.
@@ -216,4 +232,10 @@ func InvalidField(err error) string {
 		return e.Field
 	}
 	return ""
+}
+
+// AboutHandoff reports whether a row is Outcome's verdict on the opening of a handoff (A1879, A1891; handoff-verdict-payload.v1) and not the verdict of a receipt. Its object_ref is the handoff's
+// reference, which no verdict of a receipt has. A reader that asks what a governed write came to must leave it out.
+func (r Row) AboutHandoff() bool {
+	return r.EventType == "VERDICT" && strings.HasPrefix(r.ObjectRef, "hof_")
 }

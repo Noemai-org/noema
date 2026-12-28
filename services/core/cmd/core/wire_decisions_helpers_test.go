@@ -24,7 +24,7 @@ func decEnv(t *testing.T, over map[string]string) Env {
 	t.Helper()
 	dir := t.TempDir()
 	writeKey(t, dir, "core-trust.ed25519.1.key", strings.Repeat("c3", 32), 0o400)
-	m := envMap{EnvTrustDBTimeout: "1000", EnvTrustGrantLifetimeMS: "7000", EnvTrustRecordLifetimeMS: "8000", EnvTrustTxTimeoutMS: "900", EnvTrustEscalationGraph: syntheticEscalationGraph,
+	m := envMap{EnvTrustDBTimeout: "1000", EnvTrustGrantLifetimeMS: "7000", EnvTrustRecordLifetimeMS: "8000", EnvTrustTxTimeoutMS: "900",
 		EnvTrustKeyDir: dir, EnvTrustKeyMaxActive: "2"}
 	for k, v := range over {
 		if v == "<unset>" {
@@ -69,13 +69,14 @@ func (decFacts) Facts(context.Context, intake.RecordRequest) (trustport.RecordFa
 func decInputs(t *testing.T, over map[string]string) decisionInputs {
 	t.Helper()
 	return decisionInputs{
-		Env:    decEnv(t, over),
-		Clock:  clock.NewManual(time.Unix(1_800_000_000, 0)),
-		Pools:  trustport.PoolsOf(map[string]*pgxpool.Pool{}),
-		Pack:   decPack(t),
-		Signer: decKeys(t),
-		Begin:  decBegin{},
-		Facts:  decFacts{},
+		Env:        decEnv(t, over),
+		Clock:      clock.NewManual(time.Unix(1_800_000_000, 0)),
+		Pools:      trustport.PoolsOf(map[string]*pgxpool.Pool{}),
+		Pack:       decPack(t),
+		Signer:     decKeys(t),
+		Begin:      decBegin{},
+		Facts:      decFacts{},
+		Unopenable: &unopenableHandoffs{log: redactedLog(nil)},
 	}
 }
 

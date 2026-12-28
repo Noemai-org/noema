@@ -29,10 +29,15 @@ type Controller struct {
 	Ledger   Ledger
 	Out      Dispatcher
 	IDs      IDs
+	// Modes is the mode gate of E6b (TRU-21, REQ-TRU-017): the setting a grant was bound to must still be the one in force before it is revalidated and spent. The composition always sets it. A Controller
+	// built without one has no mode check, which only a test of another rule does; nothing in a deployment is composed that way (cmd/core refuses to build one).
+	Modes ModeGate
 	// Quals is the tier gate's source (REQ-EXE-010): the current signed qualification of the plan step's connector command. Required for a governed write: with none, a governed write is refused at bind.
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
@@ -126,17 +131,15 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
-	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
-	if step.GovernedWrite {
-		v, err := c.tierVerdict(ctx, tenantID, g, step)
-		switch {
-		case errors.Is(err, errTierUnbound):
-			return c.void(ctx, g, VoidBindingMismatch)
-		case err != nil:
-			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
-		case v.Action != connector.ActionDispatch:
-			return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
-		}
+	// REQ-EXE-010, EXE-16 (A2312): every write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
+	v, err := c.tierVerdict(ctx, tenantID, g, step)
+	switch {
+	case errors.Is(err, errTierUnbound):
+		return c.void(ctx, g, VoidBindingMismatch)
+	case err != nil:
+		return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
+	case v.Action != connector.ActionDispatch:
+		return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
 	stepParams, err := c.stepParams(step)
@@ -151,6 +154,17 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if on, err := c.Bind.WritesEnabled(ctx, tenantID); err != nil || !on {
 		return c.void(ctx, g, VoidWritesDisabled)
 	}
+	// E6b: the capability's mode setting is the one the grant was bound to (TRU-21). A setting that changed, is gone or cannot be read refuses the grant; nothing is spent.
+	if c.Modes != nil {
+		if r := c.modeVoid(ctx, g); r != "" {
+			return c.void(ctx, g, r)
+		}
+	}
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -166,28 +180,25 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		}
 		return c.void(ctx, g, VoidStateChanged)
 	}
-	// A conditional write is dispatched only with the version it is conditional on: the one the revalidation read, or else the grant's own (A1315). With neither, nothing is spent or sent.
-	expected := g.TargetVersions
-	if len(rev.ExpectedFrom) > 0 {
-		expected = rev.ExpectedFrom
-	}
-	if step.Conditional && len(expected) == 0 {
+	// A conditional write is dispatched only with the version it is conditional on, the grant's own. Without one, nothing is spent or sent.
+	if step.Conditional && len(g.TargetVersions) == 0 {
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	check := tierCheck(g, step) // the spend asks it once more, in its own transaction
+	v, read, err := c.tierGate(ctx, tenantID, g, step)
+	if err != nil {
+		return c.void(ctx, g, VoidRevalidationFailed)
+	}
+	if v.Action != connector.ActionDispatch {
+		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
+			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
+		}
+		return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
+	}
 	var facts *DispatchFacts
 	if step.GovernedWrite {
-		v, read, err := c.tierGate(ctx, tenantID, g, step)
-		if err != nil {
-			return c.void(ctx, g, VoidRevalidationFailed)
-		}
-		facts = &read
-		if v.Action != connector.ActionDispatch {
-			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
-				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
-			}
-			return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
-		}
+		facts = &read // recorded with the effect slot, which only a governed write reserves
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
 		return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
@@ -219,7 +230,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts, Tier: check})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -235,12 +246,19 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
+	case spend.ModeVoid != "":
+		return c.void(ctx, g, spend.ModeVoid) // the capability's mode changed between E6b and the spend (REQ-TRU-017, INV-17)
+	case spend.TierRefusal != (connector.Verdict{}):
+		// The connector's qualification changed between E7 and the spend (REQ-EXE-010, INV-34): the same refusal as at bind, on the Record once, in GRANT_VOIDED.
+		return c.voidTier(ctx, g, VoidStateChanged, spend.TierRefusal, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 	case spend.AgentKeysInvalid:
 		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
 		c.Metrics.countAgentKeyListSpendRefusal()
 		return Outcome{AgentKeysInvalid: true}, nil
 	case spend.AgentCredentialRevoked:
 		return c.voidRevoked(ctx, g)
+	case spend.IntentSuperseded:
+		return c.void(ctx, g, VoidIntentSuperseded) // the person said something else between E3 and the spend (INP-01, A404)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -256,12 +274,14 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
 		Params: step.Params, SlotKey: g.SlotKey, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
-		req.ExpectedFrom = expected
+		req.ExpectedFrom = g.TargetVersions
 	}
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
+	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
 	cancel()
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}

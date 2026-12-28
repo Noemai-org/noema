@@ -39,7 +39,7 @@ func TestTheReconcilerIsANamedGapWhateverIsGiven(t *testing.T) {
 
 // The gaps are named in the order of the TrustAdapters struct, and a component that was built is never in the list.
 func TestTheGapsAreInTheOrderOfTheAdapterStructAndExcludeWhatIsBuilt(t *testing.T) {
-	got, err := buildTrustInputs(tiInWithLists(t))
+	got, err := buildTrustInputs(workItemsIn(t))
 	if err != nil {
 		t.Fatal(err)
 	}

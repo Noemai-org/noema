@@ -147,12 +147,12 @@ func (c *StandinClient) get(ctx context.Context, scope adapters.Scope, path stri
 	req.Header.Set("Accept", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	defer func() { _ = res.Body.Close() }() // the body is read in full below; a failed close afterwards is not actionable
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	sum := sha256.Sum256(raw)
 	hash := "sha256:" + hex.EncodeToString(sum[:])
@@ -340,6 +340,7 @@ type wireCandidates struct {
 		AmountMinor    int64  `json:"amount_minor"`
 		Currency       string `json:"currency"`
 		Counterparty   string `json:"counterparty"`
+		OtherSuffix    string `json:"counterparty_account_last4"` // AMB-03: stated or absent
 		OccurredAt     string `json:"occurred_at"`
 	} `json:"items"`
 }
@@ -387,7 +388,7 @@ func (c *StandinClient) FindCandidates(ctx context.Context, scope adapters.Scope
 	page := adapters.CandidatePage{Complete: *w.Complete, Provenance: prov}
 	for _, it := range w.Items {
 		cand := adapters.Candidate{TransactionRef: it.TransactionRef, AccountRef: it.AccountRef, Direction: it.Direction,
-			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, OccurredAt: it.OccurredAt}
+			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, CounterpartySuffix: it.OtherSuffix, OccurredAt: it.OccurredAt}
 		if cand.Validate() != nil {
 			return adapters.CandidatePage{}, malformed200(a.hash)
 		}

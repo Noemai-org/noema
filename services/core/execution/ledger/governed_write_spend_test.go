@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -26,7 +28,7 @@ func slotGrant(w *world, t *testing.T, n int, key string) controller.Grant {
 }
 
 func governedSpend(g controller.Grant, logical string) controller.SpendCommand {
-	return controller.SpendCommand{Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: logical, GovernedWrite: true}
+	return controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: logical, GovernedWrite: true}
 }
 
 type slotRow struct {
@@ -291,6 +293,9 @@ func TestAGovernedSpendRecordsWhatTheTierGateReadOnEffectSlotDispatched(t *testi
 	w := newWorld(t)
 	g := slotGrant(w, t, 1, "orig:TX1")
 	cmd := governedSpend(g, "REVERSE_FAILED_DEBIT")
+	w.led.Quals = &qualAnswers{q: &connector.Qualification{Tier: connector.TierB, ExpiresAt: w.clk.Now().Add(time.Hour)}}
+	cmd.Tier = tierCheck(connector.NeedApproved, connector.TierB)
+	cmd.Tier.Correction = true
 	cmd.Facts = &controller.DispatchFacts{Mode: "APPROVED", QualifiedTier: "B", QualificationCurrent: true, Correction: true}
 	if res, err := w.led.Spend(ctx(t), cmd); err != nil || !res.Spent {
 		t.Fatalf("result %+v, %v", res, err)
@@ -341,7 +346,7 @@ func TestTheEventIsInTheSpendTransactionBeforeTheDispatchEvents(t *testing.T) { 
 func TestASpendThatIsNotAGovernedStepRecordsTheSlotWithoutTheGatesFacts(t *testing.T) { // A1005: the slot is reserved; what the gate did not read is left out, never defaulted
 	w := newWorld(t)
 	g := slotGrant(w, t, 1, "orig:TX1")
-	cmd := controller.SpendCommand{Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "REVERSE_FAILED_DEBIT"}
+	cmd := controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "REVERSE_FAILED_DEBIT"}
 	if res, err := w.led.Spend(ctx(t), cmd); err != nil || !res.Spent {
 		t.Fatalf("result %+v, %v", res, err)
 	}
@@ -373,5 +378,30 @@ func TestAnOrdinarySpendOrAHeldSlotRecordsNoEffectSlotDispatched(t *testing.T) {
 	}
 	if _, got := w.slotDispatchedEvents(t, second.GrantID); len(got) != 0 {
 		t.Fatalf("a refused spend recorded %v", got)
+	}
+}
+
+// SR condition (3) on noema#1584 (BEN-39 P4; A1832's companion; INV-03): an agent's grant is checked against the key list before its slot is reserved, so a revoked
+// agent whose slot another grant holds is answered as revoked (the Controller voids the grant), never as REMEDY_SLOT_TAKEN (which leaves it ISSUED for another try).
+// The key list is still the last read too, so the window before the commit is no wider. Nothing of the refused grant is written either way.
+func TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld(t *testing.T) {
+	w := newWorld(t)
+	keys := &agentKeys{listValid: true, authorized: false}
+	w.led.AgentKeys = keys
+	first := slotGrant(w, t, 1, "orig:TX1") // a human grant: it never reads the list
+	if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+		t.Fatalf("the first holder: %+v, %v", res, err)
+	}
+	second := w.issue(t, 2, func(g *controller.Grant) {
+		g.SchemaVersion, g.SlotKey, g.SlotEpoch, g.TargetRef = "2.0", "orig:TX1", 1, "TX2"
+		agentGrant(g)
+	})
+	res, err := w.led.Spend(ctx(t), governedSpend(second, "SYNTH_SECOND_ACTION"))
+	if err != nil || res.Spent || !res.AgentCredentialRevoked || res.SlotAnswer != "" {
+		t.Fatalf("result %+v, %v; want AgentCredentialRevoked and no slot answer", res, err)
+	}
+	w.wroteNothingFor(t, second)
+	if got := w.slot(t, "orig:TX1"); got.LastGrant != first.GrantID {
+		t.Fatalf("the slot moved: %+v", got)
 	}
 }
