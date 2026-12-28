@@ -1,6 +1,7 @@
 package managed
 
-// SEC-24 step 4 (A2015; INV-29): the endpoint of a managed signer is derived from the region and nothing else. NewForTest, which names an endpoint, is for tests: no production file may call it.
+// SEC-24 step 4 (A2015, A2146; INV-29): an endpoint is a setting (https, validated). NewForTest is for tests: no production file may call it. NewAt, which names an endpoint, is called by platform/signer/awskms
+// only, from its validated settings, and by no other production file.
 
 import (
 	"io/fs"
@@ -26,7 +27,10 @@ func TestNoProductionCodeNamesAnEndpoint(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(string(b), "managed.NewForTest(") || strings.Contains(string(b), "managed.NewAt(") {
+		if strings.Contains(string(b), "managed.NewForTest(") {
+			t.Errorf("%s calls NewForTest", p)
+		}
+		if !strings.Contains(filepath.ToSlash(p), "platform/signer/awskms/") && strings.Contains(string(b), "managed.NewAt(") {
 			t.Errorf("%s names an endpoint of a managed signer", p)
 		}
 		return nil

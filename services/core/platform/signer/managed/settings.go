@@ -64,6 +64,9 @@ func LoadSettings(data []byte) (Settings, error) {
 	return s, nil
 }
 
+// Validate is nil when every setting is above zero: there is no default.
+func (s Settings) Validate() error { return s.check() }
+
 func (s Settings) check() error {
 	if s.CallTimeout <= 0 || s.Attempts < 1 || s.Backoff <= 0 || s.MaxMessageBytes < 1 || s.CredentialMaxAge <= 0 {
 		return errors.New(errPrefix + "every setting must be above zero: there is no default")
