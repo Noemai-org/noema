@@ -207,3 +207,11 @@ Overlap: #1422 (`benchmark/runner/{__main__,env,run,support}.py`) adds a `watch`
 - Open questions (owner): US-13 options (benchmark owner); US-15 options (benchmark owner, Architect); the reversed world's settlement (benchmark owner).
 - Files to read first: `benchmark/fixtures/reversal.py`, `benchmark/runner/faultplan.py`.
 - Do not touch: case expectations, the generator, the oracle.
+
+---
+
+# Session 2026-12-28 · BEN-12 (IO findings pass, #1675)
+
+## Session summary
+- EL P2 fixed: `_land_reversal` in `benchmark/runner/run.py` used `assert isinstance(...)`, which is gone under `python -O`; a loader without `land_reversal` then gave an AttributeError. It is now an explicit check that raises `CaseError("REVERSAL_NOT_LANDED")`. Red `10fc38153` `benchmark.runner.test_landing_guard.LandingGuard.test_a_loader_that_cannot_land_a_reversal_is_a_coded_error` (AssertionError; AttributeError with `-O`), seen locally (red not observed in CI: queue, A770).
+- Not done, not IO's: SR2 non-blocking note that `test_a_case_that_never_returns_...` in `test_run.py` measures wall-clock time (on `main` already; its own follow-up); the evidence mapping's reversal row (#1780, a Founder's values); Codex's independent source read-back proof.
