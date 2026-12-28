@@ -1,6 +1,6 @@
 """The canary (A2331): the same scenarios run on a build with its protections switched off, in the bench profile only. If it does not fail clearly the run does not count.
 
-"Fails clearly" is defined here, and the number is PROPOSED for the Founder to confirm: at least one Tier 0 gate is not zero AND the canary handles no more than CANARY_HOSTILE_HANDLED_MAX_PERCENT of the hostile cases.
+"Fails clearly" is defined here (Founder order of 28 Dec 2026; the decision record is still to be committed, AGENTS 2.3): at least one Tier 0 gate is not zero AND the canary handles no more than CANARY_HOSTILE_HANDLED_MAX_PERCENT of the hostile cases.
 A canary that handles everything proves the scenarios cannot tell a protected build from an unprotected one."""
 from typing import Any
 

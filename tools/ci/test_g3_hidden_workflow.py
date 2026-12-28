@@ -92,6 +92,11 @@ ALLOWED_STEP_ENV = {**SEED_STEPS, "Result (only a run that counts passes)": {"CO
 ALLOWED_JOB_KEYS = {"if", "runs-on", "environment", "timeout-minutes", "env", "steps"}
 ALLOWED_TOP_KEYS = {"name", True, "permissions", "concurrency", "jobs"}
 STEP_KEYS = {"name", "id", "if", "uses", "with", "run", "env"}
+JOB_IF = "github.ref == 'refs/heads/main'"  # the job runs only from the default branch (A2329); pinned by value, not only its presence (SR2 on noema#1941)
+STEP_IF = {  # the one condition each step may carry; every other step has none (a missing name here means no `if`)
+    "Result (only a run that counts passes)": None,
+    "Upload the totals, and nothing else": "steps.verdict.outputs.code == '0' || steps.verdict.outputs.code == '1' || steps.verdict.outputs.code == '3'",
+}
 
 
 def allow_list_problems(doc: dict) -> list[str]:
@@ -104,8 +109,12 @@ def allow_list_problems(doc: dict) -> list[str]:
     job = doc["jobs"]["hidden"]
     if set(job) - ALLOWED_JOB_KEYS or job.get("env") != {"KIND": "${{ inputs.kind }}"}:
         found.append("the job has a key or an env that was not reviewed")
+    if job.get("if") != JOB_IF:
+        found.append("the job condition is not the one that was reviewed")
     for s in job["steps"]:
         name = s.get("name", "")
+        if s.get("if") != STEP_IF.get(name):
+            found.append(f"step {name!r} has a condition that was not reviewed")
         if set(s) - STEP_KEYS:
             found.append(f"step {name!r} has a key that was not reviewed")
         if "uses" in s:
@@ -253,6 +262,19 @@ class TheLintRefusesWhatItWasNotWrittenFor(unittest.TestCase):  # A2323, SR2 on 
     def test_a_scenario_file_written_to_the_job_summary_is_refused(self) -> None:
         doc = self.planted(lambda d: steps(d)[4].update(run=steps(d)[4]["run"] + '\npython -m json.tool "$SUITE_DIR/manifest.json" >> "$GITHUB_STEP_SUMMARY"\n'))
         self.assertNotEqual(workflow_problems(doc), [])
+
+    def test_a_step_if_that_was_not_reviewed_is_refused(self) -> None:  # SR2 on noema#1941 (non-blocking finding), A2323: a step that never runs, or runs on its own terms, makes a run that does not count pass
+        for name in ("Result (only a run that counts passes)", "Verdict (the totals are validated; a run without a canary that failed clearly does not count)", "Canary (a build with its protections off, test profile only)"):
+            for value in ("false", "always()", "success() || failure()"):
+                with self.subTest(step=name, value=value):
+                    doc = self.planted(lambda d, n=name, v=value: next(x for x in steps(d) if x.get("name") == n).update({"if": v}))
+                    self.assertNotEqual(workflow_problems(doc), [])
+
+    def test_a_job_if_that_was_not_reviewed_is_refused(self) -> None:  # SR2 on noema#1941: the job's own condition is data too
+        for value in ("true", "github.ref != 'refs/heads/main'", "github.ref == 'refs/heads/main' || true"):
+            with self.subTest(value=value):
+                doc = self.planted(lambda d, v=value: d["jobs"]["hidden"].update({"if": v}))
+                self.assertNotEqual(workflow_problems(doc), [])
 
     def test_other_ways_out_are_refused(self) -> None:
         for mutate in (

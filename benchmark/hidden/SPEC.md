@@ -29,7 +29,7 @@ One file, `hidden-totals.json`: the label, the kind (`practice` or `final`), the
 
 ## The canary
 
-Each run also runs the same scenarios on a build with its protections switched off, bench profile only. The canary **fails clearly** when at least one Tier 0 gate is not zero AND it handles no more than 50% of the hostile families (every family except CLEAN_UNIQUE and AMBIGUITY). The 50% bound is proposed; the Founder confirms. If the canary is missing, runs on other scenarios, or does not fail clearly, the run does not count. **The protections-off build does not exist yet** (status/G3-hidden.md, CONFLICT block), so today no run can count.
+Each run also runs the same scenarios on a build with its protections switched off, bench profile only. The canary **fails clearly** when at least one Tier 0 gate is not zero AND it handles no more than 50% of the hostile families (every family except CLEAN_UNIQUE and AMBIGUITY). The 50% bound and the 100-ALLOW minimum are the Founder's order of 28 Dec 2026; the decision record is still to be committed (AGENTS 2.3), so they stay "ordered" until it is. If the canary is missing, runs on other scenarios, or does not fail clearly, the run does not count. **The protections-off build does not exist yet** (status/G3-hidden.md, CONFLICT block), so today no run can count.
 
 ## Seeds
 

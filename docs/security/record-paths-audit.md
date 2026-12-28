@@ -1,5 +1,7 @@
 # Record paths audit (ruling A20)
 
+> **Historical evidence, superseded on 27 Dec 2026 by [`schema-security-audit-0218.md`](schema-security-audit-0218.md)** (migration-pinned at 0218). Kept unchanged below as the record of what was true at its date. Do not rely on it for the current schema.
+
 **6 Nov 2026 (Core Engineer 1), for the Security Reviewer.** As-built, not authority: the SoT, the PERD and the rulings decide. SYNTHETIC data only. Ruling A20: audit reads the Record through read functions only, and neither audit nor operators have a path to a Record writer. This is the list of what I checked, so that SR can test what is **not** on it. The checks are repeatable: `services/core/platform/db/record_paths_test.go`, which reads the privileges the database holds. They were not written failing-first (the privileges already hold on `main`); a scratch grant of `INSERT` on `record_event` to `record_verify` and of `EXECUTE` on `record_insert_t` to `record_read` turned four of them red, then I reverted it.
 
 ## Roles and what each holds on the Record (migrations 0001 to 0014 as of this branch)
