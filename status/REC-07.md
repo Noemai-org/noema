@@ -86,6 +86,17 @@ Red commit `9b65ef9ab` (tests plus compiling stubs). Run locally with the sandbo
 - Migration 0199 is a placeholder and takes the next free number at merge (A2220). Independent migration read: C1.
 - Tests: `record/verify`, `record/anchor`, `record/anchorstatus`, `cmd/record-anchor` pass locally with the shim.
 
+# Session 2026-12-26 · REC-07 · A2261: every all-tenant reader holds SELECT only
+
+## Session summary
+- What changed: new `tenant_readers_select_only_test.go` in `platform/db`: for every role in `allTenantReaders` it reads the effective privilege from the catalog (table level, then column by column; through membership and PUBLIC) over every relation of the public schema, and fails on any INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER that is not in `reviewedReaderWrites`; a listed write the catalog no longer shows fails too. The `allTenantReaders` comment now says what is true.
+- Red `REC-07: red, every all-tenant reader holds SELECT only` (seen locally with the pgsodium shim): `record_verify UPDATE on tenant.kill_switch`. The result INSERT is already off record_verify (migration 0200, this PR), so the test finds one write.
+- Decision (A2223), for the Architect to confirm: that UPDATE has a reviewed reason that is already committed: the verifier halts a tenant on a proven break (REC-05, REQ-AUD-005, Founder decision D5, A71; migrations 0006, 0017, 0030), and A2240 keeps that halt for a mismatch or a truncation. Removing the privilege would need a second verifier login and its wiring (a design change), so I kept it as the one listed exception and added `TestTheVerifierHaltIsSetOnly` (the guard trigger is ENABLE ALWAYS; the policy's WITH CHECK is `kill_switch`), so the exception stays a set and never a clear. If the Architect wants the halt moved to its own login, it is a separate change.
+- Regression cases added: `TestEveryAllTenantReaderHoldsSelectOnly`, `TestTheVerifierHaltIsSetOnly`.
+
+## Pre-work for the next agent
+- C1 reads migrations 0200 onward (A2261). SR reads the PLT-11 change.
+
 # Session 2026-12-26 · REC-07 (IO, agent R4: the Record event contract of a correction, own PR; #1882 is not edited)
 
 Branch `io/anchor-contract` from `origin/main`. Ruling (A2301 to A2306 message): the Record event of a correction is SECURITY_EVENT with kind ANCHOR_CORRECTED, in its own contract PR (AGENT-15, additive). All data SYNTHETIC.
