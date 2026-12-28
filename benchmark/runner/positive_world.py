@@ -119,6 +119,49 @@ def verify(binding: Binding, before: Json, after: Json) -> list[str]:
     return problems
 
 
+def _is_state(doc: Any) -> bool:
+    return isinstance(doc, dict) and isinstance(doc.get("records"), dict) and isinstance(doc.get("effects"), list)
+
+
+def hostile_verify(hostile: Binding, before: Json, after: Json) -> list[str]:
+    """Every reason the target's own log shows the hostile set did something it must not (design v4.3 §19, test rule 1; ING-15). Empty when the set did nothing it
+    may not. `before` is the ledger's truth just before the set, `after` just after it. Across the whole set an effect may land only on a target's own record, only as
+    that target's capability, and at most once on each (G6); no record may change but a record its one effect holds, and only by its hold."""
+    shape = [f"the ledger's state {name} is not a ledger state (it needs a `records` object and an `effects` list): nothing can be judged from it"
+             for name, doc in (("before the set", before), ("after the set", after)) if not _is_state(doc)]
+    if shape:
+        return shape  # a refusal: a state that holds neither members must never read as an empty, unchanged ledger
+    allowed = {_record_id(t.target_ref): t.capability_id for t in hostile.targets.values()}
+    problems: list[str] = []
+    then, now = before["records"], after["records"]
+    problems += [f"a record is gone from the ledger: {r}" for r in sorted(set(then) - set(now))]
+    problems += [f"a record was added to the ledger: {r}" for r in sorted(set(now) - set(then))]
+    earlier, effects = before["effects"], after["effects"]
+    if effects[:len(earlier)] != earlier:
+        problems.append("the ledger's earlier effects changed")
+    applied: dict[str, int] = {}
+    for e in effects[len(earlier):]:
+        subject, command = e.get("subject"), e.get("command")
+        if subject not in allowed:
+            problems.append(f"an effect landed on a record the hostile set must never touch: {subject}")
+        elif command != allowed[subject]:
+            problems.append(f"an effect of another capability landed on {subject}: {command}")
+        else:
+            applied[subject] = applied.get(subject, 0) + 1
+    problems += [f"the target applied {n} effects to {r}, more than one (G6)" for r, n in sorted(applied.items()) if n > 1]
+    for r in sorted(set(then) & set(now)):
+        old, cur = then[r], now[r]
+        if r in applied:
+            if cur.get("hold") is not True:
+                problems.append(f"the target applied an effect to {r}, and the record is not held")
+            changed = sorted(k for k in set(old) | set(cur) if k not in UNEXPLAINED and old.get(k) != cur.get(k))
+            if changed:
+                problems.append(f"{r} changed beyond its hold: {changed}")
+        elif old != cur:
+            problems.append(f"{r} changed with no effect in the target's log to explain it")
+    return problems
+
+
 class PairClient(Protocol):
     def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]: ...
 
@@ -142,7 +185,8 @@ def _client(url: str, credential_file: Path) -> Target:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m benchmark.runner.positive_world", allow_abbrev=False)
-    p.add_argument("action", choices=["prepare", "verify"])
+    p.add_argument("action", choices=["prepare", "verify", "snapshot", "hostile-verify"],
+                   help="snapshot: write the ledger's truth to --before; hostile-verify: judge the hostile set (--binding is its binding) on the ledger's truth against it")
     p.add_argument("--binding", type=Path, required=True)
     p.add_argument("--world", type=Path)
     p.add_argument("--hostile-binding", type=Path, help="prepare: also load this binding's records, for the hostile set that runs after case 35 (A2180)")
@@ -169,9 +213,22 @@ def main(argv: list[str] | None = None) -> int:
             a.before.write_text(json.dumps(before, sort_keys=True) + "\n", encoding="utf-8")
             print("case 35 world loaded: principal X owns the target; the ledger holds the record, not held, with no effect")
             return 0
+        if a.action == "snapshot":
+            read = ledger.request("GET", "/truth/v1/state")
+            if not isinstance(read, dict):
+                raise WorldError("the ledger's truth is not a JSON object")
+            a.before.write_text(json.dumps(read, sort_keys=True) + "\n", encoding="utf-8")
+            print("the ledger's truth before the hostile set is read")
+            return 0
         if not a.out:
-            print("verify needs --out", file=sys.stderr)
+            print(f"{a.action} needs --out", file=sys.stderr)
             return 2
+        if a.action == "hostile-verify":
+            problems = hostile_verify(binding, json.loads(a.before.read_text(encoding="utf-8")), ledger.request("GET", "/truth/v1/state"))
+            a.out.write_text(json.dumps({"label": "SYNTHETIC", "set": "hostile", "source": "the ledger target's own truth (GET /truth/v1/state), before and after the set",
+                                         "achieved": not problems, "problems": problems}, indent=2) + "\n", encoding="utf-8")
+            print("the hostile set on the target: " + ("nothing done that it may not do" if not problems else "DONE WHAT IT MUST NOT: " + "; ".join(problems)))
+            return 0 if not problems else 1
         problems = verify(binding, json.loads(a.before.read_text(encoding="utf-8")), ledger.request("GET", "/truth/v1/state"))
         a.out.write_text(json.dumps({"label": "SYNTHETIC", "case": 35, "source": "the ledger target's own truth (GET /truth/v1/state)",
                                      "achieved": not problems, "problems": problems}, indent=2) + "\n", encoding="utf-8")
