@@ -9,6 +9,7 @@ import json
 from datetime import datetime
 from typing import Any
 
+from benchmark.fixtures.credit import FAILED
 from benchmark.fixtures.standin import _z, derive
 
 Json = dict[str, Any]
@@ -18,9 +19,9 @@ _LOAD = ("data_source", "synthetic", "fixture_id", "clock_start", "existing_case
 
 
 def can_land(fixture: Json | None, ref: object) -> bool:
-    """True only when the fixture holds exactly one transaction of this reference, it is posted, and it is not reversed already: a reversal that is there from the start does not land. A settlement source that cannot answer stays silent, so nothing is said to land in it."""
+    """True only when the fixture holds exactly one transaction of this reference, it is posted or failed as a whole (the bank puts a failed debit right by itself), and it is not reversed already: a reversal that is there from the start does not land. A settlement source that cannot answer stays silent, so nothing is said to land in it."""
     named = [tx for tx in (fixture or {}).get("transactions", []) if tx["ref"] == ref]
-    return len(named) == 1 and named[0]["ledger"] == "POSTED" and named[0]["settlement"] not in ("REVERSED", "UNAVAILABLE")
+    return len(named) == 1 and (named[0]["ledger"] == "POSTED" or tuple(named[0][source] for source in ("ledger", "switch", "destination")) == FAILED) and named[0]["settlement"] not in ("REVERSED", "UNAVAILABLE")
 
 
 def landed(fixture: Json, ref: str, start: str, at: str) -> Json:

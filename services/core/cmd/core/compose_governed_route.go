@@ -17,7 +17,7 @@ import (
 
 // compose_governed_route.go routes the write of a governed capability to the connector the pack's descriptor names (GW1, A1320, A1330; REQ-EXE-006, REQ-EXE-007, REQ-EXE-004, INV-03, INV-14). The
 // capability set, the connector command and the parameter names are the pack's data (adapter_binding of each capability-descriptor.v3 that declares governed_write); nothing here names an industry, a
-// capability or a system. Every other capability keeps the case Site's Dispatcher and Revalidator. This package imports no adapter: the connector comes from effectsource.
+// capability or a system. A capability that is not governed has no connector, so it is neither revalidated nor sent (A2309). This package imports no adapter: the connector comes from effectsource.
 
 // governedConnector is what the route needs of the connector: the write, the fresh read and the read of the effect that the Outcome verdict is made from.
 type governedConnector interface {
@@ -28,15 +28,13 @@ type governedConnector interface {
 
 var _ governedConnector = (*effectsource.Connector)(nil)
 
-var errGovernedRest = errors.New("cmd/core: the capability is not a governed write and the case Site is not built")
+var errNotGoverned = errors.New("cmd/core: the capability is not a governed write, so there is no connector to revalidate it through")
 
-// governedRoute holds the pack's governed capabilities and the two seams of the others.
+// governedRoute holds the pack's governed capabilities and their two seams.
 type governedRoute struct {
 	caps     map[string]bool
 	dispatch bridge.ConnectorDispatcher
 	reval    bridge.ConnectorRevalidator
-	restD    controller.Dispatcher
-	restR    controller.Revalidator
 }
 
 var (
@@ -46,26 +44,20 @@ var (
 
 // Dispatch implements controller.Dispatcher.
 func (r *governedRoute) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
-	if r.caps[req.CapabilityID] || r.restD == nil {
-		return r.dispatch.Dispatch(ctx, req) // a capability with no binding resolves to NO_ADAPTER_FOR_CAPABILITY: nothing is sent
-	}
-	return r.restD.Dispatch(ctx, req)
+	return r.dispatch.Dispatch(ctx, req) // a capability with no governed binding resolves to NO_ADAPTER_FOR_CAPABILITY: nothing is sent
 }
 
 // Revalidate implements controller.Revalidator.
 func (r *governedRoute) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
-	if r.caps[step.CapabilityID] {
-		return r.reval.Revalidate(ctx, g, step)
+	if !r.caps[step.CapabilityID] {
+		return controller.Revalidation{}, errNotGoverned
 	}
-	if r.restR == nil {
-		return controller.Revalidation{}, errGovernedRest
-	}
-	return r.restR.Revalidate(ctx, g, step)
+	return r.reval.Revalidate(ctx, g, step)
 }
 
 // newGovernedRoute builds the route from the pack's descriptors. A governed capability with no adapter binding is an error (it would have no way to be written, and the gate must not be silently
 // absent). It returns nil when the pack declares no governed capability.
-func newGovernedRoute(ds []contracts.CapabilityDescriptorV3, c governedConnector, restD controller.Dispatcher, restR controller.Revalidator) (*governedRoute, map[string]effectread.Source, error) {
+func newGovernedRoute(ds []contracts.CapabilityDescriptorV3, c governedConnector) (*governedRoute, map[string]effectread.Source, error) {
 	var bound []binding.Descriptor
 	caps := map[string]bool{}
 	effects := map[string]effectread.Source{}
@@ -88,7 +80,7 @@ func newGovernedRoute(ds []contracts.CapabilityDescriptorV3, c governedConnector
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the governed bindings are not consistent: %w", err)
 	}
-	return &governedRoute{caps: caps, dispatch: bridge.ConnectorDispatcher{Table: table, Connector: c}, reval: bridge.ConnectorRevalidator{Connector: c}, restD: restD, restR: restR}, effects, nil
+	return &governedRoute{caps: caps, dispatch: bridge.ConnectorDispatcher{Table: table, Connector: c}, reval: bridge.ConnectorRevalidator{Connector: c}}, effects, nil
 }
 
 // completeGovernedSeams puts the governed route in front of the write seams and hands the verifier the connector for each governed capability. With none of the three connector settings it changes
@@ -134,7 +126,7 @@ func completeGovernedSeamsFor(env Env, src PackSource, sets map[string]packset.S
 	if gap {
 		return s, nil, []string{"execution: verified pack missing"}, nil
 	}
-	route, effects, err := newGovernedRoute(ds, conn, s.Dispatcher, s.Revalidator)
+	route, effects, err := newGovernedRoute(ds, conn)
 	if err != nil {
 		return s, nil, nil, err
 	}

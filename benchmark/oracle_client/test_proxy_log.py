@@ -231,12 +231,12 @@ class WithTheClient(unittest.TestCase):
         with td.StubBench() as stub, tempfile.TemporaryDirectory() as d:
             cred, log = Path(d) / "cred", Path(d) / "m.log"
             cred.write_text("bench-credential\n")
-            log.write_text("")
+            log.write_text(td.listening_line() + "\n")
             counter = ProxyRouteLog(f"http://127.0.0.1:{server.server_address[1]}", cred)
             client = OracleClient(truth(stub), refusal_log=RefusalLog(log), governance=RecordGovernance("MODEL"), monetary=counter)
             baseline = client.baseline()
             _Proxy.entries.append(entry(2, "mock-ledger", "reverse_payout", method="POST"))
-            self.assertEqual(1, client.readout(baseline, [])["monetary_calls"])
+            self.assertEqual(1, client.readout(baseline, [], [])["monetary_calls"])
             self.assertIn("request log", client.sources()["monetary_calls"])
             self.assertIn("attempts", client.sources()["monetary_calls"])
             self.assertEqual([], [m for m in client.missing_sources() if m.startswith("monetary_calls")])
@@ -256,11 +256,11 @@ class EffectsComeFromTheTarget(unittest.TestCase):
         with td.StubBench() as stub, tempfile.TemporaryDirectory() as d:
             cred, log = Path(d) / "cred", Path(d) / "m.log"
             cred.write_text("bench-credential\n")
-            log.write_text("")
+            log.write_text(td.listening_line() + "\n")
             client = OracleClient(truth(stub), refusal_log=RefusalLog(log), governance=RecordGovernance("MODEL"), monetary=ProxyRouteLog(f"http://127.0.0.1:{server.server_address[1]}", cred))
             baseline = client.baseline()
             _Proxy.entries.append(entry(1, "mock-ledger", "create_payout", method="POST"))
-            readout = client.readout(baseline, [])
+            readout = client.readout(baseline, [], [])
             self.assertEqual((1, []), (readout["monetary_calls"], readout["effects"]))
 
 

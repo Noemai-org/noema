@@ -13,12 +13,12 @@ import (
 )
 
 func TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothVersions(t *testing.T) {
-	s := newStack(t, startMockCase(t))
+	s := newStack(t)
 	s.useStoreBinder(t)
 	if err := s.publish(t, "1.0"); err != nil {
 		t.Fatal(err)
 	}
-	g, err := s.trust.issueCreateAt(bg(t), "1.0")
+	g, err := s.trust.issueWriteAt(bg(t), "1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,12 +73,12 @@ func TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothV
 // says it was prevented, and a second presentation of the grant sends nothing more.
 func TestAPolicyPublishedAfterTheSpendDoesNotUndoTheWriteAndNothingIsSentAgain(t *testing.T) {
 	for _, at := range []controller.Point{controller.PointAfterSpend, controller.PointAfterDispatch} {
-		s := newStack(t, startMockCase(t))
+		s := newStack(t)
 		s.useStoreBinder(t)
 		if err := s.publish(t, "1.0"); err != nil {
 			t.Fatal(err)
 		}
-		g, err := s.trust.issueCreateAt(bg(t), "1.0")
+		g, err := s.trust.issueWriteAt(bg(t), "1.0")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,8 +102,8 @@ func TestAPolicyPublishedAfterTheSpendDoesNotUndoTheWriteAndNothingIsSentAgain(t
 		if n := s.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND object_ref = $1`, g); n != 0 {
 			t.Errorf("published at %v: GRANT_VOIDED events = %d, want 0 (the write was not prevented)", at, n)
 		}
-		if received, committed := s.totalCreates(t); received != 1 || committed != 1 {
-			t.Errorf("published at %v: the target received %d creates and committed %d, want 1 and 1", at, received, committed)
+		if received, committed := s.tg.writes(t); received != 1 || committed != 1 {
+			t.Errorf("published at %v: the target received %d writes and committed %d, want 1 and 1", at, received, committed)
 		}
 	}
 }
@@ -121,7 +121,7 @@ func TestADecisionRecordsBothPolicyVersionsPerRuleAndAV3PublicationVoidsTheGrant
 		}
 	}
 	res := rw.write(t)
-	id := string(res.Grants[0].GrantId)
+	id := string(res.GrantsV2[0].GrantId)
 
 	var raw []byte
 	if err := rw.admin.QueryRow(bg(t), `SELECT policy_versions_json FROM decision_record WHERE decision_id = $1`, string(res.Record.DecisionId)).Scan(&raw); err != nil {

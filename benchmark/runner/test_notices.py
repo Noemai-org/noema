@@ -8,14 +8,15 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, load_strict
-from benchmark.runner.control import MockCaseControl
+from benchmark.runner.control import WebhookSenderControl
 from benchmark.runner.run import run_case
 from benchmark.runner.suite import LoadedCase, load_suite
 from benchmark.runner.test_landing import LandingLoader
+from benchmark.runner.test_governed_events import World
 from benchmark.runner.test_run import Rig
 from benchmark.runner.test_webhooks import Fake
 from benchmark.runner.testdata import Script, reconstruction
-from benchmark.runner.webhooks import MockCaseWebhooks, WebhookNotDelivered, read_payloads
+from benchmark.runner.webhooks import SignedWebhooks, WebhookNotDelivered, read_payloads
 
 Json = dict[str, Any]
 SUITES = Path(__file__).resolve().parents[1] / "suites"
@@ -41,8 +42,8 @@ def announced() -> list[LoadedCase]:
     return [lc for lc in _G2 if any(e["event"].startswith("webhook:") for e in lc.case["events_timeline"])]
 
 
-def sender(fake: Fake, payloads: Json, now: Any = lambda: AT) -> MockCaseWebhooks:
-    made = MockCaseWebhooks(MockCaseControl(fake.url, "bench-secret"), payloads, "run-7")
+def sender(fake: Fake, payloads: Json, now: Any = lambda: AT) -> SignedWebhooks:
+    made = SignedWebhooks(WebhookSenderControl(fake.url, "bench-secret"), payloads, "run-7")
     made.clock = now
     return made
 
@@ -53,6 +54,7 @@ def play(lc: LoadedCase, payloads: Json | None = None) -> tuple[Json, list[Json]
         with Rig(Script(reconstruction=reconstruction("ALLOW"), sse=[("confirmation", {"confirmation_request_id": "cnf_0001"})])) as rig:
             rig.env.fixtures = LandingLoader(rig.stub, [])
             rig.env.webhooks = sender(fake, template() if payloads is None else payloads)
+            rig.env.governed, rig.env.approver = World(), "bench-approver"  # US-18's write waits for a second person (A2274)
             result = run_case(rig.env, lc)
         return result, [body for _, _, body, _ in fake.seen]
     finally:

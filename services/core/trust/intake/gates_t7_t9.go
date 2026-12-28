@@ -54,7 +54,7 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return e.t7Missing(ctx, u, err)
 	}
-	e.candidateSetID = tc.SetID
+	e.candidateSetID, e.candidateRefs = tc.SetID, tc.Refs
 	if tc.Resolution != nil {
 		e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
 	}
@@ -94,7 +94,7 @@ func (e *evaluation) t7Stands(ctx context.Context, tc TargetCandidates, err erro
 	if tc.Resolution == nil || tc.ReferenceSlot == "" {
 		return decide.FailStep(ErrBadCandidates)
 	}
-	e.candidateSetID = tc.SetID
+	e.candidateSetID, e.candidateRefs = tc.SetID, tc.Refs
 	e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
 	if tc.Resolution.State == candidaterank.AutoResolved && tc.Resolution.ResolvedRef != "" && tc.Resolution.ResolvedRef == e.intent.TargetRef {
 		return decide.Continue()

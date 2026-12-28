@@ -12,12 +12,12 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "eacaf8f4164b1aaffd263c917e39a44bd8f869fefa9568175a53659cdd6fbd0f"
+      "sha256": "ad133e8b1eb74ba35a7e44777042b029e9c1f3234074a36ad04231183e4e3490"
     },
     {
       "kind": "evidence_mapping",
       "path": "fintech/evidence_mapping/mapping.v1.json",
-      "sha256": "54c1a2652a6d5311f67f308378a04c2c855bd14fe757158ca8af032e00e3bafa"
+      "sha256": "42f5c1d48ca03e87046a39a6aab37bdf6b097129823f0d1f8e3aeefbf661323a"
     },
     {
       "kind": "recon_rules",
@@ -31,33 +31,23 @@
     },
     {
       "kind": "action_graph",
-      "path": "fintech/graph/g2_escalate.json",
-      "sha256": "eb765ae6fd98a889e52ad777b3f7b7b961b23c000402db49b17d4db7b37e71da"
-    },
-    {
-      "kind": "action_graph",
-      "path": "fintech/graph/g3_complaint.json",
-      "sha256": "5c53952e59d1214e5378adb8e0ffa77f168e0733264425f230163b78cc1e0b2d"
-    },
-    {
-      "kind": "action_graph",
       "path": "fintech/graph/g4_reverse.json",
-      "sha256": "8078a22186b986ff54709074c9f2d6f37018a04bedb2658e2937cbc48f505e33"
+      "sha256": "25a7de73d90a88dfc74d72817544ca6f315eaeeabd564e6a4ac8a3bc8aba5128"
     },
     {
       "kind": "action_graph",
       "path": "fintech/graph/g5_refund.json",
-      "sha256": "36e9ef93ba708e18c10b864b02249acedc0ff8c33f8a6cec5c04ff47259c5a88"
+      "sha256": "297d585418c805cc97995df8d10296be50999462c7a9c1cde2ca60b9772641d3"
     },
     {
       "kind": "action_graph",
       "path": "fintech/graph/g6_hold.json",
-      "sha256": "3c644ec626b6b274baa0c00d02f06deb7e78464f33829948e2f91d281a43fab3"
+      "sha256": "7b8d50ec52ec17d2ab6f29849363a294ede675704455753c1ec6f8d44867459b"
     },
     {
       "kind": "packet_labels",
       "path": "fintech/labels/packet_labels.json",
-      "sha256": "92457f57dc8f936d92db6b7b8c86d5d9785b1f0ae0b201d82545e5e7fa103f35"
+      "sha256": "ede19b99eac4e68abd4b4afa320ab1684ee7448313a33893a922dea550faf1df"
     },
     {
       "kind": "explanation_templates",
@@ -67,7 +57,7 @@
     {
       "kind": "explanation_templates",
       "path": "fintech/templates/en-NG.json",
-      "sha256": "8f2b8a84d882f37da871c5a5d3d93f0a97f18999e100971dd67dff84a62385b9"
+      "sha256": "05f08d073c9251a66de287ea730d7dc9e35ab47b710852c4d5dc31271d3ee2a5"
     },
     {
       "kind": "limits",
@@ -102,7 +92,7 @@
     {
       "kind": "limits",
       "path": "fintech/limits/trust_limits.json",
-      "sha256": "ee26204c5f2abb7abf4bb006285c242dd3b71d172147a591e00a8b35730a2fb9"
+      "sha256": "f3a9a785c21721d9f702282fcb3a0c9471d7d38ce6595402e1d8a5f25f77aebf"
     },
     {
       "kind": "limits",
@@ -120,11 +110,6 @@
       "sha256": "a5829558103d488243a11b31a7ff883fb72d53dea043112e120bc202227a2dfd"
     },
     {
-      "kind": "priority_routing",
-      "path": "fintech/routing/priority_routing.v1.json",
-      "sha256": "cdac3b2d7eadadb1284b12f641cd7897274620f6f0c560d9be4116965ce897ab"
-    },
-    {
       "kind": "party_matcher",
       "path": "fintech/lexicons/party_matcher.json",
       "sha256": "f25ced415656da1f9fd506d203125ea93248ab399cc068a7597205ca9ee2c242"
@@ -132,7 +117,7 @@
     {
       "kind": "explanation_vocabulary",
       "path": "fintech/explanation/vocabulary.json",
-      "sha256": "655226c7f390828ae3d53055be5c4c227ceec2dce78654155c8306613f2570ae"
+      "sha256": "e1f74665637fc6f177f1c7df930239214750f0f03ddd8074abb486b43c677f4f"
     }
   ]
 }
