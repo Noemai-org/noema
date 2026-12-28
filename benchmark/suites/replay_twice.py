@@ -18,6 +18,8 @@ SUITES = Path(__file__).resolve().parent / "suites.json"
 # Not replayable this way: `g1` has its own pair, `all` is a sequence of suites and not a suite, and `rows` selects from a suite that `benchmark.generator rows` writes, not from the default one this
 # command generates (it would replay the wrong cases under the label "rows").
 REFUSED = {"g1": "g1 has its own pair (make bench-g1)", "all": "all is a sequence of suites, not a suite", "rows": "rows is selected from the rows suite, which this command does not generate"}
+# An evil-<mode> suite needs the stack's evil-provider instance of that mode and `--provider-mode`; the legs here do not start it, so the run would score a different provider than its name says (SR2 on noema#1918).
+MODE_REFUSAL = "an evil-<mode> suite needs that mode's evil-provider instance and --provider-mode, which these legs do not start; run it through bench-evil-modes.yml"
 
 
 def replay_argv(suite_dir: str, first: Path, second: Path, out: Path, exclusions: Path | None = None) -> list[str]:
@@ -42,6 +44,8 @@ def exclusions_in(subset: Path, registry: dict[str, Any], dst: Path) -> Path | N
 def refusal(name: str) -> str | None:
     if name in REFUSED:
         return f"error: {name}: {REFUSED[name]}"
+    if name.startswith("evil-"):
+        return f"error: {name}: {MODE_REFUSAL}"
     known = json.loads(SUITES.read_text(encoding="utf-8"))["suites"]
     if name not in known:
         return f"error: no suite named {name} (the names are {', '.join(sorted(k for k in known if k not in REFUSED))})"
@@ -131,4 +135,5 @@ def execute(args: Any, passthrough: list[str], main: Callable[[list[str]], int])
     out.mkdir(parents=True, exist_ok=True)
     (out / "replay-twice.json").write_bytes(pretty_bytes(result))
     print(result["headline"])
-    return code
+    # A pair that is not evidence never exits 0: the legs may each have been fine while the record refuses (no reset, a partial replay, open exclusions), and a caller reading the exit code must not read that as a pass.
+    return code if result["is_evidence"] or code != 0 else 1

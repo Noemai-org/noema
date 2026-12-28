@@ -127,3 +127,23 @@ Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` wa
 - No dispatch has run yet: workflow_dispatch cannot start a new workflow from a branch, and the stack run needs a person to give `max_body_bytes` (Founder-only; no default). A dispatch with `max_body_bytes` unset is refused (exit 2).
 - `g1` is not run by `all` (bench-g1-stack.yml runs it); the host `bench-g1` path still ends NOT RUN honestly.
 - Proof it can fail: see the PR body.
+
+# Session 2026-12-28 · BEN-29 · BO1: review sweep on noema#1918
+
+Merged `origin/main` (EXE-16 replaced the mock-case log capture with `target_log` / `--target-log`; `replay_twice.py` and its test follow that, same contract, one commit, 24 tests pass).
+
+| Finding (reviewer, date) | State at the current head | Resolution |
+|---|---|---|
+| SR2 12-27 09:55, 1 to 8 (subset diff, reset recorded, upload paths, stale run IDs, names, log capture, tests, `0 of 0`) | fixed; SR2 confirmed | red `2e5d55667` run 52027005846, green `36d60b272` run 52027351986 |
+| SR2 12-27 17:45, new 2: a pair that is not evidence exits 0 | fixed, red first | red commit with `test_no_reset_is_never_evidence_even_when_the_replay_is_identical` now wanting `[1]`; green: `execute` returns 1 when the record refuses and the legs exited 0 |
+| SR2 new 3: `evil-<mode>` suites replayed without their mode | fixed by refusal (exit 2), red first | `MODE_REFUSAL`; `Refusals` tests; run them through `bench-evil-modes.yml` |
+| SR2 new 1, second half: the Result step reads `<suite>/suite-run.json` and prints "no readable record" for a good pair | fixed, red first | `bench_suites_result.py --twice` reads `replay-twice/replay-twice.json` (evidence true, run IDs `<id>-a`/`<id>-b`, selected > 0); the workflow passes `--twice` when `twice` is set; `TwiceRecord` tests and `test_a_replay_twice_dispatch_is_judged_on_the_pairs_own_record` |
+| SR2 new 1, first half: the legs must run through the stack | OPEN, not fixed (see below) | none |
+| SR2 condition 3: a stack-level pair, green, and the same with a planted fault (A2323) | OPEN: cannot exist before merge | after merge a dispatch (`bench-suites`, `twice: true`) needs a stack and a body limit (Founder) |
+| SR2 non-blocking: job limit for two full legs | OPEN, not changed (`timeout-minutes: 60`); add a length input as in `bench-stack-suite.yml` | follow-up, BO1 |
+| SR2 non-blocking: pinned `rows` refusal | exists (`test_replay_twice_execute.py:214`); `rows` joins `suites.json` with #1923 | none |
+| Codex 12-27 (twice): clean legs, same commit and config, full results compared, missing or partial leg is a hard failure, a real dispatch | answered: reset recorded and required per leg, the replay is over every selected case, a missing or partial leg is NOT_RUN or exit 1; a real dispatch is the post-merge step | OPEN: BO1 after merge |
+| SR 12-27 20:44: counting read | not read at this head | OPEN: SR |
+
+## New gap found in this sweep (not SR2's): `tools/ci/bench_stack_run.sh` is stale against the ledger target
+After EXE-16 the bench stack has no `mock-case` service: the runner takes `--target-log` and `tools/ci/ledger_stack.sh runner <log>` supplies its target arguments, and the stack needs `bench-ledger.yml`, `bench-ops.yml`, `bench-gw1-ops.yml`, the `vellum` profile and the qualification step (see `bench-stack-suite.yml`). `bench_stack_run.sh`, `make bench-stack-run` and the non-`twice` paths of `bench-suites.yml` still pass `--bench-url http://mock-case:8091` and `--mock-case-log`, so a dispatch would end at the stack start. Nothing in the repository's tests starts the stack, so no test here can show it. The two ways to close it: (a) rebuild `bench_stack_run.sh` on `bench-stack-suite.yml`'s steps, or (b) drop it and make `bench-suites.yml` and the replay-twice legs call `bench-stack-suite.yml`. That is a design choice: OPEN: BO1 (parent) to choose, then a real-stack dispatch after merge; until then no replay-twice or `all` stack evidence exists and none is claimed.

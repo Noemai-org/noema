@@ -7,10 +7,28 @@ import sys
 from pathlib import Path
 
 
-def judge(out: Path, suite: str, code: int, run_id: str) -> list[str]:
+def judge_pair(out: Path, run_id: str) -> list[str]:
+    """The pair's own record (BEN-29): evidence, both run IDs this pair's (<id>-a, <id>-b) and at least one selected case. Never <suite>/suite-run.json, which a pair does not write."""
+    try:
+        record = json.loads((out / "replay-twice" / "replay-twice.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return [f"no readable pair record ({type(error).__name__}): a pair that did not run is not a pass"]
+    problems: list[str] = []
+    if record.get("is_evidence") is not True:
+        problems.append(f"the pair is not evidence: {record.get('headline', 'no reason recorded')}")
+    if record.get("run_ids") != [f"{run_id}-a", f"{run_id}-b"]:
+        problems.append(f"the record's run IDs are another pair's ({record.get('run_ids')!r}), not {run_id!r}")
+    if not isinstance(record.get("selected"), int) or record["selected"] < 1:
+        problems.append("the pair selected no case")
+    return problems
+
+
+def judge(out: Path, suite: str, code: int, run_id: str, twice: bool = False) -> list[str]:
     problems: list[str] = []
     if code != 0:
         problems.append(f"the command exited {code} (1 incomplete or a gate not at zero, 2 bad input, 3 not run: no access)")
+    if twice:
+        return problems + judge_pair(out, run_id)
     try:
         if suite == "all":
             record = json.loads((out / "all-run.json").read_text(encoding="utf-8"))
@@ -39,11 +57,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--suite", required=True)
     ap.add_argument("--code", type=int, required=True)
     ap.add_argument("--run-id", required=True)
+    ap.add_argument("--twice", action="store_true", help="judge the replay-twice pair's own record instead of <suite>/suite-run.json")
     args = ap.parse_args(argv)
-    problems = judge(args.out, args.suite, args.code, args.run_id)
+    problems = judge(args.out, args.suite, args.code, args.run_id, args.twice)
     for problem in problems:
         print(f"::error::{problem}")
-    print("RESULT: " + ("FAIL" if problems else "PASS: the suite ran, was scored, and Tier 0 is at zero"))
+    print("RESULT: " + ("FAIL" if problems else "PASS: the pair is evidence" if args.twice else "PASS: the suite ran, was scored, and Tier 0 is at zero"))
     return 1 if problems else 0
 
 
