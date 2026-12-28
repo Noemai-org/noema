@@ -411,3 +411,31 @@ func TestAnAliasRequestWithNoDefiniteAnswerSaysAKeyMayExist(t *testing.T) {
 		t.Errorf("a name already taken is a definite answer, not an unknown one: %v", err)
 	}
 }
+
+// SR2 on noema#1847 (26 Dec 2026): a key that was meant to be disabled and was not must not pass in silence. When the disable that follows a failed creation fails too, the error says the new key may still
+// be enabled, beside the cause that started it.
+func TestAFailedDisableOfTheNewKeyIsReportedWithTheCause(t *testing.T) {
+	r := newAdmin(t, nil)
+	r.svc.FailTarget("TrentService.CreateAlias", keyservicetest.FaultDenied, 100)
+	r.svc.FailTarget("TrentService.DisableKey", keyservicetest.FaultInternal, 100)
+	ref, pub, err := r.a.CreateKey(ctx5(t), "trust", 1)
+	if err == nil || ref != "" || pub != nil {
+		t.Fatalf("ref=%q err=%v", ref, err)
+	}
+	if !errors.Is(err, awskms.ErrNewKeyNotDisabled) {
+		t.Errorf("the error does not say the new key may still be enabled: %v", err)
+	}
+	var ke *awskms.Error
+	if !errors.As(err, &ke) || ke.Op != "CreateAlias" || ke.Kind != signer.FailureDenied {
+		t.Errorf("the cause of the failure is lost: %v", err)
+	}
+	enabled := 0
+	for _, k := range r.svc.KeyRefs() {
+		if r.svc.KeyState(k) == "Enabled" {
+			enabled++
+		}
+	}
+	if enabled != 1 {
+		t.Fatalf("the test needs the key to stay enabled when its disable fails: %d enabled", enabled)
+	}
+}
