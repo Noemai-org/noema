@@ -10,7 +10,7 @@ from typing import Any
 
 from benchmark.contracts import pretty_bytes
 from benchmark.suites.archive import archive_previous
-from benchmark.suites.capture import CaptureFailed, mock_case_log, supplies_log, with_log_argument
+from benchmark.suites.capture import CaptureFailed, supplies_log, target_log, with_log_argument
 from benchmark.suites.g1 import accept_named_exclusions, reset_and_up, run_g1
 
 EXCLUSIONS = Path(__file__).resolve().parent.parent / "replay" / "open_exclusions.json"
@@ -101,12 +101,12 @@ def execute(args: Any, passthrough: list[str], main: Callable[[list[str]], int])
         if supplies_log(passthrough):  # an externally captured log: no local Compose capture at all
             return accept_named_exclusions(leg_out, main(argv + ["--"] + passthrough), exclusions)
         try:
-            with mock_case_log(out / "logs" / f"{leg}-mock-case.log") as log:  # beside the leg directories, as the G1 pair does
+            with target_log(out / "logs" / f"{leg}-target.log") as log:  # beside the leg directories, as the G1 pair does
                 return accept_named_exclusions(leg_out, main(argv + ["--"] + with_log_argument(passthrough, log)), exclusions)
         except CaptureFailed as error:
             print(f"NOT RUN: leg {leg}: {error}", file=sys.stderr)
             if not (leg_out / "suite-run.json").is_file():
-                main(argv + ["--"] + [a for a in passthrough if a != "--mock-case-log"])  # no log, so the runner records NOT RUN itself
+                main(argv + ["--"] + [a for a in passthrough if a != "--target-log"])  # no log, so the runner records NOT RUN itself
             return 3
 
     def run_replay(first: Path, second: Path, replay_out: Path) -> int:
