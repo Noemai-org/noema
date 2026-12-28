@@ -20,10 +20,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
@@ -76,10 +74,7 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'T')`, confTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +91,16 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 		t.Fatalf("the request: %v", err)
 	}
 	if err := testpg.StorePacket(ctx, admin, trust, confTenant, confRequestID); err != nil {
+		t.Fatal(err)
+	}
+	// The request's binding covers its packet (TRU-15): the writer knows the packet before the request, this rig only after it, so it sets the hash as the owner of the table.
+	if err := admin.QueryRow(ctx, `SELECT packet_hash FROM approval_packet WHERE tenant_id = $1 AND confirmation_request_id = $2`, confTenant, confRequestID).Scan(&b.PacketHash); err != nil {
+		t.Fatal(err)
+	}
+	if h, err = confirm.BindingHash(b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `ALTER TABLE confirmation_request DISABLE TRIGGER USER; UPDATE confirmation_request SET approval_packet_hash = '`+b.PacketHash+`', binding_hash = '`+h+`'; ALTER TABLE confirmation_request ENABLE TRIGGER USER`); err != nil {
 		t.Fatal(err)
 	}
 	r := &dbRig{iss: edgetest.NewIssuer(t), admin: admin, events: &countingEvents{}}

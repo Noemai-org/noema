@@ -4,6 +4,7 @@ package controlplane_test
 // transaction; a scope never touches the tenant switch or another scope; engaging twice is allowed and the repeat writes no new Record row (A866).
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
@@ -98,5 +99,16 @@ func TestOnlyTheKnownScopeKindsEngageAndAnUnidentifiedCallerWritesNothing(t *tes
 	}
 	if n := len(w.events(tenantA)); n != 0 {
 		t.Fatalf("%d events, want none", n)
+	}
+}
+
+// As TestAnActWithoutACallersDeadlineIsMadeAndRecorded, for a scope (REQ-EXE-008, REQ-OPS-002).
+func TestEngagingAScopeWithoutACallersDeadlineIsMadeAndRecorded(t *testing.T) {
+	w := newWorld(t)
+	if err := w.sw.Engage(context.Background(), tenantA, corr, principalScope, admin); err != nil || !w.engaged(tenantA, principalScope) {
+		t.Fatalf("engage: %v; engaged %v, want engaged", err, w.engaged(tenantA, principalScope))
+	}
+	if got := kinds(w.events(tenantA)); !equal(got, []string{"KILL_SWITCH_CHANGED"}) {
+		t.Errorf("events = %v; want one KILL_SWITCH_CHANGED", got)
 	}
 }

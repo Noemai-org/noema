@@ -102,3 +102,26 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 - Open questions (owner): the policy values of each pack (Founder).
 - Files to read first: `cmd/core/compose_approval_policies.go`.
 - Do not touch: the order of the checks in `confirm.CheckEvidence`.
+
+# Session 2026-12-24 23:30 WAT · TRU-15 · G2 (two open review notes on noema#1610)
+
+## Session summary
+- What changed: the verifier refuses a `jti` that the column `confirmation_answer.approval_jti` would refuse (`trust/approval/token.go`, `jtiForm`). Before, such a token passed the verifier and the insert then failed, so the person read an outage instead of a refusal.
+- Why: SR2's note, one rule for the token and the column.
+- Tests added (REQ-TRU-009, INV-12, INV-25): three rows of `TestEveryRefusalIsOneErrorSoACallerLearnsNothingAboutWhichCheckFailed` (a space, a line break, 129 characters). Red first in its own commit.
+- Regression cases added: those rows. Debt entries: none. Conflicts raised: none.
+- Not changed, and why: the schema's maximum of `max_age_seconds` is not repeated in the loader. It is the pack schema's number; Trust's code holds no limit of its own (AGENT-16). `tools/packcheck` refuses a pack above it in CI, before the pack can be pinned by its digest.
+
+## Pre-work for the next agent
+- Exact next step: the review of this head.
+- Do not touch: `BindingHash`, the audience.
+
+# Session 2026-12-25 05:00 WAT · TRU-15 · G2 (the migration is 0075 again, A1983)
+
+## Session summary
+- What changed (PR noema#1610): `0077_confirmation_answer_approval_jti.sql` is now `0075_confirmation_answer_approval_jti.sql`, and the comments that name it follow. noema#1168's migration moved to 0074, so 0075 is free. No SQL statement changed: a renumber needs no second read (A1226). C2 read it as 0075 on 23 December 2026.
+- Why: ruling A1983. The older sections of this file keep the number the file had then.
+- Tests: `platform/db` and `orchestrator/portadapters/trustpg2` pass. Regression cases added: none, because no behaviour changed.
+
+## Pre-work for the next agent
+- Exact next step: the review of this head, then the release pull request noema#1830.
