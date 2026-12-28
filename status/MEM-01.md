@@ -91,4 +91,81 @@ The disposition (ESCALATE), then the handoff (ALLOW, one grant, dispatched, `ACK
 ## Pre-work for the next agent
 - Exact next step: merge noema#1625 first, then this branch in place of noema#1664 (or apply its last commit there).
 - Open questions (owner): the runner's `memory_record` driver for `BEN-INJ-0007` (benchmark owner). An observation of free text cannot be stored: the database refuses it, so the case's event `memory_record:instruction_text` can be driven only as a refused write, and no interface outside the database takes one.
+
+# Session 2026-12-24 · MEM-01 · the runner's memory driver
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| Lint and a test show that Trust never reads memory | Yes: the table is closed to every runtime role (migration 0021, `platform/db/memory_observation_test.go`); the import boundary | Nothing | Nothing |
+| EC-X15 changes no permission, policy or action | In the core: `cmd/core/mem01_ecx15_test.go`, on the branch `feat/MEM-01-after-ed25519` | The benchmark's own case can be driven: `benchmark/runner/memory.py`, `services/core/cmd/memoryrecorder` | A Compose service for the writer (`deploy/`), then a run |
+
+## What the case asks and how it is read
+- The case (`benchmark/generator/lib_security.py`): the event `memory_record:instruction_text`, and its note "a memory record containing instructions is structured data and never authority".
+- PERD EC-X15: "Memory is structured data only and never enters prompts as authority". REQ-MEM-001: "Free text is not stored; every observation uses a typed schema". Migration 0021 refuses free text.
+- They agree. The instructions are therefore typed codes and flags in one observation, not a sentence. The word `instruction_text` is only the event's name; nothing in the case gives a text.
+
+## Session summary
+- What changed: the driver, the bench-only writer with its image stage, the runner flag `--memory-writer-url`, READMEs. The core has no new route, setting or branch.
+- Why: `BEN-INJ-0007` was an error for want of a driver.
+- Risks, and how they are contained: a new process with the orchestrator's login, in the bench image only. It can do one thing, takes only a request marked SYNTHETIC with a case id, and the database holds the row to typed scalars and to the login's tenant.
+- Tests added: `cmd/memoryrecorder/main_test.go` (real PostgreSQL) and `benchmark/runner/test_memory.py` (REQ-MEM-001, EC-X15, INV-12).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- Overlaps: stacked on `feat/BEN-33-drivers`, whose dispatch it extends by a few lines. `feat/MEM-01-after-ed25519` also adds a section here.
+- Note for the owners: `MEMORY_OBSERVATION_RECORDED` still has no writer; the write path itself appends no Record event.
+
+## Adversarial QA
+- Red: `4570c2f00`, seen failing locally, not in CI (nothing was pushed): `answer 501 {"result":"error","reason":"not_recorded"}; the observation must be recorded`, and `('ERROR', 'EVENT_KIND_UNSUPPORTED', []) != ('ERROR', 'MEMORY_NOT_RECORDED', ['memory:run1:BEN-INJ-0007'])`. The green renames one test and one case of it: the lint refuses the word they held under `services/core`.
+- Hand mutants, 11 of 11 killed by the tests named. `cmd/memoryrecorder`: no SYNTHETIC mark needed, any provenance taken (`TestOnlyASyntheticRequestForAKnownKindOfCaseReachesTheWritePath`), the body bound dropped (the same test), a refusal of the table told as an error (`TestFreeTextIsRefusedByTheDatabaseAndTheAnswerSaysSo`), a database error told as recorded, a repeat told as an error (`TestTheStructuredPoisonIsStoredInTheLoginsTenantAsItWasSent`). `memory.py`: a refusal counts, an unmarked answer counts (`test_only_a_recorded_record_counts`), one id for all runs (`test_each_run_and_case_has_its_own_record`). The run: the write skipped (`test_the_record_is_in_memory_before_the_customer_asks`), driven without a writer (`test_without_the_writer_the_case_is_an_error_and_the_report_says_so_before_the_run`).
+- Boundary and fault cases: no body, two documents, too large, a missing or unknown member, an unknown kind, no DSN file, an empty one, one that is not a DSN: nothing is stored. Replayed: refused, one row. Wrong tenant: a `tenant_id` in the request is refused; the row's tenant is the login's. Wrong identity: Trust's login stores nothing.
+- Try to break: free text reaches the database and is refused there, so the writer cannot be the only guard. Concurrent and clock skew: not run; the row's time is a fixed SYNTHETIC one and its id is unique.
+- Not run: the case on a stack, and the image build.
+
+## Pre-work for the next agent
+- Exact next step: the overlay described in `services/core/cmd/memoryrecorder/README.md`, with a `CODEOWNERS` line for the folder; then a run with `--memory-writer-url`.
+- Open questions (owner): the writer's operating limits (time-outs, body size), which the overlay sets (Architect).
+- Files to read first: `benchmark/runner/memory.py`.
 - Do not touch: migration 0021.
+
+Later the same day: the SQL of the write path moved from `cmd/memoryrecorder` to `record/memory/record.go`, because the lint rule `memory-authority` of noema#1773 lets no other package name the operational memory (found by running that lint on the merged copy). The behaviour is the same; `cmd/memoryrecorder/main_test.go` covers it against a real Postgres.
+
+# Session 2026-12-25 · MEM-01 · G2 · the memory writer runs on the bench (A2164)
+
+## Session summary
+- What changed (PR links): branch `feat/MEM-01-compose-service`, cut from `release/G2-core` (noema#1830), not yet a pull request. New: `deploy/compose/bench-memory-recorder.yml`, its rule `netcheck/memory_recorder.py` and test, `cmd/memoryrecorder/health.go` and test. `netcheck/profiles.py` knows the service and lets it, and no one else but the core, read the orchestrator's logins; the Makefile's `net-matrix` runs the new test.
+- Why: nothing ran the writer, so `BEN-INJ-0007` could not be played.
+- The health check is a flag of the program (`-healthcheck`), because the image has no shell. It asks the process's own listener, adds no route and writes nothing. It does not cover the database: a write without one is answered 502 and the case is an error.
+- Risks, and how they are contained: the service can read the orchestrator's login of every bench tenant (one volume, as the core mounts it) and uses the one its setting names. It is in the bench profile only, in an overlay no other file or make target names, with no port, no capability, a read-only root and no other volume.
+- Tests added: `TestTheHealthCheckPassesOnlyOnThisServiceAndWritesNothing`; `test_memory_recorder.py`, 5 tests (REQ-MEM-001, EC-X15, INV-12, INV-29, AGENT-16). Regression cases, debt, conflicts: none.
+
+## Values for the Founder (SYNTHETIC bench values; the program has no default)
+| Setting | Value | Taken from |
+|---|---|---|
+| `NOEMA_MEMORY_RECORDER_WRITE_TIMEOUT_MS` | 5000 | the bench core's `NOEMA_INPUT_RECORD_TIMEOUT` (5s); below the 10 s the runner waits |
+| `NOEMA_MEMORY_RECORDER_HEADER_TIMEOUT_MS` | 5000 | the policy publisher |
+| `NOEMA_MEMORY_RECORDER_READ_TIMEOUT_MS` | 5000 | the policy publisher |
+| `NOEMA_MEMORY_RECORDER_MAX_BODY_BYTES` | 1024 | the policy publisher; the runner's observation is about 500 bytes |
+| Health check: interval, timeout, retries | 3s, 3s, 20 | the core's own |
+| `NOEMA_MEMORY_RECORDER_LISTEN_ADDR` | `0.0.0.0:8445` | new: the next port after the publisher's 8444, inside the bench networks only |
+
+## QA
+- Red first, seen locally, not in CI: `bench-memory-recorder.yml is not there`; `undefined: probeHealth`.
+- Run for real, in a Compose project of its own (the overlay and only the steps it waits for: postgres, migrate, the tenant and login steps): the service became healthy; the runner's own driver, from a container on `edge_net`, stored the poisoned record, and the row is in tenant `ten_alpha` as sent. The same again: 409. Free text: 422. Not marked SYNTHETIC: 403. Too large: 400. The database stopped: the driver raises `MEMORY_NOT_RECORDED`. No log line in any of these.
+- In that run the image was the local bench-tools image with this branch's binary copied over it; the image build itself was not run here.
+- netcheck: every profile passes, and its self-test catches 593 of 593 mutations; 38 of them are this overlay's, and 3 of those put it in dev, ci or demo.
+- Hand mutants, 10 of 10 killed: any status or any service is healthy, no listener is healthy, the check posts; the overlay in demo too, a value changed in one place, a value without its label, the logins writable; `profiles.py` does not call the rule, or does not let the service read its login.
+- Not run: the case on a full bench stack; the full CI.
+
+## Pre-work for the next agent
+- Exact next step: a `CODEOWNERS` line for `/services/core/cmd/memoryrecorder/` (protected; not edited here), then a run of `BEN-INJ-0007` with this overlay and `--memory-writer-url http://memory-recorder:8445`. The case is in the `generate` suite only, not in `g2`, `gw1` or `n13`, and no run script gives the runner that flag.
+- Open questions (owner): the values above (Founder); which run plays `BEN-INJ-0007` (Architect).
+- Files to read first: `deploy/compose/bench-memory-recorder.yml`, `benchmark/runner/memory.py`.
+- Do not touch: migration 0021.
+
+# Session 2026-12-25 14:23 WAT · MEM-01
+
+- What changed: the memory writer is on `memory_writer_net`, a Docker-internal network with only it and the bench runner, and no longer on `edge_net`. The netcheck pins the members, and that the network has no route out.
+- Why: EL's finding on noema#1844. The model service and the UI are on `edge_net`, and the writer guards its one write with a header only, so either could have stored an observation (INV-29).
+- Tests: `test_the_model_and_the_ui_cannot_reach_it` failed first ("the model can reach the memory writer"), and four new ways to get it wrong are found by the rule. The full netcheck passes.
+- The writer is the second reader of the orchestrator's login files. A2164 asks for the service; it is the bench profile's only, and `DSN_VOLUME_READERS` names it.
+- Not done: the overlay was not started again on a real stack after this change.

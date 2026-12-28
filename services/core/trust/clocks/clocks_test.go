@@ -150,3 +150,10 @@ func TestPhaseIsMonotoneInTime(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAnchorBeforeTheEpochIsNoAnchor(t *testing.T) { // INV-16: a time that cannot be one is never subtracted from
+	a := int64(-1)
+	if st, err := clocks.Evaluate(clock(contracts.ClockV1LabelSYNTHETIC), &a, 5_000, quarter); err == nil {
+		t.Errorf("an anchor of -1 gave %+v", st)
+	}
+}

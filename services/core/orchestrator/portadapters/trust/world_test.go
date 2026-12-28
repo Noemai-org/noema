@@ -44,7 +44,7 @@ func tctx(t testing.TB) context.Context {
 
 func fintechPack(t testing.TB) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

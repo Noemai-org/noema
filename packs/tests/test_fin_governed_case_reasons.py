@@ -45,14 +45,16 @@ class GovernedStepsCarryACaseReason(unittest.TestCase):
             self.assertIn("reason_code", command.get("drop", []), g)
 
 
-class WriteNodesCanNameAnEscalationQueue(unittest.TestCase):
-    """A1400 follow-up (GW1; REQ-TRU-010, A660): an escalation of a write node names its queue from the clock phase of the node's trust profile, so a profile with no clock leaves an ESCALATE of that node with no queue
-    and the investigation unavailable. Red first: the three write nodes' profiles list none."""
+class AnEscalationOfAnyNodeHasAConsoleQueue(unittest.TestCase):
+    """REQ-TRU-010, A660, A2309: the queue of an escalation was named by the clock phase of the node's trust profile. The pack has no clock now, so the console's queue comes from the pack's handoff routes
+    alone, and no profile names a clock the pack does not have."""
 
-    def test_the_trust_profile_of_each_write_node_lists_the_pack_clock_the_investigate_node_lists(self):
-        profiles = {t["profile_id"]: t for t in PACK["trust_profiles"]}
-        nodes = {n["node_id"]: n for n in PACK["intent_nodes"]}
-        want = profiles[nodes["fin.payments.exception.investigate"]["trust_profile"]]["clocks"]
-        self.assertTrue(want)
-        for name in ("fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold"):
-            self.assertEqual(profiles[nodes[name]["trust_profile"]]["clocks"], want, name)
+    def test_the_pack_routes_nothing_runnable_to_a_queue_it_allows(self):
+        routes = {r["reason_code"]: r["owner_queue"] for r in PACK["handoff_routes"]}
+        self.assertIn("NO_RUNNABLE_CAPABILITY", routes)
+        self.assertLessEqual(set(routes.values()), set(PACK["routing_allowlist"]))
+
+    def test_no_profile_names_a_clock(self):
+        self.assertEqual([[]] * len(PACK["trust_profiles"]), [t["clocks"] for t in PACK["trust_profiles"]])
+
+

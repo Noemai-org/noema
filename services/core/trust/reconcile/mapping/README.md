@@ -16,7 +16,8 @@ The reconciliation rule set speaks in its own words, for example an entity with 
 
 - `Parse(data, ruleSet, sources, expected, limits, opts...)` in `mapping.go`; `ScopeFromDescriptors` (`scope.go`); lists and target versions (`lists.go`, `target_versions.go`).
 - A boolean value form (`any_of`, `where`, `bool_value`) per the A826 step 1 commit message in `git log`.
-- Tests: `mapping_test.go`, `boolean_test.go`, `lists_test.go`, `scope_test.go`, `target_versions_test.go`.
+- A comparison on that form (`same_as`: `where` and `fields`, each member with its kind `integer` or `string`), in `same_as.go` (A2313, OD-P-327). The field is set only when one element matches the field's own `where`, one other element matches the second `where`, and every named member is known and equal in both. Example: a compensation of the same amount and unit as its original. A smaller, larger, split or unknown one leaves the field unset.
+- Tests: `mapping_test.go`, `boolean_test.go`, `same_as_test.go`, `lists_test.go`, `scope_test.go`, `target_versions_test.go`.
 
 ## What is not done
 

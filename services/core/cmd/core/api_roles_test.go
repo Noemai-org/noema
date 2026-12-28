@@ -33,6 +33,6 @@ func TestEachRouteAdmitsExactlyItsRole(t *testing.T) {
 		}
 	}
 	if string(session.RoleEndUser) != packEndUserRole {
-		t.Errorf("the end user's wire role is %q; the pack's role file gives the case-opening capability to %q", session.RoleEndUser, packEndUserRole)
+		t.Errorf("the end user's wire role is %q; the pack's role file gives the remedy to %q", session.RoleEndUser, packEndUserRole)
 	}
 }

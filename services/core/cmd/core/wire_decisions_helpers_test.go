@@ -24,7 +24,7 @@ func decEnv(t *testing.T, over map[string]string) Env {
 	t.Helper()
 	dir := t.TempDir()
 	writeKey(t, dir, "core-trust.ed25519.1.key", strings.Repeat("c3", 32), 0o400)
-	m := envMap{EnvTrustDBTimeout: "1000", EnvTrustGrantLifetimeMS: "7000", EnvTrustRecordLifetimeMS: "8000", EnvTrustTxTimeoutMS: "900", EnvTrustEscalationGraph: syntheticEscalationGraph,
+	m := envMap{EnvTrustDBTimeout: "1000", EnvTrustGrantLifetimeMS: "7000", EnvTrustRecordLifetimeMS: "8000", EnvTrustTxTimeoutMS: "900",
 		EnvTrustKeyDir: dir, EnvTrustKeyMaxActive: "2"}
 	for k, v := range over {
 		if v == "<unset>" {
