@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-FINTECH = ROOT / "packs" / "fintech_v1.json"
+FINTECH = ROOT / "packs" / "fixtures" / "workitems" / "fintech_v1.json"  # a pack with a CONFIRM rule and writes that are not governed (A2309: the shipped pack has neither)
 SCHEMAS = ROOT / "contracts" / "schemas"
 
 

@@ -5,7 +5,7 @@ Written before the code and seen failing. Names ENV-21, A966, A1639."""
 import unittest
 from typing import Any
 
-from benchmark.oracle_client.target_effects import merged_effects, projected_effects
+from benchmark.oracle_client.target_effects import projected_effects
 from benchmark.scoring.judge import judge
 from benchmark.scoring.testdata import REGISTRY, TX1, clean_result, make_case, make_oracle
 
@@ -35,12 +35,11 @@ class Projection(unittest.TestCase):
     def test_the_projection_is_additive_with_no_capping_or_reconciliation(self) -> None:
         mine = projected_effects([row(HOLD, "TX1", 3)], ["fin.transaction:TX1"])
         self.assertEqual(mine[0]["count"], 3)
-        existing = [{"capability": HOLD, "target": "fin.transaction:TX1", "count": 2}, {"capability": "other", "target": "t", "count": 1}]
-        self.assertEqual(merged_effects(existing, mine), [{"capability": HOLD, "target": "fin.transaction:TX1", "count": 5}, {"capability": "other", "target": "t", "count": 1}])
+        both = projected_effects([row(HOLD, "TX1", 3), row(HOLD, "TX1", 2, target="mock-switch")], ["fin.transaction:TX1"])
+        self.assertEqual(both, [{"capability": HOLD, "target": "fin.transaction:TX1", "count": 5}])
 
-    def test_nothing_projected_leaves_the_effects_as_they_were(self) -> None:
-        existing = [{"capability": "c", "target": "t", "count": 1}]
-        self.assertEqual(merged_effects(existing, []), existing)
+    def test_no_effect_projects_to_none(self) -> None:
+        self.assertEqual(projected_effects([], ["fin.transaction:TX1"]), [])
 
 
 class Gates(unittest.TestCase):

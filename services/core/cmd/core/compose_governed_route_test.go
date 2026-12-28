@@ -39,16 +39,14 @@ func (r *restDispatcher) Dispatch(context.Context, controller.DispatchRequest) c
 	return controller.TransportResult{}
 }
 
-type restRevalidator struct{ n int }
-
-func (r *restRevalidator) Revalidate(context.Context, controller.Grant, controller.PlanStep) (controller.Revalidation, error) {
-	r.n++
-	return controller.Revalidation{Passed: true}, nil
-}
-
 func packDescriptors(t *testing.T) []contracts.CapabilityDescriptorV3 {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	return packDescriptorsOf(t, "fintech_v1.json")
+}
+
+func packDescriptorsOf(t *testing.T, packFile string) []contracts.CapabilityDescriptorV3 {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), packFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +59,7 @@ func packDescriptors(t *testing.T) []contracts.CapabilityDescriptorV3 {
 	return doc.Capabilities
 }
 
-func TestTheGovernedCapabilitiesGoToTheConnectorAndTheRestStayWithTheCaseSite(t *testing.T) {
+func TestOnlyTheGovernedCapabilitiesGoToTheConnector(t *testing.T) {
 	ds := packDescriptors(t)
 	var governed []string
 	for _, d := range ds {
@@ -73,8 +71,8 @@ func TestTheGovernedCapabilitiesGoToTheConnectorAndTheRestStayWithTheCaseSite(t 
 	if len(governed) != 3 {
 		t.Fatalf("the pack declares %d governed capabilities, want 3", len(governed))
 	}
-	c, rd, rr := &routeConnector{}, &restDispatcher{}, &restRevalidator{}
-	route, effects, err := newGovernedRoute(ds, c, rd, rr)
+	c := &routeConnector{}
+	route, effects, err := newGovernedRoute(ds, c)
 	if err != nil || route == nil || len(effects) != 3 {
 		t.Fatalf("route: %v %v %v", route, effects, err)
 	}
@@ -89,15 +87,8 @@ func TestTheGovernedCapabilitiesGoToTheConnectorAndTheRestStayWithTheCaseSite(t 
 			t.Errorf("%s has no effect reader", id)
 		}
 	}
-	if rd.n != 0 || rr.n != 0 {
-		t.Fatalf("a governed capability reached the case Site (%d, %d)", rd.n, rr.n)
-	}
 	if len(c.read) != 3 {
 		t.Errorf("fresh reads = %d, want 3", len(c.read))
-	}
-	route.Dispatch(ctx, controller.DispatchRequest{CapabilityID: "some.other.capability", TargetRef: "x"})
-	if _, err := route.Revalidate(ctx, controller.Grant{}, controller.PlanStep{CapabilityID: "some.other.capability"}); err != nil || rd.n != 1 || rr.n != 1 {
-		t.Fatalf("an ungoverned capability must stay with the case Site: %v %d %d", err, rd.n, rr.n)
 	}
 }
 
@@ -109,27 +100,27 @@ func TestAGovernedCapabilityWithNoBindingIsRefusedAtBuild(t *testing.T) {
 			break
 		}
 	}
-	if _, _, err := newGovernedRoute(ds, &routeConnector{}, nil, nil); err == nil {
+	if _, _, err := newGovernedRoute(ds, &routeConnector{}); err == nil {
 		t.Fatal("a governed capability with no adapter binding built")
 	}
 }
 
 func TestWithNoGovernedCapabilityThereIsNoRoute(t *testing.T) {
 	var none []contracts.CapabilityDescriptorV3
-	if r, e, err := newGovernedRoute(none, &routeConnector{}, nil, nil); r != nil || e != nil || err != nil {
+	if r, e, err := newGovernedRoute(none, &routeConnector{}); r != nil || e != nil || err != nil {
 		t.Fatalf("%v %v %v", r, e, err)
 	}
 }
 
-func TestWithNoRestSeamAnUngovernedCapabilityIsNotSent(t *testing.T) {
+func TestAnUngovernedCapabilityIsNeitherSentNorRevalidated(t *testing.T) {
 	c := &routeConnector{}
-	route, _, _ := newGovernedRoute(packDescriptors(t), c, nil, nil)
+	route, _, _ := newGovernedRoute(packDescriptors(t), c)
 	got := route.Dispatch(context.Background(), controller.DispatchRequest{TenantID: "ten_a", CapabilityID: "some.other.capability", TargetRef: "tx", SlotKey: "s", IdempotencyKey: "i"})
 	if len(c.applied) != 0 || got.RawCode != "NO_ADAPTER_FOR_CAPABILITY" {
 		t.Fatalf("sent or wrong class: %v %+v", c.applied, got)
 	}
 	if _, err := route.Revalidate(context.Background(), controller.Grant{}, controller.PlanStep{CapabilityID: "some.other.capability"}); err == nil {
-		t.Fatal("revalidated an ungoverned capability with no case Site")
+		t.Fatal("revalidated an ungoverned capability")
 	}
 }
 

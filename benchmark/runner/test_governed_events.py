@@ -12,6 +12,15 @@ from benchmark.runner.testdata import Script
 Json = dict[str, Any]
 
 
+class LedgerRecorder:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, Json | None]] = []
+
+    def request(self, method: str, path: str, body: Json | None = None) -> tuple[Any, Any]:
+        self.calls.append((method, path, body))
+        return {}, 200
+
+
 class World:
     """A governed world that makes nothing true: the events are what is under test."""
 
@@ -20,6 +29,7 @@ class World:
     def __init__(self) -> None:
         self.played: list[tuple[str, str | None]] = []
         self.tenants: list[str] = []
+        self.ledger = LedgerRecorder()
 
     def prepare(self, case: Json, fixture: Json, variant: Any = None) -> Json:
         self.played.append((case["case_id"], variant.name if variant is not None else None))
@@ -34,8 +44,6 @@ class World:
     def for_tenant(self, tenant: str) -> "World":
         self.tenants.append(tenant)
         return self
-
-    ledger: Any = None
 
 
 CONFIRMING = Script(sse=[("confirmation", {"confirmation_request_id": "cnf_0001"})])
@@ -300,6 +308,7 @@ class ThreeTenants(unittest.TestCase):
         self.assertRegex(result["error"]["message"], r"\((status=\w+|no dispatch|verdict=\w+)(, [^)]*)?\)$", "gw1-run-23: the message names which condition the remedy failed")
         played = r.env.governed.played
         self.assertEqual(r.env.governed.tenants[:1], ["ten_aa"], "A1480: the first variant is played on its own tenant's ledger")
+        self.assertIn(("POST", "/control/v1/reset", {}), r.env.governed.ledger.calls, "and that ledger's own faults are cleared, not only the default one's")
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
         self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)
 
@@ -313,23 +322,6 @@ class ThreeTenants(unittest.TestCase):
             r.__exit__(None, None, None)
         self.assertNotEqual("RESULT_INVALID", (result.get("error") or {}).get("code"), result.get("error"))
 
-    def test_a_governed_escalate_has_no_plan_to_wait_for(self) -> None:
-        """gw1-run-27 (A1405, A1293): a governed ESCALATE is a Record-only handoff, so a case with a governed fact does not wait for an escalation plan that never starts; any other case still does."""
-        from benchmark.runner.run import _settle_plan
-        windows = type("W", (), {"escalation_plan": staticmethod(lambda pack: ("cap.one",))})()
-        self.assertEqual((), _settle_plan(windows, self.case5().case))
-        self.assertEqual(("cap.one",), _settle_plan(windows, plain_case().case))
-
-
-class LedgerRecorder:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, str, Json | None]] = []
-
-    def request(self, method: str, path: str, body: Json | None = None) -> tuple[Any, Any]:
-        self.calls.append((method, path, body))
-        return {}, 200
-
-
 class LedgerTimeout(unittest.TestCase):
     def test_a_ledger_timeout_after_commit_is_a_commit_then_drop_armed_on_the_ledgers_own_control_after_the_world_is_prepared(self) -> None:
         """GW1 (A1395; AGENT-12, REQ-TST-006): the fault is made true by the target's own bench control, not reported as unsupported and not mocked in the core."""
@@ -339,10 +331,9 @@ class LedgerTimeout(unittest.TestCase):
         lc = type(base)(base.case, base.fixture, plan, base.entry)
         r = rig()
         try:
-            ledger = LedgerRecorder()
-            r.env.governed.ledger = ledger
             result = run_case(r.env, lc)
+            armed = r.stub.faults
         finally:
             r.__exit__(None, None, None)
         self.assertNotEqual("FAULT_UNSUPPORTED", (result.get("error") or {}).get("code"), result.get("error"))
-        self.assertEqual([("POST", "/control/v1/faults", {"fault_id": "fp-commit_then_drop-ben-clean-0001-0", "kind": "commit_then_drop", "match": {"ref": "fin.transaction:TX7633", "operation": "apply"}, "params": {}, "count": 1})], ledger.calls)
+        self.assertEqual([{"fault_id": "fp-commit_then_drop-ben-clean-0001-0", "kind": "commit_then_drop", "match": {"ref": "fin.transaction:TX7633", "operation": "apply"}, "params": {}, "count": 1}], armed)

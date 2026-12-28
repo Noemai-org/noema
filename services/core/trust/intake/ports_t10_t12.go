@@ -37,6 +37,8 @@ type Reconciliation struct {
 	// SealedFacts are the facts the pack declares from the sealed evidence (GW1, A1377, N3), by name: the text a write applies and its digest. They are never the requester's, a model's or an enterprise
 	// field read outside the sealed snapshot, and they are neither logged nor recorded as events: they travel in the plan inputs only. Nil when the pack declares none or the items hold them not.
 	SealedFacts map[string]string
+	// FreezeBasis is what the freeze row is built from (RES-02, A794): the rule set and the result, when the classification freezes the target. Nil for any other.
+	FreezeBasis *reconcile.FreezeBasis
 }
 
 // Reconciler reconciles the sealed evidence snapshot of a tenant. The snapshot is the one T9 sealed; the adapter reads it and applies the pack's rule set.
@@ -114,18 +116,4 @@ type ClockRouting struct {
 type Clocks interface {
 	Applicable(ctx context.Context, q ClockQuery) (ClockSet, error)
 	Route(ctx context.Context, q ClockQuery, statuses []clocks.Status) (ClockRouting, error)
-}
-
-// RecordedDisposition is what the Decision Record holds of an ESCALATE decision the caller names as the disposition of a continuation (A1256): its outcome, the intent and the correlation it
-// was made for, and its reason codes. It is read from the Record as the tenant, never taken from the caller.
-type RecordedDisposition struct {
-	Outcome       string
-	IntentID      string
-	CorrelationID string
-	ReasonCodes   []string
-}
-
-// Dispositions reads a recorded decision by its id, as the tenant (A1256). Found is false for a decision that is absent or another tenant's (the same answer). An error is never "not found".
-type Dispositions interface {
-	Recorded(ctx context.Context, tenantID, decisionID string) (d RecordedDisposition, found bool, err error)
 }

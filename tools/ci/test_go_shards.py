@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE))
 import go_shards  # noqa: E402
 
 PREFIX = "github.com/Noemai-org/noema/services/core/"
-PKGS = [PREFIX + p for p in ("record/chain", "platform/db", "record/reconstruct", "trust/grants", "outcome/store", "evidence/layer", "execution/controller", "execution/e2e",
+PKGS = [PREFIX + p for p in ("record/chain", "platform/db", "record/reconstruct", "trust/grants", "outcome/store", "evidence/layer", "execution/controller", "execution/ledger",
                              "adapters", "adapters/outcome_e2e", "trust/decide", "migrations", "edge", "cmd/core", "workflows", "orchestrator")]
 
 
