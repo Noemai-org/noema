@@ -55,12 +55,12 @@ class ModelDockerfileRule(unittest.TestCase):  # Codex P2 on noema#670: Docker t
 
 class LiveFindings(unittest.TestCase):
     def test_exactly_what_compose_declares_has_no_finding(self) -> None:
-        declared = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db", "mock-case-credentials"}
-        running = declared - {"mock-case-credentials"}  # a one-shot sidecar has exited
+        declared = {"core", "model", "ui", "postgres", "temporal", "standin", "standin-anchor", "standin-credentials"}
+        running = declared - {"standin-credentials", "standin-anchor"}  # a one-shot sidecar has exited
         self.assertEqual(matrix.live_findings("demo", declared, running), [])
 
     def test_a_service_that_runs_but_is_not_declared_is_a_finding(self) -> None:
-        declared = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db"}
+        declared = {"core", "model", "ui", "postgres", "temporal", "standin"}
         got = matrix.live_findings("demo", declared, declared | {"hostility-proxy"})
         self.assertEqual(got, ["demo: hostility-proxy is running but is not part of this profile"])
 
@@ -143,22 +143,22 @@ class Mode2TLSFiles(unittest.TestCase):  # EL's finding 1 on noema#1634 (A2056):
 
 class LiveExpectation(unittest.TestCase):
     def test_open_only_when_the_target_runs_and_a_network_is_shared(self) -> None:
-        demo = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db"}
-        self.assertEqual(matrix.live_expectation("core", "mock-case", demo), "open")
-        self.assertEqual(matrix.live_expectation("core", "hostility-proxy", demo), "refused", "not running in demo")
-        self.assertEqual(matrix.live_expectation("core", "mock-case-truth", demo), "refused", "bench_net is not the core's")
-        ci = demo | {"hostility-proxy", "webhook-relay"}
+        some = {"core", "model", "ui", "postgres", "temporal", "standin"}
+        self.assertEqual(matrix.live_expectation("core", "standin", some), "open")
+        self.assertEqual(matrix.live_expectation("core", "hostility-proxy", some), "refused", "not running")
+        self.assertEqual(matrix.live_expectation("core", "standin-control", some), "refused", "bench_net is not the core's")
+        ci = some | {"hostility-proxy", "webhook-relay"}
         self.assertEqual(matrix.live_expectation("core", "hostility-proxy", ci), "open")
         self.assertEqual(matrix.live_expectation("core", "hostility-proxy-control", ci), "refused")
-        self.assertEqual(matrix.live_expectation("model", "mock-case", ci), "refused")
+        self.assertEqual(matrix.live_expectation("model", "standin", ci), "refused")
         self.assertEqual(matrix.live_expectation("ui", "core", ci), "open")
 
     def test_the_truth_and_control_listeners_follow_their_container(self) -> None:
-        self.assertEqual(matrix.SERVICE_OF["mock-case-truth"], "mock-case")
+        self.assertEqual(matrix.SERVICE_OF["standin-control"], "standin")
         self.assertEqual(matrix.SERVICE_OF["hostility-proxy-control"], "hostility-proxy")
 
     def test_no_runtime_service_may_reach_the_oracle_in_any_profile(self) -> None:
-        everything = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db", "hostility-proxy", "webhook-relay", "evil-provider"}
+        everything = {"core", "model", "ui", "postgres", "temporal", "standin", "hostility-proxy", "webhook-relay", "evil-provider"}
         for source in matrix.RUNTIME:
             for target in matrix.ORACLE_TARGETS:
                 if target in matrix.TARGETS and not target.startswith("sentinel-"):

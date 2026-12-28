@@ -12,7 +12,7 @@ import (
 // Outcome verified is handed off. The move is ESCALATING to ESCALATED (orchestrator/transitions.yaml), made through the orchestrator's own store, so INVESTIGATION_STATE_CHANGED is appended in the move's
 // transaction with its existing payload and nothing more. The move says that the handoff arrived in the console and nothing about the matter itself.
 
-// ErrEscalationEnd is every refusal of the end: no store for the tenant, a request outside the case's own investigation, or a move the table or the store refused. The text is fixed.
+// ErrEscalationEnd is every refusal of the end: no store for the tenant, a request outside the action's own investigation, or a move the table or the store refused. The text is fixed.
 var ErrEscalationEnd = errors.New("cmd/core: the escalation's investigation cannot be ended")
 
 // endRequest asks for the move of one investigation to ESCALATED, if its handoff was verified.

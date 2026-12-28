@@ -335,7 +335,7 @@ func newStackOn(t *testing.T, tg *target) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	led.Modes = modes
+	led.Modes, led.Quals = modes, quals
 	trust := &trustStandIn{admin: admin, pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, tg: tg, conn: conn, step: step, plans: map[string]controller.PlanStep{}}
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.ConnectorRevalidator{Connector: conn},
 		Ledger: led, Out: bridge.ConnectorDispatcher{Table: table, Connector: conn}, IDs: gen, Quals: quals, Modes: modes}
