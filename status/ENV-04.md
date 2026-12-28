@@ -655,3 +655,25 @@ A local run with synthetic data, never evidence, on a combined copy of open bran
 # Session 2026-12-26 13:35 WAT · ENV-04 · G2 · a flaky test of the hostile provider
 
 - `services/model/tests/test_provider_mode_attacks.py` failed now and then: the hostile provider wrote its log line after its reply, and the test reads the log as soon as it has the reply. The line now comes first (`benchmark/evil_provider/server.py`). Regression case: `LogOrderTest` in `benchmark/evil_provider/test_server.py`, seen failing first, locally. The attacks and the replies are unchanged.
+
+# Session 2026-12-28 16:45 WAT · ENV-04 · BO1 fork (Founder order of 28 Dec 2026)
+
+## Session summary
+- What changed ([#1608](https://github.com/Noemai-org/noema/pull/1608)): merged `main` (conflict only in this file; both sections kept); `services/core/cmd/synthetic-idp/approvalclaims_test.go` no longer uses the word "customer" (the variable is `otherAudience`, the comment says "an end user"). No behaviour changed.
+- Why: SR2's read of 28 Dec 2026: `checks` was red at `e92b43ab9` in the neutrality ratchet step: `NEW services/core/cmd/synthetic-idp/approvalclaims_test.go: term:customer 3 > baseline 0` ([run 52313126449](https://github.com/Noemai-org/noema/actions/runs/52313126449/job/161788456468), the failing-first evidence). The guard and the baseline are untouched (INV-14).
+- Base: `feat/TRU-15-approval-token` is the branch of the merged [#1556](https://github.com/Noemai-org/noema/pull/1556) (A941: the base PR is closed); the PR is retargeted to `main`.
+- Tests added: none (a rename in a test); `go test ./cmd/synthetic-idp` passes (0.160 s); the neutrality guard with `--base-baseline` the merge base's file prints no NEW line.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Codex findings that stay open (not this PR)
+Replayed `jti`, a revoked approver, a stale packet, the wrong tenant, and no grant or dispatch without an approval need the Trust code that consumes the verifier and the once-only `jti` column (A832). The Architect accepted that nothing calls the verifier yet (A1808, A1773). Owner: the wiring task. The issuer stays bench-only (a `cmd/synthetic-idp` flag, in no image).
+
+## Attack pass
+- Does the rename hide a planted term? The ratchet counts by term and file: the file's `customer` count is now 0 (guard run above), and no other term was added.
+- Can the issuer mint for arbitrary identifiers? Yes by design (the caller supplies decision, packet and binding values); `TestADecisionIdIsDecAndAUlidAndNothingWider` bounds the decision id; the real verifier refuses another audience, an altered binding, another key, an expired and a cut token (`TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime`).
+- Is the issuer reachable from the core image? No: `cmd/synthetic-idp` is in no image (the earlier README line).
+
+## Pre-work for the next agent
+- Exact next step: the wiring task that calls the verifier from Trust and adds the once-only `jti` column; this PR changes nothing there.
+- Do not touch: `trust/approval`.
