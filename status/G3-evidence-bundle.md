@@ -17,19 +17,38 @@ One release PR for the G3 evidence family, made with merge commits (no rebase, n
 | 9 | [#1930](https://github.com/Noemai-org/noema/pull/1930) | `feat/BEN-29-heldout-command` | `177db20a0` |
 | 10 | [#1931](https://github.com/Noemai-org/noema/pull/1931) | `feat/BEN-42-audit-gaps` | `6e293deea` |
 | 11 | [#1932](https://github.com/Noemai-org/noema/pull/1932) | `feat/BEN-38-audit-gaps` | `5386c6e8b` |
+| 12 | [#1918](https://github.com/Noemai-org/noema/pull/1918) | `feat/G3-replay-twice` | `143a4fbcf` |
+| 13 | [#1923](https://github.com/Noemai-org/noema/pull/1923) | `feat/BEN-35-matrix-rows` | `1e0bd5d1c` |
+| 14 | [#1933](https://github.com/Noemai-org/noema/pull/1933) | `feat/BEN-35-crash-rows` | `252c3456d` (own branch first merged `origin/main`, `b5e980a53`, then ported) |
 
 ## Not in the bundle, and why
 
 | PR | Reason |
 |---|---|
-| [#1918](https://github.com/Noemai-org/noema/pull/1918) (head `143a4fbcf`) | A conflict of meaning with [#1912](https://github.com/Noemai-org/noema/pull/1912). #1912 adds four tests (`ResetBeforeEverySuite` in `tools/ci/test_bench_stack_run.py`) for `tools/ci/bench_stack_run.sh`. #1918 deletes that script because it addressed a service the ledger stack no longer has. With both, those four tests fail; removing them would delete tests, which is not allowed. One of the two owners must change the other's PR. |
-| [#1923](https://github.com/Noemai-org/noema/pull/1923) (head `1e0bd5d1c`) | It carries [#1918](https://github.com/Noemai-org/noema/pull/1918), so it has the same conflict. |
-| [#1933](https://github.com/Noemai-org/noema/pull/1933) (head `a58341bc7`) | Red against current `main` on its own: its `crash_rows_test.go` calls `startMockCase`, which `main` removed, and its branch has not merged `main` since. `go vet ./adapters/outcome_e2e/...` fails at `crash_rows_test.go:18`. It needs `main` merged and its rows ported onto the ledger-target harness, as [#1919](https://github.com/Noemai-org/noema/pull/1919) did in `82cf737fa`. |
 | [#1921](https://github.com/Noemai-org/noema/pull/1921) | Its `g3-scanners` job is red by design until the Founder approves the two missing scanners. A red member would stop the bundle. |
 | [#1919](https://github.com/Noemai-org/noema/pull/1919) | Plant proofs for `verdict-wrong` and `chaos-allow` are not read red in CI yet. |
 | [#1914](https://github.com/Noemai-org/noema/pull/1914), [#1916](https://github.com/Noemai-org/noema/pull/1916), [#1920](https://github.com/Noemai-org/noema/pull/1920), [#1926](https://github.com/Noemai-org/noema/pull/1926) | Stacked on [#1588](https://github.com/Noemai-org/noema/pull/1588). |
 
+## Resolution of the reset-before-suite meaning conflict (#1912 with #1918) and every changed assertion
+
+Property pinned by #1912's four `ResetBeforeEverySuite` tests: the stack is reset (`make reset`) before it starts (`make bench-up`), a failed reset stops the run before the stack starts (exit 2), `BENCH_RESET=0` is the only way to skip it, and a script with the reset removed is caught. #1918 deletes `tools/ci/bench_stack_run.sh` (it ran a retired service), so nothing that runs can honestly claim a stack run. Nothing was deleted or weakened: the four tests were ported assertion for assertion to a new minimal helper, `tools/ci/bench_stack_reset.sh` (names no service; nothing calls it until `bench-stack-suite.yml` has a pair mode, EXE-16 / IL). Red `93d00a8ed`, green `28a17d791`.
+
+| Test (all in `tools/ci/test_bench_stack_run.py`, class `ResetBeforeEverySuite`) | Change |
+|---|---|
+| `test_every_suite_resets_before_the_stack_starts` | Target is `bench_stack_reset.sh` in the sandbox; same four suites, same `(2, ["reset","bench-up"])` |
+| `test_a_failed_reset_stops_the_suite_before_the_stack_starts_and_is_exit_2` | Same assertion `(2, ["reset"])` |
+| `test_the_documented_skip_is_the_only_way_to_run_without_a_reset` | Same two assertions |
+| `test_a_script_with_the_reset_removed_runs_no_reset_so_the_checks_above_would_go_red` | Same planted fault and assertion |
+| Added, not weakening | the mode mapping (`BENCH_PROVIDER_MODE=<mode>` / empty), `reset_done` true/false message, a missing body limit runs nothing |
+
+Also changed: `benchmark/suites/test_all_suites.py`, `RunIds` (two tests): they called `bench_stack_run.sh --check` and asserted exit 0; they now call `bench_stack_not_run.py` and assert exit 3 (accepted, NOT RUN) and that the suite is named. A refused run ID is exit 2, so the property (every run ID `all` makes is accepted by the stack entry point) is kept. Removed by #1918 itself, not by this bundle: the stack-plan assertions (`Plan` tests: plan keys, the stack-settings text), which described the retired script's output; `status/BEN-29.md` names them.
+
+Hand mutants of `bench_stack_reset.sh`, each caught: reset removed (4 tests), exit 2 turned to 0 (5), body check removed (1), mode dropped (1), `reset_done=true` -> false in both places (1 each).
+
 ## Conflicts resolved while merging (both sides kept)
+
+- #1918, #1923: `status/BEN-29.md`, `tools/ci/test_bench_dispatch_workflows.py` (one copy of the replay-twice test), `tools/ci/test_bench_stack_run.py`, `benchmark/matrix/README.md`; #1933: `status/BEN-35.md`, `benchmark/matrix/README.md`, `benchmark/matrix/test_governed_writes_matrix.py` (imports), `benchmark/generator/test_governed_cases.py` (row count includes the seven rows that name a Go test).
+- #1933 on its own branch: `origin/main` merged cleanly (`b5e980a53`); `crash_rows_test.go` ported from `startMockCase`/`issueCreate`/`totalCreates` to `newStack(t)`/`st.issued(t, write{})`/`killAt(t, st, grant, kp)`/`st.tg.writes(t)`; assertions unchanged; `go vet` clean; needs PostgreSQL 17, so CI is its first run.
 
 - `.github/workflows/safeguards.yml`, at [#1915](https://github.com/Noemai-org/noema/pull/1915) and [#1910](https://github.com/Noemai-org/noema/pull/1910): each PR adds test lines to the same step. All lines kept.
 - `tools/ci/test_ci_capacity_gates.py`, at [#1910](https://github.com/Noemai-org/noema/pull/1910) and [#1917](https://github.com/Noemai-org/noema/pull/1917): the reviewed allowlist of workflows that start no required check holds `g3-drills.yml`, `g3-record-proof.yml` and `property-deep.yml`. `python3 -I tools/ci/test_ci_capacity_gates.py` passes.
