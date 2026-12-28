@@ -684,6 +684,7 @@ var Types = map[string]func() any{
 	"reconstruction.v5":                                                     func() any { return new(ReconstructionV5) },
 	"reconstruction.v5#Item":                                                func() any { return new(ReconstructionV5Item) },
 	"reconstruction.v5#Item/properties/basis":                               func() any { return new(ReconstructionV5ItemBasis) },
+	"reconstruction.v5#Item/properties/facts":                               func() any { return new(ReconstructionV5ItemFacts) },
 	"reconstruction.v5#Item/properties/facts/additionalProperties":          func() any { return new(ReconstructionV5ItemFactsValue) },
 	"reconstruction.v5#PayloadEntry":                                        func() any { return new(ReconstructionV5PayloadEntry) },
 	"reconstruction.v5#PayloadEntry/properties/event_type":                  func() any { return new(ReconstructionV5PayloadEntryEventType) },

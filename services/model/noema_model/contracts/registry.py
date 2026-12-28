@@ -828,6 +828,7 @@ TYPES: dict[str, Any] = {
     "reconstruction.v5": reconstruction_v5.ReconstructionV5,
     "reconstruction.v5#Item": reconstruction_v5.ReconstructionV5Item,
     "reconstruction.v5#Item/properties/basis": reconstruction_v5.ReconstructionV5ItemBasis,
+    "reconstruction.v5#Item/properties/facts": reconstruction_v5.ReconstructionV5ItemFacts,
     "reconstruction.v5#Item/properties/facts/additionalProperties": reconstruction_v5.ReconstructionV5ItemFactsValue,
     "reconstruction.v5#PayloadEntry": reconstruction_v5.ReconstructionV5PayloadEntry,
     "reconstruction.v5#PayloadEntry/properties/event_type": reconstruction_v5.ReconstructionV5PayloadEntryEventType,

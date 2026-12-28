@@ -915,6 +915,31 @@ Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and wa
 
 ## Pre-work for the next agent
 - Exact next step: BO2 resolves #1589 against `main`, then merges it here, regenerates the golden with `-update` (identifiers only), and SR reads the schema and generated code.
-=======
+
 - Also (CI on the merge of #1588's own fix): `obs06_wiring_test.go` names Mode 2's edge appender (`wire_proposals_mount.go`) in the list of appenders that are not observed, as on #1588. The guard still fails for any new unnamed appender.
->>>>>>> origin/claude/ben-39-p6b-run
+=======
+## Merge of main (G2-core, noema#1830), 28 Dec 2026 (BO2, A2199 standing authority)
+- Main edited `reconstruction.v4.json` (REC-19: the TRUST_REFUSED and EXPLANATION_RENDERED payloads are served as a choice; TransactionClassification takes enums.v3 as well). v5 is v4 with only the Mode 2 changes, so it takes the same two changes: made by a three-way merge of the old v4 (moved to v5's references), this PR's v5 and the new v4 (moved), no conflict; `test_v5_is_v4_with_only_the_mode2_changes` passes unchanged. The v4 pin in `test_v4_is_not_edited` names the bytes main now holds (this PR does not edit v4).
+- CI on `c89eb10eb` failed `contracts` (fixtures): the three `text_fact_with_*` invalid fixtures are now rejected by `pattern` at `sections/11/items/0/facts/text` and not by a `oneOf` branch, because v4's change put the pattern on the property. They are still rejected, for a more specific reason; their expectation moves from `oneOf` to `pattern`. Checked by running the validator on each file (keyword `pattern`, path `.../facts/text`).
+
+## SR's conditions on #1952 and the ruling on the UI root (28 Dec 2026, BO2)
+- **The ruling (the Founder, 27 Dec 2026, option (b) of the CONFLICT block on noema#1594):** `reconstruction.v5` carries the events that hold no core reason code: the timeline and the payload entries name every type of record-event.v6 except `POLICY_EVALUATED`, whose payload holds core reason codes that the client bundle must never reach (REQ-UI-001, INV-02). Red `b4d371ccd` (`test_v5_refuses_a_policy_evaluated_entry_and_names_none`, and the pin test of AGENT-15 which now takes that one change into account) failed on the old schema at `a POLICY_EVALUATED entry must not validate under v5`; the green removes the type from both enums and its payload mapping (20 lines deleted, nothing else changed in the schema). The Go view that refuses to build such a body, and the UI-facing view of v5, are other pull requests (noema#1594 and its follow-up).
+- **SR condition 2:** the migration note, `LEGACY.md`, `legacy-versions.json` and the schema's description no longer say the core serves major 5 or that the panel reads it. They say this PR adds the contract beside v4, nothing serves it yet, and which pull request moves each reader. The Tests line names only this PR's test.
+- **SR condition 3:** A1681 is on docs `main` (`docs/decisions/DEC-2026-12-21-rulings-a1674-a1688.md`, section 9).
+- Checks: `make codegen-check`, 1048 contract tests, `tools/contracts/validate.py`, lint and the neutrality guard pass.
+
+# Session 2026-12-28 · BEN-39 · review sweep on noema#1952 (IO sub-agent)
+
+| finding | reviewer, head | state | resolution |
+|---|---|---|---|
+| The migration note, `LEGACY.md` and the `legacy-versions.json` reason say the core serves major 5 and the panel reads v5, and name tests this change does not carry (AGENT-15: the note must be true at merge) | SR, `f7203bcee`, condition 2 | fixed | red `18ce73c33` (`TheMigrationTextsDescribeThisChange`: 2 failures, first `README migration note says 'serves major 5' but build.go still serves major 1`), then the texts say what this PR is: a contract beside v4, nothing serves it until noema#1594 |
+| Confirm A1681 is on docs `main` | SR, item 3 | confirmed | `docs/decisions/DEC-2026-12-21-rulings-a1674-a1688.md` on docs `main` |
+| Fixtures sampled by name; no test that the v5 shape is what the core serves | SR, items 4 and 5 | OPEN | the view and its golden tests stay in noema#1594 (owner BO2) |
+| The new text test lifts itself when `build.go` serves major 5 (`SchemaVersion` starts with 5), so #1594 must restate the note when it moves the view | note | OPEN | owner BO2 |
+- Main moved again (CON-10 minor 4.15 edits `reconstruction.v4.json`: the TRUST_REFUSED and EXPLANATION_RENDERED payloads are the `*ServedPayload` forms). v5 takes the same two changes by a three-way merge (base: v4 at `bc0c57e76`, theirs: main's v4, ours: v5), reading the definitions from record-event.v6 as before; the v4 pin in `test_ben39_p11.py` moves to main's bytes. 1067 `tools/contracts` tests pass; codegen check OK.
+
+## #1952 attack pass: the timeline entry alone (28 Dec 2026, BO2)
+- **The Founder's probe:** changing only a timeline entry's `event_type` to POLICY_EVALUATED validated with 0 errors, because `TimelineEntry.event_type` referenced every record-event.v6 type. Red `test_a_timeline_entry_alone_of_policy_evaluated_is_refused` failed with `a POLICY_EVALUATED timeline entry validated with 0 errors`; green: `TimelineEntry.event_type` is `allOf [RecordEventType, not const POLICY_EVALUATED]`, and the payload entry's enum already lacks it.
+- **What I tried against it:** timeline alone; payload entry alone; both with a real PolicyEvaluated payload; the v6 payload definition no longer reachable (`PolicyEvaluatedPayload` absent from the schema text); the pin test still proves v5 differs from v4 in nothing else. `tools/codegen/shape_refusals.json` regenerated (one fixture is now refused by the schema instead).
+- Checks: `make codegen-check`, 1069 contract tests, `validate.py`, lint, neutrality guard.
+>>>>>>> origin/claude/ben-39-p11a-reconstruction-v5

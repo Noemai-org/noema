@@ -19,9 +19,10 @@ These notes list the paths in the database that could let someone bypass row-lev
 - [`threat-to-test-map.md`](threat-to-test-map.md): one row per production threat with the tests that exist, the command that runs them and the planned task; the PERD section 42 threats and where each is covered; the abuse cases and the test each must have first; six gaps found (SEC-23). Generated from `threat-model.md`.
 - [`security-overview.md`](security-overview.md): a one-page overview for a customer's risk team, claiming only what the repository shows and no certification (SEC-23).
 - [`soc2-evidence-collection.md`](soc2-evidence-collection.md): a plan to start evidence collection with no tool and no claim: control families, where evidence already exists, owners, gaps (SEC-23).
-- [`decision-tables-row-security-audit.md`](decision-tables-row-security-audit.md): migration 0012 (`decision_record`, `decision_grant` row-level security enabled and forced) and the catalog test `platform/db/rls_paths_test.go` that fails on any new path touching those tables; it records a real gap found in `outcome_record_verdict` (search path).
+- [`decision-tables-row-security-audit.md`](decision-tables-row-security-audit.md) (historical, superseded): migration 0012 (`decision_record`, `decision_grant` row-level security enabled and forced) and the catalog test `platform/db/rls_paths_test.go` that fails on any new path touching those tables; it records a real gap found in `outcome_record_verdict` (search path).
 - [`decision-tables-row-security-audit-delta-exposure-release-expired-grant.md`](decision-tables-row-security-audit-delta-exposure-release-expired-grant.md): a delta note (11 Dec 2026, ruling A1160) beside the frozen audit above, listing what to check when the expiry release of an exposure reservation lands. Not as-built; the audit is not edited.
-- [`record-paths-audit.md`](record-paths-audit.md): which role holds what on the Record tables (ruling A20: audit reads through read functions only); checked by `platform/db/record_paths_test.go`.
+- [`schema-security-audit-0218.md`](schema-security-audit-0218.md) and its [generated inventory](schema-security-inventory-0218.md) (F-001, 27 Dec 2026): the live roles, grants, row-security state, definer functions and triggers at migration 0218, compared with the tests that claim to cover them; what was run and what could not be. [`migration-review-checklist.md`](migration-review-checklist.md) and [`schema-security-audit-deltas.md`](schema-security-audit-deltas.md) keep it current.
+- [`record-paths-audit.md`](record-paths-audit.md) (historical, superseded by the audit above): which role holds what on the Record tables (ruling A20: audit reads through read functions only); checked by `platform/db/record_paths_test.go`.
 - [`record-provenance-audit.md`](record-provenance-audit.md): what the stored Record carries for who, intent, evidence, policy, decision, action, verification and outcome; a reconstruction is consistent, not authenticated (ruling A40).
 
 - [`authenticator-contract.md`](authenticator-contract.md) (SEC-22, 22 Dec 2026): what an adapter to the enterprise's IdP must provide behind `session.Authenticator`, and the conformance suite it must pass. Not an audit of the Record.
@@ -29,14 +30,14 @@ These notes list the paths in the database that could let someone bypass row-lev
 ## What is not done
 - The SEC-23 documents were read by no one but their author at the time of writing: the Security Reviewer's read is the acceptance (plan: "Documents committed and read by SR"). They describe `main` at `f60475688`; later merges (notably the BEN-39 stack, SEC-18 to SEC-21, EXE-12, EXE-13, CAP-01) change them.
 - The SEC-17 documents in the `docs` repository are not edited here; their status cells ("Not started") and their HMAC wording are stale.
-- Each note is dated at its migration level (0001 to 0014 for the paths audit) and was not refreshed since; later migrations are not covered. Whether the tests still list every new path is not re-checked here.
+- The three older audit notes are dated at their migration level (0001 to 0014 for the paths audit) and are kept as historical evidence. Their successor is `schema-security-audit-0218.md` (27 Dec 2026, pinned to migration 0218), which lists what it could not run. The audit is current only to the delta log (`schema-security-audit-deltas.md`).
 - Writer authentication of Record events was an open point at writing (ruling A40); its current state is not recorded in these notes.
 
 ## Blockers and constraints
 - Notes are not authority. Migrations are forward-only and never edited after merge. Migration and key paths are Tier 1 (AGENTS section 11).
 
 ## What it needs
-- A refresh when migrations after 0014 change roles or Record paths.
+- A reviewed delta entry for every migration after 0218 that changes a role, a grant, row-security state or a SECURITY DEFINER function ([`migration-review-checklist.md`](migration-review-checklist.md)); the audit is regenerated at a new pin when the log is long.
 
 ## Works with
 | Folder or component | Relationship | Link |

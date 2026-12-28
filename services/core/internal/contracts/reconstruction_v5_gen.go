@@ -9,10 +9,10 @@ import (
 
 // ReconstructionV5Item is generated from reconstruction.v5.json#$defs/Item.
 type ReconstructionV5Item struct {
-	RecordEventId CommonV3RecordEventId                     `json:"record_event_id"`
-	ObjectRef     string                                    `json:"object_ref"`
-	Basis         ReconstructionV5ItemBasis                 `json:"basis"`
-	Facts         map[string]ReconstructionV5ItemFactsValue `json:"facts"`
+	RecordEventId CommonV3RecordEventId     `json:"record_event_id"`
+	ObjectRef     string                    `json:"object_ref"`
+	Basis         ReconstructionV5ItemBasis `json:"basis"`
+	Facts         ReconstructionV5ItemFacts `json:"facts"`
 }
 
 var ReconstructionV5ItemShape = objectShape{name: "ReconstructionV5Item", props: map[string]bool{"record_event_id": true, "object_ref": true, "basis": true, "facts": true}, required: []string{"record_event_id", "object_ref", "basis", "facts"}, nonNull: map[string]bool{"record_event_id": true, "object_ref": true, "basis": true, "facts": true}, closed: true}
@@ -30,15 +30,6 @@ func (t *ReconstructionV5Item) UnmarshalJSON(b []byte) error {
 	_ = raw
 	*t = ReconstructionV5Item(a)
 	return nil
-}
-
-func (t ReconstructionV5Item) MarshalJSON() ([]byte, error) {
-	type alias ReconstructionV5Item
-	a := alias(t)
-	if a.Facts == nil {
-		a.Facts = map[string]ReconstructionV5ItemFactsValue{}
-	}
-	return json.Marshal(a)
 }
 
 // ReconstructionV5ItemBasis is generated from reconstruction.v5.json#$defs/Item/properties/basis.
@@ -62,6 +53,61 @@ func (e *ReconstructionV5ItemBasis) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: ReconstructionV5ItemBasis: %q is not one of its values", s)
+}
+
+// ReconstructionV5ItemFacts is generated from reconstruction.v5.json#$defs/Item/properties/facts.
+// (A278) Every string fact value is checked by VALUE, under any key: a typed or minted ID by shape with a letter in its body, a resource reference with a letter in its body, or a string without five digits joined by sep...
+type ReconstructionV5ItemFacts struct {
+	Text  *string                                   `json:"text,omitempty"`
+	Extra map[string]ReconstructionV5ItemFactsValue `json:"-"`
+}
+
+var ReconstructionV5ItemFactsShape = objectShape{name: "ReconstructionV5ItemFacts", props: map[string]bool{"text": true}, required: []string{}, nonNull: map[string]bool{"text": true}, closed: false}
+
+func (t *ReconstructionV5ItemFacts) UnmarshalJSON(b []byte) error {
+	raw, err := ReconstructionV5ItemFactsShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ReconstructionV5ItemFacts
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ReconstructionV5ItemFacts: %w", err)
+	}
+	a.Extra = map[string]ReconstructionV5ItemFactsValue{}
+	for k, v := range raw {
+		if ReconstructionV5ItemFactsShape.props[k] {
+			continue
+		}
+		var x ReconstructionV5ItemFactsValue
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: ReconstructionV5ItemFacts.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = ReconstructionV5ItemFacts(a)
+	return nil
+}
+
+func (t ReconstructionV5ItemFacts) MarshalJSON() ([]byte, error) {
+	type alias ReconstructionV5ItemFacts
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
 }
 
 // ReconstructionV5ItemFactsValue is generated from reconstruction.v5.json#$defs/Item/properties/facts/additionalProperties.
@@ -155,7 +201,7 @@ const (
 	ReconstructionV5PayloadEntryEventTypeGRANTVOIDED           ReconstructionV5PayloadEntryEventType = "GRANT_VOIDED"
 	ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED         ReconstructionV5PayloadEntryEventType = "HANDOFF_OPENED"
 	ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED        ReconstructionV5PayloadEntryEventType = "INCIDENT_OPENED"
-	ReconstructionV5PayloadEntryEventTypePOLICYEVALUATED       ReconstructionV5PayloadEntryEventType = "POLICY_EVALUATED"
+	ReconstructionV5PayloadEntryEventTypePOLICYNORULEMATCHED   ReconstructionV5PayloadEntryEventType = "POLICY_NO_RULE_MATCHED"
 	ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED ReconstructionV5PayloadEntryEventType = "POST_REMEDY_WATCH_CLOSED"
 	ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED ReconstructionV5PayloadEntryEventType = "POST_REMEDY_WATCH_OPENED"
 	ReconstructionV5PayloadEntryEventTypeRECEIPT               ReconstructionV5PayloadEntryEventType = "RECEIPT"
@@ -168,6 +214,9 @@ const (
 	ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED         ReconstructionV5PayloadEntryEventType = "TRIPWIRE_FIRED"
 	ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED          ReconstructionV5PayloadEntryEventType = "TRUST_REFUSED"
 	ReconstructionV5PayloadEntryEventTypeSLAEVALUATED          ReconstructionV5PayloadEntryEventType = "SLA_EVALUATED"
+	ReconstructionV5PayloadEntryEventTypePLANCREATED           ReconstructionV5PayloadEntryEventType = "PLAN_CREATED"
+	ReconstructionV5PayloadEntryEventTypeCONFIRMATIONRECEIVED  ReconstructionV5PayloadEntryEventType = "CONFIRMATION_RECEIVED"
+	ReconstructionV5PayloadEntryEventTypeEXPLANATIONRENDERED   ReconstructionV5PayloadEntryEventType = "EXPLANATION_RENDERED"
 )
 
 func (e *ReconstructionV5PayloadEntryEventType) UnmarshalJSON(b []byte) error {
@@ -176,7 +225,7 @@ func (e *ReconstructionV5PayloadEntryEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ReconstructionV5PayloadEntryEventType: %w", err)
 	}
 	switch v := ReconstructionV5PayloadEntryEventType(s); v {
-	case ReconstructionV5PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV5PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV5PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV5PayloadEntryEventTypeGRANTSPENT, ReconstructionV5PayloadEntryEventTypeGRANTVOIDED, ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV5PayloadEntryEventTypePOLICYEVALUATED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV5PayloadEntryEventTypeRECEIPT, ReconstructionV5PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV5PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV5PayloadEntryEventTypeVERDICT, ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV5PayloadEntryEventTypeWATCHCREATED, ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV5PayloadEntryEventTypeSLAEVALUATED:
+	case ReconstructionV5PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV5PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV5PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV5PayloadEntryEventTypeGRANTSPENT, ReconstructionV5PayloadEntryEventTypeGRANTVOIDED, ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV5PayloadEntryEventTypePOLICYNORULEMATCHED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV5PayloadEntryEventTypeRECEIPT, ReconstructionV5PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV5PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV5PayloadEntryEventTypeVERDICT, ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV5PayloadEntryEventTypeWATCHCREATED, ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV5PayloadEntryEventTypeSLAEVALUATED, ReconstructionV5PayloadEntryEventTypePLANCREATED, ReconstructionV5PayloadEntryEventTypeCONFIRMATIONRECEIVED, ReconstructionV5PayloadEntryEventTypeEXPLANATIONRENDERED:
 		*e = v
 		return nil
 	}
