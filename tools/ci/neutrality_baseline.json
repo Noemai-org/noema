@@ -351,18 +351,6 @@
  "services/core/cmd/core/compose_escalation_end.go": {
   "workflow_term:escalat": 17
  },
- "services/core/cmd/core/compose_explainer.go": {
-  "workflow_term:case": 1,
-  "workflow_term:queue": 5
- },
- "services/core/cmd/core/compose_explainer_facts.go": {
-  "workflow_term:owner_queue": 1
- },
- "services/core/cmd/core/compose_explainer_packs.go": {
-  "workflow_term:case": 1,
-  "workflow_term:owner_queue": 1,
-  "workflow_term:queue": 2
- },
  "services/core/cmd/core/compose_governed.go": {
   "workflow_term:escalat": 7
  },
@@ -385,11 +373,10 @@
   "term:settlement": 1
  },
  "services/core/cmd/core/compose_plansource.go": {
-  "term:ledger": 5,
-  "workflow_term:case": 1
+  "term:ledger": 5
  },
  "services/core/cmd/core/compose_plansource_build.go": {
-  "workflow_term:case": 6
+  "workflow_term:case": 2
  },
  "services/core/cmd/core/compose_plansource_test.go": {
   "term:ledger": 2
@@ -817,12 +804,11 @@
   "workflow_term:case": 1
  },
  "services/core/explanation/answer/answer.go": {
-  "term:customer": 14,
-  "workflow_term:case": 13
+  "term:customer": 14
  },
  "services/core/explanation/answer/answer_test.go": {
   "term:credit": 1,
-  "term:customer": 10,
+  "term:customer": 6,
   "term:debit": 2
  },
  "services/core/explanation/digitrun_test.go": {
@@ -841,41 +827,23 @@
   "term:payment": 31,
   "term:refund": 1
  },
- "services/core/explanation/factsource/candidate.go": {
-  "workflow_term:case": 3
- },
  "services/core/explanation/factsource/candidate_test.go": {
   "term:fin": 1,
-  "term:ledger": 5,
+  "term:ledger": 4,
   "term:payment": 6
  },
  "services/core/explanation/factsource/dropped_kind_test.go": {
   "term:payment": 1
  },
  "services/core/explanation/factsource/factsource.go": {
-  "term:customer": 2,
-  "workflow_term:case": 10,
-  "workflow_term:owner_queue": 4,
-  "workflow_term:queue": 1
- },
- "services/core/explanation/factsource/formats.go": {
-  "workflow_term:case": 8
+  "term:customer": 2
  },
  "services/core/explanation/factsource/rowreader/read_db_test.go": {
   "term:ledger": 1
  },
- "services/core/explanation/factsource/rowreader/source.go": {
-  "workflow_term:case": 9,
-  "workflow_term:owner_queue": 1,
-  "workflow_term:queue": 5
- },
  "services/core/explanation/factsource/rowreader/source_test.go": {
   "term:SETTLEMENT": 1,
   "term:ledger": 2
- },
- "services/core/explanation/factsource/vocabulary.go": {
-  "workflow_term:case": 6,
-  "workflow_term:owner_queue": 3
  },
  "services/core/explanation/forbidden_test.go": {
   "term:refund": 1
