@@ -157,3 +157,49 @@ Correction to the earlier "stale against main" note: `tools/ci/bench_stack_run.s
 `tools/ci/bench_stack_run.sh` and every `mock-case` reference this PR added are gone. `make bench-stack-run` now calls `tools/ci/bench_stack_not_run.py`: it validates the suite, run ID and body limit as the script did (exit 2), and otherwise prints `NOT RUN: ... bench-stack-suite.yml has no pair mode ...` and exits 3. It starts nothing and writes no record, so `all_suites` and the Result step read NOT_RUN and never count a stack pair that did not run (`--twice` fails without `replay-twice.json`). The local replay-twice path and its refusal rules are unchanged.
 Red `388e6a7f7` (tests only; local: 2 failures and 1 error; main's guards had not yet read this head, its CI was queued), green: this commit. Equivalent assertions: the refusals and body-limit tests are unchanged; the old "plan" tests (mode and output directory of a stack run) described a stack plan that no longer exists and are replaced by "every suite is NOT RUN with the reason, never 0, `g1` refused" and the ban on the retired service name in this PR's files. Nothing was weakened; the dropped plan assertions are named here.
 OPEN, owner EXE-16 / IL: `workflow_call` on `bench-stack-suite.yml`, a `suite` choice wider than `evil` and `full`, a pair mode (two legs, `make reset` before each, both run IDs kept). Then a real stack pair, green and planted-red (A2323), after merge, with a body limit from the Founder.
+
+# Session 2026-12-27 · BEN-29 · BO1: what the `all` wrapper must keep true between suites (wave step 1 follow-up, Codex review)
+
+## Session summary
+- What changed (PR https://github.com/Noemai-org/noema/pull/1912): `benchmark/suites/all_suites.py` and `tools/ci/bench_suites_result.py`.
+  - Reset isolation: `command()` passes `BENCH_RESET=1` as a make variable, so `BENCH_RESET=0` in the caller's environment cannot skip `make reset` for a suite of `all`; a suite whose record does not say `reset_done: true` is FAILED, never PASSED.
+  - Run IDs: each suite has its own `<suite>-<run>` ID and its own record directory; a record of an earlier run, or one copied from another suite, is NOT_RUN.
+  - Cancel and timeout: `run_one()` turns a timeout or a cancel (SIGINT, or SIGTERM through a handler in `main`) into FAILED with the suite's name and the reason; the unstarted suites are named NOT_RUN "cancelled"; the file is written; the exit is non-zero. Optional `--suite-timeout-seconds` has no default (no limit is approved).
+  - Aggregate: `aggregate()` is the worst status; the Result step now also refuses an `all-run.json` that leaves a suite out, lists one twice, names an unknown suite, or excludes any suite but g1.
+- Red first, pushed alone: `0bd2236b3` (tests plus name-only stubs). First failing assertions: `test_every_suite_command_forces_the_reset_whatever_the_caller_set` (`BENCH_RESET=1` not in the command), `test_a_suite_that_timed_out_is_recorded_failed_with_its_name...` (the timeout escaped the wrapper), `test_a_record_that_leaves_a_suite_out_fails_and_names_it` (the record passed). 9 + 3 tests red.
+- Plant-fault proof (A2323): `PlantedFaults` in `benchmark/suites/test_all_suites_isolation.py` swaps in a command without the reset, a reset check that accepts anything, repeating run IDs, a wrapper that swallows a timeout as success, and an aggregate that averages: each turns its tests red; the real wrapper is green. `test_bench_stack_run.ResetBeforeEverySuite` runs the real script with a recording `make` and a copy with the `make reset` line removed.
+- Fixtures changed with the rule (stricter, no assertion weakened): `write_record` in `test_all_suites.py` carries `reset_done: true`; the cancel test of the record file now expects the cancelled suite recorded FAILED instead of an exception escaping; the positive `all` result test uses a record of every suite.
+- Only a real dispatch can show: that `make reset` empties the bench stack's state between suites (the script and Makefile are proved to call it first, not what it clears), and that a real cancel or job timeout of bench-suites.yml reaches this process as SIGTERM before the runner kills it. Not run: no paid run, no live provider.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the first real dispatch of bench-suites.yml `all` is the evidence for the two items above.
+- Files to read first: `benchmark/suites/all_suites.py`, `benchmark/suites/test_all_suites_isolation.py`.
+- Do not touch: `benchmark-heldout`.
+
+# Session 2026-12-28 · BEN-29 · IO: SR2's blocking findings on noema#1912 at `b657c83ef`
+
+| SR2 finding | Action | Evidence |
+|---|---|---|
+| 1 run ID with `:` makes two evil modes unrunnable under `all` | `all_suites.run` builds `f"{slug(s)}-{run_id}"`; `test_all_suites.RunIds` feeds every run ID `run` makes, for every suite in ORDER, to the real `tools/ci/bench_stack_run.sh --check` | red `00642a0ff` (`RunIds.test_the_run_ids_run_makes_are_accepted_by_the_real_stack_script`: exit 2 "run_id may hold only letters, digits, dot, dash and underscore" for `evil-decide_confident_wrong:intent-...`); the existing assertion in `test_every_suite_runs_in_order_with_its_own_run_id` now expects `slug(s)-t1` (it still pins one distinct ID per suite; the old literal encoded the defect) |
+| 2 no `setup-go`; job length and suite bound fixed | `bench-suites.yml`: `setup-go` as in `bench-evil-modes.yml`; `job_minutes` and `suite_timeout_seconds` are required inputs with no default (no limit is approved in the repository); `timeout-minutes: ${{ fromJSON(inputs.job_minutes) }}`; the bound reaches `make bench-all` as `BENCH_SUITE_TIMEOUT_SECONDS` and `--suite-timeout-seconds` | `test_bench_dispatch_workflows.test_bench_suites_has_go_and_a_job_length_and_a_suite_bound_that_a_person_gives`; a hand mutant (a default on `job_minutes`) fails it |
+| 3 a dispatch from this branch, green and with a planted fault | not fixable by IO: a dispatch needs a person to give `max_body_bytes`, `job_minutes` and `suite_timeout_seconds` (values no one has approved in the repository) and a real stack | none |
+| 4 say which route each evil mode exercises (A2325, non-blocking) | not fixable by IO: A2325 and a per-mode route are not defined in the repository; needs BO1 or a ruling | none |
+
+Not run locally: a dispatch, the bench stack, `make reset`.
+
+# Session 2026-12-28 · BEN-29 · BO1: review sweep of noema#1912 (Codex, SR2, SR)
+
+| Reviewer, date | Finding | State at the current head |
+|---|---|---|
+| SR2 26 Dec 1 to 5 | `make` turns exit 3 into 2; evil modes missing; record only at the end; tests could not fail; no settings to the runner | fixed; SR2 confirmed 1 to 4 fixed at `bbb41512a`; 5 partly (nothing shows a scenario running: needs a dispatch, below) |
+| SR2 26 Dec 23:04 | no suite can run from this dispatch path (no loader or session settings) | `bench_stack_run.sh` passes them; unproven until a dispatch runs |
+| Codex 27 Dec 00:36 and 10:46 | one suite failure, reset failure or stale result invalidates the record; unique run IDs; cancellation cannot mark a partial run complete; prove on the real stack | unit level: fixed (`BENCH_RESET=1` forced, `reset_done` required, timeout/cancel FAILED with the rest NOT_RUN, worst-status aggregate); real stack: OPEN, needs a dispatch |
+| SR2 27 Dec 09:55 new 1 | run ID with `:` makes two evil modes unrunnable | fixed at `1e1b3770a` (red `00642a0ff`): `slug(suite)` in the run ID, and a test feeds every run ID to `bench_stack_run.sh --check` |
+| SR2 27 Dec 17:45 condition 2 | `setup-go`, required job length and suite bound | fixed at `1e1b3770a`: no defaults (no limit is approved in the repository) |
+| SR2 condition 3 | one dispatch of a single suite, one of `all`, green, and each with a planted fault against the real stack, red; all linked | OPEN, blocked on a person: `max_body_bytes` is the Founder's number, `job_minutes` and `suite_timeout_seconds` have no approved value. Correction to the earlier status text: `bench-suites.yml` already exists on `main`, so it can be dispatched on this branch's ref once those three values are given; "a new workflow cannot be dispatched from a branch" does not apply to it |
+| SR2 finding 4 (route per evil mode, A2325) | the record says which route each mode exercises | fixed in this sweep: red `46dbb7188`, green next commit; each `evil-<mode>` row says `route: model`; the record carries `agent_route: ... not exercised by this command` |
+| SR2 finding 5 / condition 5 | merge order with #1918, #1923; A770 comment for `9302d2ad0`; allowlist; `bench-nightly` daily red needs an owner; `main` must compile | #1918 and #1923 have merged `main` and carry these commits (`.PHONY` conflict: the later one resolves); the owner of the `bench-nightly` red is a Founder/Steward item; the paths `safeguards.yml`, `bench-nightly.yml`, `tools/ci/*` are listed in the PR body now; `main` compile is the Steward's |
+| SR 27 Dec 20:45 | counting read NOT READY: Draft and substance | open by design |
+
+Not run here: a dispatch, the bench stack, `make reset`.

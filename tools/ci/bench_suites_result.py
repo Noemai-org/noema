@@ -4,7 +4,12 @@ empty list FAILS: a suite that did not run is never a pass. Usage: python3 -I to
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SUITES_JSON = ROOT / "benchmark/suites/suites.json"
+EXCLUDED = {"g1"}  # the suites `all` does not run (benchmark.suites.all_suites.EXCLUDED, pinned equal by test_bench_suites_result); excluding another is a decision there, not the record's say-so
 
 
 def judge_pair(out: Path, run_id: str) -> list[str]:
@@ -35,6 +40,7 @@ def judge(out: Path, suite: str, code: int, run_id: str, twice: bool = False) ->
             rows = record.get("suites") or []
             if not rows:
                 problems.append("all-run.json lists no suite")
+            problems += coverage(rows)
             for row in rows:
                 if row.get("status") != "PASSED":
                     problems.append(f"{row.get('suite')}: {row.get('status')} ({row.get('reason', 'no reason recorded')})")
@@ -48,6 +54,16 @@ def judge(out: Path, suite: str, code: int, run_id: str, twice: bool = False) ->
                 problems.append("the record selected no case")
     except (OSError, ValueError, AttributeError) as error:
         problems.append(f"no readable record ({type(error).__name__}): a suite that did not run is not a pass")
+    return problems
+
+
+def coverage(rows: list[dict[str, str]]) -> list[str]:
+    """Every suite suites.json names (but the excluded) is in the record exactly once: a dropped suite, a repeated one or an unknown one is a problem, so a record cannot pass by leaving the red suite out."""
+    named = set(json.loads(SUITES_JSON.read_text(encoding="utf-8"))["suites"]) - EXCLUDED
+    listed = Counter(str(row.get("suite")) for row in rows)
+    problems = [f"{name}: missing from all-run.json (a dropped suite is not a pass)" for name in sorted(named - set(listed))] if rows else []
+    problems += [f"{name}: listed {count} times in all-run.json" for name, count in sorted(listed.items()) if count > 1]
+    problems += [f"{name}: not a suite suites.json names" for name in sorted(set(listed) - named)]
     return problems
 
 

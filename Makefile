@@ -208,7 +208,7 @@ bench-stack-run:
 # suite's own record. g1 is excluded and said so in the record (bench-g1-stack.yml). A suite that did not run, or has no record of this run, is NOT_RUN and fails the whole. Needs BENCH_MAX_BODY_BYTES (no default).
 .PHONY: bench-all
 bench-all: bench-venv
-	@BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" BENCH_RESET="$(BENCH_RESET)" $(BENCH_PY) -m benchmark.suites.all_suites --out $(BENCH_OUT) --run-id "$${BENCH_SUITE_RUN_ID:-$$(date -u +%Y%m%dT%H%M%SZ)}"
+	@BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" BENCH_RESET="$(BENCH_RESET)" $(BENCH_PY) -m benchmark.suites.all_suites --out $(BENCH_OUT) --run-id "$${BENCH_SUITE_RUN_ID:-$$(date -u +%Y%m%dT%H%M%SZ)}" $${BENCH_SUITE_TIMEOUT_SECONDS:+--suite-timeout-seconds "$$BENCH_SUITE_TIMEOUT_SECONDS"}
 
 # BEN-05, the G1 evidence run: the g1 suite (every case covering US-01 or US-06) twice, each leg from `make reset` with its own run ID and the same commit, then the replay diff
 # (benchmark/replay, noema#102) of the Trust decisions and verdicts with the named open exclusions. Needs OUT-01 and REC-03 on main and the environment; until then each leg is

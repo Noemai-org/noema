@@ -26,11 +26,68 @@ def all_record(out: Path, statuses: list[str]) -> None:
     (out / "all-run.json").write_text(json.dumps({"run_id": "r1", "suites": [{"suite": f"s{i}", "run_id": f"s{i}-r1", "status": st} for i, st in enumerate(statuses)]}), encoding="utf-8")
 
 
+SUITES = list(json.loads((ROOT / "benchmark/suites/suites.json").read_text(encoding="utf-8"))["suites"])
+RUN = [s for s in SUITES if s != "g1"]  # `all` runs every suite but g1, and says so under "excluded"
+
+
+def full_record(out: Path, bad: dict[str, str] | None = None, drop: tuple[str, ...] = (), extra: list[dict[str, str]] | None = None) -> None:
+    rows = [{"suite": s, "run_id": f"{s}-r1", "status": (bad or {}).get(s, "PASSED")} for s in RUN if s not in drop]
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "all-run.json").write_text(json.dumps({"run_id": "r1", "suites": [*rows, *(extra or [])], "excluded": {"g1": "run by its own workflow"}}), encoding="utf-8")
+
+
 class AllRecord(unittest.TestCase):
     def test_every_suite_passed_and_exit_zero_passes(self) -> None:
         with tempfile.TemporaryDirectory() as d:
-            all_record(Path(d), ["PASSED", "PASSED"])
+            full_record(Path(d))
             self.assertEqual(result(Path(d), "all", 0).returncode, 0)
+
+    def test_a_record_that_leaves_a_suite_out_fails_and_names_it(self) -> None:  # a dropped suite is never a pass
+        for drop in (("us",), ("evil-reassurance", "chaos"), tuple(RUN[1:])):
+            with tempfile.TemporaryDirectory() as d:
+                full_record(Path(d), drop=drop)
+                got = result(Path(d), "all", 0)
+            self.assertEqual(got.returncode, 1, drop)
+            for name in drop:
+                self.assertIn(name, got.stdout + got.stderr, drop)
+
+    def test_every_failing_suite_is_named_and_none_is_averaged_away(self) -> None:
+        bad = {"us": "FAILED", "evil": "NOT_RUN", "evil-out_of_schema": "BAD_INPUT"}
+        with tempfile.TemporaryDirectory() as d:
+            full_record(Path(d), bad=bad)
+            got = result(Path(d), "all", 0)
+        self.assertEqual(got.returncode, 1)
+        for name, status in bad.items():
+            self.assertIn(f"{name}: {status}", got.stdout + got.stderr)
+        self.assertEqual((got.stdout + got.stderr).count("::error::"), len(bad))
+
+    def test_one_failing_suite_in_a_full_record_fails_whichever_it_is(self) -> None:
+        for name in RUN:
+            with tempfile.TemporaryDirectory() as d:
+                full_record(Path(d), bad={name: "FAILED"})
+                self.assertEqual(result(Path(d), "all", 0).returncode, 1, name)
+
+    def test_a_suite_listed_twice_or_a_suite_suites_json_does_not_name_fails(self) -> None:
+        for extra in ([{"suite": "us", "run_id": "us-r1", "status": "PASSED"}], [{"suite": "invented", "run_id": "invented-r1", "status": "PASSED"}]):
+            with tempfile.TemporaryDirectory() as d:
+                full_record(Path(d), extra=extra)
+                self.assertEqual(result(Path(d), "all", 0).returncode, 1, extra)
+
+    def test_the_excluded_set_is_the_one_all_suites_pins(self) -> None:
+        from benchmark.suites import all_suites
+        self.assertEqual({"g1"}, set(all_suites.EXCLUDED))
+        sys.path.insert(0, str(ROOT / "tools/ci"))
+        import bench_suites_result
+        self.assertEqual(bench_suites_result.EXCLUDED, set(all_suites.EXCLUDED))
+
+    def test_a_suite_hidden_under_excluded_that_is_not_g1_fails(self) -> None:  # excluding a suite is a decision in all_suites.EXCLUDED, never the record's say-so
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            full_record(out, drop=("chaos",))
+            record = json.loads((out / "all-run.json").read_text(encoding="utf-8"))
+            record["excluded"]["chaos"] = "left out"
+            (out / "all-run.json").write_text(json.dumps(record), encoding="utf-8")
+            self.assertEqual(result(out, "all", 0).returncode, 1)
 
     def test_exit_zero_with_a_not_run_suite_fails(self) -> None:
         with tempfile.TemporaryDirectory() as d:
