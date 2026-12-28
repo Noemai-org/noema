@@ -80,6 +80,9 @@ def build(text: str) -> dict[str, Any]:
         if not m:
             continue
         fields = {k: _value(v) for k, v in _PAIR.findall(_NOTE.sub("", m.group(2)))}
+        negative = sorted(k for k, v in fields.items() if k.endswith("_ms") and isinstance(v, int) and v < 0)
+        if negative:
+            raise DrillError(f"drill {m.group(1)}: a timing below zero ({', '.join(negative)}) is a broken measurement")
         if not _synthetic(fields):
             raise DrillError(f"drill {m.group(1)}: the dataset must be labelled SYNTHETIC and the clock must be the wall clock or the labelled synthetic one")
         drills.append({"drill": m.group(1), "fields": fields})

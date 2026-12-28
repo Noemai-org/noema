@@ -48,3 +48,14 @@ A planted row is green when the tool is red as planted; each row uploads its rec
 | SR 27 Dec 20:45 | counting read NOT READY: Draft | open by design; Tier 1 (`.github/`, `tools/ci/`): SR reads again at the counting head |
 
 Not done: a real dispatch; the incident playbook drill (a person); an RTO.
+
+## 2026-12-28 · Founder order (BO1): attack pass and the two open items
+
+| Item | State | Evidence |
+|---|---|---|
+| A drill line with a negative timing was recorded as PASS (found attacking the tool with a hand-made log: `recovery_ms=-5` gave exit 0) | fixed | red `fcbbc1a92` (`test_a_negative_timing_is_refused_never_recorded`, seen failing locally: `DrillError not raised`; red not observed in CI: queue, A770), green in the next commit (`build` refuses a negative `*_ms`; `test_drill_records` 19 and `test_ci_capacity_gates` OK locally) |
+| A real `workflow_dispatch` of `g3-drills` with immutable run links | OPEN, blocked | GitHub dispatches only a workflow that is on the default branch; this one is new. Owner: BO1, the first step after merge. It needs no new limit or time value: the dispatch has no inputs |
+| The incident-playbook drill | OPEN, blocked | `docs/runbooks/drills.md` makes it a drill a person performs on the runbook; no agent can run it, and no result is claimed. Owner: the operator (a person); the Founder names who |
+| An RTO | NOT CLAIMED | the timings are a synthetic sandbox's (D-19); the record says so |
+
+Attacked: a duplicated drill name (the missing one is reported, NOT_RUN, exit 3); an empty log (NOT_RUN); a failure after the final `ok` (FAIL, exit 1); a skipped extra test of a required prefix (NOT_RUN, existing test); a negative timing (found, fixed above). Not found by this pass and left as is: a duplicate drill line when no drill is missing is listed twice in the record.
