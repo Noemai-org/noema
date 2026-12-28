@@ -352,3 +352,7 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: #1594 merges this branch, takes the goldens test file from its own branch, and regenerates the UI types.
 - Do not touch: `contracts/schemas/reconstruction.v4.json` (pinned).
+
+## Merge of main (G2-core, noema#1830), 28 Dec 2026 (BO2, A2199 standing authority)
+- Main edited `reconstruction.v4.json` (REC-19: the TRUST_REFUSED and EXPLANATION_RENDERED payloads are served as a choice; TransactionClassification takes enums.v3 as well). v5 is v4 with only the Mode 2 changes, so it takes the same two changes: made by a three-way merge of the old v4 (moved to v5's references), this PR's v5 and the new v4 (moved), no conflict; `test_v5_is_v4_with_only_the_mode2_changes` passes unchanged. The v4 pin in `test_v4_is_not_edited` names the bytes main now holds (this PR does not edit v4).
+- CI on `c89eb10eb` failed `contracts` (fixtures): the three `text_fact_with_*` invalid fixtures are now rejected by `pattern` at `sections/11/items/0/facts/text` and not by a `oneOf` branch, because v4's change put the pattern on the property. They are still rejected, for a more specific reason; their expectation moves from `oneOf` to `pattern`. Checked by running the validator on each file (keyword `pattern`, path `.../facts/text`).
