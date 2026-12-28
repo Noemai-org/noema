@@ -345,6 +345,28 @@ func TestACorrectionSignedUnderARevokedKeyOnlyVerifiesFromBeforeItWasCompromised
 	}
 }
 
+// Codex on #1882 (key-revocation effective time): the rule keys on REVOKED with compromised_since alone, read against the verifier's own clock. A routine retirement of the Record key (status RETIRED, no
+// compromise) never un-voids an old correction: it is the ordinary end of a key's service, and a halt must not come back because a key was rotated. Only a key found compromised at or before the read
+// does (the test above), which is the safe direction: a correction signed by a compromised key must not void a halt, at the cost of the halt returning (availability) until a new correction under a good key.
+func TestARoutinelyRetiredKeyStillVerifiesAnOldCorrection(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	store := &memStore{}
+	w.withCorrections(store)
+	w.appendN(t, "ten_aa", 3)
+	key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
+	w.correction(t, store, "ten_aa", key, version, nil)
+	if _, err := w.admin.Exec(ctx(t), `SELECT key_retire('core-record.ed25519.1')`); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := w.v.Run(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Results[0].Anchor.Findings != 0 {
+		t.Fatalf("a routinely retired key un-voided a correction: %+v", rep.Results[0].Anchor)
+	}
+}
+
 // REQ-AUD-007, PERD 32.4 (the Record comes first), INV-11: a correction is honoured only when the Record holds its event. A correction that is signed and well formed but has no Record evidence
 // (no port wired, the port says no, or the port cannot answer) changes nothing: the wrong anchor still halts the tenant, and a port that cannot answer is an error, never a pass.
 func TestASignedCorrectionTheRecordDoesNotHoldChangesNothing(t *testing.T) {
