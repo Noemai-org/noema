@@ -6,9 +6,12 @@ package main
 // ID are all the one not-found shape of errors.v3 (the same bytes as a route that does not exist). REQ-API-001, REQ-UI-001, INV-12. Fakes below are SYNTHETIC.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,9 +21,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 )
 
@@ -257,5 +262,99 @@ func TestEveryAnswerOfTheRouteIsNoStore(t *testing.T) {
 		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 			t.Errorf("%s (%d): Cache-Control %q, want no-store", name, rec.Code, got)
 		}
+	}
+}
+
+// CON-07 (REQ-API-001, REQ-SEC-003, INV-12, AGENT-13): the response of the investigation route is checked by the one payload guard before it leaves, whatever member holds the text. A
+// recorded answer with a run of more than four digits in any string is not sent: the person gets the safe error shape and nothing of the body. Fakes below are SYNTHETIC.
+
+// answeringFake is a reader that also holds a recorded answer, the optional second face of the route (A1957).
+type answeringFake struct {
+	fakeReader
+	answer *explanation.Answer
+}
+
+func (a *answeringFake) LastAnswer(context.Context, string, string) (*explanation.Answer, error) {
+	return a.answer, nil
+}
+
+func cleanAnswer() *explanation.Answer {
+	when := "by the end of the week"
+	return &explanation.Answer{
+		SchemaVersion: "1.0",
+		Found:         []string{"The transfer to the account ending 1234 is recorded."},
+		NotKnown:      []contracts.CustomerAnswerV1NotKnownItem{{What: "The bank's reply", Why: "It has not arrived yet."}},
+		Done:          contracts.CustomerAnswerV1Done{Summary: "We checked the transfer.", Verified: true},
+		Advice:        contracts.CustomerAnswerV1Advice{Do: []string{"Keep the receipt."}, DoNot: []string{"Send it again."}},
+		Next:          contracts.CustomerAnswerV1Next{What: "We will tell you", When: &when},
+	}
+}
+
+// getAnswered reads an investigation that holds the given answer, as the customer.
+func getAnswered(t *testing.T, a *explanation.Answer) *httptest.ResponseRecorder {
+	t.Helper()
+	iss := edgetest.NewIssuer(t)
+	fr := &answeringFake{fakeReader: fakeReader{state: "COMPLETED", found: true}, answer: a}
+	return getInv(invAPI(t, iss, fr), bearer(iss, session.RoleEndUser, invTenant), invID)
+}
+
+// A digit run longer than four, in any string member of the answer, is refused: the safe error shape, no-store, and none of the body (the run, the words around it).
+func TestTheInvestigationRouteRefusesAnAnswerWithADigitRun(t *testing.T) {
+	const run = "4111111111111111"
+	members := map[string]func(*explanation.Answer){
+		"found":          func(a *explanation.Answer) { a.Found[0] = "The account " + run + " is recorded." },
+		"not_known.what": func(a *explanation.Answer) { a.NotKnown[0].What = run },
+		"not_known.why":  func(a *explanation.Answer) { a.NotKnown[0].Why = "Reference " + run },
+		"done.summary":   func(a *explanation.Answer) { a.Done.Summary = "Checked " + run },
+		"advice.do":      func(a *explanation.Answer) { a.Advice.Do[0] = run },
+		"advice.do_not":  func(a *explanation.Answer) { a.Advice.DoNot[0] = run },
+		"next.what":      func(a *explanation.Answer) { a.Next.What = run },
+		"next.when":      func(a *explanation.Answer) { w := run; a.Next.When = &w },
+		"spaced run":     func(a *explanation.Answer) { a.Found[0] = "The account 4111 1111 1111 1111 is recorded." },
+		"five digits":    func(a *explanation.Answer) { a.Found[0] = "Account 12345 is recorded." },
+	}
+	for name, mutate := range members {
+		a := cleanAnswer()
+		mutate(a)
+		rec := getAnswered(t, a)
+		code, corr := errBody(t, rec)
+		if rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" || corr == "" || rec.Header().Get("Cache-Control") != "no-store" ||
+			strings.Contains(rec.Body.String(), "4111") || strings.Contains(rec.Body.String(), "12345") || strings.Contains(rec.Body.String(), "is recorded") {
+			t.Errorf("%s: %d %s (cache %q); want the safe 500 shape and nothing of the answer", name, rec.Code, rec.Body.String(), rec.Header().Get("Cache-Control"))
+		}
+	}
+}
+
+// A masked value (at most four digits in a run) passes, and a clean response is sent byte for byte as the canonical form of the contract's own value.
+func TestTheInvestigationRouteLeavesACleanAnswerUnchanged(t *testing.T) {
+	a := cleanAnswer()
+	rec := getAnswered(t, a)
+	want, err := crypto.CanonicalJSON(contracts.InvestigationResponseV1{SchemaVersion: "1.0", State: "answered", LastAnswer: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), want) {
+		t.Errorf("%d %s; want 200 and the canonical body %s", rec.Code, rec.Body.String(), want)
+	}
+	// a run of exactly four digits is the mask's own limit
+	b := cleanAnswer()
+	b.Found[0] = "Account ending 1234."
+	if r := getAnswered(t, b); r.Code != http.StatusOK {
+		t.Errorf("four digits: %d %s", r.Code, r.Body.String())
+	}
+}
+
+// The refusal writes no log line that carries the value or the answer's words (AGENT-13, A1310).
+func TestTheRefusalOfAnAnswerLogsNoValue(t *testing.T) {
+	var buf bytes.Buffer
+	oldLog, oldSlog := log.Writer(), slog.Default()
+	log.SetOutput(&buf)
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer func() { log.SetOutput(oldLog); slog.SetDefault(oldSlog) }()
+	a := cleanAnswer()
+	a.Found[0] = "The account 4111111111111111 is recorded."
+	rec := getAnswered(t, a)
+	if rec.Code != http.StatusInternalServerError || strings.Contains(buf.String(), "4111") || strings.Contains(buf.String(), "is recorded") {
+		t.Errorf("status %d, log %q; want a refusal and no value in any log line", rec.Code, buf.String())
 	}
 }
