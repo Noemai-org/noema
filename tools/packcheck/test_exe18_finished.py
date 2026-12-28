@@ -1,4 +1,4 @@
-"""EXE-18 (A2035, A2036; PERD REQ-EXE-002; INV-14, INV-19): a new version of a pack may not drop a finished status the version before it had. SYNTHETIC: every pack is the fintech pack changed in
+"""EXE-18 (A2035, A2036; PERD REQ-EXE-002; INV-14, INV-19): a new version of a pack may not drop a finished status the version before it had. SYNTHETIC: every pack is the fixture pack with work items, changed in
 memory; the shipped pack is not changed.
 Usage: python3 -I tools/packcheck/test_exe18_finished.py"""
 import contextlib

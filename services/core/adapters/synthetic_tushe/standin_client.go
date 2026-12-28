@@ -147,12 +147,12 @@ func (c *StandinClient) get(ctx context.Context, scope adapters.Scope, path stri
 	req.Header.Set("Accept", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	defer func() { _ = res.Body.Close() }() // the body is read in full below; a failed close afterwards is not actionable
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportFailure(ctx, err).RawCode}
+		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	sum := sha256.Sum256(raw)
 	hash := "sha256:" + hex.EncodeToString(sum[:])

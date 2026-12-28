@@ -174,3 +174,25 @@ func TestAnUnreadableBodyIsAnErrorOnEveryLaterCall(t *testing.T) {
 		t.Errorf("a second unreadable body: %v; want both counted", err)
 	}
 }
+
+// REQ-AUD-006, AGENT-21: rows that leave a gap after what was read are an error, and the cursor stays before the gap. The missing event, and those after it, are counted when they are read, and every
+// call until then says so too.
+func TestAGapInTheRowsIsAnErrorAndTheMissingEventIsStillCounted(t *testing.T) {
+	row := func(seq int64) chain.Row { return secRow(seq, "recev_01AAAAAAAAAAAAAAAAAAAAAAAA", "SIGNATURE_INVALID") }
+	s := newStd(t)
+	if n, err := s.ObserveRecord("ten_aa", []chain.Row{row(2), row(1)}); n != 2 || err != nil {
+		t.Fatalf("the first page: counted %d, %v; want 2 and no error", n, err)
+	}
+	if n, err := s.ObserveRecord("ten_aa", []chain.Row{row(6), row(3), row(5)}); n != 1 || err == nil {
+		t.Errorf("a page with a gap at 4: counted %d, %v; want 1 and an error", n, err)
+	}
+	if n, err := s.ObserveRecord("ten_aa", nil); n != 0 || err == nil {
+		t.Errorf("no rows while the gap is open: counted %d, %v; want 0 and still the error", n, err)
+	}
+	if n, err := s.ObserveRecord("ten_aa", []chain.Row{row(5), row(6)}); n != 0 || err == nil {
+		t.Errorf("a page that starts after the gap: counted %d, %v; want 0 and an error", n, err)
+	}
+	if n, err := s.ObserveRecord("ten_aa", []chain.Row{row(1), row(2), row(3), row(4), row(5), row(6)}); n != 3 || err != nil {
+		t.Errorf("the whole chain: counted %d, %v; want the 3 not counted yet and no error", n, err)
+	}
+}

@@ -12,7 +12,7 @@ import (
 )
 
 // REQ-CTX-002, INV-19: every way an adapter read can end maps to a read class, and an error nobody foresaw is UNKNOWN, never KNOWN.
-// The faults come from real FaultPlans in execution/e2e (AGENT-12); this table pins the mapping itself.
+// The faults come from real FaultPlans in adapters/outcome_e2e (AGENT-12); this table pins the mapping itself.
 func TestClassifyErrorMapsEveryAdapterFailure(t *testing.T) {
 	for _, f := range classifierFailures(layer.ClassifyError) {
 		t.Error(f)

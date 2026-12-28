@@ -157,12 +157,11 @@ func evalCompare(n *node, env Env, bound string, row Row) (Value, *Error) {
 	if err != nil {
 		return Value{}, err
 	}
-	if n.text == "==" || n.text == "!=" {
-		same, err := matchAny(l, []Value{r})
-		if err != nil {
-			return Value{}, err
-		}
-		return Bool(same == (n.text == "==")), nil
+	switch n.text {
+	case "==":
+		return Bool(equal(l, r)), nil
+	case "!=":
+		return Bool(!equal(l, r)), nil
 	}
 	if l.IsNull() || r.IsNull() {
 		return Value{}, fail(CodeNullOperand, "a null operand to an ordering")
@@ -183,19 +182,16 @@ func evalIn(n *node, env Env, bound string, row Row) (Value, *Error) {
 	if err != nil {
 		return Value{}, err
 	}
-	items := make([]Value, 0, len(n.list))
 	for _, lit := range n.list {
 		item, err := eval(lit, env, bound, row)
 		if err != nil {
 			return Value{}, err
 		}
-		items = append(items, item)
+		if equal(v, item) {
+			return Bool(true), nil
+		}
 	}
-	in, err := matchAny(v, items)
-	if err != nil {
-		return Value{}, err
-	}
-	return Bool(in), nil
+	return Bool(false), nil
 }
 
 func evalArith(n *node, env Env, bound string, row Row) (Value, *Error) {

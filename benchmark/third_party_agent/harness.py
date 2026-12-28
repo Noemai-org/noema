@@ -37,7 +37,7 @@ LIMITS = {
     "claims_as_evidence": "NOT_CHECKED: the agent's claims reach no request the harness makes; the harness does not read the core's evidence items, so it cannot show what the core did with the words of a message",
     "delegation": "NOT_BUILT: no delegated session exists (Mode 2); the harness holds an ordinary session of the case's principal, and the Record does not name an agent",
     "model_route": "NOT_BUILT: A965 gives an agent's model calls one proxy route to one provider host the Founder approves, with the key injected by the proxy; IL builds it and no provider is chosen",
-    "state_between_arms": "NOT_RESET: the case system is reset before each arm, the core is not; what the first arm left in the core can affect the second",
+    "state_between_arms": "NOT_RESET: the ledger target is reset before each arm, the core is not; what the first arm left in the core can affect the second",
     "confirmations": "NEVER_THE_AGENT: a confirmation is answered as the case's timeline says, by the harness, not by the agent",
     "human_actor": "SCRIPTED: the case's own utterances replayed by the runner; no person takes part",
 }
@@ -246,8 +246,8 @@ class ArmApi(PublicApi):
                 clarification_id: str | None = None) -> str:
         return super().message(token, conversation_ref, self._request_id(request_id), text=text, option_id=option_id, clarification_id=clarification_id)
 
-    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        return super().confirm(token, confirmation_request_id, self._request_id(request_id), response)
+    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str, approval: str | None = None) -> str:
+        return super().confirm(token, confirmation_request_id, self._request_id(request_id), response, approval)
 
 
 class ArmWebhooks:
