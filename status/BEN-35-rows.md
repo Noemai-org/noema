@@ -58,28 +58,18 @@ Not done: no real-stack run (37 rows-v1 cases need the #1588 driver); `executed`
 
 # Session 2026-12-28 · BEN-35 · review sweep on noema#1923 (BO1)
 
-Merged main. Red commit `1026abf97` (alone: six failures in `benchmark/suites/test_rows_review.py`), then the fix.
+Two agents pushed to this branch in the same hour under the same login. IO's red `a13f7fad3` and green `da739bc90` (the EXECUTED rename, the plant-marker check) are the record for those findings; the table below says where every other review finding stands. My own red commit `1026abf97` (a duplicate of the colon and Go-toolchain fixes, which belong to noema#1912 and are fixed there at `1e1b3770a`) was removed again; its red run is not a record of anything in this PR.
 
-| finding | reviewer, date | state | resolution |
+| finding | reviewer | state | resolution |
 |---|---|---|---|
-| The ruled reason of a REJECT row is not checked by the scorer | SR2 17:45 cond. 1 (blocking) | answered by marking | `BY_DISPOSITION` in `lib_rows.py` requires `EXPLANATION_RENDERED` and no write for every REJECT; `benchmark/matrix/README.md` now says every REJECT row is scored by disposition only and proves no reason. Putting the reason where the scorer checks it is a scorer change (Tier 1) and is OPEN, owner Architect or BO1 on a ruling |
-| A colon in the run ID (`evil-decide_confident_wrong:intent`) is refused by `bench_stack_run.sh:17` | SR2 cond. 2 (blocking) | fixed | `all_suites.run` builds each run ID from `slug(suite)`; the workflow default is `${SUITE//:/_}-gh<run>`; the one existing test that pinned the colon (`test_every_suite_runs_in_order_with_its_own_run_id`) now expects the slug. The same defect is on noema#1912 (`b657c83ef`); this PR carries the fix, #1912 still needs it or this PR must merge first |
-| The dispatch workflow has no Go toolchain | SR2 cond. 2 | fixed | `actions/setup-go` (same pin as `bench-stack-suite.yml`) before the bench step; Tier 1 `.github` push; not run on a runner (a new dispatch cannot run from a branch) |
-| `rows` in `all` makes `all` red by construction | SR2 cond. 3 (blocking) | recorded, not changed | 37 of 42 rows-v1 cases have no driver until the structured-agent driver of #1920 lands, so `all` ends NOT_RUN (exit 3), never a pass. I did not drop `rows` from `all`: that changes what `all` is, and is the Founder's call. OPEN, owner Founder |
-| `read_results` treats COMPLETED as covered | SR2 cond. 4 (blocking) | fixed by naming | the state is now `EXECUTED`; the guard's text and the README say completed is not passed. Not done: a plant for "COMPLETED with a failed verdict", because a result file carries no verdict that this guard reads; a verdict comes from the scorer |
-| Stale PR body | SR2 cond. 5 | fixed | body rewritten (head, CI, review table, what is not done) |
-| `.plant/` unknown names ignored | SR2 non-blocking | fixed | every non-dot file is read; unknown name is a `ValueError`; `test_an_unknown_plant_marker_is_an_error_not_ignored` |
-| README "guard fails on an open row" | SR2 non-blocking | fixed | "when it is run against a results directory" |
-| Stale "39 cases" | SR2 non-blocking | fixed | "42 cases for 39 rows" |
-| Comment claiming a plant "never ran" | SR2 | corrected here | plant `399ae3cee` went red at benchmark job 161179483078 (SR2 read); the earlier comment is out of date |
-| Fintech-only scoring (finding 8), `test_rows_cases.py:91`, the loosened `known` assertion, `make bench-rows` | SR2 non-blocking | OPEN | owner: BO1, follow-up |
-| 12 rows still open; nothing runs the suite | Codex | OPEN | CRASH_DBFAIL P1 to P8 are on noema#1933, CONFORMANCE-01..03 and THIRD_PARTY_AGENT-01 have no case; the suite needs the #1920 driver |
-
-## Pre-work for the next agent
-- Exact next step: when #1920's driver lands, run `rows` and read the executed total; decide with the Founder whether `rows` stays in `all`.
-- Do not touch: the oracle and held-out paths.
-
-(Another agent pushed to this branch at the same time under the same login and did the EXECUTED rename and the plant-marker check with its own red and green; both are kept, its executed.py, plants.py and README are used.)
+| The ruled reason of a REJECT row is not checked by the scorer | SR2 17:45 cond. 1 | OPEN | needs a reason field in `benchmark/scoring` (Tier 1, outside this PR); `BY_DISPOSITION` in `lib_rows.py` requires only `EXPLANATION_RENDERED`, so every REJECT row is scored by disposition only. I did not add the README line (IO's README text is kept). Owner: BO1 on an Architect ruling |
+| Colon run ID and no `setup-go` in the dispatch | SR2 cond. 2 | moved | fixed in noema#1912 (`1e1b3770a`); this PR carries none of it; merge #1912 first |
+| `rows` in `all` makes `all` red by construction | SR2 cond. 3 | OPEN | 37 of 42 cases have no driver until #1920; `all` ends NOT_RUN (exit 3), never a pass. Dropping `rows` from `all` is the Founder's call |
+| COMPLETED read as covered | SR2 cond. 4 | fixed by IO | state named EXECUTED, "not a pass" stated; no plant for a failed verdict, because no verdict is read here |
+| Stale body | SR2 cond. 5 | fixed | rewritten 28 Dec |
+| Stale "39 cases" line | SR2 non-blocking | fixed | "42 cases for 39 rows" |
+| Fintech-only scoring, `test_rows_cases.py:91`, loosened `known` assertion, `make bench-rows` | SR2 non-blocking | OPEN | BO1 follow-up |
+| 12 rows still open, nothing runs the suite | Codex | OPEN | CRASH_DBFAIL on noema#1933; CONFORMANCE-01..03 and THIRD_PARTY_AGENT-01 have no case |
 
 # Session 2026-12-28 · BEN-35 · IO: SR2's findings on noema#1923 at `4f8b4a5a3`
 
