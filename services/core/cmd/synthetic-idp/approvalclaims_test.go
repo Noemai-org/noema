@@ -173,7 +173,7 @@ func TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime(t *
 	if _, err := approvalVerifier(t, dir, clk).Verify(good); err != nil {
 		t.Fatalf("the issuer's own token: %v", err)
 	}
-	customer, err := mintToken(t, dir, clk) // another audience: the core's, for a customer
+	otherAudience, err := mintToken(t, dir, clk) // another audience: the core's, for an end user
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime(t *
 		token string
 		clk   clock.Clock
 	}{
-		"another audience":    {customer, clk},
+		"another audience":    {otherAudience, clk},
 		"an altered binding":  {parts[0] + "." + base64.RawURLEncoding.EncodeToString(altered) + "." + parts[2], clk},
 		"another key":         {foreign, clk},
 		"an expired token":    {good, late},
