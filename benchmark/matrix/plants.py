@@ -85,7 +85,7 @@ def apply_marked(marker_dir: Path, module: ModuleType) -> list[str]:
     """Apply the plants the environment or `.plant/<name>` files name; an unknown name is an error, never ignored. Returns the names applied."""
     names = [n for n in (os.environ.get("NOEMA_MATRIX_PLANT", ""),) if n]
     if marker_dir.is_dir():
-        names += sorted(p.name for p in marker_dir.iterdir() if p.is_file() and not p.name.startswith("."))
+        names += sorted(p.name for p in marker_dir.iterdir() if p.is_file() and not p.name.lower().startswith("readme") and p.name != ".gitkeep")
     for name in names:
         if name not in PLANTS:
             raise ValueError(f"no plant named {name!r}")

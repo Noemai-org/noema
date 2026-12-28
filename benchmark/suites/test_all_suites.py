@@ -99,7 +99,7 @@ class Run(unittest.TestCase):
             rec = json.loads((out / "all-run.json").read_text(encoding="utf-8"))
         self.assertEqual(code, 0)
         self.assertEqual([r["suite"] for r in rec["suites"]], list(all_suites.ORDER))
-        self.assertEqual([r["run_id"] for r in rec["suites"]], [f"{all_suites.slug(s)}-t1" for s in all_suites.ORDER])
+        self.assertEqual([r["run_id"] for r in rec["suites"]], [f"{s}-t1" for s in all_suites.ORDER])
         self.assertEqual({r["status"] for r in rec["suites"]}, {"PASSED"})
         self.assertIn("g1", rec["excluded"])
 
