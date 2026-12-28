@@ -5,6 +5,7 @@ package db_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -92,6 +93,9 @@ var debt01Mutants = []debt01Mutant{
 	{name: "a second login may execute receipt_insert", probe: "second_receipt_login", sql: `
 		GRANT EXECUTE ON FUNCTION public.receipt_insert(text, text, text, bigint, text, text, text, text, text, timestamptz, jsonb, text, text, bytea, timestamptz) TO second_receipt_login`, undo: `
 		REVOKE EXECUTE ON FUNCTION public.receipt_insert(text, text, text, bigint, text, text, text, text, text, timestamptz, jsonb, text, text, bytea, timestamptz) FROM second_receipt_login`},
+	{name: "execution_rw itself is made a member of noema_migrator without inheriting it but able to SET ROLE (undone in cleanup)", sql: `
+		GRANT noema_migrator TO execution_rw WITH INHERIT FALSE, SET TRUE`, undo: `
+		REVOKE noema_migrator FROM execution_rw`},
 }
 
 func TestDebt01EachPlantedSecondPathMakesThePinFail(t *testing.T) {
@@ -104,14 +108,23 @@ func TestDebt01EachPlantedSecondPathMakesThePinFail(t *testing.T) {
 					t.Fatalf("the probe role did not create: %v", err)
 				}
 				extra = []string{m.probe}
-				// Registered after migrated's own cleanup, so it runs first, while the copied database still exists to take the revoke.
+			}
+			if m.undo != "" {
+				// Registered after migrated's own cleanup, so it runs first, while the copied database still exists to take the revoke. A role and its memberships belong to the cluster, so
+				// what a case plants there is removed again, and the pin must report nothing once it is (nothing is left standing for another test).
 				t.Cleanup(func() {
 					c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 					defer cancel()
 					for _, q := range []string{m.undo, `DROP ROLE IF EXISTS ` + m.probe} {
-						if _, err := pool.Exec(c, q); err != nil {
-							t.Errorf("the probe role %s was not removed from the cluster: %v", m.probe, err)
+						if m.probe == "" && strings.HasPrefix(q, "DROP ROLE") {
+							continue
 						}
+						if _, err := pool.Exec(c, q); err != nil {
+							t.Errorf("the planted cluster change (%s) was not removed: %v", m.name, err)
+						}
+					}
+					if v := debt01Violations(t, pool, extra...); len(v) != 0 {
+						t.Errorf("after the cleanup the pin still reports %v", v)
 					}
 				})
 			}
