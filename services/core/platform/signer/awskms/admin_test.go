@@ -374,3 +374,40 @@ func TestTheRotationPrincipalIsHeldToTheSameCredentialRules(t *testing.T) {
 type fixedCreds struct{ c managed.Credentials }
 
 func (f fixedCreds) Credentials(context.Context) (managed.Credentials, error) { return f.c, nil }
+
+// EL on noema#1847 (P2, 25 Dec 2026): when the alias request gets no definite answer (a server error, a dropped connection, a timeout), the alias may exist and point at the key that is then disabled; the
+// caller is told a key may exist, as for the key itself, so the operator reconciles by the tag. A definite answer (a refusal, a name already taken) is not that.
+func TestAnAliasRequestWithNoDefiniteAnswerSaysAKeyMayExist(t *testing.T) {
+	for name, f := range map[string]keyservicetest.Fault{"internal": keyservicetest.FaultInternal, "dropped": keyservicetest.FaultDropConnection} {
+		r := newAdmin(t, nil)
+		r.svc.FailTarget("TrentService.CreateAlias", f, 100)
+		ref, pub, err := r.a.CreateKey(ctx5(t), "trust", 1)
+		if err == nil || ref != "" || pub != nil {
+			t.Fatalf("%s: ref=%q err=%v", name, ref, err)
+		}
+		if !errors.Is(err, awskms.ErrCreateUnknown) {
+			t.Errorf("%s: the error does not say a key may exist: %v", name, err)
+		}
+		if n := r.svc.TargetCalls("TrentService.CreateAlias"); n != 1 {
+			t.Errorf("%s: %d CreateAlias requests: an alias is not requested twice", name, n)
+		}
+		for _, k := range r.svc.KeyRefs() {
+			if r.svc.KeyState(k) == "Enabled" {
+				t.Errorf("%s: an orphan key was left enabled", name)
+			}
+		}
+		r.svc.Release()
+	}
+	denied := newAdmin(t, nil)
+	denied.svc.FailTarget("TrentService.CreateAlias", keyservicetest.FaultDenied, 100)
+	if _, _, err := denied.a.CreateKey(ctx5(t), "trust", 1); err == nil || errors.Is(err, awskms.ErrCreateUnknown) {
+		t.Errorf("a refusal is a definite answer, not an unknown one: %v", err)
+	}
+	taken := newAdmin(t, nil)
+	if _, _, err := taken.a.CreateKey(ctx5(t), "trust", 1); err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	if _, _, err := taken.a.CreateKey(ctx5(t), "trust", 1); err == nil || errors.Is(err, awskms.ErrCreateUnknown) {
+		t.Errorf("a name already taken is a definite answer, not an unknown one: %v", err)
+	}
+}
