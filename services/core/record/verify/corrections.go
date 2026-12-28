@@ -5,6 +5,7 @@ package verify
 // the kill switch a wrong anchor set stays set until the audited clearing action (REQ-OPS-002), and a correction that does not verify changes nothing.
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"fmt"
@@ -15,8 +16,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// PinnedKey is a correction key pinned outside the database (REC-07; SR on #1882): the key ID, the identity it belongs to and its public half, supplied by the verifier's own configuration. A stub in this
-// commit: nothing reads it yet.
+// PinnedKey is a correction key pinned outside the database (REC-07; SR on #1882): the key ID, the identity it belongs to and its public half, supplied by the verifier's own configuration. The Record the
+// anchor defends lives in the database, so a key that only a signing_key row vouches for is no root of trust: a correction is honoured only when its key is one of these, byte for byte. With none pinned no
+// correction is ever honoured (AGENT-16: no default).
 type PinnedKey struct {
 	KeyID    string
 	Identity string
@@ -34,7 +36,7 @@ type CorrectionEvidence interface {
 
 // applyCorrections removes from the result the findings that a verified correction names, by key and version ID, and nothing else. A correction that does not verify is a malformed object (a
 // finding, so a forged document is alerted, and it voids nothing). A key table that cannot be read is an error, never a pass. The voided anchor stays counted as an object that was read.
-func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res anchor.Result, evidence CorrectionEvidence, readAt time.Time) (anchor.Result, error) {
+func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res anchor.Result, evidence CorrectionEvidence, pinned []PinnedKey, readAt time.Time) (anchor.Result, error) {
 	if len(res.Corrections) == 0 {
 		return res, nil
 	}
@@ -42,7 +44,7 @@ func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res
 	voided := map[target]bool{}
 	var forged []anchor.Finding
 	for _, fc := range res.Corrections {
-		ok, err := correctionVerifies(ctx, q, fc.Doc, readAt)
+		ok, err := correctionVerifies(ctx, q, fc.Doc, pinned, readAt)
 		if err != nil {
 			return res, err
 		}
@@ -78,10 +80,14 @@ func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res
 // correctionVerifies reports whether a correction that is well formed is also signed by the Record key: the key ID is registered, belongs to the identity core-record, is not a key revoked at or
 // before readAt, the time the verifier reads the correction (its own clock: the store's Reader gives no object time, and the correction's corrected_at is written by the signer, so a compromised key
 // could date a correction before its compromise; no time inside the signed document is ever used for this rule) (the rule that makes an event UNTRUSTED_KEY), and the signature verifies over the correction's own domain tag and its canonical bytes without the signature.
-func correctionVerifies(ctx context.Context, q chain.Queryer, c anchor.Correction, readAt time.Time) (bool, error) {
+func correctionVerifies(ctx context.Context, q chain.Queryer, c anchor.Correction, pinned []PinnedKey, readAt time.Time) (bool, error) {
 	signed, err := c.SigningBytes()
 	if err != nil {
 		return false, nil
+	}
+	pin, ok := pinnedKey(pinned, c.KeyID)
+	if !ok {
+		return false, nil // not pinned outside the database: the database alone never makes a key a root of trust
 	}
 	rows, err := q.Query(ctx, `SELECT identity, public_key, status, compromised_since FROM signing_key WHERE key_id = $1`, c.KeyID)
 	if err != nil {
@@ -100,10 +106,20 @@ func correctionVerifies(ctx context.Context, q chain.Queryer, c anchor.Correctio
 		return false, fmt.Errorf("%sread the correction's key: %w", errPrefix, err)
 	}
 	switch {
-	case identity != recordKeyIdentity || len(pub) != ed25519.PublicKeySize:
-		return false, nil
+	case identity != recordKeyIdentity || len(pub) != ed25519.PublicKeySize || !bytes.Equal(pub, pin):
+		return false, nil // the row must hold exactly the pinned key: a rewritten row is refused
 	case status == "REVOKED" && (compromised == nil || !readAt.Before(*compromised)):
 		return false, nil
 	}
-	return signing.Verify(ed25519.PublicKey(pub), signing.AnchorCorrectionTag, signed, c.Sig), nil
+	return signing.Verify(ed25519.PublicKey(pin), signing.AnchorCorrectionTag, signed, c.Sig), nil
+}
+
+// pinnedKey finds the pinned public key of a key ID: only a pin of the identity core-record with a whole Ed25519 key counts. No pin, or none for this ID, is not found.
+func pinnedKey(pinned []PinnedKey, keyID string) (ed25519.PublicKey, bool) {
+	for _, p := range pinned {
+		if p.KeyID == keyID && p.Identity == recordKeyIdentity && len(p.Public) == ed25519.PublicKeySize {
+			return p.Public, true
+		}
+	}
+	return nil, false
 }

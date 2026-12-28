@@ -82,7 +82,8 @@ type Verifier struct {
 	Results ResultStore
 	// Corrections is optional. A correction anchor voids a finding only when this says the Record holds the correction's event (REC-07). Nil: no correction is honoured (fail closed).
 	Corrections CorrectionEvidence
-	// PinnedCorrectionKeys is the set of correction keys pinned outside the database (stub in this commit).
+	// PinnedCorrectionKeys is the set of correction keys pinned outside the database, from the verifier's own configuration (REC-07). A correction is honoured only under one of these (the database row must hold
+	// the same key); with none, no correction is honoured.
 	PinnedCorrectionKeys []PinnedKey
 }
 

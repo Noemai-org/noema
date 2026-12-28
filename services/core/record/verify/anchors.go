@@ -112,7 +112,7 @@ func (v *Verifier) checkAnchors(ctx context.Context, q chain.Queryer, tenantID s
 	if err != nil {
 		return AnchorReport{Outcome: AnchorError}, nil, fmt.Errorf("%scheck the anchors of %s: %w", errPrefix, tenantID, err)
 	}
-	res, err = applyCorrections(ctx, q, tenantID, res, v.Corrections, v.Clock.Now())
+	res, err = applyCorrections(ctx, q, tenantID, res, v.Corrections, v.PinnedCorrectionKeys, v.Clock.Now())
 	if err != nil {
 		return AnchorReport{Outcome: AnchorError}, nil, err
 	}
