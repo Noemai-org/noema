@@ -69,8 +69,55 @@ class Surfaces(unittest.TestCase):
         self.assertEqual(len({live.READ, live.WRITE, live.BENCH}), 3)
 
 
+FORBIDDEN_MODULES = ("benchmark.oracle_client", "benchmark.scoring", "benchmark.generator")
+
+
+def forbidden_imports(source: str) -> list[str]:
+    """The names a kit module imports that reach the oracle, the scorer or the generator."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+        found.extend(name for name in names if name.startswith(FORBIDDEN_MODULES))
+    return found
+
+
+class ImportCheck(unittest.TestCase):
+    """BEN-38 (INV-22; A2323; SR2 on noema#1932): the import check itself must be able to fail on every way a kit module could reach the oracle, the scorer or the generator."""
+
+    PLANTS = {
+        "plain import": "import benchmark.scoring",
+        "plain import with alias": "import benchmark.generator as g",
+        "from the module": "from benchmark.scoring import judge",
+        "from the package, scorer": "from benchmark import scoring",
+        "from the package, generator": "from benchmark import generator",
+        "from the package, oracle client": "from benchmark import oracle_client",
+        "from the oracle client module": "from benchmark.oracle_client import truth",
+        "relative import out of the kit": "from .. import scoring",
+        "relative import of a forbidden module": "from ..scoring import judge",
+        "importlib with a literal": "import importlib\nimportlib.import_module('benchmark.scoring')",
+        "importlib with a name it builds": "import importlib\nimportlib.import_module('benchmark.' + 'generator')",
+        "dunder import": "__import__('benchmark.generator')",
+    }
+    ALLOWED = {
+        "the kit itself": "from benchmark.connector_kit import live",
+        "a relative import inside the kit": "from . import kit",
+        "a relative import of a kit module": "from .kit import qualify",
+        "the standard library": "import ast\nfrom pathlib import Path",
+        "a benchmark module that is not forbidden": "from benchmark import connector_kit",
+    }
+
+    def test_every_planted_way_of_reaching_the_oracle_is_found(self) -> None:
+        for label, source in self.PLANTS.items():
+            with self.subTest(label):
+                self.assertTrue(forbidden_imports(source), f"the check missed: {label}")
+
+    def test_the_kits_own_imports_are_not_refused(self) -> None:
+        for label, source in self.ALLOWED.items():
+            with self.subTest(label):
+                self.assertEqual(forbidden_imports(source), [], f"the check refused: {label}")
+
+
 class NoOracle(unittest.TestCase):
-    FORBIDDEN_MODULES = ("benchmark.oracle_client", "benchmark.scoring", "benchmark.generator")
     FORBIDDEN_TEXT = ("benchmark-heldout", "heldout", "held_out")
 
     def _modules(self) -> list[Path]:
@@ -80,10 +127,7 @@ class NoOracle(unittest.TestCase):
         mods = self._modules()
         self.assertTrue(mods)
         for path in mods:
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-                for name in names:
-                    self.assertFalse(name.startswith(self.FORBIDDEN_MODULES), f"{path.name} imports {name}")
+            self.assertEqual(forbidden_imports(path.read_text(encoding="utf-8")), [], f"{path.name} imports the oracle, the scorer or the generator")
 
     def test_no_kit_module_names_the_held_out_set(self) -> None:
         for path in self._modules():
