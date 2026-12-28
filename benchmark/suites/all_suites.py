@@ -23,6 +23,7 @@ ORDER: tuple[str, ...] = (
 EXCLUDED: dict[str, str] = {
     "g1": "g1 is two legs and a replay diff with its own record (g1-evidence.json), run only by bench-g1-stack.yml; this command does not run it and does not report it",
 }
+AGENT_ROUTE_NOTE = "the evil-provider modes run on the model route (the provider returns the hostile output); the agent route (structured agent requests, A2325) is not exercised by this command"
 SUITES_JSON = Path(__file__).with_name("suites.json")
 
 
@@ -101,7 +102,9 @@ def run_one(runner: Callable[[list[str]], int], cmd: list[str]) -> tuple[int, st
 
 def _write(out: Path, run_id: str, rows: list[dict[str, Any]]) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (out / "all-run.json").write_text(json.dumps({"run_id": run_id, "suites": rows, "excluded": EXCLUDED}, indent=1) + "\n", encoding="utf-8")
+    shown = [{**r, "route": "model"} if r["suite"].startswith("evil-") else r for r in rows]
+    record = {"run_id": run_id, "suites": shown, "excluded": EXCLUDED, "agent_route": AGENT_ROUTE_NOTE}
+    (out / "all-run.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
 def run(out: Path, run_id: str, runner: Callable[[list[str]], int]) -> int:

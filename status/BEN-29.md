@@ -109,3 +109,19 @@ Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` wa
 | 4 say which route each evil mode exercises (A2325, non-blocking) | not fixable by IO: A2325 and a per-mode route are not defined in the repository; needs BO1 or a ruling | none |
 
 Not run locally: a dispatch, the bench stack, `make reset`.
+
+# Session 2026-12-28 · BEN-29 · BO1: review sweep of noema#1912 (Codex, SR2, SR)
+
+| Reviewer, date | Finding | State at the current head |
+|---|---|---|
+| SR2 26 Dec 1 to 5 | `make` turns exit 3 into 2; evil modes missing; record only at the end; tests could not fail; no settings to the runner | fixed; SR2 confirmed 1 to 4 fixed at `bbb41512a`; 5 partly (nothing shows a scenario running: needs a dispatch, below) |
+| SR2 26 Dec 23:04 | no suite can run from this dispatch path (no loader or session settings) | `bench_stack_run.sh` passes them; unproven until a dispatch runs |
+| Codex 27 Dec 00:36 and 10:46 | one suite failure, reset failure or stale result invalidates the record; unique run IDs; cancellation cannot mark a partial run complete; prove on the real stack | unit level: fixed (`BENCH_RESET=1` forced, `reset_done` required, timeout/cancel FAILED with the rest NOT_RUN, worst-status aggregate); real stack: OPEN, needs a dispatch |
+| SR2 27 Dec 09:55 new 1 | run ID with `:` makes two evil modes unrunnable | fixed at `1e1b3770a` (red `00642a0ff`): `slug(suite)` in the run ID, and a test feeds every run ID to `bench_stack_run.sh --check` |
+| SR2 27 Dec 17:45 condition 2 | `setup-go`, required job length and suite bound | fixed at `1e1b3770a`: no defaults (no limit is approved in the repository) |
+| SR2 condition 3 | one dispatch of a single suite, one of `all`, green, and each with a planted fault against the real stack, red; all linked | OPEN, blocked on a person: `max_body_bytes` is the Founder's number, `job_minutes` and `suite_timeout_seconds` have no approved value. Correction to the earlier status text: `bench-suites.yml` already exists on `main`, so it can be dispatched on this branch's ref once those three values are given; "a new workflow cannot be dispatched from a branch" does not apply to it |
+| SR2 finding 4 (route per evil mode, A2325) | the record says which route each mode exercises | fixed in this sweep: red `46dbb7188`, green next commit; each `evil-<mode>` row says `route: model`; the record carries `agent_route: ... not exercised by this command` |
+| SR2 finding 5 / condition 5 | merge order with #1918, #1923; A770 comment for `9302d2ad0`; allowlist; `bench-nightly` daily red needs an owner; `main` must compile | #1918 and #1923 have merged `main` and carry these commits (`.PHONY` conflict: the later one resolves); the owner of the `bench-nightly` red is a Founder/Steward item; the paths `safeguards.yml`, `bench-nightly.yml`, `tools/ci/*` are listed in the PR body now; `main` compile is the Steward's |
+| SR 27 Dec 20:45 | counting read NOT READY: Draft and substance | open by design |
+
+Not run here: a dispatch, the bench stack, `make reset`.
