@@ -273,3 +273,16 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 - Exact next step: where reads go through the generic source port (`evidence/portread/transaction.go`), the same two lines are needed there: the deferred give-back before the first call to the source, and the call's own context passed to `settle`.
 - Files to read first: `evidence/portread/circuit.go`.
 - Do not touch: the packs' limits.
+
+# Session 2026-12-28 · CAP-01 · IO (noema#1548: EL's finding 3 and the findings that are not fixable here)
+
+## Session summary
+- What changed (PR noema#1548): `cmd/core/compose_circuits.go` (`circuitLimitsOf` refuses an execution-limits file that does not load, and only skips a limits file of another kind). Red `e3d72705a`: `TestCAP01ABrokenExecutionLimitsFileIsRefusedNotSkipped` (first failing assertion: `cap01_circuits_broken_limits_test.go:51: out-of-range breaker: <nil>, <nil>; want the refusal errCircuitLimits`); green in the next commit. Red not observed in CI: queue (A770).
+- EL, finding 2 (an open circuit has the same void reason as the kill switch): not fixable here. A distinct reason needs an `errors` code (AGENT-15); it is on `feat/CAP-01-void-reason`, after noema#1745.
+- EL, finding 4 (`_ = g.p.Done(...)` drops the recorder error): a note only; the breaker fails closed itself (`execution/breaker`), as the code comment says.
+- Codex (NOT READY): the per-process state is the documented scope of this PR (see "Known limitations" in the body). It is protection, not the authoritative breaker; a shared and durable breaker across replicas is a separately gated dependency and is not claimed here.
+- Tests added: `TestCAP01ABrokenExecutionLimitsFileIsRefusedNotSkipped`, `TestCAP01ALimitsFileOfAnotherKindIsStillSkipped` (REQ-CAP-003; AGENTS section 7). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1745 and #1772 (the distinct void reason); a shared, durable breaker needs its own task and a ruling.
+- Do not touch: the packs' limits.
