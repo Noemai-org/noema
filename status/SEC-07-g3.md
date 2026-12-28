@@ -40,3 +40,20 @@ Hand mutants killed (8): no shallow check, no count equality, no error-line chec
 ## Not done
 - A real dependency-vulnerability scan and a code-security scan: need a scanner the founders approve (AGENT-14); an [OPEN] entry belongs in docs/open-decisions.md (the `docs` repository; not edited from here).
 - The red and green CI run links: red `fde5a3688`, green below (filled when the runs finish).
+
+# Session 2026-12-28 · SEC-07 · BO1: review sweep on noema#1921
+
+Merged `origin/main` (no logic change). Finding table at the current head:
+
+| Finding (reviewer, date) | State at the head | Resolution |
+|---|---|---|
+| SR2 12-26, 1 to 6 | fixed (SR2 confirmed 12-27 09:51 and 17:45) | table above |
+| SR2 12-27 09:51, new 1: the secret scan can never be CLEAN (gitleaks does not count merge commits) | fixed | red `48dd25da0` (`test_a_history_with_a_merge_commit_is_clean_not_not_run`: `NOT_RUN: gitleaks scanned 4 commits and the history of HEAD holds 5`, plus a leak inside a merged branch is still found); green: `g3_secret_guard.py` counts `git rev-list --count --no-merges HEAD`; mutant (drop `--no-merges`) is the red itself; 21 tests pass locally with the pinned gitleaks 8.29.1 |
+| SR2 new 2 (non-blocking): `neutrality-guard` is recorded CLEAN while it prints a baseline-compared count; no planted-fault test for it or the probe self-test | answered, not changed: both tools have their own tests (named above); this PR does not own the baseline rule | follow-up owner: whoever owns `neutrality_guard.py` |
+| SR2 condition 2: `main` must compile | closed by #1946; this branch merged main | CI: 32 of 32 green at `e7fbba51f` |
+| SR2 condition 3: dispatch `g3-scanners` once after merge | OPEN: BO1, after merge (a new dispatch workflow cannot run from a branch) | none yet |
+| SR2 condition 4: stale PR body and status | fixed in this session | PR body, this file |
+| Codex 12-27 00:35 and 10:46 | answered: scanners and gitleaks are pinned, `permissions: contents: read`, full history is checked and a shallow, missing or partial scan is NOT_RUN; a protected-environment dispatch is the post-merge step above | status above |
+| SR 12-27 20:44 | counting read not yet at this head | OPEN: SR |
+
+The scanners themselves (dependency-vulnerability and static code-security) still need Founder approval (AGENT-14): OPEN: Founder (on the Founder list, not asked again). Until then the job is red by design: the verdict is NOT_RUN, never CLEAN.

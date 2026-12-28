@@ -2,7 +2,7 @@
 
 `gitleaks_range.py` returns gitleaks's own exit status, and gitleaks exits 0 after "0 commits scanned" when the repository cannot be read (GIT_DIR pointing nowhere) and after scanning one commit of a
 shallow clone. This wrapper runs it over the whole history reachable from HEAD and refuses to call the result clean unless the scan provably covered that history:
-  exit 0 CLEAN: full (not shallow) history, no error line, and gitleaks scanned exactly as many commits as `git rev-list --count HEAD`, with no leak;
+  exit 0 CLEAN: full (not shallow) history, no error line, and gitleaks scanned exactly as many commits as `git rev-list --count --no-merges HEAD` (gitleaks does not count merge commits), with no leak;
   exit 1 FINDINGS: gitleaks reported leaks (the scan itself ran);
   exit 3 NOT_RUN: a shallow repository, not a repository, an error line in the output, a count that is missing, zero or different from the history, or gitleaks failing in any other way.
 Nothing the scan prints is passed on except the counts and the verdict (a leak's text never reaches a log). Usage: python3 -I tools/ci/g3_secret_guard.py <gitleaks>"""
@@ -27,7 +27,7 @@ def verdict(gitleaks: str) -> tuple[int, str]:
         return 3, "NOT_RUN: not a readable git repository"
     if shallow.stdout.strip() != "false":
         return 3, "NOT_RUN: the repository is shallow, so the history was not scanned"
-    count = git("rev-list", "--count", "HEAD")
+    count = git("rev-list", "--count", "--no-merges", "HEAD")  # gitleaks skips merge commits; main is full of them
     if count.returncode != 0 or not count.stdout.strip().isdigit() or int(count.stdout) < 1:
         return 3, "NOT_RUN: the history of HEAD cannot be counted"
     want = int(count.stdout)
