@@ -6,6 +6,7 @@ Each test names the rule it proves. SYNTHETIC values only (AGENT-25)."""
 import copy
 import hashlib
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -65,3 +66,38 @@ class Ben39P11(unittest.TestCase):
         self.assertEqual(reg["legacy"].get("contracts/schemas/reconstruction.v4.json", {}).get("superseded_by"), "contracts/schemas/reconstruction.v5.json")
         self.assertNotIn("contracts/schemas/reconstruction.v4.json", reg["allowed_references"])
         self.assertEqual(legacy_versions.problems(*legacy_versions.load()), [])
+
+
+class TheMigrationTextsDescribeThisChange(unittest.TestCase):
+    """AGENT-15: the migration note must be true at merge (SR on noema#1952, condition 2). This change is a contract beside v4; nothing serves it until the view that builds it merges.
+    While the core's `SchemaVersion` is not a major 5 string, no migration text may say the core serves major 5 or that the evidence panel reads v5, and every test file the v5 note names must exist."""
+
+    CLAIMS = ("serves major 5", "reads v5", "parses v5")
+
+    def core_serves_v5(self):
+        build = (ROOT / "services" / "core" / "record" / "reconstruct" / "build.go").read_text()
+        m = re.search(r'const SchemaVersion = "(\d+)\.', build)
+        return bool(m) and m.group(1) == "5"
+
+    def texts(self):
+        readme = (ROOT / "contracts" / "README.md").read_text()
+        note = [l for l in readme.splitlines() if l.startswith("- **Migration note.**") and "major 5" in l]
+        reg = json.loads((ROOT / "contracts" / "legacy-versions.json").read_text())
+        reason = reg["legacy"]["contracts/schemas/reconstruction.v4.json"]["reason"]
+        legacy_md = [l for l in (ROOT / "contracts" / "LEGACY.md").read_text().splitlines() if "reconstruction.v5.json" in l]
+        return {"README migration note": " ".join(note), "legacy-versions.json reason": reason, "LEGACY.md row": " ".join(legacy_md)}
+
+    def test_no_text_says_the_core_serves_v5_before_it_does(self):
+        if self.core_serves_v5():
+            self.skipTest("the core serves major 5; the claims are true")
+        for name, text in self.texts().items():
+            self.assertTrue(text, f"{name} not found")
+            for claim in self.CLAIMS:
+                self.assertNotIn(claim, text, f"{name} says '{claim}' but build.go still serves major 1")
+
+    def test_every_test_file_the_v5_note_names_exists(self):
+        readme = (ROOT / "contracts" / "README.md").read_text()
+        line = [l for l in readme.splitlines() if l.startswith("- **Tests.**") and "reconstruction.v5" in l]
+        self.assertEqual(len(line), 1)
+        for path in re.findall(r"`((?:tools|services|ui)/[^`]+)`", line[0]):
+            self.assertTrue((ROOT / path).exists(), f"the v5 note names {path}, which this change does not carry")
