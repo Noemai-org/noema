@@ -49,7 +49,7 @@ def parse(text: str) -> dict[str, str]:
     return worst
 
 
-def build(text: str, commit: str = "UNKNOWN", run_id: str = "UNKNOWN", database_version: str = "UNKNOWN", recorded_at: str = "UNKNOWN") -> dict[str, Any]:
+def build(text: str, commit: str = "UNKNOWN", run_id: str = "UNKNOWN", database_version: str = "UNKNOWN", recorded_at: str = "UNKNOWN", tested_tree: str = "") -> dict[str, Any]:
     status = {t: r for t, r in parse(text).items() if t in REQUIRED}
     rows = [{"test": t, "req": "REC-08" if t in REC08 else "REC-07", "result": status.get(t, "NOT_RUN")} for t in REQUIRED]
     failed = [t for t in REQUIRED if status.get(t) == "FAIL"]
@@ -59,6 +59,7 @@ def build(text: str, commit: str = "UNKNOWN", run_id: str = "UNKNOWN", database_
         "data_label": "SYNTHETIC",
         "verdict": verdict,
         "commit": commit,
+        "tested_tree": tested_tree or commit,
         "run_id": run_id,
         "database_version": database_version,
         "recorded_at": recorded_at,
@@ -79,13 +80,14 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", required=True)
     for flag in ("commit", "run-id", "database-version", "recorded-at"):
         ap.add_argument("--" + flag, default="")
+    ap.add_argument("--tested-tree", default="")
     args = ap.parse_args(argv)
     prov = {"commit": args.commit, "run_id": args.run_id, "database_version": args.database_version, "recorded_at": args.recorded_at}
     if not all(v.strip() for v in prov.values()):
         print("record proof: bad input: the commit, run id, database version and time are required, so the record is tied to what was tested", file=sys.stderr)
         return 2
     try:
-        rec = build(Path(args.log).read_text(encoding="utf-8"), **prov)
+        rec = build(Path(args.log).read_text(encoding="utf-8"), tested_tree=args.tested_tree, **prov)
     except OSError as exc:
         print(f"record proof: bad input: {exc}", file=sys.stderr)
         return 2

@@ -4,7 +4,7 @@
 # test that targets that fault goes red; a leg that did not build or ran nothing is NOT EVALUATED, never a catch. The `none` leg runs the unmodified tree and must be green. A file `.plant/record-proof` naming a fault plants it in
 # the `none` leg too, so one commit can show the real proof RED and the next, with the file removed, GREEN.
 # The anchor tests use the store double: a real write-once store is UNKNOWN until SEC-16 (anchor-aws.yml runs in the anchor-store Environment). The G3 item stays OPEN: see `open_items` in the record. The Record is
-# tamper-evident, never immutable. No secret is read; nothing is written to the repository. It runs on a change to the Record path or to this proof, and by hand.
+# tamper-evident, never immutable. On a pull request GITHUB_SHA is the merge commit: the record names the pull request head as `commit` and the merge commit that was checked out as `tested_tree`. No secret is read; nothing is written to the repository. It runs on a change to the Record path or to this proof, and by hand.
 name: g3-record-proof
 on:
   workflow_dispatch:
@@ -45,6 +45,7 @@ jobs:
       NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
       EXPECTED_POSTGRES: "17.11"
       FAULT: ${{ matrix.fault }}
+      PROOF_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -80,10 +81,10 @@ jobs:
           go test -count=1 -v -timeout 25m -run '^(TestAForgedEventIsRefusedBySignatureCheck|TestARevokedOrRetiredKeyIsRefusedAndRotationKeepsBothActiveKeys|TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential|TestEverySignatureFaultIsABreakAtTheEvent|TestAGenuinelySignedEventIsStoredForEveryPower|TestAnOfflineRewriteThatIsConsistentInItselfIsDetected|TestATruncatedChainIsDetected|TestAnOfflineRewriteThatTheChainAloneCannotSeeIsDetectedAgainstTheAnchorsAlertedAndStopsTheTenant|TestAnAnchorThatDisagreesWithTheChainIsAMismatchBreak|TestAnUnreadableStoreIsAnErrorNotAPassAndNotABreak|TestEveryTamperingIsDetectedAlertedAndStopsThatTenantOnly|TestAMissingOrStaleHeadStaysABreakWheneverTheTenantHasOrHadEvents|TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers|TestAnchoringRunsEndToEndAndAnOfflineRewriteIsDetectedAgainstTheAnchors|TestWriterCannotReadOrListAndVerifierCannotWrite)$' ./record/chain ./record/verify ./record/anchor ./cmd/record-anchor > "$RUNNER_TEMP/record-proof.txt" || status=$?
           tail -n 40 "$RUNNER_TEMP/record-proof.txt"
           if [ "$FAULT" = none ] && [ "$PLANTED" = none ]; then
-            python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" || exit $?
+            python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$PROOF_COMMIT" --tested-tree "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" || exit $?
             test "$status" -eq 0
           elif [ "$FAULT" = none ]; then
-            python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$PROOF_COMMIT" --tested-tree "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           else
             python3 -I ../../tools/ci/record_proof_faults.py judge "$FAULT" --log "$RUNNER_TEMP/record-proof.txt"
           fi

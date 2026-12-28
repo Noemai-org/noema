@@ -131,7 +131,7 @@ class TheRecordNamesTheCommitUnderReviewAndTheTreeThatRan(unittest.TestCase):  #
     def test_the_workflow_records_the_pull_request_head_and_the_merge_tree_that_ran(self) -> None:
         wf = (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8")
         self.assertIn("PROOF_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}", wf)
-        calls = [ln for ln in wf.splitlines() if "tools/ci/record_proof.py" in ln]
+        calls = [ln for ln in wf.splitlines() if "../../tools/ci/record_proof.py" in ln]
         self.assertEqual(len(calls), 2)
         for ln in calls:
             self.assertIn('--commit "$PROOF_COMMIT"', ln)
