@@ -128,3 +128,16 @@ Unchanged from the first section, plus: `docs/architecture.md`, `cmd/core`: `Com
 - Exact next step: IO pushes `io/sec1b`; SR re-reads (a non-test push on a key and identity path: `confirmation_request_body.go`, `confirmrequest.go`, `requests.go`, `compose.go`, `compose_confirmations.go`); C1 reads migration 0229 (renumbered from 0218 at merge, then from 0220: main took 0220 to 0227 and #1881 holds 0228, A2304) (unchanged).
 - Open questions: the Architect's answer on "on the grant path" (above).
 - Do not touch: the signed body's members and `kind`.
+
+# Session 2026-12-28 · SEC-21-1b · wave 3 pass (IO)
+
+## Session summary
+- What changed: merged `main` (dd9480c1f); the migration is now `0229_confirmation_request_signature.sql` (main took 0220 to 0227 and #1881 holds 0228; the first to merge keeps its number, A2304); `trustpg2/requests.go` keeps main's approval-binding check after the signature check (`a.Approval.BindingHash` against the stored binding), the signature check reads the body from the row exactly as before; `cmd/core/confirmations_concurrency_test.go` now signs the request over its FINAL binding and packet hash (main's rig adds the packet after the request, so the earlier signature no longer matched: the answer was refused, 503; the test is fixed, not weakened: it still proves one approval is recorded, the retry is the same stored answer and nothing else is written); `cmd/core/README.md` says key revocation or rotation needs a core restart (SR, non-blocking item 4; the keys are held for the process life).
+- Conflicts resolved: `us18_rig_test.go` (main's rig with the request verifier and one Trust signer shared by the Writer and the store), `approval_n13_test.go` (one `keys` field), `wire_readiness_test.go` (main's list plus `ConfirmationsUnbuilt`), `requests_test.go` (both fields), `migrations/README.md`.
+- Tests run locally with a real database (the pgsodium shim, reverted): `orchestrator/portadapters/trustpg2`, the PLT-11 guards in `platform/db`, `cmd/core` (see the pull request). Not run: CI.
+- Risks: a request signed before migration 0229 has no signature and is refused for an answer (fails closed, A2276); a deployment with such requests open must let them expire.
+- Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's counting read (Tier 1: key and identity paths changed by the merge: `requests.go`); C1's independent read of migration 0229 (it was 0218 and 0220 when SR looked at it; the SQL did not change).
+- Do not touch: the signed body's members (`trust/grants/confirmation_request_body.go`).
