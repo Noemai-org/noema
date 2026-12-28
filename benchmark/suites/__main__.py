@@ -1,4 +1,4 @@
-"""python -m benchmark.suites list|run NAME --suite DIR  |  g1 --suite DIR --out DIR --run-id ID [--reset] [--out DIR] [--run-id ID] [--commit-sha SHA] [--reset-done] [-- runner args]   (BEN-29)
+"""python -m benchmark.suites list|run|runnable NAME --suite DIR  |  g1 --suite DIR --out DIR --run-id ID [--reset] [--out DIR] [--run-id ID] [--commit-sha SHA] [--reset-done] [-- runner args]   (BEN-29)
 
 `list` prints the case ids a named suite selects and their digest. `run` is the one command per suite: select, run the selection through the runner (the public API only),
 score exactly those cases, and write `suite-run.json` with the run ID, the selection digest, the suite manifest digest, the seed and the commit (REQ-BEN-004, REQ-TST-005).
@@ -85,6 +85,33 @@ def _run(args: argparse.Namespace, passthrough: list[str]) -> int:
     return int(max(ran.returncode, scored.returncode))
 
 
+def _runnable(args: argparse.Namespace) -> int:
+    from benchmark.suites.runnable import drift, drift_unrecorded, load_blocked, load_unrecorded, split, split_recorded
+    if bool(args.recorded) != bool(args.unrecorded):
+        raise ValueError("--recorded and --unrecorded are given together")
+    listed = load_blocked(Path(args.blocked))
+    _, ids, _ = _select(args)
+    runnable, blocked = split(Path(args.suite), ids)
+    problems = drift(blocked, listed)
+    drivable, unrecorded = len(runnable), list[str]()
+    if args.recorded:
+        runnable, unrecorded = split_recorded(Path(args.suite), runnable, Path(args.recorded))
+        problems += drift_unrecorded(unrecorded, load_unrecorded(Path(args.unrecorded)))
+    if not runnable:
+        problems.append("no case is selected: a run of nothing is never a pass")
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        return 1
+    Path(args.out).write_text("\n".join(runnable) + "\n", encoding="utf-8")
+    print(f"{drivable} runnable of {len(ids)} cases; {len(blocked)} blocked and listed")
+    if args.recorded:
+        print(f"{len(runnable)} of {len(ids)} smoke cases run here: {', '.join(runnable)}")
+        print(f"not run here, no recording ({len(unrecorded)}): {', '.join(unrecorded) or 'none'}")
+        print(f"not run here, no driver ({len(blocked)}): {', '.join(sorted(blocked))}")
+    return 0
+
+
 def _g1(args: argparse.Namespace, passthrough: list[str]) -> int:
     import importlib.util
 
@@ -142,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     parser = argparse.ArgumentParser(prog="benchmark.suites", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("list", "run", "g1"):
+    for command in ("list", "run", "g1", "runnable"):
         p = sub.add_parser(command)
         if command != "g1":
             p.add_argument("name", help="us, chaos, evil, full or g1 (benchmark/suites/suites.json)")
@@ -154,6 +181,11 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--reset", action="store_true", help="run `make reset` before each leg and record reset_done")
             p.add_argument("--data-source", required=True, choices=["stand-in", "tushe"],
                            help="where the scenario data came from; the evidence is labelled with it (Option B: stand-in, rerun against Tushe once its OpenAPI is frozen)")
+        if command == "runnable":
+            p.add_argument("--blocked", required=True, help="the committed list of the cases the runner cannot drive (benchmark/suites/smoke_blocked.json)")
+            p.add_argument("--recorded", help="the inputs the bench model's recordings were made from (benchmark/replay/g1_inputs.json): only those cases are selected; needs --unrecorded")
+            p.add_argument("--unrecorded", help="the committed list of the drivable cases with no recording (benchmark/suites/smoke_unrecorded.json)")
+            p.add_argument("--out", required=True, help="where the runnable case ids are written, one per line")
         if command == "run":
             p.add_argument("--out", required=True)
             p.add_argument("--run-id", required=True)
@@ -168,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "g1":
             return _g1(args, passthrough)
+        if args.command == "runnable":
+            return _runnable(args)
         return _run(args, passthrough)
     except (SelectionError, ValueError, OSError, KeyError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

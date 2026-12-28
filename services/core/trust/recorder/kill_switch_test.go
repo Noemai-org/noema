@@ -7,6 +7,7 @@ package recorder_test
 import (
 	"errors"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -144,12 +145,13 @@ func TestPUS06ADecisionWithNoStepStillRecordsWhileTheSwitchIsOn(t *testing.T) {
 		t.Errorf("%d grants, want 0", n)
 	}
 	got := w.events(t)
-	if len(got) != 3 {
-		t.Fatalf("events %v, want three DECISION_MADE", got)
+	want := []string{"POLICY_EVALUATED:", "DECISION_MADE:", "POLICY_EVALUATED:", "DECISION_MADE:", "TRUST_REFUSED:", "POLICY_EVALUATED:", "DECISION_MADE:"}
+	if len(got) != len(want) {
+		t.Fatalf("events %v, want a POLICY_EVALUATED (TRU-08) and a DECISION_MADE for each of the three, and a TRUST_REFUSED (TRU-14) for the REJECT", got)
 	}
-	for _, e := range got {
-		if e[:13] != "DECISION_MADE" {
-			t.Errorf("event %s, want DECISION_MADE", e)
+	for i, e := range got {
+		if !strings.HasPrefix(e, want[i]) {
+			t.Errorf("event %d is %s, want %s", i, e, want[i])
 		}
 	}
 	if n := w.grantIssuedEvents(t, tenant); n != 0 {

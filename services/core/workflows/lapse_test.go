@@ -30,6 +30,7 @@ type lapseScript struct {
 	mu      sync.Mutex
 	dues    []workflows.LapseDue
 	applied []workflows.LapseApplied
+	failing int // how many applies fail before one is answered
 	readErr error
 	calls   []string
 	times   []time.Time
@@ -57,6 +58,10 @@ func (s *lapseScript) ApplyLapse(_ context.Context, tenantID, inv, action string
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, "apply:"+tenantID+"|"+inv+"|"+action)
 	s.times = append(s.times, s.now())
+	if s.failing > 0 {
+		s.failing--
+		return workflows.LapseApplied{}, errors.New("synthetic: the store did not answer")
+	}
 	if len(s.applied) == 0 {
 		return workflows.LapseApplied{Action: action, Applied: true}, nil
 	}
@@ -220,5 +225,44 @@ func TestTheLapseWorkflowFileReadsNoWallClockAndImportsNoIO(t *testing.T) {
 	}
 	if !strings.Contains(text, "workflow.Sleep(") {
 		t.Errorf("lapse.go never calls workflow.Sleep: the durable timer is Temporal's")
+	}
+}
+
+// INV-30: the core's clock can be behind Temporal's when the timer wakes. Postgres then still names the lapse it did not apply; the timer waits an activity timeout between the attempts, so the
+// rounds of a run are not spent in one instant and the lapse is applied once the core's clock is there.
+func TestALapsePostgresStillNamesIsAskedForAgainAfterAWaitAndNotAtOnce(t *testing.T) {
+	base := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	due := workflows.LapseDue{Action: "GO_DORMANT", DueAt: at(base, 30*time.Minute)}
+	no, yes := workflows.LapseApplied{Action: "GO_DORMANT"}, workflows.LapseApplied{Action: "GO_DORMANT", Applied: true}
+	s := &lapseScript{dues: []workflows.LapseDue{due, due, due, {}}, applied: []workflows.LapseApplied{no, no, yes}}
+	res, _, _, err := runLapse(t, s, lapseIn())
+	if err != nil || res.Status != workflows.LapseStatusNotWaiting || len(res.Applied) != 1 {
+		t.Fatalf("result %+v, %v; want the lapse applied once", res, err)
+	}
+	var asked []time.Duration
+	for i, c := range s.calls {
+		if strings.HasPrefix(c, "apply:") {
+			asked = append(asked, s.times[i].Sub(base).Round(time.Second))
+		}
+	}
+	if len(asked) != 3 || asked[0] != 30*time.Minute || asked[1]-asked[0] != timeout || asked[2]-asked[1] != timeout {
+		t.Errorf("asked at %v; want 30 minutes and then one activity timeout (%v) between the attempts", asked, timeout)
+	}
+}
+
+// D8, REQ-EXE-006: an apply that fails is one attempt. The next round reads from Postgres, an activity timeout later; a run whose applies never succeed ends with the error.
+func TestAnApplyThatFailsIsLeftToTheNextRoundWhichReadsPostgres(t *testing.T) {
+	due := workflows.LapseDue{Action: "GO_DORMANT", DueAt: time.Date(2026, 11, 28, 9, 30, 0, 0, time.UTC)}
+	s := &lapseScript{dues: []workflows.LapseDue{due, due, {}}, failing: 1}
+	res, _, _, err := runLapse(t, s, lapseIn())
+	if err != nil || res.Status != workflows.LapseStatusNotWaiting || len(res.Applied) != 1 || s.count("apply:") != 2 || s.count("read:") != 3 {
+		t.Fatalf("result %+v, %v, calls %v; want a second read and one applied lapse", res, err, s.calls)
+	}
+	if d := s.times[3].Sub(s.times[1]).Round(time.Second); d != timeout {
+		t.Errorf("asked again after %v; want %v", d, timeout)
+	}
+	never := &lapseScript{dues: []workflows.LapseDue{due, due, due, due, due, due}, failing: 6}
+	if res, _, _, err := runLapse(t, never, lapseIn()); err == nil || never.count("apply:") != 6 {
+		t.Errorf("result %+v, %v after %d applies; want the error after the six rounds", res, err, never.count("apply:"))
 	}
 }
