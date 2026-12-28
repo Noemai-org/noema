@@ -26,6 +26,21 @@ def schemas():
     return s, make_registry(s)
 
 
+def drop_policy_evaluated(node):
+    """The one change besides Mode 2's (option (b) of the CONFLICT block on noema#1594, the Founder's ruling of 27 Dec 2026): v5 carries no POLICY_EVALUATED, whose reason codes are
+    core reason codes the client bundle must never hold (REQ-UI-001, INV-02). Applied to v4's moved text so the pin test still proves that nothing else differs."""
+    if isinstance(node, dict):
+        for v in node.values():
+            drop_policy_evaluated(v)
+        if isinstance(node.get("enum"), list) and "POLICY_EVALUATED" in node["enum"]:
+            node["enum"] = [x for x in node["enum"] if x != "POLICY_EVALUATED"]
+        if isinstance(node.get("allOf"), list):
+            node["allOf"] = [x for x in node["allOf"] if not (isinstance(x, dict) and x.get("if", {}).get("properties", {}).get("event_type", {}).get("const") == "POLICY_EVALUATED")]
+    elif isinstance(node, list):
+        for v in node:
+            drop_policy_evaluated(v)
+
+
 def errors(body):
     s, reg = schemas()
     return [e.message for e in StrictValidator(s["reconstruction.v5.json"], registry=reg).iter_errors(body)]
@@ -45,6 +60,7 @@ class Ben39P11(unittest.TestCase):
         v5 = json.loads(V5.read_text())
         moved = json.dumps(v4).replace("common.v1.json#", "common.v3.json#").replace("enums.v1.json#", "enums.v4.json#").replace("record-event.v4.json#/$defs/", "record-event.v6.json#/$defs/")
         moved = json.loads(moved)
+        drop_policy_evaluated(moved)
         for doc in (moved, v5):
             for k in ("$id", "title", "description"):
                 doc.pop(k)
@@ -65,3 +81,18 @@ class Ben39P11(unittest.TestCase):
         self.assertEqual(reg["legacy"].get("contracts/schemas/reconstruction.v4.json", {}).get("superseded_by"), "contracts/schemas/reconstruction.v5.json")
         self.assertNotIn("contracts/schemas/reconstruction.v4.json", reg["allowed_references"])
         self.assertEqual(legacy_versions.problems(*legacy_versions.load()), [])
+
+    def test_v5_refuses_a_policy_evaluated_entry_and_names_none(self):
+        """REQ-UI-001, INV-02, AGENT-27, the Founder's ruling of 27 Dec 2026 (option (b) on noema#1594): v5 carries the events that hold no core reason code. A timeline or payload
+        entry of POLICY_EVALUATED, whose payload holds core reason codes, does not validate (fail closed), and v5 names neither the type nor its payload definition. The control: the
+        same body with its own GRANT_VOIDED entry validates."""
+        body = json.loads((ROOT / "contracts" / "fixtures" / "valid" / "reconstruction.v5" / "grant_voided_with_payload.json").read_text())
+        self.assertEqual(errors(body), [], "the control body must validate")
+        payload = json.loads((ROOT / "contracts" / "fixtures" / "valid" / "record-event.v6" / "PolicyEvaluatedPayload__a_core_reason.json").read_text())
+        body["timeline"][0]["event_type"] = "POLICY_EVALUATED"
+        body["payloads"][0].update({"event_type": "POLICY_EVALUATED", "payload": payload})
+        self.assertNotEqual(errors(body), [], "a POLICY_EVALUATED entry must not validate under v5")
+        text = V5.read_text()
+        self.assertNotIn("POLICY_EVALUATED", text)
+        self.assertNotIn("PolicyEvaluatedPayload", text)
+
