@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -232,10 +233,11 @@ func TestAnAuditorSeesTheListAndCannotStartAnAction(t *testing.T) {
 	}
 }
 
-// handoffToken is the person's own sign-in token for opening one handoff, as the provider issues it: the nonce is the hash of the exact action.
-func (w *world) handoffToken(t *testing.T, person, tenant, ref string, mutate func(map[string]any)) (token, oneTime string) {
+// handoffToken is the operator token the provider signs for one person and one handoff, as a sign-in at the provider would give it: the hash is the one trust/operator.OpenActionHash recomputes. mutate
+// changes the claims before they are signed.
+func (w *world) handoffToken(t *testing.T, person, tenant, ref string, mutate func(map[string]any)) string {
 	t.Helper()
-	id, err := newOneTimeID()
+	id, err := operatoraction.NewOneTimeID(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,15 +249,13 @@ func (w *world) handoffToken(t *testing.T, person, tenant, ref string, mutate fu
 	if !ok {
 		t.Fatalf("no person %s", person)
 	}
-	claims := w.idp.Claims(p, a.Hash())
-	if mutate != nil {
-		mutate(claims)
-	}
-	return w.idp.Sign(claims), id
+	w.idp.MutateOperator(mutate)
+	defer w.idp.MutateOperator(nil)
+	return w.idp.OperatorTokenFor(p, a.Hash())
 }
 
-func (s *opsStack) openDirect(tenant, ref, token, id string) (int, string) {
-	return s.direct("POST", "/v1/ops/tenants/"+tenant+"/handoffs/"+ref+"/open", "", map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id})
+func (s *opsStack) openDirect(tenant, ref, token string) (int, string) {
+	return s.direct("POST", "/v1/ops/tenants/"+tenant+"/handoffs/"+ref+"/open", "", map[string]string{"Authorization": "Bearer " + token})
 }
 
 // What the control plane refuses whatever the console does: a token for another handoff, another tenant, another audience, a time that has gone, a person whose groups give no permission, a replay, and a
@@ -274,12 +274,12 @@ func TestTheControlPlaneRefusesATokenThatIsNotThisPersonsForThisHandoffAndWrites
 	}{
 		"a token for another handoff": {"ops-person", other, nil, 403, "TOKEN_NOT_FOR_REQUEST"},
 		"a person of no mapped group": {"stranger2", ref, nil, 403, "NOT_PERMITTED"},
-		"another tenant's token":      {"ops-person", ref, func(c map[string]any) { c["tenant_id"] = "ten_bb" }, 401, "not_authenticated"},
+		"another tenant's token":      {"ops-person", ref, func(c map[string]any) { c["tenant_id"] = "ten_bb" }, 403, "TOKEN_NOT_FOR_REQUEST"},
 		"another audience":            {"ops-person", ref, func(c map[string]any) { c["aud"] = "approver" }, 401, "not_authenticated"},
 		"a time that has gone":        {"ops-person", ref, func(c map[string]any) { c["exp"] = int64(1) }, 401, "not_authenticated"},
 	} {
-		tok, id := e.w.handoffToken(t, c.person, "ten_aa", c.ref, c.mut)
-		code, body := e.ops.openDirect("ten_aa", ref, tok, id)
+		tok := e.w.handoffToken(t, c.person, "ten_aa", c.ref, c.mut)
+		code, body := e.ops.openDirect("ten_aa", ref, tok)
 		if code != c.want || !strings.Contains(body, c.code) {
 			t.Errorf("%s: %d %s, want %d %s", name, code, body, c.want, c.code)
 		}
@@ -290,11 +290,11 @@ func TestTheControlPlaneRefusesATokenThatIsNotThisPersonsForThisHandoffAndWrites
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
 		t.Fatalf("after the refusals: events %d rows %d spent %d", ev, rows, spent)
 	}
-	tok, id := e.w.handoffToken(t, "ops-person", "ten_aa", ref, nil)
-	if code, body := e.ops.openDirect("ten_aa", ref, tok, id); code != 200 {
+	tok := e.w.handoffToken(t, "ops-person", "ten_aa", ref, nil)
+	if code, body := e.ops.openDirect("ten_aa", ref, tok); code != 200 {
 		t.Fatalf("the good one: %d %s", code, body)
 	}
-	code, body := e.ops.openDirect("ten_aa", ref, tok, id)
+	code, body := e.ops.openDirect("ten_aa", ref, tok)
 	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
 		t.Errorf("the replay: %d %s", code, body)
 	}

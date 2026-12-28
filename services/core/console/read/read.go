@@ -140,7 +140,7 @@ func (d *DB) Settings(ctx context.Context, perCapability int) ([]Version, error)
 	return out, nil
 }
 
-// Pending reads what a change to one capability would touch (migration 0221).
+// Pending reads what a change to one capability would touch (migration 0228).
 func (d *DB) Pending(ctx context.Context, capability string) (Pending, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()

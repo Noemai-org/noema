@@ -6,7 +6,6 @@ package controlplane
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -24,18 +23,15 @@ func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc 
 	})
 }
 
-// Disengage clears one scope and records KILL_SWITCH_CHANGED and SECURITY_EVENT KILL_SWITCH_CLEARED, both naming the operator and the scope. Only RoleAdmin may (A1959, D5); any other caller gets
-// ErrForbidden and SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED, and nothing changes. It never clears the tenant's own switch or another scope, and it brings no grant back: the scope's last engage stays,
-// and a grant issued at or before it is not spent (migration 0073). Clearing a clear scope is allowed.
+// Disengage clears one scope and records KILL_SWITCH_CHANGED and SECURITY_EVENT KILL_SWITCH_CLEARED, both naming the person and the scope. Only a person who may clear and whose sign-in is fresh does it
+// (A1959, A2268, D5), as Clear says; any other caller is refused on the Record and nothing changes. It never clears the tenant's own switch or another scope, and it
+// brings no grant back: the clear moves the scope's mark, and a grant issued at or before it is not spent (migration 0221). Clearing a clear scope is allowed.
 func (s *Switch) Disengage(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller) error {
 	if err := s.checkScope(sc, c); err != nil {
 		return err
 	}
-	if c.Role != RoleAdmin {
-		werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
-			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, scopePayload(sc, c, map[string]any{"requested": "clear"}))
-		})
-		return errors.Join(ErrForbidden, werr)
+	if reason, err := mayClear(c); err != nil {
+		return s.refuseClear(ctx, tenantID, correlationID, c, err, reason, scopePayload(sc, c, map[string]any{}))
 	}
 	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 		return s.applyScope(ctx, tx, tenantID, correlationID, sc, c, false)

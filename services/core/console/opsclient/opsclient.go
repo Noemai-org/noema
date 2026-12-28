@@ -51,7 +51,6 @@ var (
 	tenantRe   = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 	scopeKeyRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z`)
 	tokenRe    = regexp.MustCompile(`\A[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\z`)
-	oneTimeRe  = regexp.MustCompile(`\Aota_[A-Za-z0-9_-]{22,64}\z`)
 )
 
 const maxAnswer = 64 << 10
@@ -74,7 +73,7 @@ func New(c Config) (*Client, error) {
 	return &Client{base: &url.URL{Scheme: u.Scheme, Host: u.Host}, tenant: c.TenantID, hc: hc}, nil
 }
 
-func (c *Client) post(ctx context.Context, path string, body []byte, token, oneTime string) (int, []byte, error) {
+func (c *Client) post(ctx context.Context, path string, body []byte, token string) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -88,7 +87,6 @@ func (c *Client) post(ctx context.Context, path string, body []byte, token, oneT
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set(opsview.ActionIDHeader, oneTime)
 	}
 	res, err := c.hc.Do(req)
 	if err != nil {
@@ -158,16 +156,16 @@ type modeApplied struct {
 	CappedBy      []string `json:"capped_by"`
 }
 
-// ModeChange sends one mode change with the person's own token and the action's one-time ID. It never retries.
-func (c *Client) ModeChange(ctx context.Context, idToken, oneTimeID string, req contracts.ModeChangeRequestV1) (ModeAnswer, error) {
-	if !tokenRe.MatchString(idToken) || !oneTimeRe.MatchString(oneTimeID) {
+// ModeChange sends one mode change with the operator token the identity provider signed for this exact change (the ops process's verifier checks it, EXE-12). It never retries.
+func (c *Client) ModeChange(ctx context.Context, operatorToken string, req contracts.ModeChangeRequestV1) (ModeAnswer, error) {
+	if !tokenRe.MatchString(operatorToken) {
 		return ModeAnswer{}, ErrUnavailable
 	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return ModeAnswer{}, ErrUnavailable
 	}
-	status, b, err := c.post(ctx, "/modes", body, idToken, oneTimeID)
+	status, b, err := c.post(ctx, "/modes", body, operatorToken)
 	if err != nil {
 		return ModeAnswer{}, err
 	}
@@ -191,10 +189,17 @@ type BrakeAnswer struct {
 	RefusedCode string
 }
 
-// Brake sends one stop (brake.engage) or one release (brake.clear) of the tenant's own switch (scope "tenant", no key) or of one scope. It never retries.
-func (c *Client) Brake(ctx context.Context, idToken, oneTimeID string, kind operatoraction.Kind, scopeKind, scopeKey string) (BrakeAnswer, error) {
-	if (kind != operatoraction.BrakeEngage && kind != operatoraction.BrakeClear) || !tokenRe.MatchString(idToken) || !oneTimeRe.MatchString(oneTimeID) {
+// Brake sends one stop (brake.engage) or one release (brake.clear) of the tenant's own switch (scope "tenant", no key) or of one scope. A stop is the certificate's and carries no token (a certificate
+// alone may stop, A2165); a release carries the operator token the provider signed for this scope (EXE-12). It never retries.
+func (c *Client) Brake(ctx context.Context, operatorToken string, kind operatoraction.Kind, scopeKind, scopeKey string) (BrakeAnswer, error) {
+	if kind != operatoraction.BrakeEngage && kind != operatoraction.BrakeClear {
 		return BrakeAnswer{}, ErrUnavailable
+	}
+	if kind == operatoraction.BrakeClear && !tokenRe.MatchString(operatorToken) {
+		return BrakeAnswer{}, ErrUnavailable
+	}
+	if kind == operatoraction.BrakeEngage {
+		operatorToken = "" // a stop is the certificate's: the person's token is never sent with it
 	}
 	suffix := map[operatoraction.Kind]string{operatoraction.BrakeEngage: "engage", operatoraction.BrakeClear: "clear"}[kind]
 	var path string
@@ -212,7 +217,7 @@ func (c *Client) Brake(ctx context.Context, idToken, oneTimeID string, kind oper
 	default:
 		return BrakeAnswer{}, ErrUnavailable
 	}
-	status, b, err := c.post(ctx, path, nil, idToken, oneTimeID)
+	status, b, err := c.post(ctx, path, nil, operatorToken)
 	if err != nil {
 		return BrakeAnswer{}, err
 	}
@@ -239,7 +244,7 @@ func (c *Client) Preview(ctx context.Context, req contracts.ModeChangeRequestV1)
 	if err != nil {
 		return opsview.ModePreview{}, ErrUnavailable
 	}
-	status, b, err := c.post(ctx, "/modes:preview", body, "", "")
+	status, b, err := c.post(ctx, "/modes:preview", body, "")
 	if err != nil || status != http.StatusOK {
 		return opsview.ModePreview{}, ErrUnavailable
 	}
@@ -255,7 +260,7 @@ func (c *Client) Preview(ctx context.Context, req contracts.ModeChangeRequestV1)
 
 // Facts reads the facts of every capability of the pack. It is a read.
 func (c *Client) Facts(ctx context.Context) (opsview.FactsAnswer, error) {
-	status, b, err := c.post(ctx, "/capabilities:facts", nil, "", "")
+	status, b, err := c.post(ctx, "/capabilities:facts", nil, "")
 	if err != nil || status != http.StatusOK {
 		return opsview.FactsAnswer{}, ErrUnavailable
 	}
@@ -285,13 +290,13 @@ type HandoffAnswer struct {
 // handoffRefusalCodes are the codes the open route may refuse with, beside the common ones of the closed set above.
 var handoffRefusalCodes = map[string]bool{"HANDOFF_IN_SHADOW": true, "HANDOFF_NOT_OPENABLE": true}
 
-// OpenHandoff sends the opening of one handoff with the person's own token and the action's one-time ID. The ops process verifies the token for this tenant, this handoff and this one-time ID, spends the
-// ID in the transaction that opens the handoff, and opens it once. It never retries.
-func (c *Client) OpenHandoff(ctx context.Context, idToken, oneTimeID, handoffRef string) (HandoffAnswer, error) {
-	if !tokenRe.MatchString(idToken) || !oneTimeRe.MatchString(oneTimeID) || !handoffRefRe.MatchString(handoffRef) {
+// OpenHandoff sends the opening of one handoff with the operator token the identity provider signed for this tenant and this handoff (trust/operator.OpenActionHash). The ops process verifies it, spends
+// its once-only ID in the transaction that opens the handoff, and opens it once. It never retries.
+func (c *Client) OpenHandoff(ctx context.Context, operatorToken, handoffRef string) (HandoffAnswer, error) {
+	if !tokenRe.MatchString(operatorToken) || !handoffRefRe.MatchString(handoffRef) {
 		return HandoffAnswer{}, ErrUnavailable
 	}
-	status, b, err := c.post(ctx, "/handoffs/"+handoffRef+"/open", nil, idToken, oneTimeID)
+	status, b, err := c.post(ctx, "/handoffs/"+handoffRef+"/open", nil, operatorToken)
 	if err != nil {
 		return HandoffAnswer{}, err
 	}

@@ -328,3 +328,66 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`.
 - Do not touch: migrations 0006, 0017, 0042, 0073.
+
+# Session 2026-12-25 13:45 WAT · EXE-12 · G2 · a certificate alone never clears a scoped brake (A2165; SR2 on noema#1830)
+
+## Session summary
+- What changed: `POST …/brakes/{kind}/{key}:clear` answers 403 `PERSON_REQUIRED` and asks nothing of the control plane. A2165 amends A1959: a clear needs the person's own fresh sign-in. noema#1828 brings that sign-in and gives the same answer without it.
+- Until noema#1828 merges, an engaged scope stays engaged, as on `main`. That holds for a scope a tripwire engaged too (EXE-13).
+- Not changed: the tenant's own `kill-switch:clear` on `main` still takes a certificate alone. A2165 covers it, and noema#1828 closes it.
+- Test: `TestACertificateAloneNeverClearsAScope`, seen failing first, locally (200, and the scope was cleared). It replaces the test of the rule that A2165 withdrew.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1828 after this release; its `brakes.go` and `brakes_test.go` replace these.
+
+# Session 2026-12-26 11:35 WAT · EXE-12 · G2 · an authorised person clears a scoped brake (A2165, A2223)
+
+## Session summary
+- What changed: `POST …/brakes/{kind}/{key}:clear` clears one scope for the person whose operator token the request carries, beside the operator certificate. The token is the one that a mode change and the opening of a handoff already use (`trust/operator`, OD-P-321): permission `brake.clear`, bound to the tenant, the scope kind and the scope key, used once.
+- Why: A2165 stopped a certificate from clearing a scope, and no other route could. A scope that was engaged, by a person or by a tripwire, had no way back.
+- Fails closed: with no operator settings the answer is still 403 `PERSON_REQUIRED`; with no step-up policy it is 403 `STEP_UP_REQUIRED`. No value is set here (AGENT-16).
+- Record: a clear names `operator:<name>`; a known person who may not clear is recorded as `KILL_SWITCH_CLEAR_REFUSED` with the reason. The token is spent in the same transaction as the change (migration 0105, no new migration).
+- Tests: `cmd/ops/brakes_test.go` (real PostgreSQL), `cmd/ops/opslistener/brake_clear_test.go`, `trust/operator/brake_test.go`. `TestACertificateAloneNeverClearsAScope` is unchanged and passes.
+- Hand mutants, each caught: no permission check; no step-up check; the token not spent; the Record naming the certificate's role; the scope kind out of the hash; the certificate alone passed on; the route not wired.
+- Not changed: the tenant's own `kill-switch:clear` still takes a certificate alone, as on `main`. noema#1828 closes it.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1828 brings the console's own sign-in for the same act. Its `brakes.go` and `controlplane` changes overlap this one; the second to merge takes the first in.
+
+# Session 2026-12-26 17:00 WAT · EXE-12, EXE-10 (A2268: only a person clears a stop)
+
+## Session summary
+- What changed (PR noema#1830): red `51d01bd18`, then the green. The tenant's `kill-switch:clear` accepted the operator's certificate alone. It now needs the person's own token (`brake.clear`, a fresh sign-in, made for that clear), as a scope's clear does: 403 `PERSON_REQUIRED` without one. The check is in the control plane (`controlplane.Switch.Clear` and `Disengage`, `person.go`), so code inside the process cannot clear without a person either.
+- Why: A2268; REQ-EXE-008, REQ-OPS-002, INV-03, INV-12.
+- Risks, and how they are contained: a process with no operator settings clears nothing (AGENT-16); it can still stop. The token is spent in the transaction of the clear (INV-17). A refused clear is on the Record with its reason and spends nothing.
+- Tests added: `execution/controlplane/person_clear_test.go`; `cmd/core/exe12_brake_no_restart_test.go` (the composed core stops and resumes for a capability and for a principal with no restart); the tenant's clear in `cmd/ops/brakes_test.go` and `cmd/ops/opslistener`. The EXE-10 no-restart test, the in-flight tests and the drills now clear as a person. One test went: a certificate alone clears the switch, which was the defect; the test that it never does replaces it.
+- The composed test first counted every command at the target; a scope is read inside the spend, after the read that revalidates the grant, so that read may still arrive. It counts writes now. A mutant that has Trust ignore the scope fails it.
+- Mutants: twelve, each caught (the four conditions of the check, the joined fault, the scope's check, the tenant branch, the permission, the fresh sign-in, the two route guards, the scope the route asks for).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the change (Tier 1: execution and the ops listener).
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/ops/SCOPED_BRAKE.md`, `services/core/execution/controlplane/person.go`.
+- Do not touch: the certificate's right to stop.
+
+# Session 2026-12-27 21:00 WAT · EXE-12
+
+## Session summary
+- What changed (PR links): noema#1830, one push round for the findings of SR, SR2 and C1 on `5a1c2ef0c`. Red `d0be22be9`, green `e0dba5742`.
+- Why: migration 0221's `UPDATE public.tenant ... WHERE kill_switch` is a silent no-op for the migration login. The tenant table forces row security (0030), the migration login is not a superuser and has no BYPASSRLS, and no policy names it, so the UPDATE matches no row and says nothing. A tenant that is stopped when the file runs then keeps the epoch (1970), and the grants open at that stop come back at its clear (INV-03). The old test (`TestASwitchThatIsOnWhenTheMigrationRunsTakesAnEpochThen`) runs as a superuser, which bypasses row security, and could not see it. Verified by the new test failing at `d0be22be9`: the engaged tenant has 1970-01-01 after the upgrade.
+- Fix: the migration's owner lifts `FORCE ROW LEVEL SECURITY` for that one statement and puts it back, in the file's own transaction (`ALTER TABLE` takes the table's strongest lock, so no other session reads the table without the force). The file was never merged, so it is not an edit of a merged file; it needs one more independent read (A685).
+- Also in this push: `testdata/merged_migrations.sha256` lists 0217 and 0218 (their bytes are `origin/main`'s, checked with `git show origin/main:`); the migrations README says how 0224 aborts on a database that already holds two questions of one round and the query that finds them (the SQL is not edited); `contracts/README.md` says minor 4.14 holds two additive changes.
+- Risks, and how they are contained: if the migration login does not own the table the `ALTER` fails and the migration stops with an error (not silent). A mutant that drops the closing `FORCE` fails four tests (`TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant`, `TestEveryTenantTableRefusesCrossTenantAccessForEveryRoleThatReachesIt`, `TestTenantForcesRowSecurityWithOnePolicyPerRoleGroup`, `TestForcedRowSecurityOnTenantDoesNotBreakForeignKeyChecksOfANonSuperuserOwner`). A mutant that drops the opening `NO FORCE` fails the new test.
+- Tests added (REQ, INV, US or EC IDs): `TestASwitchThatIsOnWhenTheNonSuperuserMigrationLoginRunsTakesAnEpochThen` (REQ-EXE-008; INV-03, INV-17). `nonSuperLogin` was split out of `nonSuperMigrated` (a test helper, no behaviour change).
+- Regression cases added: the same test.
+- Debt entries: none.
+- Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent reader read the changed 0221 (A685).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0221_tenant_kill_switch_epoch.sql`, `services/core/platform/db/kill_switch_tenant_epoch_nonsuper_test.go`.
+- Do not touch: `0224_one_question_per_round.sql` (its SQL is not edited, A685).

@@ -32,7 +32,7 @@ CODE = [
     "services/core/console/metrics", "services/core/console/read", "services/core/console/web", "services/core/console/definitions",
     "services/core/console/settings", "services/core/internal/testpg/consoleseed", "ui/console/src", "ui/browser-console",
 ]
-CODE_FILES = ["services/core/migrations/0225_console_dashboard_analytics.sql", "services/core/platform/db/console_dashboard_test.go",
+CODE_FILES = ["services/core/migrations/0232_console_dashboard_analytics.sql", "services/core/platform/db/console_dashboard_test.go",
               "services/core/platform/db/rls_paths_test.go"]
 GO_KEYWORD = re.compile(r"^\s*(case\b.*:|default:)")
 EVERYDAY = re.compile(r"SQL CASE|case folding|the case where|in which case|\bcases\s*(:=|\[|\))|range cases|case\s+\"[^\"]*\"\s*:")

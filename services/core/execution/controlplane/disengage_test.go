@@ -1,7 +1,7 @@
 package controlplane_test
 
 // EXE-12 (REQ-EXE-008, REQ-OPS-002, REQ-AUD-001; INV-03, INV-11, INV-12, INV-17; A1959, A866, Founder decision D5; SYNTHETIC): only an operator clears a scope. The clear, its Record events and the
-// operator's name are one transaction; it never clears a wider or another scope; a repeat writes nothing; and the clear moves no epoch, so what the engage voided stays void.
+// operator's name are one transaction; it never clears a wider or another scope; a repeat writes nothing; and the clear moves the scope's mark on (migration 0221), so a grant issued before it stays void.
 
 import (
 	"errors"
@@ -39,7 +39,7 @@ func TestAnOperatorClearsAScopeAndTheRecordNamesTheScopeAndTheOperator(t *testin
 	w.engageBoth()
 	w.setAs(tenantA, true) // the whole tenant is stopped too: a scope's clear never clears a wider one
 	at := w.lastEngaged(principalScope)
-	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, signedIn()); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if w.engaged(tenantA, principalScope) || !w.engaged(tenantA, capabilityScope) || !w.on(tenantA) {
@@ -53,10 +53,10 @@ func TestAnOperatorClearsAScopeAndTheRecordNamesTheScopeAndTheOperator(t *testin
 		t.Fatalf("events = %v", got)
 	}
 	changed, cleared := ev[2], ev[3]
-	if changed.Actor != "admin:"+person || changed.Payload["kill_switch"] != false || changed.Payload["previous"] != true || changed.Payload["scope_kind"] != "PRINCIPAL" || changed.Payload["scope_key"] != "usr_p1" {
+	if changed.Actor != "operator:"+person || changed.Payload["kill_switch"] != false || changed.Payload["previous"] != true || changed.Payload["scope_kind"] != "PRINCIPAL" || changed.Payload["scope_key"] != "usr_p1" {
 		t.Fatalf("KILL_SWITCH_CHANGED %+v", changed)
 	}
-	if cleared.Actor != "admin:"+person || cleared.Payload["scope_kind"] != "PRINCIPAL" || cleared.Payload["scope_key"] != "usr_p1" {
+	if cleared.Actor != "operator:"+person || cleared.Payload["scope_kind"] != "PRINCIPAL" || cleared.Payload["scope_key"] != "usr_p1" {
 		t.Fatalf("KILL_SWITCH_CLEARED %+v", cleared)
 	}
 }
@@ -75,10 +75,10 @@ func TestOnlyAnOperatorClearsAScopeAndARefusalIsRecorded(t *testing.T) { // A195
 	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, controlplaneNoCaller); !errors.Is(err, controlplane.ErrCaller) {
 		t.Fatalf("an unidentified clear: %v; want ErrCaller", err)
 	}
-	if err := w.sw.Disengage(ctx(t), tenantA, corr, brake.Scope{Kind: brake.Tenant}, admin); !errors.Is(err, brake.ErrScope) {
+	if err := w.sw.Disengage(ctx(t), tenantA, corr, brake.Scope{Kind: brake.Tenant}, signedIn()); !errors.Is(err, brake.ErrScope) {
 		t.Fatalf("the whole tenant through the scoped clear: %v; want ErrScope", err)
 	}
-	if err := w.sw.Disengage(ctx(t), tenantA, corr, brake.Scope{Kind: brake.Capability, Key: "NOT ONE"}, admin); !errors.Is(err, brake.ErrScope) {
+	if err := w.sw.Disengage(ctx(t), tenantA, corr, brake.Scope{Kind: brake.Capability, Key: "NOT ONE"}, signedIn()); !errors.Is(err, brake.ErrScope) {
 		t.Fatalf("a key that is not one: %v; want ErrScope", err)
 	}
 	if n := len(w.events(tenantA)); n != 3 {
@@ -97,13 +97,13 @@ func TestOnlyAnOperatorClearsAScopeAndARefusalIsRecorded(t *testing.T) { // A195
 func TestARepeatedClearAndAClearOfAScopeNeverEngagedWriteNothing(t *testing.T) { // A866
 	w := newWorld(t)
 	w.engageBoth()
-	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, signedIn()); err != nil {
 		t.Fatal(err)
 	}
 	n := len(w.events(tenantA))
 	w.fail.set(true) // a repeat appends nothing, so it needs no Record
 	for _, sc := range []brake.Scope{principalScope, {Kind: brake.Principal, Key: "usr_never"}} {
-		if err := w.sw.Disengage(ctx(t), tenantA, corr, sc, admin); err != nil {
+		if err := w.sw.Disengage(ctx(t), tenantA, corr, sc, signedIn()); err != nil {
 			t.Fatalf("%v: %v", sc, err)
 		}
 	}
@@ -116,15 +116,28 @@ func TestAScopeStaysEngagedWhenTheRecordCannotTakeTheClear(t *testing.T) { // EC
 	w := newWorld(t)
 	w.engageBoth()
 	w.fail.set(true)
-	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, admin); err == nil || !w.engaged(tenantA, principalScope) {
+	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, signedIn()); err == nil || !w.engaged(tenantA, principalScope) {
 		t.Fatalf("err %v, engaged %v; want an error and the scope engaged", err, w.engaged(tenantA, principalScope))
+	}
+}
+
+func TestARefusedClearThatTheRecordCannotTakeGivesBothErrors(t *testing.T) { // REQ-AUD-001: as Clear does: the caller is refused, and a refusal that left no trace is not hidden
+	w := newWorld(t)
+	w.engageBoth()
+	w.fail.set(true)
+	err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, controlplane.Caller{Role: controlplane.RoleVerify, PrincipalID: "chain-verify"})
+	if !errors.Is(err, controlplane.ErrForbidden) || err.Error() == controlplane.ErrForbidden.Error() {
+		t.Fatalf("%v; want ErrForbidden and the append's own error", err)
+	}
+	if !w.engaged(tenantA, principalScope) || len(w.events(tenantA)) != 2 {
+		t.Fatalf("engaged %v, %d events; want nothing changed", w.engaged(tenantA, principalScope), len(w.events(tenantA)))
 	}
 }
 
 func TestAnotherTenantsScopeIsNotCleared(t *testing.T) { // INV-12
 	w := newWorld(t)
 	w.engageBoth()
-	if err := w.sw.Disengage(ctx(t), tenantB, corr, principalScope, admin); err != nil {
+	if err := w.sw.Disengage(ctx(t), tenantB, corr, principalScope, signedIn()); err != nil {
 		t.Fatal(err)
 	}
 	if !w.engaged(tenantA, principalScope) || len(w.events(tenantB)) != 0 {
@@ -140,7 +153,7 @@ func TestClearsAtTheSameTimeRecordOneChange(t *testing.T) { // run with -race
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+			if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, signedIn()); err != nil {
 				t.Error(err)
 			}
 		}()
