@@ -31,7 +31,7 @@ class UiConsoleWorkflow(unittest.TestCase):
 
     def test_it_runs_when_the_console_or_what_it_runs_on_changes(self):
         j = job("ui-console")
-        for path in ("ui/", "services/core/console/", "services/core/migrations/", r"\.github/workflows/ui\.yml"):
+        for path in ("ui/", "services/core/console/", "services/core/migrations/", r"\.github/workflows/ui-console\.yml"):  # the workflow file itself, under its own name
             self.assertIn(path, j, path)
 
     def test_it_reads_no_secret_and_uses_no_environment(self):
