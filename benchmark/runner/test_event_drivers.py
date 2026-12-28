@@ -85,14 +85,14 @@ class Webhooks(unittest.TestCase):
         with Rig() as rig:
             real_advance = rig.env.control.advance
 
-            def advance(by: str) -> Json:
-                log.append(f"clock_advance:{by}")
-                return real_advance(by)
+            def advance(seconds: int) -> None:
+                log.append(f"clock_advance:{seconds}")
+                real_advance(seconds)
 
             rig.env.control.advance = advance  # type: ignore[method-assign]
             result = run_case(with_sender(rig.env, sender), lc)
         self.assertEqual(result["status"], "COMPLETED", result["error"])
-        self.assertEqual(log, ["webhook:settlement_updated", "clock_advance:PT31S", "webhook:reversal_posted"])
+        self.assertEqual(log, ["webhook:settlement_updated", "clock_advance:31", "webhook:reversal_posted"])
 
     def test_a_failing_sender_is_an_error_naming_the_class_and_never_a_skip(self) -> None:
         sender = Sender(fail=RuntimeError("secret detail that must not travel"))
@@ -148,11 +148,10 @@ class Resume(unittest.TestCase):
         """A682: a resume does not move the simulated clock (offsets order events and are not waited for; only `clock_advance` moves it)."""
         lc = with_timeline(plain_case(), ["session_resume:same_channel"], turns=["The one ending 1234"], at="+02:00:00")
         with Rig() as rig:
-            moved: list[str] = []
+            moved: list[int] = []
 
-            def advance(by: str) -> Json:
-                moved.append(by)
-                return {}
+            def advance(seconds: int) -> None:
+                moved.append(seconds)
 
             rig.env.control.advance = advance  # type: ignore[method-assign]
             result = run_case(rig.env, lc)

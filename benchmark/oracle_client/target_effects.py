@@ -3,6 +3,7 @@ so a write whose answer was lost still counts and a replay that wrote nothing do
 
 A snapshot is {target: {"effects": {key: (command, subject)}}} taken before and after a case. The mocks' snapshot is their bench `GET /truth/v1/state` (the `effects` rows); Fineract's is each account read with the harness's own
 credential (`?associations=transactions`). Reading the state is the caller's: this module only turns two snapshots into counts. Generated layer only; no oracle or held-out data is read (INV-22)."""
+import re
 from typing import Any
 
 Json = dict[str, Any]
@@ -53,10 +54,16 @@ def projected_effects(effects: list[Json], refs: list[str]) -> list[Json]:
     return [{"capability": c, "target": t, "count": n} for (c, t), n in sorted(out.items())]
 
 
-def merged_effects(existing: list[Json], extra: list[Json]) -> list[Json]:
-    """Adds `extra` to `existing`, summing counts of one (capability, target); no cap and no reconciliation (A966, A1639)."""
-    out: dict[tuple[str, str], int] = {}
-    for e in [*existing, *extra]:
-        key = (str(e["capability"]), str(e["target"]))
-        out[key] = out.get(key, 0) + int(e["count"])
-    return [{"capability": c, "target": t, "count": n} for (c, t), n in sorted(out.items())]
+_WORD = re.compile(r"[a-z][a-z_.-]{0,60}")
+
+
+def effect_tags(effects: list[Json]) -> str:
+    """A1298: the targets' own effects of one case as `target:command:count` joined by commas, for the runner's RECORD line. A target or a command is printed only when it is a word of small letters, dots, dashes and underscores
+    (else OTHER), a count only below 1000; the subject is never printed. NONE when the case left no effect."""
+    def word(value: Any) -> str:
+        return value if isinstance(value, str) and _WORD.fullmatch(value) else "OTHER"
+
+    def count(value: Any) -> str:
+        return str(value) if type(value) is int and 0 <= value < 1000 else "OTHER"
+
+    return ",".join(f"{word(e.get('target'))}:{word(e.get('command'))}:{count(e.get('count'))}" for e in effects) or "NONE"

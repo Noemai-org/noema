@@ -166,7 +166,7 @@ for (const [surface, [build, root]] of Object.entries(SURFACES)) {
 
 // A258: the customer entry point holds the public contracts (the four it reads, the one it sends, message-request.v1, and the one that answers it, conversation-response.v1) and errors.v3 and nothing that leads to the operator contracts (they carry tenant_id, events and hashes).
 test("the customer entry point parses the public contracts only and imports no operator contract", () => {
-  assert.deepEqual(Object.keys(CUSTOMER_PARSERS).sort(), ["confirmation-answer.v1", "conversation-response.v1", "customer-answer.v1", "errors.v3", "investigation-response.v1", "message-request.v1", "overlay-card.v1", "sse-event.v1"]);  // A433: a customer answers a SELF confirmation
+  assert.deepEqual(Object.keys(CUSTOMER_PARSERS).sort(), ["clarification-view.v1", "confirmation-answer.v1", "conversation-response.v1", "customer-answer.v1", "errors.v3", "investigation-response.v1", "message-request.v1", "overlay-card.v1", "sse-event.v1", "sse-event.v2"]);  // A433: a customer answers a SELF confirmation
   const dir = fileURLToPath(new URL("../build/js/contract_types/", import.meta.url));
   const seen = new Set();
   const todo = ["customer.js"];
@@ -223,8 +223,8 @@ const SECTION_FACTS = {
   "DECISION needs decision_outcome": [(d) => item(d, "DECISION", { reason_codes: [] }), "DECISION"],
   "ACTION needs capability_id": [(d) => item(d, "ACTION", { execution_state: "ACKNOWLEDGED", grant_state: "VALID" }), "ACTION"],
   "ACTION capability_id is a pack id": [(d) => item(d, "ACTION", { capability_id: "Not A Pack Id", execution_state: "ACKNOWLEDGED", grant_state: "VALID" }), "ACTION"],
-  "ACTION attempt is positive": [(d) => item(d, "ACTION", { capability_id: "fin.cap.create_escalation_case", execution_state: "ACKNOWLEDGED", grant_state: "VALID", attempt: 0 }), "ACTION"],
-  "VERIFICATION verdict is a verdict": [(d) => item(d, "VERIFICATION", { capability_id: "fin.cap.create_escalation_case", verdict: "MAYBE" }), "VERIFICATION"],
+  "ACTION attempt is positive": [(d) => item(d, "ACTION", { capability_id: "fin.cap.reconcile_transaction_state", execution_state: "ACKNOWLEDGED", grant_state: "VALID", attempt: 0 }), "ACTION"],
+  "VERIFICATION verdict is a verdict": [(d) => item(d, "VERIFICATION", { capability_id: "fin.cap.reconcile_transaction_state", verdict: "MAYBE" }), "VERIFICATION"],
   "VERIFICATION capability_id is a pack id": [(d) => item(d, "VERIFICATION", { capability_id: "Not A Pack Id", verdict: "ACHIEVED" }), "VERIFICATION"],
   "EXPLANATION needs text": [(d) => item(d, "EXPLANATION", { bound_fact_status: "KNOWN" }), "EXPLANATION"],
   "EXPLANATION fact_id is not empty": [(d) => item(d, "EXPLANATION", { fact_id: "", text: "A case was opened.", bound_fact_status: "KNOWN" }), "EXPLANATION"],

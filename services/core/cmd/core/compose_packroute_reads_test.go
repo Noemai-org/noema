@@ -11,12 +11,14 @@ import (
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // A1161, A1116, REQ-CAP-006, REQ-EXE-009, INV-37 (write path): the slot of a governed step is read from the pack that declares the step's capability, for the tenant of the snapshot. The
 // acct capability is governed and gets acct's own family; the fin capability declares none and gets no slot; a tenant not bound to acct is refused for the acct capability, never given
 // another pack's answer.
 func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
@@ -43,11 +45,14 @@ func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *tes
 // A1161, A774 (write path): the plan params a capability's outcome binding discloses are read from the pack that declares the capability. fin binds params of its routing capability;
 // acct binds its subject parameter (GW1 run 33: the subject comes from the step, not from an intent subject slot), and a capability of acct is never answered with fin's.
 func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T) {
-	r, err := newPackRouter(routeWorld(t))
+	t.Parallel()
+	withParams := membersOf(workItemsVerified(t)) // no write of the shipped pack binds a plan param
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": withParams, "acct@1": routeAcctMembers(t)}),
+		"ten_bb": routeSet(t, map[string]map[string][]byte{"fin@1": withParams})})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := r.StepParamsOf("ten_aa", firstPackID("cap.route_to_internal_owner"))
+	first, err := r.StepParamsOf("ten_aa", tstRoute)
 	if err != nil || len(first) != 2 || first["case_id"] == "" || first["owner_queue"] == "" {
 		t.Fatalf("fin's binding: %v, err %v", first, err)
 	}
@@ -63,6 +68,7 @@ func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T
 // A1161, A438 (evidence): the evidence scope a capability is read against is the descriptors of the pack that declares it. fin describes fin's entities and acct acct's, and neither holds
 // the other's.
 func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
@@ -92,11 +98,12 @@ func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing
 // A1161, REQ-TRU-012 (Trust): the rate a capability declares is read from the pack that declares it. The fin read is the fin pack's own; the acct pack, a governed pack, is carried since GW1 and answers
 // for its own capability and never from another pack.
 func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPackItCannotDecode(t *testing.T) {
+	t.Parallel()
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rp, err := r.PackOfCapability("ten_aa", firstPackID("cap.create_escalation_case"))
+	rp, err := r.PackOfCapability("ten_aa", r4Governed(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,9 +111,9 @@ func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPack
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(firstPackID("cap.create_escalation_case"))
-	limit, declared, err := r.RateOf("ten_aa", firstPackID("cap.create_escalation_case"))
-	if err != nil || limit != wantLimit || declared != wantDeclared {
+	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(r4Governed(t))
+	limit, declared, err := r.RateOf("ten_aa", r4Governed(t))
+	if err != nil || !wantDeclared || limit != wantLimit || declared != wantDeclared {
 		t.Fatalf("fin rate %d/%v (want %d/%v), err %v", limit, declared, wantLimit, wantDeclared, err)
 	}
 	if _, _, err := r.RateOf("ten_aa", routeAcctCap); err != nil {

@@ -1,6 +1,6 @@
 # The FactsSource slot inventory (EXP-01; ruling A209, relayed, not yet committed)
 
-Dated 14 Nov 2026; amended 26 Nov 2026 by EXP-05 (A556 under A665: the payment facts come from the candidate item; A711 and A676: the recipient kind is dropped). All data is SYNTHETIC. **This is a proposal for the Founder's A155 approval and for EL's real facts source (STM-01). It changes no pack, no code and no contract.** It lists which `{fact:<kind>}` slots the pack's fallback templates would hold, and where in the Record (PERD §32.2) each fact kind comes from. A row says what its basis is: **stated** (a PERD or user-story sentence names it) or **[REC]** (my reading, for EL to confirm). A fact kind the explanation contract does not name is never invented here: a row with no stated basis is marked, and the Founder may strike it.
+Dated 14 Nov 2026; amended 27 Dec 2026 (A2307, A2309: the three `case.*` kinds and the four case-system outcomes are removed with the case system, so the facts are the subject's alone, vocabulary v2); amended 26 Nov 2026 by EXP-05 (A556 under A665: the payment facts come from the candidate item; A711 and A676: the recipient kind is dropped). All data is SYNTHETIC. **This is a proposal for the Founder's A155 approval and for EL's real facts source (STM-01). It changes no pack, no code and no contract.** It lists which `{fact:<kind>}` slots the pack's fallback templates would hold, and where in the Record (PERD §32.2) each fact kind comes from. A row says what its basis is: **stated** (a PERD or user-story sentence names it) or **[REC]** (my reading, for EL to confirm). A fact kind the explanation contract does not name is never invented here: a row with no stated basis is marked, and the Founder may strike it.
 
 ## What is already decided (A155; `explanation.go`, `slots.go`)
 
@@ -17,9 +17,6 @@ Dated 14 Nov 2026; amended 26 Nov 2026 by EXP-05 (A556 under A665: the payment f
 | `payment.amount` | `{fact:payment.amount}` | amount and currency, grouped with commas (`NGN 20,000`), never a digit run over four | **stated:** the confirmation card shows "the masked target (amount, recipient, last four digits, time)" (PERD §13) | the sealed snapshot's item for the resolved transaction (`EVIDENCE_READ`, `CONTEXT_SNAPSHOT_SEALED`; fact status is the item's status) and its recorded payload by `payload_ref` (`amount_minor` and `currency`; the source groups the amount) | `status_explained` |
 | `account` | `{fact:account}` | the account's last four digits (`ending 4321`) | **stated:** US-01 "explanation cites the masked account and a KNOWN state" (PERD §11.2) | the same item and payload: the last four digits are **derived from the payload's `account_ref`** (no payload holds `account_last4`); no other source | `status_explained` |
 | `payment.time` | `{fact:payment.time}` | the transfer's time in local words (`10:42 on 12 Nov`) | **stated:** the same confirmation-card sentence (PERD §13) | the same item and payload (`occurred_at`) | `status_explained` |
-| `case.ref` | `{fact:case.ref}` | the case reference, masked as `actions[].case_ref_masked` is | **stated:** "a case reference, if one exists" (PERD §13 answer shape, item 6) and "Case creation verified: the case reference" (§13 table) | the `RECEIPT` of the create-case call (`external_ack`, the target's own reference, formatted by the source without the year and masked to at most four digits in all, A207: `CMP-…0001`), and the `VERDICT` whose result is ACHIEVED (US-06: "verdict ACHIEVED from a read by idempotency key"); a case with no ACHIEVED verdict yields **no** `case.ref` fact (the word "opened" needs the verdict, PERD §13 "Words reserved for verified states") | `case_opened`, `case_routed`, `complaint_logged`, `evidence_recorded` |
-| `case.team` | `{fact:case.team}` | the owning team's display name | **stated:** "the case reference, the owning team and the clock (as configured)" (PERD §13 table); **[REC]** the kind name | the executed plan: the owner queue is a plan step's parameter (`owner_queue` of the route grant), not an event field; `DECISION_MADE` and `PLAN_CREATED` hold the route; the display name is pack data (routing allowlist), never a model value | `case_routed` |
-| `case.clock` | `{fact:case.clock}` | the committed time, from the configured SLA clock, in words | **stated:** "the clock (as configured)" (PERD §13); a time commitment is template-bound (§31.2) | `SLA_EVALUATED` (the clock the pack configures); **its payload must carry the committed time, or the slot has no source and the explanation is blocked** (A206); never a literal in a template | `case_routed`, `case_opened` |
 
 **What is not a slot.** The money state (debited, credited, reversed, pending, unknown) and the "do not resend" advice are **template-bound statements**, chosen by `outcome_id` and `classification` (templates are keyed by them), not filled from a fact (PERD §31.2; US-04's `fin.expl.do_not_resend.v1` is a template id, **[REC]**). The words "done", "resolved", "reversed" and "failed" stay with their verified fact or verdict (PERD §13, "Words reserved for verified states"); this inventory adds no slot for them.
 
@@ -28,11 +25,6 @@ Dated 14 Nov 2026; amended 26 Nov 2026 by EXP-05 (A556 under A665: the payment f
 | Outcome (`outcome_id`) | Classifications (all 7) | Slots the sentence may hold |
 |---|---|---|
 | `fin.outcome.exception.status_explained` | every one | `payment.amount`, `account`, `payment.time` |
-| `fin.outcome.exception.case_opened` | every one | `case.ref`; `case.clock` |
-| `fin.outcome.exception.case_routed` | every one | `case.ref`, `case.team`, `case.clock` |
-| `fin.outcome.exception.complaint_logged` | every one | `case.ref` |
-| `fin.outcome.exception.evidence_recorded` | every one | `case.ref` |
-
 A template that holds a slot is blocked, never guessed, when the fact is missing: the deterministic fallback then has no slot-free sentence to fall back to, so each template that gains a slot needs a **slot-free sentence beside it** in the pack, or the explanation for that class stays blocked (`ErrSlot`, a blocked explanation, never a looser prompt: PERD §31.2). That choice is the Founder's (A155 approval) and the Architect's; I did not make it.
 
 ## EL's corrections of 15 Nov 2026 (applied above; EL's answer on this PR)
@@ -43,7 +35,7 @@ A template that holds a slot is blocked, never guessed, when the fact is missing
 
 ## Open points for EL (the real source) and the Founder
 
-1. **Confirm or correct every Record source above.** The sources marked **[REC]** are my reading of PERD §32.2; I found no sentence that names the event for `case.team` or `case.clock`. EL builds the real source (STM-01) and knows what `portread` and the sealed snapshot actually carry.
+1. **Confirm or correct every Record source above.** The sources marked **[REC]** are my reading of PERD §32.2; EL builds the real source (STM-01) and knows what `portread` and the sealed snapshot actually carry.
 2. **Which fact statuses count: answered by EL.** KNOWN only, as A155 has it; an INFERRED fact blocks the slot.
 3. **Masking.** The `account` value must pass the masking definition of `record/payloadguard` (limit 4, A194) before they are put in a fact; the source masks, the template never does.
 4. **The pack edit** (adding slots to the 35 `en-NG` templates, then `pcm`, `yo`, `ha`, `ig`) is not in this PR: the `en-NG` edit is noema#595. It needs the Founder's A155 approval and a native-speaker review of every changed sentence (REQ-EXP-002 dependency).

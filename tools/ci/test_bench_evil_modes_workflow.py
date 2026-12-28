@@ -56,8 +56,8 @@ class Matrix(unittest.TestCase):
         run = next(step["run"] for step in self.job["steps"] if step.get("id") == "bench")
         g1 = (ROOT / ".github" / "workflows" / "bench-g1-stack.yml").read_text(encoding="utf-8")
         self.assertIn("exec -T bench-runner python -m benchmark.suites run", run)
-        for flag in ("--api-url http://core:8080", "--bench-url http://mock-case:8091", "--bench-credential-file /creds/mock-case/token", "--standin-url http://standin:8094",
-                     "--standin-credential-file /creds/standin/token", "--proxy-url http://hostility-proxy:8081", "--proxy-credential-file /creds/proxy/bench_token", "--mock-case-log /bench-out/mock-case.log",
+        for flag in ("--api-url http://core:8080", "--standin-url http://standin:8094",
+                     "--standin-credential-file /creds/standin/token", "--proxy-url http://hostility-proxy:8081", "--proxy-credential-file /creds/proxy/bench_token", "$(bash tools/ci/ledger_stack.sh runner /bench-out/ledger.log)",
                      "--model-writer model-service", "--cost-dir /bench-out/cost"):
             self.assertIn(flag, run, flag)
             self.assertIn(flag, g1, flag + " is not what the G1 stack passes")

@@ -1,6 +1,6 @@
 # Runbook: Failure modes of the write path
 
-Date: 2026-12-22 · Owner: EL (plan task OPS-06) · Task: PLT-12 (REQ-TST-007, REQ-TST-008, REQ-OPS-002; INV-03, INV-04, INV-07; AGENT-07, AGENT-08, AGENT-21) · Last tested: 2026-12-22, by the tests named in each entry (sandbox, synthetic data, a real PostgreSQL and the real `mock-case` target)
+Date: 2026-12-22 · Owner: EL (plan task OPS-06) · Task: PLT-12 (REQ-TST-007, REQ-TST-008, REQ-OPS-002; INV-03, INV-04, INV-07; AGENT-07, AGENT-08, AGENT-21) · Last tested: 2026-12-22, by the tests named in each entry (sandbox, synthetic data, a real PostgreSQL and the real `mock-ledger` target)
 
 ## Purpose
 

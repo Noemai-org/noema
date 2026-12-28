@@ -4,11 +4,50 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnable"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnableport"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 )
+
+// plugRunnable plugs the port that answers which steps of an intent node's own action graph may run now, for the pack of the build and for each pack of a tenant's set (GW1, A1359). Without Trust, the
+// verified pack or the policy facts there is nothing to answer from and the service keeps no port: a write then has no step that may run, and none is planned (INV-03).
+func plugRunnable(d composeDeps, env Env, c Components, parts TrustParts) error {
+	if parts.Service == nil || d.Pack == nil || c.PolicyFacts == nil {
+		return nil
+	}
+	pack, err := d.Pack(env)
+	if err != nil || pack == nil {
+		return nil // the pack's own gap is named where the pack is read
+	}
+	if err := plugIntentNodeRunnable(parts.Service, pack, c.PolicyFacts); err != nil {
+		return err
+	}
+	if c.packRoutes == nil || parts.Service.Runnable == nil {
+		return nil
+	}
+	routed, err := routedNodeRunnables(c.packRoutes, c.packFacts, parts.Service.Runnable)
+	if err != nil {
+		return err
+	}
+	parts.Service.Runnable = routed
+	return nil
+}
+
+// graphConditions is every predicate of a graph: node preconditions and edge conditions.
+func graphConditions(g runnable.Graph) []string {
+	var out []string
+	for _, n := range g.Nodes {
+		out = append(out, n.Preconditions...)
+	}
+	for _, e := range g.Edges {
+		if e.Condition != "" {
+			out = append(out, e.Condition)
+		}
+	}
+	return out
+}
 
 // plugIntentNodeRunnable gives the Trust service the port that answers the first evaluation of a write (A1264, A511): which steps of the intent node's own action graph may run now. The
 // service had none, so a first evaluation of a write asked the planner for no capability. The node's graph is the pack's, by the id its plan names; a node with no plan has no graph, and
@@ -29,7 +68,7 @@ func plugIntentNodeRunnable(svc *intake.Service, pack *trustpack.Pack, policyFac
 func nodeRunnable(pack *trustpack.Pack, policyFacts intakeadapters.FactSource) (intake.Runnable, error) {
 	plans, err := pack.NodePlans()
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the worker: the node plans: %w", err)
+		return nil, fmt.Errorf("cmd/core: the runnable steps: the node plans: %w", err)
 	}
 	graphs := runnableport.PackGraphs{Pack: pack, GraphID: func(node string) (string, bool) {
 		np, ok := plans[node]
@@ -44,7 +83,7 @@ func nodeRunnable(pack *trustpack.Pack, policyFacts intakeadapters.FactSource) (
 	}
 	facts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), conditions, policyFacts)
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the worker: the intent node facts: %w", err)
+		return nil, fmt.Errorf("cmd/core: the runnable steps: the intent node facts: %w", err)
 	}
 	return classedRunnable{runnableport.Adapter{Graphs: graphs, Facts: runnableport.FactsAdapter{Graph: facts}}}, nil
 }

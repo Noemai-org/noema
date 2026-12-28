@@ -20,6 +20,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/explanation/answer"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
 	explrecorder "github.com/Noemai-org/noema/services/core/explanation/recorder"
@@ -36,7 +37,6 @@ const (
 	EnvExplainerTimeout        = "NOEMA_EXPLAINER_TIMEOUT_MS"
 	EnvExplainerSourceLabel    = "NOEMA_EXPLAINER_SOURCE_LABEL"
 	EnvExplainerZone           = "NOEMA_EXPLAINER_ZONE"
-	EnvExplainerQueueParam     = "NOEMA_EXPLAINER_QUEUE_PARAM"
 	EnvExplainerNoWriteOutcome = "NOEMA_EXPLAINER_NO_WRITE_OUTCOME"
 )
 
@@ -96,6 +96,9 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 	}
 	out, err := ex.Explain(ctx, s, decisionID)
 	logBlocked(out)
+	logNoAnswer(out)
+	logKeptClaim(out)
+	logNotNamed(out)
 	return out, err
 }
 
@@ -103,6 +106,13 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 func logBlocked(ex explanation.Explanation) {
 	if ex.Blocked {
 		slog.Info("explanation blocked", "rules", strings.Join(ex.Rules, ","))
+	}
+}
+
+// logNoAnswer leaves the fixed code of an explanation that was recorded without its structured answer: the event stream then has no answer to serve (A1957).
+func logNoAnswer(ex explanation.Explanation) {
+	if ex.NoAnswer != "" {
+		slog.Warn("explanation recorded without a structured answer", "reason", ex.NoAnswer)
 	}
 }
 
@@ -118,7 +128,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return in.Env.Getenv(name)
 	}
 	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone}
-	asked := get(EnvExplainerQueueParam) != "" || get(EnvExplainerNoWriteOutcome) != ""
+	asked := get(EnvExplainerNoWriteOutcome) != ""
 	for _, n := range required {
 		asked = asked || get(n) != ""
 	}
@@ -156,8 +166,11 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if len(in.TrustLogins) == 0 {
 		gaps = append(gaps, "explainer: Trust logins ("+EnvTrustDSNDir+")")
 	}
-	advice, hasAdvice := adviceOfPack(in.Pack)
-	if !hasAdvice {
+	advice, err := adviceOfPack(in.Pack)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(advice) == 0 {
 		gaps = append(gaps, "explainer: pack advice")
 	}
 	if in.Seams.Templates == nil {
@@ -221,14 +234,15 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
-	opens, err := archetypesOf(in.Pack) // the capability whose receipt acknowledges an opened target is the pack's (A1949)
-	if err != nil {
+	sourceCfg := rowreader.Config{Facts: fcfg, NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	if sourceCfg.Declines, err = declinesOf(templates, in.Pack, in.PackSets); err != nil {
 		return fail(err)
 	}
-	sourceCfg := rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: opens[opensTarget], OpensNoTarget: opens[opensTarget] == "",
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	if sourceCfg.NoWriteOutcome != "" { // without the outcome no state has a text (A1974)
+		sourceCfg.ExplainsHandoffs = unclearStates()
+	}
 	primaryID, primaryOutcomes := packIdentity(in.Pack)
-	others, err := extraSources(in.PackSets, primaryID, locale, zone, sourceCfg, reader, in.Seams.Locales, in.Clock)
+	others, err := extraSources(in.PackSets, primaryID, locale, zone, get(EnvExplainerSourceLabel), sourceCfg, reader, in.Seams.Locales, in.Clock)
 	if err != nil {
 		return fail(err)
 	}
@@ -245,7 +259,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	}
 	explainers := tenantExplainer{}
 	for tenant, pool := range pools {
-		ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Timeout: timeout,
+		ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Timeout: timeout, Answers: answer.Builder{},
 			Recorder: &explrecorder.Recorder{Pool: pool, Appender: app, Timeout: timeout}})
 		if err != nil {
 			return fail(errors.New("cmd/core: the explainer is not fully configured"))
@@ -256,14 +270,18 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 }
 
 // adviceOfPack is the advice by classification that the verified pack lists (REQ-RES-003). A pack with none gives no explainer: the advice is never dropped silently.
-func adviceOfPack(pack []byte) (map[string][]string, bool) {
+// A list that cannot be read is an error: an answer must not go out without the advice because a file is wrong.
+func adviceOfPack(pack []byte) (map[string][]string, error) {
 	var doc struct {
 		Advice map[string][]string `json:"explanation_advice"`
 	}
-	if json.Unmarshal(pack, &doc) != nil || len(doc.Advice) == 0 {
-		return nil, false
+	if len(pack) == 0 {
+		return nil, nil
 	}
-	return doc.Advice, true
+	if err := json.Unmarshal(pack, &doc); err != nil {
+		return nil, errors.New("cmd/core: the pack's explanation advice cannot be read")
+	}
+	return doc.Advice, nil
 }
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.

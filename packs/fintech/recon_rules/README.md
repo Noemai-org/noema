@@ -12,8 +12,8 @@ When the systems involved in a payment disagree (money left an account, but the 
 - PERD 22.3 (the rule set), REQ-RES-005 (tasks.csv), INV-19 (absence is never a negative fact, per the evidence mapping note).
 
 ## What is done
-- `rules.v1.json`: id `fin.recon.rules`, version 2, label SYNTHETIC; 5 entities, 7 rules (R1 to R7) and a fallback R0 giving `INSUFFICIENT_EVIDENCE`; `incompatible`, `single_valued`, `derived`, `certainty` and `pending_markers` sections.
-- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `recon_rules`; the manifest names `fin.recon.rules@3`. The evidence mapping names the same rule set.
+- `rules.v1.json`: id `fin.recon.rules`, version 5, label SYNTHETIC; rules R1 to R9 and a fallback R0 giving `INSUFFICIENT_EVIDENCE`; `incompatible`, `single_valued`, `derived`, `certainty` and `pending_markers` sections.
+- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `recon_rules`; the manifest names `fin.recon.rules@5`. The evidence mapping names the same rule set.
 - Template coverage uses these classifications: every rule plus the fallback needs a template per outcome ([`../templates/`](../templates/README.md)).
 
 ## What is not done
