@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -29,7 +30,7 @@ import (
 // dialled here.
 //
 // The intake service is built here with all 15 ports (REQ-TRU-002): Dispatches from the Record reader, the other 14 from TrustAdapters. Trust evaluates through that service.
-// It is built with T11's rate check too (REQ-TRU-012, BEN-39 P7): Rates over TrustAdapters.RateLimits and the tenant's own Trust login.
+// It is built with T11's rate check too (REQ-TRU-012): Rates over TrustAdapters.RateLimits and the tenant's own Trust login.
 
 const (
 	// EnvTrustDBTimeout is how long one read of the Trust readers may take, in whole milliseconds (A330: the _MS suffix). Required, no default (AGENT-16).
@@ -75,6 +76,8 @@ type TrustParts struct {
 	Service    *intake.Service
 	// Logins is the one set of per-tenant Trust logins buildTrust opened, kept so the composition shares it (the confirmation route, recovery) and never opens a second (A798).
 	Logins map[string]*pgxpool.Pool
+	// Refusals records the refusals with no admitted intent (A2156), kept so the Outcome watch's round closes their periods. Nil when the wiring built none.
+	Refusals *trustport.RefusalAdapter
 }
 
 // TrustAdapters are the intake ports buildTrust does not build itself (every port of intake.Ports but Dispatches, which it builds from the Record reader), the service clock
@@ -95,8 +98,8 @@ type TrustAdapters struct {
 	Confirmations intake.Confirmations
 	Planner       intake.Planner
 	Recorder      intake.Recorder
-	// RateLimits is the rate each capability's descriptor declares, in the pack of the session's tenant (REQ-TRU-012; BEN-39 P7, A1497 item 2: the per-principal rate limit is
-	// connected in production before any agent route exists). buildTrustOver makes T11's Rates over it and the tenant's own Trust login; Trust is never built without it.
+	// RateLimits is the rate each capability's descriptor declares, in the pack of the session's tenant (REQ-TRU-012; A1161: the per-principal rate limit is
+	// connected in production). buildTrustOver makes T11's Rates over it and the tenant's own Trust login; Trust is never built without it.
 	RateLimits  trustport.TenantRateLimits
 	Clock       clock.Clock
 	PackVersion string
@@ -181,15 +184,20 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 	if err != nil {
 		return TrustParts{}, fmt.Errorf("cmd/core: the rate check (RateLimits): %w", err)
 	}
+	modeSettings, err := modegate.NewSettings(loginPool, timeout) // A2285: a capability nobody enabled is refused on the Record, not only in a log line
+	if err != nil {
+		return TrustParts{}, err
+	}
 	svc := &intake.Service{
 		Ports: intake.Ports{
 			Intents: adapters.Intents, Writes: adapters.Writes, Capabilities: adapters.Capabilities, Scope: adapters.Scope, Authority: adapters.Authority,
 			Candidates: adapters.Candidates, Ownership: adapters.Ownership, Evidence: adapters.Evidence, Reconciler: adapters.Reconciler, Policies: adapters.Policies,
 			Clocks: adapters.Clocks, Confirmations: adapters.Confirmations, Planner: adapters.Planner, Recorder: adapters.Recorder, Dispatches: dispatches,
 		},
-		Rates:       trustport.AgentRates{Rates: rates}, // Mode 2 writes only (A1726): a person's write is not rate checked, as before P7
+		Rates:       rates, // every write (TRU-11, A1726)
 		Clock:       adapters.Clock,
 		PackVersion: adapters.PackVersion,
+		Modes:       modeSettings,
 	}
 	port := trustport.Port{Evaluator: svc, Intents: intents, Records: recs}
 	return TrustParts{Trust: port, Bindings: port, Dispatches: dispatches, Signer: signer, Service: svc}, nil

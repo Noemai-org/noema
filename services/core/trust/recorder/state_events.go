@@ -145,18 +145,29 @@ func (w *Writer) checkStateEvents(r Request) error {
 			return err
 		}
 	}
-	return nil
+	return w.checkFreeze(r)
 }
 
-// appendStateEvents appends the events the evaluation's steps made, in the decision's transaction and in the order of the steps (T7 to T9, then T10).
+// appendStateEvents appends the events the evaluation's steps made, in the decision's transaction and in the order of the steps (T7 to T9, then T10 and the freeze row it asks for).
 func (w *Writer) appendStateEvents(ctx context.Context, tx pgx.Tx, r Request) error {
+	freeze, err := w.pendingFreeze(ctx, tx, r)
+	if err != nil {
+		return err
+	}
 	if r.Resolution != nil {
 		if err := w.AppendCandidatesResolved(ctx, tx, *r.Resolution); err != nil {
 			return err
 		}
 	}
 	if r.Reconciliation != nil {
-		return w.AppendStateReconciled(ctx, tx, *r.Reconciliation)
+		if err := w.AppendStateReconciled(ctx, tx, *r.Reconciliation); err != nil {
+			return err
+		}
+	}
+	if freeze != nil {
+		if _, err := w.Appender.Append(ctx, tx, *freeze); err != nil {
+			return fmt.Errorf("%sappend %s: %w", errPrefix, freeze.EventType, err)
+		}
 	}
 	return nil
 }

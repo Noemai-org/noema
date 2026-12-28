@@ -27,7 +27,7 @@ import (
 type sqlInventoryEntry struct {
 	tables     string // the tenant tables the file's SQL names, sorted, comma-separated
 	unfiltered int    // statements that read, update or delete a tenant table with no `tenant_id` in the literal: scoped by the login's row security alone
-	pool       string // "login": runs on a pool handed in by the composition root, one per tenant, from that tenant's own login; "verify": an all-tenant READ-ONLY verification login; "test-support": a non-test file used only by tests
+	pool       string // "login": runs on a pool handed in by the composition root, one per tenant, from that tenant's own login; "verify": an all-tenant READ-ONLY verification login; "result-writer": the verification-result writer's own login (INSERT on record_verification_result only, A2240); "test-support": a non-test file used only by tests
 }
 
 // coreRoot is services/core, from the package directory.
@@ -126,9 +126,9 @@ func TestEveryCoreStatementOverATenantTableIsInAReviewedFile(t *testing.T) {
 	}
 	for path, want := range reviewedTenantSQL {
 		switch want.pool {
-		case "login", "verify", "test-support":
+		case "login", "verify", "result-writer", "test-support":
 		default:
-			t.Errorf("%s: reviewed pool class %q is not one of login, verify, test-support", path, want.pool)
+			t.Errorf("%s: reviewed pool class %q is not one of login, verify, result-writer, test-support", path, want.pool)
 		}
 		if _, ok := got[path]; !ok {
 			t.Errorf("reviewedTenantSQL names %s, which no longer runs SQL over a tenant table: remove the entry", path)

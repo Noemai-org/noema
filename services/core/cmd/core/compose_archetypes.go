@@ -7,9 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
 type archetype = contracts.PackV3ArchetypeBindingsItemArchetype
@@ -19,7 +17,6 @@ const (
 	opensTarget    = contracts.PackV3ArchetypeBindingsItemArchetypeCREATEWORKITEM
 	routesTarget   = contracts.PackV3ArchetypeBindingsItemArchetypeROUTEWORKITEM
 	addsEvidence   = contracts.PackV3ArchetypeBindingsItemArchetypeAPPENDEVIDENCE
-	logsReference  = contracts.PackV3ArchetypeBindingsItemArchetypeLOGREFERENCE
 	archetypesText = "cmd/core: the pack's archetype bindings"
 )
 
@@ -46,49 +43,4 @@ func archetypesOf(raw []byte) (packArchetypes, error) {
 		out[b.Archetype], taken[capability] = capability, true
 	}
 	return out, nil
-}
-
-// targetReaders is the reader of each archetype whose write leaves a record on the target system.
-type targetReaders []struct {
-	kind   archetype
-	reader outcomeverifier.TargetReader
-}
-
-func targetReadersOf(targets outcomeverifier.TargetReader, records caseread.Lists) targetReaders {
-	return targetReaders{{opensTarget, targets}, {addsEvidence, caseread.AttachmentReader{Records: records}}, {logsReference, caseread.ReferenceReader{Records: records}}}
-}
-
-// archetypeReaders is the reader of each evidence entity the pack's verifier serves: for each archetype the pack binds, the one entity its capability's bound outcome reads, beside the entities of the
-// governed capabilities. A bound capability with no outcome, an outcome that reads no known entity or several, and an entity two of them name are ErrTargetEntity: a reader is never picked as "the
-// first" and never replaced (A1125, A1316, INV-14). An archetype the pack does not bind adds no reader, and a verification that would need one is refused by the verifier.
-func (o *packOutcomes) archetypeReaders(byKind targetReaders, governed map[string]outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
-	out := make(map[string]outcomeverifier.TargetReader, len(byKind)+len(governed))
-	for entity, reader := range governed {
-		out[entity] = reader
-	}
-	for _, k := range byKind {
-		capability, bound := o.archetypes[k.kind]
-		if !bound {
-			continue
-		}
-		entity, err := o.targetEntityOf(capability)
-		if err != nil {
-			return nil, err
-		}
-		if _, taken := out[entity]; taken {
-			return nil, ErrTargetEntity
-		}
-		out[entity] = k.reader
-	}
-	return out, nil
-}
-
-// bindsArchetype reports whether a served pack binds the archetype.
-func (s *servedOutcomes) bindsArchetype(kind archetype) bool {
-	for _, o := range s.packs {
-		if _, bound := o.archetypes[kind]; bound {
-			return true
-		}
-	}
-	return false
 }

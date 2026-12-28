@@ -8,7 +8,7 @@ committed schemas and the routes in the code with that pin. docs/api/v1-compatib
   v1_compat.py --write         record the ADDITIVE differences in the pin; refuses if any difference is BREAKING
   v1_compat.py --add FILE...   add contracts to the pin (their surface is recorded now)
 
-The surface of a contract is every path through it (a member, an item, an open member, a branch of a union, with every `$ref` followed) and, at each path, the keywords a client can depend on:
+The surface of a contract is every path through it (a member, an item, an open member, a branch of a union, with every `$ref` followed; a choice between plain string lists is one list) and, at each path, the keywords a client can depend on:
 `type`, `const`, `enum`, `required`, `additionalProperties`, `pattern`, `format`, the numeric, length and item bounds. Words (`description`, `title`, `$comment`, examples) are not part of it, and
 neither is the order of keys. It follows the promise's classification:
 
@@ -100,13 +100,39 @@ def _keywords(node):
         if k in node:
             out[k] = _pinned(node[k])
     if "enum" in node:
-        out["enum"] = sorted((_canon(v) for v in node["enum"]))
+        out["enum"] = sorted({_canon(v) for v in node["enum"]})
     if "required" in node:
         out["required"] = sorted(node["required"])
     if "additionalProperties" in node:
         ap = node["additionalProperties"]
         out["additionalProperties"] = ap if isinstance(ap, bool) else "schema"
     return out
+
+
+WORDS = {"description", "title", "$comment", "examples"}
+
+
+def _string_list(schemas, file, node):
+    """The names of a branch that is a plain string list and nothing else (`type: string` and `enum`, by itself or behind references that add nothing), or None."""
+    seen = set()
+    while isinstance(node, dict) and set(node) - WORDS == {"$ref"} and (file, node["$ref"]) not in seen:
+        seen.add((file, node["$ref"]))
+        target = _resolve(schemas, file, node["$ref"])
+        if target is None:
+            return None
+        file, node, _ = target
+    if not isinstance(node, dict) or set(node) - WORDS != {"type", "enum"} or node["type"] != "string":
+        return None
+    return node["enum"]
+
+
+def _joined(schemas, file, node):
+    """`anyOf` between plain string lists accepts exactly the names of all of them, so it is read as that one list: a list that joins another adds names, and a name that goes is still seen.
+    Any other union is left as it is and read branch by branch."""
+    lists = [_string_list(schemas, file, b) for b in node.get("anyOf") or []]
+    if not lists or None in lists or {"type", "enum"} & set(node):
+        return node
+    return {**{k: v for k, v in node.items() if k != "anyOf"}, "type": "string", "enum": [n for names in lists for n in names]}
 
 
 def _walk(schemas, file, node, path, out, stack):
@@ -118,6 +144,7 @@ def _walk(schemas, file, node, path, out, stack):
     seen_here = set()
     while queue:
         f, n = queue.pop()
+        n = _joined(schemas, f, n)
         if "$ref" in n:
             target = _resolve(schemas, f, n["$ref"])
             if target is None:

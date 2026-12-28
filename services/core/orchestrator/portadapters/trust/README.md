@@ -15,7 +15,8 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 
 ## What is done
 
-- Files: `port.go` (the adapter of `intake`), `evidence.go`, `evidence_sealed.go`, `profiles.go`, `candidates.go`, `confirmations.go`, `dispatches.go`, `dispositions.go`, `intents.go`, `killswitch.go`, `rates.go`, `planner.go`, `recorder.go`, `recorder_facts.go`, `stepfacts.go`, `freeze_row.go`, `routedecider.go`, `routehandoff.go`, `routescopes.go`, `writerule.go`, `writes.go`, `clarify_history.go`, with a test file for most.
+- Files: `port.go` (the adapter of `intake`), `evidence.go`, `evidence_sealed.go`, `profiles.go`, `candidates.go`, `confirmations.go`, `dispatches.go`, `intents.go`, `killswitch.go`, `rates.go`, `planner.go`, `recorder.go`, `recorder_facts.go`, `stepfacts.go`, `freeze_row.go`, `routedecider.go`, `routehandoff.go`, `writerule.go`, `writes.go`, `clarify_history.go`, with a test file for most.
+- `recorded_choice.go` (`ClarifyHistory.Chose`, A1969): whether a person's own recorded answer chose the reference of an intent version, read from the Record.
 - Children: [`ownership`](ownership/README.md), [`reconciler`](reconciler/README.md), [`intakesources`](intakesources/README.md), [`ranker`](ranker/README.md), [`labeller`](labeller/README.md). Production wiring is in `cmd/core/compose_trust_wiring.go` and related `compose_*.go` files.
 
 ## What is not done
@@ -24,6 +25,7 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 - The candidate Ranker and Labeller exist as children (`ranker/`, `labeller/`), but no non-test code outside them imports them and no composition step was found, so the Candidates adapter is not wired into `cmd/core`. The Reader's state was not re-checked (see the Candidates section at the end).
 - Old open item: the sealed snapshot does not name its intent (a migration and contract change proposed in `status/TRU-07-evidence.md`).
 - TRU-14 handoffs and TRUST_REFUSED event are Backlog per tasks.csv.
+- `refusals.go` (`RefusalAdapter`, A2156) records a refusal with no admitted intent in one transaction with its count, and closes ended periods (`SweepDue`). If the count fails, the refusal is written on its own. `Port.Decide` uses it for a reference that names no intent and still returns the same error.
 
 ## Blockers and constraints
 
@@ -63,16 +65,15 @@ From `services/core/`: `go test ./orchestrator/portadapters/trust/`. Also `make 
 
 The adapters between the orchestrator and Trust (package `trustport`). Each adapter of the Trust intake (T7 to T15) is its own pull request in this package (ruling A329, interim). Add a section for yours below; do not rewrite another's.
 
-### Rates: T11's per-principal rate, per tenant (BEN-39 P7, 20 Dec 2026; REQ-TRU-012; A648, A1497 item 2)
+### Rates: a person's hourly rate for a write (TRU-11, 24 Dec 2026; REQ-TRU-012; A648, A1675, A1726, A1968)
 
-- `Rates.Exceeded` counts the grants Trust issued to the principal for the capability in the last hour, on the database clock, as the tenant's own `trust_rw` login, and compares the count with the limit the capability's descriptor declares (`limits.rate_per_principal_per_hour`, pack data).
-- The limit is read from the pack of the session's tenant (`TenantRateLimits.RateOf(tenant, capability)`, A1161). `cmd/core` passes its pack router; `OnePackLimits` gives the one pack of a single-pack composition, and `NewRates` wraps it.
-- A limit that cannot be read is an error, so T11 ends UNKNOWN; it is never "not over the rate".
-- The hard limit (A1675): `RecorderAdapter.Record` takes `pg_advisory_xact_lock` keyed by the tenant, the principal and each rate-limited capability of the request (`rateLockName`) in the transaction that issues the grants, before the Writer runs, and counts the principal's grants again in that transaction after the Writer issued its own (`holdRates`, `withinRates`, the same count as `Exceeded`). More than the declared limit rolls everything back with `ErrRateLimited`. A stored decision returned again issues nothing, so a retry at the limit is not refused. `RecorderConfig.RateLimits` is required; `cmd/core` gives each decisions instance its own pack's rates. Tests: `recorder_rate_test.go` (no database) and `recorder_rate_db_test.go` (PostgreSQL; k parallel agents of one principal).
-- An agent session's principal is the delegating principal, so splitting work across agents or keys does not multiply the limit (case 19).
-- **Mode 2 only (A1726, 22 Dec 2026).** A Mode 2 pull request does not change Mode 1: before P7 production composed no `Rates` port, so T11's rate never ran. `cmd/core` composes `AgentRates{Rates}`, which asks `Rates` only when `intake.RateQuery.ProposedByAgent` is true (the stored intent's `Agent`), and answers "not over the rate" for a person's write with nothing read. `RecorderAdapter.holdRates` takes no lock and counts nothing for a request with no `Agent`. Turning T11 on for Mode 1 writes is its own pull request with a free GW1 replay (A1726), not this one. Tests: `TestA1726AgentRatesAsksOnlyForAnAgentsWrite`, `TestA1726APersonsRecordTakesNoRateLockAndIsNotRefused`, `cmd/core` `TestA1726APersonsWriteIsNotRateCheckedByTheComposedPort`, `trust/intake` `TestA1726TheRateQueryNamesAnAgentsIntent`.
-- There is no tenant-wide limit (A648; OD-P-104 is open).
-- Tests: `rates_tenant_test.go` (no database) and `rates_test.go` (PostgreSQL).
+- **What it does.** Every write is held to the hourly rate that its capability's descriptor declares (`limits.rate_per_principal_per_hour`, pack data). Example: the pack declares five an hour, so a person's sixth write of that capability in the hour is REJECT `RATE_LIMITED`, with no grant. A read is never limited. A capability that declares no rate is not limited.
+- **T11's check.** `Rates.Exceeded` counts the grants Trust issued to the principal for the capability in the last hour, on the database clock, as the tenant's own `trust_rw` login. The limit comes from the pack of the session's tenant (`TenantRateLimits.RateOf`, A1161). `cmd/core` passes its pack router, and `OnePackLimits` serves a single-pack composition. A limit or a count that cannot be read ends T11 in UNKNOWN; it is never "not over the rate".
+- **The hard limit (A1675).** `RecorderAdapter.Record` takes `pg_advisory_xact_lock`, keyed by the tenant, the principal and the capability (`rateLockName`), in the transaction that issues the grants, before the Writer runs. It counts again after the Writer (`holdRates`, `withinRates`). Past the rate it rolls everything back with `ErrRateLimited`, and the intake answers the same REJECT `RATE_LIMITED` (`trust/intake/over_rate.go`). `RecorderConfig.RateLimits` is required.
+- **A handoff is never blocked (A1968).** An ESCALATE has no write step, so nothing is locked or counted for it. Every grant counts towards the hour of its principal; there is no exempt step (A2309).
+- **A retry is not a new write (A662, DEBT-59).** T11's count leaves out the grants of the decision stored for the asking evaluation's own input (the intent, its hash and the evidence snapshot, A186), so a retry of a stored ALLOW returns that ALLOW. The grant issue counts them all, so another grant of the same input is still refused past the rate.
+- There is no tenant-wide limit (A648; OD-P-104 is open). The rate of an agent is BEN-39's (noema#1590).
+- Tests: `recorder_rate_test.go` and `rates_tenant_test.go` (no database); `rates_test.go`, `recorder_rate_db_test.go` and `person_rate_db_test.go` (PostgreSQL); `trust/intake/rate_limited_test.go`; `cmd/core/wire_trust_rates_test.go`.
 
 ### PackProfiles (the `SourceProfiles` of the Evidence adapter; TRU-07, C2)
 
@@ -144,6 +145,8 @@ The confirmation spend is the writer's and the database's, not a second path in 
 
 **StepFactSource (EXP-01; A550, A556, A706, A710).** `SealedSteps` is the production `StepFactSource`. Its version part, `TargetVersions`, takes the one item of the sealed snapshot whose source the pack's evidence mapping declares in `target_versions` (`fin.map.v1@3`) and whose source record is the id of the step's target, requires it KNOWN, reads its payload as the snapshot's tenant through the payload port (verified against the item's hash), and takes the token the mapping names, only from a payload marked `complete`. No item, two items, an item that is not KNOWN, a payload that is not the sealed one, an incomplete read, no token, a snapshot that is not intact, or a target that is not a resource reference is `ErrStepVersion` with no version. The token is never read from the request (INV-17).
 
+**The freeze row of a decision (RES-02, RES-04; REQ-RES-002, INV-20; 2026-12-23).** `freeze_pending.go`: when T10 finds a contradiction (cause CONTRADICTION) or a confirmed compensation (cause REVERSAL, A794) of the intent's target, the Writer appends `CONTRADICTION_FREEZE_SET` in the decision's own transaction, after `STATE_RECONCILED` and before `DECISION_MADE`. `PendingFreeze` holds the target with the lock `RecordFreezeCleared` takes, reads that target's freeze rows through its Record read login (`record_read_freezes_t`, migration 0223, DEBT-60), and writes nothing while a row of the same cause is open. After an operator cleared a compensation's freeze, a new row is written only when the content of the evidence differs from the content the cleared row names (`evidence_content_hash`, A1966); a content that is not known freezes again. If the Record cannot answer, or the freeze rows are not wired, the decision is not recorded and the evaluation ends in UNKNOWN. Example: a second question about the same contradicted payment records a second decision and no second row. Tests: `freeze_decision_db_test.go`, `cmd/core/compose_freeze_test.go`.
+
 **Freeze permission (reconciled 2026-12-06).** `freeze_row.go` (RES-02) now holds the Record side of the freeze row, and `cmd/core/compose_recorder_facts.go` builds `NewFreezeRow` and `NewSealedSteps` from it. The text that stood here ("noema#958 open", "every write step is refused") is out of date; whether every case now yields a Permission is not re-checked. Tests: `stepfacts_test.go` (no database; every helper starts with `svf`; it loads the pack's real mapping).
 
 ### Writes (the intake's T3; STM-01 follow-up, ruling A342 relayed, not committed)
@@ -210,3 +213,9 @@ No Record event (the intake records the decision). No ranking, no labelling, no 
 #### Tests
 
 `go test -race ./orchestrator/portadapters/trust/` from `services/core/`. No database. The test world is a candidate reader that scopes its rows by the request's tenant and principal; its faults are a context that really expires and answers that really are out of contract.
+
+### The plan's path (PLN-03)
+
+`PlannerAdapter.Plan` returns, beside the plan and its hash, the path it took (`intake.PlanPath`): the graph's ID and version, the intent node, each step's node and the declared edges that admitted it. A root has no edge; a continuation's step names the edge from the step that has run. The path is not part of `plan.v1`, so the plan hash is unchanged. T15 passes it on, and `RecorderAdapter` gives it to the Writer, which records it as `PLAN_CREATED` (REQ-AG-003, A1956). An ALLOW with a write step and no path is `ErrRecordRequest`: nothing is recorded and nothing is granted.
+
+Example: a plan of two steps, `a` then `b`, with the declared edge `b` depends on `a`, gives `Nodes: [a, b]` and one edge `{Step: 1, DependsOn: a, Node: b}`.

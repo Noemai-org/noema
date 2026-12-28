@@ -1,6 +1,6 @@
 package main
 
-// BEN-39 P7 (REQ-TRU-012; INV-12, AGENT-16; A1497 item 2: the per-principal rate limit is connected in production before any agent route exists; A648): Trust is built with
+// TRU-11 (REQ-TRU-012; INV-12, AGENT-16; A1497 item 2: the per-principal rate limit is connected in production; A648): Trust is built with
 // T11's rate check, never without it. The limit is the capability descriptor's (pack data), read from the pack of the session's tenant that declares it (A1161); the single-pack
 // source reads its one pack. A composition without the limits does not build Trust (fail closed); no number is written here. No database is dialled. SYNTHETIC.
 
@@ -33,12 +33,10 @@ func TestTrustIsBuiltWithTheRateCheckOverTheGivenLimits(t *testing.T) {
 	if p.Service == nil || p.Service.Rates == nil {
 		t.Fatal("Trust was built without T11's rate check (REQ-TRU-012, A1497 item 2)")
 	}
-	if ar, ok := p.Service.Rates.(trustport.AgentRates); !ok {
-		t.Fatalf("Rates is %T, want the production adapter for agents' writes (A1726)", p.Service.Rates)
-	} else if _, ok := ar.Rates.(*trustport.Rates); !ok {
-		t.Fatalf("the agents' Rates is %T, want the production adapter", ar.Rates)
+	if _, ok := p.Service.Rates.(*trustport.Rates); !ok {
+		t.Fatalf("Rates is %T, want the production adapter for every write (TRU-11, A1726)", p.Service.Rates)
 	}
-	got, err := p.Service.Rates.Exceeded(t.Context(), intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic", ProposedByAgent: true})
+	got, err := p.Service.Rates.Exceeded(t.Context(), intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"})
 	if err != nil || got {
 		t.Fatalf("%v, %v; want not over the rate for a capability with no limit", got, err)
 	}
@@ -62,12 +60,12 @@ func TestTrustIsNotBuiltWithoutTheRateLimits(t *testing.T) {
 }
 
 func TestTheSinglePackSourceGivesTheRateOfItsOnePack(t *testing.T) {
-	a, _ := adaptersAt(t, fixturePack, envMap{EnvTrustEscalationGraph: syntheticEscalationGraph})
+	a, _ := adaptersAt(t, fixturePack, envMap{})
 	if a.RateLimits == nil {
 		t.Fatal("the pack source gave no rate limits")
 	}
 	p := mustPack(t)
-	id := firstPackID("cap.create_escalation_case")
+	id := firstPackID("cap.reverse_failed_debit")
 	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(id)
 	if !wantDeclared {
 		t.Fatalf("the fixture pack declares no rate for %s: the test needs one", id)
@@ -87,7 +85,7 @@ func TestTheRoutedWiringReadsTheRateFromTheTenantsOwnPack(t *testing.T) {
 	if _, _, err := a.RateLimits.RateOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("a tenant the routes do not bind: %v; want errPackRouteUnknown (the single pack must not answer it)", err)
 	}
-	id := firstPackID("cap.create_escalation_case")
+	id := firstPackID("cap.reverse_failed_debit")
 	want, wantDeclared, wantErr := rt.router.RateOf("ten_aa", id)
 	limit, declared, err := a.RateLimits.RateOf("ten_aa", id)
 	if err != nil || wantErr != nil || limit != want || declared != wantDeclared || !declared {
@@ -110,7 +108,7 @@ func TestTheRateIsCountedAsTheTenantsOwnTrustLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closer()
-	q := intake.RateQuery{PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic", ProposedByAgent: true} // an agent's write: the count is read (A1726)
+	q := intake.RateQuery{PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"}
 	q.TenantID = "ten_zz"
 	if got, err := p.Service.Rates.Exceeded(t.Context(), q); got || !errors.Is(err, trustport.ErrNoPool) {
 		t.Fatalf("a tenant with no login: %v, %v; want ErrNoPool", got, err)
@@ -121,10 +119,9 @@ func TestTheRateIsCountedAsTheTenantsOwnTrustLogin(t *testing.T) {
 	}
 }
 
-// A1726 (noema#1590; "a Mode 2 PR does not change Mode 1"): before BEN-39 P7 production composed no Rates port, so T11's rate never ran. The composed port limits
-// an agent's write only: for a person's write (a query that names no agent) the limits are not asked, nothing is counted and the answer is "not over the rate",
-// whatever the pack declares. Turning T11 on for Mode 1 is its own pull request with a GW1 replay (A1726), not this one.
-func TestA1726APersonsWriteIsNotRateCheckedByTheComposedPort(t *testing.T) {
+// TRU-11, A1726: the composed port asks the limits for a person's write, reads the count when the pack declares a rate, and an error of the count is
+// an error, never "not over the rate".
+func TestA1726APersonsWriteIsRateCheckedByTheComposedPort(t *testing.T) {
 	limits := &rateLimitsStub{}
 	a := fullAdapters()
 	a.RateLimits = limits
@@ -134,8 +131,8 @@ func TestA1726APersonsWriteIsNotRateCheckedByTheComposedPort(t *testing.T) {
 	}
 	defer closer()
 	person := intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"}
-	if got, err := p.Service.Rates.Exceeded(t.Context(), person); got || err != nil || len(limits.asked) != 0 {
-		t.Fatalf("a person's write: %v, %v, limits asked %v; want not over the rate and nothing asked (A1726)", got, err, limits.asked)
+	if got, err := p.Service.Rates.Exceeded(t.Context(), person); got || err != nil || len(limits.asked) != 1 {
+		t.Fatalf("a person's write: %v, %v, limits asked %v; want the limits asked once (A1726)", got, err, limits.asked)
 	}
 	a.RateLimits = declaredLimits{}
 	p2, closer2, err := buildT(t, trustEnv(t), emptyRecord{}, a, &loaded{})
@@ -143,7 +140,7 @@ func TestA1726APersonsWriteIsNotRateCheckedByTheComposedPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closer2()
-	if got, err := p2.Service.Rates.Exceeded(t.Context(), person); got || err != nil {
-		t.Fatalf("a person's write with a declared limit: %v, %v; want not over the rate and no count read (A1726)", got, err)
+	if got, err := p2.Service.Rates.Exceeded(t.Context(), person); got || err == nil {
+		t.Fatalf("a person's write with a declared limit and a count that cannot be read: %v, %v; want an error (A1726)", got, err)
 	}
 }

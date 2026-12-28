@@ -85,6 +85,30 @@
           ]
         },
         "want": false
+      },
+      {
+        "name": "one of this subject and one of another",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            },
+            {
+              "corrects": {
+                "ref": "tx_2"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            }
+          ]
+        },
+        "want": true
       }
     ],
     "fin.outcome.charge.refunded_once": [
@@ -166,6 +190,30 @@
           ]
         },
         "want": false
+      },
+      {
+        "name": "one of this subject and one of another",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            },
+            {
+              "corrects": {
+                "ref": "tx_2"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            }
+          ]
+        },
+        "want": true
       }
     ],
     "fin.outcome.hold.present_once": [
@@ -247,6 +295,30 @@
           ]
         },
         "want": false
+      },
+      {
+        "name": "one of this subject and one of another",
+        "entities": {
+          "hold": [
+            {
+              "subject": {
+                "ref": "tx_1"
+              },
+              "status": {
+                "enum": "ACTIVE"
+              }
+            },
+            {
+              "subject": {
+                "ref": "tx_2"
+              },
+              "status": {
+                "enum": "ACTIVE"
+              }
+            }
+          ]
+        },
+        "want": true
       }
     ]
   }
