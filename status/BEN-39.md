@@ -942,3 +942,15 @@ Main moved by SEC-21 (#1896, signed confirmation requests), the follow-up and wa
 
 ## Pre-work for the next agent
 - Exact next step: #1589 merges first, then this PR retargets to `main` (A941).
+
+## Merge of main (G2-core #1830 and EXE-16 #1942), 28 Dec 2026 (BO2, A2199 standing authority)
+- `cmd/core/compose.go`: main removed the escalation plumbing (the case system left the core, EXE-16) and builds the worker with `buildComposedWorker` and `rw.plug`. This PR's Mode 2 composition stays and is placed on top of that: `buildAgentIngress` right after the components (without `plugEscalationPlan`, which no longer exists), `AgentKeys: agentKeysOf(ingress)` into `buildWritePath` beside main's `Obs`, and `proposalHandler` after `rw.plug`.
+- `compose_writepath.go` and `execution_side.go`: both sides' fields kept (`AgentKeys` with main's `Circuits` and `Obs`).
+- `wire_readiness_test.go`: main's field list plus `"Proposals"`.
+- Checked: `go vet ./...` clean; lint, neutrality guard, hard_code test, `make codegen-check` and the contracts tests pass. The database-backed tests of `cmd/core` cannot run here (no `pgsodium`; the two proposal tests that need a Record fail the same way on a clean main); CI is the evidence.
+
+## CI on the merge head `5723532cb` (28 Dec 2026, BO2)
+- `tests (0)` failed two guard tests of main (`obs06_wiring_test.go`), both caused by my merge, not by main:
+  - `TestTheCompositionHandsTheMetricsToEveryCallSite` (`compose_writepath.go` no longer contained `Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}`, nor `compose.go` `Log: c.AccessLog, Obs: d.Obs})`): I had appended `AgentKeys` after `Obs`. The field now comes before the guarded run of fields, so the guard text is unchanged.
+  - `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` (`wire_proposals_mount.go` builds a `chain.Appender` that is neither observed nor named): named in the test's own list of appenders that are not observed, with the reason beside the other ten, as that list is designed for. Mode 2's edge appender (agent key list and proposal Record events) is not timed (NOT TIMED, OBS-06); plumbing `Obs` through `buildAgentIngress` is a follow-up if the Founder wants the append observed. Not a weakening: the guard still fails for any new unnamed appender.
+- `core` is the aggregate of the shards and failed only because of `tests (0)`.

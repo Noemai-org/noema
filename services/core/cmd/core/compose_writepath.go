@@ -42,8 +42,8 @@ type writePathIn struct {
 	QualKeys   QualKeyLoader  // the connector qualification key loader (A1024): the verifying ring; nil is a gap
 	Pack       PackSource     // the one source of the verified pack (A548)
 	Seams      writePathSeams
-	AgentKeys  controller.AgentKeys // the seeded agent key list the E8 spend reads (A1674, A1677); nil without Mode 2's settings
 	Log        *slog.Logger         // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
+	AgentKeys  controller.AgentKeys // the seeded agent key list the E8 spend reads (A1674, A1677); nil without Mode 2's settings
 	Obs        *obsMetrics          // optional (OBS-06): the Execution side's timing, grant-reuse source and Record append observer
 }
 
