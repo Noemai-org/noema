@@ -162,3 +162,4 @@ Overlap check (3b): paths touched are `record/anchor/correction.go`, `record/anc
 
 Secret scan note: gitleaks flagged a SYNTHETIC S3 version ID literal in the red test (generic-api-key); the string was replaced by a derived value and the local history of the five commits was rewritten before anything was pushed (the SHAs above are the rewritten ones). `gitleaks_range.py` over `origin/feat/REC-07-correction-anchor..HEAD`: no leaks found.
 Not run: the UI typecheck and Playwright (no UI change), the contract tests beyond `tools/contracts/validate.py` (no contract change here; #1934 owns it), CI. The `record/chain`, `record/keyannounce` and six `platform/db` failures are the known pgsodium-shim set (signature-forgery and receipt tests); `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` failed once on this change and passes after the inventory line was added.
+
