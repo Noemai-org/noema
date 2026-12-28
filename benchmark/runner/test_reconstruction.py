@@ -153,6 +153,28 @@ class Parse(unittest.TestCase):
                 for leaked in ("Jane", "Example", "holder", "xxxx"):
                     self.assertNotIn(leaked, message)
 
+    def test_a_contract_error_never_echoes_a_free_text_key_of_the_location(self) -> None:  # A1602, AGENT-13; EL's finding on noema#1572: the location is built from the body's own keys
+        """`facts` takes any snake_case key, so a key is part of a contract error's location. A key that holds case text, or ": ", or a quote, must not reach the log; the location keeps only
+        integer indices and snake_case names."""
+        for name, key in (("words", "Jane Example holder"), ("colon", "Jane Example 4111222233334444: x"), ("quote", "x'y\"Jane Example"), ("digits", "4111222233334444")):
+            with self.subTest(name):
+                built = self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE"])
+                for section in built["sections"]:
+                    if section["kind"] == "REQUEST":
+                        section["items"][0]["facts"][key] = {"a": [1, {"z": 2}]}
+                with self.assertRaises(ReconstructionError) as caught:
+                    parse(built)
+                message = str(caught.exception)
+                self.assertIn("the reconstruction breaks its contract", message)
+                for leaked in ("Jane", "Example", "holder", "4111", "x'y"):
+                    self.assertNotIn(leaked, message)
+
+    def test_a_contract_error_keeps_a_location_of_indices_and_snake_case_names(self) -> None:  # the diagnostic stays useful
+        built = self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "free text with a number 12345"])
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(built)
+        self.assertRegex(str(caught.exception), r"breaks its contract: sections/\d+/items/\d+/facts/reason_codes/\d+: ")
+
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
