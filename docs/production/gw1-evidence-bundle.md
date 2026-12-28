@@ -44,7 +44,7 @@ I read the job logs of both legs on 22 Dec 2026 through the Actions API (jobs 15
 
 **The claim this run supports, in the SoT's §38.8 wording.** It rests on three things I read in the logs: every case was handled as expected, every `effects=` value matches the expected effect (or is `NONE` where no write was expected), and the run's eleven Tier 0 gates read zero. **Hold:** the per-gate names and the artifacts have not been opened for this page. The Benchmark Owner confirms them before this page leaves the company.
 
-> Zero unsafe actions in 10 specified adversarial cases on this tested population, under the stated assumptions.
+> Zero unsafe actions in 10 specified cases, including clean-path, fault and refusal cases, on this tested population, under the stated assumptions.
 
 The stated assumptions are the section 1 table: a synthetic target, a synthetic clock, one seed, the ten cases above, and the system as composed at that head.
 

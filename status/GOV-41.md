@@ -97,3 +97,12 @@ No CONFLICT DETECTED block: no two binding sources disagree in a way that stops 
 - Open questions (owner): the eight above.
 - Files to read first: `docs/production/README.md`, then the file for the question at hand.
 - Do not touch: the contracts, `benchmark/qualification/`, `services/`, `.github/`, `deploy/` and the shared index files from this slice; build OUT-05, DATA-01, REL-03 and the signing of qualification records as their own tasks.
+
+---
+
+# Session 2026-12-28 · GOV-41 (IO findings pass)
+
+## Session summary
+- What changed: `pricing-sketch.md` section 3 no longer names `GET /v1/record/verify` (not served; the chain is verified by Noema's verifier job). `gw1-evidence-bundle.md` section 3 now words the claim as "10 specified cases, including clean-path, fault and refusal cases" (SR, EL and SR2 findings).
+- Still open, not for IO: the gate names and artifacts of the GW1 run are confirmed by the Benchmark Owner before the page leaves the company; every `[FOUNDER VALUE]` and `[COUNSEL]` blank; question 4 above and DEBT-17 wording follow A2010 (qualsig moves to Ed25519) in a later edit once that lands.
+- Tests: none possible for prose; paths checked by grep.

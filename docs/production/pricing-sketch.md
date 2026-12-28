@@ -30,7 +30,7 @@ Mapping `COMPENSATED` and `PARTIALLY_ACHIEVED` to a class is not in the SoT. It 
 
 ## 3. The link from an invoice line to the Record
 
-Each invoice line carries the `correlation_id` of its case. From it the customer can ask for the case's reconstruction (`GET /v1/reconstructions/{correlation_id}`, PERD §39.4) and see every step, verify the Record's chain (`GET /v1/record/verify`), and check that the verdict was reached by independent read-back. A line whose case cannot be reconstructed is not billed. Billing code must read the Record and must never write to it, and must never call a model (INV-01).
+Each invoice line carries the `correlation_id` of its case. From it the customer can ask for the case's reconstruction (`GET /v1/reconstructions/{correlation_id}`, PERD §39.4) and see every step, ask Noema to verify the Record's chain with its verifier job (there is no customer-facing verify route today), and check that the verdict was reached by independent read-back. A line whose case cannot be reconstructed is not billed. Billing code must read the Record and must never write to it, and must never call a model (INV-01).
 
 **What does not exist:** a billing or metering component, a usage contract under `contracts/schemas/`, a counting job, an invoice format or a customer-facing usage export. A task for it is not in the plan I read. If the Founder wants it built, it needs a task card and a decision on where the count lives, and it must be a read of the Record, not a second source of truth (Postgres is the only authoritative store, INV-30).
 
