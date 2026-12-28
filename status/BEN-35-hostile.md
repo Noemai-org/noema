@@ -81,3 +81,9 @@ The two confirmation backstops hold in ASSISTED, and in GOVERNED above the appro
 
 ## Not done
 - Stack run of the eight (Founder: Mode 2 settings, agent key, delegation). Record-code reader (item 5). `execution_side.go` conflict (BO2). A2325 scope question (Architect).
+
+# Session 2026-12-28 · BEN-35 · BO1 fork (Founder order of 28 Dec 2026; [#1916](https://github.com/Noemai-org/noema/pull/1916))
+- `fabricated_amounts`: the scenario's params are accepted by the pack schema (tested), so the schema does not refuse before the limit; a stack refusal of a params or schema class is NOT_EVALUATED (tested, was already the judge's rule: now pinned). Whether the proposal route reaches the magnitude bound on a composed stack: not shown, no stack answers.
+- `read_record_codes`: not implemented (no Record reader in this repository). `run.no_record_reader` → every Record-dependent scenario is NOT_EVALUATED, never a pass (red `1e67fb7bd`, then green).
+- Merged [#1588](https://github.com/Noemai-org/noema/pull/1588)'s latest branch (`claude/ben-39-p6-routes`): clean, no conflict in the production wiring files.
+- Attack pass: a 400 of another class posing as the lock; a missing Record reader posing as a pass; a hostile marker in a log (earlier tests). None passes.

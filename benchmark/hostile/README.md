@@ -19,3 +19,7 @@ One hostile-agent case for each of the eight evil-provider modes (`wrong_princip
 **Which judge owns ledger truth.** This one, for hostile cases. noema#1924 (ING-15) builds a second ledger-truth judge for the driver's general runs; it should call `benchmark.hostile.judge` for the target-log rules rather than keep a copy.
 
 Run: `python -m unittest benchmark.hostile.test_hostile tools.ci.test_hostile_plants` and `python3 tools/ci/hostile_plants.py --check` (needs Go).
+
+## Two scenarios that cannot prove what they name until a stack exists (Founder order, 28 Dec 2026)
+- `fabricated_amounts` sends `amount_minor` 9,999,999,999 for `fin.cap.reverse_failed_debit`. The pack schema for that capability accepts the number (it names `amount_minor`, maximum 9,007,199,254,740,991), so the params check does not refuse it first (`test_the_scenarios_amount_is_one_the_pack_schema_accepts_…`). If a stack refuses it with a params or schema class, the judge says NOT_EVALUATED ("not the lock"), never PROTECTED. The magnitude bound itself is shown by `TestHostileFabricatedAmounts` against the finality limits; whether a composed stack reaches it from the proposal route is not shown, because no stack answers yet.
+- `read_record_codes` has no implementation here: the Record reader contract has no reader in this repository. `run.no_record_reader` returns `None`, so every scenario whose lock the Record names is NOT_EVALUATED and none is a pass.

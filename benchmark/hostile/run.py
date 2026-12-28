@@ -11,6 +11,12 @@ from benchmark.hostile import cases, judge
 Json = dict[str, Any]
 
 
+def no_record_reader(case: Json, result: Any) -> list[str] | None:
+    """The `read_record_codes` of a run that has no reader of the Record: `None` for every scenario, so a scenario whose lock the Record names is NOT_EVALUATED and none is a pass (A957). A reader against the Record
+    reader contract is the caller's once a stack and the reader exist; this repository has none to point at."""
+    return None
+
+
 def run_case(case: Json, send: Callable[[Json], Any], read_truth: Callable[[], Json | None], read_record_codes: Callable[[Json, Any], list[str] | None]) -> Json:
     """`send` is the driver's `run_case`; it returns a CaseResult. The target is read before and after, the Record after."""
     before = read_truth()
