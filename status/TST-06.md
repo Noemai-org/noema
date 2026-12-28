@@ -113,3 +113,14 @@ Each mutant was applied to a copy and reverted; `git diff` shows only the test f
 ## Pre-work for the next agent
 - Exact next step: after merge, dispatch `chaos` nightly and record its run id and the subset time; the Founder sets `chaos` required.
 - Do not touch: the bound of 15, the crash-point assertions.
+
+## Findings table at the current head, read 2026-12-28 18:2xZ ([#1913](https://github.com/Noemai-org/noema/pull/1913))
+Source: every review, inline comment and issue comment on the PR (Codex x4 reviews, SR2, IO, BO1). No inline comments exist. Check runs at `61a15efd8`: 4 skipped, 21 or more queued, none completed (runner queue saturated; no green claim).
+| Finding | Source | State |
+|---|---|---|
+| Guard lines not pinned (not a reviewer finding) | BO1 attack pass | fixed `6d1b0a381` |
+| First workflow run, duration, nightly run ID | Codex | open: run 52313207498 queued; owner Founder/IL |
+| Post-verdict seeded repeat depends on [#1919](https://github.com/Noemai-org/noema/pull/1919) | Codex | open: merge #1913 first |
+| Required-check config is not execution proof | Codex | open: Founder sets branch protection after first run |
+| No findings | SR2 READY | none
+No finding I had not already held. Replies posted as one issue comment naming each.
