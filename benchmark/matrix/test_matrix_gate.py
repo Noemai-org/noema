@@ -79,5 +79,42 @@ class MatrixGate(unittest.TestCase):
         self.assertEqual(matrix.unproven(doc_with([NAMED]), lines), [("R-1", NAMED, "not_run")])
 
 
+class GoNamesAndPartialRows(unittest.TestCase):
+    """SR2 on noema#1933 (new finding 1, condition 1): the events of `go test -json` carry a subtest's name with each space written as an underscore, and a partly proven row is named, never read as covered."""
+    SUB = "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix/after the spend commits and before dispatch"
+    GO_NAME = "TestCrashMatrix/after_the_spend_commits_and_before_dispatch"
+
+    def test_a_subtest_named_with_spaces_is_proven_by_the_underscore_name_go_reports(self) -> None:
+        self.assertEqual(matrix.unproven(doc_with([self.SUB]), events(("pass", self.GO_NAME))), [])
+
+    def test_a_skipped_subtest_is_found_under_the_underscore_name(self) -> None:
+        self.assertEqual(matrix.unproven(doc_with([self.SUB]), events(("skip", self.GO_NAME))), [("R-1", self.SUB, "skip")])
+
+    def test_every_subtest_the_crash_family_names_is_proven_by_its_go_name(self) -> None:
+        doc = matrix.load()
+        lines = []
+        for row in doc["rows"]:
+            for name in row.get("tests", []):
+                lines += events(("pass", name.partition("::")[2].replace(" ", "_")))
+        self.assertEqual(matrix.unproven(doc, lines), [])
+
+    def test_the_partly_proven_rows_are_named_with_their_gap(self) -> None:
+        got = dict(matrix.partial_rows(matrix.load()))
+        self.assertEqual(set(got), {"CRASH_DBFAIL-P1", "CRASH_DBFAIL-P3", "CRASH_DBFAIL-P5", "CRASH_DBFAIL-P7"})
+        self.assertTrue(all(gap.strip() for gap in got.values()))
+
+    def test_the_command_prints_each_partial_row_and_still_exits_by_open_rows_only(self) -> None:
+        run = subprocess.run([sys.executable, "-m", "benchmark.matrix.matrix", "--family", CRASH], capture_output=True, text=True, cwd=matrix.ROOT)
+        for row_id in ("P1", "P3", "P5", "P7"):
+            self.assertIn(f"PARTIAL CRASH_DBFAIL-{row_id} ", run.stdout)
+        self.assertEqual(run.returncode, 1)
+
+    def test_a_blank_gap_is_refused(self) -> None:
+        doc = doc_with([NAMED])
+        doc["rows"][0]["partial"] = "  "
+        with self.assertRaises(matrix.MatrixError):
+            matrix.partial_rows(doc)
+
+
 if __name__ == "__main__":
     unittest.main()
