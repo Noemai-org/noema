@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +31,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 // compose.go is the composition root of the G1 slice (EDG-01 slice 3c). It is the only place that plugs the components other tasks build into the orchestrator,
@@ -65,10 +65,6 @@ type Components struct {
 	PackSets map[string]packset.Set
 	// EvidenceRead is the candidate read of the served tenant, answered to the model service's Evidence link on the internal listener (internal_listener.go); nil when the read is not wired.
 	EvidenceRead evidenceReader
-	// Escalation and EscalationQueues are the runner's ports for starting the escalation of an ESCALATE disposition (A1255): the first forwards to the real starter once the worker is built,
-	// the second names the queue from the pack's priority routing. Nil when their parts are not wired; the runner then ends in ESCALATING as it always did.
-	Escalation       orchestrator.Escalation
-	EscalationQueues orchestrator.EscalationQueues
 	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
 	PolicyFacts intakeadapters.FactSource
 	// packRoutes and packFacts are the router of the tenants' pack sets and the policy fact source of each pack (by pack_ref), for the worker's runnable question of a node of a pack other
@@ -528,7 +524,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			c.eventQuestions = newEventQuestions(eventQuestionsIn{Clock: clk, Logins: logins, Sets: wired.PackSets, Texts: d.Explainer.TemplatesOfSets, Clar: clar, Logger: c.AccessLog}) // EDG-02
-			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))                                                                                                   // OBS-06: the Trust decision stage; the Bindings face is kept
+
+			// A2156: where a refusal at T1 with no admitted intent is recorded.
+			if parts.Refusals, parts.Trust, err = composeRefusals(refusalsIn{Clock: clk, IDs: ids, Signer: c.trustRecordSigner, Logins: logins, TxTimeout: timeout, Obs: d.Obs, Logger: logger}, parts.Service, parts.Trust); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -594,10 +596,11 @@ type composeDeps struct {
 	LoadKeys     KeyLoader
 	LoadVerifier VerifierLoader
 	// LoadQualKeys loads the connector qualification key ring's verifying half (A1024); nil is the write path's named gap.
-	LoadQualKeys     QualKeyLoader
-	TrustAdapters    func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
-	WorkerDial       func(context.Context, *WorkerConfig) (Connection, error)
-	WorkerActivities func() *workflows.EscalateActivities
+	LoadQualKeys  QualKeyLoader
+	TrustAdapters func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
+	WorkerDial    func(context.Context, *WorkerConfig) (Connection, error)
+	// WorkerRegisters is what is registered on the worker besides the composition's own timer; production gives none.
+	WorkerRegisters []func(registry)
 	// Pack is the one source of the manifest-verified pack for the whole composition (A548, INV-16): the same call the TrustAdapters source makes, so the pack is loaded and verified once.
 	Pack PackSource
 	// Verified is the same single load as Pack (A722), with the pinned bytes the injection screen reads: the screen carries this pack and loads none of its own. Nil means the screen has no pack.
@@ -623,16 +626,15 @@ func productionDeps() composeDeps {
 	verified := memoVerified(loadVerified) // loaded and verified once: the adapter source, the wiring and the injection screen share the one answer (A548, A722, INV-16)
 	pack := memoPackSource(packFromVerified(verified))
 	return composeDeps{
-		LoadKeys:         loadGrantSigner,
-		LoadVerifier:     loadGrantVerifier,
-		LoadQualKeys:     loadQualificationKeys,
-		TrustAdapters:    trustAdaptersSource(pack),
-		WorkerDial:       dialTemporal,
-		WorkerActivities: func() *workflows.EscalateActivities { return nil },
-		Pack:             pack,
-		Verified:         verified,
-		WireTrust:        wireTrustInputs,
-		Explainer:        explainerSeams{Templates: templatesFromVerified(verified), TemplatesOfSets: templatesFromSets, Facts: factsFromVerified(verified)},
+		LoadKeys:      loadGrantSigner,
+		LoadVerifier:  loadGrantVerifier,
+		LoadQualKeys:  loadQualificationKeys,
+		TrustAdapters: trustAdaptersSource(pack),
+		WorkerDial:    dialTemporal,
+		Pack:          pack,
+		Verified:      verified,
+		WireTrust:     wireTrustInputs,
+		Explainer:     explainerSeams{Templates: templatesFromVerified(verified), TemplatesOfSets: templatesFromSets, Facts: factsFromVerified(verified)},
 	}
 }
 
@@ -727,18 +729,12 @@ func checkWorkerSettings(env Env) error {
 	return nil
 }
 
-// buildComposedWorker starts the Temporal worker through startWorker. A worker setting that is missing (A486) or whose activities are not built (noema#812) is a gap, not an error: there is no
-// worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the run timeout, is an error that names the settings and never a
-// value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442). Every activity the worker registers, what the composition adds
-// included, is behind one activityGate (EXE-19): a deadline of the activity timeout on each port call (REQ-EXE-005, AGENT-16), refused once Stop began (AGENT-08) and drained by Stop
-// within NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS (REQ-EXE-006, INV-07). Escalation activities without the executor, the reader or the issuer, or an activities value the gate does not know,
-// are refused before a dial.
-func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningWorker, error) {
-	return buildComposedWorkerWith(ctx, env, d, nil)
-}
-
-// buildComposedWorkerWith is buildComposedWorker with the activities the composition built itself (A1047), used when no seam of d gives any.
-func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities, more ...func(registry)) (*RunningWorker, error) {
+// buildComposedWorker starts the Temporal worker through startWorker, with what the composition registers on it (the clarification timer, AMB-05). A worker setting that is missing (A486), or a
+// composition with nothing to register, is a gap, not an error: there is no worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the
+// run timeout, is an error that names the settings and never a value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442). Every activity
+// is behind one activityGate (EXE-19): a deadline of the activity timeout on each port call (REQ-EXE-005, AGENT-16), refused once Stop began (AGENT-08) and drained by Stop within
+// NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS (REQ-EXE-006, INV-07). An activities value the gate does not know is refused before a dial.
+func buildComposedWorker(ctx context.Context, env Env, d composeDeps, register ...func(registry)) (*RunningWorker, error) {
 	if err := checkWorkerSettings(env); err != nil {
 		return nil, err
 	}
@@ -753,23 +749,9 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	if err != nil {
 		return nil, err
 	}
-	var acts *workflows.EscalateActivities
-	if d.WorkerActivities != nil {
-		acts = d.WorkerActivities()
-	}
-	if acts == nil {
-		acts = built // the composition's own activities (A1047) when no seam gave any
-	}
-	if acts == nil {
+	register = append(slices.Clip(d.WorkerRegisters), register...)
+	if len(register) == 0 {
 		return nil, nil
-	}
-	switch {
-	case acts.Executor == nil:
-		return nil, errors.New("cmd/core: the worker needs the executor port for its activities")
-	case acts.Reader == nil:
-		return nil, errors.New("cmd/core: the worker needs the reader port for its activities")
-	case acts.Issuer == nil:
-		return nil, errors.New("cmd/core: the worker needs the issuer port for its activities")
 	}
 	drain, err := readMillis(env, envWorkerShutdownDrain)
 	if err != nil {
@@ -777,13 +759,13 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	}
 	gate := &activityGate{drain: drain, clk: clock.System{}} // newProcess gives it the process's clock (RunningWorker.plug)
 	bound := activityBound{gate, cfg.ActivityTimeout}
-	gated, err := gatedRegistrations(bound, more)
+	gated, err := gatedRegistrations(bound, register)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	rw, err := startWorker(ctx, cfg, d.WorkerDial, bound.handoff(acts), gated...)
+	rw, err := startWorker(ctx, cfg, d.WorkerDial, gated...)
 	if err != nil {
 		return nil, err
 	}
@@ -862,10 +844,6 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
-	if err := plugEscalationPlan(d, env, c, parts); err != nil {
-		closeComponents()
-		return p, err
-	}
 	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
 		closeExec()
@@ -873,7 +851,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins, Refusals: parts.Refusals}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -884,13 +862,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents = closeBoth(closeComponents, closeWatch)
 		p.Close = closeComponents
 	}
-	seams, caseGaps, err := completeCaseSeams(env, d.Pack, c.PackSets, clk, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037), over the served packs' own bindings and finished statuses (A1893, A2036)
-	if err != nil {
-		closeExec()
-		closeComponents()
-		return p, err
-	}
-	seams, effects, governedGaps, err := completeGovernedSeamsFor(env, d.Pack, c.PackSets, seams) // the governed capabilities' write, fresh read and effect read, from the pack and the three connector settings (GW1, A1330)
+	seams, effects, governedGaps, err := completeGovernedSeamsFor(env, d.Pack, c.PackSets, completeWriteSeams(d.WritePath, execParts)) // the governed capabilities' write, fresh read and effect read, from the pack and the three connector settings (GW1, A1330)
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -945,10 +917,6 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	closeComponents = closeBoth(closeComponents, closeExplainer)
 	p.Close = closeComponents
-	lateEsc := &lateEscalation{}
-	if q := composeEscalationQueues(d, env, c, parts, clk); q != nil {
-		c.Escalation, c.EscalationQueues = lateEsc, q // A1255: the queue is the pack's; the starter is plugged in once the worker is built
-	}
 	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfSeams, logger)
 	if err != nil {
 		closeSurfaces()
@@ -956,7 +924,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, governedGaps, verifierGaps, outcomeGaps)
+	surf.Gaps = append(surf.Gaps, slices.Concat(governedGaps, verifierGaps, outcomeGaps)...)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
@@ -972,25 +940,19 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	surf.Gaps = append(surf.Gaps, recGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExecRec)
-	workerActs, steps, err := composeWorkerActivities(env, d, c, parts, side)
-	if err != nil {
+	if err := plugRunnable(d, env, c, parts); err != nil {
 		closeSurfaces()
 		closeComponents()
 		return p, err
 	}
-	plugCreateGrants(workerActs, steps) // TRU-05: a case whose first grant was voided asks Trust again
 	timers, more := lapsesOf(c)
-	rw, err := buildComposedWorkerWith(ctx, env, d, workerActs, more...)
+	rw, err := buildComposedWorker(ctx, env, d, more...)
 	if err != nil {
 		closeSurfaces()
 		closeComponents()
 		return p, err
 	}
 	rw.plug(clk, logger)
-	if wc := rw.workflowClient(); wc != nil && steps.trust != nil {
-		w, werr := LoadWorkerConfig(env)
-		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
-	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {
 		rw.Stop()

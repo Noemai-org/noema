@@ -128,7 +128,7 @@ func decidedAllow(r chain.Row) bool {
 	}
 	var p struct {
 		Outcome *string `json:"decision_outcome"`
-		Mode    *string `json:"mode"` // record-event.v4 minor 4.15 (A2026); a mode that is not a string makes the whole payload unreadable, which is consequential
+		Mode    *string `json:"mode"` // record-event.v4 minor 4.16 (A2026); a mode that is not a string makes the whole payload unreadable, which is consequential
 	}
 	if json.Unmarshal([]byte(*r.Payload), &p) != nil || p.Outcome == nil {
 		return true

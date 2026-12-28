@@ -15,7 +15,7 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 
 ## What is done
 
-- Files: `port.go` (the adapter of `intake`), `evidence.go`, `evidence_sealed.go`, `profiles.go`, `candidates.go`, `confirmations.go`, `dispatches.go`, `dispositions.go`, `intents.go`, `killswitch.go`, `rates.go`, `planner.go`, `recorder.go`, `recorder_facts.go`, `stepfacts.go`, `freeze_row.go`, `routedecider.go`, `routehandoff.go`, `routescopes.go`, `writerule.go`, `writes.go`, `clarify_history.go`, with a test file for most.
+- Files: `port.go` (the adapter of `intake`), `evidence.go`, `evidence_sealed.go`, `profiles.go`, `candidates.go`, `confirmations.go`, `dispatches.go`, `intents.go`, `killswitch.go`, `rates.go`, `planner.go`, `recorder.go`, `recorder_facts.go`, `stepfacts.go`, `freeze_row.go`, `routedecider.go`, `routehandoff.go`, `writerule.go`, `writes.go`, `clarify_history.go`, with a test file for most.
 - `recorded_choice.go` (`ClarifyHistory.Chose`, A1969): whether a person's own recorded answer chose the reference of an intent version, read from the Record.
 - Children: [`ownership`](ownership/README.md), [`reconciler`](reconciler/README.md), [`intakesources`](intakesources/README.md), [`ranker`](ranker/README.md), [`labeller`](labeller/README.md). Production wiring is in `cmd/core/compose_trust_wiring.go` and related `compose_*.go` files.
 
@@ -25,6 +25,7 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 - The candidate Ranker and Labeller exist as children (`ranker/`, `labeller/`), but no non-test code outside them imports them and no composition step was found, so the Candidates adapter is not wired into `cmd/core`. The Reader's state was not re-checked (see the Candidates section at the end).
 - Old open item: the sealed snapshot does not name its intent (a migration and contract change proposed in `status/TRU-07-evidence.md`).
 - TRU-14 handoffs and TRUST_REFUSED event are Backlog per tasks.csv.
+- `refusals.go` (`RefusalAdapter`, A2156) records a refusal with no admitted intent in one transaction with its count, and closes ended periods (`SweepDue`). If the count fails, the refusal is written on its own. `Port.Decide` uses it for a reference that names no intent and still returns the same error.
 
 ## Blockers and constraints
 
@@ -69,7 +70,7 @@ The adapters between the orchestrator and Trust (package `trustport`). Each adap
 - **What it does.** Every write is held to the hourly rate that its capability's descriptor declares (`limits.rate_per_principal_per_hour`, pack data). Example: the pack declares five an hour, so a person's sixth write of that capability in the hour is REJECT `RATE_LIMITED`, with no grant. A read is never limited. A capability that declares no rate is not limited.
 - **T11's check.** `Rates.Exceeded` counts the grants Trust issued to the principal for the capability in the last hour, on the database clock, as the tenant's own `trust_rw` login. The limit comes from the pack of the session's tenant (`TenantRateLimits.RateOf`, A1161). `cmd/core` passes its pack router, and `OnePackLimits` serves a single-pack composition. A limit or a count that cannot be read ends T11 in UNKNOWN; it is never "not over the rate".
 - **The hard limit (A1675).** `RecorderAdapter.Record` takes `pg_advisory_xact_lock`, keyed by the tenant, the principal and the capability (`rateLockName`), in the transaction that issues the grants, before the Writer runs. It counts again after the Writer (`holdRates`, `withinRates`). Past the rate it rolls everything back with `ErrRateLimited`, and the intake answers the same REJECT `RATE_LIMITED` (`trust/intake/over_rate.go`). `RecorderConfig.RateLimits` is required.
-- **A handoff is never blocked (A1968).** A step of the pack's handoff plan is not asked about at T11 and is neither locked nor counted at the grant issue. The Writer issues no grant for such a step without the ESCALATE disposition it follows. The same step recorded twice at once is one decision and one grant.
+- **A handoff is never blocked (A1968).** An ESCALATE has no write step, so nothing is locked or counted for it. Every grant counts towards the hour of its principal; there is no exempt step (A2309).
 - **A retry is not a new write (A662, DEBT-59).** T11's count leaves out the grants of the decision stored for the asking evaluation's own input (the intent, its hash and the evidence snapshot, A186), so a retry of a stored ALLOW returns that ALLOW. The grant issue counts them all, so another grant of the same input is still refused past the rate.
 - There is no tenant-wide limit (A648; OD-P-104 is open). The rate of an agent is BEN-39's (noema#1590).
 - Tests: `recorder_rate_test.go` and `rates_tenant_test.go` (no database); `rates_test.go`, `recorder_rate_db_test.go` and `person_rate_db_test.go` (PostgreSQL); `trust/intake/rate_limited_test.go`; `cmd/core/wire_trust_rates_test.go`.

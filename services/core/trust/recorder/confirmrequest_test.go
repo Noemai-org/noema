@@ -246,7 +246,6 @@ func TestARequestOnAnyOutcomeButConfirmIsRefusedAndNothingIsWritten(t *testing.T
 		r.IntentHash = contracts.CommonV1Hash(letters(0))
 		if o == decide.Allow {
 			r.Steps = []grants.Step{step(t)}
-			r.DispositionDecisionID = seededDisposition // so the request is what is refused, not a missing disposition (A317 to A328)
 		}
 		r.ConfirmationRequest = newCfr(w)
 		if _, err := w.write(t, r, true); !errors.Is(err, recorder.ErrRequest) {

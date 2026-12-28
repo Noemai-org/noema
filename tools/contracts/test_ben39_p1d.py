@@ -18,6 +18,7 @@ V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
 # same hash: the test strips this reviewed list from v5 and compares what is left to V5_SHA256. Each entry names its minor, its ruling, the JSON
 # Pointer it touches and exactly what the minor added there (see strip_additive_minors). Nothing else may differ from the pinned bytes.
 V5_ADDITIVE_MINORS = (
+    ("kind", "REC-07, REQ-AUD-007", "/$defs/SecurityKind/enum", "item", "ANCHOR_CORRECTED"),
     ("4.7", "A1530, A1586, A1828", "/description", "text",
      " Minor 4.7 (A1530, A1586; AGENT-15, in place; [REC] until a decision record adopts it): GrantVoidedPayload gains the optional principal_ref,"
      " a PrincipalId, the verified principal a void belongs to, so that a rule that counts distinct principals never counts a service or a session;"
@@ -862,9 +863,147 @@ V5_ADDITIVE_MINORS = (
          ],
          "additionalProperties": false
      }''')),
-    ("4.15", "A2026, A1828", "/description", "text", " Minor 4.15 (A2026, A1828, Interim; TRU-RELEASE-2b; AGENT-15, additive; REQ-TRU-001, REQ-TRU-017): the payload of DECISION_MADE, DecisionMadePayload, which no minor defined (it was written as 3.0, free-form under the payload guard). It names every member the writer has written, closed, and adds two: write_needed (whether the request led to a write, when the evaluation got as far as asking) and mode (the write mode in force for the capability when one was asked about, so a SHADOW decision, which records the decision it would have made and issues no grant, says so). The two members are in the Record event only: decision-record.v1, v2 and v3 are not touched, so a signed decision record verifies as before. No event type is added; the writer writes 4.15, and a DECISION_MADE of 3.0 stays valid."),
-    ("4.15", "A2026, A1828", "/$defs/DecisionMadePayload", "member", json.loads(r'''{
-    "description": "The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating; a DECISION_MADE written before this minor is 3.0 and has no write_needed. Written by Trust (core-trust) in the decision's own transaction; the decision is the event's own object_ref. decision_id and decision_outcome are always present; the writer also always writes reason_codes and sig_key_id (the key that signed the Decision Record), which a DECISION_MADE stored before SEC-20 does not have, so the definition does not require them (the writer's tests do); policy_id and policy_version are absent for an early decision, which binds no policy (A574); disposition_decision_id names the ESCALATE disposition an action decision links; confirmation_event_id and confirmation_binding_hash name the confirmation an ALLOW spent; confirmation_request_id the request a decision rests on; clarification_id the question of a CLARIFY. write_needed says whether the request led to a write (the pack's rule for the intent). mode is the write mode in force for the capability the decision asked about, after the caps: present only when the decision needed a write and a capability was asked about, never for one that needed none or did not ask (the schema cannot say so; the writer's tests do). In SHADOW the decision is the one Trust would have made: the Record carries it with mode SHADOW and no GRANT_ISSUED follows, no confirmation request is made and nobody is prompted. Neither member is in the signed Decision Record (A2026). No time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+    ("4.15", "A2156, A2157, A1828", "/description", "text",
+     " Minor 4.15 (A2156, A2157; AGENT-15, in place): two further payload forms of TRUST_REFUSED, TrustRefusedNoIntentPayload (a refusal at gate step T1 with no admitted intent) and TrustRefusedSummaryPayload (the count of one principal's refusals beyond the enterprise's limit), and one of EXPLANATION_RENDERED, ExplanationNoClaimPayload (the refusal of a request with no evidence read and no slot). TrustRefusedServedPayload and ExplanationRenderedServedPayload are the forms of each type together. No event type is added, no earlier definition changes, and an event of 4.11 or 4.14 stays valid. record-event.v5 carries the same definitions byte for byte (A1062)."),
+    ("4.15", "A2156, A2157, A1828", "/$defs/TrustRefusedNoIntentPayload", "member", json.loads(r'''{
+        "description": "The payload of a TRUST_REFUSED event for a refusal at gate step T1 with no admitted intent (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). No intent was read, so there is no Decision Record, no DECISION_MADE and no grant, and this event is the only proof of the refusal. principal_ref is the principal of the authenticated session that asked, never one the request names (INV-12). The tenant and the correlation are the event's own tenant_id and correlation_id, stored once. The members do not say why the reference named nothing this tenant may read: a reference that does not exist and one of another tenant give the same event. No raw reference, no free text (AGENT-09, AGENT-13).",
+        "type": "object",
+        "properties": {
+            "reason_codes": {
+                "description": "The reasons of the refusal: at least one, each once.",
+                "type": "array",
+                "items": {
+                    "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
+                    "oneOf": [
+                        {
+                            "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                        },
+                        {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+                        }
+                    ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+            },
+            "principal_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+            },
+            "reference_hash": {
+                "description": "SHA-256 of the raw bytes of the intent reference as it was received, of any length and any form. The reference itself is never stored.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+            }
+        },
+        "required": [
+            "reason_codes",
+            "principal_ref",
+            "reference_hash"
+        ],
+        "additionalProperties": false
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/TrustRefusedSummaryPayload", "member", json.loads(r'''{
+        "description": "The payload of a TRUST_REFUSED event that counts one principal's refusals with no admitted intent beyond the limit the enterprise sets (TRU-14; REQ-TRU-001, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Such a refusal has either its own event (TrustRefusedNoIntentPayload) or a place in one summary, never both, so none is lost and none is counted twice. principal_ref is the principal of their authenticated sessions (INV-12). With no limit set there is no summary. The limit is not a member: it is the enterprise's setting (AGENT-16).",
+        "type": "object",
+        "properties": {
+            "principal_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+            },
+            "refused_count": {
+                "description": "How many refusals this event stands for: those that have no event of their own.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+            },
+            "counted_from": {
+                "description": "The start of the period they were counted in.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+            },
+            "counted_to": {
+                "description": "The end of the period they were counted in.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+            }
+        },
+        "required": [
+            "principal_ref",
+            "refused_count",
+            "counted_from",
+            "counted_to"
+        ],
+        "additionalProperties": false
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/TrustRefusedServedPayload", "member", json.loads(r'''{
+        "description": "The payload of a TRUST_REFUSED event, which has three forms: a recorded decision that refused (TrustRefusedPayload, minor 4.11, unchanged), a refusal with no admitted intent (TrustRefusedNoIntentPayload) and the count of one principal's refusals beyond the limit (TrustRefusedSummaryPayload). Minor 4.15 of record-event.v4 (A2156, Interim). A payload is of exactly one form: reference_hash is a member of the second only and refused_count of the third only.",
+        "anyOf": [
+            {
+                "$ref": "#/$defs/TrustRefusedPayload"
+            },
+            {
+                "$ref": "#/$defs/TrustRefusedNoIntentPayload"
+            },
+            {
+                "$ref": "#/$defs/TrustRefusedSummaryPayload"
+            }
+        ]
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/ExplanationNoClaimPayload", "member", json.loads(r'''{
+        "description": "The payload of an EXPLANATION_RENDERED event for the refusal of a request that read no evidence and has no slot (REQ-EXP-003, REQ-AUD-001, INV-13; A2157, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Written by the explainer (core-explainer) after the validator passed; the event's own object_ref is the explanation. Such a text states no fact, so the event names its template and the decision it states and has no claim. That the decision is a REJECT, that it read no evidence and that the text has no slot is the writer's rule, which the schema cannot state. Every other text with no fact keeps ExplanationRenderedPayload and its claim with no fact status.",
+        "type": "object",
+        "properties": {
+            "decision_id": {
+                "description": "The decision the text states (decision-record.v3 decision_id).",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+            },
+            "claims": {
+                "description": "Always the empty list: the text makes no claim. A text with a claim is ExplanationRenderedPayload.",
+                "type": "array",
+                "maxItems": 0,
+                "items": {
+                    "$ref": "#/$defs/ShownText"
+                }
+            },
+            "validator_result": {
+                "description": "An explanation is rendered only when the validator passed it.",
+                "type": "string",
+                "enum": [
+                    "PASSED"
+                ]
+            },
+            "template_id": {
+                "description": "The template the text came from.",
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*$"
+            },
+            "template_version": {
+                "description": "The version of that template.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+            },
+            "answer": {
+                "description": "The answer document that was sent, when there is one (A1957).",
+                "$ref": "https://contracts.noema.invalid/investigation-response.v1.json#/properties/last_answer"
+            }
+        },
+        "required": [
+            "decision_id",
+            "claims",
+            "validator_result",
+            "template_id",
+            "template_version"
+        ],
+        "additionalProperties": false
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/ExplanationRenderedServedPayload", "member", json.loads(r'''{
+        "description": "The payload of an EXPLANATION_RENDERED event, which has two forms: a text with at least one claim (ExplanationRenderedPayload, minor 4.14, unchanged) and the refusal with no evidence read and no slot (ExplanationNoClaimPayload). Minor 4.15 of record-event.v4 (A2157, Interim). A payload is of exactly one form: decision_id is a member of the second only.",
+        "anyOf": [
+            {
+                "$ref": "#/$defs/ExplanationRenderedPayload"
+            },
+            {
+                "$ref": "#/$defs/ExplanationNoClaimPayload"
+            }
+        ]
+    }''')),
+    ("4.16", "A2026, A1828", "/description", "text", " Minor 4.16 (A2026, A1828, Interim; TRU-RELEASE-2b; AGENT-15, additive; REQ-TRU-001, REQ-TRU-017): the payload of DECISION_MADE, DecisionMadePayload, which no minor defined (it was written as 3.0, free-form under the payload guard). It names every member the writer has written, closed, and adds two: write_needed (whether the request led to a write, when the evaluation got as far as asking) and mode (the write mode in force for the capability when one was asked about, so a SHADOW decision, which records the decision it would have made and issues no grant, says so). The two members are in the Record event only: decision-record.v1, v2 and v3 are not touched, so a signed decision record verifies as before. No event type is added; the writer writes 4.16, and a DECISION_MADE of 3.0 stays valid."),
+    ("4.16", "A2026, A1828", "/$defs/DecisionMadePayload", "member", json.loads(r'''{
+    "description": "The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.16 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating; a DECISION_MADE written before this minor is 3.0 and has no write_needed. Written by Trust (core-trust) in the decision's own transaction; the decision is the event's own object_ref. decision_id and decision_outcome are always present; the writer also always writes reason_codes and sig_key_id (the key that signed the Decision Record), which a DECISION_MADE stored before SEC-20 does not have, so the definition does not require them (the writer's tests do); policy_id and policy_version are absent for an early decision, which binds no policy (A574); disposition_decision_id names the ESCALATE disposition an action decision links; confirmation_event_id and confirmation_binding_hash name the confirmation an ALLOW spent; confirmation_request_id the request a decision rests on; clarification_id the question of a CLARIFY. write_needed says whether the request led to a write (the pack's rule for the intent). mode is the write mode in force for the capability the decision asked about, after the caps: present only when the decision needed a write and a capability was asked about, never for one that needed none or did not ask (the schema cannot say so; the writer's tests do). In SHADOW the decision is the one Trust would have made: the Record carries it with mode SHADOW and no GRANT_ISSUED follows, no confirmation request is made and nobody is prompted. Neither member is in the signed Decision Record (A2026). No time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
     "type": "object",
     "properties": {
         "decision_id": {

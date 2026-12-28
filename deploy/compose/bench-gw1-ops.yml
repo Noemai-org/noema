@@ -1,5 +1,5 @@
 # GW1 overlay (A1346, A1351): posts the kit's measured qualification records through the ops route at stack start. SYNTHETIC.
-# Used only with `bench-ops.yml` (NOEMA_BENCH_OPS set), beside `bench-gw1.yml`. The ops listener stays on data_net, which is internal and publishes nothing; this one-shot joins that network, mounts the
+# Used only with `bench-ops.yml` (NOEMA_BENCH_OPS set), beside `bench-gw1.yml` or `bench-ledger.yml` (EXE-16). The ops listener stays on data_net, which is internal and publishes nothing; this one-shot joins that network, mounts the
 # repository read-only, and presents the operator client certificate that tls_local.sh mints afresh for each run (throwaway, 24 hours at most, file-mounted, never committed). It measures nothing: the records
 # are the ones `qualify_gw1` wrote on the runner (`--out`), which has the mocks the kit measures; they are posted as written (`--post-only`) and a tier below a minimum posts nothing.
 services:

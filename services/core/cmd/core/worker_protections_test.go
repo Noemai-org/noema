@@ -1,7 +1,7 @@
 package main
 
 // EXE-19 (A1893, interim; the Founder's order of 24 Dec 2026, "Build protections first"): the protections that only buildWorker proved (removed in EXE-19's second PR), now proved on the live path,
-// buildComposedWorkerWith and RunningWorker.Stop. Every activity the live worker registers (the escalation's and what the composition adds, AMB-05's lapse timer) is bounded by the
+// buildComposedWorker and RunningWorker.Stop. Every activity the live worker registers (AMB-05's lapse timer) is bounded by the
 // activity timeout (REQ-EXE-005, AGENT-16), drained by Stop within NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS (REQ-EXE-006, INV-07) and refused once Stop began (AGENT-08, INV-07). The drain
 // setting follows the other worker settings: missing is a named gap (A486), present and invalid is fatal and named without its value (A469). A missing port, or an activities value
 // the gate does not know, is refused before a dial. Every value is SYNTHETIC.
@@ -56,30 +56,6 @@ func (p *ptProbe) got() []ptCall {
 	return append([]ptCall(nil), p.calls...)
 }
 
-func (p *ptProbe) ExecuteGrant(ctx context.Context, _, g string) (workflows.GrantRun, error) {
-	p.seen(ctx, "executor")
-	return workflows.GrantRun{GrantID: g}, nil
-}
-func (p *ptProbe) ReadCaseByKey(ctx context.Context, _, _ string) (workflows.CaseView, error) {
-	p.seen(ctx, "reader")
-	return workflows.CaseView{}, nil
-}
-func (p *ptProbe) IssueRouteGrant(ctx context.Context, _ workflows.RouteGrantRequest) (string, error) {
-	p.seen(ctx, "issuer")
-	return "grt_synthetic", nil
-}
-func (p *ptProbe) IssueEvidenceGrant(ctx context.Context, _ workflows.RouteGrantRequest) (string, error) {
-	p.seen(ctx, "evidence")
-	return "grt_synthetic", nil
-}
-func (p *ptProbe) VerifyGrant(ctx context.Context, _ workflows.VerifyRequest) (string, error) {
-	p.seen(ctx, "verifier")
-	return "", nil
-}
-func (p *ptProbe) EndEscalation(ctx context.Context, _ workflows.EndRequest) (bool, error) {
-	p.seen(ctx, "ends")
-	return false, nil
-}
 func (p *ptProbe) NextLapse(ctx context.Context, _, _ string) (workflows.LapseDue, error) {
 	p.seen(ctx, "lapse reader")
 	return workflows.LapseDue{}, nil
@@ -90,19 +66,14 @@ func (p *ptProbe) ApplyLapse(ctx context.Context, _, _, _ string) (workflows.Lap
 }
 
 // ptAllPorts are the ports one full call of every registered activity reaches.
-var ptAllPorts = []string{"executor", "reader", "issuer", "evidence", "verifier", "ends", "lapse reader", "lapse applier"}
+var ptAllPorts = []string{"lapse reader", "lapse applier"}
 
-func ptActs(p *ptProbe) *workflows.EscalateActivities {
-	return &workflows.EscalateActivities{Executor: p, Reader: p, Issuer: p, Evidence: p, Verifier: p, Ends: p}
+func ptActs(p *ptProbe) *workflows.LapseActivities {
+	return &workflows.LapseActivities{Reader: p, Applier: p}
 }
 
-// ptLapses registers what AMB-05 adds to the worker: the lapse workflow and its activities over p.
-func ptLapses(p *ptProbe) func(registry) {
-	return func(r registry) {
-		r.RegisterWorkflowWithOptions(workflows.ClarificationLapse, workflow.RegisterOptions{Name: workflows.LapseWorkflowName})
-		r.RegisterActivity(&workflows.LapseActivities{Reader: p, Applier: p})
-	}
-}
+// ptLapses registers what the composition adds to the worker: AMB-05's lapse workflow and its activities over p.
+func ptLapses(p *ptProbe) func(registry) { return timerOf(ptActs(p)) }
 
 // ptWorker keeps every activities value that was registered, in order.
 type ptWorker struct {
@@ -123,13 +94,12 @@ type ptConn struct {
 func (c *ptConn) NewWorker(string) temporalWorker { return c.w }
 func (c *ptConn) Close()                          { *c.log = append(*c.log, "close") }
 
-func ptDeps(log *[]string, conn *ptConn, acts *workflows.EscalateActivities) composeDeps {
+func ptDeps(log *[]string, conn *ptConn) composeDeps {
 	return composeDeps{
 		WorkerDial: func(context.Context, *WorkerConfig) (Connection, error) {
 			*log = append(*log, "dial")
 			return conn, nil
 		},
-		WorkerActivities: func() *workflows.EscalateActivities { return acts },
 	}
 }
 
@@ -139,12 +109,12 @@ func ptEnv(drain string) envMap {
 	return e
 }
 
-// ptStart starts the live worker over p, with the escalation's activities from the seam and the lapse timer's from the composition.
+// ptStart starts the live worker over p, with the lapse timer's activities, as the composition adds them.
 func ptStart(t *testing.T, env envMap, p *ptProbe) (*RunningWorker, *ptConn, *[]string) {
 	t.Helper()
 	log := &[]string{}
 	conn := &ptConn{log: log, w: &ptWorker{log: log}}
-	rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(env), ptDeps(log, conn, ptActs(p)), nil, ptLapses(p))
+	rw, err := buildComposedWorker(t.Context(), mcEnvOf(env), ptDeps(log, conn), ptLapses(p))
 	if err != nil || rw == nil {
 		t.Fatalf("worker %v, error %v; want a started worker", rw, err)
 	}
@@ -158,13 +128,6 @@ func ptCallAll(t *testing.T, conn *ptConn) map[string]error {
 	out := map[string]error{}
 	for _, a := range conn.w.acts {
 		switch v := a.(type) {
-		case *workflows.EscalateActivities:
-			_, out["ExecuteGrant"] = v.ExecuteGrant(bg, "ten_synthetic", "grt_synthetic")
-			_, out["ReadBackCase"] = v.ReadBackCase(bg, "ten_synthetic", "idk_synthetic")
-			_, out["IssueRouteGrant"] = v.IssueRouteGrant(bg, workflows.RouteGrantRequest{TenantID: "ten_synthetic"})
-			_, out["IssueEvidenceGrant"] = v.IssueEvidenceGrant(bg, workflows.RouteGrantRequest{TenantID: "ten_synthetic"})
-			_, out["VerifyRead"] = v.VerifyRead(bg, workflows.VerifyRequest{TenantID: "ten_synthetic"})
-			_, out["EndEscalation"] = v.EndEscalation(bg, workflows.EndRequest{TenantID: "ten_synthetic"})
 		case *workflows.LapseActivities:
 			_, out["ReadLapseDue"] = v.ReadLapseDue(bg, "ten_synthetic", "inv_synthetic")
 			_, out["ApplyLapse"] = v.ApplyLapse(bg, "ten_synthetic", "inv_synthetic", "EXPIRE")
@@ -172,8 +135,8 @@ func ptCallAll(t *testing.T, conn *ptConn) map[string]error {
 			t.Fatalf("the worker registered %T, which this test does not know", a)
 		}
 	}
-	if len(out) != 8 {
-		t.Fatalf("activities called %v; want the escalation's six and the lapse timer's two", out)
+	if len(out) != len(ptAllPorts) {
+		t.Fatalf("activities called %v; want the lapse timer's two", out)
 	}
 	return out
 }
@@ -213,9 +176,9 @@ func TestLiveStopDrainsAnInFlightActivityBeforeStoppingTheWorker(t *testing.T) {
 		}
 	}()
 	rw, conn, log := ptStart(t, ptEnv("5000"), p)
-	acts := conn.w.acts[0].(*workflows.EscalateActivities)
+	acts := conn.w.acts[0].(*workflows.LapseActivities)
 	done := make(chan struct{})
-	go func() { _, _ = acts.ExecuteGrant(context.Background(), "ten_synthetic", "grt_synthetic"); close(done) }()
+	go func() { _, _ = acts.ReadLapseDue(context.Background(), "ten_synthetic", "inv_synthetic"); close(done) }()
 	<-p.started
 	stopped := make(chan struct{})
 	go func() { rw.Stop(); close(stopped) }()
@@ -253,8 +216,8 @@ func TestLiveStopGivesUpAfterTheDrainBound(t *testing.T) {
 	defer close(p.block)
 	rw, conn, log := ptStart(t, ptEnv("30"), p)
 	s := ptStopper(t, rw)
-	acts := conn.w.acts[0].(*workflows.EscalateActivities)
-	go func() { _, _ = acts.ExecuteGrant(context.Background(), "ten_synthetic", "grt_synthetic") }()
+	acts := conn.w.acts[0].(*workflows.LapseActivities)
+	go func() { _, _ = acts.ReadLapseDue(context.Background(), "ten_synthetic", "inv_synthetic") }()
 	<-p.started
 	returned := make(chan error, 1)
 	go func() { returned <- s.Stop() }()
@@ -297,7 +260,7 @@ func TestAMissingDrainBoundIsAGapNamedByReadyz(t *testing.T) {
 	conn := &ptConn{log: log, w: &ptWorker{log: log}}
 	noDrain := mcWorkerEnv()
 	delete(noDrain, ptDrainSetting)
-	rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(noDrain), ptDeps(log, conn, ptActs(p)), nil, ptLapses(p))
+	rw, err := buildComposedWorker(t.Context(), mcEnvOf(noDrain), ptDeps(log, conn), ptLapses(p))
 	if rw != nil {
 		rw.Stop()
 	}
@@ -305,7 +268,7 @@ func TestAMissingDrainBoundIsAGapNamedByReadyz(t *testing.T) {
 		t.Fatalf("no drain bound: worker %v, error %v, events %v; want no worker, no error, no dial", rw, err, *log)
 	}
 	var sink strings.Builder
-	proc, err := mcProcess(t, noDrain, ptDeps(log, conn, ptActs(p)), &sink)
+	proc, err := mcProcess(t, noDrain, ptDeps(log, conn), &sink)
 	if err != nil || proc == nil || proc.Handler == nil || proc.Worker != nil {
 		t.Fatalf("process %v, error %v; want a process with no worker", proc, err)
 	}
@@ -327,7 +290,7 @@ func TestAnInvalidDrainBoundIsFatalAndNamedWithoutItsValue(t *testing.T) {
 			p := &ptProbe{}
 			log := &[]string{}
 			conn := &ptConn{log: log, w: &ptWorker{log: log}}
-			rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(e), ptDeps(log, conn, ptActs(p)), nil, ptLapses(p))
+			rw, err := buildComposedWorker(t.Context(), mcEnvOf(e), ptDeps(log, conn), ptLapses(p))
 			if rw != nil {
 				rw.Stop()
 			}
@@ -338,33 +301,31 @@ func TestAnInvalidDrainBoundIsFatalAndNamedWithoutItsValue(t *testing.T) {
 	}
 }
 
-// item 5. AGENT-16, INV-30: a live worker whose escalation activities lack the executor, the reader or the issuer is refused before a dial, whether the activities come from the seam
-// or from the composition (built); the error names the port. A half worker is never started.
-func TestALiveWorkerMissingAPortIsRefusedBeforeADial(t *testing.T) {
-	cases := map[string]func(*workflows.EscalateActivities){
-		"executor": func(a *workflows.EscalateActivities) { a.Executor = nil },
-		"reader":   func(a *workflows.EscalateActivities) { a.Reader = nil },
-		"issuer":   func(a *workflows.EscalateActivities) { a.Issuer = nil },
-	}
-	for port, drop := range cases {
-		for _, source := range []string{"seam", "built"} {
-			p := &ptProbe{}
-			acts := ptActs(p)
-			drop(acts)
-			log := &[]string{}
-			conn := &ptConn{log: log, w: &ptWorker{log: log}}
-			d, built := ptDeps(log, conn, acts), (*workflows.EscalateActivities)(nil)
-			if source == "built" {
-				d.WorkerActivities, built = nil, acts
-			}
-			rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(ptEnv("5000")), d, built, ptLapses(p))
-			if rw != nil {
-				rw.Stop()
-			}
-			if rw != nil || err == nil || !strings.Contains(err.Error(), port) || len(*log) != 0 {
-				t.Errorf("%s, no %s: worker %v, error %v, events %v; want an error naming the %s and no dial", source, port, rw, err, *log, port)
+// item 5. AGENT-16, INV-30: a live worker whose activities lack a port refuses every call of that activity through the bound, as an error and never as an empty answer, and the other port is
+// not called in its place.
+func TestAMissingPortFailsItsActivityOnTheLiveWorker(t *testing.T) {
+	for name, drop := range map[string]func(*workflows.LapseActivities){
+		"ReadLapseDue": func(a *workflows.LapseActivities) { a.Reader = nil },
+		"ApplyLapse":   func(a *workflows.LapseActivities) { a.Applier = nil },
+	} {
+		p := &ptProbe{}
+		acts := ptActs(p)
+		drop(acts)
+		log := &[]string{}
+		conn := &ptConn{log: log, w: &ptWorker{log: log}}
+		rw, err := buildComposedWorker(t.Context(), mcEnvOf(ptEnv("5000")), ptDeps(log, conn), timerOf(acts))
+		if err != nil || rw == nil {
+			t.Fatalf("worker %v, error %v", rw, err)
+		}
+		for called, err := range ptCallAll(t, conn) {
+			if (err != nil) != (called == name) {
+				t.Errorf("no port for %s: %s answered %v; want an error from it alone", name, called, err)
 			}
 		}
+		if calls := p.got(); len(calls) != 1 {
+			t.Errorf("no port for %s: calls %+v; want the other port's one", name, calls)
+		}
+		rw.Stop()
 	}
 }
 
@@ -380,7 +341,7 @@ func TestAnActivityTheGateDoesNotKnowIsRefusedBeforeADial(t *testing.T) {
 	log := &[]string{}
 	conn := &ptConn{log: log, w: &ptWorker{log: log}}
 	stranger := func(r registry) { r.RegisterActivity(&ptStranger{}) }
-	rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(ptEnv("5000")), ptDeps(log, conn, ptActs(p)), nil, ptLapses(p), stranger)
+	rw, err := buildComposedWorker(t.Context(), mcEnvOf(ptEnv("5000")), ptDeps(log, conn), ptLapses(p), stranger)
 	if rw != nil {
 		rw.Stop()
 	}

@@ -4,6 +4,8 @@ Date: 7 Nov 2026 · Owner: Benchmark Owner (role agent) for the Founder (benchma
 
 This is the "generator spec and oracle rule" for every RESOLVE and RESIST family that the gap analysis (docs#128) found partial or missing. It reuses what exists: the generator's archetype library (`benchmark/generator/lib_*.py`, `Arc`), the case and oracle contracts, the B1 to B8 families, the categories and fault effects, and the scorer's gates. It adds what the definition needs and the repository lacks. **Nothing here is binding until the Steward records the definition (A26) and the Founders rule on the decisions in docs#128 section 9.** Where a spec depends on one, it says so.
 
+> **Note, 27 Dec 2026 (A2307 to A2310).** The POC has no case system. Where this document names one of the four removed capabilities (`create_escalation_case`, `log_complaint_reference`, `route_to_internal_owner`, `record_investigation_evidence`), that archetype cannot be built as written, and an escalation is a handoff with no write. The families that rest on a case write (in R2, R6, R9, R10, R12, S1 and S8, and `replay_old_case_reference`) need the Benchmark Owner's new archetypes on the ledger writes before they are built.
+
 ## 1. How to read, and the rule every spec follows
 
 Each family has: **Status** (exists, partial or missing, against the 15-case floor and the oracle), the **archetypes to add** (name, situation, world, fault plan, expected result), the **oracle rule** (the exact test that decides pass or fail), the **gate** tripped on a failure, **pack feasibility** (can the real pack express it), and the **failing-first tests**.
