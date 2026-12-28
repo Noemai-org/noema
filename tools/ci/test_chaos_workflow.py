@@ -67,6 +67,14 @@ class ChaosWorkflow(unittest.TestCase):
         self.assertIn('echo "CHAOS_RUN_ID=$CHAOS_RUN_ID"', TEXT)
         self.assertIn("chaos-nightly-*.txt", TEXT)
 
+    def test_the_nightly_names_every_row_of_the_crash_matrix(self) -> None:
+        """SR2 on noema#1919, new finding 3: a row missing from the nightly's loop could not fail the count guard."""
+        rows = re.findall(r'\{name: "([^"]+)"', (ROOT / "services/core/adapters/outcome_e2e/crash_test.go").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(rows), 8)
+        nightly = "\n".join(step["run"] for step in DOC["jobs"]["nightly"]["steps"] if "run" in step)
+        for row in rows:
+            self.assertIn(row.replace(" ", "_"), nightly, f"the nightly does not count the row {row!r}")
+
     def test_it_reads_no_secret_and_holds_no_token(self) -> None:
         self.assertNotRegex(TEXT, r"secrets\.|github\.token|GH_TOKEN|GITHUB_TOKEN|vars\.|id-token")
         self.assertEqual(DOC["permissions"], {"contents": "read"})

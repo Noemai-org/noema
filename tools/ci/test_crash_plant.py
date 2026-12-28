@@ -8,10 +8,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PLANTS = ROOT / "tools/ci/plants"
 WORKFLOW = ROOT / ".github/workflows/crash-plant.yml"
+CHAOS_MARKER = "chaos-allow"  # TST-06's plant: chaos.yml applies it; crash-plant.yml must not take it for a crash plant
 # plant name: (the one file it changes, text that shows what it plants)
 EXPECTED = {
     "recover-resend": ("services/core/execution/controller/recover.go", ["c.Out.Dispatch(", '"recover-"', "c.Grants.Load(", "c.Bind.Plan(", "PrincipalID:", "TargetRef:", "SlotKey:", "ExpectedFrom:"]),
-    "verdict-wrong": ("services/core/outcome/verifier/verifier.go", ["verdict: NotAchieved"]),
+    "verdict-wrong": ("services/core/outcome/verifier/verifier.go", ["unknown(ReasonInconsistent)"]),
 }
 
 
@@ -42,9 +43,21 @@ class CrashPlant(unittest.TestCase):
         for name in EXPECTED:
             self.assertIn(name + ")", text, f"no test selection for {name}")
 
+    def test_the_verdict_plant_returns_a_wrong_verdict_the_database_accepts(self) -> None:
+        """SR2 on noema#1919, condition 4: the plant must fail the test's own comparison of the verdict, not a database check on the row's shape."""
+        added = [line[1:].strip() for line in (PLANTS / "verdict-wrong.patch").read_text(encoding="utf-8").splitlines() if line.startswith("+") and not line.startswith("+++")]
+        self.assertEqual(added, ["return unknown(ReasonInconsistent)"])
+
+    def test_the_workflow_takes_only_a_marker_that_names_a_crash_plant(self) -> None:
+        """SR2 on noema#1919, finding 2: a chaos marker in .plant/ made this job fail with 'unknown plant', so the chaos proof could not be read on its own."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        scope = text[text.index("- id: scope"):text.index("- if: steps.scope.outputs.run == 'true'")]
+        self.assertIn("grep -Fx -f", scope, "the marker is not filtered against the plants this job knows")
+        self.assertIn("tools/ci/plants", scope)
+
     def test_a_marker_is_present_only_for_a_proof_run_and_names_a_plant(self) -> None:
         for marker in (ROOT / ".plant").glob("*") if (ROOT / ".plant").is_dir() else []:
-            self.assertIn(marker.name, EXPECTED, "a marker names no plant")
+            self.assertTrue(marker.name in EXPECTED or marker.name == CHAOS_MARKER, "a marker names no plant")
             self.assertIn("PLANT-ON", marker.read_text(encoding="utf-8"), "a marker without PLANT-ON in it")
 
     def test_the_ledger_package_carries_no_spend_hook(self) -> None:
