@@ -10,7 +10,7 @@ import (
 )
 
 const pair = `
-func noReuse() {}
+func noReuse() { onlyHTTP1() }
 func onlyHTTP1() {}
 `
 
@@ -36,6 +36,7 @@ func v() { var q http.Request; q.GetBody = nil }`, true},
 		"GetBody set to something else":                    {pair + `func w() { r, _ := http.NewRequest("POST", "u", nil); r.GetBody = f }`, true},
 		"a guarded write without the write transport pair": {`func w() { r, _ := http.NewRequest("POST", "u", nil); r.GetBody = nil }`, true},
 		"a guarded write with only onlyHTTP1":              {"func onlyHTTP1() {}\nfunc w() { r, _ := http.NewRequest(\"POST\", \"u\", nil); r.GetBody = nil }", true},
+		"onlyHTTP1 defined and never called":               {"func noReuse() {}\nfunc onlyHTTP1() {}\nfunc w() { r, _ := http.NewRequest(\"POST\", \"u\", nil); r.GetBody = nil }", true},
 		"a guarded write with only noReuse":                {"func noReuse() {}\nfunc w() { r, _ := http.NewRequest(\"POST\", \"u\", nil); r.GetBody = nil }", true},
 		"http.Post":                                        {pair + `func w() { _, _ = http.Post("u", "t", nil) }`, true},
 		"client.Post":                                      {pair + `func w(c *http.Client) { _, _ = c.Post("u", "t", nil) }`, true},
