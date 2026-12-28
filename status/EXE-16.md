@@ -1,3 +1,18 @@
+# Wave manifest 2026-12-28 (HO; CI is read on the new heads only, A2319)
+
+Merge order for the Founder, after #1947 (the core-frozen-diff exemptions, A2309): #1942, then #1905, #1943, #1944, then #1945. Check each stacked PR's base is still open first (A941); #1942 is retargeted to main (release/G2-packs is in main).
+
+| PR | Base | Head | Still needs |
+|---|---|---|---|
+| #1947 | main | 77e09a821 | the Founder's merge; it is what turns core-frozen-diff green on the others |
+| #1942 | main | 593301040 | #1947 on main (core-frozen-diff); the smoke job (below); the Founder's reading |
+| #1905 | #1942's branch | 84104da76 | #1942 merged, then retarget |
+| #1943 | main | 51035835f | #1942 merged first (it carries #1942's commits); the Founder retargeted it to main |
+| #1944 | #1942's branch | e7288bd49 | #1942 merged; the Founder's approval of its workflow commit (given); a first CI run of the stacks (workflow_dispatch) |
+| #1945 | #1944's branch | e93e296da | #1944 merged; the same for its workflow commit |
+
+What is lost to the removal, plainly: (1) BEN-AUTH-0904 and BEN-HOST-0901 were timed by a slowed read of the case system; with it gone no producer places them, so they are named errors, never skipped. (2) The policy-publication cases (US-08, US-20) need a read delayed between a grant and its write; the same. (3) G2's A2158 matter-reason read of a case's own record is removed with the log-reference capability. (4) The smoke job of a PR has no recording of any generated scenario (every write moved to the ledger target, so the recordings are of other versions): it selects none and fails, as it must (a run of nothing is never a pass) until a new recorded run is made, the Founders' decision and a paid call, not requested here. (5) `.github/workflows/bench-smoke-pr.yml` still addresses mock-case; moving it is a workflow edit that needs the Founder's approval.
+
 # EXE-16 · N4 capability binding and generic revalidation
 
 State: In progress (started Fri 4 Dec 2026 on the Founder's order; merge is held until G1 passes, A849).
@@ -285,3 +300,17 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Exact next step: read the four named tests against the table of their new form, record the verdict here, and then answer Codex on #1942 with the file link.
 - Files to read first: `status/EXE-16-no-case-system-tests.csv`.
 - Do not touch: the old test names (they are the keys).
+
+# Session 2026-12-27 15:00 WAT · EXE-16, core-frozen-diff exemptions (HO)
+
+## Session summary
+- What changed: `tools/ci/core_frozen_exemptions.json` gains entries for #1942, #1943 and #1945 (the Founder approved them on 27 Dec 2026; A2309, with A2307 and A2308 for #1943); `tools/ci/test_core_frozen_diff.py` pins the committed list, so its expected set gains the same three.
+- Why: the checker reads exemptions from the base branch only (A1169), never from a pull request's own head. These three fail `core-frozen-diff` because they touch the core together with a pack or a connector (A1053). The core binary is not claimed byte-identical here; the scope rule is what fails.
+- Checked against each PR's file list (`gh api .../pulls/<n>/files`): #1942 removes the case connector (`adapters/caseconnector`) with the pack capabilities and the core composition and tests that load them; #1943 renames and adds vocabulary v2 across the core, the pack and `contracts/LEGACY.md` and `legacy-versions.json`; #1945 edits test files and test data under the core (`adapters`, `cmd/core`, `execution`, `orchestrator`, `outcome`, `platform`, `trust`).
+- Left out, on purpose: #1944 touches no `services/` or `contracts/` file and #1905's `core-frozen-diff` is green on its present base, so neither needs an entry. Each can be added in a later one-file pull request if it fails after it retargets to `main`.
+- Tests: `python3 -m unittest tools.ci.test_core_frozen_diff` (43 pass); the JSON loads.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after this merges, each of the three pull requests re-runs `core-frozen-diff` against its base; one that still fails after retargeting to `main` is read again, not exempted by guess.
+- Do not touch: entries of other pull requests.
