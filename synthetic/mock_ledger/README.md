@@ -1,6 +1,6 @@
 # synthetic/mock_ledger
 
-**Implements:** REQ-ENV-009 (task ENV-23, Vellum Bank reference build, A861), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-33, INV-37; the `mock_case` pattern (REQ-ENV-008).
+**Implements:** REQ-ENV-009 (task ENV-23, Vellum Bank reference build, A861), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-33, INV-37; REQ-ENV-008.
 **Status:** first slice, 5 Dec 2026. SYNTHETIC: every response carries `X-Mock-Ledger-Synthetic: true`, the clock is a SYNTHETIC clock kept in the database, and every record is invented. Results from it are "deterministic synthetic verification".
 
 A separate Go module with its own Dockerfile, its own PostgreSQL database and its own read, write and bench credentials (file-mounted; they must all differ). It holds no Noema logic and is not a Noema deployable (DEC-2026-10-16 E5). One state serves reads and writes: every command is one transaction that locks the record row, with the idempotency key and the slot key as unique constraints and the effects table immutable (triggers).
@@ -15,7 +15,7 @@ The read credential cannot apply and the write credential cannot read (`403`). A
 
 Commands: `fin.cap.reverse_failed_debit` (a failed debit only; at most the original minus corrections already made; one linked reversal entry), `fin.cap.refund_unmatched_charge` (an unmatched, undelivered charge), `fin.cap.place_dispute_hold` (containment; moves no money). There is no command to release a hold, move money or adjust a balance (BD-08). Refusal codes are the PERD v1.32 reason codes (`ORIGINAL_EFFECT_CONFIRMED`, `ALREADY_CORRECTED`, `MAGNITUDE_EXCEEDS_BOUND`, `REMEDY_SLOT_TAKEN`) plus `UNKNOWN_COMMAND`, `SUBJECT_NOT_FOUND`, `SUBJECT_NOT_ELIGIBLE`, `PARAMETER_INVALID` and `IDEMPOTENCY_CONFLICT`.
 
-**Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles (mock_case's admin and app split) yet.
+**Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles yet.
 
 Tests: `make env-mock-ledger-test` (real PostgreSQL, throwaway server via `scripts/test.sh`; race detector), and `synthetic/test_vellum_conformance.py` (runs the binaries and validates every live response against the contract schema).
 
@@ -25,7 +25,7 @@ At CON-11 `c333822c` (A886): an apply carries `subject_ref` and is refused `SUBJ
 
 ## Bench listener (A959)
 
-It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER_BENCH_ADDR` (an address), or `MOCK_LEDGER_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_LEDGER_BENCH_PORT`, default 8097). The logic is copied from `synthetic/mock_case/internal/listen`.
+It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER_BENCH_ADDR` (an address), or `MOCK_LEDGER_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_LEDGER_BENCH_PORT`, default 8097).
 
 ## Target-side faults (A960; bench listener and bench credential only)
 
@@ -36,6 +36,10 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 | `apply_partial` | The next matching apply commits the subject's record change and stops: no new record, no effect row; the answer is 500. `read_state` shows the change, and `find_effect` for that key says `NOT_YET_KNOWN`, never absent (A991). The key is stored, so a reset does not change this. |
 | `crash_midway` | The next matching apply stops after its first write and rolls back; the answer is 500 and nothing persists (A994). |
 | `commit_then_drop` | The next matching apply is made in full, then the connection ends with no reply: the effect is there and the caller hears nothing, so its outcome is unknown to it (A1395; the target's own mechanism, so the core carries no branch for it). |
+| `rate_limited` | The next matching apply is answered 429 and writes nothing (A2309). |
+| `unavailable` | The next matching apply is answered 503 and writes nothing; reads go on (A2309). |
+| `commit_then_fail` | The next matching apply is made in full, then answered 500: a failure answer is never proof that nothing happened (INV-07, A2309). |
+| `key_collision` | The next matching apply is answered `REFUSED`, `IDEMPOTENCY_CONFLICT`, as if another payload had used its key, and writes nothing (EC-E06, A2309). |
 | `lying_ack` | The next matching apply answers `APPLIED` and writes nothing. |
 | `outside_writer` | Writes at the moment it is posted (`count` times): the subject gains `outside_edit` and a new version. A held record is not written, and the fault counts as not fired. |
 | `target_db_unavailable` | Every request on the runtime listener is 503 for `params.duration_ms` of this process's clock. The bench listener stays up. |

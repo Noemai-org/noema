@@ -391,6 +391,9 @@ func composeWholeCore(t *testing.T, change func(*composeDeps)) *Process {
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting: %v", err)
 	}
+	if p.Surfaces.Recovery == nil {
+		t.Fatalf("the core has no recovery runner; its gaps: %v", p.Surfaces.Gaps)
+	}
 	<-p.Surfaces.Recovery.Done()
 	return p
 }

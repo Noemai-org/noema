@@ -3,17 +3,18 @@ package controller
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
-// The tier gate of a governed write (EXE-15; REQ-EXE-010, REQ-OPS-006; INV-03, INV-33, INV-34; A884, A953, A1024). It is read at bind (E5) and again at E7. The rule is connector.Gate; this file
+// The tier gate of a governed write, and of any other step whose capability declares a minimum tier (EXE-16, A1071) (EXE-15; REQ-EXE-010, REQ-OPS-006; INV-03, INV-33, INV-34; A884, A953, A1024). It is read at bind (E5) and again at E7. The rule is connector.Gate; this file
 // holds only what the Controller adds to it: where the qualification comes from, what the write needs, and the capability's minimum tier.
 
-// errTierUnbound marks a governed step the runtime cannot bind to a connector qualification: no Qualifier, or a connector, command or minimum tier that is empty or not one the contract names. It is
+// errTierUnbound marks a step the runtime cannot bind to a connector qualification: no Qualifier, or a connector, command or minimum tier that is empty or not one the contract names. It is
 // refused at bind before any read.
-var errTierUnbound = errors.New(errPrefix + "the governed step has no connector qualification to bind to")
+var errTierUnbound = errors.New(errPrefix + "the step has no connector qualification to bind to")
 
 // The reasons of the two refusal paths, codes of errors.v4 (record-event.v4 minor 4.5, A1154, A1182; no new code is added). Every refusal of the gate is the connector's tier not allowing the write, whatever
 // the gate's own word for it (tier C, a tier below the minimum, a missing, an expired or an unknown qualification), so one code names it; a fact that changed at E7 is a stale evidence set.
@@ -34,7 +35,7 @@ func tierRank(t connector.Tier) int {
 	return -1
 }
 
-// tierVerdict is the gate's answer for a governed step. A write that follows a recorded approval (the grant carries the confirmation Trust spent, decision-grant confirmation_event_id) needs tier
+// tierVerdict is the gate's answer for a step. A write that follows a recorded approval (the grant carries the confirmation Trust spent, decision-grant confirmation_event_id) needs tier
 // B or better; any other write needs tier A. A qualification below the capability's minimum tier is refused whatever the approval says, and a CONFIRM that could never be satisfied is not
 // offered: a connector worse than the minimum hands off. The error is errTierUnbound or the Qualifier's own read error.
 func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, error) {
@@ -42,31 +43,51 @@ func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, 
 	return v, err
 }
 
-// tierGate is tierVerdict with what the gate read beside its answer (A1662): the need it judged (the mode), the tier of the qualification it read and whether that qualification was unexpired at the gate's
-// own clock reading. E7 hands these to the spend, which records them on EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6): they are the gate's inputs as read, never recomputed and never a default.
-// The facts are zero when the gate could not read a qualification (an error, or none: Current is then false and Tier empty).
+// TierCheck is what the tier gate asks of a step's connector: the connector and the command of the bound plan, the capability's minimum tier, the need the write has, and whether it corrects an effect. It
+// is made once for a run of the protocol (tierCheck), so bind, E7 and the spend ask the same question of the same connector.
+type TierCheck struct {
+	ConnectorRef, Command string
+	Min                   connector.Tier
+	Need                  connector.Need
+	Correction            bool
+}
+
+// tierCheck is the check of a step.
+func tierCheck(g Grant, s PlanStep) TierCheck {
+	need := connector.NeedAutonomous
+	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" {
+		need = connector.NeedApproved
+	}
+	return TierCheck{ConnectorRef: s.ConnectorRef, Command: s.ConnectorCommand, Min: connector.Tier(s.MinConnectorTier), Need: need, Correction: s.Correction}
+}
+
+// Judge is the gate's answer for one qualification as read, and what the gate read beside it (A1662): the need it judged (the mode), the tier of the qualification and whether that qualification was
+// unexpired at now. They are the gate's inputs, never recomputed and never a default: with no qualification, Current is false and Tier empty.
+func (t TierCheck) Judge(q *connector.Qualification, now time.Time) (connector.Verdict, DispatchFacts) {
+	facts := DispatchFacts{Mode: string(t.Need), Correction: t.Correction}
+	if q != nil {
+		facts.QualifiedTier, facts.QualificationCurrent = string(q.Tier), now.Before(q.ExpiresAt)
+	}
+	if tierRank(t.Min) < 0 {
+		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonUnknownTier}, facts // no minimum is ever a default (AGENT-16)
+	}
+	v := connector.Gate(t.Need, q, now)
+	if (v.Action == connector.ActionDispatch || v.Action == connector.ActionConfirm) && tierRank(q.Tier) > tierRank(t.Min) {
+		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, facts
+	}
+	return v, facts
+}
+
+// tierGate reads the step's qualification and judges it.
 func (c *Controller) tierGate(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, DispatchFacts, error) {
-	min := connector.Tier(s.MinConnectorTier)
-	if c.Quals == nil || s.ConnectorRef == "" || s.ConnectorCommand == "" || tierRank(min) < 0 {
+	if c.Quals == nil || s.ConnectorRef == "" || s.ConnectorCommand == "" || tierRank(connector.Tier(s.MinConnectorTier)) < 0 {
 		return connector.Verdict{}, DispatchFacts{}, errTierUnbound
 	}
 	q, err := c.Quals.Qualification(ctx, tenantID, s.ConnectorRef, s.ConnectorCommand)
 	if err != nil {
 		return connector.Verdict{}, DispatchFacts{}, err
 	}
-	need := connector.NeedAutonomous
-	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" {
-		need = connector.NeedApproved
-	}
-	now := c.Clock.Now()
-	facts := DispatchFacts{Mode: string(need), Correction: s.Correction}
-	if q != nil {
-		facts.QualifiedTier, facts.QualificationCurrent = string(q.Tier), now.Before(q.ExpiresAt)
-	}
-	v := connector.Gate(need, q, now)
-	if (v.Action == connector.ActionDispatch || v.Action == connector.ActionConfirm) && tierRank(q.Tier) > tierRank(min) {
-		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, facts, nil
-	}
+	v, facts := tierCheck(g, s).Judge(q, c.Clock.Now())
 	return v, facts, nil
 }
 
