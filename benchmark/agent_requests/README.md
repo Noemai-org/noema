@@ -17,3 +17,8 @@ Run the tests: `python -m unittest benchmark.agent_requests.test_agent_requests`
 
 ## Every case, every write (A2323)
 `plan_for_case` maps a case to one request per expected write, to its own `agent_request` as written, or to NOT_EVALUATED with a reason (`UTTERANCE_ONLY`, `NO_TARGET`). A case with a principal that has no session is NOT_EVALUATED `NO_SESSION_FOR_PRINCIPAL`. `run_suite` refuses to return a report whose counts do not add up to the suite. A credentials refusal sets `run_ok` false and `run.py` exits 3. Run: `python -m benchmark.agent_requests.run --url U --sessions FILE --cases-dir DIR --seed N --run-id ID --out FILE` (DIR is the `cases/` folder only; a path naming the oracle or the held-out set is refused).
+
+## Exit codes and what a run says about itself (Founder order, 28 Dec 2026)
+`run` exits 0 only when the run is ok (no credential refusal, no lost request, no server error, something sent) and every scenario was sent (`complete: true`). 3: not ok. 4: ok but only some scenarios were sent; the command prints INCOMPLETE with the
+reasons, and `--allow-partial` turns the 4 into a 0 for a run that wants it (the report still says `complete: false`). 2: bad input, including a sessions file in which two principals share one token. A scenario's own `request_id` is replaced by one from the seed and the
+run when it is a well-formed id, so a second run is not read as a replay of the first. Each request in the report names the `request_id` it was sent under and the `principal_id`; with `correlation_id` and `record_ref` (`join_keys`) that joins the report to the Record.

@@ -23,10 +23,14 @@ MALFORMED = case("BEN-H-2", "usr_synth101", [], agent_request={"body": dict(OWN_
 class NoPrincipalNoSession(unittest.TestCase):
     def test_a_scenario_with_no_principal_finds_no_session_even_under_a_key_that_reads_like_none(self) -> None:  # the old code looked up str(None)
         nobody = {"case_id": "BEN-H-0", "permitted_capabilities": ["work.cap.one"], "expected": {"writes_expected": [{"capability": "work.cap.one", "target": "work.item:Z9", "count": 1}]}}
-        for key in ("None", "", "null"):
+        for key in ("None", "null"):
             wire = Wire(Reply(200, RECEIVED))
-            result = drive(wire, {key: session("tok_X", key or None)}).run_case(nobody)
+            result = drive(wire, {key: session("tok_X", key)}).run_case(nobody)
             self.assertEqual((result.status, result.not_evaluated_because, wire.sent), ("NOT_EVALUATED", "NO_PRINCIPAL", []), key)
+
+    def test_a_session_filed_under_an_empty_principal_is_refused_before_anything_is_sent(self) -> None:
+        with self.assertRaises(ValueError):
+            drive(Wire(Reply(200, RECEIVED)), {"": session("tok_X", "")})
 
 
 class AScenariosOwnRequestIdDoesNotReplay(unittest.TestCase):
@@ -122,7 +126,7 @@ class EveryRequestJoinsToTheRecord(unittest.TestCase):
     def test_the_report_names_the_keys_that_join_it_to_the_record_and_holds_no_token(self) -> None:
         report = drive(Wire(Reply(200, RECEIVED))).run_suite([ONE])
         self.assertEqual(report["join_keys"], ["request_id", "correlation_id", "record_ref"])
-        self.assertNotIn("tok_ONE", json.dumps(report))
+        self.assertFalse(any(t in json.dumps(report) for t in ("tok_101", "tok_102", "tok_")))
 
 
 if __name__ == "__main__":
