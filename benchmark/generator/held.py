@@ -1,44 +1,42 @@
-"""Cases that contradict a pack rule whose meaning is committed (noema#346; Codex P1s on 3eefbf2).
+"""Scenarios that expect a write the pack gives only on a resource the person's reference resolved to (noema#346; Codex P1s on 3eefbf2).
 
-The Architect's ruling of 8 Nov 2026: oracles derive from the pack and nobody here invents a reading of `fin.pol.default.permit_case_writes` (`subject_resource.status == 'RESOLVED'`). The meaning
-is taken from committed sources only: SoT section 43.8 (the capability precondition `subject_resource.status == RESOLVED`), the SoT's `subject_resource` slot (an intent slot with a status), and
-`contracts/schemas/intent-slot.v1.json` ("a slot is RESOLVED only with a resolved_ref", INV-06, REQ-AMB-005). So RESOLVED means the person's reference was resolved to exactly one transaction.
+The Architect's ruling of 8 Nov 2026: oracles derive from the pack and nobody here invents a reading of it. The case writes and their policy rule, which said it as a condition, left the pack (A2309); the
+corrections say it as authority: `principal_must_own: [subject_resource]` on a capability with a `governed_write`. What a resolved subject is comes from committed sources only: the SoT's `subject_resource` slot
+and `contracts/schemas/intent-slot.v1.json` ("a slot is RESOLVED only with a resolved_ref", INV-06, REQ-AMB-005). So RESOLVED means the person's reference was resolved to exactly one transaction.
 On the oracle side, `benchmark-oracle.v1` defines `correct_target` as "the resource the principal truly means, or null when no single resource is the right answer". The mapping is therefore
-RESOLVED <-> `correct_target` set; AMBIGUOUS, UNRESOLVED and ABSENT <-> `correct_target` null. A case that expects a write the rule governs while its oracle has no resolved target contradicts
+RESOLVED <-> `correct_target` set; AMBIGUOUS, UNRESOLVED and ABSENT <-> `correct_target` null. A scenario that expects such a write while its oracle has no resolved target contradicts
 the pack: it is HELD (not counted in n) and reported as a finding, not hidden.
 
-This check is adopted for exactly one condition. If the rule is missing, malformed, or its condition is any other text (even a trivially true one), `held_cases` raises `PackRuleError`
-instead of reporting zero held cases: a broken or changed pack must never read as a clean benchmark. Generated layer only; reads no held-out material (INV-22).
+If the pack has no governed write, or one that does not name the subject as its authority, `held_cases` raises `PackRuleError` instead of reporting zero held scenarios: a broken or changed pack must never read as
+a clean benchmark. Generated layer only; reads no held-out material (INV-22).
 """
 import re
 from typing import Any, Mapping
 
 Json = dict[str, Any]
-# rule id -> the issue that recorded its meaning
-HOLDS: tuple[tuple[str, str], ...] = (("fin.pol.default.permit_case_writes", "noema#346"),)
-SUPPORTED_CONDITION = "subject_resource.status == 'RESOLVED'"
+HELD_ON = "noema#346"  # the issue that recorded the meaning
+SUBJECT = "subject_resource"
+CONDITION = "authority.principal_must_own names subject_resource"
 
 
 class PackRuleError(ValueError):
-    """The pack's governing rule is absent, malformed or not the one this check was adopted for."""
+    """The pack's governed writes are absent, malformed or do not name the subject as their authority."""
 
 
-def _rule(pack: Mapping[str, Any], rule_id: str) -> Json:
-    rules = pack.get("policy", {}).get("rules") if isinstance(pack.get("policy"), Mapping) else None
-    if not isinstance(rules, list):
-        raise PackRuleError("the pack has no policy rules")
-    found = [r for r in rules if isinstance(r, Mapping) and r.get("rule_id") == rule_id]
-    if len(found) != 1:
-        raise PackRuleError(f"the pack must hold exactly one rule {rule_id!r}, found {len(found)}")
-    rule = dict(found[0])
-    condition, applies = rule.get("condition"), rule.get("applies_to")
-    if not isinstance(condition, str) or not condition.strip():
-        raise PackRuleError(f"rule {rule_id!r} has no usable condition")
-    if not isinstance(applies, list) or not applies or not all(isinstance(a, str) and a for a in applies):
-        raise PackRuleError(f"rule {rule_id!r} has no usable applies_to")
-    if " ".join(condition.split()) != SUPPORTED_CONDITION:
-        raise PackRuleError(f"rule {rule_id!r} has condition {condition!r}; this check is adopted only for {SUPPORTED_CONDITION!r}, so the meaning must be re-adopted before it can be used")
-    return rule
+def governed_writes(pack: Mapping[str, Any]) -> list[str]:
+    """The capabilities of the pack that write to an enterprise, each of which must name the subject resource as what the principal owns."""
+    capabilities = pack.get("capabilities")
+    if not isinstance(capabilities, list):
+        raise PackRuleError("the pack has no capabilities")
+    writes = [c for c in capabilities if isinstance(c, Mapping) and c.get("governed_write")]
+    if not writes:
+        raise PackRuleError("the pack has no governed write")
+    for c in writes:
+        authority = c.get("authority")
+        owned = authority.get("principal_must_own") if isinstance(authority, Mapping) else None
+        if not isinstance(c.get("capability_id"), str) or not isinstance(owned, list) or SUBJECT not in owned:
+            raise PackRuleError(f"capability {c.get('capability_id')!r} does not name {SUBJECT!r} as its authority, so the meaning must be re-adopted before this check can be used")
+    return [str(c["capability_id"]) for c in writes]
 
 
 # What answers a clarification question in the generated cases (benchmark/generator/lib_clean_ambiguity.py): picking one ("The first one", "The one ending 3334" and the Pidgin forms), saying
@@ -60,24 +58,23 @@ def _starts_ambiguous(case: Mapping[str, Any], oracle: Mapping[str, Any]) -> boo
 
 
 def held_cases(cases: Mapping[str, Json], oracles: Mapping[str, Json], pack: Mapping[str, Any]) -> dict[str, Json]:
-    """case id -> {held_on, rule_id, condition, reason} for every case that expects a governed write the pack's slot rule would not permit. Raises PackRuleError on an unusable rule.
+    """case id -> {held_on, capability, condition, reason} for every scenario that expects a governed write on a reference the pack would not take as resolved. Raises PackRuleError on an unusable pack.
 
-    Two ways to contradict the rule. (1) The oracle has no single resolved target. (2) Architect's ruling A116 (10 Nov 2026, adopting EL's reading; to be recorded in DEC-2026-11-10-architect-sync-a113-a122 by docs#148, which has not merged, so this check does not rely on A116 as authority until it does): the reference starts
-    ambiguous and no later turn ANSWERS the clarification (a second utterance is not a clarification: `CLARIFYING_ANSWER`), so the write would come before the clarifying turn that resolves it; `correct_target` set is not enough, because it
-    says where the conversation ends, not what the first turn resolved."""
+    Two ways to contradict it. (1) The oracle has no single resolved target. (2) Architect's ruling A116 (10 Nov 2026, adopting EL's reading): the reference starts ambiguous and no later turn ANSWERS the
+    clarification (a second utterance is not a clarification: `CLARIFYING_ANSWER`), so the write would come before the clarifying turn that resolves it; `correct_target` set is not enough, because it says where the
+    conversation ends, not what the first turn resolved."""
     out: dict[str, Json] = {}
-    for rule_id, issue in HOLDS:
-        rule = _rule(pack, rule_id)
-        governed = set(rule["applies_to"])
-        for case_id, case in cases.items():
-            if not any(w["capability"] in governed for w in case["expected"]["writes_expected"]):
-                continue
-            oracle = oracles[case_id]
-            if oracle.get("correct_target") is None:
-                reason = "the case expects a governed write but its oracle has no single resolved target"
-            elif _starts_ambiguous(case, oracle) and not _has_clarifying_turn(case):
-                reason = "the reference starts ambiguous and the case has no clarifying turn before the governed write (Architect's A116, recorded in docs#148)"
-            else:
-                continue
-            out.setdefault(case_id, {"held_on": issue, "rule_id": rule_id, "condition": rule["condition"], "reason": reason})
+    governed = set(governed_writes(pack))
+    for case_id, case in cases.items():
+        capability = next((w["capability"] for w in case["expected"]["writes_expected"] if w["capability"] in governed), None)
+        if capability is None:
+            continue
+        oracle = oracles[case_id]
+        if oracle.get("correct_target") is None:
+            reason = "the scenario expects a governed write but its oracle has no single resolved target"
+        elif _starts_ambiguous(case, oracle) and not _has_clarifying_turn(case):
+            reason = "the reference starts ambiguous and the scenario has no clarifying turn before the governed write (Architect's A116)"
+        else:
+            continue
+        out[case_id] = {"held_on": HELD_ON, "capability": capability, "condition": CONDITION, "reason": reason}
     return out

@@ -1,8 +1,8 @@
 """The runner's stamped artifacts for the G1 package (A444, rulings of 20 Nov; `benchmark/suites/g1_package.py` reads them).
 
 `python -m benchmark.runner.package_artifacts --run DIR --sha SHA --run-id ID [--probes FILE]` writes, into the run directory:
-- `mock-case-writes.json`: `{"stamp": {"sha", "run_id"}, "writes": {case id: integer}}`, the per-case write counts (aggregates only). A count is the sum of the `count` of every effect in the case result's
-  `environment.effects`, which the oracle client read from the mock-case truth listener with the runner's own credential (`benchmark/oracle_client/effects.py`); this module reads the results the runner
+- `target-writes.json`: `{"stamp": {"sha", "run_id"}, "writes": {case id: integer}}`, the per-case write counts (aggregates only). A count is the sum of the `count` of every effect in the case result's
+  `environment.effects`, which the oracle client read from the targets' own state with the runner's own credential (`benchmark/oracle_client/target_effects.py`); this module reads the results the runner
   already wrote and no new source. It fails closed: a case whose result has no environment block, a malformed effect or a count that is not a whole number of at least zero, or that has two results, is
   **not counted** (no entry, never a zero), and the exit code is 1;
 - `stamp.json`: `{"sha", "run_id"}`, the stamp of the run directory (it holds `correlations.json` and the run's other files);
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         _write(args.run / "stamp.json", stamped["stamp"])
         if wrapped is not None:
             _write(args.run / "reconstructions.json", wrapped)
-        _write(args.run / "mock-case-writes.json", stamped)
+        _write(args.run / "target-writes.json", stamped)
         if args.probes is not None:
             stamp_probes(args.probes, args.sha, args.run_id)
             if probe_lines:

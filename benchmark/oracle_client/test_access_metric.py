@@ -99,7 +99,7 @@ class TheCounter(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.dir = Path(folder.name)
-        self.log = self.dir / "mock-case.log"
+        self.log = self.dir / "ledger.log"
         self.log.write_text(td.refusal_line() + "\n", encoding="utf-8")
 
     def refuse(self, times: int = 1, **row: object) -> None:
@@ -115,7 +115,7 @@ class TheCounter(unittest.TestCase):
     def test_each_refusal_on_the_guarded_listener_counts_and_no_other(self) -> None:
         counter = AccessCounter(self.log)
         self.refuse(3)
-        self.refuse(listener="case", path="/v1/cases")
+        self.refuse(listener="runtime", path="/v1/apply")
         self.assertEqual([f"{METRIC} 3"], self.sample(counter))
         self.assertEqual([f"{METRIC} 3"], self.sample(counter), "reading twice counts once")
         self.refuse()
@@ -141,7 +141,7 @@ class TheCounter(unittest.TestCase):
 
     def test_the_sample_carries_no_label_and_nothing_of_the_refused_request(self) -> None:  # PERD 44.1, AGENT-13
         counter = AccessCounter(self.log)
-        self.refuse(path="/truth/v1/state", identity="SECRETMARK")
+        self.refuse(path="/truth/v1/state")
         text = counter.exposition()
         self.assertEqual([f"# HELP {METRIC} must be zero: runtime access to the ground-truth oracle", f"# TYPE {METRIC} counter", f"{METRIC} 1"], text.splitlines())
         self.assertTrue(text.endswith("\n"))
@@ -162,7 +162,7 @@ class TheRunnerWritesIt(unittest.TestCase):
         from benchmark.runner.test_suite import suite_dir
         source, out = folder / "m.log", folder / "o"
         source.write_text(td.refusal_line() + "\n", encoding="utf-8")
-        argv = ["--suite", str(suite_dir()), "--out", str(out), "--tokens-dir", str(folder), *(["--mock-case-log", str(source)] if log else [])]
+        argv = ["--suite", str(suite_dir()), "--out", str(out), "--tokens-dir", str(folder), *(["--target-log", str(source)] if log else [])]
         real = getattr(cli, "run_suite")
         setattr(cli, "run_suite", during)  # a run with no stack: what is under test is the file the command writes around it
         try:
@@ -202,8 +202,8 @@ class TheRunnerWritesIt(unittest.TestCase):
         from benchmark.runner.test_suite import suite_dir
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "m.log"
-            log.write_text("", encoding="utf-8")
-            cli.main(["--suite", str(suite_dir()), "--out", str(Path(d) / "o"), "--mock-case-log", str(log)], runner=lambda *_, **__: self.access(Path(d)))
+            log.write_text(td.listening_line() + "\n", encoding="utf-8")
+            cli.main(["--suite", str(suite_dir()), "--out", str(Path(d) / "o"), "--target-log", str(log)], runner=lambda *_, **__: self.access(Path(d)))
             self.assertIn(f"\n{METRIC} 1\n", (Path(d) / "o" / FILE).read_text(encoding="utf-8"))
 
 

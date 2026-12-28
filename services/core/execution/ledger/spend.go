@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -106,21 +107,18 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if nonce != g.Nonce {
 		return controller.SpendResult{}, errNonceDiffers
 	}
-	var killed bool
-	if err := tx.QueryRow(ctx, `SELECT kill_switch FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&killed); err != nil {
+	tenantWide := brake.Mark{Scope: brake.Scope{Kind: brake.Tenant}}
+	if err := tx.QueryRow(ctx, `SELECT kill_switch, kill_switch_engaged_at FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&tenantWide.Engaged, &tenantWide.LastEngagedAt); err != nil {
 		return controller.SpendResult{}, fixed("the kill switch could not be read", err)
-	}
-	if killed {
-		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	// An engage voids the grants that were open (migration 0073): a scope that was engaged and cleared since this grant was issued still stops it.
+	// An engage voids the grants that were open (migration 0073 for a scope, 0221 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
 	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
 	}
-	if _, hit := brake.Stopped(marks, g.CapabilityID, g.PrincipalID, issuedAt); hit {
+	if _, hit := brake.Stopped(append([]brake.Mark{tenantWide}, marks...), g.CapabilityID, g.PrincipalID, issuedAt); hit {
 		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	superseded, err := policySuperseded(ctx, tx, g)
@@ -129,6 +127,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	if superseded {
 		return controller.SpendResult{PolicySuperseded: true}, nil
+	}
+	if superseded, err = intentSuperseded(ctx, tx, g); err != nil {
+		return controller.SpendResult{}, fixed("the latest intent could not be read", err)
+	}
+	if superseded {
+		return controller.SpendResult{IntentSuperseded: true}, nil
 	}
 	// The mode, as the policy version above: E6b read it before the target was read, and an operator may have turned the capability off since (REQ-TRU-017; INV-17). A change that commits after this
 	// transaction took its snapshot is ordered after the spend, as a change of the kill switch or of the policy is.
@@ -142,6 +146,18 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		}
 	}
 	now := l.Clock.Now()
+	// The connector's qualification, as the mode above: E7 read it, and an operator may have lowered or withdrawn it since, or it may have expired (REQ-EXE-010; INV-03, INV-34). What is recorded with the
+	// effect slot is then what this read found.
+	verdict, facts, err := tierIn(ctx, tx, l.Quals, g.TenantID, cmd.Tier, now)
+	if err != nil {
+		return controller.SpendResult{}, fixed("the connector's qualification could not be read", err)
+	}
+	if verdict.Action != connector.ActionDispatch {
+		return controller.SpendResult{TierRefusal: verdict}, nil
+	}
+	if cmd.Facts != nil {
+		cmd.Facts = &facts
+	}
 	var attempt int64
 	err = tx.QueryRow(ctx, `INSERT INTO idempotency_record AS ir (tenant_id, idempotency_key, logical_action, params_hash, attempt, status, last_grant_id, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, 1, 'DISPATCHING', $5, $6, $6)
@@ -199,9 +215,25 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
 }
 
+// errNoQualificationReader is a spend that must check a connector's tier and has nothing to read it with.
+var errNoQualificationReader = newFixed("the grant store has no qualification reader")
+
+// tierIn asks the tier gate's question again in the spend's transaction.
+func tierIn(ctx context.Context, tx pgx.Tx, quals QualificationReader, tenantID string, t controller.TierCheck, now time.Time) (connector.Verdict, controller.DispatchFacts, error) {
+	if quals == nil {
+		return connector.Verdict{}, controller.DispatchFacts{}, errNoQualificationReader
+	}
+	q, err := quals.QualificationIn(ctx, tx, tenantID, t.ConnectorRef, t.Command)
+	if err != nil {
+		return connector.Verdict{}, controller.DispatchFacts{}, err
+	}
+	v, facts := t.Judge(q, now)
+	return v, facts, nil
+}
+
 // slotDispatched is the payload of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662), in the generated contract type. The slot, the grant, the capability and the decision are the grant's own;
 // rests_on_absence is true exactly when the reserved epoch is after the slot's first, which only a release on a recorded finding of absence opens (A921): the epoch is the one this spend reserved
-// (reserveSlot refuses any other). The mode, the tier, its currentness and the correction flag are what the tier gate read at E7 (controller.DispatchFacts), and are left out when the step is not a
+// (reserveSlot refuses any other). The mode, the tier, its currentness and the correction flag are what the tier gate read last, in this transaction (controller.DispatchFacts), and are left out when the step is not a
 // governed write, so a reader finds them missing and never assumes them.
 func slotDispatched(g controller.Grant, facts *controller.DispatchFacts) contracts.RecordEventV4EffectSlotDispatchedPayload {
 	rests := restsOnAbsence(g.SlotEpoch)
@@ -299,6 +331,18 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 		return false, err
 	}
 	return id+"@"+newest != g.PolicyVersion, nil
+}
+
+// intentSuperseded reads, inside the spend transaction, the latest intent of the grant's investigation and reports that it is not the grant's (INP-01, A404; REQ-INT-004, INV-03). E3 read the same row
+// before the spend; reading it here makes the check and the spend one decision: a new version and the spend both append to the tenant's Record, so one of the two waits for the other and a spend that
+// read an older chain is tried again. An investigation with no stored intent is an error, as it is for E3: a grant cannot stand on an intent nobody stored, so nothing is spent.
+func intentSuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool, error) {
+	var latest string
+	err := tx.QueryRow(ctx, `SELECT intent_hash FROM admitted_intent WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY version DESC LIMIT 1`, g.TenantID, g.CorrelationID).Scan(&latest)
+	if err != nil {
+		return false, err
+	}
+	return latest != g.IntentHash, nil
 }
 
 // scopeMarks reads the tenant's scopes that are engaged, or were engaged at some time, capability scopes before principal scopes (the lock order of A835).
