@@ -112,7 +112,7 @@ func (c *privateCluster) pool(t testing.TB, db string) *pgxpool.Pool {
 }
 
 // The group roles that init.sh creates before any database is migrated (the same list testpg creates on the shared server).
-var pitrRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_emitter", "noema_migrator"}
+var pitrRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_verify_result", "record_emitter", "noema_migrator"}
 
 // REQ-OPS-002: recovery to a point in time. The sequence is the runbook's (docs/runbooks/point-in-time-recovery.md); this test is the run it quotes.
 func TestPointInTimeRecoveryReturnsTheMigratedSchemaAsItWasAtTheTargetTime(t *testing.T) {
