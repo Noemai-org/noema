@@ -18,6 +18,15 @@ func NewFreezeGate(allowed []string) FreezeGate {
 	return g
 }
 
+// WriteFreeze is the freeze of a target for writes, and the capabilities that may still write to it. The reconciler says a contradiction freezes (INV-20). A confirmed compensation freezes the target
+// too (A789), and then no capability is allowed, whatever the pack lists: no further write is made after it (A1965, REQ-RES-004). This is the derived freeze, which holds while the classification does.
+func WriteFreeze(c Classification, frozen bool, allowed []string) (bool, []string) {
+	if c == CompensationConfirmed {
+		return true, nil
+	}
+	return frozen, allowed
+}
+
 // Permission is the proof that a grant may be built for a capability on a target. Its only constructor is
 // FreezeGate.Permit, its fields are unexported, and its zero value is invalid, so a grant constructor that requires a
 // Permission cannot be called for a frozen target and a non-allowed capability.

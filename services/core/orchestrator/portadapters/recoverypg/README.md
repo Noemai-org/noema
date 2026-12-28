@@ -12,8 +12,9 @@ The Postgres reader of the recovery pass: it lists a tenant's idle investigation
 
 ## What is done
 
-- `reader.go`: `New(pools, decisions, states, timeout)` and `Reader.Idle(ctx, tenant, idleMS, limit)`.
+- `reader.go`: `New(pools, decisions, states, timeout)` and `Reader.Idle(ctx, tenant, idleMS, limit, after)`. `after` is the last row that was read (the time it moved, as the database keeps it, and its ID); the zero place is before the first.
 - `reader_test.go`: only the tenant's idle rows in the configured states, oldest first; the batch is a bound and the idle age is an argument on the database clock; a candidate carries the recorded decision or none; a failing read is an error, never none; a tenant with no login is refused with no fallback; incomplete setup is not built; a source test shows it writes nothing and imports no power.
+- `pages_test.go`: reading on from the last row gives each row once, for every page size, with rows of one instant and rows a microsecond apart; and a whole pass over the real list finds the run behind those that rest with a person.
 - Composed in `cmd/core/compose_surfaces_recovery.go`.
 
 ## What is not done

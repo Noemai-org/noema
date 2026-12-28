@@ -19,12 +19,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
 func wpPack(t *testing.T) PackSource {
 	t.Helper()
-	v := tiVerified(t)
-	p, err := trustpack.LoadVerified(v.Pack, v.ActionGraphs)
+	p, err := ownPack(loadTiTrust)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,11 +35,11 @@ func wpIn(t *testing.T, tenants ...string) writePathIn {
 	t.Helper()
 	d, parts := sideParts(t, tenants...)
 	clk := clock.NewManual(time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC))
-	return writePathIn{Env: sideEnv(d, nil), Clock: clk, IDs: ids.New(clk, nil), Parts: parts, Keys: (&loaded{}).load, QualKeys: (&qualLoaded{}).load, Pack: wpPack(t)}
+	return writePathIn{Env: sideEnv(d, nil), Clock: clk, IDs: ids.New(clk, nil), Parts: parts, Verifier: (&verifierLoaded{}).load, QualKeys: (&qualLoaded{}).load, Pack: wpPack(t)}
 }
 
 func wpEnv(in writePathIn) writePathIn {
-	e := envMap{EnvGrantKeyDir: "/synthetic/grant-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
+	e := envMap{EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
 	base := in.Env
 	in.Env = Env{Getenv: func(n string) string {
 		if v := e[n]; v != "" {
@@ -77,6 +77,7 @@ func (wpDispatcher) Dispatch(context.Context, controller.DispatchRequest) contro
 // With every seam given, the write ports are complete, and each tenant's Controller carries the pack's step param policy (A774), the grant keys and the dispatcher it was given.
 func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePacksPolicy(t *testing.T) {
 	in := wpEnv(wpIn(t, "ten_aa", "ten_bb"))
+	in.Pack = workItemsSource(t) // the shipped pack binds no plan param of a write
 	st := sideStub{}
 	in.Seams = writePathSeams{Dispatcher: st, Revalidator: st, Intents: st, Plans: st, Verifier: st}
 	in.Components.Ports.Trust = nil
@@ -91,7 +92,7 @@ func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePack
 		t.Fatalf("controllers %d; want one for each tenant", len(w.side.Controllers))
 	}
 	for tenant, ctl := range w.side.Controllers {
-		got, err := ctl.StepParams.Bound("fin.cap.route_to_internal_owner")
+		got, err := ctl.StepParams.Bound(tstRoute)
 		if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingVerbatim || got["owner_queue"] != controller.HandlingVerbatim {
 			t.Errorf("%s: step params %v, %v; want the pack's two bound params, verbatim (A1316)", tenant, got, err)
 		}
@@ -105,12 +106,25 @@ func TestTheGrantKeysComeFromTheLoaderOrAreANamedGap(t *testing.T) {
 	if err != nil || !strings.Contains(gapsOf(w), "execution: grant keys missing") {
 		t.Fatalf("no key settings: gaps %q, err %v; want the grant keys named", gapsOf(w), err)
 	}
-	l := &loaded{}
+	l := &verifierLoaded{}
 	in = wpEnv(wpIn(t, "ten_aa"))
-	in.Keys = l.load
-	if _, err := buildWritePath(context.Background(), in); err != nil || l.calls != 1 || l.dir != "/synthetic/grant-keys" || l.maxActive != 1 {
+	in.Verifier = l.load
+	if _, err := buildWritePath(context.Background(), in); err != nil || l.calls != 1 || l.dir != "/synthetic/grant-public-keys" || l.maxActive != 1 {
 		t.Errorf("loader called %d times with %q and %d, err %v; want once with the settings", l.calls, l.dir, l.maxActive, err)
 	}
+}
+
+// verifierLoaded is the seam of Execution's grant verifier (the production one is keydir.Load over the public key directory): it records what it was asked and gives a registry of one key.
+type verifierLoaded struct {
+	dir       string
+	maxActive int
+	calls     int
+}
+
+func (l *verifierLoaded) load(dir string, maxActive int) (controller.KeyVerifier, error) {
+	l.dir, l.maxActive = dir, maxActive
+	l.calls++
+	return sigtest.Synthetic("cmd-core", "trust.ed25519.1").Authoriser(), nil
 }
 
 // qualLoaded is the qualification key loader seam (the production one is qualsig.Load): it records what it was asked and gives a verifier that verifies nothing.

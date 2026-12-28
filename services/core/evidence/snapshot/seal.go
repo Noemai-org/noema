@@ -18,7 +18,7 @@ import (
 var ErrEmptySet = errors.New("snapshot: a snapshot needs at least one evidence item (INV-17)")
 
 const (
-	schemaVersion = "1.0"
+	schemaVersion = "2.0" // context-snapshot.v2 (NEU-10); a snapshot sealed before it stays 1.0
 	emitter       = "core-trust"
 	eventSealed   = "CONTEXT_SNAPSHOT_SEALED"
 )
@@ -34,16 +34,16 @@ type Input struct {
 	CorrelationID    string
 	EvidenceIDs      []string
 	ReconciliationID string
-	Classification   string
+	Classification   string // one of the closed twelve of enums.v3, under its neutral name; anything else is ErrDocument
 }
 
-// Reconciliation is the reconciliation block of context-snapshot.v1.
+// Reconciliation is the reconciliation block of a context-snapshot.
 type Reconciliation struct {
 	ReconciliationID string `json:"reconciliation_id"`
 	Classification   string `json:"classification"`
 }
 
-// Sealed is a context-snapshot.v1 document.
+// Sealed is a context-snapshot document: version 2 as the sealer writes it, or either version as ParseSealed reads it.
 type Sealed struct {
 	SchemaVersion   string         `json:"schema_version"`
 	TenantID        string         `json:"tenant_id"`
@@ -65,7 +65,7 @@ type Sealer struct {
 // Seal sorts the evidence IDs, reads their payload hashes, computes the evidence_set_hash, appends CONTEXT_SNAPSHOT_SEALED to the Record and
 // stores the snapshot, all in tx, which must come from a pool that logs in as the tenant's Trust login. The database recomputes the hash from the
 // stored items and refuses a set that is empty, unsorted, repeated or not the tenant's own (migration 0020); this function refuses the
-// same early, with a typed error for the empty set. On any error the caller rolls tx back and nothing is left: the Record event and the row stand or
+// same early, with a typed error for the empty set. A classification that context-snapshot.v2 does not list is ErrDocument, before the append. On any error the caller rolls tx back and nothing is left: the Record event and the row stand or
 // fall together.
 func (s *Sealer) Seal(ctx context.Context, tx pgx.Tx, in Input) (Sealed, error) {
 	if len(in.EvidenceIDs) == 0 {
@@ -107,6 +107,9 @@ func (s *Sealer) Seal(ctx context.Context, tx pgx.Tx, in Input) (Sealed, error) 
 	doc := Sealed{SchemaVersion: schemaVersion, TenantID: in.TenantID, CorrelationID: in.CorrelationID, SnapshotID: id, EvidenceIDs: ids,
 		Reconciliation: Reconciliation{ReconciliationID: in.ReconciliationID, Classification: in.Classification}, EvidenceSetHash: hash,
 		SealedAt: at.Format("2006-01-02T15:04:05.000Z")}
+	if err := doc.writable(); err != nil {
+		return Sealed{}, err
+	}
 	if _, err := s.Rec.Append(ctx, tx, chain.Event{TenantID: in.TenantID, CorrelationID: in.CorrelationID, WrittenBy: emitter, Actor: emitter,
 		EventType: eventSealed, ObjectRef: id, Payload: doc}); err != nil {
 		return Sealed{}, fmt.Errorf("snapshot: append %s: %w", eventSealed, err)
