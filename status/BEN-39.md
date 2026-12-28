@@ -561,3 +561,18 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0213_record_proposal_signature_lookup.sql`.
 - Do not touch: other agents' migrations.
+
+# Session 2026-12-28 · BEN-39 · A1781 migration renumbered 0213 → 0232; main merged; red re-run (IO, A2269, A2207, A1737)
+
+## Session summary
+- What changed (PR links): noema#1837. `main` is merged in (clean merge; main's highest migration is 0229). The file is now `0232_record_proposal_signature_lookup.sql` (it collided with `0213_confirmation_answer_approval_jti.sql` on `main`; 0230 and 0231 are claimed by the open UI-08 branches, so 0232 is the first number above every number claimed on a branch). Its first comment line names the new number. No SQL statement changes.
+- Why: SR and SR2 at `c78299493`: the number clashed with `main` (A2269). A renumber needs no new independent read (A2249); C1's read at `a3f663fe1` stands.
+- Red (A1737, "red not observed in CI: queue"): `9f48d7ab6` checked out alone, run with a real PostgreSQL 16 and the sandbox pgsodium shim (never committed): `TestTheReplayLookupIsBoundedByTheRetentionSpanAndTheTenant` first fails at `proposal_signature_lookup_test.go:120: function record_find_proposal_signature_t(unknown, unknown) does not exist (SQLSTATE 42883)`; the other three tests of the commit fail the same way (`TestTheReplayLookupRefusesAMissingSpanStartAndAnEmptySignature`, `TestExactlyRecordReadCallsTheReplayLookup`, `TestTheReplayLookupHasItsNamedPartialIndex`). At the green head the same tests and `TestEveryTenantTable` pass.
+- Risks, and how they are contained: the number is still taken at merge, in merge order; if another migration merges at 0232 first, this file moves again.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the caller's PR (P6) pins the boundary at `now - replay_retention_s` with `>=`, and settles the retention inequality Codex asks for.
+- Open questions (owner): Codex's retention inequality and the wiring into the production proposal path belong to P6, not to this migration PR.
+- Files to read first: `services/core/migrations/0232_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
