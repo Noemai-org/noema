@@ -34,7 +34,7 @@ type runner interface {
 // database is the login's view of the Record: the heads to anchor, a verifier, and the stored results.
 type database interface {
 	anchor.Heads
-	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock, results verify.ResultStore) runner
+	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock, results verify.ResultStore, pinned []verify.PinnedKey) runner
 	results() anchorstatus.Source
 }
 
@@ -324,6 +324,10 @@ func verifyRun(env func(string) string, readFile func(string) ([]byte, error), o
 	if err != nil {
 		return refuse(errw, err)
 	}
+	pinned, err := pinnedCorrectionKeys(env, readFile)
+	if err != nil {
+		return refuse(errw, err)
+	}
 	reader, err := d.reader(store, clk)
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, "record-anchor: the store client could not be built from the verifier settings")
@@ -346,7 +350,7 @@ func verifyRun(env func(string) string, readFile func(string) ([]byte, error), o
 	}
 	defer closeResults()
 	m := metrics{n: map[string]int{}}
-	rep, runErr := db.verifier(alerts{o}, m, anchor.Checker{Reader: reader, Clock: clk}, clk, results).Run(ctx)
+	rep, runErr := db.verifier(alerts{o}, m, anchor.Checker{Reader: reader, Clock: clk}, clk, results, pinned).Run(ctx)
 	doc := verifyResultDoc{Msg: "RECORD_ANCHOR_VERIFY_RESULT", Result: "clean", RunAt: clk.Now().Format(time.RFC3339), Tenants: len(rep.Results), ChainBreakTotal: m.n}
 	allAnchored := len(rep.Results) > 0
 	for _, r := range rep.Results {

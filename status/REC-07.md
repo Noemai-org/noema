@@ -117,3 +117,49 @@ Branch `io/anchor-contract` from `origin/main`. Ruling (A2301 to A2306 message):
 ## Pre-work for the next agent
 - Exact next step: #1882 builds the Recorder adapter and the Holds read against this shape.
 - Do not touch: record-event.v1 and v2.
+
+# Session 2026-12-26 · REC-07 (IO, agent R6: #1882 emits and reads ANCHOR_CORRECTED)
+
+Branch `io/anchor-emit` from `origin/feat/REC-07-correction-anchor` (#1882, head `1a56d43d6`), merged with `origin/feat/REC-07-anchor-corrected-kind` (#1934, the contract; one conflict, in this file, both sections kept). Ruling A2301 to A2306 (IO's message of 26 Dec 2026): the Record event of a correction is SECURITY_EVENT kind ANCHOR_CORRECTED. All data SYNTHETIC. Local commits only.
+
+## Audit (section 3a)
+| done_when | main / branch already has | missing |
+|---|---|---|
+| the Recorder appends the event before the object is stored | `Corrector.Correct` calls `Recorder.RecordCorrection` before `Store.Put` (correct.go, test `TestACorrectionIsSignedWithTheRecordKeyRecordedFirstAndThenStored`, with a double) | the production Recorder |
+| the verifier honours a correction only on Record evidence | `verify.CorrectionEvidence` port, nil is fail closed (`corrections.go`, B1) | the production port |
+Overlap check (3b): paths touched are `record/anchor/correction.go`, `record/anchorcorrect/*`, `record/verify/*`, `cmd/record-anchor/pg.go`, all on #1882's own branch; #1934 touches the contract only. No other open PR was found on `anchorcorrect` or `verify/correction*`.
+
+## What changed
+- `anchor.CorrectionRef(key)`: "cor_" and the 32 hex of `correction-<32 hex>.json`; false for any key that is not a correction's (one derivation for the writer and the reader).
+- `anchorcorrect.RecordWriter` (the Recorder): appends SECURITY_EVENT, kind ANCHOR_CORRECTED, object_ref = the reference, no payload, actor `admin:<principal>`, emitter `admin`, in one transaction of the operator's tenant on `controlplane.Logins` (the tenant admin emitter login), then commits. Refuses: any part not configured (no defaults), no principal, a document of another tenant than the operator's (INV-12). `Corrector.Correct` was already record-then-store, so a failed append stores nothing (PERD 32.4, EC-E16).
+- `verify.RecordEvidence` (the production `CorrectionEvidence`): one SELECT EXISTS on `record_event` for the tenant, event_type SECURITY_EVENT, kind ANCHOR_CORRECTED, object_ref = the reference, as the verifier's own login. False for no event, another tenant, another correction, another kind or type, and for a key that is not a correction's or not under the tenant's prefix (no question put to the database). An error for a Record that cannot be read or a port with no database.
+- `cmd/record-anchor/pg.go`: the verifier it builds wires `RecordEvidence` on its existing login. (Not wired in `cmd/record-verify`: that command has no anchors, so no correction reaches it.)
+- Stale comments in `correct.go` and `corrections.go` ("adapter not built") corrected.
+- Identity: no new key and no new identity. The emitter is `admin`, the identity that already writes the operator's security events (`controlplane.Switch`, KILL_SWITCH_CLEARED), with the same tenant admin login and the same appender signer.
+- Grants: none needed. `record_verify` already holds SELECT on `record_event` with an all-tenant policy (migrations 0006, 0018). No migration.
+
+## Red-first evidence
+- Red `e1d5be56c` (tests plus compiling stubs), run locally on PostgreSQL with the pgsodium shim (not committed); red not observed in CI (A1737). First failing assertion: `recorder_test.go:124` ("anchorcorrect: not built") in `TestTheRecorderAppendsTheCorrectionsEventAsTheAdminEmitterNamingTheOperator`; also failing: `TestWhenTheAppendFailsNothingIsStoredAndARetryRecordsOnce`, `TestWhatTheCorrectorRecordsIsWhatTheVerifiersEvidenceReads`, `TestTheEvidenceHoldsWhenTheRecordHoldsTheCorrectionsEvent` (`correction_evidence_test.go:71`), `TestAnotherTenantsEventIsNotEvidence` (control), `TestAMalformedKeyOrReferenceIsNotEvidence` (control), `TestWhenTheRecordCannotBeReadTheEvidenceIsAnError` (`:161`), `TestTheVerifierHonoursACorrectionOnlyOnTheRecordsEvent` (the "holds the event" and "cannot be read" cases).
+- Green `93d8865b7`.
+- Wiring red `a800e1c96`: `pg_wiring_test.go:19`, "Corrections is <nil>"; green `939b7543c`.
+
+## Adversarial QA checklist
+- Hand mutants (script `scratchpad/mutR6/run.py`; the touched packages' tests): KILLED: M1 evidence ignores the tenant; M2 ignores the kind; M4 ignores the reference; M5 true on a query error; M6 no tenant-prefix check; M7 reference accepts any key; M9 always true; M10 nil DB is false; M11 reference without `cor_`; M12 recorder skips the tenant check; M14 actor is the emitter, not the operator; M15 never commits; M19 no logins proceeds; M20 no correlation source proceeds; M21 another kind. DETECTED BY A HANG (the mutant leaves a transaction open, the next append waits; the run was stopped at 300 s and counts as a failure): M13 append error swallowed; M18 no appender proceeds. SURVIVED, all four equivalent behind another check: M3 (no event_type filter: the chain refuses a kind on any event but SECURITY_EVENT, so the filter is defence in depth), M8 (no row is false: `SELECT EXISTS` always returns one row), M16 (no principal: the appender refuses the actor "admin:" anyway), M17 (zero timeout: `context.WithTimeout(0)` fails the call anyway). I kept the redundant checks; the survivors are not weaknesses of a test.
+- Boundary and fault cases: wrong tenant (document of another tenant; another tenant's event under the same reference; a key under another tenant's prefix), another correction (other version, other key), other kind and other event type under the same reference, upper-case and short references, empty key, a path in the key, the Record unreadable (error, and through the verifier: ERROR report, nothing honoured), the append failing (nothing stored, chain unchanged, a retry records once and stores once), no login for the tenant, an incomplete writer, no principal.
+- Try-to-break: an attacker who can write the anchor store can plant a correction document but cannot make the Record hold its event (the document must also verify under the Record key); an event for another tenant or another correction does not count; a retry after a failed store appends a second event of the same reference (harmless: the evidence is "exists").
+- Not done / open: see the list below.
+
+## Open points (updated)
+1. Emitter: `admin` with the operator as actor (as KILL_SWITCH_CLEARED). The Architect may want `core-record`; the evidence matches by tenant, kind and reference only, not by `written_by`, so a move needs one new writer and no change in the reader. Left as the brief orders.
+2. A correction that is stored twice (a retry after a failed store) leaves two events with the same reference; the Record holds both (append-only). Not a problem for the evidence.
+3. The Recorder is not yet composed into any command or route (the operator's console action and the token's verifier are not built); only the verifier side is wired (`cmd/record-anchor`).
+4. A2301 to A2306 are the IO's message of 26 Dec 2026, not yet committed to `docs/decisions/`.
+5. Still open from the earlier sections: the tolerance value, whether a malformed anchor should halt, the verifier's separate login for the result writes.
+
+## Pre-work for the next agent
+- Exact next step: compose `anchorcorrect.RecordWriter{Logins: <the ops composition's tenant admin logins>, Appender, CorrelationID, Timeout}` where the operator action's route is built (UI/ops stack), after the contract PR #1934 merges (the chain refuses an unlisted kind).
+- Do not touch: the merged migrations, record-event v1 and v2.
+
+Secret scan note: gitleaks flagged a SYNTHETIC S3 version ID literal in the red test (generic-api-key); the string was replaced by a derived value and the local history of the five commits was rewritten before anything was pushed (the SHAs above are the rewritten ones). `gitleaks_range.py` over `origin/feat/REC-07-correction-anchor..HEAD`: no leaks found.
+Not run: the UI typecheck and Playwright (no UI change), the contract tests beyond `tools/contracts/validate.py` (no contract change here; #1934 owns it), CI. The `record/chain`, `record/keyannounce` and six `platform/db` failures are the known pgsodium-shim set (signature-forgery and receipt tests); `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` failed once on this change and passes after the inventory line was added.
+
