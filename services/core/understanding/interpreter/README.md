@@ -18,6 +18,7 @@ The step between the model service's proposal and the admitted intent. `Interpre
 
 1. An incomplete input is `ErrInput` before any call.
 2. Compile through `understanding.Client` (failure is a `*CompileFailure` or `ErrCompile`).
+   With `Config.Failovers`, each provider failover the model service reports is appended as `PROVIDER_FAILOVER`, in order, before the gate (or before the outage's refusal). `cmd/core` sets it at both places it makes an Interpreter (UND-08).
 3. `Gate.Admit`. A refusal is appended as `INTENT_REJECTED_AT_GATE` with `reason_codes` and returned as the gate's `*Rejection`; if the Record refuses, `ErrRecord` (the Record comes first).
 4. A real identity override is appended as `SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT` with field names only; the saved intent is the session's.
 5. `intentstore.Store.Save` appends `INTENT_ADMITTED` and stores the row in one transaction (A177). A failed save is `ErrSave`.
