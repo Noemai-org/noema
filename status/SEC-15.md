@@ -74,3 +74,10 @@ Finding table. State is at this branch's head; the CI link is added to the PR bo
 | SR 12-27 20:44 | counting read | not yet read at the current head | OPEN: SR |
 
 The `init.sh` line-break case was seen failing locally (PostgreSQL 16: `init.sh created roles before refusing`) before the fix; it shares the green commit with the fix, so its red is local only (A770).
+
+# Session 2026-12-28 17:10 WAT · SEC-15 · BO1 fork (Founder order of 28 Dec 2026)
+
+- What changed ([#1922](https://github.com/Noemai-org/noema/pull/1922)): this section only. Ruling 7 (migration numbers): this PR adds no migration file (its files are under `deploy/compose/`, `.github/workflows/compose-scripts.yml` and this file), so it holds no number to renumber.
+- The PR is marked Ready under the Founder's order of 28 Dec 2026, which overrides the "Draft until green" line of AGENTS section 11 for this wave. DEBT-13 stays open until EL has a run on the real Compose stack: the proof so far is a throwaway cluster.
+- Attack pass (this session): read the PR's file list against the allowlist (compose scripts, `init.sh`, `rotate_logins.sh`, their tests, `netcheck/profiles.py`, the compose-scripts workflow); the earlier session's mutants (9 of 9 caught) and the line-break and empty-tenant faults stand. Not run here: the PostgreSQL-backed shell tests (no PostgreSQL 17.11 as a non-root user); CI runs them.
+- Still open, with owners: SR's read (Tier 1: deploy and secrets); the independent migration read does not apply (no migration here); EL's real-stack run for DEBT-13; SR2's and SR's counting reads.
