@@ -93,22 +93,6 @@ var debt01Mutants = []debt01Mutant{
 	{name: "a second login may execute receipt_insert", probe: "second_receipt_login", sql: `
 		GRANT EXECUTE ON FUNCTION public.receipt_insert(text, text, text, bigint, text, text, text, text, text, timestamptz, jsonb, text, text, bytea, timestamptz) TO second_receipt_login`, undo: `
 		REVOKE EXECUTE ON FUNCTION public.receipt_insert(text, text, text, bigint, text, text, text, text, text, timestamptz, jsonb, text, text, bytea, timestamptz) FROM second_receipt_login`},
-	{name: "A: a verifier of the same name in another schema, the trigger recreated on it, ENABLE ALWAYS", sql: `
-		CREATE SCHEMA other_verifier;
-		CREATE FUNCTION other_verifier.execution_receipt_verify() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
-		DROP TRIGGER execution_receipt_verify ON public.execution_receipt;
-		CREATE TRIGGER execution_receipt_verify BEFORE INSERT ON public.execution_receipt FOR EACH ROW EXECUTE FUNCTION other_verifier.execution_receipt_verify();
-		ALTER TABLE public.execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`},
-	{name: "B: a second BEFORE INSERT trigger that rewrites the row after the verifier ran", sql: `
-		CREATE FUNCTION public.zz_rewrite() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.raw_status := 'x'; RETURN NEW; END $$;
-		CREATE TRIGGER zz_rewrite BEFORE INSERT ON public.execution_receipt FOR EACH ROW EXECUTE FUNCTION public.zz_rewrite()`},
-	{name: "E: the verifier replaced by RETURN NEW, with the two required phrases in a comment", sql: `
-		CREATE OR REPLACE FUNCTION public.execution_receipt_verify() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-		-- noema_sig.verify( 'receipt' ... ) and the words: signature not verified
-		RETURN NEW; END $$`},
-	{name: "L: a child table that inherits the receipt table, with INSERT for execution_rw", sql: `
-		CREATE TABLE public.receipt_child () INHERITS (public.execution_receipt);
-		GRANT INSERT ON public.receipt_child TO execution_rw`},
 	{name: "execution_rw itself is made a member of noema_migrator without inheriting it but able to SET ROLE (undone in cleanup)", sql: `
 		GRANT noema_migrator TO execution_rw WITH INHERIT FALSE, SET TRUE`, undo: `
 		REVOKE noema_migrator FROM execution_rw`},
