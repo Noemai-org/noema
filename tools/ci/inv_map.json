@@ -170,12 +170,18 @@
    "statement": "Execution revalidates, immediately before every write:",
    "status": "TESTED",
    "deep": [
-    "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs"
+    "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs",
+    "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
    ],
    "mutants": [
-    "m17-fact"
+    "m17-fact",
+    "m17-signature",
+    "m17-tenant",
+    "m17-plan",
+    "m17-registered",
+    "m17-prohibited"
    ],
-   "note": "the revalidation_reads facts only (Revalidate); signature, scope, single use, plan hash, ownership and registration, the rest of the INV-17 sentence, are not covered by this row (INV-03 covers expiry only)"
+   "note": "the revalidation_reads facts (Revalidate) and, through the planted faults `m17-signature`, `m17-tenant`, `m17-plan`, `m17-registered` and `m17-prohibited`, the signature, tenant, plan hash, registration and prohibition clauses at the Controller (with the capability, parameters, no-adapter and unstored-grant defects run in the same property); single use is exercised (a valid grant presented up to four times is dispatched once) but has no planted fault here, because the spend lives in the Ledger; the approval/ownership clause is not covered"
   },
   "18": {
    "statement": "The Planner can emit only registered capability IDs;",
@@ -654,6 +660,46 @@
    "find": "if v, ok := s.inForce(policyID, req.AdmittedAt); ok {",
    "replace": "if v, ok := s.inForce(policyID, req.Now); ok {",
    "test": "services/core/trust/policy/inv09_admission_property_test.go::TestINV09AnAdmissionRuleComesFromTheVersionInForceAtAdmissionWhateverTheClockSaysNow"
+  },
+  {
+   "id": "m17-signature",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "if !c.signatureAuthorises(sg, g) {",
+   "replace": "if false && !c.signatureAuthorises(sg, g) {",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-tenant",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "|| !g.SingleUse || g.CorrelationID == \"\" || g.TenantID != tenantID {",
+   "replace": "|| !g.SingleUse || g.CorrelationID == \"\" {",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-plan",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "if s.PlanHash != g.PlanHash || s.Step != g.PlanStep",
+   "replace": "if s.Step != g.PlanStep",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-registered",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!s.Registered || s.Prohibited || !s.AdapterExists",
+   "replace": "s.Prohibited || !s.AdapterExists",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-prohibited",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!s.Registered || s.Prohibited || !s.AdapterExists",
+   "replace": "!s.Registered || !s.AdapterExists",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
   }
  ]
 }

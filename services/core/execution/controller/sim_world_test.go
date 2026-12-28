@@ -112,6 +112,8 @@ type World struct {
 	QualErr   error
 	QualReads []QualRead
 	MinTier   string
+	// PlanTweak, when set, edits the stored plan step before it is read (TST-03: the registered, prohibited and adapter facts of INV-17).
+	PlanTweak func(*controller.PlanStep)
 
 	// Ledger state.
 	spentGrants map[string]bool
@@ -188,6 +190,9 @@ func (w *World) PlanFor() controller.PlanStep {
 		ConnectorRef: "sim-conn", ConnectorCommand: "sim.cmd.create_case", MinConnectorTier: tierOrA(w.MinTier),
 		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
 	step.RevalidationReads = w.PlanReads
+	if w.PlanTweak != nil {
+		w.PlanTweak(&step)
+	}
 	return step
 }
 
