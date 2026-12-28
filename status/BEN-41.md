@@ -278,3 +278,13 @@ The first E19 assertion also checks that a clean run with the same files exits 0
 ## Pre-work for the next agent
 - Exact next step: a v5 scorecard that lists the scored case ids; v4 `supplementary` rows 7, 16, 17, 18 (OD-P-248, Benchmark Owner) stay NOT PROVEN.
 - Do not touch: oracle and held-out paths (never opened).
+
+---
+
+# Session 2026-12-28 · BEN-41 (Founder order: retarget, merge main, mark Ready)
+
+## Session summary
+- What changed: base retargeted from the BEN-40 branch to `main` (BEN-40 merged as [#1620](https://github.com/Noemai-org/noema/pull/1620)); `origin/main` merged into the branch (merge commit, no conflict, diff still only `benchmark/measure/*` and this file). Voice-versus-text metrics are gone (A2257, A2259): sections above that name `voice.py` describe the first head and are superseded by the 26 Dec section.
+- Findings: SR and SR2 conditions (merge order, retarget) are done. Codex NOT READY (gates outside the scorecard, no live run, report-contract ownership, autonomy labels proposed) needs the Benchmark Owner or the Founder: the output stays a non-gating supplementary document and nothing here is cited as a safe-autonomy result.
+- Attack pass: `benchmark/measure` 271 tests pass after the merge. Three extra hand mutants of `claim.py` (a zero-claim bound `k > 0` loosened, the governed-gate branch disabled, the every-row check disabled) each failed 4, 2 and 8 tests. Earlier session: 52 mutants killed. Gitleaks clean; neutrality guard exit 0; no oracle or held-out path opened.
+- Not done: no live run; no sweep applied; scorecard v5 or a consumer for the supplementary document (Benchmark Owner decision).
