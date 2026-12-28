@@ -403,6 +403,11 @@ func TestAnAliasRequestWithNoDefiniteAnswerSaysAKeyMayExist(t *testing.T) {
 	if _, _, err := denied.a.CreateKey(ctx5(t), "trust", 1); err == nil || errors.Is(err, awskms.ErrCreateUnknown) {
 		t.Errorf("a refusal is a definite answer, not an unknown one: %v", err)
 	}
+	throttled := newAdmin(t, nil)
+	throttled.svc.FailTarget("TrentService.CreateAlias", keyservicetest.FaultThrottled, 100)
+	if _, _, err := throttled.a.CreateKey(ctx5(t), "trust", 1); err == nil || errors.Is(err, awskms.ErrCreateUnknown) {
+		t.Errorf("a throttle is a definite answer, not an unknown one: %v", err)
+	}
 	taken := newAdmin(t, nil)
 	if _, _, err := taken.a.CreateKey(ctx5(t), "trust", 1); err != nil {
 		t.Fatalf("first create: %v", err)

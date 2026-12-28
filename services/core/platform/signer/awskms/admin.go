@@ -31,6 +31,10 @@ const (
 // request could make a second key; the key, if there is one, carries the tag noema-key-id and the operator reconciles by it.
 var ErrCreateUnknown = errors.New(errPrefix + "a key may have been created: the request got no definite answer and is not repeated")
 
+// ErrNewKeyNotDisabled is returned, beside the cause, when a creation failed after the key existed and the disable of that key failed too: the new key may still be enabled. The operator disables it, finding it
+// by the tag noema-key-id.
+var ErrNewKeyNotDisabled = errors.New(errPrefix + "the new key could not be disabled and may still be enabled")
+
 // Error is a failure of the key-management client. It wraps the signer's enum and carries no provider text, reference or credential.
 type Error struct {
 	Op   string
@@ -179,8 +183,10 @@ func (a *Admin) CreateKey(ctx context.Context, identity string, version int) (st
 	}
 	ref := created.KeyMetadata.KeyID
 	fail := func(cause error) (string, ed25519.PublicKey, error) {
-		// the new key must not stay usable: disable it, with the attempts of a read (a disable does nothing the second time). The error to the caller stays the cause.
-		_, _ = a.read(context.WithoutCancel(ctx), "DisableKey", map[string]string{"KeyId": ref})
+		// the new key must not stay usable: disable it, with the attempts of a read (a disable does nothing the second time). The error to the caller is the cause, and if the disable failed too, it says so.
+		if _, derr := a.read(context.WithoutCancel(ctx), "DisableKey", map[string]string{"KeyId": ref}); derr != nil {
+			return "", nil, errors.Join(cause, fmt.Errorf("%w: %w", ErrNewKeyNotDisabled, derr))
+		}
 		return "", nil, cause
 	}
 	if !created.KeyMetadata.usable() || created.KeyMetadata.KeyState != "Enabled" {
