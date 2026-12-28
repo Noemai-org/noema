@@ -60,6 +60,9 @@ func buildIDP(env Env, clk clock.Clock) (*oidcidp.Authority, error) {
 			return nil, fmt.Errorf("%s is set beside the identity provider configuration: one source of sessions only", n)
 		}
 	}
+	if err := refuseSyntheticIdentityOutsideTestAndBench(env); err != nil { // A2239: the synthetic login service's identity stands only in the test and bench profiles
+		return nil, err
+	}
 	read := func(name string) ([]byte, error) {
 		raw, err := env.ReadFile(env.Getenv(name))
 		if err != nil {
