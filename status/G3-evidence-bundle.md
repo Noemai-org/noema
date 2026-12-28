@@ -58,6 +58,7 @@ Hand mutants of `bench_stack_reset.sh`, each caught: reset removed (4 tests), ex
 - `python3 -m unittest tools.ci.test_ledger_stack` (the retired-case-system guard): 17 tests OK.
 - Every `tools/ci/test_*.py` run directly: 59 passed, 2 failed for the environment only. `test_check_regression_link.py` passes the way CI runs it (`python3 -m unittest tools.ci.test_check_regression_link`). `test_gitleaks_range.py` needs the pinned `gitleaks` binary, which CI installs and this machine does not have.
 - `gofmt -l` on every touched Go file: nothing listed. `go vet` on the touched Go packages: clean, after leaving [#1933](https://github.com/Noemai-org/noema/pull/1933) out.
+- Full `python3 -m unittest discover -s benchmark -t .` on head `80e521310` (before this status commit): 3700 tests, 2442 s, 2 errors and 3 skipped, no failures. The two errors are `benchmark.connector_kit.test_live.LiveLedger` and `benchmark.connector_kit.test_native_live.TestGwsynQualification`, both in `setUpClass`: `initdb` refuses to run as root on this machine (the same limit as below). They are the unidentified `F` of the earlier run; no test failed on an assertion.
 - The database-backed tests cannot run here (no PostgreSQL 17.11 as a non-root user). CI is their first run.
 
 ## Attack pass on the bundle
