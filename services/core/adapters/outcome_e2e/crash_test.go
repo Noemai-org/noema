@@ -137,7 +137,8 @@ func TestCrashChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	led.Modes = modes
+	quals := &qualstore.Reader{Pool: execPool, Verifier: verify}
+	led.Modes, led.Quals = modes, quals
 	if txPoint != nil {
 		want := *txPoint
 		led.Boundary = func(p ledger.Point) error {
@@ -155,7 +156,7 @@ func TestCrashChild(t *testing.T) {
 	}
 	trust.plans[grant] = trust.planStep(hash(3), 1, txRef, params)
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.ConnectorRevalidator{Connector: conn},
-		Ledger: led, Out: bridge.ConnectorDispatcher{Table: table, Connector: conn}, IDs: gen, Quals: &qualstore.Reader{Pool: execPool, Verifier: verify}, Modes: modes}
+		Ledger: led, Out: bridge.ConnectorDispatcher{Table: table, Connector: conn}, IDs: gen, Quals: quals, Modes: modes}
 	ctl.Boundary = func(p controller.Point) error {
 		if p == point {
 			_ = syscall.Kill(syscall.Getpid(), syscall.SIGKILL) // no deferred cleanup runs; the server rolls the open transaction back

@@ -188,6 +188,55 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Files to read first: `services/core/cmd/core/compose_steps.go`.
 - Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.
 
+# Session 2026-12-26 21:10 WAT · EXE-16, the minimum tier of a connector that serves no governed write (HO)
+
+## Audit
+| Item (A1071, OD-P-341, REQ-EXE-010) | On the base | Missing, and built here |
+|---|---|---|
+| The tier gate at bind and at E7 | `execution/controller/tiergate.go`, governed writes only | every step whose capability declares a minimum |
+| A place to declare the minimum | `governed_write.min_connector_tier` | `adapter_binding.min_connector_tier`, `pack.v3` 3.2 |
+| A value for the case commands | none | not built: the Founder's value (AGENT-16) |
+| A signed qualification of the case connector | none | not built, see the finding below |
+
+Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
+
+## Session summary
+- What changed: Execution reads the current signed qualification of the connector for every step that declares a minimum tier, governed or not, at bind and at E7. Missing, expired, unknown, lower or tier C: the grant is voided and nothing is sent. The pack loader and packcheck refuse a minimum beside a governed write, on a delivery, or on a financial or access consequence.
+- Why: OD-P-341. Release C may merge for synthetic targets only until the case connector is checked.
+- Risks, and how they are contained: the member is optional and no pack declares it, so no write changes today. An older reader refuses a 3.2 pack.
+- Tests added (REQ-EXE-010, REQ-EXE-011; INV-03, INV-16, INV-34): `tier_floor_test.go`, `min_tier_facts_test.go`, `min_tier_test.go`, `test_exe16_min_tier.py`, five contract fixtures.
+- Hand mutants: 16, all caught: the gate asked only of governed writes (bind, E7), slot facts recorded for a step with no slot, an approval demanded of a step that is no governed write, the gate's scope narrowed either way, the minimum ignored, each of the seven load rules removed, the plan source's pair accepted and its value dropped.
+- Boundary and fault cases: no record, expired at the instant, unknown tier, tier C with a minimum of C, a tier lost between bind and E7, a store that cannot be read, no reader, no connector, no command, an unknown minimum.
+- Try to break: the tier comes only from the signed record of the grant's tenant; a pack can ask for a minimum and never grant one; an approval does not lift tier C or the minimum.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Finding: the case connector cannot reach tier B as it is built
+`adapters/caseconnector/find.go` never answers that an effect is absent, so the kit would record `NO_AUTHORITATIVE_ABSENCE`, which forces tier C (A884), and tier C never dispatches. A minimum on the case commands would stop every case write today, whatever its value. The connector and its synthetic target must first be able to prove an absence, and be measured by the kit.
+
+## Pre-work for the next agent
+- Exact next step: give the case target an answer for a key that is final, let `FindEffect` use it, add a kit target for the case connector, and sign its three records. Then the pack values and the refusal of a connector-bound step with no minimum, in one change.
+- Open questions (owner): the minimum tier of the three case commands (Founder); the case system's in-flight horizon and deduplication window (Architect, already open).
+- Files to read first: `execution/controller/tiergate.go`, `adapters/caseconnector/find.go`, `benchmark/connector_kit/README.md`.
+- Do not touch: the frozen `oldpath_*_test.go`.
+
+# Session 2026-12-26 22:45 WAT · EXE-16, the qualification is read once more in the spend (HO; Codex's review of noema#1905)
+
+## Session summary
+- What changed (PR links): noema#1905. The spend asks the tier gate once more, inside the transaction that spends the grant, of the same connector and command as bind and E7 (`TierCheck`). It judges the newest signed record. Any answer but a dispatch voids the grant as `STATE_CHANGED` with the code `CONNECTOR_TIER_INSUFFICIENT`, and nothing is spent or sent. A read that fails, or no reader, is an error with nothing spent.
+- Why: Codex asked for proof that a downgrade racing the commitment cannot slip through. It could: a record lowered to tier C between E7 and the spend still let the write out, for governed writes on `main` too. The mode and the policy were already read again in the spend; the qualification was not.
+- Record: `EFFECT_SLOT_DISPATCHED` now carries what the spend's own read found.
+- Two minimums that conflict: `capability-descriptor.v3` and the core's loader refuse a pack that declares both `governed_write.min_connector_tier` and `adapter_binding.min_connector_tier` on one capability, whatever their values (`TestAnUnsoundMinimumTierNeverLoads`, "beside a governed write"). There is one source, so no precedence rule is needed.
+- Residual: a record that commits after the spend's snapshot is ordered after the spend, as a change of the mode, the policy or the kill switch is.
+- Tests added (REQ-EXE-001, REQ-EXE-010; INV-03, INV-17, INV-34): `cmd/core/qualification_race_test.go` (the composed race, five changes and two that must stop nothing), three in `execution/ledger/spend_policy_test.go`, `qualstore/reader_tx_test.go`, one in `tier_floor_test.go`. Red: `8da488351ba885287b735bb769dd1c90d6cc779a`.
+- Hand mutants: 17. 16 caught, two of them only after a test was added (the read made outside the transaction; an expired record reported as current). One did not compile.
+- Regression cases added: the same. Debt entries, conflicts raised: none. No threshold changes and no value is added.
+
+## Pre-work for the next agent
+- Exact next step: unchanged from the section above.
+- Open questions (owner): unchanged.
+- Files to read first: `execution/controller/tiergate.go`, `execution/ledger/spend.go`.
+- Do not touch: the frozen `oldpath_*_test.go`.
+
 # Session 2026-12-27 12:00 WAT · EXE-16, the case system leaves the POC (HO, A2309, A2310, A2312)
 
 ## Audit (AGENTS 3a, 3b)
@@ -265,6 +314,20 @@ The core, the contracts and the model service held 1643 findings at the base and
 ## Pre-work for the next agent
 - Exact next step: after this merges, a hostile read from `main`.
 - Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
+
+# Session 2026-12-27 · EXE-16 (P2, the general write-connector check, #1905)
+
+## Session summary
+- What changed: #1905 is reworked (A2312): the tier gate no longer belongs to the case system. Every write goes through it at bind (E5), at E7 and inside the spend (`TierCheck.Judge`, `ledger.Quals`, `tierIn`). A step with no connector, command or named minimum is refused, never defaulted (AGENT-16). The case-system tier (part 2) is dropped. No contract changes.
+- Why: A2312 keeps the safety check only as a general qualification of any write connector before it can write.
+- Risks, and how they are contained: it asks for a qualification read in the spend's transaction, so a lost or lapsed qualification between E7 and the spend voids the grant (tested). The tripwire world's tests failed first (BINDING_MISMATCH); they now give their step a SYNTHETIC connector and a tier A qualification.
+- Tests added: tier gate for every step; spend refuses without a reader; unknown minimum is a work order (INV-03, INV-34, REQ-EXE-010).
+- Hand mutants: spend refusal removed, missing-reader refusal removed, tier comparison inverted, unbound check removed, controller refusal branch removed: all caught. One survived (unknown minimum in `Judge`); a test now kills it, and it had no red (the behaviour already held).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge #1942 into this branch when it moves; the Founder merges #1942 first.
+- Do not touch: the minimum tier of any capability (AGENT-16); no pack names one yet.
 
 # Session 2026-12-27 17:00 WAT · TRU-21 on EXE-16, SR2's defect on #1895 (HO, A2320)
 

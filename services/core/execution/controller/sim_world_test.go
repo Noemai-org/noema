@@ -150,6 +150,7 @@ func NewWorld(secret []byte) *World {
 		spentGrants:     map[string]bool{}, spentNonces: map[string]bool{}, voids: map[string]controller.VoidReason{}, status: map[string]string{},
 		idem: map[string]*idemRecord{}, receipts: map[string]controller.Receipt{}, Effects: map[string]int{}, Refs: map[string]string{},
 	}
+	w.Qual = &connector.Qualification{Tier: connector.TierA, ExpiresAt: w.Clock.Now().Add(365 * 24 * time.Hour)} // SYNTHETIC: every write needs a current qualification (EXE-16)
 	w.faults = func() FaultMode { return FaultNone }
 	return w
 }
@@ -184,11 +185,9 @@ func PlanParams() map[string]any {
 func (w *World) PlanFor() controller.PlanStep {
 	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
+		ConnectorRef: "sim-conn", ConnectorCommand: "sim.cmd.create_case", MinConnectorTier: tierOrA(w.MinTier),
 		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
 	step.RevalidationReads = w.PlanReads
-	if w.GovernedWrite {
-		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
-	}
 	return step
 }
 
