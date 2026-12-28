@@ -11,21 +11,29 @@ type HandoffExplainer interface {
 	ExplainsHandoff(ctx context.Context, s Session, decisionID string) (bool, error)
 }
 
-// handedOff is an ESCALATE after the move to ESCALATING is on the Record: the handoff starts, and then the person is told what is known when the state is one of the unclear ones. The state does not
-// change: a text is not a delivered handoff, and a text that cannot be given never stops or undoes the handoff. Both errors are reported.
+// ErrHandoffNotOwn is returned when the Trust result of an ESCALATE does not name the run's own intent, or has no usable decision id: there is no recorded handoff to speak of, so the person is told nothing.
+var ErrHandoffNotOwn = errors.New("orchestrator: the ESCALATE decision does not name this run's own intent")
+
+// ownHandoff refuses an ESCALATE that is not this run's own (REQ-TRU-010, INV-12): the decision is what puts the handoff on the Record, and it must be a recorded one of the run's own intent.
+func ownHandoff(intentRef string, d Decision) error {
+	if !plainID(d.ID) || d.IntentRef == "" || d.IntentRef != intentRef {
+		return ErrHandoffNotOwn
+	}
+	return nil
+}
+
+// handedOff is an ESCALATE after the move to ESCALATING is on the Record: the handoff is on the Record already (Trust writes it with the decision) and people take it up in the console (A2043,
+// A2309), so nothing is started here. The person is told what is known when the state is one of the unclear ones. A text is not a delivered handoff, and one that cannot be given never undoes the
+// handoff: the error is reported.
 func (u *run) handedOff(intentRef string, d Decision) (Result, error) {
-	started := u.startHandoff(intentRef, d)
-	if notOwn(started) {
-		return u.result(""), started // a decision that is not this run's own is not told either
+	if err := ownHandoff(intentRef, d); err != nil {
+		return u.result(""), err
 	}
-	text, told := u.explainHandoff(d)
-	switch {
-	case told == nil:
-		return u.result(text), started
-	case started == nil:
-		return u.result(""), told
+	text, err := u.explainHandoff(d)
+	if err != nil {
+		return u.result(""), err
 	}
-	return u.result(""), errors.Join(started, told)
+	return u.result(text), nil
 }
 
 func (u *run) explainHandoff(d Decision) (string, error) {

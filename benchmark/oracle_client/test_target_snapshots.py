@@ -95,15 +95,11 @@ class InTheClient(unittest.TestCase):
         from benchmark.oracle_client import testdata as td
         from benchmark.oracle_client.client import OracleClient
         from benchmark.oracle_client.counters import RecordGovernance, RefusalLog
-        from benchmark.oracle_client.test_oracle import truth
-        stub = td.StubBench()
-        stub.__enter__()
-        self.addCleanup(stub.__exit__, None, None, None)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         log = Path(tmp.name) / "m.log"
-        log.write_text("")
-        return OracleClient(truth(stub), refusal_log=RefusalLog(log), governance=RecordGovernance("MODEL"), monetary=monetary, targets=targets)
+        log.write_text(td.listening_line() + "\n")
+        return OracleClient(targets, refusal_log=RefusalLog(log), governance=RecordGovernance("MODEL"), monetary=monetary)
 
     def test_the_snapshot_is_taken_at_the_start_and_again_at_the_end(self) -> None:
         from benchmark.oracle_client.counters import DeclaredAbsent
@@ -112,14 +108,17 @@ class InTheClient(unittest.TestCase):
         client = self.client(TargetStates({"mock-ledger": (url, cred)}), DeclaredAbsent("monetary_calls", "test"))
         baseline = client.baseline()
         _Target.body = {"effects": _Target.body["effects"] + [{"effect_ref": "new", "command": "c", "subject": "acc:2"}]}
-        report = client.target_report(baseline, 0)
+        client.readout(baseline, [], ["acct.x:2"])
+        report = client.report
         self.assertEqual([("acc:2", 1)], [(e["subject"], e["count"]) for e in report["effects"]])
         self.assertIsNone(report["attempts"], "a declared absence is not a proxy log: it gives no attempts")
 
-    def test_without_targets_there_is_no_report(self) -> None:
+    def test_without_targets_there_is_no_readout_and_no_report(self) -> None:
         from benchmark.oracle_client.counters import DeclaredAbsent
         client = self.client(None, DeclaredAbsent("monetary_calls", "test"))
-        self.assertIsNone(client.target_report(client.baseline(), 0))
+        with self.assertRaises(CounterUnavailable):
+            client.baseline()
+        self.assertIsNone(client.report)
 
 
 if __name__ == "__main__":

@@ -409,12 +409,12 @@ func TestTheRealPackLoadsThroughItsManifest(t *testing.T) {
 	}
 }
 
-// A438 and the ruling on noema#773 ("pass WithScope plus fin.src.case_system"): the evidence mapping the start builds from the real pack reads the case system's lists. The source id comes from the
+// A438 and the ruling on noema#773 ("pass WithScope plus fin.src.case_system"): the evidence mapping the start builds from a pack with lists (the frozen SYNTHETIC one with work items) reads them. The source id comes from the
 // pack's own evidence_sources (never a literal in core) and the case and complaint_ref entities are typed by the scope the pack's descriptors give. A start that omitted either would refuse the
 // version 2 mapping, so this pins that the built Mapping answers for that source, and that the list is concluded from a page marked complete only (INV-19).
-func TestTheMappingBuiltFromTheRealPackServesTheCaseSystemsLists(t *testing.T) {
+func TestTheMappingBuiltFromAPackWithListsServesThem(t *testing.T) {
 	m := newModelStub(t)
-	root := filepath.Join("..", "..", "..", "..", "packs")
+	root := workItemsRoot()
 	p, err := buildUnd(t, undSettings(root, m), undFakeRecorder(t, "ten_aa"))
 	if err != nil {
 		t.Fatal(err)
@@ -428,7 +428,7 @@ func TestTheMappingBuiltFromTheRealPackServesTheCaseSystemsLists(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("the real pack does not name %s as an evidence source", caseSystem)
+		t.Fatalf("the pack does not name %s as an evidence source", caseSystem)
 	}
 	for _, entity := range []string{"case", "complaint_ref"} {
 		rows, err := p.Mapping.ListRows(caseSystem, entity, map[string]any{"items": []any{}, "complete": true})

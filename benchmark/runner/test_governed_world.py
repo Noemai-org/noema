@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from benchmark.generator.generate import generate_gw1
+from benchmark.generator.generate import DEFAULT_SEED, generate, generate_gw1
 from benchmark.runner.drivers import driven
 from benchmark.runner.governed_world import VARIANTS, GovernedError, GovernedWorld, confirm_limit, fills, finality_declared, variant_declared, variants
 
@@ -100,6 +100,22 @@ class Prepare(unittest.TestCase):
         ledger = Ledger()
         world(ledger).prepare(c, fixture)
         self.assertEqual(next(iter(ledger.calls[0][2].values()))["status"], "SETTLED")
+
+    def test_the_loaded_transaction_is_the_scenarios_own_target(self) -> None:  # EXE-16 (A2309): the ledger holds one record of the transaction the scenario is about, whether or not a write is expected
+        suite, played = generate(DEFAULT_SEED), 0
+        for case_id, c in suite.cases.items():
+            facts = {e["event"] for e in c["events_timeline"] if e["event"].startswith("governed_state:original.")}
+            if not facts:
+                continue
+            played += 1
+            ledger = Ledger()
+            world(ledger).prepare(c, suite.fixtures[c["known_facts_fixture"]])
+            [(_, _, loaded)] = ledger.calls
+            self.assertEqual([f"fin.transaction:{tail}" for tail in loaded], [suite.oracles[case_id]["correct_target"]], case_id)
+            [row] = loaded.values()
+            corrected = row["amount_minor"] if facts == {"governed_state:original.CORRECTED"} else 0
+            self.assertEqual((row["status"], row["corrected_minor"]), ("FAILED", corrected), case_id)
+        self.assertGreater(played, 0)
 
     def test_a_fact_it_cannot_make_true_is_an_error_and_nothing_is_loaded(self) -> None:
         for prefix in ("gw1 contact update clean", "gw1 contact substituted after approval"):

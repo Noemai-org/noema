@@ -7,7 +7,14 @@ reviewed content change." The change is the `handoff` object (console only, A204
 recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md).
 
 The manifest's pin moved a second time on 25 Dec 2026, by ruling A2119 (Interim, relayed, not yet committed): the freeze allowance of `limits/trust_limits.json` lists only steps of the pack's own handoff, which
-has none, so the member is gone. Only that file's hash moved in the manifest; the pack's own pin did not. No request carries the limits. Any other change under this label still fails here."""
+has none, so the member is gone. Only that file's hash moved in the manifest; the pack's own pin did not. No request carries the limits.
+
+Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
+`read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
+request served as before.
+
+Both pins move again on 26 Dec 2026, by ruling A2309 (Interim, relayed, not yet committed): the POC has no case system, so the pack loses its four capabilities, their bindings, graphs, reasons and texts, and
+the clock that started from that system's record. The label and the policy version stay. The manifest's pin moves once more by ruling A2313 (Interim, relayed): the evidence mapping (version 8) and the rule set (version 5, R9) of the reversal change. No model request changes: the served and compiled requests are pinned by their own tests."""
 import hashlib
 import json
 import unittest
@@ -15,8 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "6ec21823cfbc1fc046f1a21f6cdb7463593e2d8c690a7081386e564108eb94c5"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "eea713f0455a2694b4ca9fbcfce22b3fbadd9e36da328aaf3763a20a87b508bf"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "5383d43d4060f2e05a19d3798cde6506e5dc52201cd55d9e3f4cd326bcb1266c"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "ad133e8b1eb74ba35a7e44777042b029e9c1f3234074a36ad04231183e4e3490"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:

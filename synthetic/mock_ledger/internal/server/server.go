@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -305,6 +306,15 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 	case store.LyingAck: // success, and nothing is written
 		reply(w, 200, envelope("apply", map[string]any{"result": "APPLIED", "effect": effectJSON(fabricated(req.Command))}))
 		return
+	case store.RateLimited:
+		fail(w, 429, "too many requests")
+		return
+	case store.Unavailable:
+		fail(w, 503, "unavailable")
+		return
+	case store.KeyCollision:
+		reply(w, 200, envelope("apply", map[string]any{"result": "REFUSED", "code": "IDEMPOTENCY_CONFLICT"}))
+		return
 	case store.ApplyPartial:
 		req.Partial = true
 	case store.CrashMidway:
@@ -325,6 +335,10 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 	}
 	if fault == store.CommitThenDrop {
 		panic(http.ErrAbortHandler) // A1395: the apply is made and nothing is said; the server ends the connection without a reply (net/http: no log line, no stack)
+	}
+	if fault == store.CommitThenFail {
+		fail(w, 500, "the answer was lost inside the target")
+		return
 	}
 	extra := map[string]any{"result": res.Result}
 	switch res.Result {
@@ -376,6 +390,7 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 		}
 		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || subtle.ConstantTimeCompare([]byte(tok), want) != 1 {
+			slog.Warn("refused", "listener", "bench", "method", r.Method, "path", r.URL.Path, "status", 401) // an oracle-access attempt worth seeing (REQ-ENV-002); never the credential
 			fail(w, 401, "credential")
 			return
 		}

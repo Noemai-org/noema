@@ -43,6 +43,9 @@ func wholeCoreWith(t *testing.T, mutate func(envMap)) (*Process, string, int) {
 	if err != nil {
 		t.Fatalf("the composition stopped: %v", err)
 	}
+	if p.Surfaces.Recovery == nil {
+		t.Fatalf("the core has no recovery runner; its gaps: %v", p.Surfaces.Gaps)
+	}
 	<-p.Surfaces.Recovery.Done()
 	rec := httptest.NewRecorder()
 	p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))

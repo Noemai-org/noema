@@ -109,7 +109,7 @@ class TheRefusalEvent(unittest.TestCase):
                 self.assertEqual(errs(f"record-event.{v}", doc, "TrustRefusedPayload"), [])
                 self.assertIn("Minor 4.14", SCHEMAS[f"record-event.{v}.json"]["description"])
         table = json.loads((CONTRACTS / "record-event-versions.json").read_text(encoding="utf-8"))["versions"]
-        self.assertEqual(table["TRUST_REFUSED"], {"schema_version": "4.14", "payload": "TrustRefusedPayload"})
+        self.assertEqual({k: v for k, v in table["TRUST_REFUSED"].items() if k != "also_written_as"}, {"schema_version": "4.14", "payload": "TrustRefusedPayload"})  # also_written_as: the 4.15 forms (A2156)
         self.assertEqual(drift.PAYLOAD_MINOR["TrustRefusedPayload"], "4.14")
 
 
