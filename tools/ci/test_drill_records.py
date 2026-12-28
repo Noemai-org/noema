@@ -60,6 +60,13 @@ class DrillRecords(unittest.TestCase):
         with self.assertRaises(dr.DrillError):
             dr.build(ALL.replace("dataset=SYNTHETIC-sandbox", "wall_dataset=prod-copy", 1))
 
+    def test_a_negative_timing_is_refused_never_recorded(self) -> None:  # OPS-03, A2323: a time below zero is a broken measurement, not a drill result
+        import re as _re
+        negative = _re.sub(r"(\w+_ms)=(\d+)", r"\1=-\2", ALL, count=1)
+        self.assertNotEqual(negative, ALL, "the fixture has a _ms field to turn negative")
+        with self.assertRaises(dr.DrillError):
+            dr.build(negative)
+
     def test_a_failed_test_in_the_log_fails_the_record(self) -> None:
         self.assertEqual(dr.main(["--log", self._file(ALL + "\n--- FAIL: TestAShortSoak (1.00s)"), "--out", self._out(), *META]), 1)
 
