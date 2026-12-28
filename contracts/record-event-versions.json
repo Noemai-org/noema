@@ -182,7 +182,8 @@
     "SECURITY_EVENT": {
       "schema_version": "3.0",
       "also_written_as": [
-        "4.14"
+        "4.14",
+        "4.17"
       ]
     },
     "PROVIDER_FAILOVER": {

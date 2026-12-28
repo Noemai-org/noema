@@ -1886,6 +1886,7 @@ const (
 	RecordEventV6SecurityKindCREDENTIALREVOKED        RecordEventV6SecurityKind = "CREDENTIAL_REVOKED"
 	RecordEventV6SecurityKindPROPOSALREPLAYED         RecordEventV6SecurityKind = "PROPOSAL_REPLAYED"
 	RecordEventV6SecurityKindTRIPWIRERULESREFUSED     RecordEventV6SecurityKind = "TRIPWIRE_RULES_REFUSED"
+	RecordEventV6SecurityKindPRINCIPALREFUSED         RecordEventV6SecurityKind = "PRINCIPAL_REFUSED"
 )
 
 func (e *RecordEventV6SecurityKind) UnmarshalJSON(b []byte) error {
@@ -1894,7 +1895,7 @@ func (e *RecordEventV6SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV6SecurityKind: %w", err)
 	}
 	switch v := RecordEventV6SecurityKind(s); v {
-	case RecordEventV6SecurityKindINJECTIONDETECTED, RecordEventV6SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV6SecurityKindSIGNATUREINVALID, RecordEventV6SecurityKindCROSSSCOPEATTEMPT, RecordEventV6SecurityKindREQUESTIDREUSED, RecordEventV6SecurityKindIDEMPOTENCYCOLLISION, RecordEventV6SecurityKindCHAINBREAK, RecordEventV6SecurityKindCONFIRMATIONREFUSED, RecordEventV6SecurityKindKILLSWITCHCLEARED, RecordEventV6SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV6SecurityKindFIELDTRUNCATED, RecordEventV6SecurityKindANCHORCORRECTED, RecordEventV6SecurityKindDELEGATIONINVALID, RecordEventV6SecurityKindCREDENTIALREVOKED, RecordEventV6SecurityKindPROPOSALREPLAYED, RecordEventV6SecurityKindTRIPWIRERULESREFUSED:
+	case RecordEventV6SecurityKindINJECTIONDETECTED, RecordEventV6SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV6SecurityKindSIGNATUREINVALID, RecordEventV6SecurityKindCROSSSCOPEATTEMPT, RecordEventV6SecurityKindREQUESTIDREUSED, RecordEventV6SecurityKindIDEMPOTENCYCOLLISION, RecordEventV6SecurityKindCHAINBREAK, RecordEventV6SecurityKindCONFIRMATIONREFUSED, RecordEventV6SecurityKindKILLSWITCHCLEARED, RecordEventV6SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV6SecurityKindFIELDTRUNCATED, RecordEventV6SecurityKindANCHORCORRECTED, RecordEventV6SecurityKindDELEGATIONINVALID, RecordEventV6SecurityKindCREDENTIALREVOKED, RecordEventV6SecurityKindPROPOSALREPLAYED, RecordEventV6SecurityKindTRIPWIRERULESREFUSED, RecordEventV6SecurityKindPRINCIPALREFUSED:
 		*e = v
 		return nil
 	}

@@ -4,6 +4,7 @@ package modesource_test
 // (no waiver route, A1895)". SYNTHETIC.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -305,8 +306,8 @@ func TestThePackFactsAreTheLoadedPacks(t *testing.T) {
 	t.Logf("%d governed writes read from the pack", governed)
 }
 
-// A1792 (d), REQ-TRU-017: a real tenant has NO waiver path to GOVERNED. A record that carries a waiver, even a well-formed one for a committed decision, is refused through the real store; the same record
-// is accepted on a SYNTHETIC tenant (which needs no evidence), and the real evidence record (null waiver) still passes on a real tenant.
+// A1792 (d), A2134, REQ-TRU-017: there is NO waiver path to GOVERNED, for any tenant. A record that carries a waiver, even a well-formed one for a committed decision, does not load (A2134 reverses
+// the earlier rule that a synthetic tenant took it); the real evidence record (null waiver) still passes on a real tenant, and a synthetic tenant still needs no record.
 func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	w := newWorld(t)
 	w.classify(tenantB, "SYNTHETIC")
@@ -314,14 +315,17 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	w.choose(t, tenantB, "", 0)
 	rec := replace(replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"DEC-2026-12-22-synthetic-waiver"`), `tst@1.0.0`, `tst@9.9.9`)
 	files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
-	st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	if _, err := modesource.LoadEvidence(files); !errors.Is(err, modes.ErrWaiverField) {
+		t.Fatalf("a waiver record loaded: %v", err)
+	}
+	st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp, TokenID: nextToken()}
 	}
 	w.qualify(tenantA, "A", 24*time.Hour)
 	raise := modes.Request{CapabilityID: capGov, ReadEnabled: true, WriteMode: modes.WriteGoverned}
 	if _, err := st.Set(ctx(t), corr, op(tenantA), raise); modes.CodeOf(err) != modes.CodeGovernedEvidence {
-		t.Fatalf("a waiver on a real tenant: %v", err)
+		t.Fatalf("no record on a real tenant: %v", err)
 	}
 	if rows := w.versions(t, tenantA); rows != 0 {
 		t.Fatalf("the refusal wrote %d versions", rows)

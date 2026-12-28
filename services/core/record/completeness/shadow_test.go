@@ -51,3 +51,21 @@ func TestAShadowDecisionBesideAWriteEventIsStillAGovernedWrite(t *testing.T) {
 		}
 	}
 }
+
+// TRU-RELEASE-2c, A2137: a SHADOW case that ends in SHADOWED is complete: the decision it would have made (ALLOW or CONFIRM, mode SHADOW) and the recorded end, with no grant, no dispatch and no
+// explanation, are everything the Record owes it. A write event beside the shadow end still makes it a governed write that is not complete.
+func TestAShadowCaseThatEndedInShadowedIsComplete(t *testing.T) {
+	for _, outcome := range []string{"ALLOW", "CONFIRM"} {
+		end := `{"investigation_id":"inv_AA11","from":"EVALUATING","to":"SHADOWED","from_version":2,"to_version":3}`
+		rows := []chain.Row{modeDecision("corr_s", outcome, "SHADOW"), {Seq: 2, CorrelationID: "corr_s", EventType: "INVESTIGATION_STATE_CHANGED", EventID: "recev_end", Payload: &end}}
+		if rep := completeness.Check(rows, nil); !rep.Complete() || rep.Governed != 0 {
+			t.Errorf("%s: %+v", outcome, rep)
+		}
+	}
+	end := `{"to":"SHADOWED"}`
+	rows := []chain.Row{modeDecision("corr_w", "ALLOW", "SHADOW"), {Seq: 2, CorrelationID: "corr_w", EventType: "INVESTIGATION_STATE_CHANGED", EventID: "recev_end", Payload: &end},
+		{Seq: 3, CorrelationID: "corr_w", EventType: "DISPATCH_ATTEMPTED", EventID: "recev_d"}}
+	if rep := completeness.Check(rows, nil); rep.Complete() || rep.Governed != 1 {
+		t.Errorf("a shadow end beside a dispatch: %+v", rep)
+	}
+}

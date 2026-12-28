@@ -438,6 +438,7 @@ class RecordEventV4SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
     ANCHOR_CORRECTED = 'ANCHOR_CORRECTED'
     TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+    PRINCIPAL_REFUSED = 'PRINCIPAL_REFUSED'
 
 
 # RecordEventV4ShownText. Source: record-event.v4.json#$defs/ShownText

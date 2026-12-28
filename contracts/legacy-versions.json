@@ -78,6 +78,10 @@
    "superseded_by": "contracts/schemas/capability-descriptor.v3.json",
    "reason": "Superseded by capability-descriptor.v3.json; no new schema, record or code may depend on it (A1383). capability-descriptor.v2 is still the descriptor type that cmd/core/compose_plansource_build.go (stepFactsFromPackV2) reads."
   },
+  "contracts/schemas/capability-evidence-record.v1.json": {
+   "superseded_by": "contracts/schemas/capability-evidence-record.v2.json",
+   "reason": "Superseded by capability-evidence-record.v2.json (A2134: the founder_waiver member is removed); no new schema, record or code may depend on it (A1383). capability-evidence-record.v1 is still read by trust/modes ParseEvidenceRecord, so that a committed v1 record is read and a v1 record that carries a waiver value is refused with a typed reason."
+  },
   "contracts/schemas/common.v1.json": {
    "superseded_by": "contracts/schemas/common.v2.json",
    "reason": "Superseded by common.v2.json; no new schema, record or code may depend on it (A1383). Still referenced by 103 schemas, every current one included, and only 7 use common.v2: the marker means no new reference, not retirement (NEU-01 Q3). Two example descriptions in it name the fin pack; they change only in a later version."

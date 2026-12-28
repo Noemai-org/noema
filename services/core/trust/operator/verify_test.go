@@ -345,7 +345,7 @@ func TestATokenThatClaimsAnotherTenantWithTheHashOfThisOneIsNotForThisRequest(t 
 	}
 }
 
-func TestOnlyTheLowSpellingOfASignatureIsAccepted(t *testing.T) { // INV-12: one token has one spelling
+func TestAHighSpellingOfAChangedTokenIsRefused(t *testing.T) { // INV-12; A2138 (4): either spelling of a valid signature is accepted (provider_highs_test.go), a changed token is refused under both
 	key := newKey(t)
 	tok := mint(t, key, goodHeader(), goodClaims(t))
 	parts := strings.Split(tok, ".")
@@ -355,9 +355,11 @@ func TestOnlyTheLowSpellingOfASignatureIsAccepted(t *testing.T) { // INV-12: one
 	high := new(big.Int).Sub(n, s)
 	hs := make([]byte, 32)
 	high.FillBytes(hs)
-	forged := parts[0] + "." + parts[1] + "." + b64(append(append([]byte{}, sig[:32]...), hs...))
+	cb, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	changed := strings.Replace(string(cb), "mode.change", "mode.chang_", 1)
+	forged := parts[0] + "." + b64([]byte(changed)) + "." + b64(append(append([]byte{}, sig[:32]...), hs...))
 	if _, err := verifier(t, key).Verify(forged, tenant, request()); !errors.Is(err, operator.ErrInvalid) {
-		t.Fatalf("the high-S twin of a signature was accepted: %v", err)
+		t.Fatalf("a changed token under the high-S twin of a signature was accepted: %v", err)
 	}
 }
 
