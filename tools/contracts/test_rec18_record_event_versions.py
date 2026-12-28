@@ -72,6 +72,7 @@ SERVED = {  # Part B of 4.4: the served subset, by event
     "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
 }
 ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0", "4.15"],  # 4.14 defines the payload their writers store at 3.0
+        "DECISION_MADE": ["3.0"],  # TRU-RELEASE-2b (SR on #1797): 4.16 defines the payload; a DECISION_MADE stored before it is 3.0, as CONFIRMATION_RECEIVED's is
         "TRUST_REFUSED": ["4.15"],  # A2156: two further payload forms; EXPLANATION_RENDERED's 4.15 is A2157's
         "SECURITY_EVENT": ["4.14", "4.17"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14; A2135: PRINCIPAL_REFUSED, 4.17
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
