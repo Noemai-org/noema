@@ -97,3 +97,15 @@ Checked: `origin/main` highest is `0216_principal_id_one_format.sql`. Release PR
 - Replace the head "662daeedd" with the current head (the SHA of the commit that holds this section).
 - Say that the number 0228 is a claim: main's highest is 0216, #1794 holds 0217 and 0218, #1896 also claims 0218.
 - Add: red `1eb32335b` evidence is in this status file (first failing test `TestTheStoredMalformedCountIsReadBack`, `anchorstatus/pg_test.go:87`, `column "anchor_malformed" ... does not exist`); no CI run for the red.
+
+# Session 2026-12-28 · REC-07 (malformed and the result writer) · wave 3 pass (IO)
+
+## Session summary
+- What changed: merged `main` (dd9480c1f); the migration is now `0228_record_verification_result_writer.sql` (main took 0220 to 0227, so the number moved above main's highest; whichever merges second renumbers, A2304); the writer's two privilege checks (`verifierCannotWriteResults`, `preflightWriter`) now also use `has_any_column_privilege`, so a column-level grant is seen (SR2 on #1881, non-blocking item 3): red `012e826c8` (two tests, `TestAVerificationLoginWithOnlyAColumnGrantToWriteResultsIsRefused` and `TestAResultWriterWithAColumnGrantOnTheRecordIsRefused`, which failed at their first assertion: exit 0 where 2 was wanted), then the green commit; `record/verify/README.md` says what the PR does not do (a malformed anchor keeps the tenant UNKNOWN until #1882, `PostureOf` has no non-test caller on `main`) and how to create the writer's role and login on an existing database (C1 conditions 1 and 2); `docs/runbooks/README.md` names that as not covered.
+- A2261 exception, cited: the Architect's ruling A2301 (Interim, relayed; not committed until the Steward records it) keeps UPDATE for `record_verify` on `tenant.kill_switch`: it is already column-level (`GRANT UPDATE (kill_switch) ON tenant`, migration 0006) and set-only (0017, 0030). No code change.
+- Risks: the stricter checks could refuse a legitimate writer; the whole `cmd/record-anchor` test package passes with the real database (the writer login is a member of `record_verify_result` alone).
+- Tests added: the two above (REQ-SEC-004, INV-11, A2240). Regression cases: none. Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's counting read at this head; C1's read of 0228 (it was 0219 when C1 read it; the number moved, the SQL did not).
+- Do not touch: the restricted writer's role names.

@@ -59,3 +59,13 @@ The `record_verify` login (created in `deploy/compose/postgres/init.sh`, checked
 ## Sources and gaps
 
 Read: old README, `doc.go`, `verify.go` (grep for anchors), `cmd/record-verify/README.md`, `status/REC-05.md`, migration 0006 header, tasks.csv. The old note that the database role "does not exist yet" is stale (role and migration 0006 exist). Not recorded: whether a nightly run has passed.
+
+## What this does not do yet, and what an operator must do (REC-07, #1881)
+
+- **A malformed anchor keeps the tenant UNKNOWN until #1882 lands.** A stored anchor object that cannot be read as an anchor (malformed) is told apart from a mismatch or a truncation: it halts no tenant, it is stored as malformed, and the tenant's anchoring status reads UNKNOWN with the reason `ANCHOR_MALFORMED`, never CURRENT. The object cannot be removed, because the anchor store is write-once, so the tenant stays UNKNOWN until a correction voids it. That correction is #1882's (not merged), so until it lands the status stays UNKNOWN for that tenant.
+- **Nothing consumes the status yet, so this PR does not by itself make acting alone stop.** `anchorstatus.PostureOf` (`record/anchorstatus/posture.go`) allows acting alone only for CURRENT, but it has no non-test caller on `main`: Trust's anchoring check (SEC-24) and the mode gate read it later. Until one does, a bad anchor stops no write. The PR makes the status honest and the result writer restricted; it does not wire the gate.
+- **An existing database needs the writer's role and login created by hand.** `deploy/compose/postgres/init.sh` runs only on a fresh volume, and a migration never creates a role, so migration 0228 grants to `record_verify_result` and fails to find it on a database that was initialised before this change. Create them first, as the superuser, with the statements `init.sh` runs (lines 89 and 90 and the CONNECT grant of line 101), the password being the content of the secret file `noema_verify_result_password`, which must differ from every other login's secret:
+  `CREATE ROLE record_verify_result NOLOGIN;`
+  `CREATE ROLE noema_verify_result LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_result_pw' IN ROLE record_verify_result;`
+  `GRANT CONNECT ON DATABASE noema TO record_verify_result;`
+  (run with `psql -v verify_result_pw="$(cat <secret file>)"` so the password never appears in a command line or a log). Then run the migration. `deploy/compose/postgres/assert_roles.sql` checks the result; not run against an existing volume by any test (the fresh-volume path is `test_init.sh`).
