@@ -160,7 +160,7 @@ func startRecordObserver(ctx context.Context, env Env, o *obsMetrics, c Componen
 			logger.Error("record observer", "error_class", fmt.Sprintf("%T", err))
 		}
 	}
-	obs := newRecordObserver(o, c.ServedTenants, o.observeAttempts(c.ServedTenants, recordsReader(c.Records), onError), every, onError) // UND-07: the same read feeds the prohibited attempts
+	obs := newRecordObserver(o, c.ServedTenants, o.observeRecordCounts(c.ServedTenants, o.observeAttempts(c.ServedTenants, recordsReader(c.Records), onError), onError), every, onError) // UND-07: the same read feeds the prohibited attempts
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); _ = obs.Run(rctx) }()
