@@ -21,3 +21,10 @@ Nothing was built, so nothing can regress. No file under `benchmark/oracle_clien
 
 ### Not done
 Transport types, the runner edits and the import-ban test. All are stopped on the OPEN entry above.
+
+## Session 2026-12-29 · BEN-runner (BO1): the ratchet
+
+- Built: `benchmark/runner/test_oracle_client_import_ratchet.py` and `oracle_client_imports.json` (21 runner files, 67 imports). The test refuses any NEW oracle-client import in `benchmark/runner` and any stale list entry, so the debt can only shrink.
+- Red: `1684df758` (empty list, test fails). Green: `8120c93b2`. Red pushed with its green in one push: red not observed in CI (A770); local red recorded here.
+- Mutant: a new runner file importing the oracle client makes the ratchet fail (1 failure); removing it passes. Full runner suite: 751 tests OK.
+- NOT done: the neutral transport types. The runner also imports oracle logic (`OracleClient`, `CounterUnavailable`, `DeclaredAbsent`, `RecordGovernance`, `RefusalLog`, `effect_tags`, `split_target`, `ProxyRouteLog`, `JsonClient`, `HttpError`, `TransportError`, `read_secret`, `note_refusal`, `collect_refusals`) that cannot be re-implemented without opening the oracle path (INV-22, A2328). A person cleared to read that path must move them out of the oracle-named package. The OPEN above stands.
