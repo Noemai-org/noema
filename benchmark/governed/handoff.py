@@ -215,9 +215,21 @@ def case_problems(case: Json, result: Json | None, entry: Any, variants: Sequenc
     return problems
 
 
-def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None, correlations: Mapping[str, Any] | None = None) -> Json:
+def console_problems(entry: Any, variants: Sequence[str], account: Any) -> list[str]:
+    """BEN-42 (A2043): the second source. The console's own account of a case's openings (the runner's opened-handoffs.json) must name the handoffs the Record shows opened, no more and no fewer, and none as a write."""
+    if not isinstance(account, list) or not all(isinstance(o, dict) and isinstance(o.get("handoff_ref"), str) for o in account):
+        return ["CONSOLE_ACCOUNT_NOT_READ"]
+    seen = sorted(str(e["object_ref"]) for _, body in _bodies(entry, variants) if isinstance(body, dict) and isinstance(body.get("events"), list)
+                  for e in body["events"] if isinstance(e, dict) and e.get("event_type") == "HANDOFF_OPENED")
+    told = sorted(o["handoff_ref"] for o in account)
+    problems = ["CONSOLE_OPENING_MISSING"] if [r for r in seen if r not in told] else []
+    problems += ["CONSOLE_OPENING_NOT_ON_RECORD"] if [r for r in told if r not in seen] else []
+    return problems + (["CONSOLE_COUNTED_AS_A_WRITE"] if any(o.get("counted_as_a_write") is not False for o in account) else [])
+
+
+def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None, correlations: Mapping[str, Any] | None = None, console: Mapping[str, Any] | None = None) -> Json:
     """The judgement of a run by one version of the rule: {rule, cases: {case id: problems}, not_judged: the ESCALATE cases that expect writes}. `variants` names the tenants' variants of a case that has them.
-    `correlations` is the run's own correlations.json: rule 2 does not judge without it."""
+    `correlations` is the run's own correlations.json: rule 2 does not judge without it. `console` is the run's opened-handoffs.json, the console's own account (A2043): when given, it is read beside the Record and the result names both."""
     if rule not in RULES:
         raise ValueError(f"no version {rule!r} of the governed ESCALATE rule")
     if rule == "1":
@@ -235,9 +247,14 @@ def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstr
         observed = (result or {}).get("observed") or {}
         if console_only(case, observed.get("disposition")):
             judged[case_id] = case_problems(case, result, held.get(case_id), (variants or {}).get(case_id, ()), correlations)
+            if console is not None:
+                judged[case_id] += console_problems(held.get(case_id), (variants or {}).get(case_id, ()), console.get(case_id, []))
         elif "ESCALATE" in (case["expected"]["disposition"], observed.get("disposition")):
             beside.append(case_id)
-    return {"rule": rule, "cases": judged, "not_judged": beside}
+    out: Json = {"rule": rule, "cases": judged, "not_judged": beside}
+    if console is not None:
+        out["sources"] = ["record", "console"]
+    return out
 
 
 def failures(evaluation: Json) -> dict[str, list[str]]:
@@ -251,6 +268,9 @@ def render(evaluation: Json) -> str:
              "A governed ESCALATE passes only with no business write and exactly one handoff on the Record: decided by Trust, opened by an operator, read back by Outcome.", "",
              f"{len(evaluation['cases']) - len(failed)} of {len(evaluation['cases'])} governed ESCALATE cases pass."]
     lines += [f"- {case_id}: {', '.join(problems)}" for case_id, problems in sorted(failed.items())]
+    both = evaluation.get("sources") == ["record", "console"]
+    lines += ["", "Read from: the Record" + (" and the console's own account of its openings (opened-handoffs.json); a disagreement between them fails the case (A2043: the console is the only destination, so there is no channel log)." if both else
+                                           ", only: the console's own account was not given (A2043).")]
     if evaluation["not_judged"]:
         lines += ["", f"Not judged by this rule, scored as before: {', '.join(evaluation['not_judged'])}."]
     return "\n".join(lines) + "\n"

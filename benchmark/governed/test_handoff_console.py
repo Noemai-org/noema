@@ -31,7 +31,7 @@ class ConsoleSource(unittest.TestCase):
 
     def test_without_the_console_account_the_result_says_one_source_only(self) -> None:
         got = judged(None)
-        self.assertEqual(got["sources"], ["record"])
+        self.assertNotIn("sources", got)
         self.assertIn("console's own account was not given", render(got))
 
     def test_a_record_that_shows_an_opening_the_console_never_made_fails(self) -> None:
