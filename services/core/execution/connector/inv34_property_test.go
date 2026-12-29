@@ -14,6 +14,12 @@ import (
 
 func TestINV34ACommandRunsAutonomouslyOnlyThroughACurrentTierAQualification(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	// A current tier-C qualification never dispatches, for either need. The draw below reaches that corner in only about three runs in a hundred, so it is also checked on every run.
+	for _, need := range []connector.Need{connector.NeedAutonomous, connector.NeedApproved} {
+		if v := connector.Gate(need, &connector.Qualification{Tier: connector.TierC, ExpiresAt: now.Add(time.Hour)}, now); v.Action == connector.ActionDispatch {
+			t.Fatalf("need %q, a current tier-C qualification: action %s, want no dispatch", need, v.Action)
+		}
+	}
 	rapid.Check(t, func(rt *rapid.T) {
 		need := rapid.SampledFrom([]connector.Need{connector.NeedAutonomous, connector.NeedApproved, connector.Need("OTHER")}).Draw(rt, "need")
 		var q *connector.Qualification
