@@ -3,7 +3,7 @@
 ## Audit (AGENTS 3a, 3b)
 | done when | what the base branch satisfies | missing |
 |---|---|---|
-| producers move to approval-packet.v4 | `contracts/schemas/approval-packet.v4.json` and its models (branch `feat/CON-03-digit-guard-approval-packet`, PR 2035) | `approvalpacket.BuildNonMonetary` and `recorder/packet.go` still produced version 3 |
+| producers move to approval-packet.v4 | `contracts/schemas/approval-packet.v4.json` and its models (branch `feat/CON-03-digit-guard-approval-packet`, [#2035](https://github.com/Noemai-org/noema/pull/2035)) | `approvalpacket.BuildNonMonetary` and `recorder/packet.go` still produced version 3 |
 | readers accept every stored major | none: only `cmd/core/approval_packet_route.go` reads a stored packet, and it decodes version 2 only | `approvalpacket.Verify` (majors 2, 3, 4) |
 | the hash of a stored v3 packet is byte-stable | none pinned | `version_pin_test.go` (literal text and hash, taken from the v3 build before any change) |
 
@@ -34,5 +34,5 @@ Attacks written as tests: a v3 packet relabelled 4.0 and a v4 relabelled 3.0 und
 Local: `go vet`, `gofmt -l`, `go test ./trust/recorder ./trust/approvalpacket ./trust/confirm` (recorder with the local pgsodium shim, not committed) and `go test ./cmd/core -run Packet` pass.
 
 ## Pre-work for the next agent
-- Exact next step: `cmd/core/approval_packet_route.go` calls `approvalpacket.Verify` and projects by major (it decodes version 2 only today). Owner: whoever has that file (PR 2042 touches the approval route).
+- Exact next step: `cmd/core/approval_packet_route.go` calls `approvalpacket.Verify` and projects by major (it decodes version 2 only today). Owner: whoever has that file ([#2042](https://github.com/Noemai-org/noema/pull/2042) touches the approval route).
 - Do not touch: `contracts/schemas/approval-packet.v3.json`.
