@@ -207,7 +207,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
 			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate, Circuits: gate,
-			Quals: quals, Metrics: side.Metrics}
+			Quals: quals, Metrics: side.Metrics, Outage: s.Obs.outagePort()}
 		ctls[t] = ctl
 		var observed executorport.Controller = reportingController{inner: ctl, log: s.Log}
 		if observed, err = s.Obs.controller(observed); err != nil { // OBS-06: the timing and the grant-reuse source; a nil Obs returns the controller as it was

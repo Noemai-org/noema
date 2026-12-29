@@ -50,6 +50,9 @@ import (
 type Components struct {
 	Ports   orchestrator.Ports
 	Records reconstruct.TenantDBs
+	// SigningOutage is the signing-outage tracker for each tenant (SEC-24, A2401); nil when its settings are not given, and then no writer reports an outage. It is not a component /readyz names:
+	// the core serves without it, as it did before it existed.
+	SigningOutage *signingOutagePort
 	// Gateway is the Input Gateway (UND-02); POST /v1/conversations is mounted only with it.
 	Gateway *inputgateway.Gateway
 	// Investigations reads the caller's own investigation (the read-only store method of A243); GET /v1/investigations/{id} is mounted only with it.
@@ -358,7 +361,21 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	closers = append(closers, closeRecorder)
-	c := Components{Records: records, ServedTenants: servedTenants(env), AccessLog: redactedLog(logger)}
+	// SEC-24, A2401: the signing-outage tracker, one for each tenant, signed with the orchestrator's key. Built before any writer, so that every writer is given its port.
+	var outageSigner chain.Signer
+	if recorder != nil {
+		outageSigner = recorder.signer
+	}
+	outagePort, closeOutage, err := buildSigningOutage(ctx, env, clk, ids, outageSigner)
+	if err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	closers = append(closers, closeOutage)
+	if outagePort != nil && d.Obs != nil {
+		d.Obs.outage = outagePort
+	}
+	c := Components{SigningOutage: outagePort, Records: records, ServedTenants: servedTenants(env), AccessLog: redactedLog(logger)}
 	if records != nil {
 		c.Ports.Admissions = admissionsport.Port{Reader: &admission.Reader{DBs: records}}
 	}

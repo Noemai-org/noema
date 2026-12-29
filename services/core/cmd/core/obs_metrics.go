@@ -9,6 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/alerting"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
@@ -39,6 +40,16 @@ type obsMetrics struct {
 	clk clock.Clock
 	// attempts is noema_prohibited_attempt_total (obs_attempts.go, UND-07): a count of refusals, not a gate.
 	attempts *alerting.Attempts
+	// outage is the signing-outage port the writers report to (SEC-24, A2401); nil reports nothing. It is set once by buildComponentsWith, before any writer is built.
+	outage signoutage.Port
+}
+
+// outagePort is the port a writer reports a signing refusal to, or nil. A nil obsMetrics has none.
+func (o *obsMetrics) outagePort() signoutage.Port {
+	if o == nil {
+		return nil
+	}
+	return o.outage
 }
 
 // newObsMetrics makes the process's registry with every gate marked NO SOURCE and every stage registered. It needs the clock the process runs on.
@@ -91,6 +102,7 @@ func (o *obsMetrics) recordAppend(d time.Duration) {
 func (o *obsMetrics) appender(a *chain.Appender) *chain.Appender {
 	if o != nil && a != nil {
 		a.Observe = o.recordAppend
+		a.Outage = o.outage
 	}
 	return a
 }
