@@ -33,3 +33,7 @@ Built, draft, stacked on #1853 (the branch that holds `publishPublicKey`).
 - Not done: a failure of the directory flush stays best effort by design (the link is already whole; a crash before the flush is the same as a crash before the link), so no test forces it.
 - Local: `go vet`, `gofmt -l`, `go test ./cmd/ops -count=1` pass.
 - Debt entries: none. Conflicts raised: none.
+
+## 2026-12-29 · base merged (IO)
+
+- Merged `feat/SEC-21-qualsig-ed25519` ([#1853](https://github.com/Noemai-org/noema/pull/1853), `8266fd19b`) into this branch, no rebase; the merge was clean. `go vet ./...` clean; `cmd/ops` tests pass (pgsodium shim, not committed). The Ring signer bound to the qualification tag (A2390b) is the base's; `cmd/ops/qualifications.go` takes it from the base.
