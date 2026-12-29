@@ -18,7 +18,7 @@ const packTemplates = "../../../packs/fintech/templates"
 var locales = []string{"en-NG"}
 
 func facts(outcome, class string) contracts.ExplanationFactsV4 {
-	return contracts.ExplanationFactsV4{Locale: "en-NG", OutcomeId: contracts.CommonV1PackId(outcome), Classification: class,
+	return contracts.ExplanationFactsV4{Locale: "en-NG", OutcomeId: contracts.CommonV2PackId(outcome), Classification: class,
 		Facts: []contracts.ExplanationFactsV4FactsItem{
 			{FactId: "f1", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"},
 			// The other kinds of the slot inventory (noema#586, ruling A155): the pack's templates hold {fact:<kind>} slots, so a render needs the facts of its outcome's group.

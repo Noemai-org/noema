@@ -35,3 +35,34 @@ KILLED   M7 the first digit site loses its pattern
 - Open questions (Architect): the shared guard refuses a decimal amount (`NGN 20,000.00`: `000.00` is five digits joined by a point), so a producer that writes one cannot move to v4 (status/CON-digit-tightenings.md, open question 1).
 - Files to read first: `tools/contracts/digit_run.py`, `tools/contracts/test_digit_guard_explanation_facts_v4.py`.
 - Do not touch: `contracts/schemas/explanation-facts.v3.json`.
+
+# Session 2026-12-29 · CON-03 · the explanation consumers move to explanation-facts.v4 (A2381)
+
+## Audit (AGENTS 3a, 3b)
+| done when | what the base branch (the pull request [#2037](https://github.com/Noemai-org/noema/pull/2037)) satisfies | missing |
+|---|---|---|
+| every producer and reader of the explanation's facts builds `explanation-facts.v4` | the schema, fixtures and generated `ExplanationFactsV4*` types | `services/core/explanation/**` and `services/core/cmd/core/compose_explainer_{data,packs}.go` still build v3 (this change) |
+| a stored v3 document stays readable | the v3 schema and generated v3 types are kept unchanged | nothing stores a facts document: the Record keeps the rendered answer (`explanation/recorder`), never the facts (grep of `services`, `ui`, `tools`, migrations finds the type only in `explanation/` and `cmd/core/compose_explainer_*`), so there is no reader to add and no history to rewrite |
+| the renamed member | `scenario_ref_masked` in v4 | no producer sets the member (`Actions` is always empty), so nothing to map |
+
+Overlap (3b): none of the touched non-test paths is touched by another open pull request that I found in the PR file lists of the explanation family; the base branch is [#2037](https://github.com/Noemai-org/noema/pull/2037).
+
+## Session summary
+- What changed: the explanation family builds major 4 (`SchemaVersion "4.0"`), with the contract's own types: `ExplanationFactsV4*`, `EnumsV3FactStatus`, `CommonV2Timestamp`, `CommonV2CorrelationId`, `CommonV2PackId` in `explanation/` and in `cmd/core/compose_explainer_data.go` and `compose_explainer_packs.go`. Other consumers of `EnumsV1FactStatus` (compensation, original, sealed facts) are not facts of this contract and are untouched.
+- Tests: the existing suite moved to v4 first (the red commit does not compile); `explanation/factsmajor_test.go` (a v3 document is read by the kept v3 type and refused by the v4 type; the v4 type reads `scenario_ref_masked`); the decline path now asserts major 4.
+- Not changed: the amount's whole-money exemption in `factsource.add` (`MaskText`). The shared guard of v4 refuses `NGN 1,234.50` (`234.50` is five digits across a point), the producer still makes it a known fact. That divergence was already there with the older contracts and is the Architect's open question 1 of `status/CON-digit-tightenings.md`; I did not decide it. Until it is answered, a decimal amount of 100.00 or more in a fact value is not valid against the v4 schema's pattern, and the Go types do not check patterns.
+- Risks: a document of major 3 is no longer produced; nothing consumes one.
+
+## Adversarial QA
+Hand mutants (run locally, each restored):
+```
+KILLED    M1 the movement path emits major 3 (TestAVerifiedWriteGivesTheSubjectsFactsAndTheEnvelope)
+KILLED    M3 the decline path emits major 3 (TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead; survived until the major was asserted there)
+EQUIVALENT M2 the producer's own `fiveASCII` check dropped: `payloadguard.MaskText` refuses the same strings first
+```
+Attacks: a v3 document with `case_ref_masked` is refused by the v4 type (closed shape) and read by the v3 type; wrong major cannot be produced; wrong tenant, replay and clock skew are not in play for this change (no new read path, the tenant guards of the row reader's own tests run unchanged and pass: `go test ./explanation/...`).
+Local run: `go vet ./...`, `gofmt -l`, `go test ./explanation/...`, `go test ./cmd/core -run 'Explain|Resend|US13|US18|Compose'` pass; neutrality guard exit 0.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answer to the decimal amount (open question 1); then either keep the exemption and add it to the v5 pattern, or turn `MaskText` into `Mask` in `factsource.add` and move amounts to integer minor units at the last step.
+- Do not touch: `contracts/schemas/explanation-facts.v3.json`.

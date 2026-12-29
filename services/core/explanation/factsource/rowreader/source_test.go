@@ -777,7 +777,7 @@ func TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead(t *testing.T) 
 			}
 			continue
 		}
-		if err != nil || string(f.OutcomeId) != c.outcome || f.Classification != c.variant || len(f.Facts)+len(f.Unknowns)+len(f.Advice) != 0 || f.Locale == "" {
+		if err != nil || string(f.OutcomeId) != c.outcome || f.Classification != c.variant || len(f.Facts)+len(f.Unknowns)+len(f.Advice) != 0 || f.Locale == "" || f.SchemaVersion != "4.0" {
 			t.Errorf("%s: %+v, %v; want %s/%s in the conversation's locale and no fact", name, f, err, c.outcome, c.variant)
 		}
 	}

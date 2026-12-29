@@ -199,7 +199,7 @@ func selects(want, id string) bool {
 func (r Rendered) FromRenderer() bool { return r.sealed }
 
 // Fallback renders the pack template for the facts' locale, outcome and classification. The whole text is one template-bound claim.
-func Fallback(t Templates, f contracts.ExplanationFactsV3) (Rendered, error) {
+func Fallback(t Templates, f contracts.ExplanationFactsV4) (Rendered, error) {
 	return fallback(t, f, t.summaryKey(f))
 }
 
@@ -228,7 +228,7 @@ func Parts() []Part {
 
 // FallbackPart renders the pack template of one part for the facts' locale, outcome and classification. A part outside the closed list, or one the pack does not hold, is
 // ErrNoTemplate: nothing is borrowed from the summary, another part or another class. The text is one template-bound claim, like the summary's, and goes through Validate.
-func FallbackPart(t Templates, f contracts.ExplanationFactsV3, p Part) (Rendered, error) {
+func FallbackPart(t Templates, f contracts.ExplanationFactsV4, p Part) (Rendered, error) {
 	ok := false
 	for _, known := range Parts() {
 		ok = ok || known == p
@@ -242,7 +242,7 @@ func FallbackPart(t Templates, f contracts.ExplanationFactsV3, p Part) (Rendered
 // summaryKey is the key of the summary template the facts select: `<outcome_id>/<classification>`. Where the pack holds none for a renamed classification (A1067), the key is the one the pack
 // holds under the other name of the same class, so a pack and a snapshot may each use either name (A1544; the packs' keys are not renamed, DEBT-77). Nothing else is tried: a verdict, a reject
 // reason and a class with no template keep their own key.
-func (t Templates) summaryKey(f contracts.ExplanationFactsV3) string {
+func (t Templates) summaryKey(f contracts.ExplanationFactsV4) string {
 	outcome, held := string(f.OutcomeId)+"/", t.byLocale[string(f.Locale)]
 	if _, ok := held[outcome+f.Classification]; ok {
 		return outcome + f.Classification
@@ -256,7 +256,7 @@ func (t Templates) summaryKey(f contracts.ExplanationFactsV3) string {
 	return outcome + f.Classification
 }
 
-func fallback(t Templates, f contracts.ExplanationFactsV3, key string) (Rendered, error) {
+func fallback(t Templates, f contracts.ExplanationFactsV4, key string) (Rendered, error) {
 	locale := string(f.Locale)
 	e, ok := t.byLocale[locale][key]
 	if !ok {
@@ -285,7 +285,7 @@ var openers = map[string]bool{"a": true, "an": true, "the": true, "this": true, 
 	"was": true, "were": true, "has": true, "have": true, "had": true, "will": true, "can": true, "could": true, "may": true, "about": true, "for": true, "on": true, "at": true,
 	"in": true, "to": true, "of": true, "as": true, "by": true, "with": true, "do": true, "does": true, "did": true}
 
-func factStrings(f contracts.ExplanationFactsV3) []string {
+func factStrings(f contracts.ExplanationFactsV4) []string {
 	var out []string
 	for _, fact := range f.Facts {
 		out = append(out, fact.ValueMasked, fact.SourceLabel, string(fact.AsOf))
@@ -334,7 +334,7 @@ func (t Templates) vocabulary(locale string) map[string]bool {
 // Validate runs the four checks of PERD 31.2 and the forbidden-claim patterns (pack data, passed in). It returns every problem; none means the text may be shown.
 // 1. every sentence is covered by a claim bound to a fact of the input or to the rendered template; 2. every figure, time or masked identifier in the text appears in
 // the facts; 3. no forbidden pattern matches; 4. no unmasked digit run longer than the pack's masking limit (4 in the fintech pack, PERD 31.2).
-func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV4, forbidden []string) []string {
 	var out []string
 	known := map[string]bool{}
 	for _, fact := range f.Facts {
@@ -343,7 +343,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 			known[fact.FactId] = false // fail closed: a duplicated id supports no claim
 			continue
 		}
-		known[fact.FactId] = fact.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN
+		known[fact.FactId] = fact.FactStatus == contracts.ExplanationFactsV4FactsItemFactStatusKNOWN
 	}
 	want := string(f.Locale) + "/" + t.summaryKey(f)
 	covered := make([]string, 0, len(r.Claims))
@@ -406,7 +406,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 }
 
 // validateJoined runs the checks of a text over parts that each passed Validate, joined as a person reads them: a claim or a figure that only the parts together make is found here.
-func validateJoined(t Templates, text string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+func validateJoined(t Templates, text string, parts []Rendered, f contracts.ExplanationFactsV4, forbidden []string) []string {
 	var spans []string
 	for _, r := range parts {
 		for _, c := range r.Claims {
@@ -417,7 +417,7 @@ func validateJoined(t Templates, text string, parts []Rendered, f contracts.Expl
 }
 
 // textProblems is checks 1 to 4 of a text, whose valid claims cover the spans and whose parts are rendered templates.
-func textProblems(t Templates, text string, covered []string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+func textProblems(t Templates, text string, covered []string, parts []Rendered, f contracts.ExplanationFactsV4, forbidden []string) []string {
 	var out []string
 	for _, s := range sentences(text) {
 		ok := false
@@ -476,7 +476,7 @@ func textProblems(t Templates, text string, covered []string, parts []Rendered, 
 }
 
 // coveredByTemplateOnly reports whether a figure sits only inside spans bound to the rendered template: pack text is reviewed data and not a model's claim.
-func coveredByTemplateOnly(t Templates, r Rendered, f contracts.ExplanationFactsV3, fig string) bool {
+func coveredByTemplateOnly(t Templates, r Rendered, f contracts.ExplanationFactsV4, fig string) bool {
 	for _, c := range r.Claims {
 		text, ok := t.text(c.TemplateID)
 		if !ok || c.TemplateID != r.TemplateID {

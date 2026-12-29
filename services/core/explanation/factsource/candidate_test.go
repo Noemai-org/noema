@@ -54,7 +54,7 @@ func goodValues() contracts.CandidatesResponseV2Candidate {
 }
 
 func goodItem() factsource.CandidateItem {
-	return factsource.CandidateItem{TenantID: tenantA, Candidate: fieldstest.V3(goodValues()), Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: asOf, SourceLabel: "ledger"}
+	return factsource.CandidateItem{TenantID: tenantA, Candidate: fieldstest.V3(goodValues()), Status: contracts.EnumsV3FactStatusKNOWN, ReadAt: asOf, SourceLabel: "ledger"}
 }
 
 func newSource(t *testing.T, r factsource.CandidateReader) *factsource.MovementSource {
@@ -104,7 +104,7 @@ func TestNoItemIsThreeUnknownsAndNoFact(t *testing.T) {
 
 // Only a KNOWN item fills a slot: an INFERRED, STALE, AMBIGUOUS or UNAVAILABLE item is three unknowns (an AMBIGUOUS item is the ambiguous-candidate case: it fails closed).
 func TestOnlyAKnownItemFillsASlot(t *testing.T) {
-	for _, st := range []contracts.EnumsV1FactStatus{contracts.EnumsV1FactStatusINFERRED, contracts.EnumsV1FactStatusSTALE, contracts.EnumsV1FactStatusAMBIGUOUS, contracts.EnumsV1FactStatusUNAVAILABLE, ""} {
+	for _, st := range []contracts.EnumsV3FactStatus{contracts.EnumsV3FactStatusINFERRED, contracts.EnumsV3FactStatusSTALE, contracts.EnumsV3FactStatusAMBIGUOUS, contracts.EnumsV3FactStatusUNAVAILABLE, ""} {
 		it := goodItem()
 		it.Status = st
 		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).MovementFacts(context.Background(), tenantA, txnRef)
@@ -227,7 +227,7 @@ func TestTheCandidateSourceIsPureAndHoldsNoVocabulary(t *testing.T) {
 func emittedKinds(t *testing.T) map[string]bool {
 	t.Helper()
 	items := []factsource.CandidateItem{goodItem()}
-	for _, st := range []contracts.EnumsV1FactStatus{contracts.EnumsV1FactStatusINFERRED, contracts.EnumsV1FactStatusAMBIGUOUS, ""} {
+	for _, st := range []contracts.EnumsV3FactStatus{contracts.EnumsV3FactStatusINFERRED, contracts.EnumsV3FactStatusAMBIGUOUS, ""} {
 		it := goodItem()
 		it.Status = st
 		items = append(items, it)

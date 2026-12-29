@@ -380,7 +380,7 @@ type us13Candidate struct {
 }
 
 func (c us13Candidate) Resolved(_ context.Context, tenant string, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
-	return factsource.CandidateItem{TenantID: tenant, Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: c.at, SourceLabel: "synthetic",
+	return factsource.CandidateItem{TenantID: tenant, Status: contracts.EnumsV3FactStatusKNOWN, ReadAt: c.at, SourceLabel: "synthetic",
 		Candidate: fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: "cand_synth0001", ResourceRef: ref, AmountMinor: contracts.MoneyV1MinorAmount(c.words.Minor), Currency: contracts.MoneyV1CurrencyCode(c.words.Unit),
 			OccurredAt: "2026-12-09T08:42:00Z", CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 0, Denominator: 1}, AccountLast4: "4321",
 			Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING})}, true, nil

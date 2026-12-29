@@ -9,7 +9,7 @@ import (
 // advice renders the pack's text for the advice in the facts (REQ-RES-003). With no advice there is none, and no rule. The pack keys both the advice codes and the text by class, so one text
 // covers the codes of its class. Anything that keeps the text from being shown is a rule code, and the whole answer is then blocked: the advice is never dropped and the rest shown. The event
 // names one template version (the summary's), so a text of another file is refused: the Record could not prove it.
-func (e *Explainer) advice(f contracts.ExplanationFactsV3, summary Rendered, forbidden []string) (*AdviceText, []string) {
+func (e *Explainer) advice(f contracts.ExplanationFactsV4, summary Rendered, forbidden []string) (*AdviceText, []string) {
 	if len(f.Advice) == 0 {
 		return nil, nil
 	}

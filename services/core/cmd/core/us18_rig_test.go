@@ -502,7 +502,7 @@ func (us18Subject) Resolved(_ context.Context, tenant string, ref contracts.Comm
 	}
 	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: "cand_us18", ResourceRef: ref, AmountMinor: 2000000, Currency: us18Pack.Unit, OccurredAt: "2026-12-01T09:42:00Z", CounterpartyRef: "cp_1", AccountLast4: "4321",
 		Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING})
-	return factsource.CandidateItem{TenantID: tenant, Candidate: c, Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), SourceLabel: "SYNTHETIC"}, true, nil
+	return factsource.CandidateItem{TenantID: tenant, Candidate: c, Status: contracts.EnumsV3FactStatusKNOWN, ReadAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), SourceLabel: "SYNTHETIC"}, true, nil
 }
 
 // explainer is the composed explainer over the pack's own templates and the tenant's real Trust rows.

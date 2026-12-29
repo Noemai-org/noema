@@ -13,7 +13,7 @@ import (
 // VerdictFacts is the optional face of a FactsSource that gives, from one read, the facts and the Outcome verdicts of the decision's own writes. Only a verdict makes an answer "verified" (INV-04); a
 // source without it never does.
 type VerdictFacts interface {
-	FactsAndVerdicts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV3, []contracts.EnumsV1Verdict, error)
+	FactsAndVerdicts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV4, []contracts.EnumsV1Verdict, error)
 }
 
 // AnswerParts are the rendered and validated parts of one answer. Next is always there; a part the pack does not word is nil.
@@ -35,7 +35,7 @@ const (
 	NoAnswerContract = "ANSWER_REFUSED"        // the parts do not make an answer the contract allows, e.g. an outcome not achieved with nothing said about it
 )
 
-func (e *Explainer) facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV3, []contracts.EnumsV1Verdict, error) {
+func (e *Explainer) facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV4, []contracts.EnumsV1Verdict, error) {
 	if src, ok := e.c.Facts.(VerdictFacts); ok {
 		return src.FactsAndVerdicts(ctx, s, decisionID)
 	}
@@ -45,7 +45,7 @@ func (e *Explainer) facts(ctx context.Context, s Subject, decisionID string) (co
 
 // structured gives the answer in parts, or the code that says why there is none. Nothing is made up for a part that is missing, and a part that cannot be used is never dropped from an answer: the
 // explanation is then recorded with its claims and no structured answer. statesFact says that a part of the answer is filled from a fact.
-func (e *Explainer) structured(f contracts.ExplanationFactsV3, summary Rendered, verdicts []contracts.EnumsV1Verdict, forbidden []string) (out *Answer, statesFact bool, noAnswer string) {
+func (e *Explainer) structured(f contracts.ExplanationFactsV4, summary Rendered, verdicts []contracts.EnumsV1Verdict, forbidden []string) (out *Answer, statesFact bool, noAnswer string) {
 	if e.c.Answers == nil {
 		return nil, false, ""
 	}

@@ -71,7 +71,7 @@ func (a candidateAdapter) Resolved(ctx context.Context, tenantID string, ref con
 	}
 	for _, c := range resp.Candidates {
 		if c.ResourceRef == ref {
-			return factsource.CandidateItem{TenantID: string(resp.TenantId), Candidate: c, Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: at, SourceLabel: a.label}, true, nil
+			return factsource.CandidateItem{TenantID: string(resp.TenantId), Candidate: c, Status: contracts.EnumsV3FactStatusKNOWN, ReadAt: at, SourceLabel: a.label}, true, nil
 		}
 	}
 	return factsource.CandidateItem{}, false, nil

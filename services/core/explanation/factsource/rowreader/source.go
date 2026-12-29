@@ -72,7 +72,7 @@ type RowsReader interface {
 
 // Movements gives the movement facts of the resolved subject, scoped to the caller's tenant. It answers for the configured subject kinds (Config.Facts.Kinds); the composition fills it.
 type Movements interface {
-	MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error)
+	MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem, error)
 }
 
 // Locales gives the locale of the conversation the explanation answers; the composition fills it. No locale is defaulted.
@@ -155,10 +155,10 @@ func localesOf(in []string) (map[string]bool, error) {
 	return out, nil
 }
 
-const maxLocale = 35 // explanation-facts.v3 locale
+const maxLocale = 35 // explanation-facts.v4 locale
 
 // adviceOf validates the pack's advice by classification and returns a sorted private copy: a key is a classification, a code is an upper-case code, a class has at least one code and a
-// code is listed once (explanation-facts.v3: advice items are unique codes). The copy is keyed by packKey.
+// code is listed once (explanation-facts.v4: advice items are unique codes). The copy is keyed by packKey.
 func adviceOf(in map[string][]string) (map[string][]string, error) {
 	out := make(map[string][]string, len(in))
 	for class, codes := range in {
@@ -191,7 +191,7 @@ func packKey(stored string) string {
 }
 
 var (
-	localeRe         = regexp.MustCompile(`\A[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?(-([a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*\z`) // explanation-facts.v3 locale
+	localeRe         = regexp.MustCompile(`\A[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?(-([a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*\z`) // explanation-facts.v4 locale
 	outcomeRe        = regexp.MustCompile(`\A[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+\z`)
 	classificationRe = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
 )
@@ -209,20 +209,20 @@ func passThrough(err error) error {
 }
 
 // Facts reads the rows of the decision and builds its facts. Any refusal is an error and no fact: the Explainer then records nothing.
-func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
+func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV4, error) {
 	f, _, err := s.FactsAndVerdicts(ctx, sub, decisionID)
 	return f, err
 }
 
-func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionID string, rows Rows) (contracts.ExplanationFactsV3, error) {
+func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionID string, rows Rows) (contracts.ExplanationFactsV4, error) {
 	if rows.DecisionID != decisionID || rows.CorrelationID == "" {
-		return contracts.ExplanationFactsV3{}, ErrMismatch
+		return contracts.ExplanationFactsV4{}, ErrMismatch
 	}
 	if key, variant, ok := s.decline(rows); ok {
 		return s.declineFacts(ctx, sub, rows, key, variant)
 	}
 	if !classificationRe.MatchString(rows.Classification) {
-		return contracts.ExplanationFactsV3{}, ErrNoClassification
+		return contracts.ExplanationFactsV4{}, ErrNoClassification
 	}
 	outcome, err := s.outcomeOf(rows)
 	reject := ""
@@ -232,10 +232,10 @@ func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionI
 		outcome, err = s.cfg.NoWriteOutcome, nil
 	}
 	if err != nil {
-		return contracts.ExplanationFactsV3{}, err
+		return contracts.ExplanationFactsV4{}, err
 	}
 	if len(s.cfg.Outcomes) > 0 && !s.cfg.Outcomes[outcome] {
-		return contracts.ExplanationFactsV3{}, ErrOtherOutcome
+		return contracts.ExplanationFactsV4{}, ErrOtherOutcome
 	}
 	class := packKey(rows.Classification)
 	variant := class
@@ -243,22 +243,22 @@ func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionI
 		variant = reject
 	} else if s.cfg.ExplainsByVerdict[outcome] {
 		if variant, err = verdictOf(rows, outcome); err != nil {
-			return contracts.ExplanationFactsV3{}, err
+			return contracts.ExplanationFactsV4{}, err
 		}
 	}
 	facts, unknowns, err := s.movement(factsource.WithScope(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}), sub.TenantID, rows.SubjectRef)
 	if err != nil {
-		return contracts.ExplanationFactsV3{}, err
+		return contracts.ExplanationFactsV4{}, err
 	}
 	loc, err := s.locales.Locale(ctx, sub, rows.CorrelationID)
 	if err != nil || !s.allowed[loc] {
-		return contracts.ExplanationFactsV3{}, wrapped(ErrLocale, err)
+		return contracts.ExplanationFactsV4{}, wrapped(ErrLocale, err)
 	}
-	return contracts.ExplanationFactsV3{
-		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
+	return contracts.ExplanationFactsV4{
+		SchemaVersion: "4.0", CorrelationId: contracts.CommonV2CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: facts, Unknowns: unknowns,
-		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[class]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
-		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
+		Actions: []contracts.ExplanationFactsV4ActionsItem{}, Advice: append([]string{}, s.advice[class]...), NextSteps: []contracts.ExplanationFactsV4NextStepsItem{},
+		OutcomeId: contracts.CommonV2PackId(outcome), Classification: variant,
 	}, nil
 }
 
@@ -300,14 +300,14 @@ func (s *Source) decline(rows Rows) (key, variant string, ok bool) {
 }
 
 // declineFacts are the facts of a decline: the conversation's locale and nothing else. No movement is read, so a decline text that asks for a fact is blocked by the explainer.
-func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows Rows, key, variant string) (contracts.ExplanationFactsV3, error) {
+func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows Rows, key, variant string) (contracts.ExplanationFactsV4, error) {
 	loc, err := s.locales.Locale(ctx, sub, rows.CorrelationID)
 	if err != nil || !s.allowed[loc] {
-		return contracts.ExplanationFactsV3{}, wrapped(ErrLocale, err)
+		return contracts.ExplanationFactsV4{}, wrapped(ErrLocale, err)
 	}
-	return contracts.ExplanationFactsV3{SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc, Facts: []contracts.ExplanationFactsV3FactsItem{},
-		Unknowns: []contracts.ExplanationFactsV3UnknownsItem{}, Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: []string{}, NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
-		OutcomeId: contracts.CommonV1PackId(key), Classification: variant}, nil
+	return contracts.ExplanationFactsV4{SchemaVersion: "4.0", CorrelationId: contracts.CommonV2CorrelationId(rows.CorrelationID), Locale: loc, Facts: []contracts.ExplanationFactsV4FactsItem{},
+		Unknowns: []contracts.ExplanationFactsV4UnknownsItem{}, Actions: []contracts.ExplanationFactsV4ActionsItem{}, Advice: []string{}, NextSteps: []contracts.ExplanationFactsV4NextStepsItem{},
+		OutcomeId: contracts.CommonV2PackId(key), Classification: variant}, nil
 }
 
 // lateConfirmation is the template token of a refused late ACCEPT (A1967): the contract's error code for it and the classification of the snapshot the refusal was decided on, which is the new state.
@@ -424,11 +424,11 @@ func verdictOf(rows Rows, outcome string) (string, error) {
 }
 
 // movement asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
-func (s *Source) movement(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
-	facts, unknowns := []contracts.ExplanationFactsV3FactsItem{}, []contracts.ExplanationFactsV3UnknownsItem{}
+func (s *Source) movement(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem, error) {
+	facts, unknowns := []contracts.ExplanationFactsV4FactsItem{}, []contracts.ExplanationFactsV4UnknownsItem{}
 	if subject == "" {
 		for _, k := range s.cfg.Facts.Kinds.Subject() {
-			unknowns = append(unknowns, contracts.ExplanationFactsV3UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV1FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
+			unknowns = append(unknowns, contracts.ExplanationFactsV4UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV3FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
 		}
 		return facts, unknowns, nil
 	}
