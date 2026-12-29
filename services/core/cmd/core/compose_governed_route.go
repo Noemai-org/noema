@@ -133,7 +133,18 @@ func completeGovernedSeamsFor(env Env, src PackSource, sets map[string]packset.S
 	if route == nil {
 		return s, nil, nil, nil
 	}
-	s.Dispatcher, s.Revalidator = route, route
+	gate, err := integrationGateFrom(env)
+	if err != nil {
+		return s, nil, nil, err
+	}
+	if gate == nil {
+		s.Dispatcher, s.Revalidator = route, route
+		return s, effects, nil, nil
+	}
+	if err := gate.requireCallable(route.caps); err != nil {
+		return s, nil, nil, err
+	}
+	s.Dispatcher, s.Revalidator = gate.guard(route), route
 	return s, effects, nil, nil
 }
 
