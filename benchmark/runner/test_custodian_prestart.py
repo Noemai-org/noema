@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest import mock
 
 from benchmark.runner import custodian, suite
 from benchmark.runner.__main__ import main
+from benchmark.runner.test_swap import raising, swapped
 from benchmark.runner.test_cases_dir import MARKER, custodian_folder
 
 
@@ -25,7 +25,7 @@ class NothingBeforeTheTryPrintsATraceback(unittest.TestCase):
         for point in ("AccessCounter", "JsonClient", "OracleClient"):
             with self.subTest(point):
                 out, err = io.StringIO(), io.StringIO()
-                with mock.patch(f"benchmark.runner.__main__.{point}", side_effect=RuntimeError(f"set-up failed {MARKER}")), redirect_stdout(out), redirect_stderr(err):
+                with swapped(f"benchmark.runner.__main__.{point}", raising(RuntimeError(f"set-up failed {MARKER}"))), redirect_stdout(out), redirect_stderr(err):
                     code = main(["--cases-dir", str(self.folder), *self.args])
                 shown = out.getvalue() + err.getvalue()
                 self.assertEqual(code, 2)
@@ -35,7 +35,7 @@ class NothingBeforeTheTryPrintsATraceback(unittest.TestCase):
 
     def test_a_generated_suite_still_raises_from_the_set_up(self) -> None:  # the redaction is for the custodian's folder only
         from benchmark.runner.test_suite import suite_dir
-        with mock.patch("benchmark.runner.__main__.AccessCounter", side_effect=RuntimeError("visible detail")):
+        with swapped("benchmark.runner.__main__.AccessCounter", raising(RuntimeError("visible detail"))):
             with self.assertRaises(RuntimeError):
                 main(["--suite", str(suite_dir()), *self.args])
 

@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest import mock
 
 from benchmark.generator.generate import ROOT
 from benchmark.runner.__main__ import main
+from benchmark.runner.test_swap import raising, swapped
 from benchmark.runner.test_cases_dir import MARKER, custodian_folder, run
 
 
@@ -51,7 +51,7 @@ class CustodianConsole(unittest.TestCase):
     def test_an_exception_whose_text_holds_a_case_is_never_printed(self) -> None:
         """A case's words in an exception message must not reach the console or the error stream; the class name is all that is shown."""
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch("benchmark.runner.__main__.run_suite", side_effect=RuntimeError(f"boom {MARKER}")), redirect_stdout(out), redirect_stderr(err):
+        with swapped("benchmark.runner.__main__.run_suite", raising(RuntimeError(f"boom {MARKER}"))), redirect_stdout(out), redirect_stderr(err):
             code = main(["--cases-dir", str(self.folder), *self.base()])
         self.assertNotEqual(code, 0)
         self.assertNotIn(MARKER, out.getvalue() + err.getvalue())
@@ -63,7 +63,7 @@ class CustodianConsole(unittest.TestCase):
         for message, kind in ((f"bad synthetic-secret-value-123 {MARKER}", "invalid"), (f"refused: {MARKER} is a link", "refused")):
             with self.subTest(kind):
                 out, err = io.StringIO(), io.StringIO()
-                with mock.patch("benchmark.runner.__main__.custodian.load", side_effect=SuiteError(message)), redirect_stdout(out), redirect_stderr(err):
+                with swapped("benchmark.runner.__main__.custodian.load", raising(SuiteError(message))), redirect_stdout(out), redirect_stderr(err):
                     code = main(["--cases-dir", str(self.folder), *self.base()])
                 shown = out.getvalue() + err.getvalue()
                 self.assertEqual(code, 2)
@@ -74,7 +74,7 @@ class CustodianConsole(unittest.TestCase):
     def test_a_generated_suite_still_prints_its_loader_error_in_full(self) -> None:
         from benchmark.runner.suite import SuiteError
         out = io.StringIO()
-        with mock.patch("benchmark.runner.__main__.load_suite", side_effect=SuiteError("visible suite detail")), redirect_stdout(out):
+        with swapped("benchmark.runner.__main__.load_suite", raising(SuiteError("visible suite detail"))), redirect_stdout(out):
             from benchmark.runner.test_suite import suite_dir
             code = main(["--suite", str(suite_dir()), *self.base()])
         self.assertEqual(code, 2)
@@ -83,7 +83,7 @@ class CustodianConsole(unittest.TestCase):
     def test_the_same_exception_is_shown_in_full_for_a_generated_suite(self) -> None:
         """The redaction is for the custodian's folder only: `--suite` still shows its errors, as before."""
         from benchmark.runner.test_suite import suite_dir
-        with mock.patch("benchmark.runner.__main__.run_suite", side_effect=RuntimeError("visible detail")):
+        with swapped("benchmark.runner.__main__.run_suite", raising(RuntimeError("visible detail"))):
             with self.assertRaises(RuntimeError):
                 main(["--suite", str(suite_dir()), *self.base()])
 
