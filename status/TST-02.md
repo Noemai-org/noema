@@ -199,3 +199,15 @@ Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
 
 ## Pre-work for the next agent
 - Exact next step: merge this PR or release [#1830](https://github.com/Noemai-org/noema/pull/1830), never both; the new commits are two lines.
+
+# Session 2026-12-29 · TST-02
+
+## Session summary
+- What changed ([#1572](https://github.com/Noemai-org/noema/pull/1572)): merged `main` (no conflict); no code change.
+- The reds read at head `f4922ba4d` (28 Dec 2026): `benchmark` ([job](https://github.com/Noemai-org/noema/actions/runs/52351576375/job/161920319482)) ended with "The hosted runner lost communication with the server" (annotation; the log blob is gone, 404), which is runner loss, not a test failure. `core` and `core-temporal` are aggregate jobs that fail when `tests` and `real-server` ended `cancelled` (their step text: "the core test shards ended as ..."); 30 other runs at that head were cancelled when the PR was marked Ready. None is a finding about the code.
+- Local evidence at the merged head: `python3 -m unittest benchmark.runner.test_reconstruction` 44 tests OK. The full `make bench-test` was started and is slow here (it also hits `initdb: cannot be run as root` in database tests, which is this container, not the code); CI at the new head is the evidence.
+- Risks: none new. Tests added: none. Regression cases: none. Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: read CI at the newest head; if `benchmark` fails again with a log, read the first failing test.
+- Do not touch: `benchmark/runner/reconstruction.py` beyond the quoted-value fix.
