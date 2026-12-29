@@ -18,6 +18,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/testport"
 )
 
 // ledgerTenant is the one tenant the reference ledger serves in these runs (SYNTHETIC).
@@ -75,8 +77,19 @@ func (s *stack) file(name, content string) (string, error) {
 	return p, os.WriteFile(p, []byte(content), 0o600)
 }
 
-// startStack runs the ledger binary on loopback against the database dsn names. The credential files are in workDir.
+// startStack runs the ledger binary on loopback against the database dsn names. The credential files are in workDir. A port picked free can be taken before the ledger binds it (a shared runner):
+// the start is tried again on fresh ports, and only for that failure (noema#1977; A2381).
 func startStack(ctx context.Context, binary, workDir, dsn string) (*stack, error) {
+	var s *stack
+	err := testport.Retry(5, func() error {
+		var err error
+		s, err = startStackOnce(ctx, binary, workDir, dsn)
+		return err
+	})
+	return s, err
+}
+
+func startStackOnce(ctx context.Context, binary, workDir, dsn string) (*stack, error) {
 	s := &stack{workDir: workDir, done: make(chan struct{})}
 	read, err := s.file("read", readToken)
 	if err != nil {
@@ -110,6 +123,9 @@ func startStack(ctx context.Context, binary, workDir, dsn string) (*stack, error
 		select {
 		case <-s.done:
 			b, _ := os.ReadFile(filepath.Join(workDir, "ledger.log"))
+			if testport.LogShowsInUse(string(b)) {
+				return nil, fmt.Errorf("%w: ledgerharness: the ledger stopped at start: %.600s", testport.ErrInUse, b)
+			}
 			return nil, fmt.Errorf("ledgerharness: the ledger stopped at start: %.600s", b)
 		default:
 		}

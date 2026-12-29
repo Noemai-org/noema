@@ -21,5 +21,11 @@ func LogShowsInUse(log string) bool { return strings.Contains(log, inUseText) }
 
 // Retry runs try up to attempts times and stops at the first result that is not ErrInUse. try picks fresh ports each time. Any other error is returned at once: only a taken port is worth another go.
 func Retry(attempts int, try func() error) error {
-	return try()
+	var err error
+	for i := 0; i < attempts; i++ {
+		if err = try(); !errors.Is(err, ErrInUse) {
+			return err
+		}
+	}
+	return err
 }
