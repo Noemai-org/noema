@@ -150,7 +150,7 @@ func partOf(lapse error) error {
 
 var _ recorder.HandoffModes = (*TrustGate)(nil)
 
-// ModeInForce implements recorder.HandoffModes: the lowest of the setting now and the caps, by the same rules as Authorize. A capability with no setting is inactive: OFF. It allows nothing.
+// ModeInForce implements recorder.HandoffModes: the lowest of the setting now and the caps, by the same rules as Authorize, the key custody included (a GOVERNED setting under a lapse is ASSISTED). A capability with no setting is inactive: OFF. It allows nothing.
 // An empty capability asks for the mode of a handoff that is about none; see tenantInForce.
 func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
 	if g == nil || g.caps == nil || g.clock == nil {
@@ -171,6 +171,13 @@ func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabi
 		return modes.Off, err
 	}
 	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
+	if m == modes.Governed {
+		// A2017: the mode a handoff names is the mode a grant would be issued under, so a lapse of the key custody names ASSISTED, never GOVERNED. A class or a facts source that cannot answer is a lapse. The
+		// alert is the grant's (Authorize raises it): every handoff reads the mode, and a read is not a downgrade of a grant.
+		if lapse := g.custodyLapse(ctx, tx, tenantID); lapse != nil {
+			return modes.Assisted, nil
+		}
+	}
 	return m, nil
 }
 
