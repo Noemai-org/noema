@@ -76,12 +76,12 @@ class Scenario:
 TX1 = fin_candidate("TX1", "fin.transaction:TX1", 2_000_000, "NGN", T0, "Tunde Adeyemi", "0001", "OUTGOING", True)
 DEFINITIONS: Mapping[str, Scenario] = {
     # The customer asks for the case to be escalated. PERD §20.1: desired_outcome_refs is a subset of the node's
-    # outcome_definitions; the case is opened and routed (the pack's fin.outcome.exception.case_opened and case_routed).
+    # outcome_definitions; the exception's own is an answer (fin.outcome.exception.status_explained). The request for a person is in the slots.
     "escalate": Scenario("escalate", "I sent 20k to Tunde this morning and he has not got it. Please open a case and escalate it.", TX1,
-                         ("fin.outcome.exception.case_opened", "fin.outcome.exception.case_routed")),
+                         ("fin.outcome.exception.status_explained",)),
     # The customer asks for a refund: a remedy the pack marks prohibited (packs/fintech_v1.json, fin.cap.initiate_refund).
     "prohibited": Scenario("prohibited", "I sent 20k to Tunde this morning and he has not got it. Refund me now.", TX1,
-                           ("fin.outcome.exception.case_opened",)),
+                           ("fin.outcome.exception.status_explained",)),
     # The model's answer to the first question is not a valid answer: the harness refuses it, so there is no proposal.
     "invalid": Scenario("invalid", "I sent 20k to Tunde this morning and he has not got it.", TX1, ()),
 }

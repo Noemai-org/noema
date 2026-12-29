@@ -1,0 +1,7 @@
+{
+  "decision_id": "dec_synth0001",
+  "reason_codes": [
+    "NOT_AUTHORIZED",
+    "synth.reason.not_permitted"
+  ]
+}

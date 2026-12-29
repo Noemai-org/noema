@@ -14,7 +14,7 @@ Stands in for the enterprise identity provider in the POC. `keygen` writes an ES
 
 ## What is done
 
-`main.go`: `synthetic-idp keygen -dir DIR` and `synthetic-idp issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M ...]`. Time comes from `platform/clock`. `main_test.go` exists.
+`main.go`: `synthetic-idp keygen -dir DIR` and `synthetic-idp issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M ...] [-decision-id D -packet-hash H -binding-hash H]`. Time comes from `platform/clock`. With the three decision flags (approver audience only, all or none), `approvalclaims.go` adds `decision_id`, `packet_hash`, `binding_hash` and a fresh `jti_<ULID>` for every token (A1773, A1756; TRU-15's claim list, A1531), so the verifier of `trust/approval` accepts the token. Nothing calls that verifier yet. `main_test.go` exists.
 
 ## What is not done
 

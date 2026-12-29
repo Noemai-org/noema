@@ -48,7 +48,6 @@ The webhook relay is a small public mailbox. Tushe delivers its signed webhooks 
 | cmd/webhook-relay | entry point | [synthetic/webhook_relay/cmd/webhook-relay](cmd/webhook-relay) |
 | deploy/relay-host | puts the relay on a public host | [deploy/relay-host](../../deploy/relay-host) |
 | deploy/compose/services/webhook-relay.yml | Compose service | [deploy/compose/services/webhook-relay.yml](../../deploy/compose/services/webhook-relay.yml) |
-| synthetic/mock_case | sends signed test webhooks to it (A682) | [synthetic/mock_case](../mock_case) |
 | benchmark/hostility_proxy | forwards relay pulls | [benchmark/hostility_proxy](../../benchmark/hostility_proxy) |
 | webhook-relay workflow | CI | [.github/workflows/webhook-relay.yml](../../.github/workflows/webhook-relay.yml) |
 
