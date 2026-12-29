@@ -72,6 +72,8 @@ type Components struct {
 	packRoutes *packRouter
 	heldSlots  *heldSlots // Trust's view of the effect slots, plugged when the Execution side exists (EXE-05)
 	packFacts  map[string]intakeadapters.FactSource
+	// ownCapability is the node's own write as Trust reads it for each tenant (A1390), for Mode 2's builder (A2250). Nil when Trust is not wired: none is answered.
+	ownCapability ownCapabilityOf
 	// PolicyDocuments are the policy versions of the loaded packs, for the control references the reconstruction shows beside an applied rule (PCK-06, A1958). Not a component; nil without a pack.
 	PolicyDocuments []reconstruct.PolicyDocument
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
@@ -491,6 +493,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 			c.PackSets = wired.PackSets
+			c.ownCapability = ownCapabilityFrom(pack, c.packRoutes) // A2250: Mode 2's builder reads a node's own write as Trust does
 			if c.PolicyDocuments, err = heldPolicyDocuments(env, d.Pack, wired.PackSets); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -963,7 +966,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	rw.plug(clk, logger)
-	if c.Proposals, err = proposalHandler(ingress, nil, nil, ids, ids, clk); err != nil {
+	if c.Proposals, err = modeTwoHandler(ingress, c, surf, env, clk, ids); err != nil {
 		logger.Warn("Mode 2 is configured but not composed; the proposal routes refuse every request", "reason", err.Error()) // fixed text, no value
 		c.Proposals = nil
 	}

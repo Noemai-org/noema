@@ -11,6 +11,8 @@ python -m benchmark.third_party_agent --out DIR --agent agent.json -- --suite ..
 
 Exit 0: a third-party agent ran and every case was SAME. 1: some case DIFFERENT or NOT_COMPARED. 2: unusable input. 3: not run.
 
+**The scripted Mode 2 caller (BEN-39 P10)** is a separate harness in [scripted/](scripted/README.md): it plays the agent side of the agent routes for scored cases 1 to 33, and, with `--transport mcp` (BEN-39 M3), cases 1 to 34 through the MCP facade. It shares no code with this file's two-arm comparison. **The unscored demo driver (BEN-39 M4)**, whose agent is a scripted SYNTHETIC agent with its own listed ES256 key (A1741; no model), and its runbook are in [demo/](demo/README.md).
+
 ## The declaration
 
 A third-party agent: `{"agent_id": "...", "version": "...", "kind": "THIRD_PARTY", "image": "registry/name@sha256:<64 hex>", "args": ["..."]}`. The scripted stand-in alone may instead use `"kind": "SCRIPTED_STAND_IN", "command": ["/absolute/program", "arg"]`, a host process. A declaration has no other member: there is no way to ask for a mount, a network, an environment value or a privilege. What it says is declared, not observed: the harness cannot tell who wrote an image. A stand-in run is always NOT_RUN. Put no secret in `args`.

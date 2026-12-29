@@ -77,7 +77,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-agent-ingress-up bench-agent-mcp-up bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -343,10 +343,24 @@ bench-soak:
 	$(MAKE) bench-up BENCH_OVERLAY="$(SOAK_OVERLAY)" BENCH_TENANTS="$(SOAK_TENANTS)" BENCH_PROFILES="--profile vellum" NOEMA_BENCH_MODES=1 NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json NOEMA_BENCH_OPS=1
 	$(BENCH_ENV) $(SOAK_COMPOSE) exec -T bench-runner python -m benchmark.governed.soak --seed $(SOAK_SEED) --n $(SOAK_N) --readyz-url http://core:8080/readyz --api-url http://core:8080 --session-dir $(SOAK_SESSION_DIR) --ready-timeout-s 120 --out /bench-out/soak.md --truth-url http://mock-ledger:8097 --truth-credential-file /creds/gw1/mock-ledger/token --control-url http://mock-ledger:8097 --control-credential-file /creds/gw1/mock-ledger/token --agent-key-file $(SOAK_AGENT_KEY_FILE) --agent-kid $(SOAK_AGENT_KID) --audience $(SOAK_AUDIENCE) --tenant-id $(SOAK_TENANT)
 
+# BEN-39 P10 (A1730, A1684): the bench stack with Mode 2 mounted (deploy/compose/bench-agent-ingress.yml). The key-list directory is made first, because the core's
+# bind of it never creates a host path; the scripted harness writes the lists into it. Everything else is bench-up's.
+bench-agent-ingress-up:
+	mkdir -p $(BENCH_OUT)/agent-keys
+	$(MAKE) bench-up BENCH_OVERLAY="$(BENCH_OVERLAY) -f deploy/compose/bench-agent-ingress.yml"
+
 # A2253 (as bench-gw1-stack.yml does, A1346, A1351): the kit measures the governed writes against the mocks it starts itself, and the ops route takes what it measured. Before that no governed write is granted. Not as root: PostgreSQL refuses it.
 bench-gw1-qualify:
 	$(or $(BENCH_PYTHON),python3) -m benchmark.connector_kit.qualify_gw1 --out $(BENCH_OUT)/qualification.json
 	$(BENCH_ENV) $(BENCH_COMPOSE) --profile gw1-post run --rm --no-deps gw1-qualification-post
+
+# BEN-39 M2 (A1743, A2114): the same, with the MCP facade (deploy/compose/bench-agent-mcp.yml). The Mode 2 TLS material is made fresh first (deploy/compose/mode2_tls_local.sh: one
+# run, at most 24 hours, each file then mounted into one container). The MCP revision has no default (the M1 [OPEN]): give NOEMA_MCP_PROTOCOL_VERSION, or the stack does not start.
+bench-agent-mcp-up:
+	@test -n "$(NOEMA_MCP_PROTOCOL_VERSION)" || { echo "bench-agent-mcp-up: NOEMA_MCP_PROTOCOL_VERSION is required (the MCP revision is the M1 [OPEN]; no default)" >&2; exit 2; }
+	sh deploy/compose/mode2_tls_local.sh
+	mkdir -p $(BENCH_OUT)/agent-keys
+	$(MAKE) bench-up BENCH_OVERLAY="$(BENCH_OVERLAY) -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-mcp.yml"
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down
