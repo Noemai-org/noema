@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
+	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 type outageStub struct{}
@@ -28,12 +29,12 @@ func TestTheAdapterGivesItsWriterTheOutagePort(t *testing.T) {
 	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
 		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, RateLimits: noRateLimits, TxTimeout: time.Second}
 	a, err := NewRecorderAdapter(cfg)
-	if err != nil || a.writer.Outage != nil {
-		t.Fatalf("with no port: %v, writer port %v", err, a.writer.Outage)
+	if err != nil || a.writer.(*recorder.Writer).Outage != nil {
+		t.Fatalf("with no port: %v, writer port %v", err, a.writer.(*recorder.Writer).Outage)
 	}
 	cfg.Outage = outageStub{}
 	a, err = NewRecorderAdapter(cfg)
-	if err != nil || a.writer.Outage != (outageStub{}) {
-		t.Fatalf("with a port: %v, writer port %v", err, a.writer.Outage)
+	if err != nil || a.writer.(*recorder.Writer).Outage != (outageStub{}) {
+		t.Fatalf("with a port: %v, writer port %v", err, a.writer.(*recorder.Writer).Outage)
 	}
 }
