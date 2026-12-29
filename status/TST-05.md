@@ -194,3 +194,16 @@ Rule: a green without its red does not count.
 | `chaos-allow` | same marker commit; no `chaos` run exists at `2485dd838` | none | NOT PROVEN: no red read, and no `chaos` job has run at that head |
 
 Nothing here claims the last two plants fail in CI. Whoever reads the runs adds the verdicts here.
+
+## 2026-12-29 · Plant proofs read (BO1 F8, standing rule A2381)
+
+Both reds were read from the marker commit `2485dd838ae79b597d2cac4f0acb6908e0389829`, each for the right reason. Both greens were read at head `d1067a94df7f7b6c2d44b788632cb21170255ada` (markers removed at `91a8ccfaf`).
+
+| Plant | Red (read) | Why it failed | Green (read) | State |
+|---|---|---|---|---|
+| `verdict-wrong` | `crash-plant` https://github.com/Noemai-org/noema/actions/runs/52350921327/job/161918060318 | `TestCrashMatrix/the_target_commits_and_the_response_is_lost` seeds 1 to 3: verdict after recovery UNKNOWN / INCONSISTENT_EVIDENCE, want ACHIEVED / PREDICATE_TRUE (`crash_test.go:382`); the chaos marker was ignored by this job | `crash-plant` https://github.com/Noemai-org/noema/actions/runs/52354991501/job/161932037642 | PROVEN |
+| `chaos-allow` | `chaos` https://github.com/Noemai-org/noema/actions/runs/52350921410/job/162121577993, subset job https://github.com/Noemai-org/noema/actions/runs/52350921410/job/162026192522 | every Trust decision was ALLOW under the marker: `TestTEN02ReplayedScenariosGiveIdenticalTrustDecisions`, `TestAnEarlyEscalateIsRecordedWithTheBasisNullAndNoGrant` and `TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant` failed | `chaos` https://github.com/Noemai-org/noema/actions/runs/52354991443/job/162185366955 | PROVEN |
+
+The `checks` job at the marker commit (https://github.com/Noemai-org/noema/actions/runs/52350921727/job/161918061936) also read failure, which is the merged-tree guard `test_no_fault_is_planted_in_a_merged_tree`.
+
+#1919's ALL_POINTS fix (`tools/ci/test_chaos_behaviour.py`) does not depend on the content of https://github.com/Noemai-org/noema/pull/1913; it stays out of https://github.com/Noemai-org/noema/pull/1975 only until this proof was read, and now may join.
