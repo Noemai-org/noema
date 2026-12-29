@@ -98,7 +98,7 @@ func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, exp E
 	if exp.TenantID == "" || exp.ApproverID == "" || ap.TenantID != exp.TenantID || ap.SubjectID != exp.ApproverID {
 		return "", ErrEvidenceSubject
 	}
-	if req.Requirement == requirementSelf {
+	if req.Requirement == RequirementSelf {
 		if exp.ApproverID != req.RequesterID {
 			return "", ErrEvidenceSubject
 		}

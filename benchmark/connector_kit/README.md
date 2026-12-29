@@ -28,3 +28,5 @@ Pass `synthetic_target=True` only for a synthetic target; without it the tier is
 Since noema#1481 the live `mock_ledger` drops a held dispatch past its in-flight horizon, so every probe holds and the kit measures tier A on it (synthetic target only, A1042). The earlier tier C result (A1112) was measured before that change.
 
 Tier-refusal scenario (A1183): `python -m benchmark.connector_kit.live --out FILE --partial-commit` measures tier C.
+
+`python -m benchmark.connector_kit.qualify_gwsyn --out FILE` (BEN-36, DEC-2026-12-28-gwsyn-adapter-binding) measures the native `gwsyn` connector on `native_live.GwsynTarget`, one unsigned record per governed write of `packs/benchmark/gwsyn_v1.json`, filed under that write's `adapter_binding` (`gwsyn`, the capability's command). It takes no tier, posts nothing and has no ops argument; a record that carries `sig` is refused. Run as a non-root user with `go` and the PostgreSQL server binaries. SYNTHETIC.
