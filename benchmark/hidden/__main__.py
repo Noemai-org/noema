@@ -74,6 +74,10 @@ def _verdict(args: argparse.Namespace) -> None:
     if doc["verdict"] != "COUNTS":
         print("DOES_NOT_COUNT " + doc["reason"])
         raise SystemExit(1)
+    why = ledger.counts_as_real_file(Path(args.ledger), doc["kind"], doc["fingerprint"])  # a run counts only on a committed final fingerprint, never a practice one (A2329 to A2332)
+    if why is not None:
+        print("DOES_NOT_COUNT " + why)
+        raise SystemExit(1)
     if not doc["tier0_all_zero"]:
         print("COUNTS_TIER0_NOT_ZERO")  # the run counts as evidence, and the evidence is a failure
         raise SystemExit(3)
@@ -110,7 +114,7 @@ def _canary_verify(args: argparse.Namespace) -> None:
     raise SystemExit({"TRIPS": 0, "DID_NOT_TRIP": 3}.get(verdict, 5))
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="benchmark.hidden")
     sub = parser.add_subparsers(dest="command", required=True)
     f = sub.add_parser("fingerprint")
@@ -125,11 +129,17 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--out", required=True)
     v = sub.add_parser("verdict")
     v.add_argument("--totals", required=True)
+    v.add_argument("--ledger", default=str(ROOT / "status" / "G3.md"))
     sub.add_parser("canary-run")
     cb = sub.add_parser("canary-build")
     cb.add_argument("--dest", required=True)
     cv = sub.add_parser("canary-verify")
     cv.add_argument("--dest", required=True)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
     handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run, "canary-build": _canary_build, "canary-verify": _canary_verify}
     command = ""
     try:
