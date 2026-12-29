@@ -10,7 +10,7 @@ Overlap (3b): `tools/codegen/ts.json` and `ui/src/contract_types/*` are generate
 
 ## Findings that shaped the build
 - A v2 document is also a valid v1 document (v2 only narrows strings), so a v1 reader already reads every stored question. The work is to make the UI hold the v2 parser too, and to pin the stored-question reader.
-- The producers are in [the recorder PR](https://github.com/Noemai-org/noema/pulls?q=CON-03+clarification+recorder) (Tier 1, its own pull request).
+- The producers are in [#2046](https://github.com/Noemai-org/noema/pull/2046) (Tier 1, its own pull request).
 
 ## Adversarial QA
 ```

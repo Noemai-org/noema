@@ -38,5 +38,5 @@ test("major 2 refuses the digit runs that major 1 let through; major 1 still rea
     assert.throws(() => PARSERS["clarification.v2"](label(text)), ContractError, text);
   }
   assert.doesNotThrow(() => PARSERS["clarification.v1"](label("Account ٢١٤٤٥ today")));
-  for (const text of ["NGN 20,000,000 at 07:12", "Account ending 2144", "Total 12,345"]) assert.doesNotThrow(() => PARSERS["clarification.v2"](label(text)), text);
+  for (const text of ["UAA 20,000,000 at 07:12", "Account ending 2144", "Total 12,345"]) assert.doesNotThrow(() => PARSERS["clarification.v2"](label(text)), text);
 });

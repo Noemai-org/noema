@@ -46,7 +46,7 @@ func TestAStoredQuestionWrittenUnderMajorOneIsStillReadAndAnUnknownMemberIsRefus
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := strings.Replace(string(raw), "NGN 20,000 at 07:12", "NGN 20,000 at 07:12 ref \u0662\u0661\u0664\u0664\u0665", 1)
+	old := strings.Replace(string(raw), "at 07:12", "at 07:12 ref \u0662\u0661\u0664\u0664\u0665", 1)
 	if old == string(raw) {
 		t.Fatal("the label was not found")
 	}
