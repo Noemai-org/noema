@@ -4,7 +4,10 @@
 Usage: go list ./... | go_shards.py --shards N --index I [--weights go_shard_weights.json]   (prints the packages of shard I, space-separated)
 
 Longest-processing-time first: packages are sorted by weight (seconds, from the weights file; unknown packages count 2) and each goes to the currently lightest shard, ties broken by
-name, so the result does not depend on input order. Every package lands in exactly one shard: the weights only decide the balance, never what runs."""
+name, so the result does not depend on input order. Every package lands in exactly one shard: the weights only decide the balance, never what runs.
+
+A shard prints its packages longest first (then by name). `go test` starts the packages of one command in the order they are listed, a few at a time, so a long package that is listed by name
+late (`platform/db`, 306 s on main) starts late and is the last to finish; started first it overlaps the short ones. The order changes when a package starts, never whether it runs."""
 import argparse
 import json
 import sys
@@ -25,7 +28,7 @@ def shard(packages, shards, index, weights):
         loads[i] += weight(p)
         if i == index:
             mine.append(p)
-    return sorted(mine)
+    return sorted(mine, key=lambda p: (-weight(p), p))
 
 
 def main():
