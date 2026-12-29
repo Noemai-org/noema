@@ -34,7 +34,7 @@ func AuthorizeStep(cfg *Config, caps Caps, p Path, now time.Time) (Binding, erro
 	}
 	eff, _ := Effective(cfg.Active(now), caps)
 	if !BehaviourOf(eff).IssuesGrants {
-		return Binding{}, refuse(CodeModeInsufficient, "the mode in force for this capability allows no write")
+		return Binding{}, &Refusal{Code: CodeModeInsufficient, Reason: "the mode in force for this capability allows no write", InForce: eff}
 	}
 	if BehaviourOf(eff).RequiresApproval && !(p.Confirmed && p.NamedApprover) {
 		return Binding{}, refuse(CodeApprovalRequired, "in ASSISTED every action needs its named approver's approval")

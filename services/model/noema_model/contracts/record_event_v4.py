@@ -7,11 +7,12 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PlanId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1Semver, CommonV1SlotName, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
+from .common_v1 import CommonV1ClarificationId, CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PlanId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1Semver, CommonV1SlotName, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
 from .customer_answer_v1 import CustomerAnswerV1
-from .enums_v3 import EnumsV3Verdict
+from .enums_v3 import EnumsV3DecisionOutcome, EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
+from .mode_config_v1 import ModeConfigV1WriteMode
 
 class RecordEventV4ApprovalSignature(ContractModel):
     """Trust's Ed25519 signature of the approval facts, in the envelope every signed object has (common.v1 Sig), with the key ID and the value narrowed to the form Trust signs with: an Ed25519 key of the identity trust, and ... Source: record-event.v4.json#$defs/ApprovalSignature"""
@@ -79,6 +80,10 @@ class RecordEventV4ConnectorQualifiedPayloadTier(StrEnum):
     A = 'A'
     B = 'B'
     C = 'C'
+
+
+# RecordEventV4DecisionMadePayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v4.json#$defs/DecisionMadePayload/properties/reason_codes/items
+RecordEventV4DecisionMadePayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV4DispatchAttemptedServedPayload(ContractModel):
@@ -404,6 +409,7 @@ class RecordEventV4RecordEventType(StrEnum):
     TRUST_REFUSED = 'TRUST_REFUSED'
     HANDOFF_OPENED = 'HANDOFF_OPENED'
     POLICY_NO_RULE_MATCHED = 'POLICY_NO_RULE_MATCHED'
+    SIGNING_OUTAGE_RECOVERED = 'SIGNING_OUTAGE_RECOVERED'
 
 
 class RecordEventV4RevalidationFailedPayload(ContractModel):
@@ -433,10 +439,26 @@ class RecordEventV4SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
     ANCHOR_CORRECTED = 'ANCHOR_CORRECTED'
     TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+    PRINCIPAL_REFUSED = 'PRINCIPAL_REFUSED'
 
 
 # RecordEventV4ShownText. Source: record-event.v4.json#$defs/ShownText
 RecordEventV4ShownText: TypeAlias = str
+
+
+# RecordEventV4SigningOutageId. Source: record-event.v4.json#$defs/SigningOutageId
+RecordEventV4SigningOutageId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Asgo_[0-7][0-9A-HJKMNP-TV-Z]{25}\\Z')]
+
+
+class RecordEventV4SigningRefusedCounts(ContractModel):
+    """A closed map from the classes of work that signing refused to how many were refused: GRANT_ISSUANCE, DECISION_RECORD_SIGNING, RECEIPT_SIGNING and RECORD_APPEND_SIGNING (the classes the core has; a new class is a new m... Source: record-event.v4.json#$defs/SigningRefusedCounts"""
+
+    model_config = ConfigDict(extra="forbid")
+    grant_issuance_: Annotated[int, Field(ge=1)] | None = Field(alias='GRANT_ISSUANCE', default=None)
+    decision_record_signing_: Annotated[int, Field(ge=1)] | None = Field(alias='DECISION_RECORD_SIGNING', default=None)
+    receipt_signing_: Annotated[int, Field(ge=1)] | None = Field(alias='RECEIPT_SIGNING', default=None)
+    record_append_signing_: Annotated[int, Field(ge=1)] | None = Field(alias='RECORD_APPEND_SIGNING', default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['DECISION_RECORD_SIGNING', 'GRANT_ISSUANCE', 'RECEIPT_SIGNING', 'RECORD_APPEND_SIGNING', 'decision_record_signing_', 'grant_issuance_', 'receipt_signing_', 'record_append_signing_'])
 
 
 class RecordEventV4SlaEvaluatedPayloadLabel(StrEnum):
@@ -553,6 +575,26 @@ class RecordEventV4ConnectorQualifiedPayload(ContractModel):
     qualified_at: CommonV1Timestamp
     valid_until: CommonV1Timestamp
     qualification_hash: CommonV1Hash
+
+
+class RecordEventV4DecisionMadePayload(ContractModel):
+    """The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.16 of record-event.v4 (AGENT... Source: record-event.v4.json#$defs/DecisionMadePayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    decision_outcome: EnumsV3DecisionOutcome
+    reason_codes: list[RecordEventV4DecisionMadePayloadReasonCodesItem] | None = Field(default=None)
+    sig_key_id: Annotated[str, StringConstraints(pattern='\\Atrust\\.ed25519\\.[1-9][0-9]{0,5}\\Z')] | None = Field(default=None)
+    policy_id: CommonV1PackId | None = Field(default=None)
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    disposition_decision_id: CommonV1DecisionId | None = Field(default=None)
+    confirmation_event_id: CommonV1ConfirmationEventId | None = Field(default=None)
+    confirmation_binding_hash: CommonV1Hash | None = Field(default=None)
+    clarification_id: CommonV1ClarificationId | None = Field(default=None)
+    confirmation_request_id: CommonV1ConfirmationRequestId | None = Field(default=None)
+    write_needed: bool | None = Field(default=None)
+    mode: ModeConfigV1WriteMode | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'confirmation_binding_hash', 'confirmation_event_id', 'confirmation_request_id', 'disposition_decision_id', 'mode', 'policy_id', 'policy_version', 'reason_codes', 'sig_key_id', 'write_needed'])
 
 
 class RecordEventV4EffectFindingPayload(ContractModel):
@@ -775,6 +817,16 @@ class RecordEventV4RecoveryRequestedServedPayload(ContractModel):
     reason: RecordEventV4VerifierReason
 
 
+class RecordEventV4SigningOutageRecoveredPayload(ContractModel):
+    """The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.18 of record-event.v4 (AGENT-15). A signing outage is ... Source: record-event.v4.json#$defs/SigningOutageRecoveredPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    outage_id: RecordEventV4SigningOutageId
+    started_at: CommonV1Timestamp
+    ended_at: CommonV1Timestamp
+    refused: RecordEventV4SigningRefusedCounts
+
+
 class RecordEventV4SlaEvaluatedPayload(ContractModel):
     """The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve... Source: record-event.v4.json#$defs/SlaEvaluatedPayload"""
 
@@ -885,6 +937,7 @@ RecordEventV4CircuitStateChangedPayload.model_rebuild()
 RecordEventV4ConfirmationApproval.model_rebuild()
 RecordEventV4ConfirmationReceivedPayload.model_rebuild()
 RecordEventV4ConnectorQualifiedPayload.model_rebuild()
+RecordEventV4DecisionMadePayload.model_rebuild()
 RecordEventV4DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV4EffectFindingPayload.model_rebuild()
 RecordEventV4EffectSlotAppliedPayload.model_rebuild()
@@ -913,6 +966,8 @@ RecordEventV4ReceiptServedPayload.model_rebuild()
 RecordEventV4RecordEvent.model_rebuild()
 RecordEventV4RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV4RevalidationFailedPayload.model_rebuild()
+RecordEventV4SigningOutageRecoveredPayload.model_rebuild()
+RecordEventV4SigningRefusedCounts.model_rebuild()
 RecordEventV4SlaEvaluatedPayload.model_rebuild()
 RecordEventV4TripwireFiredPayload.model_rebuild()
 RecordEventV4TrustRefusedNoIntentPayload.model_rebuild()

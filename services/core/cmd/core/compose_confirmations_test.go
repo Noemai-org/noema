@@ -108,7 +108,7 @@ func TestReadyzNamesTheKeySettingsTheConfirmationRouteIsMissing(t *testing.T) {
 		"both":         {envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"}, nil},
 	} {
 		var c Components
-		if err := buildConfirmationRoute(context.Background(), osEnv(tc.env), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), nil, nil, &c); err != nil {
+		if err := buildConfirmationRoute(context.Background(), osEnv(tc.env), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), nil, nil, func(context.Context, Env, map[string]*pgxpool.Pool, string) error { return nil }, &c); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if strings.Join(c.ConfirmationsUnbuilt, ",") != strings.Join(tc.want, ",") {

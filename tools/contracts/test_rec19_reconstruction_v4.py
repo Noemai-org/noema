@@ -40,6 +40,8 @@ BOUND = {
     "TRUST_REFUSED": "TrustRefusedServedPayload",  # minor 4.11 (A205); the union of its three forms at 4.15 (A2156)
     "SLA_EVALUATED": "SlaEvaluatedPayload",  # minor 4.12 (A1862, A1887)
     "PLAN_CREATED": "PlanCreatedPayload", "CONFIRMATION_RECEIVED": "ConfirmationReceivedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedServedPayload",  # minor 4.14 (A1956, TRU-15, A1957); the union of its two forms at 4.15 (A2157)
+    "DECISION_MADE": "DecisionMadePayload",  # minor 4.16 (A2026)
+    "SIGNING_OUTAGE_RECOVERED": "SigningOutageRecoveredPayload",  # minor 4.18 (A2133)
 }
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
