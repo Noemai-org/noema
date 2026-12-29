@@ -4,10 +4,13 @@
 name: core-frozen-diff
 on:
   pull_request:
+    # A2404: `edited` re-runs the job when the pull request's body, title or base is changed (the default types are opened, synchronize and reopened). The steps and what they check are the same for every type.
+    # An edit has its own concurrency group (below, as pr-base-guard and regression-link have), so it never cancels the run of the current commit and a push never cancels an edit's run.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read

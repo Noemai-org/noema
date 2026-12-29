@@ -359,7 +359,10 @@ class Workflow(unittest.TestCase):
         for kept in ("The core is byte-identical", "Scope (A1053)", "Is this change pack-only?", "Build the core binary after the packs run, and compare"):
             self.assertTrue(any(n.startswith(kept) for n in names), kept)
         # the steps that judge a pull request still run for every type of event, none is limited to one action
-        self.assertNotIn("github.event.action", self.TEXT)
+        # an edit has its own concurrency group: it cannot cancel the run of the current commit (tools/ci/test_workflow_concurrency.py), and the cancel-in-progress rule stays pull-request only
+        self.assertIn("-${{ github.event.action == 'edited' && 'metadata' || 'code' }}", doc["concurrency"]["group"])
+        self.assertEqual("${{ github.event_name == 'pull_request' }}", doc["concurrency"]["cancel-in-progress"])
+        self.assertEqual(1, self.TEXT.count("github.event.action"))
 
     def test_the_conformance_packs_run_with_the_fin_pack_and_every_conformance_file(self) -> None:
         self.assertIn("packs/conformance/*.json", self.TEXT)
