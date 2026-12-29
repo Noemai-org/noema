@@ -47,7 +47,7 @@ class Build(unittest.TestCase):
     def test_a_link_that_is_not_a_check_run_is_not_evidence(self) -> None:
         """A pull request link, a commit link or a bare run number does not make PASS."""
         for evidence in ("https://github.com/Noemai-org/noema/pull/1975", "https://github.com/Noemai-org/noema/commit/abc1234", "run 52552478483",
-                         "https://example.com/actions/runs/1", "https://github.com/Noemai-org/noema/actions/runs/abc"):
+                         "https://example.com/actions/runs/1", "https://example.com/o/r/actions/runs/1", "http://github.com.evil.test/o/r/actions/runs/1", "https://github.com/Noemai-org/noema/actions/runs/abc"):
             with self.subTest(evidence=evidence):
                 rows = parse_checklist(f"| 1 | c | PASS | {evidence} |\n")
                 self.assertIn("| OPEN |", build(rows))
