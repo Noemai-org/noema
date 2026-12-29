@@ -161,7 +161,7 @@ class TheRecordSaysWhatIsStillOpen(unittest.TestCase):  # SR2 finding 4: heads a
 class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail, against the real Record path
     def test_every_fault_targets_text_that_is_in_the_tree_exactly_once(self) -> None:
         self.assertGreaterEqual(len(rpf.FAULTS), 9)
-        self.assertEqual(len(rpf.FAULTS), 9, "ten faults were planted; one is recorded as NOT PROVED, so nine are")
+        self.assertEqual(len(rpf.FAULTS), 10, "ten faults were planted and all ten are proved (the writer-identity test closed the tenth)")
         for name, f in rpf.FAULTS.items():
             text = (ROOT / "services/core" / f.path).read_text(encoding="utf-8")
             self.assertEqual(text.count(f.old), 1, name)
@@ -174,6 +174,15 @@ class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail,
         names = " ".join(rpf.FAULTS)
         for word in ("forged", "tail", "chain_break", "truncat", "anchor_comparison", "publisher"):
             self.assertIn(word, names)
+
+    def test_the_writer_identity_fault_is_proved_by_its_own_required_test_and_is_no_longer_an_open_item(self) -> None:
+        name, test = "wrong_writer_identity_accepted", "TestAnEventSignedByAnotherEmittersRealKeyIsRefused"
+        self.assertIn(name, rpf.FAULTS)
+        self.assertNotIn(name, rpf.UNPROVED)
+        self.assertIn(test, rp.REQUIRED)
+        self.assertEqual(rpf.FAULTS[name].expect, (test,))
+        self.assertFalse(any(name in item or "another emitter" in item for item in rp.OPEN_ITEMS), "the writer identity is proved; it is not an open item")
+        self.assertIn(f"          - {name}\n", (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8"))
 
     def test_the_workflow_matrix_is_exactly_the_proved_faults_and_an_unproved_fault_is_named_as_open(self) -> None:
         text = (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8")
