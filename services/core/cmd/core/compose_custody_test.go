@@ -237,3 +237,75 @@ func TestACustodyLapseIsAlertedOnTheTenantsOwnRecordAndNamesNoValue(t *testing.T
 		t.Error("alerts were built with no deadline")
 	}
 }
+
+// A2146 through the composition: the ceiling is read from the settings and the creation time from signing_key, so a key registered exactly one ceiling ago stands, one second past does not, and a clock that
+// jumps back to before the key was registered is not a fresh key. Another tenant's anchor is no anchor of this one.
+func TestTheCeilingIsExactThroughTheCompositionAndAClockJumpIsNoFreshKey(t *testing.T) {
+	admin, dsn := migratedDatabase(t)
+	for _, tn := range []string{"ten_cust", "ten_other"} {
+		if _, err := admin.Exec(tiDeadline(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recordsig.All(t, admin, "ceiling", nil)
+	var created time.Time
+	if err := admin.QueryRow(tiDeadline(t), `SELECT registered_at FROM signing_key WHERE key_id = 'core-trust.ed25519.1'`).Scan(&created); err != nil {
+		t.Fatal(err)
+	}
+	login := testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_cust")
+	ceiling := 90 * 24 * time.Hour
+	plant := func(tenant string, at time.Time) {
+		t.Helper()
+		if _, err := admin.Exec(tiDeadline(t), `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at)
+			VALUES ($1, $2, 'OK', 5, 'OK', 1, 0, 5, $2)`, tenant, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	judge := func(clk clock.Clock) error {
+		t.Helper()
+		f, err := custodyFactsOf(custodyIn{Env: custodyEnv(map[string]string{EnvCustodyIdentities: "core-trust"}), Clock: clk, Signers: map[string]signer.Signer{"core-trust": managedDouble{"core-trust.ed25519.1"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := login.Begin(tiDeadline(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(tiDeadline(t)) }()
+		in, err := f.Facts(tiDeadline(t), tx, "ten_cust")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keycustody.Refusal(false, in)
+	}
+	// ascending, so that the newest verification the status reads is always the one planted for this step
+	for _, step := range []struct {
+		name string
+		age  time.Duration
+		held bool
+	}{{"the clock jumped back to before the key was registered", -time.Second, false}, {"one second before the ceiling", ceiling - time.Second, true}, {"exactly at the ceiling", ceiling, true},
+		{"one second past the ceiling", ceiling + time.Second, false}} {
+		clk := clock.NewManual(created.Add(step.age))
+		plant("ten_cust", clk.Now().Add(-time.Minute))
+		err := judge(clk)
+		switch {
+		case step.held && err != nil:
+			t.Errorf("%s: %v; want GOVERNED to stand", step.name, err)
+		case !step.held && !errors.Is(err, keycustody.ErrNoRotation):
+			t.Errorf("%s: %v; want ErrNoRotation", step.name, err)
+		}
+	}
+	// wrong tenant: the anchor that is current is another tenant's
+	clk := clock.NewManual(created.Add(ceiling + 48*time.Hour))
+	plant("ten_other", clk.Now().Add(-time.Minute))
+	f, _ := custodyFactsOf(custodyIn{Env: custodyEnv(map[string]string{EnvCustodyIdentities: "core-trust", EnvCustodyKeyCeilingDays: "365"}), Clock: clk, Signers: map[string]signer.Signer{"core-trust": managedDouble{"core-trust.ed25519.1"}}})
+	tx, err := login.Begin(tiDeadline(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(tiDeadline(t)) }()
+	in, err := f.Facts(tiDeadline(t), tx, "ten_cust")
+	if err != nil || !errors.Is(keycustody.Refusal(false, in), keycustody.ErrNotAnchored) {
+		t.Errorf("another tenant's current anchor held this tenant's custody: %v %v", err, keycustody.Refusal(false, in))
+	}
+}

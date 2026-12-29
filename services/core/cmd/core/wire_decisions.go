@@ -87,6 +87,8 @@ type decisionInputs struct {
 	Unopenable *unopenableHandoffs
 	// TenantPacks are the packs of each tenant's set (GW1, A1359): a handoff about no capability is open when any of them is live (EXE-18, A2121). A nil one could not be decoded. Empty for the process's one pack.
 	TenantPacks map[string][]*trustpack.Pack
+	// Custody is the source of the key-custody facts (SEC-24; A2017, A2131), composed from the settings of the key custody. Nil: none is composed and a real tenant's GOVERNED reads ASSISTED.
+	Custody modegate.CustodyFacts
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
@@ -303,12 +305,20 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	}
 	cfg.Unopenable = in.Unopenable
 	cfg.Handoffs = handoffbind.Binder{} // EXE-18: each ESCALATE is bound to the tenant's handoff setting
-	gate, err := modeGateOf(in.Pack, in.Clock)
+	var custody *custodyWiring
+	if in.Custody != nil { // A2017: the key custody, asked at grant issuance and when a handoff names the mode; none composed means every real tenant's GOVERNED reads ASSISTED
+		alerts, err := newCustodyAlerts(custodyAlertsIn{Begin: in.Begin, Appender: cfg.Appender, Timeout: cfg.TxTimeout})
+		if err != nil {
+			return trustport.RecorderConfig{}, nil, err
+		}
+		custody = &custodyWiring{Facts: in.Custody, Alerts: alerts}
+	}
+	gate, err := modeGateWith(in.Pack, in.Clock, custody)
 	if err != nil { // TRU-21: no Recorder is built without the mode gate
 		return trustport.RecorderConfig{}, nil, err
 	}
 	cfg.Modes = gate
-	if cfg.HandoffModes, err = handoffGateOf(gate, in.TenantPacks, in.Clock); err != nil { // EXE-18: an ESCALATE names the mode in force, by the same rules
+	if cfg.HandoffModes, err = handoffGateOf(gate, in.TenantPacks, in.Clock, custody); err != nil { // EXE-18: an ESCALATE names the mode in force, by the same rules
 		return trustport.RecorderConfig{}, nil, err
 	}
 	cfg.Holds = modegate.HoldRecorder{Appender: cfg.Appender} // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"os"
 	"path/filepath"
 	"sort"
@@ -116,6 +117,8 @@ func memEnv(t *testing.T, trustKeys string, tg *rcvTarget) Env {
 		"NOEMA_TRUST_GRANT_LIFETIME_MS": "600000", "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000", "NOEMA_TRUST_TX_TIMEOUT_MS": "10000", EnvTrustKeyDir: trustKeys, EnvTrustKeyMaxActive: "1",
 		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
+		// A2017: a real tenant's GOVERNED stands only on a held key custody; the settings are the test's, SYNTHETIC, and none is the Founder's value
+		EnvCustodyIdentities: "core-trust", EnvCustodyRotationDays: "60", EnvCustodyKeyCeilingDays: "90", EnvCustodyAnchorIntervalS: "3600", EnvCustodyAnchorToleranceS: "7200", EnvCustodyStatusTimeoutMS: "5000",
 	}
 	governedTargetsOf(t, e)
 	raw, err := os.ReadFile(e[effectsource.EnvTargetsFile])
@@ -183,6 +186,8 @@ func newMemWorld(t *testing.T) *memWorld {
 	records := memRecordReads{w.pools["record_read"]}
 	logins := map[string]*pgxpool.Pool{memTenant: w.pools["trust_rw"]}
 	in.Env, in.Clock, in.Tenants, in.Pools, in.RecordReads = env, clk, []string{memTenant}, logins, records
+	in.CustodySigners = map[string]signer.Signer{"core-trust": managedDouble{"core-trust.ed25519.1"}} // the one stand-in: no managed key service is in this world
+	plantAnchors(t, admin, memStart, memTenant)
 	in.ListEntities = nil    // the shipped pack reads no list
 	in.OwnershipReader = nil // the real adapters, over one HTTP stand-in that serves the principal's one transaction
 	in.Read = ccSource(t, memTenant, &ccStandIn{rows: map[string][]map[string]any{memPrincipal: {ccRow(memSubject, memTime(-24*time.Hour))}}})

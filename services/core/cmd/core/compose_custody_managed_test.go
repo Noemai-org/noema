@@ -54,7 +54,7 @@ func newManagedRig(t *testing.T) *managedRig {
 }
 
 func (r *managedRig) in(published bool, identity string) managedSignerIn {
-	return managedSignerIn{Settings: r.s, Deps: r.deps, Identity: identity, Registry: r.registry, ProbeKind: sigverify.GrantV2,
+	return managedSignerIn{Settings: r.s, Deps: r.deps, Identity: identity, Registry: r.registry, ProbeKind: sigverify.RecordEventV1,
 		Published: func(keyID string) (ed25519.PublicKey, bool) {
 			return r.pub, published && keyID == "core-trust.ed25519.1"
 		}}

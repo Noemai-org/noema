@@ -270,7 +270,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate, err := modeGateOf(decPack(t), w.clk)
+	gate, err := modeGateWith(decPack(t), w.clk, heldCustody(t, w.admin, confTenant)) // A2017: a real tenant's GOVERNED stands only on a held key custody
 	if err != nil {
 		t.Fatal(err)
 	}

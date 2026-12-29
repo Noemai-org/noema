@@ -62,6 +62,7 @@ func newPackModeWorld(t *testing.T, extra ...routedPack) *packModeWorld {
 			t.Fatal(err)
 		}
 	}
+	held := heldCustody(t, admin, "ten_aa", "ten_bb")
 	router, reg, _ := packInputsFixture(t)
 	for _, rp := range extra {
 		router.tenants["ten_aa"].packs[rp.Ref] = rp
@@ -81,6 +82,7 @@ func newPackModeWorld(t *testing.T, extra ...routedPack) *packModeWorld {
 		if err != nil {
 			t.Fatal(err)
 		}
+		di.Custody = held.Facts // A2017: a real tenant's GOVERNED stands only on a held key custody
 		cfg, missing, err := decisionRecorderConfig(di)
 		if err != nil || len(missing) > 0 {
 			t.Fatalf("%s: %v, %v", p.ref, err, missing)

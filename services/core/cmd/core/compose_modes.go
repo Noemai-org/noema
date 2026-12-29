@@ -18,6 +18,18 @@ const policyModeCap = modegate.PolicyModeCap
 // modeGateOf builds the Trust side of the mode gate (TRU-21; REQ-TRU-017) from the loaded pack: the pack's registry caps a capability, and the descriptor of a governed write names the connector
 // command whose qualification caps it. A pack that cannot give its registry is an error: nothing is composed without the gate (fail closed).
 func modeGateOf(pack *trustpack.Pack, clk clock.Clock) (*modegate.TrustGate, error) {
+	return modeGateWith(pack, clk, nil)
+}
+
+// custodyWiring is the key-custody check of a gate (SEC-24; A2017, A2131): the source of its facts and the alert of a lapse. Nil composes a gate with none, and a gate with none treats a real tenant's
+// GOVERNED capability as ASSISTED, never as GOVERNED.
+type custodyWiring struct {
+	Facts  modegate.CustodyFacts
+	Alerts modegate.LapseAlerter
+}
+
+// modeGateWith is modeGateOf with the key custody the gate asks at grant issuance and when a handoff names the mode in force.
+func modeGateWith(pack *trustpack.Pack, clk clock.Clock, custody *custodyWiring) (*modegate.TrustGate, error) {
 	reg, err := pack.Registry()
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the mode gate needs the pack's registry: %w", err)
@@ -46,11 +58,16 @@ func modeGateOf(pack *trustpack.Pack, clk clock.Clock) (*modegate.TrustGate, err
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the mode gate: %w", err)
 	}
+	if custody != nil {
+		if gate, err = gate.WithCustody(custody.Facts, custody.Alerts); err != nil {
+			return nil, fmt.Errorf("cmd/core: the mode gate's key custody: %w", err)
+		}
+	}
 	return gate, nil
 }
 
 // handoffGateOf is the mode a handoff names (EXE-18; A2121): the pack's own gate for one of its capabilities, and every pack of the tenant's set for a handoff about none.
-func handoffGateOf(own *modegate.TrustGate, packs map[string][]*trustpack.Pack, clk clock.Clock) (*modegate.HandoffGate, error) {
+func handoffGateOf(own *modegate.TrustGate, packs map[string][]*trustpack.Pack, clk clock.Clock, custody *custodyWiring) (*modegate.HandoffGate, error) {
 	set := make(map[string][]*modegate.TrustGate, len(packs))
 	var unread []string
 	for tenant, of := range packs {
@@ -59,7 +76,7 @@ func handoffGateOf(own *modegate.TrustGate, packs map[string][]*trustpack.Pack, 
 				unread = append(unread, tenant)
 				continue
 			}
-			g, err := modeGateOf(p, clk)
+			g, err := modeGateWith(p, clk, custody)
 			if err != nil {
 				return nil, err
 			}

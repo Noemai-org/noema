@@ -87,7 +87,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	if w.writes, err = buildWritesInput(in); err != nil || w.writes == nil {
 		t.Fatalf("T3's Writes: %v %v", w.writes, err)
 	}
-	gate, err := modeGateOf(capPack(t), w.clk)
+	gate, err := modeGateWith(capPack(t), w.clk, heldCustody(t, w.admin, rcvTenant)) // A2017: a real tenant's GOVERNED stands only on a held key custody
 	if err != nil {
 		t.Fatal(err)
 	}
