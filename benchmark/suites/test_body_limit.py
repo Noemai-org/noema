@@ -11,17 +11,17 @@ SEED = 20261020  # the seed bench-stack-suite.yml generates with
 
 
 class TheLargestBodyIsUnderTheLimit(unittest.TestCase):
-    def test_the_approved_limit_is_the_one_in_a2400(self):
+    def test_the_approved_limit_is_the_one_in_a2400(self) -> None:
         self.assertEqual(MAX_BODY_BYTES, 1048576)
 
-    def test_the_largest_generated_scenario_or_fixture_is_under_the_limit(self):
+    def test_the_largest_generated_scenario_or_fixture_is_under_the_limit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(casegen(["generate", "--seed", str(SEED), "--out", str(Path(tmp) / "suite")]), 0)
             size, path = largest_body(Path(tmp) / "suite")
         print(f"largest body: {size} bytes ({path.name}); limit {MAX_BODY_BYTES}")
         self.assertLess(size, MAX_BODY_BYTES)
 
-    def test_a_planted_oversize_fixture_is_found_and_fails_the_check(self):
+    def test_a_planted_oversize_fixture_is_found_and_fails_the_check(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "fixtures").mkdir()
             (Path(tmp) / "cases").mkdir()
@@ -31,7 +31,7 @@ class TheLargestBodyIsUnderTheLimit(unittest.TestCase):
         self.assertEqual(path.name, "big.json")
         self.assertGreaterEqual(size, MAX_BODY_BYTES)
 
-    def test_a_suite_with_no_documents_is_refused_not_passed(self):
+    def test_a_suite_with_no_documents_is_refused_not_passed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
                 largest_body(Path(tmp))
