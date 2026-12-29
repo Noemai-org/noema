@@ -41,6 +41,7 @@ jobs:
           - truncation_finding_removed
           - anchor_comparison_off
           - publisher_anchors_nothing
+          - wrong_writer_identity_accepted
     env:
       NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
       EXPECTED_POSTGRES: "17.11"
@@ -78,7 +79,7 @@ jobs:
           server="$(psql "$NOEMA_TEST_DATABASE_URL" -tAc 'SHOW server_version' | cut -d' ' -f1)"
           test "$server" = "$EXPECTED_POSTGRES"
           status=0
-          go test -count=1 -v -timeout 25m -run '^(TestAForgedEventIsRefusedBySignatureCheck|TestARevokedOrRetiredKeyIsRefusedAndRotationKeepsBothActiveKeys|TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential|TestEverySignatureFaultIsABreakAtTheEvent|TestAGenuinelySignedEventIsStoredForEveryPower|TestAnOfflineRewriteThatIsConsistentInItselfIsDetected|TestATruncatedChainIsDetected|TestAnOfflineRewriteThatTheChainAloneCannotSeeIsDetectedAgainstTheAnchorsAlertedAndStopsTheTenant|TestAnAnchorThatDisagreesWithTheChainIsAMismatchBreak|TestAnUnreadableStoreIsAnErrorNotAPassAndNotABreak|TestEveryTamperingIsDetectedAlertedAndStopsThatTenantOnly|TestAMissingOrStaleHeadStaysABreakWheneverTheTenantHasOrHadEvents|TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers|TestAnchoringRunsEndToEndAndAnOfflineRewriteIsDetectedAgainstTheAnchors|TestWriterCannotReadOrListAndVerifierCannotWrite)$' ./record/chain ./record/verify ./record/anchor ./cmd/record-anchor > "$RUNNER_TEMP/record-proof.txt" || status=$?
+          go test -count=1 -v -timeout 25m -run '^(TestAForgedEventIsRefusedBySignatureCheck|TestARevokedOrRetiredKeyIsRefusedAndRotationKeepsBothActiveKeys|TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential|TestEverySignatureFaultIsABreakAtTheEvent|TestAGenuinelySignedEventIsStoredForEveryPower|TestAnOfflineRewriteThatIsConsistentInItselfIsDetected|TestATruncatedChainIsDetected|TestAnOfflineRewriteThatTheChainAloneCannotSeeIsDetectedAgainstTheAnchorsAlertedAndStopsTheTenant|TestAnAnchorThatDisagreesWithTheChainIsAMismatchBreak|TestAnUnreadableStoreIsAnErrorNotAPassAndNotABreak|TestEveryTamperingIsDetectedAlertedAndStopsThatTenantOnly|TestAMissingOrStaleHeadStaysABreakWheneverTheTenantHasOrHadEvents|TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers|TestAnchoringRunsEndToEndAndAnOfflineRewriteIsDetectedAgainstTheAnchors|TestWriterCannotReadOrListAndVerifierCannotWrite|TestAnEventSignedByAnotherEmittersRealKeyIsRefused)$' ./record/chain ./record/verify ./record/anchor ./cmd/record-anchor > "$RUNNER_TEMP/record-proof.txt" || status=$?
           tail -n 40 "$RUNNER_TEMP/record-proof.txt"
           if [ "$FAULT" = none ] && [ "$PLANTED" = none ]; then
             python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$PROOF_COMMIT" --tested-tree "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" || exit $?
