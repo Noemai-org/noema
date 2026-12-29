@@ -175,3 +175,28 @@ Stacked on slice A. The Trust gate asks the custody again at grant issuance, on 
 ## Pre-work for the next agent
 - Compose `modegate.NewKeyCustody` and the alerter in `cmd/core/compose_modes.go` once a managed signer is composed; decide the `ModeInForce` question above in the same PR.
 - Do not touch: `trust/keycustody`, `record/anchorstatus`.
+
+# Session 2026-12-29 16:45 WAT · SEC-24 (custody composition, [#2034](https://github.com/Noemai-org/noema/pull/2034))
+
+Written by IO from the building agent's report; IO did not re-run the tests named here. Where a line says "reported", the agent ran it locally and IO has not seen it pass in CI.
+
+## What was built (stacked on [#2019](https://github.com/Noemai-org/noema/pull/2019))
+- `TrustGate.ModeInForce` answers ASSISTED while the key custody has lapsed, including when the facts source fails and when the gate has no facts. It raises no alert: the grant does. (Reported: failing test first.)
+- `KeyCustodyConfig.KeyCreatedIn` reads on the caller's transaction; `signingKeyCreatedIn` takes the newest ACTIVE `registered_at` from `signing_key`.
+- `cmd/core/compose_custody.go`: six settings with no default in code (identities, rotation days, key ceiling days, anchor interval and tolerance in seconds, status timeout in ms). Nothing set composes no custody, so a real tenant's GOVERNED reads ASSISTED; partly set is an error that names the missing ones; a rotation above the ceiling is refused.
+- `custodyAlerts` writes one `OPS_ALERT_RAISED` (`KEY_CUSTODY_LAPSED`) on the tenant's own chain, signed as `core-trust`; it names the missing part and no value.
+- `managedSignerOf` and `trustWiringIn.CustodySigners`, tested against the key-service double.
+- Seven tests that needed a custody now receive a held one from the composition; no assertion was changed. Four of them (`TestEXE10...`, `TestEXE12...` two scenarios, `TestECX15...` two) already failed at [#2019](https://github.com/Noemai-org/noema/pull/2019)'s head `d48027a66`, which the agent reported confirming on a clean worktree.
+
+## Attacks tried (reported)
+A lapsed custody; a key at exactly the ceiling and one second past it, through the composition and `signing_key`; another tenant's anchor; a clock jump; partly-set and over-ceiling settings. Three hand mutants, each caught by one test. Four red commits, seen failing locally only ("red not observed in CI: queue", A770). gitleaks reported clean.
+
+## Not done, and why
+1. The final whole-package `cmd/core` run was not read: the sandbox disk filled mid-run and every database test then failed at `initdb`. An earlier whole-package run failed only the four tests above (fixed at this head) plus `trust/policystore`, which this PR does not touch and which fails only because the local pgsodium shim accepts every signature. CI is the real check.
+2. Process start-up for managed signers: nothing reads the key-service settings document or the public-key directory at start-up yet, so a real tenant still reads ASSISTED. Blocker: the deployment's settings document and the throwaway account (A2402).
+3. Founder values, set nowhere: the 60-day rotation, the 90-day ceiling, the anchor interval and tolerance, the status deadline.
+4. Debt for the Steward: a payload contract for `KEY_CUSTODY_LAPSED` (AGENT-15), and a rate for the alert, which fires on every lapsing grant.
+
+## Pre-work for the next agent
+- Exact next step: read CI at this head and fix any red at its root; then compose the start-up reader for the key-service settings document.
+- Do not touch: the branches of [#2018](https://github.com/Noemai-org/noema/pull/2018) and [#2019](https://github.com/Noemai-org/noema/pull/2019).
