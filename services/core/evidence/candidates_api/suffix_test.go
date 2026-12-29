@@ -31,7 +31,7 @@ func suffixed(t *testing.T, bound bool, rows ...string) (ordinals, values string
 		c.Counterparty, c.CounterpartySuffix = name, suffix
 		s.rows[tTenant+"|"+tPrincipal] = append(s.rows[tTenant+"|"+tPrincipal], c)
 	}
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: table})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(s), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: table})
 	if err != nil {
 		t.Fatal(err)
 	}

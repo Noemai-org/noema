@@ -202,3 +202,20 @@ State: PR open; see the session section below.
 - Exact next step: B3, stacked on this PR: the evidence layer off the old model (`Ledger`, `Switch`, `Destination`) and onto the sources the pack declares through `platform/sourceread`.
 - Files to read first: `adapters/finread/sourceread_bridge.go`, `evidence/portread/reader.go`, `evidence/layer/classify.go`.
 - Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
+
+# Session 2026-12-29 · PCK-07 · B3: the candidates reader off the old model, onto the role-keyed search port (HO)
+
+## Session summary
+- What changed: `evidence/candidates_api.Reader` asks `sourceread.Searcher` (the role-keyed search of A1108) and no longer imports `adapters/finread`: bounds by role (`OCCURRED_AT` window, `QUANTITY_MINOR` range), records read as values by role. `Config.Source` is a `sourceread.Searcher`; `Config.SourceID` is new and required. `adapters/synthetic_tushe/candidate_source.go` is the stand-in's connector for the port (`CandidateSource`): a role becomes a field of the stand-in's query, a row becomes values by role, a row the stand-in's own port refuses is a MALFORMED answer. `evidence/standinsource.Source.CandidateSearch()` hands it to the composition, so `cmd/core` imports no connector (the `import-adapters` lint). `sourceread.SourceRole.Known` now includes `PARTY_CONTAINER_SUFFIX` (it was missing from the closed list the pack names).
+- Behaviour that changed on purpose: an answer is held to `sourceread.CheckSearch` (a provenance that does not validate, a record of another kind, a record twice, a value of an unknown role are refused as malformed); a source error whose failure is MALFORMED is `ErrMalformed`, any other is `ErrRead`; a candidate's quantity must be above zero (it was held by the stand-in's own port). Unchanged: `ErrTooMany`, `ErrIncomplete` and the A1184 open-search rule are decided before the port's check, with the same inputs.
+- Decision recorded: the candidate search's source id is the deployment's primary evidence source when one is set, else the resource kind (an opaque label): OD-P-352 in [docs#469](https://github.com/Noemai-org/docs/pull/469).
+- Tests (REQ-CTX-006, REQ-CTX-007, REQ-ENV-001; INV-12, INV-14, INV-19): `adapters/synthetic_tushe/candidate_source_test.go` (written first: it did not build before `CandidateSource` existed), `platform/sourceread/roles_test.go` (failed before the one-word fix), `evidence/candidates_api/search_port_test.go` (a role-keyed fake: what is asked, as whom, twelve refusals). The existing reader tests now read through the connector and passed unchanged in their assertions.
+- Hand mutants, each caught: the port's check off; the malformed-error mapping off; the quantity above-zero check off; the limit asked off by one; the completeness check off; in the connector: bound ends swapped, an unsupported role accepted, the row validation off, the limit off by one.
+- Checked locally at this head: `go vet ./...`, `gofmt`, the neutrality guard (baseline lowered by 3), `guards.sh`, `go test` over `evidence/...`, `adapters/...`, `platform/...`, and `cmd/core` (one run had `TestEVD07US01...` fail on a stand-in port clash while two runs overlapped; it passes alone). Full CI not read.
+- Not done, said plainly: `evidence/portread` and `evidence/layer` read through `sourceread.Reader` already; their tests still build rows with the `finread` types through the bridge, which is a connector's fixture in a test, not a dependency of their code. The old `finread.Transactions` port stays as the stand-in's own interface. No limit, threshold or TTL was touched.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for PCK-07 B1 to B3 beyond review. Wiring `integrationdoc.Callable` into the composition waits for a consumer of an integration contract.
+- Files to read first: `evidence/candidates_api/reader.go`, `adapters/synthetic_tushe/candidate_source.go`.
+- Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.

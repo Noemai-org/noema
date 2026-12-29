@@ -514,9 +514,6 @@
  "services/core/edge/session/session_test.go": {
   "term:customer": 3
  },
- "services/core/evidence/candidates_api/reader.go": {
-  "forbidden_import": 1
- },
  "services/core/evidence/candidates_api/reader_test.go": {
   "term:beneficiary": 3,
   "term:fin": 2

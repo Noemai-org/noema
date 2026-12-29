@@ -20,10 +20,12 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters/finread"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 const (
@@ -31,6 +33,7 @@ const (
 	tPrincipal = "usr_synthA1"
 	tCorr      = "corr_synth01"
 	tKind      = "fin.transaction"
+	tSource    = "src.one"
 )
 
 var (
@@ -85,6 +88,22 @@ type source struct {
 	scope []finread.Scope
 }
 
+// via is the production connector over a fake stand-in: every test below reads through the same bridge the composition builds, so the reader is tested against the role-keyed port and the
+// connector's mapping at once (PCK-07 B3).
+func via(s finread.Transactions) sourceread.Searcher {
+	return synthetic_tushe.CandidateSource{Transactions: s}
+}
+
+// provenance is the one a stand-in labels its data with (AGENT-25); a page a test builds without one gets it, because the port refuses an answer with none.
+var provenance = finread.Provenance{RawHash: "sha256:" + strings.Repeat("0", 64), DataSource: "stand-in", Synthetic: true}
+
+func labelled(p finread.CandidatePage) finread.CandidatePage {
+	if p.Provenance == (finread.Provenance{}) {
+		p.Provenance = provenance
+	}
+	return p
+}
+
 func (s *source) FindCandidates(ctx context.Context, sc finread.Scope, q finread.TransactionQuery) (finread.CandidatePage, error) {
 	s.got, s.scope = append(s.got, q), append(s.scope, sc)
 	if s.block {
@@ -95,9 +114,9 @@ func (s *source) FindCandidates(ctx context.Context, sc finread.Scope, q finread
 		return finread.CandidatePage{}, s.err
 	}
 	if s.page != nil {
-		return *s.page, nil
+		return labelled(*s.page), nil
 	}
-	return finread.CandidatePage{Items: s.rows[sc.TenantID+"|"+sc.PrincipalID], Complete: true}, nil
+	return labelled(finread.CandidatePage{Items: s.rows[sc.TenantID+"|"+sc.PrincipalID], Complete: true}), nil
 }
 
 func reader(t *testing.T, s finread.Transactions) shaped {
@@ -107,7 +126,7 @@ func reader(t *testing.T, s finread.Transactions) shaped {
 
 func readerWith(t *testing.T, s finread.Transactions, m candidates_api.RecipientMatcher) shaped {
 	t.Helper()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table()})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(s), SourceID: tSource, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -568,7 +587,7 @@ func TestARowTheReaderCannotMakeSafeRefusesTheWholeAnswer(t *testing.T) {
 
 // The deadline is the reader's own: a source that never answers ends in ErrRead when the configured time is up (a real context; the test needs no stopwatch, because a reader with no deadline would not return at all).
 func TestASourceThatNeverAnswersEndsAtTheReadTimeout(t *testing.T) {
-	r, err := candidates_api.New(candidates_api.Config{Source: &source{block: true}, Matcher: &tokenMatcher{}, ReadTimeout: 50 * time.Millisecond, ResourceKind: tKind, Fields: fieldstest.Table()})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(&source{block: true}), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: 50 * time.Millisecond, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -589,7 +608,7 @@ func TestAPrincipalOffItsShapeIsRefusedBeforeTheSource(t *testing.T) {
 
 // AGENT-16: no part has a default; every missing or unloaded part is a refusal at construction.
 func TestAMissingPartIsARefusalAtConstruction(t *testing.T) {
-	ok := candidates_api.Config{Source: world(), Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: fieldstest.Table()}
+	ok := candidates_api.Config{Source: via(world()), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: fieldstest.Table()}
 	for name, mutate := range map[string]func(*candidates_api.Config){
 		"no source":      func(c *candidates_api.Config) { c.Source = nil },
 		"no matcher":     func(c *candidates_api.Config) { c.Matcher = nil },
