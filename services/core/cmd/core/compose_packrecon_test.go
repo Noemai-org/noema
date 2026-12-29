@@ -21,7 +21,7 @@ func profileEvidence(updated, verified string) []reconcile.Evidence {
 }
 
 func TestTheSecondPacksPendingContactIsClassifiedByThreeOutcomes(t *testing.T) {
-	p, err := loadPackParts(realSet(t), "acct@1", testPackLimits, nil)
+	p, err := loadPackParts(realSet(t), "acct@1", testPackLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestTheSecondPacksPendingContactIsClassifiedByThreeOutcomes(t *testing.T) {
 }
 
 func TestTheSecondPacksOwnershipFailureEscalatesWithItsOwnReasonAndTheRejectedStateGoesOn(t *testing.T) {
-	p, err := loadPackParts(realSet(t), "acct@1", testPackLimits, nil)
+	p, err := loadPackParts(realSet(t), "acct@1", testPackLimits)
 	if err != nil {
 		t.Fatal(err)
 	}

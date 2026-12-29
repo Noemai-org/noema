@@ -104,7 +104,7 @@ func newFlow(t *testing.T, auth verifier.Authenticity, failAppend int32) *flow {
 func newFlowOn(t *testing.T, auth verifier.Authenticity, failAppend int32, pool func(*world, *testing.T) *pgxpool.Pool) *flow {
 	t.Helper()
 	w := newWorld(t)
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestEveryReadAttemptIsOnTheRecord(t *testing.T) {
 	if err != nil || res.Verdict != verifier.Unknown || res.Reason != verifier.ReasonReadsExhausted {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if got := f.events(t); !eq(got, []string{"VERIFICATION_READ", "VERIFICATION_READ", "VERIFICATION_READ", "VERIFICATION_READ", "VERDICT", "RECOVERY_REQUESTED"}) {
+	if got := f.events(t); !eq(got, []string{"VERIFICATION_READ", "VERIFICATION_READ", "VERIFICATION_READ", "VERIFICATION_READ", "VERDICT", "RECOVERY_REQUESTED", "OPS_ALERT_RAISED"}) {
 		t.Fatalf("events = %v", got)
 	}
 	if n := f.count(t, `SELECT count(*) FROM outcome_verdict WHERE cardinality(evidence_reads) = 0 AND verdict = 'UNKNOWN'`); n != 1 {
@@ -246,7 +246,7 @@ func TestAnInvalidReceiptSignatureRaisesASecurityEvent(t *testing.T) {
 	if err != nil || res.Reason != verifier.ReasonReceiptUnverifiable {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if got := f.events(t); !eq(got, []string{"SECURITY_EVENT", "VERDICT", "RECOVERY_REQUESTED"}) {
+	if got := f.events(t); !eq(got, []string{"SECURITY_EVENT", "VERDICT", "RECOVERY_REQUESTED", "OPS_ALERT_RAISED"}) {
 		t.Fatalf("events = %v", got)
 	}
 	if n := f.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'SECURITY_EVENT' AND body->>'kind' = 'SIGNATURE_INVALID'`); n != 1 {

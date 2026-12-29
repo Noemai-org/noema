@@ -47,6 +47,8 @@ type Result struct {
 	Payloads []Payload
 	// Attestation is AttestationNotChecked.
 	Attestation string
+	// Signatures is SignaturesNotChecked, as the document says: no signature is carried, so none was checked here.
+	Signatures string
 }
 
 // Verify checks a disclosure document offline, with no key and no database: the document is exactly the format (no member it does not define), every hash has its shape, the sequence numbers are
@@ -66,6 +68,8 @@ func Verify(docJSON []byte) (Result, error) {
 	switch {
 	case d.Format != Format:
 		return Result{}, fail(bundle.KindFormat, 0, "the document format is not "+Format)
+	case d.Signatures != SignaturesNotChecked: // a document that is silent, or claims a check it cannot show, is not this format
+		return Result{}, fail(bundle.KindFormat, 0, "the document does not say that its signatures are "+SignaturesNotChecked)
 	case !chain.ValidTenantID(d.TenantID):
 		return Result{}, fail(bundle.KindFormat, 0, "the tenant id is not of the tenant id shape")
 	case len(d.Events) == 0:
@@ -73,7 +77,7 @@ func Verify(docJSON []byte) (Result, error) {
 	case d.Events[0].Seq < 1:
 		return Result{}, fail(bundle.KindFormat, d.Events[0].Seq, "the first sequence number is below 1")
 	}
-	res := Result{TenantID: d.TenantID, From: d.Events[0].Seq, Attestation: AttestationNotChecked}
+	res := Result{TenantID: d.TenantID, From: d.Events[0].Seq, Attestation: AttestationNotChecked, Signatures: SignaturesNotChecked}
 	prev := ""
 	for i, e := range d.Events {
 		if !hashRe.MatchString(e.Hash) || !hashRe.MatchString(e.PrevHash) || !hashRe.MatchString(e.PayloadHash) {

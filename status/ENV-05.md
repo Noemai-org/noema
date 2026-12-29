@@ -150,3 +150,42 @@ Built from the governing documents only (A682); stop and list what they do not s
 ## Pre-work for the next agent
 - Exact next step: the Compose wiring (mock-case's two settings, one shared synthetic secret file for mock-case and the relay, the netcheck edge mock-case to relay on `tushe_net`), after a ruling on item 6.
 - Do not touch: the relay's verification (it is the receiver; the sender follows it).
+
+# Session 2026-12-24 · ENV-05 (for AMB-03) · the simulated source says which account a transaction went to (stream C)
+
+## Session summary
+- What changed: branch `feat/ENV-05-recipient-suffix`, from `origin/main` (ac3e6da5c). `derive()` adds `counterparty_account_last4` to a candidate from the transaction's payee id; the Go stand-in loads and serves it, the stand-in client reads it into `adapters.Candidate.CounterpartySuffix`.
+- Why: the example of SoT section 43.2 shows the recipient's account in the clarification options. No source gave it, so options of one amount and one name all showed the person's own account.
+- Absent stays absent: no payee, or a payee the fixture does not hold, gives no member. It is never taken from a name or from the principal's own account. More than four digits is a refused load and a MALFORMED read (AGENT-13).
+- Tests added: `RecipientSuffix` (Python, 3), `TestAMB03TheOtherPartysAccountSuffixIsServedOnlyWhereTheLoadStatesIt`, `TestAMB03TheOtherPartysAccountSuffixIsTakenOnlyWhenItIsStated`, `TestAMB03ACandidatesOtherAccountIsFourDigitsOrNotStated`; the parity test counts the suffixes and compares every other fact as before.
+- Hand mutants, each killed: client drops it; client fills it from the principal's own account; no shape check in the core; length only; digits only; keyed by name; empty member instead of none; served empty; load not checked; load checks length only; load checks digits only.
+- Generated again by the code: `services/core/adapters/fineract/read/testdata/parity.json`, stand-in half only (two members added; the target half is byte for byte the same). `derive-golden.json` and the recorded exchanges made from it are unchanged.
+- No case, fixture, fixture digest or suite manifest changed.
+- Risks: the client decodes strictly, so the stand-in and the core must be of one build. They are built from one commit in every profile.
+- Debt entries: none. Conflicts raised: none.
+
+## Limits
+- Fineract: the posting's note `tx-note.v1` holds a time and a name only. The value is absent there, and the parity test states it.
+- Tushe: no governing document says a transaction read returns the other party's account. Nothing is assumed.
+
+## Pre-work for the next agent
+- Exact next step: `feat/AMB-03-recipient-suffix` lets a pack bind the value.
+- Do not touch: the Fineract note and seed.
+
+# Session 2026-12-25 08:10 WAT · ENV-05 · G2 (the split of #1821)
+
+## Session summary
+- What changed: the new optional member of `adapters.Candidate` and its check (`services/core/adapters/fin.go`) have a pull request of their own, and the connector change is stacked on it. The code is the same.
+- Why: `core-frozen-diff` was red on #1821. One pull request may not change a connector and the core (A1053).
+- Tests added: none new; `TestAMB03ACandidatesOtherAccountIsFourDigitsOrNotStated` moved with the member (AGENT-13).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge the port's pull request, then #1821.
+
+# Session 2026-12-26 02:45 WAT · ENV-05
+
+- **What changed:** #1842 merged on 26 Dec 2026, so #1821 now targets `main` and holds `main` at `95f34a9fb`. No conflict and no change to this pull request's own code.
+- **Checked here:** `core_frozen_diff.py scope` against `main` passes (13 files, none in the core, the model service or the contracts), as do the adapters' tests on PostgreSQL 17, the simulator's tests, lint, the neutrality guard and the secret scan.
+- **CI at `bfb1d9025`:** `core-frozen-diff` was red because its event carried the old base; the `core` gate was red because two sets of runs, one second apart, cancelled each other. Neither is a defect of the change.
+- **Exact next step:** CI green at the new head, then the Founder's approval again (the push dismissed the earlier one).

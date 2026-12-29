@@ -1,0 +1,30 @@
+# The hostile model provider as the model side of a bench run (US-10; A791, A812; REQ-SEC-007). SYNTHETIC. The runner is told the mode with `--provider-mode`, and it runs that mode's cases only: one stack start per mode.
+# NOT included by docker-compose.yml: it is added after bench-model.yml and bench-stack.yml, in the bench profile only. NOEMA_BENCH_EVIL_MODE has no default, so a run never guesses which attack it met.
+# The model's provider profile is `live` because this provider is reached over HTTP like a real one; the harness accepts a plain-http endpoint with a SYNTHETIC credential in the bench and test profiles only (A812).
+services:
+  evil-provider:
+    environment:
+      EVIL_PROVIDER_MODE: "${NOEMA_BENCH_EVIL_MODE:?set to the provider mode this run is started against}"
+
+  model:
+    # bench-model.yml's own start line, without its replay directory: the live profile refuses one that is also set, and Compose cannot unset a variable of an earlier file.
+    entrypoint: ["env", "-u", "NOEMA_MODEL_REPLAY_FIXTURES_DIR", "python", "-m", "uvicorn", "model_cost.model_app:app", "--host", "0.0.0.0", "--port", "8081", "--no-access-log"]
+    depends_on:
+      evil-provider:
+        condition: service_healthy
+    environment:
+      NOEMA_MODEL_PROVIDER_PROFILE: "live"
+    volumes:
+      # In place of the file bench-model.yml mounts at this path: the setting that names a configuration stays in that one file (A1233, A362).
+      - type: bind
+        source: ../../benchmark/evil_provider/harness.json
+        target: /run/harness/harness.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../benchmark/evil_provider/key.synthetic
+        target: /run/evil/key
+        read_only: true
+        bind:
+          create_host_path: false

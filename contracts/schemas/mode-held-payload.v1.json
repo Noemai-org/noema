@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/mode-held-payload.v1.json",
+  "title": "Mode held payload",
+  "description": "The payload of the OPS_ALERT_RAISED Record event that says a stored GOVERNED runs in ASSISTED because the capability has nobody to hand over to (EXE-18; REQ-TRU-017, REQ-AUD-001; PERD §32.2; SoT v1.18 §39 'No silent downgrade'; A2121). No event type is invented. Trust writes it before the first decision that the hold applies to, once for each config version, reason and pack version: if the append fails, that decision is not made (PERD §32.4, EC-E16). The setting itself is not changed.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "alert": {
+      "description": "Which alert this is, so a reader never mistakes this payload for another OPS_ALERT_RAISED.",
+      "type": "string",
+      "enum": [
+        "GOVERNED_HELD_AT_ASSISTED"
+      ]
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+    },
+    "config_version": {
+      "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/ConfigVersion"
+    },
+    "pack_version": {
+      "description": "The pack that is loaded, as <pack id>@<pack version>.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "requested_mode": {
+      "type": "string",
+      "enum": [
+        "GOVERNED"
+      ]
+    },
+    "effective_mode": {
+      "type": "string",
+      "enum": [
+        "ASSISTED"
+      ]
+    },
+    "reason": {
+      "description": "NO_HANDOFF_DECLARED: the loaded pack does not hand over to the operator console. NO_HANDOFF_DESTINATION: the pack does, and the tenant has chosen no destination.",
+      "type": "string",
+      "enum": [
+        "NO_HANDOFF_DECLARED",
+        "NO_HANDOFF_DESTINATION"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "alert",
+    "capability_id",
+    "config_version",
+    "pack_version",
+    "requested_mode",
+    "effective_mode",
+    "reason"
+  ],
+  "additionalProperties": false
+}

@@ -90,15 +90,12 @@ func TestABrokenTLSInputIsRefusedByNameWithNoPathInTheError(t *testing.T) {
 	}
 }
 
-// A310: with no client pair the configuration still verifies the server (the CA) and is TLS 1.3, and offers no client certificate.
-func TestTheTemporalTLSConfigWithNoClientPairStillVerifiesTheServer(t *testing.T) {
+// With no client pair there is no configuration: the server would refuse the connection, and the core does not try one (STM-04; A310's exception ended with DEBT-46 on the bench).
+func TestTheTemporalTLSConfigWithNoClientPairIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	cert, _ := writePair(t, dir)
 	tc, err := temporalTLS(&WorkerConfig{Address: "temporal.internal:7233", TLS: WorkerTLS{CAFile: cert}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(tc.Certificates) != 0 || tc.RootCAs == nil || tc.ServerName != "temporal.internal" || tc.MinVersion != tls.VersionTLS13 || tc.InsecureSkipVerify {
-		t.Errorf("%+v", tc)
+	if tc != nil || err == nil || !strings.Contains(err.Error(), EnvTemporalTLSCert) || strings.Contains(err.Error(), dir) {
+		t.Errorf("%v, %v; want a refusal that names the setting and no path", tc, err)
 	}
 }

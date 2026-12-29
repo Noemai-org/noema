@@ -58,10 +58,10 @@ func (f v2StepFacts) StepFacts(ctx context.Context, capabilityID string) (planSt
 		Conditional: d.ConcurrencyControl != nil && *d.ConcurrencyControl == contracts.EnumsV1ConcurrencyControlCONDITIONALWRITE}, nil
 }
 
-// caseReasons is the pack's case-reason catalogue.
-type caseReasons map[string]bool
+// reasonSet is the pack's reason catalogue.
+type reasonSet map[string]bool
 
-func (c caseReasons) Has(code string) bool { return c[code] }
+func (c reasonSet) Has(code string) bool { return c[code] }
 
 // reasonsFromPack reads `case_reasons` of the pack. An empty catalogue is an error: a step whose reason the pack does not list is refused, so none would plan.
 func reasonsFromPack(pack []byte) (reasonCatalogue, error) {
@@ -73,7 +73,7 @@ func reasonsFromPack(pack []byte) (reasonCatalogue, error) {
 	if json.Unmarshal(pack, &doc) != nil || len(doc.Reasons) == 0 {
 		return nil, errPlanBuild
 	}
-	out := caseReasons{}
+	out := reasonSet{}
 	for _, r := range doc.Reasons {
 		out[r.Code] = true
 	}
@@ -88,7 +88,7 @@ func reasonsOfPack(pack []byte) (reasonCatalogue, error) {
 		return nil, errPlanBuild
 	}
 	if _, declared := doc["case_reasons"]; !declared {
-		return caseReasons{}, nil
+		return reasonSet{}, nil
 	}
 	return reasonsFromPack(pack)
 }

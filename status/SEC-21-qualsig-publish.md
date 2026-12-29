@@ -80,3 +80,9 @@ Docker (none in this sandbox): the compose ordering, the volume ownership (`core
 - What changed (PR noema#1854): `ops publish-qualification-keys` no longer drops the cause of a failure. `publishCause` (`cmd/ops/qualpublish_mode.go`) gives a wrapped file-system error as its operation and reason (`open: no such file or directory`), never its path, and any other error of the ring, the publication or the probe as it is (those are already written without a path or a key). The setting is still named.
 - Tests: `TestPublishOnlyFailureNamesItsCauseAndNeverAPathOrAKey` (`qualpublish_cause_test.go`; REQ-SEC-005, INV-29, AGENT-13): red at the commit before this one (not observed in CI: queue, A770; first failing assertion: `the error does not name its cause "no such file or directory"`), green here. `go vet`, `gofmt -l` and `go test ./cmd/ops` pass locally.
 - Not changed: A1737 re-run results for the earlier reds were posted by IO on 26 Dec (PR comment).
+
+## 2026-12-29 · base merged (IO)
+
+- Merged `feat/SEC-21-qualsig-ed25519` ([#1853](https://github.com/Noemai-org/noema/pull/1853), `8266fd19b`) into this branch, no rebase. Conflicts, resolved as a union: `deploy/compose/netcheck/profiles.py` (the base's `tenant-init-admin`, its smaller `SIDECARS`, `ORACLE_SIDE`, `PROVIDER_SIDE` and profile sets, with `qualification-keys-publish` kept in each; ops waits for both the admin registrar and the publisher), `cmd/ops/main.go` (`runCommand` with the base's `ReadFile`), `cmd/ops/README.md`, and `cmd/ops/qualpublish_main_test.go` (one `TestMain`: the re-exec marker, else `testpg.Main`, since the base's `modes_test.go` also defined one; its line is removed).
+- Checked: `go vet ./...` clean; `cmd/ops` tests pass (pgsodium shim, not committed); `profiles.py --self-test` passes (668 mutations caught).
+- Attacked: nothing new in this PR's logic; the check is that the union drops no mutation of the compose self-test and keeps the one-shot's dependency.

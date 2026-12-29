@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
 const asMainMarker = "NOEMA_OPS_TEST_RUNS_MAIN"
@@ -22,7 +24,7 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
-	os.Exit(m.Run())
+	testpg.Main(m) // the shared test server of the tests that need a database; it runs the tests and exits
 }
 
 // runAsOps runs main in a child process with exactly the given environment and arguments and returns its exit code and output. A child that does not exit within the limit is a failure: the one-shot

@@ -4,15 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -72,9 +69,8 @@ type Config struct {
 
 // Signer signs through a managed key service. It is safe for concurrent use.
 type Signer struct {
-	cfg    Config
-	base   *url.URL
-	client *http.Client
+	cfg Config
+	tr  *Transport
 }
 
 var _ signer.Signer = (*Signer)(nil)
@@ -87,13 +83,15 @@ func New(c Config) (*Signer, error) {
 	return newAt(c, "https://kms."+c.Region+".amazonaws.com")
 }
 
-// newAt is New for a given endpoint. It is not exported: no caller outside this package's tests names an endpoint, so a credential cannot be pointed at another host.
+// newAt is New for a given endpoint.
 func newAt(c Config, endpoint string) (*Signer, error) {
 	switch {
 	case !keyIDRe.MatchString(c.KeyID):
 		return nil, errors.New(errPrefix + "the key ID is not <identity>.ed25519.<N>")
 	case len(c.ProviderKey) > 2048 || !refRe.MatchString(c.ProviderKey):
 		return nil, errors.New(errPrefix + "the provider key reference is not set")
+	case strings.HasPrefix(c.ProviderKey, "alias/") || strings.Contains(c.ProviderKey, ":alias/"):
+		return nil, errors.New(errPrefix + "the provider key reference is an alias, which can be re-pointed: a key version is one key")
 	case len(c.Public) != ed25519.PublicKeySize:
 		return nil, errors.New(errPrefix + "the pinned public key is not set")
 	case !regionRe.MatchString(c.Region):
@@ -108,18 +106,12 @@ func newAt(c Config, endpoint string) (*Signer, error) {
 	if err := c.Settings.check(); err != nil {
 		return nil, err
 	}
-	base, err := url.Parse(endpoint)
-	if err != nil || base.Host == "" {
-		return nil, errors.New(errPrefix + "the endpoint is not a URL")
+	tr, err := NewTransport(TransportConfig{Region: c.Region, Endpoint: endpoint, Settings: c.Settings, Creds: c.Creds, RealTenant: c.RealTenant, Clock: c.Clock, HTTP: c.HTTP})
+	if err != nil {
+		return nil, err
 	}
-	hc := &http.Client{}
-	if c.HTTP != nil {
-		copied := *c.HTTP
-		hc = &copied
-	}
-	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	c.Public = append(ed25519.PublicKey(nil), c.Public...)
-	return &Signer{cfg: c, base: base, client: hc}, nil
+	return &Signer{cfg: c, tr: tr}, nil
 }
 
 // KeyID is the Noema key ID this Signer signs under.
@@ -127,13 +119,6 @@ func (s *Signer) KeyID() string { return s.cfg.KeyID }
 
 // Algorithm is "ed25519".
 func (s *Signer) Algorithm() string { return "ed25519" }
-
-// outcome is the result of one request.
-type outcome struct {
-	kind  signer.Failure
-	retry bool
-	data  []byte
-}
 
 // failed is the end of a Sign or Pin that gave nothing: it tells the observer once and returns the typed error.
 func (s *Signer) failed(kind signer.Failure, cause error) error {
@@ -156,9 +141,9 @@ func (s *Signer) Sign(ctx context.Context, msg []byte) (string, error) {
 		return "", s.failed(signer.FailureUnavailable, err)
 	}
 	for attempt := 1; attempt <= s.cfg.Settings.Attempts; attempt++ {
-		o := s.call(ctx, "TrentService.Sign", body)
-		if o.kind == "" {
-			sig, err := s.signature(msg, o.data)
+		o := s.tr.Do(ctx, "TrentService.Sign", body)
+		if o.Kind == "" {
+			sig, err := s.signature(msg, o.Data)
 			if err != nil {
 				return "", s.failed(signer.FailureBadSignature, err)
 			}
@@ -167,8 +152,8 @@ func (s *Signer) Sign(ctx context.Context, msg []byte) (string, error) {
 			}
 			return sig, nil
 		}
-		if !o.retry || attempt == s.cfg.Settings.Attempts {
-			return "", s.failed(o.kind, nil)
+		if !o.Retry || attempt == s.cfg.Settings.Attempts {
+			return "", s.failed(o.Kind, nil)
 		}
 		if err := s.sleep(ctx); err != nil {
 			return "", s.failed(signer.FailureCancelled, err)
@@ -216,12 +201,12 @@ func (s *Signer) Pin(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	o := s.call(ctx, "TrentService.GetPublicKey", body)
-	if o.kind != "" {
-		return s.failed(o.kind, nil)
+	o := s.tr.Do(ctx, "TrentService.GetPublicKey", body)
+	if o.Kind != "" {
+		return s.failed(o.Kind, nil)
 	}
 	var a struct{ PublicKey string }
-	if err := json.Unmarshal(o.data, &a); err != nil {
+	if err := json.Unmarshal(o.Data, &a); err != nil {
 		return s.failed(signer.FailureBadSignature, err)
 	}
 	der, err := base64.StdEncoding.DecodeString(a.PublicKey)
@@ -239,121 +224,8 @@ func (s *Signer) Pin(ctx context.Context) error {
 	return nil
 }
 
-// credentials returns the credentials for one request, or the failure that refuses them. A real tenant takes short-lived credentials only.
-func (s *Signer) credentials(ctx context.Context) (Credentials, signer.Failure) {
-	c, err := s.cfg.Creds.Credentials(ctx)
-	if err != nil {
-		return Credentials{}, signer.FailureUnavailable
-	}
-	if c.AccessKeyID == "" || c.SecretAccessKey == "" {
-		return Credentials{}, signer.FailureDenied
-	}
-	now := s.cfg.Clock.Now()
-	if !c.Expires.IsZero() && !c.Expires.After(now) {
-		return Credentials{}, signer.FailureDenied
-	}
-	if s.cfg.RealTenant && (c.Expires.IsZero() || c.Expires.Sub(now) > s.cfg.Settings.CredentialMaxAge) {
-		return Credentials{}, signer.FailureDenied
-	}
-	// A2132: a credential issued in the future is not one the platform issued; for a real tenant one issued longer ago than the required age setting is stale.
-	if !c.Issued.IsZero() && (c.Issued.After(now) || (s.cfg.RealTenant && now.Sub(c.Issued) > s.cfg.Settings.CredentialMaxAge)) {
-		return Credentials{}, signer.FailureDenied
-	}
-	return c, ""
-}
-
-// call sends one signed request and classifies the answer. kind is empty for a 200.
-func (s *Signer) call(ctx context.Context, target string, body []byte) outcome {
-	if err := ctx.Err(); err != nil {
-		return outcome{kind: signer.FailureCancelled}
-	}
-	creds, kind := s.credentials(ctx)
-	if kind != "" {
-		return outcome{kind: kind, retry: kind == signer.FailureUnavailable}
-	}
-	cctx, cancel := context.WithTimeout(ctx, s.cfg.Settings.CallTimeout)
-	defer cancel()
-	sum := sha256.Sum256(body)
-	payload := hex.EncodeToString(sum[:])
-	amzDate := s.cfg.Clock.Now().UTC().Format("20060102T150405Z")
-	hdrs := map[string]string{"content-type": "application/x-amz-json-1.1", "host": s.base.Host, "x-amz-date": amzDate, "x-amz-target": target}
-	if creds.SessionToken != "" {
-		hdrs["x-amz-security-token"] = creds.SessionToken
-	}
-	auth := signV4(v4Request{Method: http.MethodPost, Path: "/", Headers: hdrs, PayloadHash: payload, KeyID: creds.AccessKeyID, Secret: creds.SecretAccessKey, AmzDate: amzDate,
-		Region: s.cfg.Region, Service: "kms"})
-	target0 := *s.base
-	target0.Path = "/"
-	req, err := http.NewRequestWithContext(cctx, http.MethodPost, target0.String(), bytes.NewReader(body))
-	if err != nil {
-		return outcome{kind: signer.FailureUnavailable}
-	}
-	for k, v := range hdrs {
-		if k != "host" {
-			req.Header.Set(k, v)
-		}
-	}
-	req.Header.Set("Authorization", auth)
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return classifyTransport(ctx, cctx)
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
-	if err != nil {
-		return classifyTransport(ctx, cctx)
-	}
-	if cctx.Err() != nil {
-		// The call's own deadline (or the caller's cancellation) ended before the answer was complete: whatever arrived with it is not an answer to this call. The race is real: the transport can hand
-		// back a response that the other side wrote as the connection closed.
-		return classifyTransport(ctx, cctx)
-	}
-	if len(data) > maxAnswerBytes {
-		return outcome{kind: signer.FailureBadSignature}
-	}
-	return classifyStatus(resp.StatusCode, data)
-}
-
-func classifyTransport(parent, call context.Context) outcome {
-	if parent.Err() != nil {
-		return outcome{kind: signer.FailureCancelled}
-	}
-	if errors.Is(call.Err(), context.DeadlineExceeded) {
-		return outcome{kind: signer.FailureTimeout, retry: true}
-	}
-	return outcome{kind: signer.FailureUnavailable, retry: true}
-}
-
-func classifyStatus(status int, data []byte) outcome {
-	switch {
-	case status == http.StatusOK:
-		return outcome{data: data}
-	case status >= 500:
-		return outcome{kind: signer.FailureUnavailable, retry: true}
-	case status >= 300 && status < 400:
-		return outcome{kind: signer.FailureUnavailable}
-	}
-	var e struct {
-		Type string `json:"__type"`
-	}
-	_ = json.Unmarshal(data, &e)
-	t := e.Type
-	if i := strings.LastIndexAny(t, "#"); i >= 0 {
-		t = t[i+1:]
-	}
-	switch {
-	case strings.HasPrefix(t, "Throttling"), t == "TooManyRequestsException", t == "RequestLimitExceeded", t == "LimitExceededException":
-		return outcome{kind: signer.FailureThrottled, retry: true}
-	case strings.HasPrefix(t, "AccessDenied"), t == "UnrecognizedClientException", t == "InvalidSignatureException", t == "IncompleteSignature", t == "ExpiredTokenException",
-		t == "InvalidClientTokenId", t == "MissingAuthenticationToken":
-		return outcome{kind: signer.FailureDenied}
-	case t == "DisabledException", t == "KMSInvalidStateException", t == "NotFoundException", t == "KeyUnavailableException", t == "InvalidKeyUsageException":
-		return outcome{kind: signer.FailureKeyDisabled}
-	case t == "ValidationException":
-		return outcome{kind: signer.FailureOversize}
-	}
-	return outcome{kind: signer.FailureUnavailable}
-}
+// NewAt is New with an endpoint, which is a setting (A2146): it must be https and carry nothing but a host and a port. Only platform/signer/awskms names one in production code, from its validated settings.
+func NewAt(c Config, endpoint string) (*Signer, error) { return newAt(c, endpoint) }
 
 // NewForTest is New with an endpoint, for the tests of other packages that run a Signer against the in-process double (platform/signer/keyservicetest). Production code never calls it: a test in this
 // package fails if any non-test file outside this package and keyservicetest names it, so no credential can be pointed at another host.

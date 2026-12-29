@@ -60,6 +60,7 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 				MaxCandidates int          `json:"max_candidates_before_escalate"`
 				AutoMargin    *json.Number `json:"auto_resolve_margin"`
 				OptionsKey    string       `json:"options_key"`
+				AnswerWords   []string     `json:"answer_words"`
 				PartyMatcher  struct {
 					Expected map[string]string `json:"expected_values"`
 				} `json:"party_matcher"`
@@ -129,7 +130,7 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 			order = append(order, decide.AttributeSpec{Name: a.Name, QuestionKey: a.QuestionKey, LabelTemplate: renderedLabel})
 		}
 		node.MaxRaw, node.Fields, node.Permitted, node.Expected = ranking.MaxRaw, fields, permitted, maps.Clone(d.PartyMatcher.Expected)
-		node.Disambiguation = intake.Disambiguation{Floor: int64(floor), MaxCandidates: d.MaxCandidates, MaxDigitRun: maxDigitRun, OptionsKey: d.OptionsKey, AttributeOrder: order}
+		node.Disambiguation = intake.Disambiguation{Floor: int64(floor), MaxCandidates: d.MaxCandidates, MaxDigitRun: maxDigitRun, OptionsKey: d.OptionsKey, AttributeOrder: order, AnswerWords: d.AnswerWords}
 		if d.AutoMargin != nil { // A1297: the node's own margin, read exactly; a margin that is not a share of one is an error, never a default
 			margin, ok := toBasisPoints(d.AutoMargin.String())
 			if !ok {

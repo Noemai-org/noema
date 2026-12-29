@@ -21,5 +21,5 @@ mkdir -p "$out"
 PYTHONPATH=. python3 -m benchmark.suites.g1_package \
   --inputs "$work/inputs.json" --a-score "$work/main/score/scorecard.json" --b-score "$work/main/score-b/scorecard.json" --replay "$work/main/replay/replay.json" \
   --check-runs "$work/check-runs.json" --leak-scan "$work/ev/leak-scan.txt" --probes "$work/main/evidence/negative-probes.json" --reconstructions "$work/main/run/reconstructions.json" \
-  --mock-case-writes "$work/main/run/mock-case-writes.json" --correlations "$work/main/run/correlations.json" --run-stamp "$work/main/run/stamp.json" \
+  --target-writes "$work/main/run/target-writes.json" --correlations "$work/main/run/correlations.json" --run-stamp "$work/main/run/stamp.json" \
   --artifact-files "$work/ev/artifact-files.txt" --scan-inventory "$work/ev/scan-inventory.txt" --out "$out"
