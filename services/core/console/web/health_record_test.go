@@ -13,22 +13,21 @@ import (
 )
 
 func verified(chain, anchor string, anchors, findings int64, newest *time.Time) *read.HealthVerification {
-	return &read.HealthVerification{VerifiedAt: *ts("2026-12-26T08:00:00Z"), Chain: chain, EventsChecked: 123456, Anchor: anchor, AnchorsRead: anchors, Findings: findings, NewestMatchedAt: newest}
+	return &read.HealthVerification{VerifiedAt: *ts("2026-12-24T08:00:00Z"), Chain: chain, EventsChecked: 123456, Anchor: anchor, AnchorsRead: anchors, Findings: findings, NewestMatchedAt: newest}
 }
 
 func TestTheRecordSectionsShowTheStoredResultWithItsAgeAndNothingMore(t *testing.T) { // health.record_verification, health.anchoring
 	r, fh := healthRig(t)
 	hl := fullHealth()
-	hl.AsOf = *ts("2026-12-26T09:00:00Z")
-	hl.Verification = verified("OK", "OK", 3, 0, ts("2026-12-25T00:00:00Z"))
+	hl.Verification = verified("OK", "OK", 3, 0, ts("2026-12-23T00:00:00Z"))
 	fh.set(hl, nil)
 	h, body := getHealth(t, signedIn(t, r, "ops-person"))
 	v := h.RecordVerification
-	if v.Status != "SHOWN" || v.Source != "STORED_RECORDS" || v.Chain == nil || string(*v.Chain) != "OK" || v.EventsChecked == nil || *v.EventsChecked != 123456 || v.VerifiedAt == nil || string(*v.VerifiedAt) != "2026-12-26T08:00:00Z" || v.Age == nil || v.Age.Seconds != 3600 {
+	if v.Status != "SHOWN" || v.Source != "STORED_RECORDS" || v.Chain == nil || string(*v.Chain) != "OK" || v.EventsChecked == nil || *v.EventsChecked != 123456 || v.VerifiedAt == nil || string(*v.VerifiedAt) != "2026-12-24T08:00:00Z" || v.Age == nil || v.Age.Seconds != 3600 {
 		t.Errorf("record verification %+v", v)
 	}
 	a := h.Anchoring
-	if a.Status != "SHOWN" || a.Anchor == nil || string(*a.Anchor) != "OK" || a.AnchorsRead == nil || *a.AnchorsRead != 3 || a.Findings == nil || *a.Findings != 0 || a.NewestMatchedAt == nil || string(*a.NewestMatchedAt) != "2026-12-25T00:00:00Z" {
+	if a.Status != "SHOWN" || a.Anchor == nil || string(*a.Anchor) != "OK" || a.AnchorsRead == nil || *a.AnchorsRead != 3 || a.Findings == nil || *a.Findings != 0 || a.NewestMatchedAt == nil || string(*a.NewestMatchedAt) != "2026-12-23T00:00:00Z" {
 		t.Errorf("anchoring %+v", a)
 	}
 	for _, text := range []string{string(v.Text), string(a.Text)} {
@@ -44,7 +43,6 @@ func TestTheRecordSectionsShowTheStoredResultWithItsAgeAndNothingMore(t *testing
 func TestABreakAndAFindingAreSaidInWords(t *testing.T) { // AGENT-21: a failure is never softened to a status the page maps
 	r, fh := healthRig(t)
 	hl := fullHealth()
-	hl.AsOf = *ts("2026-12-26T09:00:00Z")
 	hl.Verification = verified("BREAK", "FINDINGS", 2, 1, nil)
 	fh.set(hl, nil)
 	h, _ := getHealth(t, signedIn(t, r, "ops-person"))
@@ -76,7 +74,6 @@ func TestAResultTheClockHasNotReachedOrOfAnUnknownWordIsUnavailableNeverShown(t 
 	} {
 		r, fh := healthRig(t)
 		hl := fullHealth()
-		hl.AsOf = *ts("2026-12-26T09:00:00Z")
 		hl.Verification = vr
 		fh.set(hl, nil)
 		res := signedIn(t, r, "ops-person").get("/console/v1/health")
@@ -89,8 +86,8 @@ func TestAResultTheClockHasNotReachedOrOfAnUnknownWordIsUnavailableNeverShown(t 
 func TestAResultStampedAfterTheClockHasAgeZero(t *testing.T) { // clock skew: the verifier's clock ran ahead; an age is never negative
 	r, fh := healthRig(t)
 	hl := fullHealth()
-	hl.AsOf = *ts("2026-12-26T07:00:00Z")
 	hl.Verification = verified("OK", "OK", 3, 0, nil)
+	hl.Verification.VerifiedAt = *ts("2026-12-24T10:00:00Z") // an hour after the rig's clock
 	fh.set(hl, nil)
 	h, _ := getHealth(t, signedIn(t, r, "ops-person"))
 	if h.RecordVerification.Age == nil || h.RecordVerification.Age.Seconds != 0 {

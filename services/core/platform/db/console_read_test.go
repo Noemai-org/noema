@@ -136,15 +136,15 @@ func TestTheConsoleRoleMayExecuteExactlyItsReviewedFunctions(t *testing.T) {
 		got = append(got, s)
 	}
 	tz := "timestamp with time zone"
-	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_approvals_t(text,text," + tz + ",text,integer)", "console_actions_t(text," + tz + ",text,integer)", "console_health_acknowledged_t()", "console_health_connectors_t()", "console_health_failovers_t()", "console_health_keys_t()", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_analytics_actions_t(" + tz + "," + tz + "," + tz + ")",
+	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_approvals_t(text,text," + tz + ",text,integer)", "console_actions_t(text," + tz + ",text,integer)", "console_health_acknowledged_t()", "console_health_connectors_t()", "console_health_failovers_t()", "console_health_keys_t()", "console_health_verification_t()", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_analytics_actions_t(" + tz + "," + tz + "," + tz + ")",
 		"console_decisions_t(" + tz + "," + tz + ")", "console_exposure_limits_t()", "console_exposure_t(" + tz + "," + tz + ")", "console_handoff_facts_t(" + tz + "," + tz + ")", "console_login_tenant()",
 		"console_receipts_t(" + tz + "," + tz + ")", "console_shell_t()", "console_versions_t(" + tz + "," + tz + ")", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"}
 	sort.Strings(got)
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("console_read may execute %v, want exactly the twenty functions of its reviewed list %v", got, want)
+		t.Fatalf("console_read may execute %v, want exactly the twenty-one functions of its reviewed list %v", got, want)
 	}
-	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "console_health_acknowledged_t()", "console_health_connectors_t()", "console_health_failovers_t()", "console_health_keys_t()", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()", "console_approvals_t(text,text,timestamp with time zone,text,integer)", "console_actions_t(text,timestamp with time zone,text,integer)"} {
+	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "console_health_acknowledged_t()", "console_health_connectors_t()", "console_health_failovers_t()", "console_health_keys_t()", "console_health_verification_t()", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()", "console_approvals_t(text,text,timestamp with time zone,text,integer)", "console_actions_t(text,timestamp with time zone,text,integer)"} {
 		var pub, trust bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE'), has_function_privilege('trust_rw', $1::regprocedure, 'EXECUTE')`, fn).Scan(&pub, &trust); err != nil {
 			t.Fatal(err)

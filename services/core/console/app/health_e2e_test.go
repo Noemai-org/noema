@@ -25,6 +25,16 @@ func (w *world) healthSeed(t *testing.T) {
 	for _, c := range []string{"corr_hfba", "corr_hfbb", "corr_hfbc"} {
 		w.failover(t, "ten_bb", c)
 	}
+	// the verifier's stored results: tenant A's newest by id is a clean run, tenant B's a break the page must never show A
+	for _, q := range []string{
+		`INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings) VALUES ('ten_aa', now() - interval '2 hours', 'ERROR', 0, 'NOT_CHECKED', 0, 0)`,
+		`INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at) VALUES ('ten_aa', now() - interval '1 hour', 'OK', 42, 'OK', 2, 0, 5, now() - interval '3 hours')`,
+		`INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings) VALUES ('ten_bb', now(), 'BREAK', 9, 'FINDINGS', 1, 1)`,
+	} {
+		if _, err := w.admin.Exec(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
 }
 
 func (b *consoleBrowser) health() (int, contracts.ConsoleHealthV1, string) {
@@ -76,8 +86,14 @@ func TestSystemHealthIsReadThroughTheRealConsoleLoginOfItsOwnTenantAndWritesNoth
 			}
 		}
 	}
-	if h.Connectors.LastAcknowledged.Status != "NO_DATA" || h.Alerts.Status != "NO_SOURCE" || h.Anchoring.Status != "NO_SOURCE" {
+	if h.Connectors.LastAcknowledged.Status != "NO_DATA" || h.Alerts.Status != "NO_SOURCE" || h.Anchoring.Status != "SHOWN" {
 		t.Errorf("last acknowledged %+v, alerts %q, anchoring %q", h.Connectors.LastAcknowledged, h.Alerts.Status, h.Anchoring.Status)
+	}
+	if v := h.RecordVerification; v.Status != "SHOWN" || v.Chain == nil || *v.Chain != "OK" || v.EventsChecked == nil || *v.EventsChecked != 42 || v.Age == nil {
+		t.Errorf("record verification %+v: tenant A's newest stored result (by id) is a clean run of 42 events; tenant B's break is not A's", v)
+	}
+	if a := h.Anchoring; a.Anchor == nil || *a.Anchor != "OK" || a.AnchorsRead == nil || *a.AnchorsRead != 2 || a.Findings == nil || *a.Findings != 0 || a.NewestMatchedAt == nil {
+		t.Errorf("anchoring %+v", a)
 	}
 	for _, leak := range []string{"secret-conn", "demo cap secret", "ten_bb", "ten_aa", "alpha", "beta", "TIMEOUT", "usr_"} {
 		if strings.Contains(body, leak) {

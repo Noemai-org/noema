@@ -75,7 +75,7 @@ var reviewedGrants = map[string]map[string]string{
 	"post_remedy_watch":          {},
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
-	"record_verification_result": {"record_verify": "S", "record_verify_result": "I", "trust_rw": "S"},
+	"record_verification_result": {"record_append": "S", "record_verify": "S", "record_verify_result": "I", "trust_rw": "S"},
 	"recovery_request":           {"trust_rw": "SU", "execution_rw": "SI", "outcome_rw": "S"},
 	"refusal_limit_setting":      {"record_append": "SI"},
 	"refusal_window":             {"record_append": "SIUD"}, // 0226: the owner of the functions alone; Trust counts through them

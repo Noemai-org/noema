@@ -150,17 +150,21 @@ func (t *ConsoleHealthV1AlertsSection) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleHealthV1AnchoringSection is generated from console-health.v1.json#$defs/AnchoringSection.
-// The last anchor written and whether the chain matches every stored anchor. Nothing runs the anchoring yet: NO_SOURCE.
+// What the newest stored verification result found of the Record's anchors: how many it read, how many findings, and the stamp of the newest anchor that matched the live chain (null when none matched). No stored result:...
 type ConsoleHealthV1AnchoringSection struct {
-	MetricId   string                   `json:"metric_id"`
-	Title      ConsoleCommonV1Label     `json:"title"`
-	Definition ConsoleCommonV1PlainText `json:"definition"`
-	Status     string                   `json:"status"`
-	Source     string                   `json:"source"`
-	Text       ConsoleCommonV1PlainText `json:"text"`
+	MetricId        string                                 `json:"metric_id"`
+	Title           ConsoleCommonV1Label                   `json:"title"`
+	Definition      ConsoleCommonV1PlainText               `json:"definition"`
+	Status          ConsoleHealthV1AnchoringSectionStatus  `json:"status"`
+	Source          string                                 `json:"source"`
+	Text            ConsoleCommonV1PlainText               `json:"text"`
+	Anchor          *ConsoleHealthV1AnchoringSectionAnchor `json:"anchor"`
+	AnchorsRead     *int64                                 `json:"anchors_read"`
+	Findings        *int64                                 `json:"findings"`
+	NewestMatchedAt *CommonV2Timestamp                     `json:"newest_matched_at"`
 }
 
-var ConsoleHealthV1AnchoringSectionShape = objectShape{name: "ConsoleHealthV1AnchoringSection", props: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, required: []string{"metric_id", "title", "definition", "status", "source", "text"}, nonNull: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, closed: true}
+var ConsoleHealthV1AnchoringSectionShape = objectShape{name: "ConsoleHealthV1AnchoringSection", props: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true, "anchor": true, "anchors_read": true, "findings": true, "newest_matched_at": true}, required: []string{"metric_id", "title", "definition", "status", "source", "text", "anchor", "anchors_read", "findings", "newest_matched_at"}, nonNull: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, closed: true}
 
 func (t *ConsoleHealthV1AnchoringSection) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHealthV1AnchoringSectionShape.check(b)
@@ -175,15 +179,57 @@ func (t *ConsoleHealthV1AnchoringSection) UnmarshalJSON(b []byte) error {
 	if a.MetricId != "health.anchoring" {
 		return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSection.metric_id: must be %s", "\"health.anchoring\"")
 	}
-	if a.Status != "NO_SOURCE" {
-		return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSection.status: must be %s", "\"NO_SOURCE\"")
-	}
-	if a.Source != "NONE" {
-		return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSection.source: must be %s", "\"NONE\"")
+	if a.Source != "STORED_RECORDS" {
+		return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSection.source: must be %s", "\"STORED_RECORDS\"")
 	}
 	_ = raw
 	*t = ConsoleHealthV1AnchoringSection(a)
 	return nil
+}
+
+// ConsoleHealthV1AnchoringSectionAnchor is generated from console-health.v1.json#$defs/AnchoringSection/properties/anchor.
+type ConsoleHealthV1AnchoringSectionAnchor string
+
+const (
+	ConsoleHealthV1AnchoringSectionAnchorOK         ConsoleHealthV1AnchoringSectionAnchor = "OK"
+	ConsoleHealthV1AnchoringSectionAnchorNOANCHORS  ConsoleHealthV1AnchoringSectionAnchor = "NO_ANCHORS"
+	ConsoleHealthV1AnchoringSectionAnchorFINDINGS   ConsoleHealthV1AnchoringSectionAnchor = "FINDINGS"
+	ConsoleHealthV1AnchoringSectionAnchorNOTCHECKED ConsoleHealthV1AnchoringSectionAnchor = "NOT_CHECKED"
+	ConsoleHealthV1AnchoringSectionAnchorERROR      ConsoleHealthV1AnchoringSectionAnchor = "ERROR"
+)
+
+func (e *ConsoleHealthV1AnchoringSectionAnchor) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSectionAnchor: %w", err)
+	}
+	switch v := ConsoleHealthV1AnchoringSectionAnchor(s); v {
+	case ConsoleHealthV1AnchoringSectionAnchorOK, ConsoleHealthV1AnchoringSectionAnchorNOANCHORS, ConsoleHealthV1AnchoringSectionAnchorFINDINGS, ConsoleHealthV1AnchoringSectionAnchorNOTCHECKED, ConsoleHealthV1AnchoringSectionAnchorERROR:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSectionAnchor: %q is not one of its values", s)
+}
+
+// ConsoleHealthV1AnchoringSectionStatus is generated from console-health.v1.json#$defs/AnchoringSection/properties/status.
+type ConsoleHealthV1AnchoringSectionStatus string
+
+const (
+	ConsoleHealthV1AnchoringSectionStatusSHOWN  ConsoleHealthV1AnchoringSectionStatus = "SHOWN"
+	ConsoleHealthV1AnchoringSectionStatusNODATA ConsoleHealthV1AnchoringSectionStatus = "NO_DATA"
+)
+
+func (e *ConsoleHealthV1AnchoringSectionStatus) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSectionStatus: %w", err)
+	}
+	switch v := ConsoleHealthV1AnchoringSectionStatus(s); v {
+	case ConsoleHealthV1AnchoringSectionStatusSHOWN, ConsoleHealthV1AnchoringSectionStatusNODATA:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConsoleHealthV1AnchoringSectionStatus: %q is not one of its values", s)
 }
 
 // ConsoleHealthV1ConnectorsSection is generated from console-health.v1.json#$defs/ConnectorsSection.
@@ -556,17 +602,21 @@ func (t *ConsoleHealthV1NoSourceNote) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleHealthV1RecordVerificationSection is generated from console-health.v1.json#$defs/RecordVerificationSection.
-// When the Record's chain was last verified and the result. Nothing stores a verification result yet: NO_SOURCE.
+// When the Record's chain was last verified and what that run found, from the newest stored verification result of the tenant. The result says what was seen at a time; it never says the Record is current. No stored resu...
 type ConsoleHealthV1RecordVerificationSection struct {
-	MetricId   string                   `json:"metric_id"`
-	Title      ConsoleCommonV1Label     `json:"title"`
-	Definition ConsoleCommonV1PlainText `json:"definition"`
-	Status     string                   `json:"status"`
-	Source     string                   `json:"source"`
-	Text       ConsoleCommonV1PlainText `json:"text"`
+	MetricId      string                                         `json:"metric_id"`
+	Title         ConsoleCommonV1Label                           `json:"title"`
+	Definition    ConsoleCommonV1PlainText                       `json:"definition"`
+	Status        ConsoleHealthV1RecordVerificationSectionStatus `json:"status"`
+	Source        string                                         `json:"source"`
+	Text          ConsoleCommonV1PlainText                       `json:"text"`
+	VerifiedAt    *CommonV2Timestamp                             `json:"verified_at"`
+	Age           *ConsoleHealthV1Age                            `json:"age"`
+	Chain         *ConsoleHealthV1RecordVerificationSectionChain `json:"chain"`
+	EventsChecked *int64                                         `json:"events_checked"`
 }
 
-var ConsoleHealthV1RecordVerificationSectionShape = objectShape{name: "ConsoleHealthV1RecordVerificationSection", props: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, required: []string{"metric_id", "title", "definition", "status", "source", "text"}, nonNull: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, closed: true}
+var ConsoleHealthV1RecordVerificationSectionShape = objectShape{name: "ConsoleHealthV1RecordVerificationSection", props: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true, "verified_at": true, "age": true, "chain": true, "events_checked": true}, required: []string{"metric_id", "title", "definition", "status", "source", "text", "verified_at", "age", "chain", "events_checked"}, nonNull: map[string]bool{"metric_id": true, "title": true, "definition": true, "status": true, "source": true, "text": true}, closed: true}
 
 func (t *ConsoleHealthV1RecordVerificationSection) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHealthV1RecordVerificationSectionShape.check(b)
@@ -581,15 +631,55 @@ func (t *ConsoleHealthV1RecordVerificationSection) UnmarshalJSON(b []byte) error
 	if a.MetricId != "health.record_verification" {
 		return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSection.metric_id: must be %s", "\"health.record_verification\"")
 	}
-	if a.Status != "NO_SOURCE" {
-		return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSection.status: must be %s", "\"NO_SOURCE\"")
-	}
-	if a.Source != "NONE" {
-		return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSection.source: must be %s", "\"NONE\"")
+	if a.Source != "STORED_RECORDS" {
+		return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSection.source: must be %s", "\"STORED_RECORDS\"")
 	}
 	_ = raw
 	*t = ConsoleHealthV1RecordVerificationSection(a)
 	return nil
+}
+
+// ConsoleHealthV1RecordVerificationSectionChain is generated from console-health.v1.json#$defs/RecordVerificationSection/properties/chain.
+type ConsoleHealthV1RecordVerificationSectionChain string
+
+const (
+	ConsoleHealthV1RecordVerificationSectionChainOK    ConsoleHealthV1RecordVerificationSectionChain = "OK"
+	ConsoleHealthV1RecordVerificationSectionChainBREAK ConsoleHealthV1RecordVerificationSectionChain = "BREAK"
+	ConsoleHealthV1RecordVerificationSectionChainERROR ConsoleHealthV1RecordVerificationSectionChain = "ERROR"
+)
+
+func (e *ConsoleHealthV1RecordVerificationSectionChain) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSectionChain: %w", err)
+	}
+	switch v := ConsoleHealthV1RecordVerificationSectionChain(s); v {
+	case ConsoleHealthV1RecordVerificationSectionChainOK, ConsoleHealthV1RecordVerificationSectionChainBREAK, ConsoleHealthV1RecordVerificationSectionChainERROR:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSectionChain: %q is not one of its values", s)
+}
+
+// ConsoleHealthV1RecordVerificationSectionStatus is generated from console-health.v1.json#$defs/RecordVerificationSection/properties/status.
+type ConsoleHealthV1RecordVerificationSectionStatus string
+
+const (
+	ConsoleHealthV1RecordVerificationSectionStatusSHOWN  ConsoleHealthV1RecordVerificationSectionStatus = "SHOWN"
+	ConsoleHealthV1RecordVerificationSectionStatusNODATA ConsoleHealthV1RecordVerificationSectionStatus = "NO_DATA"
+)
+
+func (e *ConsoleHealthV1RecordVerificationSectionStatus) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSectionStatus: %w", err)
+	}
+	switch v := ConsoleHealthV1RecordVerificationSectionStatus(s); v {
+	case ConsoleHealthV1RecordVerificationSectionStatusSHOWN, ConsoleHealthV1RecordVerificationSectionStatusNODATA:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConsoleHealthV1RecordVerificationSectionStatus: %q is not one of its values", s)
 }
 
 // ConsoleHealthV1VoiceProvidersSection is generated from console-health.v1.json#$defs/VoiceProvidersSection.

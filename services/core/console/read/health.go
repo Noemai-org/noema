@@ -7,6 +7,7 @@ package read
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,17 @@ type HealthKey struct {
 	Retired, Revoked int64
 }
 
+// HealthVerification is the newest stored result of the Record's verifier for the tenant (migration 0240), as the verifier wrote it: what it saw at VerifiedAt, never that the Record is current. The words
+// of Chain and Anchor are the stored ones; the page says them in words and maps nothing else. NewestMatchedAt is nil when no anchor matched.
+type HealthVerification struct {
+	VerifiedAt            time.Time
+	Chain                 string
+	EventsChecked         int64
+	Anchor                string
+	AnchorsRead, Findings int64
+	NewestMatchedAt       *time.Time
+}
+
 // Health is the System health screen's read.
 type Health struct {
 	AsOf         time.Time
@@ -40,6 +52,7 @@ type Health struct {
 	Acknowledged *time.Time // when the newest write a target acknowledged was dispatched; nil when none was
 	Failovers    *HealthFailovers
 	Keys         []HealthKey
+	Verification *HealthVerification // nil when the verifier has stored no result for the tenant: "No data", never a zero result
 }
 
 // Health reads the four facts of the login's own tenant. More rows than limit in the connector list or the key list is one ErrUnavailable: a list is never shortened without saying so. The limit is the
@@ -76,7 +89,29 @@ func (d *DB) Health(ctx context.Context, clk clock.Clock, limit int) (Health, er
 	if h.Keys, err = healthKeys(ctx, tx, limit); err != nil {
 		return Health{}, ErrUnavailable
 	}
+	if h.Verification, err = healthVerification(ctx, tx); err != nil {
+		return Health{}, ErrUnavailable
+	}
 	return h, nil
+}
+
+func healthVerification(ctx context.Context, tx pgx.Tx) (*HealthVerification, error) {
+	var v HealthVerification
+	var newest *time.Time
+	err := tx.QueryRow(ctx, `SELECT o_verified_at, o_chain_outcome, o_events_checked, o_anchor_outcome, o_anchors_checked, o_anchor_findings, o_newest_anchor_at FROM console_health_verification_t()`).
+		Scan(&v.VerifiedAt, &v.Chain, &v.EventsChecked, &v.Anchor, &v.AnchorsRead, &v.Findings, &newest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	v.VerifiedAt = v.VerifiedAt.UTC()
+	if newest != nil {
+		u := newest.UTC()
+		v.NewestMatchedAt = &u
+	}
+	return &v, nil
 }
 
 func healthConnectors(ctx context.Context, tx pgx.Tx, limit int) ([]HealthConnector, error) {

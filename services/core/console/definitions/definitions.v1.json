@@ -483,7 +483,7 @@
    "name": "Record verification",
    "section": "System health",
    "definition": "When the chain was last verified, and the result.",
-   "computability": "NOT_COMPUTABLE",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "n/a",
    "denominator": "n/a"
   },
@@ -492,7 +492,7 @@
    "name": "Record anchoring",
    "section": "System health",
    "definition": "Last anchor written, and whether the live chain matches every stored anchor.",
-   "computability": "NOT_COMPUTABLE",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "n/a",
    "denominator": "n/a"
   },

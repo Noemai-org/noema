@@ -74,6 +74,20 @@ function NoSourceBlock({ id, d }: { id: string; d: Health["voice"] }) {
   return h(Section, { id, title: d.title, metric: d.metricId, definition: d.definition, chip: h(Chip, { kind: "none" }, NO_SOURCE) }, h("p", null, d.text));
 }
 
+function RecordBlock({ d }: { d: Health["verification"] }) {
+  const none = d.status === "NO_DATA";
+  return h(Section, { id: "verification", title: d.title, metric: d.metricId, definition: d.definition, chip: none ? h(Chip, { kind: "none" }, NO_DATA) : h(Chip, { kind: d.chain === "OK" ? "ok" : "bad" }, d.chain === "OK" ? "No break found" : d.chain === "BREAK" ? "Break found" : "Check did not finish") },
+    h("p", null, d.text),
+    none ? null : h("p", { className: "console-note" }, `Last checked ${whenText(d.verifiedAt)}, ${d.ageText} ago, over ${countText(d.eventsChecked)} events. This is what the check saw then, not a statement that the Record is up to date.`));
+}
+
+function AnchorBlock({ d }: { d: Health["anchoring"] }) {
+  const none = d.status === "NO_DATA";
+  return h(Section, { id: "anchoring", title: d.title, metric: d.metricId, definition: d.definition, chip: none ? h(Chip, { kind: "none" }, NO_DATA) : h(Chip, { kind: d.anchor === "OK" ? "ok" : d.anchor === "FINDINGS" || d.anchor === "ERROR" ? "bad" : "none" }, d.anchor === "OK" ? "Matches" : d.anchor === "FINDINGS" ? "Does not match" : d.anchor === "ERROR" ? "Check did not finish" : "Not checked") },
+    h("p", null, d.text),
+    none ? null : h("p", { className: "console-note" }, `Anchors read: ${countText(d.anchorsRead)}. Findings: ${d.findings === 0 ? "None" : countText(d.findings)}. ${d.newestMatchedAt ? `Newest anchor that matched: ${whenText(d.newestMatchedAt)}.` : "No anchor matched."}`));
+}
+
 export function HealthScreen({ f, refreshSeconds, refreshKey }: Props) {
   const [data, setData] = useState<Health | undefined>();
   const [state, setState] = useState<"loading" | "ready" | "failed" | "signedOut">("loading");
@@ -107,7 +121,7 @@ export function HealthScreen({ f, refreshSeconds, refreshKey }: Props) {
   } else {
     body = h("div", null,
       h(ConnectorsBlock, { d: data.connectors }), h(AiBlock, { d: data.aiProviders }), h(NoSourceBlock, { id: "voice", d: data.voice }), h(NoSourceBlock, { id: "delivery", d: data.delivery }),
-      h(NoSourceBlock, { id: "verification", d: data.verification }), h(NoSourceBlock, { id: "anchoring", d: data.anchoring }), h(KeysBlock, { d: data.keys }), h(NoSourceBlock, { id: "alerts", d: data.alerts }));
+      h(RecordBlock, { d: data.verification }), h(AnchorBlock, { d: data.anchoring }), h(KeysBlock, { d: data.keys }), h(NoSourceBlock, { id: "alerts", d: data.alerts }));
   }
   return h("main", { id: "main" },
     h("h1", null, screenLabel("health")), // the name of the screen in the navigation, so the heading and the link say one thing (WCAG 2.4.6)

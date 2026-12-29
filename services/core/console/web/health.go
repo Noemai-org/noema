@@ -2,7 +2,7 @@ package web
 
 // UI-08 console slice 6, screen 7 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-AUD-003; INV-12, INV-16, AGENT-13, AGENT-21; A1901 to A1906; design note 8, docs/design/console-metrics.v1.json group health): the System
 // health screen. This file turns what console/read gives into console-health.v1 and decides nothing about a connector, a provider or a key. Eight sections, each tied to ONE metric of the definitions file by
-// its id and its name. Five say NO_SOURCE and hold their words only: nothing stores that fact yet, so no number, time or row is invented (A1903). An empty source says NO_DATA, never a zero. Every number is
+// its id and its name. Three say NO_SOURCE and hold their words only (the Record's two read the stored verification result, health_record.go): nothing stores that fact yet, so no number, time or row is invented (A1903). An empty source says NO_DATA, never a zero. Every number is
 // from stored records, never from logs and never from metrics (none is read yet). An acknowledged write is never called verified (AGENT-21). The page receives no key id, public key, signature, tenant or
 // person. A row the page cannot show is never dropped: the whole screen is unavailable and says so (the rule of the handoff list).
 //
@@ -39,8 +39,6 @@ const (
 	healthAvailability     = "Whether a provider is up is a metric, and this console does not read metrics yet."
 	healthVoice            = "Voice is lab-only and nothing stores its health."
 	healthDelivery         = "There is no delivery record yet, so nothing can be shown."
-	healthVerification     = "No verification result is stored yet."
-	healthAnchoring        = "Nothing runs the anchoring yet, so there is no anchor to show."
 	healthAlerts           = "No alert is stored yet, so none can be shown."
 	healthKeysText         = "Public keys of the receipt signers. They belong to the platform and are the same for every tenant."
 	healthKeysNone         = "No signing key is stored."
@@ -124,6 +122,12 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 		h.unavailable(w, "health")
 		return
 	}
+	verification, anchoring, ok := recordSections(hl.Verification, hl.AsOf)
+	if !ok {
+		h.c.Log.Warn("a stored verification result cannot be shown", "reason", "verification")
+		h.unavailable(w, "health")
+		return
+	}
 	ks := map[string]any{"on": sh.KillSwitchOn, "since": nil, "scoped_brakes": sh.ScopedBrakes}
 	if sh.KillSwitchOn && sh.KillSince != nil {
 		ks["since"] = string(stamp(*sh.KillSince))
@@ -132,9 +136,8 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 		"connectors": connectors, "ai_providers": ai, "keys": keys,
 		"voice_providers":     noSourceSection("health.voice_providers", healthTitleVoice, defVoice, healthVoice),
 		"delivery_channels":   noSourceSection("health.delivery_channels", healthTitleDelivery, defDelivery, healthDelivery),
-		"record_verification": noSourceSection("health.record_verification", healthTitleVerify, defVerification, healthVerification),
-		"anchoring":           noSourceSection("health.anchoring", healthTitleAnchoring, defAnchoring, healthAnchoring),
-		"alerts":              noSourceSection("health.alerts", healthTitleAlerts, defAlerts, healthAlerts),
+		"record_verification": verification, "anchoring": anchoring,
+		"alerts": noSourceSection("health.alerts", healthTitleAlerts, defAlerts, healthAlerts),
 	}
 	body := map[string]any{"schema_version": "1.0", "as_of": string(stamp(hl.AsOf)), "list_version": listVersion([]map[string]any{sections}), "kill_switch": ks}
 	for k, v := range sections {

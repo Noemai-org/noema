@@ -14,6 +14,15 @@ const METRIC_IDS = {
 
 export type NoSource = { status: "NO_SOURCE"; text: string };
 export type NoSourceSection = NoSource & { metricId: string; title: string; definition: string };
+export type Chain = "OK" | "BREAK" | "ERROR";
+export type AnchorOutcome = "OK" | "NO_ANCHORS" | "FINDINGS" | "NOT_CHECKED" | "ERROR";
+/** The newest stored verification result of the Record's chain: what the verifier saw at a time. Never "current". */
+export type Verification = { metricId: string; title: string; definition: string; text: string } & (
+  | { status: "SHOWN"; verifiedAt: string; ageText: string; chain: Chain; eventsChecked: number }
+  | { status: "NO_DATA"; verifiedAt: null; ageText: null; chain: null; eventsChecked: null });
+export type Anchoring = { metricId: string; title: string; definition: string; text: string } & (
+  | { status: "SHOWN"; anchor: AnchorOutcome; anchorsRead: number; findings: number; newestMatchedAt: string | null }
+  | { status: "NO_DATA"; anchor: null; anchorsRead: null; findings: null; newestMatchedAt: null });
 export type Qualification = "QUALIFIED" | "EXPIRED";
 export type ConnectorRow = { connector: string; command: string; tier: "A" | "B" | "C"; qualification: Qualification; qualifiedAt: string; validUntil: string };
 export type Connectors = {
@@ -32,8 +41,8 @@ export type Health = {
   aiProviders: AiProviders;
   voice: NoSourceSection;
   delivery: NoSourceSection;
-  verification: NoSourceSection;
-  anchoring: NoSourceSection;
+  verification: Verification;
+  anchoring: Anchoring;
   keys: Keys;
   alerts: NoSourceSection;
 };
@@ -60,6 +69,36 @@ function noSourceSection(v: unknown, id: string): NoSourceSection | undefined {
   const hd = head(v, id);
   const n = note({ status: v["status"], source: v["source"], text: v["text"] });
   return hd && n ? { ...hd, ...n } : undefined;
+}
+
+const RECORD_HEAD = ["metric_id", "title", "definition", "status", "source", "text"];
+
+function verification(v: unknown): Verification | undefined {
+  if (!closed(v, [...RECORD_HEAD, "verified_at", "age", "chain", "events_checked"]) || v["source"] !== "STORED_RECORDS" || !plain(v["text"])) return undefined;
+  const hd = head(v, METRIC_IDS.verification);
+  if (!hd) return undefined;
+  const base = { ...hd, text: v["text"] };
+  const age = v["age"];
+  const chain = v["chain"];
+  if (v["status"] === "SHOWN" && stamp(v["verified_at"]) && closed(age, ["seconds", "text"]) && whole(age["seconds"]) && label(age["text"], 80) && (chain === "OK" || chain === "BREAK" || chain === "ERROR") && whole(v["events_checked"])) {
+    return { ...base, status: "SHOWN", verifiedAt: v["verified_at"], ageText: age["text"], chain, eventsChecked: v["events_checked"] };
+  }
+  if (v["status"] === "NO_DATA" && v["verified_at"] === null && age === null && chain === null && v["events_checked"] === null) return { ...base, status: "NO_DATA", verifiedAt: null, ageText: null, chain: null, eventsChecked: null };
+  return undefined;
+}
+
+function anchoring(v: unknown): Anchoring | undefined {
+  if (!closed(v, [...RECORD_HEAD, "anchor", "anchors_read", "findings", "newest_matched_at"]) || v["source"] !== "STORED_RECORDS" || !plain(v["text"])) return undefined;
+  const hd = head(v, METRIC_IDS.anchoring);
+  if (!hd) return undefined;
+  const base = { ...hd, text: v["text"] };
+  const a = v["anchor"];
+  const newest = v["newest_matched_at"];
+  if (v["status"] === "SHOWN" && (a === "OK" || a === "NO_ANCHORS" || a === "FINDINGS" || a === "NOT_CHECKED" || a === "ERROR") && whole(v["anchors_read"]) && whole(v["findings"]) && (newest === null || stamp(newest))) {
+    return { ...base, status: "SHOWN", anchor: a, anchorsRead: v["anchors_read"], findings: v["findings"], newestMatchedAt: newest };
+  }
+  if (v["status"] === "NO_DATA" && a === null && v["anchors_read"] === null && v["findings"] === null && newest === null) return { ...base, status: "NO_DATA", anchor: null, anchorsRead: null, findings: null, newestMatchedAt: null };
+  return undefined;
 }
 
 function connectorRow(v: unknown): ConnectorRow | undefined {
@@ -147,12 +186,12 @@ export function parseHealth(v: unknown): Health | undefined {
   const ai = aiProviders(v["ai_providers"]);
   const voice = noSourceSection(v["voice_providers"], METRIC_IDS.voice);
   const delivery = noSourceSection(v["delivery_channels"], METRIC_IDS.delivery);
-  const verification = noSourceSection(v["record_verification"], METRIC_IDS.verification);
-  const anchoring = noSourceSection(v["anchoring"], METRIC_IDS.anchoring);
+  const record = verification(v["record_verification"]);
+  const anchors = anchoring(v["anchoring"]);
   const k = keys(v["keys"]);
   const alerts = noSourceSection(v["alerts"], METRIC_IDS.alerts);
-  if (!c || !ai || !voice || !delivery || !verification || !anchoring || !k || !alerts) return undefined;
-  return { asOf: v["as_of"], killSwitch: { on: ks["on"], since: ks["since"] as string | null, scopedBrakes: ks["scoped_brakes"] }, connectors: c, aiProviders: ai, voice, delivery, verification, anchoring, keys: k, alerts };
+  if (!c || !ai || !voice || !delivery || !record || !anchors || !k || !alerts) return undefined;
+  return { asOf: v["as_of"], killSwitch: { on: ks["on"], since: ks["since"] as string | null, scopedBrakes: ks["scoped_brakes"] }, connectors: c, aiProviders: ai, voice, delivery, verification: record, anchoring: anchors, keys: k, alerts };
 }
 
 /** A count in words the page may show: never a run of five digits (AGENT-13), so a larger count is said as more than 9999. */
