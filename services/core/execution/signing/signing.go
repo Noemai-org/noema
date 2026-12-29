@@ -37,6 +37,8 @@ const (
 	RecordEventTag    Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
+	// AnchorCorrectionTag is the label of a correction anchor (REC-07, A2241; ruling A2243): core-record signs it, so a signature over a correction can never be replayed as an event, a receipt or a verdict (D6).
+	AnchorCorrectionTag Tag = "noema/anchor-correction/v1\n"
 
 	// ReceiptDigestTag and OutcomeVerdictDigestTag are the digest forms (SEC-24, A2016): the tag with crypto.DigestLabelSuffix before its line feed, then the SHA-256 of the canonical bytes, so a key
 	// service is handed a message of fixed size however large the document is. A receipt and a verdict are the two kinds this package signs whose contract leaves a member unbounded.
@@ -45,7 +47,7 @@ const (
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
@@ -110,15 +112,21 @@ type Key struct {
 // ID is `<identity>.ed25519.<version>` (D4).
 func (k Key) ID() string { return k.identity + ".ed25519." + strconv.Itoa(k.version) }
 
-// KeyID, Algorithm and Sign make a Key a platform/signer.Signer: it signs the bytes it is given and returns nothing but the signature (SEC-21-2). The key file backend and a key service sign through the
-// same SignWith.
+// KeyID and Algorithm name the key and nothing more. A Key has no Sign over raw bytes: a holder of one (Ring.Newest hands it out) cannot sign an arbitrary message under the private key, outside the
+// tag and owner checks of signCanon (EL P2 on noema#1691; REQ-SEC-005, INV-29). The ring signs a tagged document through ringSigner, below, which only this package can build.
 func (k Key) KeyID() string     { return k.ID() }
 func (k Key) Algorithm() string { return "ed25519" }
-func (k Key) Sign(ctx context.Context, msg []byte) (string, error) {
+
+// ringSigner is the platform/signer.Signer of a ring's newest key. It is unexported, so only the ring's own Sign and SignJCS (through signCanon) reach the private key.
+type ringSigner struct{ k Key }
+
+func (r ringSigner) KeyID() string     { return r.k.ID() }
+func (r ringSigner) Algorithm() string { return "ed25519" }
+func (r ringSigner) Sign(ctx context.Context, msg []byte) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(ed25519.Sign(k.priv, msg)), nil
+	return hex.EncodeToString(ed25519.Sign(r.k.priv, msg)), nil
 }
 
 func (k Key) redacted() string { return "signing.Key{" + k.ID() + ", key material redacted}" }
@@ -322,10 +330,10 @@ func (r *Ring) SignJCS(ctx context.Context, tag Tag, jcs []byte) (Signed, error)
 }
 
 func (r *Ring) sign(ctx context.Context, tag Tag, canon []byte) (Signed, error) {
-	return signCanon(ctx, r.Newest(), tag, canon)
+	return signCanon(ctx, ringSigner{r.Newest()}, tag, canon)
 }
 
-// SignWith signs a document under the key of any Signer: a ring's newest key (Key) and a key service sign through this one path (SEC-21-2). The message is the tag followed by the RFC 8785
+// SignWith signs a document under the key of any Signer: a ring (through its unexported signer) and a key service sign through this one path (SEC-21-2). The message is the tag followed by the RFC 8785
 // bytes of the document (D6). The Signer's key ID must be <identity>.ed25519.<N> and its algorithm Ed25519, the identity must own the tag (a receipt is core-execution's, a verdict is core-outcome's; a
 // Record event may be signed by any emitter's own key), and what the Signer returns must be 128 lower-case hex characters. Anything else is an error and no signature: a key service that is down gives
 // no receipt, no verdict and no Record event (fail closed, INV-03). The document must not carry sig.
@@ -348,7 +356,8 @@ func SignJCSWith(ctx context.Context, s signer.Signer, tag Tag, jcs []byte) (Sig
 	return signCanon(ctx, s, tag, jcs)
 }
 
-// tagOwners names the one identity that signs a kind. A tag with no entry (a Record event) is signed by any emitter's own key.
+// tagOwners names the one identity that signs a kind. A tag with no entry (a Record event) is signed by any emitter's own key: that is by design (each emitter signs its own events), so the rule
+// that the signer is the event's emitter is NOT enforced here. It rests on record/verify (K1, identity equals emitter) and on the database's in-database check of the append (EL P3 on noema#1691).
 var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome", ReceiptDigestTag: "core-execution", OutcomeVerdictDigestTag: "core-outcome"}
 
 func signCanon(ctx context.Context, s signer.Signer, tag Tag, canon []byte) (Signed, error) {

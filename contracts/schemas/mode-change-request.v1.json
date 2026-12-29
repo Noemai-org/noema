@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/mode-change-request.v1.json",
+  "title": "Mode change request",
+  "description": "What an operator asks for when setting a capability's mode (TRU-21; REQ-TRU-017; SoT v1.18 §39 'One action changes a mode'). It names no tenant and no principal: both come from the verified operator identity and from nothing else (INV-12, AGENT-10). `expected_version` is the config version the operator saw (0 when the capability has no setting yet); a stale one is refused, so two operators never overwrite each other. The request carries no capability evidence record and no waiver: the core reads those from committed data, so an operator cannot assert them. SYNTHETIC in every fixture.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+    },
+    "segment": {
+      "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/Segment"
+    },
+    "expected_version": {
+      "description": "The config version the operator saw: 0 for none, otherwise the current version.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "read_enabled": {
+      "type": "boolean"
+    },
+    "write_mode": {
+      "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/WriteMode"
+    },
+    "not_before": {
+      "description": "Start of the window; see mode-config.v1.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "not_after": {
+      "description": "End of the window; see mode-config.v1.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "capability_id",
+    "segment",
+    "expected_version",
+    "read_enabled",
+    "write_mode"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "write_mode": {
+        "enum": [
+          "SHADOW",
+          "ASSISTED",
+          "GOVERNED"
+        ]
+      }
+    },
+    "required": [
+      "write_mode"
+    ]
+  },
+  "then": {
+    "properties": {
+      "read_enabled": {
+        "const": true
+      }
+    }
+  }
+}

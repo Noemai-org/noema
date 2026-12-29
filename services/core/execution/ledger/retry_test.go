@@ -31,7 +31,7 @@ import (
 const settingName = "NOEMA_DB_SERIALIZATION_ATTEMPTS"
 
 func cmdFor(g controller.Grant) controller.SpendCommand {
-	return controller.SpendCommand{Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"}
+	return controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-1", LogicalAction: "ESCALATE_CASE"}
 }
 
 // faultOnSpend installs a trigger on grant_spend that counts every insert in a sequence (a sequence is not rolled back, so the count survives the failed attempt) and,

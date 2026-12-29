@@ -2,7 +2,7 @@ package main
 
 // The Outcome verifier of the Execution side (A1046, A1047; REQ-VER-001, REQ-VER-002, REQ-OUT-001, REQ-STM-001; INV-04, INV-12, INV-14, AGENT-13, AGENT-16, AGENT-21).
 // completeVerifierSeam builds the write path's Verifier end to end from required settings: Outcome's own verdict ring, the receipt public keys of the Execution ring, the pack's outcome
-// definitions and bindings, one reader of the case system and, for each tenant, one verifier on that tenant's own outcome login. The request source is the per-tenant router of
+// definitions and bindings, one reader of each governed effect and, for each tenant, one verifier on that tenant's own outcome login. The request source is the per-tenant router of
 // wire_outcome_requests.go. No number has a default: the read budget, the timeouts and the key overlap are settings (AGENT-16), and their bench values are SYNTHETIC. A part that is missing is
 // a fixed gap line and builds no stand-in. Nothing here dials.
 
@@ -21,9 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -43,18 +41,14 @@ const (
 	EnvOutcomeKeyDir = "NOEMA_OUTCOME_KEY_DIR"
 	// EnvOutcomeKeyMaxActive is how many of those keys may be mounted at once: the rotation overlap (REQ-SEC-005).
 	EnvOutcomeKeyMaxActive = "NOEMA_OUTCOME_KEY_MAX_ACTIVE"
-	// EnvOutcomeReadBackoffs is the wait before each retry of a case read, a comma-separated list of whole milliseconds; its length is the number of retries.
+	// EnvOutcomeReadBackoffs is the wait before each retry of a read, a comma-separated list of whole milliseconds; its length is the number of retries.
 	EnvOutcomeReadBackoffs = "NOEMA_OUTCOME_READ_BACKOFFS_MS"
-	// EnvOutcomeReadMaxPages bounds the pages of one case query.
+	// EnvOutcomeReadMaxPages bounds the pages of one read.
 	EnvOutcomeReadMaxPages = "NOEMA_OUTCOME_READ_MAX_PAGES"
 	// EnvOutcomeRollbackTimeout bounds the rollback of a failed verdict write after the caller's context has ended, in whole milliseconds.
 	EnvOutcomeRollbackTimeout = "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS"
 	// EnvOutcomeVerifyTimeout bounds one verification, in whole milliseconds. The write runner gives the verifier no deadline of its own, and the verifier refuses a call without one.
 	EnvOutcomeVerifyTimeout = "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS"
-
-	// EnvVerifierRecordCapability names the capability whose bound outcome reads the evidence-record entity: the verifier serves that entity with the attachment reader, as the case capability's
-	// setting (EnvExplainerCaseCapability) names the entity the case reader serves (A1316). It has no default: the core names no capability.
-	EnvVerifierRecordCapability = "NOEMA_VERIFIER_RECORD_CAPABILITY"
 
 	outcomeIdentity = "core-outcome" // the Record identity of Outcome's signer (migration 0004: purpose outcome-verdict)
 )
@@ -77,11 +71,13 @@ type verifierIn struct {
 	Effects map[string]effectread.Source
 	// Log, when set, reports each verdict with its fixed reason code (A1405): log only, no answer changes.
 	Log *slog.Logger
+	// Obs, when set, times the Record appends of the Outcome verifier (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
-// nothing (the Execution side's own "verifier not built" stays). With some, it returns fixed text naming the missing settings (the two case settings and the verified pack included) and builds
-// nothing. A setting that cannot be applied is an error that names it and quotes no value.
+// nothing (the Execution side's own "verifier not built" stays). With some, it returns fixed text naming the missing settings (the verified pack and the connector that reads an effect included) and builds
+// nothing. No setting names a capability: the entities it reads are the ones the governed capabilities' outcomes name. A setting that cannot be applied is an error that names it and quotes no value.
 func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSeams, []string, error) {
 	if s.Verifier != nil || in.Parts == nil {
 		return s, nil, nil
@@ -98,25 +94,8 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if given == 0 {
 		return s, nil, nil
 	}
-	if env.Getenv(EnvExplainerCaseCapability) == "" {
-		gaps = append(gaps, "execution: "+EnvExplainerCaseCapability+" missing") // the capability whose bound outcome names the entity the case reader serves (A1125)
-	}
-	if env.Getenv(EnvVerifierRecordCapability) == "" {
-		gaps = append(gaps, "execution: "+EnvVerifierRecordCapability+" missing") // the capability whose bound outcome names the entity the evidence reader serves (A1316)
-	}
-	reader, caseGaps, err := caseread.Build(env.Getenv)
-	if err != nil {
-		return s, nil, err
-	}
-	records, _, err := caseread.Client(env.Getenv)
-	if err != nil {
-		return s, nil, err
-	}
-	if reader == nil && len(caseGaps) == 0 {
-		caseGaps = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
-	}
-	for _, n := range caseGaps {
-		gaps = append(gaps, "execution: "+n+" missing")
+	if len(in.Effects) == 0 { // a write is proved by reading its effect on the target: with no connector there is nothing to read and no verdict to give (INV-04)
+		gaps = append(gaps, "execution: verifier: no connector reads an effect")
 	}
 	packs, err := servedPacks(env, in.Pack, in.Sets)
 	if err != nil {
@@ -132,7 +111,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if len(gaps) > 0 {
 		return s, gaps, nil
 	}
-	v, err := buildVerifier(env, in, reader, records, raws)
+	v, err := buildVerifier(env, in, raws)
 	if err != nil {
 		return s, nil, err
 	}
@@ -141,7 +120,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 }
 
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raws [][]byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, raws [][]byte) (orchestrator.Verifier, error) {
 	// governed is built below from the pack's outcomes and the connectors the composition gives (in.Effects).
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
@@ -172,27 +151,16 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 		return nil, err
 	}
 	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
-	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
+	rec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}})
 	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: in.IDs, Alarms: outcomeAlarms(in.Parts, in.Clock, in.IDs, rec, rollback)})
 	if requests == nil {
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
 	}
-	caseCap, recordCap := env.Getenv(EnvExplainerCaseCapability), env.Getenv(EnvVerifierRecordCapability)
 	var perPack []packVerifier
-	caseServed, recordServed := false, false
 	for _, outcomes := range served.packs {
-		_, hasCase := outcomes.bindings[caseCap]
-		_, hasRecord := outcomes.bindings[recordCap]
-		caseServed, recordServed = caseServed || hasCase, recordServed || hasRecord
-		governed, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
+		targets, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
 		if err != nil {
 			return nil, err
-		}
-		targets := governed
-		if hasCase || hasRecord { // the pack the case and record capabilities belong to: both are its own, or the reader is refused
-			if targets, err = outcomes.readers(caseCap, caseReader, recordCap, caseread.AttachmentReader{Records: records}, governed); err != nil {
-				return nil, err
-			}
 		}
 		if len(targets) == 0 { // a served pack none of whose outcomes has a reader (no connector for its governed writes): it has no verifier, and a verification of its outcomes is refused
 			continue
@@ -215,9 +183,6 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 			ids[id] = true
 		}
 		perPack = append(perPack, packVerifier{outcomes: ids, v: tenantVerifiers{by: by, timeout: timeout}})
-	}
-	if !caseServed || !recordServed { // no served pack binds the capability whose outcome names the entity (A1125, A1316)
-		return nil, ErrTargetEntity
 	}
 	if len(perPack) == 0 {
 		return nil, errors.New("cmd/core: the pack's scope or the read budget is not one the verifier accepts")
@@ -262,7 +227,7 @@ func (t tenantVerifiers) Verify(ctx context.Context, r outcomeverifier.Request) 
 	return v.Verify(ctx, r)
 }
 
-// timerWaiter sleeps between case reads. It ends at once when the context does.
+// timerWaiter sleeps between reads. It ends at once when the context does.
 type timerWaiter struct{}
 
 var _ outcomeverifier.Waiter = timerWaiter{}
@@ -323,10 +288,12 @@ type packOutcomes struct {
 	// entities is, for each capability, the distinct evidence entities its bound outcome's success predicate reads with `<entity> where ...`. The verifier serves one entity (OUT-01): which
 	// one is asked of a capability (targetEntityOf), never taken from the first binding. The core names none (INV-14, OUT-07; A1125).
 	entities map[string][]string
+	// archetypes is the one capability of each neutral kind of action the pack binds (A1949).
+	archetypes packArchetypes
 }
 
 // ErrTargetEntity is the typed refusal of a target entity that cannot be named: the capability has no bound outcome, or its outcome's predicate reads no entity or several (A1125).
-var ErrTargetEntity = errors.New("cmd/core: the case capability's bound outcome does not read exactly one evidence entity")
+var ErrTargetEntity = errors.New("cmd/core: a capability's bound outcome does not read exactly one evidence entity of its own")
 
 // targetEntityOf is the one evidence entity the outcome bound to the capability reads. Zero or several is ErrTargetEntity; no entity is ever picked as "the first".
 func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
@@ -335,30 +302,6 @@ func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
 		return "", ErrTargetEntity
 	}
 	return got[0], nil
-}
-
-// readers is the reader of each evidence entity the verifier serves: the entity the case capability's bound outcome reads is read by the case reader, and the one the record capability's bound
-// outcome reads by the attachment reader. Two capabilities that name the same entity, or one that names none or several, are refused: no entity is ever picked as "the first" (A1316, INV-14).
-func (o *packOutcomes) readers(caseCapability string, cases outcomeverifier.TargetReader, recordCapability string, records outcomeverifier.TargetReader, governed map[string]outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
-	caseEntity, err := o.targetEntityOf(caseCapability)
-	if err != nil {
-		return nil, err
-	}
-	recordEntity, err := o.targetEntityOf(recordCapability)
-	if err != nil {
-		return nil, err
-	}
-	if caseEntity == recordEntity {
-		return nil, ErrTargetEntity
-	}
-	out := map[string]outcomeverifier.TargetReader{caseEntity: cases, recordEntity: records}
-	for entity, reader := range governed { // GW1 (A1326 gap 8): the entities of the governed capabilities, read from find_effect; one that the two above already serve is a defect, never a replacement
-		if _, taken := out[entity]; taken {
-			return nil, ErrTargetEntity
-		}
-		out[entity] = reader
-	}
-	return out, nil
 }
 
 type outcomeBinding struct {
@@ -392,7 +335,11 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
 	}
-	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}}
+	archetypes, err := archetypesOf(raw)
+	if err != nil {
+		return nil, err
+	}
+	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}, archetypes: archetypes}
 	for _, b := range doc.Bindings {
 		if _, dup := o.bindings[b.CapabilityID]; dup {
 			return nil, errors.New("cmd/core: the pack binds one capability's outcome twice")
@@ -487,7 +434,7 @@ func (o *packOutcomes) outcomeOf(capabilityID string) (request.Outcome, error) {
 	}
 	return request.Outcome{
 		Definition:      request.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs},
-		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: capabilityID == bridge.CapRouteToInternalOwner},
+		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: capabilityID == o.archetypes[routesTarget]},
 	}, nil
 }
 

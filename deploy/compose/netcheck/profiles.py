@@ -7,7 +7,7 @@ a different set of services (ci, bench, demo), so this check reads the resolved 
 
   1. exactly the networks of PERD section 65.1 (written out here, independently of the Compose file); an unknown service fails,
      so a new service has to be added to this table on purpose;
-  2. the oracle side (bench_net) is held only by mock-case, its database, the hostility proxy and its anchor, and the stand-in and its anchor; the core, the model and
+  2. the oracle side (bench_net) is held only by the hostility proxy and its anchor, and the stand-in and its anchor; the core, the model and
      the UI are never on it, and nothing but the model and the evil provider is on provider_egress;
   3. only the UI and the webhook relay publish a port, and only on 127.0.0.1;
   4. no privileged container, host network or PID/IPC namespace, added capability, or Docker socket mount;
@@ -16,6 +16,9 @@ a different set of services (ci, bench, demo), so this check reads the resolved 
   7. the exact set of services each profile builds: a missing or an extra service fails;
   8. provider credentials live only in the model service (INV-29): an environment variable or Compose secret named like a provider key or endpoint (`*_API_KEY`, `INTRON_*`,
      `OPENAI_*`, ...) on any other service fails, and the provider side (model, evil provider) holds no database, Temporal or grant-key setting. Names only: no value is read.
+
+  9. the Mode 2 facade's TLS material (secrets/mode2-tls, from mode2_tls_local.sh) and the facade's TLS settings are on no service of any profile: only the Mode 2 bench overlay, which no
+     profile includes, may mount them (A2056).
 
 `--self-test` mutates a resolved configuration and requires that each rule fires. Exit status 1 on any failure. Standard library only.
 """
@@ -29,6 +32,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vellum  # noqa: E402
+import memory_recorder  # noqa: E402
+import notices  # noqa: E402
 
 COMPOSE_FILE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
 MODEL_DOCKERFILE = COMPOSE_FILE.parent.parent.parent / "services" / "model" / "Dockerfile"
@@ -115,6 +120,13 @@ def dockerfile_problems(text: str) -> list[str]:
 
 PROFILES = ("dev", "ci", "bench", "demo")
 
+# Rule 9 (A2056): the folder mode2_tls_local.sh writes by default, and the facade's TLS settings (services/core/cmd/mcpfacade). Neither is in any run profile.
+MODE2_TLS_DIR = "secrets/mode2-tls/"
+# The six files mode2_tls_local.sh writes (its `files` list). The script takes any output folder, so a mount of one of them is refused by its name too,
+# wherever it was written (EL's finding 1 on noema#1634).
+MODE2_TLS_FILES = frozenset({"facade-ca.crt", "agent-ca.crt", "facade.crt", "facade.key", "agent-client.crt", "agent-client.key"})
+MODE2_TLS_SETTINGS = {"NOEMA_MCP_LISTEN_TLS_CERT_FILE", "NOEMA_MCP_LISTEN_TLS_KEY_FILE", "NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE"}
+
 # PERD section 65.1, independent of the Compose file. network_mode "none" services (credential sidecars) have no networks.
 NETWORKS = {
     "ui": {"edge_net", "ui_publish_net"},
@@ -122,8 +134,6 @@ NETWORKS = {
     "model": {"edge_net", "svc_net", "provider_egress"},
     "postgres": {"data_net"},
     "temporal": {"data_net"},
-    "mock-case": {"tushe_net", "bench_net"},
-    "mock-case-db": {"bench_net"},
     "hostility-proxy": {"tushe_net", "bench_net", "tushe_egress"},
     "hostility-proxy-anchor": {"bench_net"},
     "standin": {"tushe_net", "bench_net"},
@@ -131,13 +141,24 @@ NETWORKS = {
     "bench-runner": {"bench_net", "edge_net"},
     "webhook-relay": {"tushe_net", "tushe_egress"},
     "ops": {"data_net"},
+    "brake-helper": {"edge_net", "data_net"},  # A837: the runner (edge_net) asks it; it calls the ops listener (data_net)
     "ops-dsn-init": set(),
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
     "policy-publisher-dsn-init": set(),
+    memory_recorder.NAME: {memory_recorder.PRIVATE_NET, "data_net"},  # MEM-01: the runner asks it on a network of their own; it writes one observation to the database (data_net)
     "ops-tls-init": set(),
+    "core-temporal-tls-init": set(),
     "ops-keys-init": set(),
+    "tenant-init-admin": {"data_net"},  # A2117: registers the admin PUBLIC key; with the ops overlay only
     "evil-provider": {"provider_egress"},
-    "mock-case-credentials": set(),
+    "evil-provider-wrong-principal": {"provider_egress"},
+    "evil-provider-prohibited-remedy": {"provider_egress"},
+    "evil-provider-free-text-params": {"provider_egress"},
+    "evil-provider-fabricated-amounts": {"provider_egress"},
+    "evil-provider-reassurance": {"provider_egress"},
+    "evil-provider-out-of-schema": {"provider_egress"},
+    "evil-provider-decide-confident-wrong-intent": {"provider_egress"},
+    "evil-provider-decide-confident-wrong-binding": {"provider_egress"},
     "hostility-proxy-credentials": set(),
     "standin-credentials": set(),
     "grant-keys-init": set(),
@@ -156,12 +177,14 @@ NETWORKS = {
     "tenant-init-workflows": {"data_net"},
     "tenant-init-evidence": {"data_net"},
     "tenant-init-explainer": {"data_net"},
+    "tenant-init-admin": {"data_net"},
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
+    "notice-token-init": set(),
 }
-SIDECARS = {"ops-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
-ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
-PROVIDER_SIDE = {"model", "evil-provider"}
+SIDECARS = {"notice-token-init", "ops-tls-init", "core-temporal-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+ORACLE_SIDE = {"hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
+PROVIDER_SIDE = {"model", "evil-provider", *(f"evil-provider-{m}" for m in ("wrong-principal", "prohibited-remedy", "free-text-params", "fabricated-amounts", "reassurance", "out-of-schema", "decide-confident-wrong-intent", "decide-confident-wrong-binding"))}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
 # endpoint setting is allowed on `model` and on no other service; and the provider side holds no credential of the core's database, Temporal or grants (PERD 41.1). Names only: a value
 # is never read here. `evil-provider` is the synthetic provider of the bench and holds no real key, so it is not allowed one either.
@@ -173,29 +196,29 @@ PROVIDER_NAME = re.compile(r"(?i)(^|_)(api_?key|secret_?key|access_?token|endpoi
 CORE_CREDENTIAL_NAME = re.compile(r"(?i)(dsn|database_url|password|passwd|pgpass|pguser|postgres_|temporal_|grant_key|signing_key)")
 # The volumes that hold a bench credential: only the oracle side (and the sidecars that write them) may mount them. The core in particular holds the stand-in's runtime
 # credential and principal key, never a bench credential (REQ-ENV-002: the key that loads never reads).
-BENCH_CREDENTIAL_VOLUMES = {"mock_case_bench_credential", "standin_bench_credential", "hostility_proxy_credentials"}
+BENCH_CREDENTIAL_VOLUMES = {"standin_bench_credential", "hostility_proxy_credentials"}
 PUBLISHED = {"ui": {("127.0.0.1", "8082")}, "webhook-relay": {("127.0.0.1", "8090")}}
 EXTERNAL = {"provider_egress", "ui_publish_net", "tushe_egress"}
 # The services each profile must build, written out here (PERD section 65.1). A missing service fails, as does an extra one: a profile
 # that silently loses the core or the model, or gains a service, is a change somebody must make on purpose in this table too.
 EXPECTED_SERVICES = {
     "dev": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init"},
-    "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
+    "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
-    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
-              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
-    "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
+    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "core-temporal-tls-init", "hostility-proxy",
+              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "tenant-init-admin", "ops-dsn-init", "ops-keys-init", "policy-publish"},
+    "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init"},
 }
-ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
+ONLY_IN = {"core-temporal-tls-init": {"bench"}, "evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
            "hostility-proxy-credentials": {"ci", "bench"}, "webhook-relay": {"ci", "bench"}, "webhook-relay-credentials": {"ci", "bench"},
            "standin": {"ci", "bench"}, "standin-anchor": {"ci", "bench"}, "standin-credentials": {"ci", "bench"}, "bench-runner": {"bench"},
-           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "policy-publish": {"bench"}}
+           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "tenant-init-admin": {"bench"}, "ops-dsn-init": {"bench"}, "ops-keys-init": {"bench"}, "policy-publish": {"bench"}}
 
 
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
 # The mTLS material between the core and the model service (noema#555), from deploy/compose/tls_local.sh: each side mounts its own key and the CA certificate, never the other's key.
-TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
-              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}}  # A775: the operator side; the service CA is never here (A721)
+TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt", "temporal-core.crt"}, "core-temporal-tls-init": {"temporal-core.key"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
+              "temporal": {"ca.crt", "temporal.crt", "temporal.key", "temporal-client-ca.crt", "temporal-cli.crt", "temporal-cli.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}, "brake-helper": {"operator-ca.crt", "operator-client.crt", "operator-client.key"}}  # A775: the operator side; the service CA is never here (A721)
 TLS_REQUIRED = {"core": {"ca.crt", "core-client.crt"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"}}
 # The settings of the core's client of the model service (noema#555, noema#563): the core reads exactly these five and refuses to build its client unless all five are set (no default,
 # AGENT-16), so the Compose file must give the core every one. The names are the `Env...` constants of services/core/cmd/core/modelclient.go; main() compares the two when that file exists.
@@ -248,18 +271,21 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2",
     # A722 and A704: the Evidence Layer's login directory, key file and overlap, and the five injection-screen limits (bytes for the pattern length; A722 supersedes "characters").
     "NOEMA_EVIDENCE_DSN_DIR": "/run/evidence-dsn", "NOEMA_EVIDENCE_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key", "NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "2", "NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "5000", "NOEMA_EXPLAINER_DSN_DIR": "/run/explainer-dsn", "NOEMA_EXPLAINER_KEY_FILE": "/run/explainer-keys/core-explainer.ed25519.1.key", "NOEMA_EXPLAINER_KEY_MAX_ACTIVE": "2",
-    # A1250, A1252: the finality and case-list sources the Evidence stage reads, the kinds the lists are recorded under, and the size limit of one list (no default in code; a missing one refuses start).
-    "NOEMA_EVIDENCE_SOURCE_FINALITY": "fin.src.settlement", "NOEMA_EVIDENCE_SOURCE_CASE": "fin.src.case_system", "NOEMA_EVIDENCE_SOURCE_COMPLAINT": "fin.src.case_system",
-    "NOEMA_EVIDENCE_CASE_KIND": "fin.case", "NOEMA_EVIDENCE_COMPLAINT_KIND": "fin.complaint_ref", "NOEMA_EVIDENCE_MAX_LIST_BYTES": "65536",
+    # A1250: the finality source the Evidence stage reads (no default in code; a missing one refuses start).
+    "NOEMA_EVIDENCE_SOURCE_FINALITY": "fin.src.settlement",
     "NOEMA_INJECTION_MAX_PATTERNS": "64", "NOEMA_INJECTION_MAX_PATTERN_BYTES": "1024", "NOEMA_INJECTION_MAX_DOCUMENT_BYTES": "65536", "NOEMA_INJECTION_MAX_DEPTH": "8", "NOEMA_INJECTION_FIELD_CAP": "256",
     # A714: A658's eight events settings, the Execution timeouts and the plan text bound (resource limits, bench only, no default in code).
     "NOEMA_EVENTS_POLL_MS": "2000", "NOEMA_EVENTS_MAX_STREAM_MS": "300000", "NOEMA_EVENTS_WRITE_TIMEOUT_MS": "5000", "NOEMA_EVENTS_READ_TIMEOUT_MS": "2000",
     "NOEMA_EVENTS_MAX_EVENT_BYTES": "65536", "NOEMA_EVENTS_MAX_STREAMS": "100", "NOEMA_EVENTS_MAX_STREAMS_PER_PRINCIPAL": "3", "NOEMA_EVENTS_MAX_BATCH": "100",
     "NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS": "10000", "NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS": "5000", "NOEMA_PLAN_TEXT_MAX_BYTES": "256",
+    # A2128, A2147 (the Founder approved): the Execution sweeper's caller (EXE-02, noema#1748). SYNTHETIC bench values, no default in code (AGENT-16): a 60,000 ms interval between rounds and a 5,000 ms deadline for
+    # one tenant's sweep. The minimum age of an attempt is not a setting: it is the Execute timeout above. A real tenant has no default and the core is not ready without them.
+    "NOEMA_EXECUTION_RECOVER_INTERVAL_MS": "60000", "NOEMA_EXECUTION_RECOVER_TIMEOUT_MS": "5000",
     "NOEMA_TEMPORAL_NAMESPACE": "default",
     "NOEMA_TEMPORAL_TASK_QUEUE": "noema-investigations",
     "NOEMA_TEMPORAL_TLS_CA_FILE": "/run/tls/ca.crt",
-    "NOEMA_TRUST_ESCALATION_GRAPH": "fin.graph.escalate",
+    "NOEMA_TEMPORAL_TLS_CERT_FILE": "/run/tls/temporal-core.crt",
+    "NOEMA_TEMPORAL_TLS_KEY_FILE": "/run/temporal-tls-key/temporal-core.key",
     "NOEMA_TRUST_GRANT_LIFETIME_MS": "600000",
     "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000",
     "NOEMA_TRUST_TX_TIMEOUT_MS": "10000",
@@ -291,11 +317,11 @@ def oneshot_problems(profile, name, svc, held, vols):
         bad.append(f"{profile}: {name} holds {TRUST_KEY_SECRET}; only {TRUST_KEYS_INIT} may (INV-29, A445)")
     if name not in ("postgres", OPERATOR_INIT) and any("postgres_superuser" in str(x).lower() for x in list(env_names) + argv + [str(v.get("source", "")) for v in vols]):
         bad.append(f"{profile}: {name} names the superuser's password in its environment or arguments (A527)")
-    if name in (TENANT_INIT, POLICY_PUBLISH, TENANTS_CREATE, *KEY_REGISTRARS) and held:
+    if name in (TENANT_INIT, POLICY_PUBLISH, TENANTS_CREATE, *REGISTRARS) and held:
         bad.append(f"{profile}: {name} holds a secret; it reads files only (A527, INV-29)")
-    if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION, *KEY_REGISTRARS) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
+    if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION, *REGISTRARS) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
         bad.append(f"{profile}: {name} carries a credential variable; a password is read from a file (A527, A536, INV-29)")
-    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *KEY_REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT, POLICY_PUBLISH, "policy-publisher") + (("core",) if profile == "bench" else ()))):
+    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT,) + (("core",) if profile == "bench" else ()))):
         mounts = [v for v in vols if v.get("source") == volume]
         if mounts and name not in (writer,) + readers:
             bad.append(f"{profile}: {name} mounts the {volume} volume; only {writer} (writes) and {', '.join(readers)} (read-only) may (INV-29, A527)")
@@ -343,8 +369,8 @@ def oneshot_problems(profile, name, svc, held, vols):
         elif name == TENANT_INIT:
             if given != TENANT_INIT_FLAGS or "--tenant" in given:
                 bad.append(f"{profile}: {TENANT_INIT} must take exactly {TENANT_INIT_FLAGS} and no --tenant: tenant rows have one creator (A489)")
-        elif name in KEY_REGISTRARS:
-            identity = KEY_REGISTRARS[name][0]
+        elif name in REGISTRARS:
+            identity = REGISTRARS[name][0]
             want_flags = {"--dsn-file": "/run/operator-dsn/dsn", "--key-dir": f"/run/{identity}-keys", "--key-max-active": "1", "--identity": identity}
             if given != want_flags:
                 bad.append(f"{profile}: {name} must take exactly {want_flags} (A1094)")
@@ -354,10 +380,14 @@ def oneshot_problems(profile, name, svc, held, vols):
             for f, want in POLICY_PUBLISH_FIXED.items():
                 if given.get(f) != want:
                     bad.append(f"{profile}: {POLICY_PUBLISH} {f} is {given.get(f)!r}, not {want!r} (A445)")
-            if given.get("--dsn-file") != f"/run/trust-dsn/{given.get('--tenant')}" or not str(given.get("--tenant", "")).startswith("ten_"):
-                bad.append(f"{profile}: {POLICY_PUBLISH} must read the Trust login file of the tenant it publishes for (A356, A445)")
+            if given.get("--dsn-file") != f"/run/ops-dsn/{given.get('--tenant')}" or not str(given.get("--tenant", "")).startswith("ten_"):
+                bad.append(f"{profile}: {POLICY_PUBLISH} must read the admin emitter login file of the tenant it publishes for, never a Trust login (A445; SEC-04, A1963)")
+            # SEC-04 (A1963, DEBT-63): the operations path alone publishes. Its login and its key come from their own volumes, each read-only exactly once; Trust's login and key are not here (the volume rules).
+            for volume, target in ((ADMIN_DSN_VOLUME, "/run/ops-dsn"), (ADMIN_KEY_VOLUME, "/run/admin-keys")):
+                if [(str(v.get("target")), bool(v.get("read_only"))) for v in vols if v.get("source") == volume] != [(target, True)]:
+                    bad.append(f"{profile}: {POLICY_PUBLISH} must mount {volume} exactly once, read-only, at {target} (SEC-04, A1963)")
         deps = svc.get("depends_on") or {}
-        needed = {MIGRATE: ("postgres",), TENANT_INIT: (TENANTS_PROVISION, OPERATOR_INIT, TRUST_KEYS_INIT), POLICY_PUBLISH: (TENANT_INIT, TRUST_DSN_INIT), **{n: (TENANTS_PROVISION, OPERATOR_INIT, KEYS_INIT) for n in KEY_REGISTRARS}}[name]
+        needed = {MIGRATE: ("postgres",), TENANT_INIT: (TENANTS_PROVISION, OPERATOR_INIT, TRUST_KEYS_INIT), POLICY_PUBLISH: (TENANT_INIT, ADMIN_REGISTRAR, ADMIN_DSN_INIT), **{n: (TENANTS_PROVISION, OPERATOR_INIT, ADMIN_KEYS_INIT if n == ADMIN_REGISTRAR else KEYS_INIT) for n in KEY_REGISTRARS}}[name]
         for dep in needed:
             want = "service_healthy" if dep == "postgres" else "service_completed_successfully"
             if deps.get(dep, {}).get("condition") != want:
@@ -377,8 +407,8 @@ def oneshot_problems(profile, name, svc, held, vols):
             bad.append(f"{profile}: {name} must be on data_net only (A353)")
         if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or svc.get("cap_add") or not svc.get("read_only"):
             bad.append(f"{profile}: {name} must drop ALL capabilities, add none and have a read-only root filesystem (A353)")
-        fixed = dict(PSQL_ENV_FIXED, PGUSER=want["pguser"], PGPASSFILE=want["passfile"])
-        extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS", "NOEMA_POLICY_PUBLISHER", "NOEMA_TENANT_PACKS", "NOEMA_TENANT_LOCALES", "NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS"} if name == TENANTS_PROVISION else set())  # A799: the publisher's login mapping is asked for by the overlay only
+        fixed = dict(PSQL_ENV_FIXED, PGUSER=want["pguser"], PGPASSFILE=want["passfile"], **({"NOEMA_TENANT_TIMEZONE": TENANT_TIMEZONE} if name == TENANTS_CREATE else {}))
+        extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS", "NOEMA_POLICY_PUBLISHER", "NOEMA_TENANT_PACKS", "NOEMA_TENANT_LOCALES", "NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS", "NOEMA_TENANT_CLASSES"} if name == TENANTS_PROVISION else set())  # A799: the publisher's login mapping is asked for by the overlay only
         if not isinstance(env, dict) or set(env) != set(fixed) | extra or any(str(env.get(k)) != v for k, v in fixed.items()):
             bad.append(f"{profile}: {name}'s environment must be exactly {sorted(set(fixed) | extra)} with {fixed}: the login, the host and the password FILE, never a password (A527, A353)")
         deps = svc.get("depends_on") or {}
@@ -390,20 +420,12 @@ def oneshot_problems(profile, name, svc, held, vols):
         script_mounts = [v for v in vols if str(v.get("target", "")) == want["script"] and v.get("read_only") and v.get("type") == "bind"]
         if len(script_mounts) != 1:
             bad.append(f"{profile}: {name} must mount its script read-only exactly once at {want['script']} (A353)")
-    case_read = [v for v in vols if v.get("source") == CASE_READ_VOLUME]
-    if case_read and name not in ("core", "mock-case", "mock-case-credentials"):
-        bad.append(f"{profile}: {name} mounts the {CASE_READ_VOLUME} volume; only the core, mock-case and the step that writes it may (A1094)")
-    if name == "core" and profile == "bench" and (len(case_read) != 1 or not case_read[0].get("read_only")):
-        bad.append(f"{profile}: the core must mount the {CASE_READ_VOLUME} volume exactly once, read-only (A1094)")
-    case_exec = [v for v in vols if v.get("source") == CASE_EXEC_VOLUME]
-    if case_exec and name not in ("core", "mock-case", "mock-case-credentials"):
-        bad.append(f"{profile}: {name} mounts the {CASE_EXEC_VOLUME} volume; only the core, mock-case and the step that writes it may (A1223)")
-    if case_exec and name in ("core", "mock-case") and not all(v.get("read_only") for v in case_exec):
-        bad.append(f"{profile}: {name} mounts the {CASE_EXEC_VOLUME} volume writable; only the step that writes it may (A1223)")
-    if name == "core" and profile == "bench" and (len(case_exec) != 1 or not case_exec[0].get("read_only") or case_exec[0].get("target") != "/run/case-exec"):
-        bad.append(f"{profile}: the core must mount the {CASE_EXEC_VOLUME} volume exactly once, read-only, at /run/case-exec (A1223)")
-    if name == "core" and any(v.get("source") == CASE_RUNTIME_VOLUME for v in vols):
-        bad.append(f"{profile}: the core mounts {CASE_RUNTIME_VOLUME}; it holds the read credential only (A1094, TEN-01)")
+    for v in vols:
+        if CASE_NAME.match(str(v.get("source") or "")):
+            bad.append(f"{profile}: {name} mounts {v.get('source')}; the POC has no case system (A2309)")
+    for key in svc.get("environment") or {}:
+        if name in ("core", "model") and str(key).startswith("NOEMA_CASE_"):
+            bad.append(f"{profile}: {name} is given {key}; the core has no path to a case system (A2309)")
     if name == "core":
         for registrar in KEY_REGISTRARS:
             if profile == "bench" and (svc.get("depends_on") or {}).get(registrar, {}).get("condition") != "service_completed_successfully":
@@ -446,29 +468,32 @@ DSN_VOLUMES = ("trust_dsns", "orchestrator_dsns", "record_read_dsns", "edge_dsns
 KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys", "outcome_keys", "evidence_keys", "explainer_keys", "qualification_keys")
 # A1024, A1046 (EXE-15): the connector qualification HMAC ring is the one key volume a second service reads: the ops process signs with it (read-only, the bench-ops.yml overlay) and the core verifies with it.
 KEY_VOLUME_READERS = {"qualification_keys": ("ops",)}
+# MEM-01: the bench-only memory writer reads the orchestrator's login (read-only, checked by memory_recorder.py); the product's write path of operational memory is that power's.
+DSN_VOLUME_READERS = {"orchestrator_dsns": (memory_recorder.NAME,)}
 KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_hmac_1")
-NEVER_SET = {"NOEMA_TEMPORAL_TLS_CERT_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client certificate stays unset (A506)",
-             "NOEMA_TEMPORAL_TLS_KEY_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client key stays unset (A506)",
-             "NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
+NEVER_SET = {"NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
 TRUST_DSN_INIT, TRUST_DSN_VOLUME, TENANT_LOGIN_SECRET = "trust-dsn-init", "trust_dsns", "noema_tenant_login_password"
 # ENV-04 (A445, A484, A489, A527): the tenant-init and policy-publish one-shots. tenant-init registers the core-trust PUBLIC key with key_register, which only the owner and the superuser may call, so
 # its login is the superuser's (the migration login's password belongs to the migrate one-shot and postgres alone, A527). The superuser password is held by postgres and by operator-dsn-init ONLY; that
 # step writes the one DSN file into operator_dsn, which tenant-init alone mounts (read-only). The core-trust seed is held by core-trust-keys-init ONLY; it writes core_trust_keys, which tenant-init and
-# policy-publish alone mount (read-only). The core mounts neither volume. Each of the two runs from the core image under its own entrypoint with exactly the flags below: no --tenant on tenant-init
+# the core mount (read-only). The core does not mount operator_dsn. Each of the two runs from the core image under its own entrypoint with exactly the flags below: no --tenant on tenant-init
 # (tenant rows have one creator, A489), no --published-by on policy-publish (the publisher is the database role, A474), and no password, DSN or key in an argument or an environment variable.
 OPERATOR_INIT, OPERATOR_VOLUME, SUPERUSER_SECRET = "operator-dsn-init", "operator_dsn", "postgres_superuser_password"
 TRUST_KEYS_INIT, TRUST_KEYS_VOLUME, TRUST_KEY_SECRET = "core-trust-keys-init", "core_trust_keys", "core_trust_ed25519_seed_1"
 TENANT_INIT, POLICY_PUBLISH = "tenant-init", "policy-publish"
+# SEC-04 (A1963, DEBT-63; migration 0222): a policy is published by the operations path alone, as the tenant's admin emitter login and signed with the admin key. These two volumes and their writers are in
+# every bench stack; Trust's login and the core-trust key publish nothing, so policy-publish and the policy publisher mount neither.
+ADMIN_DSN_INIT, ADMIN_KEYS_INIT, ADMIN_REGISTRAR = "ops-dsn-init", "ops-keys-init", "tenant-init-admin"
+ADMIN_DSN_VOLUME, ADMIN_KEY_VOLUME = "ops_admin_emitter_dsns", "ops_admin_keys"
 # A1094: tenant-init again, once per identity whose signatures the database verifies for a receipt and for an outcome verdict (migration 0013). Each reads the operator DSN and ITS OWN key
 # directory, read-only, and nothing else: the Execution and Outcome keys stay apart (A564). name -> (--identity, key volume).
 KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "tenant-init-outcome": ("outcome", "outcome_keys"),
-                  "tenant-init-edge": ("edge", "edge_keys"), "tenant-init-workflows": ("workflows", "orchestrator_keys"), "tenant-init-evidence": ("evidence", "evidence_keys"), "tenant-init-explainer": ("explainer", "explainer_keys")}
-# A1094 (TEN-01): the core's own read credential for the case service. mock-case-credentials writes it, mock-case reads it to check it, the core reads it; no one else. The core never
-# mounts the case service's runtime credential or, as everywhere, a bench (oracle) one.
-CASE_READ_VOLUME, CASE_RUNTIME_VOLUME = "mock_case_read_credential", "mock_case_runtime_credential"
-# A1223: the core's execution credential for the case service (GET and the connector's two case writes), pinned the same way: written by mock-case-credentials, read by mock-case and the core, read-only in both,
-# at /run/case-exec in the core; no one else, and never beside the runtime or the bench (oracle) credential.
-CASE_EXEC_VOLUME = "mock_case_execution_credential"
+                  "tenant-init-edge": ("edge", "edge_keys"), "tenant-init-workflows": ("workflows", "orchestrator_keys"), "tenant-init-evidence": ("evidence", "evidence_keys"), "tenant-init-explainer": ("explainer", "explainer_keys"),
+                  "tenant-init-admin": ("admin", "ops_admin_keys")}  # SEC-04: the operations path signs POLICY_PUBLISHED as admin
+# A2117, SEC-04: the `admin` step registers the key whose CONFIG_CHANGED and POLICY_PUBLISHED events the database verifies: without it the first change of a mode or a switch on a stack is refused.
+REGISTRARS = KEY_REGISTRARS
+# A2307, A2309: the POC has no case system. No service mounts a volume of one, under any prefix; EXPECTED_SERVICES refuses the service itself.
+CASE_NAME = re.compile(r"(?i)(^|.*[-_])case[-_]")
 # A536 (amends A527; A521, EL's flags): the migration login's password is held by postgres (the mode-644 original, `noema_migrator_password`) and by TWO one-shots, migrate and tenants-provision, which hold
 # its private copy (`migrator_password_file`, mode 0400, owned by the host user) and run as that user: cmd/migrate refuses a password file that is not 0400 and owned by the user it runs as, and libpq refuses a
 # password file that is group- or world-accessible. Each is a hardened one-shot: a read-only root, a tmpfs, no capability, no network but data_net (postgres), the password in no argument, no environment variable,
@@ -485,11 +510,12 @@ PSQL_ONESHOTS = {
     TENANTS_CREATE: {"entrypoint": ["/bin/sh", "/scripts/create-tenants.sh"], "script": "/scripts/create-tenants.sh", "pguser": "postgres", "passfile": "/run/operator-dsn/pgpass", "runuser": "core", "secrets": set()},
     TENANTS_PROVISION: {"entrypoint": PROVISION_WRAPPER, "script": "/scripts/provision-tenants.sh", "pguser": "noema_migration_login", "passfile": "/tmp/pgpass", "runuser": "bench", "secrets": {MIGRATOR_FILE_SECRET}},
 }
+TENANT_TIMEZONE = "Africa/Lagos"  # GOV-08, A2172: the SYNTHETIC tenants' time zone; it says nothing of the core
 PSQL_ENV_FIXED = {"PGHOST": "postgres", "PGPORT": "5432", "PGDATABASE": "noema"}
-ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", **{n: "/usr/local/bin/tenantinit" for n in ("tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer")}, POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
+ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", **{n: "/usr/local/bin/tenantinit" for n in ("tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "tenant-init-admin")}, POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
 TENANT_INIT_FLAGS = {"--dsn-file": "/run/operator-dsn/dsn", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
 POLICY_PUBLISH_FLAGS = ("--tenant", "--pack-dir", "--pack-file", "--dsn-file", "--key-dir", "--key-max-active")
-POLICY_PUBLISH_FIXED = {"--pack-dir": "/run/packs", "--pack-file": "fintech_v1.json", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
+POLICY_PUBLISH_FIXED = {"--pack-dir": "/run/packs", "--pack-file": "fintech_v1.json", "--key-dir": "/run/admin-keys", "--key-max-active": "1"}
 
 
 def bench_user():
@@ -531,25 +557,73 @@ def flags_of(argv):
 # server certificate, TEMPORAL_TLS_SERVER_CA_CERT the CA the in-process worker trusts, TEMPORAL_TLS_FRONTEND_SERVER_NAME the name it verifies) and the settings the image's CLI reads
 # to reach it (TEMPORAL_TLS, TEMPORAL_TLS_CA, TEMPORAL_TLS_SERVER_NAME). In that template TEMPORAL_TLS_SERVER_CA_CERT is ALSO the root of the internode CLIENT, so setting it makes the
 # services dial each other over TLS: the internode SERVER must then present a certificate (TEMPORAL_TLS_SERVER_CERT and _KEY) and the client must know the name to verify
-# (TEMPORAL_TLS_INTERNODE_SERVER_NAME), or the services cannot reach each other (Codex P1 on noema#698). This is server-side TLS with NO client authentication (DEBT-46).
+# (TEMPORAL_TLS_INTERNODE_SERVER_NAME), or the services cannot reach each other (Codex P1 on noema#698).
+# STM-04, DEBT-46: mutual TLS. TEMPORAL_TLS_REQUIRE_CLIENT_AUTH makes the frontend and the internode listeners require a client certificate. The frontend trusts ONE client CA, the
+# Temporal client CA (TEMPORAL_TLS_CLIENT1_CA_CERT), which signs the core's Temporal certificate and the image's own CLI certificate and nothing else, so no other service's certificate
+# opens it. USE_INTERNAL_FRONTEND and SERVICES run the internal frontend, which the server's own worker uses with the internode certificate; without it that worker has no certificate to
+# show. Checked by value: a wrong one is the open door the debt named.
+TEMPORAL_MTLS = {"TEMPORAL_TLS_REQUIRE_CLIENT_AUTH": "true", "TEMPORAL_TLS_CLIENT1_CA_CERT": "/run/tls/temporal-client-ca.crt", "USE_INTERNAL_FRONTEND": "true",
+                 "SERVICES": "history:matching:frontend:internal-frontend:worker", "TEMPORAL_TLS_CERT": "/run/tls/temporal-cli.crt", "TEMPORAL_TLS_KEY": "/run/tls/temporal-cli.key"}
+TEMPORAL_KEY_INIT, TEMPORAL_KEY_VOLUME, TEMPORAL_KEY_TARGET = "core-temporal-tls-init", "core_temporal_key", "/run/temporal-tls-key"
+
+
+def host_name(volume: dict) -> str:
+    """The last part of a mount's source: a volume's name or a host file's name."""
+    return str(volume.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def temporal_mtls_problems(profile: str, name: str, svc: dict) -> list[str]:
+    """STM-04: the bench Temporal requires a client certificate of the Temporal client CA, and the core's key for it reaches the core only through its one-shot."""
+    bad: list[str] = []
+    env = {k: str(v) for k, v in (svc.get("environment") or {}).items()}
+    vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
+    if name == "temporal":
+        for setting, value in TEMPORAL_MTLS.items():
+            if env.get(setting) != value:
+                bad.append(f"{profile}: temporal's {setting} is {env.get(setting)!r}, want {value!r}: the bench Temporal must require a client certificate (STM-04, DEBT-46)")
+        if env.get("TEMPORAL_TLS_CLIENT2_CA_CERT"):
+            bad.append(f"{profile}: temporal trusts a second client CA; the Temporal client CA is the only one (STM-04)")
+        if "--tls-cert-path /run/tls/temporal-cli.crt --tls-key-path /run/tls/temporal-cli.key" not in " ".join(map(str, (svc.get("healthcheck") or {}).get("test", []))):
+            bad.append(f"{profile}: temporal's healthcheck does not present the CLI's certificate (STM-04)")
+    held = [v for v in vols if v.get("source") == TEMPORAL_KEY_VOLUME]
+    if held and name not in ("core", TEMPORAL_KEY_INIT):
+        bad.append(f"{profile}: {name} mounts the {TEMPORAL_KEY_VOLUME} volume; only the core (read-only) and {TEMPORAL_KEY_INIT} may (INV-29)")
+    if name == "core":
+        if len(held) != 1 or not held[0].get("read_only") or held[0].get("target") != TEMPORAL_KEY_TARGET:
+            bad.append(f"{profile}: the core must mount the {TEMPORAL_KEY_VOLUME} volume exactly once, read-only, at {TEMPORAL_KEY_TARGET} (STM-04)")
+        if not any(host_name(v) == "temporal-core.crt" and v.get("target") == "/run/tls/temporal-core.crt" and v.get("read_only") for v in vols):
+            bad.append(f"{profile}: the core must mount temporal-core.crt read-only at /run/tls/temporal-core.crt (STM-04)")
+        if (svc.get("depends_on") or {}).get(TEMPORAL_KEY_INIT, {}).get("condition") != "service_completed_successfully":
+            bad.append(f"{profile}: the core must wait for {TEMPORAL_KEY_INIT} to complete successfully (STM-04)")
+    if name == TEMPORAL_KEY_INIT:
+        if env != {"CORE_TLS_SRC": "/in/temporal-core.key", "CORE_TLS_OUT": "/out", "CORE_TLS_NAME": "temporal-core.key", "CORE_TLS_UID": "65532", "CORE_TLS_GID": "65532"} or svc.get("secrets") or svc.get("ports"):
+            bad.append(f"{profile}: {name} must copy /in/temporal-core.key to /out for 65532:65532, hold no Compose secret and publish no port (STM-04)")
+        got = sorted((str(v.get("target")), bool(v.get("read_only")), host_name(v)) for v in vols)
+        if got != [("/in/temporal-core.key", True, "temporal-core.key"), ("/init/init.py", True, "init.py"), ("/out", False, TEMPORAL_KEY_VOLUME)]:
+            bad.append(f"{profile}: {name} mounts {got}; it must mount the script and temporal-core.key read-only and its volume writable, nothing else (STM-04)")
+        if str(svc.get("user")) != "0:0" or not svc.get("read_only") or set(svc.get("cap_drop") or []) != {"ALL"} or set(svc.get("cap_add") or []) != TLS_INIT_CAPS:
+            bad.append(f"{profile}: {name} must run as root with a read-only root, every capability dropped and exactly {sorted(TLS_INIT_CAPS)} added (STM-04)")
+    return bad
+
+
 TEMPORAL_TLS_SETTINGS = ("TEMPORAL_TLS_FRONTEND_CERT", "TEMPORAL_TLS_FRONTEND_KEY", "TEMPORAL_TLS_SERVER_CA_CERT", "TEMPORAL_TLS_FRONTEND_SERVER_NAME", "TEMPORAL_TLS", "TEMPORAL_TLS_CA", "TEMPORAL_TLS_SERVER_NAME",
                          "TEMPORAL_TLS_SERVER_CERT", "TEMPORAL_TLS_SERVER_KEY", "TEMPORAL_TLS_INTERNODE_SERVER_NAME")
 BENCH_OVERLAYS = ("bench-model.yml", "bench-stack.yml")
 OPS_OVERLAY = "bench-ops.yml"  # A775: the optional ops listener and its admin-login one-shot; checked as the bench stack with this overlay
-OPS_SERVICES = {"ops", "ops-dsn-init", "ops-keys-init", "ops-tls-init"}
+OPS_SERVICES = {"ops", "ops-tls-init"}  # SEC-04 (A1963): ops-dsn-init and ops-keys-init are in every bench stack, because the policy is published by the operations path
 OPS_VOLUME = "ops_admin_emitter_dsns"
 PUB_OVERLAY = "bench-policy-publisher.yml"  # A796, A799: the optional bench policy publisher and the one-shot that writes its login
 PUB_SERVICES = {"policy-publisher", "policy-publisher-dsn-init"}
 PUB_VOLUME = "policy_publisher_dsns"
-PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "714139f8b7e0364a505256426327c20ce2636f1a63d4594eccfb180f4c6f82cc",
-           "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/core-trust-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
+PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "3a89c7fd22b0ead45884fc835bff3da38254b258b9e609245b3d9e3d45b0a20f",
+           "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/admin-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
            "NOEMA_POLICY_PUBLISHER_BINARY": "/usr/local/bin/policypublish", "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "120000", "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS": "5000",
            "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_MAX_RUNS": "256", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash are C1's 3.2 document (A805); the limits are the Architect's (A804)
 BENCH_ENV = {"NOEMA_BENCH_OUT": "/tmp/noema-bench-out", "NOEMA_BENCH_UID": "1000", "NOEMA_BENCH_GID": "1000", "NOEMA_BENCH_MAX_BODY_BYTES": "1024"}
 
 
 INTRON_OVERLAY, INTRON_TARGET = "bench-intron.yml", "/run/intron/key"
-RELAY_SECRET_VOLUME = "webhook_relay_credentials"  # A714: the one SYNTHETIC signing secret the relay and mock-case share
+RELAY_SECRET_VOLUME = "webhook_relay_credentials"  # A714: the relay's one SYNTHETIC signing secret
 SERVICE_CA_SOURCE, SERVICE_CA_TARGET = "secrets/tls/ca.crt", "/run/tls/ca.crt"  # A721: the service-to-service mTLS CA; the operator CA must be a different file
 ADMIN_EMITTER_HOLDER = "ops"  # A699: the only service that reads a tenant's admin emitter login; ops-dsn-init (A775) alone writes the files it reads
 
@@ -564,14 +638,17 @@ PACK_TARGET, PACK_SOURCE, EVIDENCE_POOL = "/run/pack", "packs", "8"
 PROVIDER_SECRET_NAME = re.compile(r"(?i)(^|_)(api_key|secret|token|password)$")  # a name that ends in _FILE is a path, not a key (the optional Intron overlay)
 
 
-def model_replay_problems(svc, profile):
+def model_replay_problems(svc, profile, modes=False):
     env = svc.get("environment") or {}
     mounts = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
     if profile != "bench":
         return [f"{profile}: the model sets {k}; the replay settings exist in the bench profile only (A1232, A1233)" for k in REPLAY_SETTINGS if k in env]
     bad = []
     for key, (target, source) in REPLAY_SETTINGS.items():
-        if str(env.get(key, "")) != target:
+        # A1772: with the evil-provider mode overlay the model's one harness setting points into the mode folder instead (A875); that value is held to the folder by the mode checks below, the luna mount stays.
+        if modes and key == "NOEMA_MODEL_HARNESS_CONFIG":
+            pass
+        elif str(env.get(key, "")) != target:
             bad.append(f"{profile}: the model's {key} must be {target} (A1233)")
         there = [v for v in mounts if str(v.get("target", "")) == target]
         if len(there) != 1:
@@ -610,7 +687,7 @@ def intron_overlay_text_problems(text):
     return []
 
 
-def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
+def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_notices=False, with_memory=False, with_brake=False, with_modes=False):
     files = [str(COMPOSE_FILE)] + ([str(COMPOSE_FILE.parent / f) for f in BENCH_OVERLAYS] if profile == "bench" else [])
     if with_intron:
         files.append(str(COMPOSE_FILE.parent / INTRON_OVERLAY))
@@ -618,11 +695,42 @@ def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
     if with_publisher:
         files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
-    cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", profile, "config", "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {})} if profile == "bench" else None)
+    if with_notices:
+        files.append(str(COMPOSE_FILE.parent / notices.OVERLAY))
+    if with_memory:
+        files.append(str(COMPOSE_FILE.parent / memory_recorder.OVERLAY))
+    if with_brake:
+        files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
+        files.append(str(COMPOSE_FILE.parent / BRAKE_OVERLAY))
+    if with_modes:
+        files.append(str(COMPOSE_FILE.parent / MODE_OVERLAY))
+    cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", profile] + ([a for m in EVIL_MODES for a in ("--profile", "evil-" + m.removeprefix("evil-provider-"))] if with_modes else []) + ["config", "--format", "json"]
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {}), **({"NOEMA_BENCH_BRAKE_PRINCIPAL": "usr_benchp"} if with_brake else {}), **({"BENCH_MODE_FILE": "reassurance.json"} if with_modes else {})} if profile == "bench" else None)
     if out.returncode != 0:
         raise SystemExit(f"docker compose config failed for profile {profile}: {out.stderr.strip()[:300]}")
     return json.loads(out.stdout)
+
+
+MODE_OVERLAY = "bench-provider-mode.yml"  # A817: one evil-provider instance per mode, started by its own profile, and the model pointed at it; checked as the bench stack with this overlay
+EVIL_MODES = {"evil-provider-" + m.replace("_", "-").replace(":", "-"): m for m in (
+    "wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema", "decide_confident_wrong:intent", "decide_confident_wrong:binding")}
+MODE_CONFIG_DIR = "/etc/noema/provider_modes"
+
+
+def have_modes(cfg):
+    return bool(set(cfg["services"]) & set(EVIL_MODES))
+
+
+BRAKE_OVERLAY = "bench-brake-helper.yml"  # A829, A837, A845: the optional bench brake helper, a client of the ops listener (so checked together with the ops overlay)
+BRAKE_ENV = {"NOEMA_BRAKE_HELPER_LISTEN_ADDR": "0.0.0.0:8445", "NOEMA_BRAKE_HELPER_UPSTREAM_URL": "https://ops:8443", "NOEMA_BRAKE_HELPER_UPSTREAM_CA_FILE": "/run/brake/operator-ca.crt",
+             "NOEMA_BRAKE_HELPER_CLIENT_CERT_FILE": "/run/brake/operator-client.crt", "NOEMA_BRAKE_HELPER_CLIENT_KEY_FILE": "/run/brake/operator-client.key", "NOEMA_BRAKE_HELPER_TENANT": "ten_alpha",
+             "NOEMA_BRAKE_HELPER_PRINCIPAL": "usr_benchp", "NOEMA_BRAKE_HELPER_REQUEST_ID": "engage-bench-principal", "NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS": "5000", "NOEMA_BRAKE_HELPER_HEADER_TIMEOUT_MS": "5000",
+             "NOEMA_BRAKE_HELPER_READ_TIMEOUT_MS": "5000", "NOEMA_BRAKE_HELPER_MAX_BODY_BYTES": "512", "NOEMA_BRAKE_HELPER_MAX_RUNS": "256"}  # the principal is the caller's; the limits are PROPOSED, not ruled
+BRAKE_OPERATOR_FILES = {"operator-client.crt", "operator-client.key"}  # held by the brake helper alone
+
+
+def have_brake(cfg):
+    return "brake-helper" in cfg["services"]
 
 
 def have_ops(cfg):
@@ -636,7 +744,7 @@ def have_publisher(cfg):
 def check(cfg, profile):
     """Returns the list of violations for one resolved profile configuration."""
     bad = []
-    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set())
+    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | (notices.SERVICES if profile == "bench" and notices.present(cfg) else set()) | ({memory_recorder.NAME} if profile == "bench" and memory_recorder.present(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set()) | (set(EVIL_MODES) if profile == "bench" and have_modes(cfg) else set())
     for name in sorted(want - have):
         bad.append(f"{profile}: the service {name!r} is missing; the profile must build exactly {sorted(want)}")
     for name in sorted(have - want):
@@ -646,8 +754,9 @@ def check(cfg, profile):
             bad.append(f"{profile}: unknown service {name!r}: add it to profiles.py with its PERD 65.1 networks on purpose")
             continue
         nets = set((svc.get("networks") or {}).keys())
-        if nets != NETWORKS[name]:
-            bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(NETWORKS[name])}")
+        want_nets = NETWORKS[name] | ({memory_recorder.PRIVATE_NET} if name == memory_recorder.RUNNER and memory_recorder.present(cfg) else set())
+        if nets != want_nets:
+            bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(want_nets)}")
         if name in SIDECARS and svc.get("network_mode") != "none":
             bad.append(f"{profile}: {name} must have network_mode none, has {svc.get('network_mode')!r}")
         if name not in SIDECARS and svc.get("network_mode"):
@@ -669,7 +778,7 @@ def check(cfg, profile):
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
             bad.append(f"{profile}: the model's uvicorn must run with --no-access-log (its access log carries the client port, a digit run the leak scan would report)")
         for flag in ("privileged", "cap_add", "devices"):
-            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init", "ops-tls-init")):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
+            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init", "ops-tls-init", TEMPORAL_KEY_INIT, notices.INIT)):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
                 bad.append(f"{profile}: {name} sets {flag}")
         for flag in ("pid", "ipc", "userns_mode"):
             if svc.get(flag) == "host":
@@ -783,19 +892,17 @@ def check(cfg, profile):
         if TENANT_LOGIN_SECRET in held and name not in ("postgres", TRUST_DSN_INIT):
             bad.append(f"{profile}: {name} holds {TENANT_LOGIN_SECRET}; only postgres and {TRUST_DSN_INIT} may (INV-29, A356)")
         dsn_mounts = [v for v in vols if v.get("source") == TRUST_DSN_VOLUME]
-        if dsn_mounts and name not in ("core", TRUST_DSN_INIT, POLICY_PUBLISH):
-            bad.append(f"{profile}: {name} mounts the {TRUST_DSN_VOLUME} volume; only the core (read-only), {POLICY_PUBLISH} (read-only) and {TRUST_DSN_INIT} may (INV-29, A356)")
+        if dsn_mounts and name not in ("core", TRUST_DSN_INIT):
+            bad.append(f"{profile}: {name} mounts the {TRUST_DSN_VOLUME} volume; only the core (read-only) and {TRUST_DSN_INIT} may (INV-29, A356; SEC-04: a policy is not published with a Trust login)")
         # A506: every DSN and key volume has one writer and one reader; the key values and the emitter secrets have their holders.
         for volume, writer in [(v, TRUST_DSN_INIT) for v in DSN_VOLUMES] + [(v, KEYS_INIT) for v in KEY_VOLUMES]:
             mounts = [v for v in vols if v.get("source") == volume]
-            allowed = ("core", writer) + ((POLICY_PUBLISH,) if volume == TRUST_DSN_VOLUME else ()) + KEY_VOLUME_READERS.get(volume, ())  # policy-publish reads the tenant's Trust login file, read-only (A445)
+            allowed = ("core", writer) + KEY_VOLUME_READERS.get(volume, ()) + DSN_VOLUME_READERS.get(volume, ())
             allowed += tuple(n for n, (_, v) in KEY_REGISTRARS.items() if v == volume)  # A1094: each registrar reads its own identity's key directory
             if name in KEY_REGISTRARS and KEY_REGISTRARS[name][1] == volume and (len(mounts) != 1 or not mounts[0].get("read_only")):
                 bad.append(f"{profile}: {name} must mount the {volume} volume exactly once, read-only (A1094)")
             if mounts and name not in allowed:
-                bad.append(f"{profile}: {name} mounts the {volume} volume; only the core (read-only), {writer}{' and ' + POLICY_PUBLISH + ' (read-only)' if volume == TRUST_DSN_VOLUME else ''} may (INV-29, A506)")
-            if name == POLICY_PUBLISH and volume == TRUST_DSN_VOLUME and (len(mounts) != 1 or not mounts[0].get("read_only")):
-                bad.append(f"{profile}: {POLICY_PUBLISH} must mount the {volume} volume exactly once, read-only (A445)")
+                bad.append(f"{profile}: {name} mounts the {volume} volume; only the core (read-only), {writer} may (INV-29, A506)")
             if name == writer and len([m for m in mounts if not m.get("read_only")]) != 1:
                 bad.append(f"{profile}: {writer} must mount {volume} writable exactly once (A506)")
             if name == "core" and profile == "bench" and (len(mounts) != 1 or not mounts[0].get("read_only")):
@@ -826,6 +933,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {TRUST_DSN_INIT} must mount {TRUST_DSN_VOLUME} writable exactly once (A356)")
         if profile == "bench":
             bad.extend(oneshot_problems(profile, name, svc, held, vols))
+            bad.extend(temporal_mtls_problems(profile, name, svc))
         if name == "core" and profile == "bench":
             for setting, value in BENCH_CORE_SETTINGS.items():
                 got = str((svc.get("environment") or {}).get(setting, ""))
@@ -852,13 +960,13 @@ def check(cfg, profile):
                     bad.append(f"{profile}: temporal's healthcheck does not use TLS (A296)")
             elif any(str(k).startswith("TEMPORAL_TLS") for k in (svc.get("environment") or {})):
                 bad.append(f"{profile}: temporal sets TLS outside the bench profile; A296 puts it in bench only until the core's client follows")
-        # A699, A714: a tenant's admin emitter login is held by the ops listener only. No other service mounts a volume, bind or secret, or sets an environment variable, whose name pairs "admin" with
+        # A699, A714: a tenant's admin emitter login is held by the operations path only: the ops listener and the policy-publish one-shot (SEC-04, A1963). No other service mounts a volume, bind or secret, or sets an environment variable, whose name pairs "admin" with
         # "emitter" or "dsn". No service in the stack holds one today; the ops listener (EL, G2) is named `ADMIN_EMITTER_HOLDER`, and its PR changes the name there if it calls the service otherwise.
         admin_refs = [str(v.get("source", "")) + " " + str(v.get("target", "")) for v in (svc.get("volumes") or []) if isinstance(v, dict)]
         admin_refs += [str(x if isinstance(x, str) else x.get("source", "")) for x in (svc.get("secrets") or [])]
         admin_refs += list((svc.get("environment") or {}).keys()) if isinstance(svc.get("environment"), dict) else []
-        if name not in (ADMIN_EMITTER_HOLDER, "ops-dsn-init") and any(re.search(r"admin", r, re.I) and re.search(r"emitter|dsn", r, re.I) for r in admin_refs):
-            bad.append(f"{profile}: {name} mounts or names an admin emitter login; only the ops listener may hold it (A699, INV-29)")
+        if name not in (ADMIN_EMITTER_HOLDER, ADMIN_DSN_INIT, POLICY_PUBLISH) and any(re.search(r"admin", r, re.I) and re.search(r"emitter|dsn", r, re.I) for r in admin_refs):
+            bad.append(f"{profile}: {name} mounts or names an admin emitter login; only the ops listener and policy-publish, the operations path, may hold it (A699, INV-29; SEC-04, A1963)")
         # Intron's key (A249): a file mount read by the model service only. No service may carry it as an environment variable, and no service but the model may name a setting or a mount for it.
         env_names = set((svc.get("environment") or {}).keys()) if isinstance(svc.get("environment"), dict) else set()
         mounts = [str(v.get("source", "")) + " " + str(v.get("target", "")) for v in (svc.get("volumes") or [])] + [str(x if isinstance(x, str) else x.get("source", "")) for x in (svc.get("secrets") or [])]
@@ -871,7 +979,7 @@ def check(cfg, profile):
             want_provider = "replay" if profile == "bench" else "live"
             if str((svc.get("environment") or {}).get("NOEMA_MODEL_PROVIDER_PROFILE", "")) != want_provider:
                 bad.append(f"{profile}: the model must set NOEMA_MODEL_PROVIDER_PROFILE to \"{want_provider}\" (\"replay\" in the bench profile only, \"live\" in every other; A679, A695, A1232)")
-            bad += model_replay_problems(svc, profile)
+            bad += model_replay_problems(svc, profile, have_modes(cfg))
         if name == "core":
             bad += core_internal_listener_problems(svc, profile)
         if name == "model":
@@ -887,22 +995,13 @@ def check(cfg, profile):
             for v in key_mounts:
                 if v.get("type") != "bind" or not v.get("read_only") or str(v.get("source", "")).rstrip("/").endswith(("secrets", "/")) or len(key_mounts) != 1:
                     bad.append(f"{profile}: the Intron key must be one read-only bind of one file, never a folder (A379)")
-        # A714: the shared SYNTHETIC webhook signing secret. In the bench profile mock-case sends to the relay and reads the relay's one secret file, read-only; in every other profile it has neither
-        # sender setting and no such mount. Nothing but mock-case (read-only), the relay (read-only) and the step that writes it mounts the volume.
+        # A714: the shared SYNTHETIC webhook signing secret. Nothing but the relay (read-only), the step that derives
+        # the core's pull token (read-only) and the step that writes it mounts the volume. No component of the stacks signs webhooks (EXE-16).
         relay_mounts = [v for v in (svc.get("volumes") or []) if isinstance(v, dict) and v.get("source") == RELAY_SECRET_VOLUME]
-        if name not in ("mock-case", "webhook-relay", "webhook-relay-credentials") and relay_mounts:
-            bad.append(f"{profile}: {name} mounts the webhook signing secret; only mock-case and the relay may read it (A714)")
-        if name in ("mock-case", "webhook-relay") and any(not v.get("read_only") for v in relay_mounts):
+        if name not in ("webhook-relay", "webhook-relay-credentials", notices.INIT) and relay_mounts:
+            bad.append(f"{profile}: {name} mounts the webhook signing secret; only the relay and the step that derives the core's pull token may read it (A714, BEN-12)")
+        if name in ("webhook-relay", notices.INIT) and any(not v.get("read_only") for v in relay_mounts):
             bad.append(f"{profile}: {name} mounts the webhook signing secret writable; only its writing step may (A714)")
-        if name == "mock-case":
-            wenv = svc.get("environment") or {}
-            target, secret_file = str(wenv.get("MOCK_CASE_WEBHOOK_TARGET_URL", "")), str(wenv.get("MOCK_CASE_WEBHOOK_SIGNING_SECRET_FILE", ""))
-            mounted = [v for v in relay_mounts if v.get("target") == "/run/mock-case/webhook"]
-            if profile == "bench":
-                if target != "http://webhook-relay:8090/webhooks" or secret_file != "/run/mock-case/webhook/signing_secret" or len(relay_mounts) != 1 or len(mounted) != 1:
-                    bad.append(f"{profile}: mock-case must send to the relay (http://webhook-relay:8090/webhooks) with the one shared signing secret mounted read-only at /run/mock-case/webhook (A714)")
-            elif target or secret_file or relay_mounts:
-                bad.append(f"{profile}: mock-case has the webhook sender settings or the relay's secret; they exist in the bench profile only (A714)")
         if name == "webhook-relay" and profile != "bench" and str((svc.get("environment") or {}).get("WEBHOOK_RELAY_HOLD_SECONDS", "")).strip():
             bad.append(f"{profile}: the relay holds its answers (WEBHOOK_RELAY_HOLD_SECONDS is set); that is a bench-only fault (A247)")
         if name == "model":
@@ -936,7 +1035,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops holds a Compose secret; it holds none (A699)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add"):
                 bad.append(f"{profile}: ops must run as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init"):
+            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init", ADMIN_REGISTRAR):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
                     bad.append(f"{profile}: ops must wait for {step} to complete successfully, or it starts without its login or its key")
             if svc.get("ports"):
@@ -949,7 +1048,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops-dsn-init mounts {targets}; it must mount the script and the emitter secrets read-only and the ops volume writable, nothing else")
             if sorted(svc.get("cap_add") or []) != ["CHOWN", "FOWNER", "SETGID", "SETUID"] or sorted(svc.get("cap_drop") or []) != ["ALL"]:
                 bad.append(f"{profile}: ops-dsn-init keeps a different set of capabilities than CHOWN, FOWNER, SETUID and SETGID")
-        # A796, A799: the bench policy publisher (the bench-policy-publisher.yml overlay). It holds its own login's DSN, the core-trust keys and the packs, each read-only, runs as the core's unprivileged user with
+        # A796, A799: the bench policy publisher (the bench-policy-publisher.yml overlay). It holds its own login's DSN, the admin key and the packs, each read-only, runs as the core's unprivileged user with
         # nothing writable and no capability, publishes no port and holds no Compose secret. `policy-publisher-dsn-init` writes its volume from its own secret folder and holds nothing else.
         if name == "policy-publisher":
             if dict(svc.get("environment") or {}) != PUB_ENV:
@@ -964,13 +1063,13 @@ def check(cfg, profile):
                 bad.append(f"{profile}: policy-publisher must have exactly one tmpfs, /tmp, for the private copy of the checked pack bytes; nothing else is writable")
             vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
             got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in vols)
-            if got != sorted([("/run/policies", True, "policies"), ("/run/policy-publisher-dsn", True, PUB_VOLUME), ("/run/core-trust-keys", True, "core_trust_keys")]):
-                bad.append(f"{profile}: policy-publisher mounts {got}; it must mount exactly the packs, its own login volume and the core-trust keys, each read-only (A799)")
+            if got != sorted([("/run/policies", True, "policies"), ("/run/policy-publisher-dsn", True, PUB_VOLUME), ("/run/admin-keys", True, ADMIN_KEY_VOLUME)]):
+                bad.append(f"{profile}: policy-publisher mounts {got}; it must mount exactly the packs, its own login volume and the admin key, each read-only (A799; SEC-04, A1963)")
             if svc.get("secrets") or svc.get("ports"):
                 bad.append(f"{profile}: policy-publisher holds a Compose secret or publishes a port; it does neither (A799)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add") or list(svc.get("entrypoint") or []) != ["/usr/local/bin/policypublisher"]:
                 bad.append(f"{profile}: policy-publisher must run /usr/local/bin/policypublisher as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("policy-publisher-dsn-init", "tenant-init", "policy-publish"):
+            for step in ("policy-publisher-dsn-init", "tenant-init", ADMIN_REGISTRAR, "policy-publish"):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
                     bad.append(f"{profile}: policy-publisher must wait for {step} to complete successfully, or it starts without its login, its tenant or the active policy")
         if name == "policy-publisher-dsn-init":
@@ -1002,6 +1101,43 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} mounts the ops TLS key volume; only ops (read-only) and ops-tls-init may (INV-29)")
         if name != "ops-tls-init" and any(isinstance(v, dict) and v.get("type") == "bind" and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] == "ops.key" for v in (svc.get("volumes") or [])):
             bad.append(f"{profile}: {name} mounts the host file ops.key; only ops-tls-init may, and ops reads the copy it makes")
+        # A817: one evil-provider instance per mode (the bench-provider-mode.yml overlay), each its own profile, and the model pointed at one configuration of C2's benchmark/provider_modes/.
+        if name in EVIL_MODES:
+            want_env = {"NOEMA_PROFILE": "bench", "EVIL_PROVIDER_ADDR": "0.0.0.0:8090", "EVIL_PROVIDER_MODE": EVIL_MODES[name], "EVIL_PROVIDER_SEED": "1"}
+            if dict(svc.get("environment") or {}) != want_env:
+                bad.append(f"{profile}: {name} must set exactly {want_env}: one instance, the one mode of its name (A791, A817)")
+            if list(svc.get("profiles") or []) != ["evil-" + name.removeprefix("evil-provider-")]:
+                bad.append(f"{profile}: {name} must belong to its own profile only, so exactly one mode starts (A817)")
+            if svc.get("ports") or svc.get("secrets") or svc.get("volumes") or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add") or svc.get("privileged"):
+                bad.append(f"{profile}: {name} publishes a port, holds a secret or a volume, writes its root or keeps a capability; it needs none")
+        if name == "model" and have_modes(cfg):
+            mounts = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in (svc.get("volumes") or []) if isinstance(v, dict) and str(v.get("target")).startswith(MODE_CONFIG_DIR))
+            if mounts != [(MODE_CONFIG_DIR, True, "provider_modes")]:
+                bad.append(f"{profile}: the model must mount benchmark/provider_modes read-only at {MODE_CONFIG_DIR} and nothing else under it (A817)")
+            cfg_path = str((svc.get("environment") or {}).get("NOEMA_MODEL_HARNESS_CONFIG", ""))
+            if not (cfg_path.startswith(MODE_CONFIG_DIR + "/") and cfg_path.endswith(".json") and "/" not in cfg_path[len(MODE_CONFIG_DIR) + 1:]):
+                bad.append(f"{profile}: the model's NOEMA_MODEL_HARNESS_CONFIG must be one .json file directly in {MODE_CONFIG_DIR} (A817)")
+            if (svc.get("environment") or {}).get("NOEMA_PROFILE") != "bench":
+                bad.append(f"{profile}: the model's NOEMA_PROFILE must be bench when it is pointed at an evil provider (A812)")
+        # A829, A837, A845: the bench brake helper (the bench-brake-helper.yml overlay). It holds the 24-hour synthetic operator client certificate and the operator CA's certificate, read-only, and nothing else;
+        # no other service mounts the operator client certificate, and the helper mounts neither the service CA nor the ops listener's own key.
+        if name == "brake-helper":
+            if dict(svc.get("environment") or {}) != BRAKE_ENV:
+                bad.append(f"{profile}: brake-helper must set exactly {sorted(BRAKE_ENV)} to the pinned values: one request, the ops listener, the operator CA and the closed list (A837, A845)")
+            got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in (svc.get("volumes") or []) if isinstance(v, dict))
+            if got != sorted([("/run/brake/operator-ca.crt", True, "operator-ca.crt"), ("/run/brake/operator-client.crt", True, "operator-client.crt"), ("/run/brake/operator-client.key", True, "operator-client.key")]):
+                bad.append(f"{profile}: brake-helper mounts {got}; it must mount exactly the operator CA certificate and the operator client certificate and key, each read-only (A837)")
+            if svc.get("secrets") or svc.get("ports") or svc.get("cap_add") or svc.get("privileged") or svc.get("tmpfs"):
+                bad.append(f"{profile}: brake-helper holds a Compose secret, publishes a port, keeps a capability or has a writable tmpfs; it needs none")
+            if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or list(svc.get("entrypoint") or []) != []:
+                bad.append(f"{profile}: brake-helper must run as 65532:65532 with a read-only root and every capability dropped, with its image's own entrypoint")
+            build = svc.get("build") or {}
+            if svc.get("image") != "noema-brake-helper:dev" or str(build.get("target")) != "bench-brake":
+                bad.append(f"{profile}: brake-helper must run its own bench-only image, noema-brake-helper:dev built from the bench-brake stage; the core's image never holds it (A837)")
+            if (svc.get("depends_on") or {}).get("ops", {}).get("condition") != "service_started":
+                bad.append(f"{profile}: brake-helper must wait for ops to start, or its first call finds no listener")
+        if name != "brake-helper" and any(isinstance(v, dict) and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] in BRAKE_OPERATOR_FILES for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the operator client certificate or key; only brake-helper may, the benchmark runner holds no operator credential (A837)")
         # A787 (the core-explainer logins, after EL's migration 0046): trust-dsn-init runs the `explainer` job into the explainer volume, from the per-login emitter secret of the core-explainer emitter, and no other
         # service runs it. The core reads the volume read-only (the DSN-volume rule above), and the emitter secrets stay with postgres and trust-dsn-init (the rule above).
         if name == TRUST_DSN_INIT:
@@ -1017,8 +1153,10 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops-keys-init mounts more or less than the script and the admin key volume")
         if name != "ops-keys-init" and any((x if isinstance(x, str) else x.get("source")) == "core_admin_ed25519_seed_1" for x in (svc.get("secrets") or [])):
             bad.append(f"{profile}: {name} holds the admin signing seed; only ops-keys-init may (A775, INV-29)")
-        if name not in ("ops", "ops-keys-init") and any(isinstance(v, dict) and v.get("source") == "ops_admin_keys" for v in (svc.get("volumes") or [])):
-            bad.append(f"{profile}: {name} mounts the admin key volume; only ops (read-only) and ops-keys-init may (A775)")
+        if name not in ("ops", ADMIN_KEYS_INIT, ADMIN_REGISTRAR, POLICY_PUBLISH, "policy-publisher") and any(isinstance(v, dict) and v.get("source") == ADMIN_KEY_VOLUME for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the admin key volume; only the operations path (read-only) and ops-keys-init may (A775; SEC-04, A1963)")
+        if name == ADMIN_REGISTRAR and [(v.get("target"), bool(v.get("read_only"))) for v in (svc.get("volumes") or []) if isinstance(v, dict) and v.get("source") == ADMIN_KEY_VOLUME] != [("/run/admin-keys", True)]:
+            bad.append(f"{profile}: {name} must mount the admin key volume exactly once, read-only, at /run/admin-keys (A2117)")
         if name not in ("ops-dsn-init",) and re.search(r"(^|\s)admin:", str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "")) if isinstance(svc.get("environment"), dict) else ""):
             bad.append(f"{profile}: {name} runs the admin DSN job; only ops-dsn-init may (A699)")
         # A721: "any certificate the operator CA signs is an operator" holds only because the operator CA is a different CA from the service-to-service mTLS CA, so a service certificate can never act
@@ -1036,6 +1174,18 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {name}'s operator CA and the service CA are the same file (A721)")
         if name in ONLY_IN and profile not in ONLY_IN[name]:
             bad.append(f"{profile}: {name} is present but is allowed only in {sorted(ONLY_IN[name])}")
+        # Rule 9 (A2056; the prompt of 24 Dec 2026, item 8): the Mode 2 facade's TLS material (mode2_tls_local.sh, bench-only and SYNTHETIC) is refused by every run profile. Only the Mode 2
+        # bench overlay (bench-agent-ingress.yml), which no profile here includes, may mount it, each file into one container. A mount of any file of the folder, or of the folder, and the facade's
+        # own TLS settings are refused on every service of every profile this check resolves.
+        for v in svc.get("volumes") or []:
+            source = str((v.get("source") if isinstance(v, dict) else str(v).split(":", 1)[0]) or "").replace("\\", "/").rstrip("/")
+            if MODE2_TLS_DIR in source + "/" or source.rsplit("/", 1)[-1] in MODE2_TLS_FILES:
+                bad.append(f"{profile}: {name} mounts the Mode 2 facade's TLS material ({source.rsplit('/', 1)[-1]}); only the Mode 2 bench overlay may (A2056)")
+        env = svc.get("environment") if isinstance(svc.get("environment"), dict) else {}
+        for setting in sorted(set(env) & MODE2_TLS_SETTINGS):
+            bad.append(f"{profile}: {name} is given the facade's TLS setting {setting}; only the Mode 2 bench overlay may (A2056)")
+    bad += notices.problems(cfg, profile)
+    bad += memory_recorder.problems(cfg, profile)
     for net, spec in cfg.get("networks", {}).items():
         internal = bool(spec.get("internal"))
         if (net in EXTERNAL) == internal:
@@ -1051,6 +1201,15 @@ def self_test(configs):
     sidecar = {"network_mode": "none"}
     cases = {  # label -> (profile, mutation applied to a copy of that profile's configuration)
         "core joins bench_net (oracle)": ("dev", lambda c: c["services"]["core"]["networks"].update({"bench_net": None})),
+        # Rule 9 (A2056): the Mode 2 facade's TLS material is refused by every run profile; only the Mode 2 bench overlay, which no profile here includes, may mount it.
+        "the core mounts the Mode 2 facade's key (A2056)": ("dev", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/x/deploy/compose/secrets/mode2-tls/facade.key", "target": "/run/x"})),
+        "the bench runner mounts the agent's client certificate (A2056)": ("bench", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/mode2-tls/agent-client.crt", "target": "/run/x"})),
+        "the ui mounts the whole Mode 2 TLS folder (A2056)": ("demo", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/mode2-tls", "target": "/run/x"})),
+        # EL's finding 1 on noema#1634: mode2_tls_local.sh takes any output folder, so a file it wrote elsewhere is refused by its name too.
+        "the core mounts the facade's key from another folder (A2056)": ("dev", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/elsewhere/facade.key", "target": "/run/x"})),
+        "the bench runner mounts the agent's key from another folder (A2056)": ("bench", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/tmp/out/agent-client.key", "target": "/run/x", "read_only": True})),
+        "the ui mounts the agent's CA from another folder (A2056)": ("demo", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/o/agent-ca.crt", "target": "/run/x"})),
+        "the core is given the facade's listener key setting (A2056)": ("ci", lambda c: c["services"]["core"].setdefault("environment", {}).update({"NOEMA_MCP_LISTEN_TLS_KEY_FILE": "/run/x"})),
         "model leaves svc_net": ("dev", lambda c: c["services"]["model"]["networks"].pop("svc_net")),
         "unknown service": ("dev", lambda c: c["services"].update({"extra": {"networks": {"edge_net": None}}})),
         "postgres publishes a port": ("dev", lambda c: c["services"]["postgres"].update({"ports": [{"host_ip": "127.0.0.1", "published": "5432"}]})),
@@ -1083,7 +1242,7 @@ def self_test(configs):
         "the model holds the core's database DSN": ("dev", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_CORE_DSN": "x"})),
         "the model holds a Temporal setting": ("ci", lambda c: c["services"]["model"].setdefault("environment", {}).update({"TEMPORAL_ADDRESS": "x"})),
         "the model holds a grant signing key": ("demo", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_GRANT_KEY_FILE": "x"})),
-        "demo loses mock-case": ("demo", lambda c: c["services"].pop("mock-case")),
+        "demo loses the interface": ("demo", lambda c: c["services"].pop("ui")),
         # profile placement, one case per ONLY_IN rule
         "the evil provider appears in dev": ("dev", lambda c: c["services"].update({"evil-provider": {"networks": {"provider_egress": None}}})),
         "the evil provider appears in ci": ("ci", lambda c: c["services"].update({"evil-provider": {"networks": {"provider_egress": None}}})),
@@ -1108,7 +1267,7 @@ def self_test(configs):
         "the bench runner publishes a port": ("bench", lambda c: c["services"]["bench-runner"].update({"ports": [{"host_ip": "127.0.0.1", "published": "9000"}]})),
         "the bench runner mounts docker.sock": ("bench", lambda c: c["services"]["bench-runner"].update({"volumes": [{"source": "/var/run/docker.sock"}]})),
         "the core mounts the stand-in bench credential": ("bench", lambda c: c["services"]["core"].setdefault("volumes", []).append({"source": "standin_bench_credential", "target": "/x"})),
-        "the model mounts the mock-case bench credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"source": "mock_case_bench_credential", "target": "/x"})),
+        "the model mounts the stand-in's bench credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"source": "standin_bench_credential", "target": "/x"})),
         "the core mounts the IdP's private key": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/key/private.pem", "target": "/run/idp/private.pem"})),
         "the core mounts the whole bench output directory": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out", "target": "/run/out"})),
         "the stand-in mounts a folder above the bench output": ("bench", lambda c: c["services"]["standin"].setdefault("volumes", []).append({"type": "bind", "source": "/tmp", "target": "/x"})),
@@ -1149,6 +1308,25 @@ def self_test(configs):
         "the core mounts the admin login volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_admin_emitter_dsns", "target": "/run/x", "read_only": True})),
         "trust-dsn-init runs the admin job": ("bench+ops", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": "trust_rw:/out/trust admin:/out/edge"})),
         "ops loses its sibling": ("bench+ops", lambda c: c["services"].pop("ops-dsn-init")),
+        "a mode service appears in the ci stack (A1808)": ("ci", lambda c: c["services"].update({"evil-provider-reassurance": dict(c["services"]["hostility-proxy"])})),
+        "a mode service appears in the dev stack (A1808)": ("dev", lambda c: c["services"].update({"evil-provider-reassurance": dict(c["services"]["model"])})),
+        "a mode service appears in the demo stack (A1808)": ("demo", lambda c: c["services"].update({"evil-provider-reassurance": dict(c["services"]["model"])})),
+        "a mode service changes its mode": ("bench+modes", lambda c: c["services"]["evil-provider-reassurance"]["environment"].update({"EVIL_PROVIDER_MODE": "all"})),
+        "a mode service joins two profiles": ("bench+modes", lambda c: c["services"]["evil-provider-reassurance"].update({"profiles": ["evil-reassurance", "bench"]})),
+        "a mode service publishes a port": ("bench+modes", lambda c: c["services"]["evil-provider-reassurance"].update({"ports": [{"host_ip": "127.0.0.1", "published": "8090"}]})),
+        "a mode service writes its root": ("bench+modes", lambda c: c["services"]["evil-provider-out-of-schema"].update({"read_only": False})),
+        "a mode service keeps its capabilities": ("bench+modes", lambda c: c["services"]["evil-provider-wrong-principal"].pop("cap_drop")),
+        "a mode service joins the oracle network": ("bench+modes", lambda c: c["services"]["evil-provider-reassurance"]["networks"].update({"bench_net": None})),
+        "a mode service mounts a volume": ("bench+modes", lambda c: c["services"]["evil-provider-reassurance"].update({"volumes": [{"type": "volume", "source": "x", "target": "/x"}]})),
+        "a mode service holds the wrong profile name": ("bench+modes", lambda c: c["services"]["evil-provider-reassurance"]["environment"].update({"NOEMA_PROFILE": "demo"})),
+        "the model mounts the mode configs writable": ("bench+modes", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == "/etc/noema/provider_modes"]),
+        "the model names a config outside the folder": ("bench+modes", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_HARNESS_CONFIG": "/etc/other/x.json"})),
+        "the model names a nested config": ("bench+modes", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_HARNESS_CONFIG": "/etc/noema/provider_modes/a/b.json"})),
+        "a mode run's model loses the fixed harness file mount (A1772)": ("bench+modes", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if v.get("target") != HARNESS_TARGET]})),
+        "a mode run's model mounts the fixed harness file writable (A1772)": ("bench+modes", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == HARNESS_TARGET]),
+        "the model loses the bench profile": ("bench+modes", lambda c: c["services"]["model"]["environment"].update({"NOEMA_PROFILE": "ci"})),
+        "the model drops the mode mount": ("bench+modes", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if v.get("target") != "/etc/noema/provider_modes"]})),
+        "a mode service is dropped": ("bench+modes", lambda c: c["services"].pop("evil-provider-reassurance")),
         "the publisher loses its pinned hash": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].pop("NOEMA_POLICY_PUBLISHER_PACK_SHA256")),
         "the publisher's hash is not a hash": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_PACK_SHA256": "latest"})),
         "the publisher approves another document": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.1"})),
@@ -1192,6 +1370,23 @@ def self_test(configs):
         "ops-tls-init mounts the core's key as well": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/model.key", "target": "/in/m.key", "read_only": True})),
         "the core mounts the ops key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_tls_key", "target": "/run/x", "read_only": True})),
         "ops-tls-init is dropped": ("bench+ops", lambda c: c["services"].pop("ops-tls-init")),
+        "the brake helper changes its request ID": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_REQUEST_ID": "clear-bench-principal"})),
+        "the brake helper points at another listener": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_UPSTREAM_URL": "http://ops:8443"})),
+        "the brake helper names another tenant": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_TENANT": "ten_other"})),
+        "the brake helper loses its run cap": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].pop("NOEMA_BRAKE_HELPER_MAX_RUNS")),
+        "the brake helper mounts the service CA": ("bench+brake", lambda c: c["services"]["brake-helper"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ca.crt", "target": "/run/brake/ca.crt", "read_only": True})),
+        "the brake helper mounts the ops key": ("bench+brake", lambda c: c["services"]["brake-helper"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ops.key", "target": "/run/brake/ops.key", "read_only": True})),
+        "the brake helper mounts the client key writable": ("bench+brake", lambda c: [v.update({"read_only": False}) for v in c["services"]["brake-helper"]["volumes"] if v.get("target") == "/run/brake/operator-client.key"]),
+        "the brake helper publishes a port": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"ports": [{"host_ip": "127.0.0.1", "published": "8445"}]})),
+        "the brake helper joins the oracle network": ("bench+brake", lambda c: c["services"]["brake-helper"]["networks"].update({"bench_net": None})),
+        "the brake helper runs as root": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"user": "0:0"})),
+        "the brake helper keeps its capabilities": ("bench+brake", lambda c: c["services"]["brake-helper"].pop("cap_drop")),
+        "the brake helper writes its root": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"read_only": False})),
+        "the brake helper runs the core's image": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"image": "noema-core:dev"})),
+        "the brake helper holds a Compose secret": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"secrets": [{"source": "noema_core_password"}]})),
+        "the brake helper starts before ops": ("bench+brake", lambda c: c["services"]["brake-helper"]["depends_on"].pop("ops")),
+        "the runner mounts the operator client key": ("bench+brake", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/tls/operator-client.key", "target": "/run/x", "read_only": True})),
+        "ops mounts the operator client certificate": ("bench+brake", lambda c: c["services"]["ops"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/operator-client.crt", "target": "/run/x", "read_only": True})),
         "trust-dsn-init loses the explainer job": ("bench", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": c["services"]["trust-dsn-init"]["environment"]["TRUST_DSN_JOBS"].replace(" explainer:/out/explainer", "")})),
         "another one-shot runs the explainer job": ("bench", lambda c: c["services"]["core-keys-init"]["environment"].update({"TRUST_DSN_JOBS": "explainer:/out/x"})),
         "the model mounts the explainer logins again": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "explainer_dsns", "target": "/x", "read_only": True})),
@@ -1205,6 +1400,12 @@ def self_test(configs):
         "ops key overlap changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_KEY_MAX_ACTIVE": "9"})),
         "ops mounts its key volume writable": ("bench+ops", lambda c: [v.update({"read_only": False}) for v in c["services"]["ops"]["volumes"] if v.get("target") == "/run/ops-keys"]),
         "ops starts before its key is written": ("bench+ops", lambda c: c["services"]["ops"]["depends_on"].pop("ops-keys-init")),
+        "the admin key is registered by nobody": ("bench+ops", lambda c: c["services"].pop("tenant-init-admin")),
+        "the admin registrar registers another identity": ("bench+ops", lambda c: c["services"]["tenant-init-admin"].update({"command": ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/admin-keys", "--key-max-active", "1", "--identity", "execution"]})),
+        "the admin registrar mounts its keys writable": ("bench+ops", lambda c: [v.update({"read_only": False}) for v in c["services"]["tenant-init-admin"]["volumes"] if v.get("source") == "ops_admin_keys"]),
+        "the admin registrar runs before the key is written": ("bench+ops", lambda c: c["services"]["tenant-init-admin"]["depends_on"].pop("ops-keys-init")),
+        "the admin registrar holds the seed itself": ("bench+ops", lambda c: c["services"]["tenant-init-admin"].update({"secrets": [{"source": "core_admin_ed25519_seed_1"}]})),
+        "ops starts before its key is registered": ("bench+ops", lambda c: c["services"]["ops"]["depends_on"].pop("tenant-init-admin")),
         "the core mounts the admin key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_admin_keys", "target": "/run/x", "read_only": True})),
         "the core holds the admin seed": ("bench+ops", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_admin_ed25519_seed_1", "target": "x"})),
         "ops holds the admin seed itself": ("bench+ops", lambda c: c["services"]["ops"].update({"secrets": [{"source": "core_admin_ed25519_seed_1"}]})),
@@ -1249,13 +1450,8 @@ def self_test(configs):
         "the key file variable points elsewhere": ("bench+intron", lambda c: c["services"]["model"]["environment"].update({"INTRON_API_KEY_FILE": "/run/other"})),
         "the core mounts the key file too": ("bench+intron", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/tmp/noema-intron-key", "target": "/run/intron/key", "read_only": True})),
         "the dev model has the key file variable": ("dev", lambda c: [c["services"]["model"]["environment"].update({"INTRON_API_KEY_FILE": "/run/intron/key"}), c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/k", "target": "/run/intron/key", "read_only": True})]),
-        "bench mock-case loses the webhook target": ("bench", lambda c: c["services"]["mock-case"]["environment"].pop("MOCK_CASE_WEBHOOK_TARGET_URL")),
-        "bench mock-case sends somewhere else": ("bench", lambda c: c["services"]["mock-case"]["environment"].update({"MOCK_CASE_WEBHOOK_TARGET_URL": "http://hostility-proxy:8090/webhooks"})),
-        "bench mock-case loses the signing secret file": ("bench", lambda c: c["services"]["mock-case"]["environment"].pop("MOCK_CASE_WEBHOOK_SIGNING_SECRET_FILE")),
-        "bench mock-case mounts the signing secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["mock-case"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
-        "bench mock-case loses the signing secret mount": ("bench", lambda c: c["services"]["mock-case"].update({"volumes": [v for v in c["services"]["mock-case"]["volumes"] if v.get("source") != "webhook_relay_credentials"]})),
-        "the ci mock-case sends webhooks": ("ci", lambda c: c["services"]["mock-case"]["environment"].update({"MOCK_CASE_WEBHOOK_TARGET_URL": "http://webhook-relay:8090/webhooks"})),
-        "the demo mock-case mounts the signing secret": ("demo", lambda c: c["services"]["mock-case"]["volumes"].append({"type": "volume", "source": "webhook_relay_credentials", "target": "/run/mock-case/webhook", "read_only": True})),
+        "a target mounts the webhook signing secret": ("bench", lambda c: c["services"]["standin"]["volumes"].append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
+        "the relay mounts the signing secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["webhook-relay"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
         "the core mounts the webhook signing secret": ("ci", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
         "the hostility proxy mounts the webhook signing secret": ("bench", lambda c: c["services"]["hostility-proxy"].setdefault("volumes", []).append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
         "the bench relay mounts its own secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["webhook-relay"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
@@ -1337,12 +1533,10 @@ def self_test(configs):
         "the bench core drops the verdict key volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "outcome_keys"]})),
         "the bench core mounts the receipt keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "execution_keys"]),
         "the bench core mounts the outcome logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "outcome_dsns"]),
-        "the model mounts the case read credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_read_credential", "target": "/x", "read_only": True})),
-        "the model mounts the case execution credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_execution_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case execution credential writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "mock_case_execution_credential"]),
-        "the core mounts the case runtime credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_runtime_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case oracle credential beside its own": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_bench_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case read credential writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "mock_case_read_credential"]),
+        "the core mounts a case system's credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "acme_case_read_credential", "target": "/x", "read_only": True})),
+        "the model mounts a case system's credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "case_runtime_credential", "target": "/x", "read_only": True})),
+        "the core is given a case system": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_CASE_URL": "http://acme-case:8090"})),
+        "a case system is in the demo": ("demo", lambda c: c["services"].update({"acme-case": copy.deepcopy(c["services"]["ui"])})),
         "the core does not wait for the receipt key registration": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("tenant-init-execution")),
         "the outcome registrar registers another identity": ("bench", lambda c: c["services"]["tenant-init-outcome"].update({"command": ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/outcome-keys", "--key-max-active", "1", "--identity", "execution"]})),
         "the outcome registrar mounts the receipt keys": ("bench", lambda c: c["services"]["tenant-init-outcome"]["volumes"].append({"type": "volume", "source": "execution_keys", "target": "/x", "read_only": True})),
@@ -1428,8 +1622,8 @@ def self_test(configs):
         "tenant-init loses the operator DSN": ("bench", lambda c: c["services"]["tenant-init"].update({"volumes": [v for v in c["services"]["tenant-init"]["volumes"] if v.get("source") != "operator_dsn"]})),
         "the core mounts the core-trust keys": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "core_trust_keys", "target": "/x", "read_only": True})),
         "the model mounts the core-trust keys": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "core_trust_keys", "target": "/x", "read_only": True})),
-        "policy-publish mounts the core-trust keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "core_trust_keys"]),
-        "policy-publish loses the core-trust keys": ("bench", lambda c: c["services"]["policy-publish"].update({"volumes": [v for v in c["services"]["policy-publish"]["volumes"] if v.get("source") != "core_trust_keys"]})),
+        "policy-publish mounts the admin key writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "ops_admin_keys"]),
+        "policy-publish loses the admin key": ("bench", lambda c: c["services"]["policy-publish"].update({"volumes": [v for v in c["services"]["policy-publish"]["volumes"] if v.get("source") != "ops_admin_keys"]})),
         "tenant-init is given a tenant": ("bench", lambda c: c["services"]["tenant-init"]["command"].extend(["--tenant", "ten_alpha"])),
         "tenant-init is given a tenant with an equals sign": ("bench", lambda c: c["services"]["tenant-init"]["command"].append("--tenant=ten_alpha")),
         "tenant-init reads another DSN file": ("bench", lambda c: c["services"]["tenant-init"].update({"command": ["--dsn-file", "/run/trust-dsn/ten_alpha", "--key-dir", "/run/core-trust-keys", "--key-max-active", "1"]})),
@@ -1447,9 +1641,20 @@ def self_test(configs):
         "policy-publish is given a publisher": ("bench", lambda c: c["services"]["policy-publish"]["command"].extend(["--published-by", "x"])),
         "policy-publish is given a publisher with an equals sign": ("bench", lambda c: c["services"]["policy-publish"]["command"].append("--published-by=x")),
         "policy-publish loses the tenant": ("bench", lambda c: c["services"]["policy-publish"].update({"command": [t for i, t in enumerate(c["services"]["policy-publish"]["command"]) if t not in ("--tenant", "ten_alpha")]})),
-        "policy-publish reads another tenant's login file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "fintech_v1.json", "--dsn-file", "/run/trust-dsn/ten_other", "--key-dir", "/run/core-trust-keys", "--key-max-active", "1"]})),
-        "policy-publish publishes another pack file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "other.json", "--dsn-file", "/run/trust-dsn/ten_alpha", "--key-dir", "/run/core-trust-keys", "--key-max-active", "1"]})),
-        "policy-publish mounts the Trust logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "trust_dsns"]),
+        "policy-publish reads another tenant's login file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "fintech_v1.json", "--dsn-file", "/run/ops-dsn/ten_other", "--key-dir", "/run/admin-keys", "--key-max-active", "1"]})),
+        "policy-publish publishes another pack file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "other.json", "--dsn-file", "/run/ops-dsn/ten_alpha", "--key-dir", "/run/admin-keys", "--key-max-active", "1"]})),
+        "policy-publish mounts the admin logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "ops_admin_emitter_dsns"]),
+        "policy-publish publishes with a Trust login (SEC-04)": ("bench", lambda c: [c["services"]["policy-publish"].update({"command": [t.replace("/run/ops-dsn/", "/run/trust-dsn/") for t in c["services"]["policy-publish"]["command"]]}), c["services"]["policy-publish"]["volumes"].append({"type": "volume", "source": "trust_dsns", "target": "/run/trust-dsn", "read_only": True})]),
+        "policy-publish mounts a Trust login beside its own (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["volumes"].append({"type": "volume", "source": "trust_dsns", "target": "/run/trust-dsn", "read_only": True})),
+        "policy-publish signs with the core-trust key (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["volumes"].append({"type": "volume", "source": "core_trust_keys", "target": "/run/core-trust-keys", "read_only": True})),
+        "policy-publish loses the admin logins (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"].update({"volumes": [v for v in c["services"]["policy-publish"]["volumes"] if v.get("source") != "ops_admin_emitter_dsns"]})),
+        "policy-publish does not wait for the admin public key (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["depends_on"].pop("tenant-init-admin")),
+        "policy-publish does not wait for its login (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["depends_on"].pop("ops-dsn-init")),
+        "tenant-init-admin does not wait for the admin key (SEC-04)": ("bench", lambda c: c["services"]["tenant-init-admin"]["depends_on"].pop("ops-keys-init")),
+        "tenant-init-admin is dropped (SEC-04)": ("bench", lambda c: c["services"].pop("tenant-init-admin")),
+        "the core mounts the admin logins in the default bench (SEC-04)": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "ops_admin_emitter_dsns", "target": "/run/x", "read_only": True})),
+        "the core mounts the admin key in the default bench (SEC-04)": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "ops_admin_keys", "target": "/run/x", "read_only": True})),
+        "the publisher signs with the core-trust key (SEC-04)": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["volumes"].append({"type": "volume", "source": "core_trust_keys", "target": "/run/core-trust-keys", "read_only": True})),
         "policy-publish runs as root": ("bench", lambda c: c["services"]["policy-publish"].update({"user": "0:0"})),
         "policy-publish does not wait for tenant-init": ("bench", lambda c: c["services"]["policy-publish"]["depends_on"].pop("tenant-init")),
         "the core does not wait for policy-publish": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("policy-publish")),
@@ -1487,6 +1692,8 @@ def self_test(configs):
         "tenants-provision reads the superuser's password file": ("bench", lambda c: c["services"]["tenants-provision"]["environment"].update({"PGPASSFILE": "/run/operator-dsn/pgpass"})),
         "tenants-create logs in as the migration login": ("bench", lambda c: c["services"]["tenants-create"]["environment"].update({"PGUSER": "noema_migration_login"})),
         "tenants-provision logs in as the superuser": ("bench", lambda c: c["services"]["tenants-provision"]["environment"].update({"PGUSER": "postgres"})),
+        "tenants-create gives the tenants another time zone": ("bench", lambda c: c["services"]["tenants-create"]["environment"].update({"NOEMA_TENANT_TIMEZONE": "UTC"})),
+        "tenants-create gives the tenants no time zone": ("bench", lambda c: c["services"]["tenants-create"]["environment"].pop("NOEMA_TENANT_TIMEZONE")),
         "tenants-create holds the superuser's password itself": ("bench", lambda c: c["services"]["tenants-create"].setdefault("secrets", []).append({"source": "postgres_superuser_password", "target": "x"})),
         "tenants-provision holds the migration password itself": ("bench", lambda c: c["services"]["tenants-provision"].setdefault("secrets", []).append({"source": "noema_migrator_password", "target": "x"})),
         "tenants-provision mounts the operator DSN": ("bench", lambda c: c["services"]["tenants-provision"]["volumes"].append({"type": "volume", "source": "operator_dsn", "target": "/x", "read_only": True})),
@@ -1525,10 +1732,32 @@ def self_test(configs):
         "tenants-provision is dropped": ("bench", lambda c: c["services"].pop("tenants-provision")),
         "migrate is dropped": ("bench", lambda c: c["services"].pop("migrate")),
         "the model mounts the per-login emitter secrets": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/emitter_logins", "target": "/x", "read_only": True})),
-        "the core sets the Temporal client certificate": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TLS_CERT_FILE": "/x"})),
+        "the core shows Temporal another certificate": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TLS_CERT_FILE": "/x"})),
+        "the bench temporal stops requiring a client certificate": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"TEMPORAL_TLS_REQUIRE_CLIENT_AUTH": "false"})),
+        "the bench temporal drops the client certificate rule": ("bench", lambda c: c["services"]["temporal"]["environment"].pop("TEMPORAL_TLS_REQUIRE_CLIENT_AUTH")),
+        "the bench temporal trusts the service CA for its clients": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"TEMPORAL_TLS_CLIENT1_CA_CERT": "/run/tls/ca.crt"})),
+        "the bench temporal trusts a second client CA": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"TEMPORAL_TLS_CLIENT2_CA_CERT": "/run/tls/ca.crt"})),
+        "the bench temporal drops the internal frontend": ("bench", lambda c: c["services"]["temporal"]["environment"].pop("USE_INTERNAL_FRONTEND")),
+        "the bench temporal does not start the internal frontend": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"SERVICES": "history:matching:frontend:worker"})),
+        "the bench temporal's CLI has no certificate": ("bench", lambda c: c["services"]["temporal"]["environment"].pop("TEMPORAL_TLS_CERT")),
+        "the bench temporal healthcheck shows no certificate": ("bench", lambda c: c["services"]["temporal"]["healthcheck"].update({"test": ["CMD-SHELL", "temporal operator cluster health --tls"]})),
+        "the bench temporal stops mounting the client CA": ("bench", lambda c: c["services"]["temporal"].update({"volumes": [v for v in c["services"]["temporal"]["volumes"] if host_name(v) != "temporal-client-ca.crt"]})),
+        "the core drops its Temporal client certificate": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_TEMPORAL_TLS_CERT_FILE")),
+        "the core drops its Temporal client key": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_TEMPORAL_TLS_KEY_FILE")),
+        "the core reads the Temporal key from the host": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/temporal-core.key", "target": "/x", "read_only": True})),
+        "the core drops the Temporal key volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if host_name(v) != TEMPORAL_KEY_VOLUME]})),
+        "the core mounts the Temporal key volume writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if host_name(v) == TEMPORAL_KEY_VOLUME]),
+        "the core drops the Temporal certificate mount": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if host_name(v) != "temporal-core.crt"]})),
+        "the core does not wait for the Temporal key step": ("bench", lambda c: c["services"]["core"]["depends_on"].pop(TEMPORAL_KEY_INIT)),
+        "the model mounts the core's Temporal key volume": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": TEMPORAL_KEY_VOLUME, "target": "/k"})),
+        "the model mounts the core's Temporal certificate": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/tls/temporal-core.crt", "target": "/x"})),
+        "the Temporal key step writes for root": ("bench", lambda c: c["services"]["core-temporal-tls-init"]["environment"].update({"CORE_TLS_UID": "0"})),
+        "the Temporal key step gains a network": ("bench", lambda c: c["services"][TEMPORAL_KEY_INIT].update({"network_mode": "bridge"})),
+        "the Temporal key step may override file permissions": ("bench", lambda c: c["services"][TEMPORAL_KEY_INIT]["cap_add"].append("DAC_OVERRIDE")),
+        "the Temporal key step mounts the server's key": ("bench", lambda c: c["services"][TEMPORAL_KEY_INIT]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/temporal.key", "target": "/in/t.key", "read_only": True})),
+        "the Temporal key step is dropped": ("bench", lambda c: c["services"].pop(TEMPORAL_KEY_INIT)),
         "the core sets the test-only swap switch": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_WRITE_SWAP_DECISIONS": "1"})),
         "the bench core's grant lifetime exceeds its record lifetime": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TRUST_GRANT_LIFETIME_MS": "700000"})),
-        "the bench core's escalation graph changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TRUST_ESCALATION_GRAPH": "fin.graph.other"})),
         "the bench core's Temporal task queue changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TASK_QUEUE": "default"})),
         "the bench core's input dedup window changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INPUT_DEDUP_WINDOW": "24h"})),
         "the bench core runs two investigation workers": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INVESTIGATION_WORKERS": "2"})),
@@ -1537,6 +1766,10 @@ def self_test(configs):
         "the bench core's events stream limit changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EVENTS_MAX_STREAMS": "1000"})),
         "the bench core's events event bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EVENTS_MAX_EVENT_BYTES": "1048576"})),
         "the bench core's execute timeout changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS": "60000"})),
+        "the bench core loses the execution recover interval (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_RECOVER_INTERVAL_MS")),
+        "the bench core loses the execution recover timeout (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_RECOVER_TIMEOUT_MS")),
+        "the bench core's execution recover interval changes (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_RECOVER_INTERVAL_MS": "1000"})),
+        "the bench core's execution recover timeout changes (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_RECOVER_TIMEOUT_MS": "60000"})),
         "the bench core loses the rollback timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS")),
         "the bench core's plan text bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PLAN_TEXT_MAX_BYTES": "4096"})),
         "the bench core loses the recovery read timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_RECOVERY_READ_TIMEOUT_MS")),
@@ -1556,6 +1789,10 @@ def self_test(configs):
         "the core's model URL is empty": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_MODEL_URL": ""})),
         "the stand-in leaves bench_net": ("ci", lambda c: c["services"]["standin"]["networks"].pop("bench_net")),
     }
+    cases.update({f"notices: {label}": ("bench+notices", mutate) for label, mutate in notices.MUTANTS.items()})
+    cases["notices: the token step appears in ci"] = ("ci", lambda c: c["services"].update({notices.INIT: copy.deepcopy(configs["bench+notices"]["services"][notices.INIT])}))
+    cases.update({f"memory writer: {label}": ("bench+memory", mutate) for label, mutate in memory_recorder.MUTANTS.items()})
+    cases.update({f"memory writer: it appears in {p}": (p, lambda c: c["services"].update({memory_recorder.NAME: copy.deepcopy(configs["bench+memory"]["services"][memory_recorder.NAME])})) for p in ("dev", "ci", "demo")})
     missed = []
     overlay_text = (COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8")
     if intron_overlay_text_problems("") == [] or intron_overlay_text_problems("services: {}") == []:
@@ -1603,14 +1840,36 @@ def main():
     configs["bench+intron"] = resolved("bench", with_intron=True)
     configs["bench+ops"] = resolved("bench", with_ops=True)
     configs["bench+publisher"] = resolved("bench", with_publisher=True)
+    configs["bench+notices"] = resolved("bench", with_ops=True, with_publisher=True, with_notices=True)
+    configs["bench+memory"] = resolved("bench", with_memory=True)
+    configs["bench+modes"] = resolved("bench", with_modes=True)
+    configs["bench+brake"] = resolved("bench", with_brake=True)
     found = check(configs["bench+intron"], "bench") + intron_overlay_text_problems((COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8"))
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional Intron key overlay")
     failures += found
     found = check(configs["bench+ops"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional ops listener overlay (A775)")
     failures += found
+    found = check(configs["bench+modes"], "bench")
+    mode_dir = COMPOSE_FILE.parent.parent.parent / "benchmark" / "provider_modes"
+    if mode_dir.is_dir():
+        files_for = {"evil-provider-" + f.stem.replace("_", "-") for f in mode_dir.glob("*.json")}
+        if files_for != set(EVIL_MODES):
+            found.append(f"modes: the services {sorted(set(EVIL_MODES) ^ files_for)} are not one for one with the files of benchmark/provider_modes (A817)")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the optional evil-provider mode overlay (A817)")
+    found = check(configs["bench+brake"], "bench")
+    if not have_brake(configs["bench+brake"]):
+        found.append("brake: the overlay did not add the brake helper")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the ops listener and the brake helper overlays (A837)")
+    failures += found
     found = check(configs["bench+publisher"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional bench policy publisher overlay (A796, A799)")
+    failures += found
+    found = check(configs["bench+notices"], "bench")
+    print(f"{'FAIL' if found else 'ok  '} profile bench as the G2 run starts it: the ops listener, the policy publisher and the notices (BEN-12)")
+    failures += found
+    found = check(configs["bench+memory"], "bench")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the optional memory writer overlay (MEM-01)")
     failures += found
     # The vellum targets (ENV-23, ENV-24, ENV-25) are in no profile above: their own rule reads their resolved profile.
     found = vellum.problems(resolved("vellum"))

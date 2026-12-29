@@ -5,6 +5,9 @@ package signing_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/signing"
@@ -30,12 +33,24 @@ func TestTheTagOfAReceiptAndAVerdictFollowsTheirSchemaVersion(t *testing.T) {
 	}
 }
 
+// seedSigner is a SYNTHETIC signer.Signer of the test's own key: a ring's key signs only through the ring (the key does not sign raw bytes), so the service path is tried with a signer of its own.
+type seedSigner struct{ priv ed25519.PrivateKey }
+
+func (s seedSigner) KeyID() string     { return "core-execution.ed25519.1" }
+func (s seedSigner) Algorithm() string { return "ed25519" }
+func (s seedSigner) Sign(_ context.Context, msg []byte) (string, error) {
+	return hex.EncodeToString(ed25519.Sign(s.priv, msg)), nil
+}
+
 // A receipt document of major 2 is signed in the digest form and verifies only there; major 1 is signed as it was. Both signers: the key file and the service.
 func TestAReceiptIsSignedInTheFormOfItsVersionByBothSigners(t *testing.T) {
 	ring := ringOf(t, "core-execution", 1)
-	pub := ring.PublicKeys()["core-execution.ed25519.1"]
-	svc := signing.ServiceSigner{S: ring.Newest()}
+	seed := sha256.Sum256([]byte("SYNTHETIC service signer seed (AGENT-25)"))
+	own := seedSigner{priv: ed25519.NewKeyFromSeed(seed[:])}
+	svc := signing.ServiceSigner{S: own}
+	pubs := map[string]ed25519.PublicKey{"ring": ring.PublicKeys()["core-execution.ed25519.1"], "service": own.priv.Public().(ed25519.PublicKey)}
 	for name, sign := range map[string]func(context.Context, map[string]any) (string, string, []byte, error){"ring": ring.SignReceipt, "service": svc.SignReceipt} {
+		pub := pubs[name]
 		for version, tag := range map[string]signing.Tag{"1.0": signing.ReceiptTag, "2.0": signing.ReceiptDigestTag} {
 			other := signing.ReceiptTag
 			if tag == signing.ReceiptTag {

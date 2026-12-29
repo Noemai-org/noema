@@ -1,30 +1,21 @@
 package main
 
 // STM-01 decisions lane: what the Recorder is configured with (A475, A503; REQ-TRU-008, REQ-TRU-010; INV-03, INV-29). These tests were written after the hand mutation check of the
-// green commit, for the mutants that built a Recorder without its escalation set, with other lifetimes or with a seam dropped. Every value is SYNTHETIC.
+// green commit, for the mutants that built a Recorder with other lifetimes or with a seam dropped. Every value is SYNTHETIC.
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 )
 
-func TestTheRecordersConfigurationIsTheSettingsTheKeysTheSeamsAndThePacksEscalationSet(t *testing.T) {
+func TestTheRecordersConfigurationIsTheSettingsTheKeysAndTheSeams(t *testing.T) {
 	in := decInputs(t, nil)
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", err, missing)
-	}
-	want, err := trustpack.EscalationSetFromPack(in.Pack, syntheticEscalationGraph)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(cfg.Escalation, want) || reflect.DeepEqual(cfg.Escalation, trustport.RecorderConfig{}.Escalation) {
-		t.Errorf("escalation %+v; want the pack's escalation graph %+v", cfg.Escalation, want)
 	}
 	if cfg.GrantLifetime != 7*time.Second || cfg.RecordLifetime != 8*time.Second || cfg.TxTimeout != 900*time.Millisecond {
 		t.Errorf("lifetimes %v %v %v; want the settings' own (7000, 8000, 900 ms)", cfg.GrantLifetime, cfg.RecordLifetime, cfg.TxTimeout)
@@ -67,5 +58,30 @@ func TestFillOfAGappedLaneKeepsAFieldThatWasAlreadySet(t *testing.T) {
 	a := p.fill(TrustAdapters{Intents: full.Intents, Recorder: full.Recorder})
 	if a.Intents != full.Intents || a.Recorder != full.Recorder {
 		t.Errorf("a gapped lane replaced a field that was set: %+v", a)
+	}
+}
+
+// EXE-18 (REQ-TRU-010): the Recorder of the production composition binds each ESCALATE to the tenant's handoff setting. Without the binder no handoff could ever be delivered.
+func TestTheRecorderBindsHandoffsToTheTenantsSetting(t *testing.T) {
+	cfg, missing, err := decisionRecorderConfig(decInputs(t, nil))
+	if err != nil || len(missing) > 0 {
+		t.Fatalf("config: %v, %v", err, missing)
+	}
+	if cfg.HandoffModes == nil { // EXE-18 (A1855): an ESCALATE names the mode in force
+		t.Error("no Recorder may be built without the reader of the mode a handoff names")
+	}
+	if cfg.Handoffs == nil {
+		t.Fatal("the Recorder is composed without the handoff binder")
+	}
+	if cfg.Holds != (modegate.HoldRecorder{Appender: cfg.Appender}) { // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision, and without this every such decision is refused
+		t.Error("nobody records that a mode is held")
+	}
+	if cfg.Unopenable == nil { // A2121: a matter nobody can open is counted, and raised on a live tenant
+		t.Error("the Recorder is composed without the counter of the handoffs nobody can open")
+	}
+	in := decInputs(t, nil)
+	in.Unopenable = nil
+	if _, _, err := decisionRecorderConfig(in); err == nil {
+		t.Error("a Recorder is configured with nothing to tell of a handoff nobody can open")
 	}
 }

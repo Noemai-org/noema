@@ -71,6 +71,8 @@ type Evidence struct {
 	ExpiresAt   int64
 	Required    bool
 	Fields      map[string]predicate.Value
+	// Shown is what an UNKNOWN item's source showed. It is no fact: no rule, no pair and no cluster sees it. Only a pending marker that may wait reads it (REQ-RES-005).
+	Shown map[string]predicate.Value
 }
 
 // Contradiction names two items of evidence that the rule set's compatibility matrix says cannot both hold.
@@ -93,17 +95,18 @@ type Result struct {
 	// unless the whole answer waits (Wait is set).
 	InWindow   []Contradiction
 	ValidUntil int64
-	// Wait is set when every disagreement is still inside its convergence window: the answer waits (no write, no verdict) until Until (REQ-RES-005).
+	// Wait is set when every disagreement is still inside its convergence window, or when no rule speaks and a marked pending value may still end by itself (pending.go): the answer waits (no write, no
+	// verdict) until Until (REQ-RES-005).
 	Wait *Wait
 }
 
-// Wait is the watch of a result that waits: the earliest end of the windows that are still open and the pairs concerned.
+// Wait is the watch of a result that waits: the earliest end of what is still open and the labels of the pairs, or "pending:" and the entity.
 type Wait struct {
 	Until  int64
 	Labels []string
 }
 
-// Waiting reports whether the result waits inside a convergence window. A waiting result is neither a verdict nor a freeze.
+// Waiting reports whether the result waits. A waiting result is neither a verdict nor a freeze.
 func (r Result) Waiting() bool { return r.Wait != nil }
 
 // Frozen reports whether the target is frozen by the contradiction (INV-20): only a disagreement outside every window freezes.

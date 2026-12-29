@@ -94,4 +94,6 @@ type Result struct {
 	Events   int64
 	HeadHash string
 	Anchors  string
+	// AnchorCount is how many stored anchors the anchor check read; 0 unless Anchors is CHECKED.
+	AnchorCount int
 }

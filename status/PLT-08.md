@@ -88,3 +88,20 @@ Record events asserted: none. The outbox is not the Record. The outbox holds no 
 - Open questions (owner): the nine in "Open questions" above.
 - Files to read first: `services/core/platform/outbox/README.md`, `migrations/0031_outbox_lifecycle.sql`, `execution/ledger/complete.go` (a producer), `platform/db/rls_tables_test.go`.
 - Do not touch: `execution/ledger` and `outcome/store` (moving them to `Enqueue` is a separate refactor PR), the callback (REQ-API-006), the Record.
+
+# Session 2026-12-24 15:40 WAT · PLT-08
+
+## Session summary
+- What changed: `openTx` in `platform/outbox/crash_test.go` counts sessions of the test's own database only. Test code; no product change.
+- Why: `TestAKillBeforeCommitLeavesNeitherTheStateChangeNorItsEvent` failed once in CI on noema#1540 (job 159470073528): "2 open transactions of the execution login at the point, want 1". Test databases share one server, the session list covers the whole server, and every world uses the same tenant name, so another test's session was counted.
+- Risks, and how they are contained: none to the product; the assertion is unchanged (exactly one open transaction).
+- Tests added: `TestTheOpenTransactionsOfAnotherDatabaseAreNotCounted` (REQ-TST-001).
+- Regression cases added: the same test.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/outbox/crash_test.go`.
+- Do not touch: nothing in particular.
