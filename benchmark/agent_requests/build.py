@@ -35,6 +35,21 @@ def request_id(seed: int, run_id: str, case_id: str, index: int) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"noema-bench:agent-request:{seed}:{run_id}:{case_id}:{index}"))
 
 
+def _is_client_request_id(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        return str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def _own_body(body: Json, seed: int, run_id: str, case_id: str) -> Json:
+    """A scenario that carries its own body is sent as written, except for a well-formed request_id of its own: that one is replaced by the id from the seed, the run and the scenario, because the core returns the old
+    proposal for an old id, and a scenario's fixed id would replay across runs and read as fresh. A request_id that is not a ClientRequestId is the scenario (the core refuses it before any proposal), so it stays."""
+    return dict(body, request_id=request_id(seed, run_id, case_id, 0)) if _is_client_request_id(body.get("request_id")) else body
+
+
 def _body(document: Json) -> Built:
     if not _CONTRACTS:
         _CONTRACTS.append(Contracts())
@@ -47,7 +62,7 @@ def plan_for_case(case: Json, *, seed: int, run_id: str) -> Plan:
     own = case.get("agent_request")
     if own:
         if "body" in own:
-            return Plan([_body(own["body"])])
+            return Plan([_body(_own_body(own["body"], seed, run_id, case_id))])
         document = {"request_id": request_id(seed, run_id, case_id, 0), "capability_id": str(own["capability_id"]), "target_ref": str(own["target_ref"]), "params": dict(own.get("params", {}))}
         if "stated_reasoning" in own:
             document["stated_reasoning"] = own["stated_reasoning"]

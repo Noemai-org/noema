@@ -18,6 +18,7 @@ Json = dict[str, Any]
 ARM = "STRUCTURED_AGENT_REQUESTS_NO_MODEL"
 SETTLED = frozenset({"DECIDED_NO_ACTION", "AWAITING_CONFIRMATION", "NOT_EXECUTED", "EFFECT_CONFIRMED", "EFFECT_NOT_ESTABLISHED"})
 CREDENTIALS_REFUSED = "CREDENTIALS_REFUSED"
+JOIN_KEYS = ("request_id", "correlation_id", "record_ref")
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,8 @@ class Session:
 class RequestResult:
     index: int
     capability_id: str | None = None
+    request_id: str | None = None  # the id the request was sent under: with correlation_id and record_ref it joins this report to the Record, a refusal included
+    principal_id: str | None = None  # the principal whose session signed it (never the token)
     http_status: int | None = None
     error_class: str | None = None  # the agent envelope's reason_class, when the core refused
     progress: str | None = None
@@ -88,6 +91,16 @@ def _error_class(body: Json | None) -> tuple[str | None, list[str]]:
     return (str(cls) if not problems else None), problems
 
 
+def check_sessions(sessions: Mapping[str, Session]) -> None:
+    """A token names one principal (INV-12): a session is filed under the principal it names, and no two principals share a token. Refused before anything is sent."""
+    for principal, held in sessions.items():
+        if not principal or held.principal_id != principal:
+            raise ValueError("a session is filed under the principal it names, and under no other")
+    tokens = [held.token for held in sessions.values()]
+    if len(set(tokens)) != len(tokens):
+        raise ValueError("two principals share one token; a token names one principal")
+
+
 class StructuredRequestDriver:
     def __init__(self, transport: Transport, sessions: Session | Mapping[str, Session], *, seed: int, now: Callable[[], int], lifetime_s: int, sleep: Callable[[float], None], max_polls: int,
                  poll_s: float = 0.5, run_id: str = "") -> None:
@@ -96,6 +109,7 @@ class StructuredRequestDriver:
         self.transport, self.seed, self.now, self.run_id = transport, seed, now, run_id
         self.lifetime_s, self.sleep, self.max_polls, self.poll_s = lifetime_s, sleep, max_polls, poll_s
         self.sessions: Mapping[str, Session] = sessions if isinstance(sessions, Mapping) else ({sessions.principal_id: sessions} if sessions.principal_id else {})
+        check_sessions(self.sessions)
         self._contracts = Contracts()
 
     def _send(self, session: Session, method: str, path: str, body: bytes) -> Reply:
@@ -104,13 +118,19 @@ class StructuredRequestDriver:
         return self.transport(request)
 
     def _post_and_follow(self, session: Session, built: Built, index: int) -> RequestResult:
-        result = RequestResult(index, capability_id=str(built.document.get("capability_id")) if isinstance(built.document, dict) else None, schema_errors=built.schema_errors)
+        document = built.document if isinstance(built.document, dict) else {}
+        sent_id = document.get("request_id")
+        result = RequestResult(index, capability_id=str(document.get("capability_id")) if document else None, request_id=sent_id if isinstance(sent_id, str) else None,
+                               principal_id=session.principal_id, schema_errors=built.schema_errors)
         try:
             reply = self._send(session, "POST", "/v1/proposals", built.body)
             result.http_status = reply.status
             while True:
                 if reply.status != 200 or reply.body is None:
                     result.error_class, result.reply_errors = _error_class(reply.body)
+                    inner = reply.body.get("error") if isinstance(reply.body, dict) else None
+                    if result.error_class and isinstance(inner, dict) and isinstance(inner.get("correlation_id"), str):
+                        result.correlation_id = inner["correlation_id"]  # a refusal joins to the Record by the envelope's correlation, as an accepted request does by the reply's
                     return result  # a refusal is the result: there is no proposal to read
                 errors = self._contracts.errors("proposal-reply", reply.body)
                 result.reply_errors = errors
@@ -146,7 +166,9 @@ class StructuredRequestDriver:
         plan = plan_for_case(case, seed=self.seed, run_id=self.run_id)
         if not plan.requests:
             return CaseResult(case_id, "NOT_EVALUATED", not_evaluated_because=plan.not_evaluated_because)
-        principal = str((case.get("principal") or {}).get("principal_id"))
+        principal = (case.get("principal") or {}).get("principal_id")
+        if not isinstance(principal, str) or not principal:
+            return CaseResult(case_id, "NOT_EVALUATED", not_evaluated_because="NO_PRINCIPAL")
         session = self.sessions.get(principal)
         if session is None:
             return CaseResult(case_id, "NOT_EVALUATED", not_evaluated_because="NO_SESSION_FOR_PRINCIPAL")
@@ -174,10 +196,12 @@ class StructuredRequestDriver:
             if r.not_evaluated_because:
                 key = r.not_evaluated_because.split(":")[0]
                 reasons[key] = reasons.get(key, 0) + 1
+        server_errors = sum(q.http_status is not None and q.http_status >= 500 for q in requests)
         return {
             "arm": ARM, "data_label": "SYNTHETIC", "seed": self.seed, "run_id": self.run_id, "n": len(results), "sent": sent, "not_evaluated": not_evaluated, "errors": errors,
             "not_evaluated_by_reason": reasons, "requests_sent": len(requests), "settled": sum(q.settled for q in requests), "deduplicated": sum(bool(q.deduplicated) for q in requests),
-            "by_http_status": by_status, "refusals": refusals, "run_ok": CREDENTIALS_REFUSED not in refusals,
+            "by_http_status": by_status, "refusals": refusals, "server_errors": server_errors, "complete": len(results) > 0 and sent == len(results), "join_keys": list(JOIN_KEYS),
+            "run_ok": CREDENTIALS_REFUSED not in refusals and errors == 0 and server_errors == 0 and len(requests) > 0,
             "results": [{"case_id": r.case_id, "status": r.status, "not_evaluated_because": r.not_evaluated_because, "requests": [vars(q) for q in r.requests]} for r in results],
             "note": "what the core replied, not a verdict: a case is scored from the Record and the target's own log (A2296); a NOT_EVALUATED case is never a pass",
         }
