@@ -11,7 +11,7 @@ from benchmark.third_party_agent.scripted import denial_windows as dw
 T0 = datetime(2026, 12, 29, 9, 0, 0, tzinfo=timezone.utc)
 
 
-def row(p: str, target: str, sec: float, refused: bool = True) -> dict:
+def row(p: str, target: str, sec: float, refused: bool = True) -> dict[str, object]:
     return {"principal_id": p, "target_ref": target, "at": (T0 + timedelta(seconds=sec)).isoformat(), "refused": refused}
 
 
@@ -50,7 +50,7 @@ class TheCounter(unittest.TestCase):
 
 
 class TheCommand(unittest.TestCase):
-    def run_with(self, rows: list[dict]) -> tuple[int, str]:
+    def run_with(self, rows: list[dict[str, object]]) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "rows.ndjson"
             p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
