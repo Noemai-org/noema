@@ -59,3 +59,21 @@ Tried and refused: relabelled major, spaced (non-canonical) text under its own S
 ## Pre-work for the next agent
 - Exact next step: a view version that can show a packet with no value (needs a ruling and an AGENT-15 bump); until then the route refuses it.
 - Do not touch: `contracts/schemas/approval-packet.v3.json`.
+
+# Session 2026-12-29 · CON-03 (one Go copy of the shared digit guard)
+
+## Session summary
+- What changed: `trust/approvalpacket/digitguard.go` no longer holds its own `sharedDigitRun` and `isJoin`; `v4Text` calls `payloadguard.SharedRun` (from [#2046](https://github.com/Noemai-org/noema/pull/2046)'s branch, merged in with a merge commit; no conflicts). The copy is deleted (about 38 lines). Branch `feat/CON-03-digit-guard-single-copy`, stacked on `feat/CON-03-approval-route-verify`; it also carries [#2044](https://github.com/Noemai-org/noema/pull/2044) and [#2046](https://github.com/Noemai-org/noema/pull/2046) through that merge.
+- Import boundary: `trust/approvalpacket` and `trust/recorder` already import `record/payloadguard` (`Mask`, `SharedRun`'s own sibling), so the edge exists before this change; no new import edge. No boundary test in the tree refuses it (`go vet`, `go build` and the package tests pass).
+- Tests: none removed or weakened. The approvalpacket tests (including `TestBuildGivesTheSharedDigitRunVerdictOnPackText`, the committed vectors) now run through `SharedRun`; payloadguard's own vectors test (6000 seeded strings against the Python guard) is unchanged.
+- No red commit: a refactor with no behaviour change (AGENTS section 4); the existing tests are the proof.
+
+## Adversarial QA
+```
+KILLED  D1 SharedRun's ten-digit rule moved to eleven (3 tests fail across the two packages)
+KILLED  D2 v4Text reduced to Mask only (TestVersionFourBuildHoldsTheCommaRuleOfTheSharedDigitGuard, TestVerifyRefusesAVersionFourPacketWithTenDigitsJoinedByCommas)
+```
+Limit: the 304 vectors are not killed by D2 alone (they pass with Mask only); the comma rule tests are the ones that pin the second rule through this caller.
+
+## Pre-work for the next agent
+- Exact next step: none for this change. Other Go copies of the guard (grep `0x2212`): `platform/redaction/separators_test.go` is a test of the separator set, not a copy.
