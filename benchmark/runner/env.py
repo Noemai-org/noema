@@ -240,6 +240,7 @@ class RunEnv:
     target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
     refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
     held_states: dict[str, list[str]] = field(default_factory=dict)  # case id -> the plan's faults that its loaded world already holds as states, so none was loaded for them; written to held-states.json (BEN-12)
+    unloaded_worlds: dict[str, str] = field(default_factory=dict)  # scenario id -> the error CODE of its failed fixture load (never the message), so a reader can tell a world that never loaded from one that loaded and holds nothing; written to unloaded-worlds.json (BEN-12, A2387)
     publications: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> the policy publication it caused, read from the conversation of the Record that holds it, which is not the case's own (policy.py)
     opened_handoffs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)  # case id -> the handoffs the simulated operator opened so that the case could end (waiting_handoffs.py)
     command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the targets' own effects as effect_tags prints them (A1298)

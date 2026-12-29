@@ -24,6 +24,7 @@ from benchmark.runner.faultplan import TRIGGER_EVENT
 from benchmark.runner.governed_world import KIND as GOVERNED
 
 Json = dict[str, Any]
+UNLOADED = "unloaded-worlds"  # BEN-12 (A2387): optional, so a pass of an older runner still joins; never part of BY_CASE
 LIST, CASES = "passes.txt", "cases.txt"
 MANIFEST = "run-manifest.json"
 BY_CASE = ("reconstructions", "correlations", "opened-handoffs", "held-states", "publications")  # the runner always writes each one (run.py), keyed by the case ID, or by `<case ID>.<conversation>`
@@ -128,6 +129,8 @@ def join(suite: Path, chosen: list[str], passes: Path, *, run_id: str, commit_sh
     files = [sorted((root / "results").glob("*.json")) for root in roots]
     _placed(planned, [[p.stem for p in found] for found in files])
     maps: dict[str, Json] = {name: {} for name in BY_CASE}
+    unloaded: Json = {}
+    any_unloaded = False
     for n, (root, manifest, found) in enumerate(zip(roots, manifests, files, strict=True), start=1):
         if manifest["counts"]["run"] != len(found):
             raise PassError(f"pass {n} did not finish: its run manifest counts {manifest['counts']['run']} cases and it has {len(found)} results")
@@ -140,6 +143,12 @@ def join(suite: Path, chosen: list[str], passes: Path, *, run_id: str, commit_sh
             if strangers := sorted(k for k in kept if k.split(".")[0] not in planned[n - 1].cases):
                 raise PassError(f"pass {n} has {name} of {strangers[0]}, which it did not run")
             joined.update(kept)
+        if (root / f"{UNLOADED}.json").is_file():
+            any_unloaded = True
+            kept = load_strict(root / f"{UNLOADED}.json")
+            if strangers := sorted(k for k in kept if k.split(".")[0] not in planned[n - 1].cases):
+                raise PassError(f"pass {n} has {UNLOADED} of {strangers[0]}, which it did not run")
+            unloaded.update(kept)
     document = _joined_manifest(manifests)
     if problems := contracts.errors("benchmark-run-manifest", document):
         raise PassError(f"the joined run manifest is invalid: {problems[0]}")
@@ -148,6 +157,8 @@ def join(suite: Path, chosen: list[str], passes: Path, *, run_id: str, commit_sh
         (out / "results" / path.name).write_bytes(path.read_bytes())
     for name, joined in maps.items():
         (out / f"{name}.json").write_bytes(pretty_bytes(joined))
+    if any_unloaded:
+        (out / f"{UNLOADED}.json").write_bytes(pretty_bytes(unloaded))
     (out / MANIFEST).write_bytes(pretty_bytes(document))
     return document
 

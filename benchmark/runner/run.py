@@ -575,7 +575,11 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         fixture = env.governed.prepare(case, lc.fixture, env.variant) if env.governed is not None else lc.fixture
     except GovernedError as error:
         raise CaseError(error.code, str(error)[:290]) from error
-    env.fixtures.load(fixture)
+    try:
+        env.fixtures.load(fixture)
+    except EnvironmentUnavailable as error:
+        env.unloaded_worlds[case["case_id"]] = _error_code(error)[0]  # the code only, never the message (AGENT-13); held-states is not touched, so main's reading stands (A2387)
+        raise
     if split.held:
         env.held_states[case["case_id"]] = split.held
     if split.proxy is not None and env.proxy is not None:
@@ -980,6 +984,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     (out / "refused-calls.jsonl").parent.mkdir(parents=True, exist_ok=True)
     (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
     _write(out / "held-states.json", dict(sorted(env.held_states.items())))  # BEN-12: which faults were states of a case's own world, so nothing was loaded for them; always written, so its absence means an older runner
+    _write(out / "unloaded-worlds.json", dict(sorted(env.unloaded_worlds.items())))  # BEN-12 (A2387): the scenarios whose fixture load failed, by error code; beside held-states.json, never in it; always written
     _write(out / "opened-handoffs.json", dict(sorted(env.opened_handoffs.items())))  # BEN-12: every handoff the simulated operator opened, by case; always written, and never a write of the case
     _write(out / "publications.json", dict(sorted(env.publications.items())))  # BEN-12: which cases' POLICY_PUBLISHED was read from the publication's own Record; always written
     if env.target_reports:
