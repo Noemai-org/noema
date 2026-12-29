@@ -565,6 +565,7 @@ var Types = map[string]func() any{
 	"money.v2#Quantity":                                                                 func() any { return new(MoneyV2Quantity) },
 	"money.v2#Quantity/properties/unit":                                                 func() any { return new(MoneyV2QuantityUnit) },
 	"noema-resolution.v1":                                                               func() any { return new(NoemaResolutionV1) },
+	"noema-resolution.v2":                                                               func() any { return new(NoemaResolutionV2) },
 	"outcome-definition.v1":                                                             func() any { return new(OutcomeDefinitionV1) },
 	"outcome-updated.v1":                                                                func() any { return new(OutcomeUpdatedV1) },
 	"outcome-verdict.v1":                                                                func() any { return new(OutcomeVerdictV1) },
