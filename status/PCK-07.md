@@ -143,3 +143,30 @@ State: PR open; see the session section below.
 # Session 2026-12-11 (second) · PCK-07 · IL (A1204, noema#1185)
 - `exempt_files` is gone. A merged migration and a published contract are exempt by file + term + count with `locked` (`merged_migration` under `services/core/migrations/`, `published_contract` under `contracts/schemas/`) and a reason; any other non-test file is refused. `fault-plan.v4.json`: ledger 1, customer 1. `0050_connector_qualification.sql`: ledger 1. Red `d1bc77c09`.
 - Main (#1507) added hits the guard had not seen: `packs/schemas/manifest.v2.json` described the old constant by name (one word reworded; V's file, schema unchanged) and `compose_packset_load_test.go` names real manifest ids to prove an error does not leak them (a test-file exemption, fin x 1).
+
+# Session 2026-12-28 · PCK-07 · re-cut audit after the no-case system (HO)
+
+## Session summary
+- What changed (PR links): this section only. [noema#1464](https://github.com/Noemai-org/noema/pull/1464) (A1, A3, A4, D7) was closed on the Founder's order of 28 Dec; this is the audit AGENTS section 3a asks for before anything is re-cut. No code.
+- Why: the case system left the core ([noema#1942](https://github.com/Noemai-org/noema/pull/1942), A2309), which resolved some of #1464's findings by deletion. What is still open must be re-cut from `main`, not from the old branch.
+- Audit against `main` (a27d88f95 and later), by file:
+
+| Finding (neutrality-register) | State on `main` | Evidence |
+|---|---|---|
+| A1, `bridge.CaseDispatcher` switching on four `fin.cap.*` ids | **Resolved by deletion.** The dispatcher is gone; archetype binding per capability is `cmd/core/compose_archetypes.go` over `capability-descriptor.v3`. | `services/core/execution/bridge/dispatch.go` absent |
+| A4, `adapters/case.go` (`Case`, `CaseRecords`, `ComplaintRecord`) in the core port layer | **Resolved by deletion.** | `services/core/adapters/case.go`, `evidence/caseread`, `execution/casesource` absent |
+| A3, the banking model (`adapters/fin.go`: ledger, switch, settlement, destination, `Transactions`, raw codes) in the core port layer | **Open.** 426 lines in `services/core/adapters/fin.go`; about 25 non-test and test files import it, including `evidence/candidates_api/reader.go`. `evidence/standinsource` is also still under `evidence/`. | `adapters/fin.go`, `evidence/standinsource/` present |
+| D7, `integration-contract.v3` with `capability_classes` (TRANSFERS_VALUE, ORIGINATES_VALUE_TRANSFER, NO_VALUE_TRANSFER) | **Open.** Only v1 and v2 exist; no `capability_classes` and no class table anywhere. | `contracts/schemas/integration-contract.v*.json` |
+
+- Recommended order (each its own small PR from `main`, failing test first, no behaviour change for A3):
+  1. D7: `integration-contract.v3` with `capability_classes`, valid and invalid fixtures, INVENTORY and README migration note, regenerated Go and Pydantic types (AGENT-15). It needs a consumer that refuses a capability with no class or one that originates a value transfer (INV-05, BD-08); that consumer has no home on `main` yet, so the first PR decides where the class table lives. I will not build the contract without it (AGENT-03).
+  2. A3: move the banking model under `adapters/<target>/` (A1085) behind a generic read port, so `evidence/candidates_api` stops importing it. A real design change in Tier 1 evidence code: it needs EL's read and the Architect's answer on the port's shape.
+  3. `evidence/standinsource` under `adapters/<target>/`.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- Attack: I checked each "resolved" claim by file presence on `main`, and the "open" ones by grep for the class names and the importers. I did not run the neutrality guard's per-finding counts beyond its blocking run on `main` (3,820 findings, all in the baseline).
+
+## Pre-work for the next agent
+- Exact next step: decide where the capability class table lives (D7), then write its failing test.
+- Open questions (owner): the shape of the generic read port that replaces `adapters/fin.go` (Architect, EL).
+- Files to read first: `docs/poc/execution/neutrality-register.md` rows A1, A3, A4, D7; `services/core/adapters/fin.go`; `cmd/core/compose_archetypes.go`.
+- Do not touch: `tools/ci/neutrality_baseline.json` (it only shrinks).
