@@ -71,7 +71,7 @@ func apvLabelSet() apvLabels {
 // apvStored is the fixture packet of the contract, made the session tenant's, in canonical form with its own hash (what the 0053 table holds).
 func apvStored(t *testing.T, edit func(doc map[string]any)) approvalPacketRow {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/approval-packet/correction_over_threshold.json")
+	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/approval-packet.v2/correction_over_threshold.json")
 	if err != nil {
 		t.Fatal(err)
 	}
