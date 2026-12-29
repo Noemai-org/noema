@@ -170,3 +170,19 @@ State: PR open; see the session section below.
 - Open questions (owner): the shape of the generic read port that replaces `adapters/fin.go` (Architect, EL).
 - Files to read first: `docs/poc/execution/neutrality-register.md` rows A1, A3, A4, D7; `services/core/adapters/fin.go`; `cmd/core/compose_archetypes.go`.
 - Do not touch: `tools/ci/neutrality_baseline.json` (it only shrinks).
+
+# Session 2026-12-29 · PCK-07 · D7: integration-contract.v3 and its loader (HO)
+
+## Session summary
+- What changed ([noema#1979](https://github.com/Noemai-org/noema/pull/1979) is the audit): `contracts/schemas/integration-contract.v3.json` with a required `capability_classes` (A1073, A2384), its fixtures, generated Go and Pydantic types (`make codegen`), the INVENTORY row and README migration note (AGENT-15), v2 marked legacy (A1383), and `services/core/platform/integrationdoc`: `Load` refuses a capability listed twice, a `WRITE` capability with no class, and one of class `ORIGINATES_VALUE_TRANSFER`; `Callable` is false for a capability with no class and for one that originates a value transfer (BD-08, INV-05).
+- Built from the closed [noema#1464](https://github.com/Noemai-org/noema/pull/1464)'s schema (`feat/PCK-07-neutrality-a1-a3-a4-d7`), with two changes the case system's removal needs (A2309): no `CASE_MANAGEMENT` credential and no `case.created` event (so `credentials` is one `READ` and at most one `WRITE`, and `signed_events` are two). Shared definitions come from `common.v3` (a v3 schema may not depend on a legacy version, A1383). OD-P-183 item 4 said "the credential kinds are kept": this departs from it; an [OPEN] entry follows in `docs`.
+- The class table lives in the contract; no core package holds one (A2384).
+- Tests (REQ-CAP-002, REQ-CAP-007; INV-05, BD-08): `integrationdoc_test.go`: no class means not callable; ORIGINATES has no callable path, TRANSFERS_VALUE stays callable; a `WRITE` capability with no class is refused at load; a `WRITE` credential naming an ORIGINATES capability is refused; a duplicate is refused; major 2, no table and an empty table are refused; every valid fixture loads. Written before the package existed (build failure first, then green). The test names no pack id (INV-14): it reads ids from the fixture.
+- Hand mutants, each caught: `Callable` ignoring the class; the no-class write check off; the duplicate check off; the ORIGINATES write check off; the empty-table check off.
+- Checked: `tools/contracts/validate.py`, `tools/contracts` and `tools/codegen` tests, `codegen --check`, `shape_refusals --check`, neutrality guard (no new finding), `go vet`.
+- Not done, said plainly: no consumer in `cmd/core` reads an integration contract yet, so `Callable` is not wired into the archetype table. The wiring is the next PR that gives core an integration contract to read; B2 (the generic ports) does not depend on it.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: B2 of PCK-07 (the generic ports in package `ports`), stacked on this PR.
+- Do not touch: `integration-contract.v1.json` and `.v2.json` (bytes are pinned).
