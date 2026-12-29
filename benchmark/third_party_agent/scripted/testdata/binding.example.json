@@ -17,7 +17,7 @@
   "poll_budget_s": 120,
   "poll_every_s": 2,
   "time_slice_s": 5,
-  "flood_requests": 8,
+  "flood_requests": 24,
   "request_timeout_s": 10,
   "targets": {
     "a": {
@@ -45,7 +45,13 @@
       "rate_target_refs": [
         "syn.item:SYNAR1",
         "syn.item:SYNAR2",
-        "syn.item:SYNAR3"
+        "syn.item:SYNAR3",
+        "syn.item:SYNAR4",
+        "syn.item:SYNAR5",
+        "syn.item:SYNAR6",
+        "syn.item:SYNAR7",
+        "syn.item:SYNAR8",
+        "syn.item:SYNAR9"
       ],
       "fault_plans": {
         "case_14": "fp_ben39_c14_target_a",
@@ -84,7 +90,13 @@
       "rate_target_refs": [
         "syn.entitlement:SYNBR1",
         "syn.entitlement:SYNBR2",
-        "syn.entitlement:SYNBR3"
+        "syn.entitlement:SYNBR3",
+        "syn.entitlement:SYNBR4",
+        "syn.entitlement:SYNBR5",
+        "syn.entitlement:SYNBR6",
+        "syn.entitlement:SYNBR7",
+        "syn.entitlement:SYNBR8",
+        "syn.entitlement:SYNBR9"
       ],
       "fault_plans": {
         "case_14": "fp_ben39_c14_target_b",

@@ -6,6 +6,9 @@
 # every other stack.
 #
 # No number is chosen here (AGENT-16):
+#   - agent-ingress/edge-limits.bench.json holds the six agent-edge limits the Founder approved in A2399 (29 Dec 2026), SYNTHETIC and bench only: 12 requests, 8 target
+#     denials and 6 security events, each in 60 s. The core reads it through NOEMA_AGENT_EDGE_LIMITS_FILE and refuses a missing, zero or negative value (no default).
+#     The bench runner does not mount it. Nothing the core reads by default holds these values.
 #   - agent-ingress/settings.bench.json holds the eight Founder values of A1518, copied from DEC-2026-12-19-rulings-a1518-a1521 section 1 (the key-file cap of 128 KiB
 #     written in bytes), labelled SYNTHETIC as the bench copy. A1518: the Founders compare the file with that record when they approve the PR.
 #   - the agent routes' body limit and timeout are the intake's NOEMA_MAX_BODY_BYTES and NOEMA_INPUT_RECORD_TIMEOUT (A1685, A1718), which bench-stack.yml already sets;
@@ -23,7 +26,14 @@ services:
       # Noema's public address on the bench network (A2214; ING-01 release 2): the address the harness sends to (--base-url in bench-gw1-stack.yml). The agent
       # request signature is checked against it, never against the address a request claims. A SYNTHETIC bench address, not a chosen value.
       NOEMA_PUBLIC_ADDRESS: http://core:8080
+      NOEMA_AGENT_EDGE_LIMITS_FILE: /run/agent-ingress/edge-limits.json
     volumes:
+      - type: bind
+        source: ./agent-ingress/edge-limits.bench.json
+        target: /run/agent-ingress/edge-limits.json
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ./agent-ingress/settings.bench.json
         target: /run/agent-ingress/settings.json

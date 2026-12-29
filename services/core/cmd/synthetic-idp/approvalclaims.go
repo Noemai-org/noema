@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	decisionID = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
+	decisionID = regexp.MustCompile(`\Adec_[0-9A-HJKMNP-TV-Z]{26}\z`)
 	sha256Hash = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
 )
 
@@ -46,7 +46,7 @@ func (d decisionFlags) check(approver bool) error {
 		return errors.New("issue: -decision-id, -packet-hash and -binding-hash belong to the approver audience only")
 	}
 	if !decisionID.MatchString(*d.decision) || !sha256Hash.MatchString(*d.packet) || !sha256Hash.MatchString(*d.binding) {
-		return errors.New("issue: -decision-id (dec_ and 2 to 32 letters or digits), -packet-hash and -binding-hash (sha256: and 64 of 0 to 9 and a to f) are all required together")
+		return errors.New("issue: -decision-id (dec_ and a 26-character ULID), -packet-hash and -binding-hash (sha256: and 64 of 0 to 9 and a to f) are all required together")
 	}
 	return nil
 }

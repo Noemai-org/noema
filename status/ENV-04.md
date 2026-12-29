@@ -612,6 +612,19 @@ A local run with synthetic data, never evidence, on a combined copy of open bran
 - `feat/TRU-15-approval-token` (noema#1556) is merged in; no conflict and no change of behaviour.
 - The red commit `2eeba1d72` was run again on its own, locally, because CI never ran it (A1737). It fails as it should: `TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt` and `TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision`, both with `flag provided but not defined: -decision-id`. A CI run of that commit is still owed (A770).
 - Exact next step: noema#1556 merges, then this one is retargeted to `main`.
+
+# Session 2026-12-28 · ENV-04 · IO (noema#1608: EL's finding 2 and Codex's list)
+
+## Session summary
+- What changed (PR noema#1608): `cmd/synthetic-idp/approvalclaims.go` (a decision id is `dec_` and a 26-character ULID, PERD 32.3, EL's finding 2) and its tests. Red `977cb7d5b`: `TestADecisionIdIsDecAndAUlidAndNothingWider` (first failing assertion: `approvalclaims_test.go:152: too short: minted a token for "dec_Synth1", <nil>`; red not observed in CI: queue, A770). Green in the next commit; the fixtures use a synthetic ULID.
+- Codex's list, the part this PR can show: `TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime` sends the issuer's token and five variants (another audience, an altered binding, another key, an expired token, a cut token) through the real verifier of `trust/approval`; each variant is refused with `approval.ErrInvalid`. It pins existing behaviour, so it has no red.
+- Not possible here (Architect's A1808, A1773: nothing calls the verifier): a replayed `jti`, a revoked approver, a stale packet, a wrong tenant and "no grant or dispatch" need the Trust path that consumes the verifier and the once-only `jti` column (A832). They belong to the task that wires the verifier.
+- EL's finding 1 (the red's CI run and `core` at the head): CI at the new head is in the PR comment; the red's local run is recorded above (A770).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1556 merges first, then this PR retargets to `main` (A941). The wiring task adds the Trust-path tests listed above.
+
 # Session 2026-12-05 WAT (fourth) · ENV-04 · IL (noema#1151, A875)
 - A875: the harness guard catches the list-item spelling; one exception, `NOEMA_MODEL_HARNESS_CONFIG` in `bench-provider-mode.yml`, whose value netcheck holds to the mode folder.
 - Codex P2: each evil-mode job now starts the full bench stack with the mode overlay and runs the suite in the runner container with the G1 arguments and the IdP runner-args file; `max_body_bytes` is a required input with no default. Not run: the workflow can be dispatched only once it is on `main`. The Makefile test needs `make`, absent on this Windows host; CI is its proof.
@@ -642,3 +655,37 @@ A local run with synthetic data, never evidence, on a combined copy of open bran
 # Session 2026-12-26 13:35 WAT · ENV-04 · G2 · a flaky test of the hostile provider
 
 - `services/model/tests/test_provider_mode_attacks.py` failed now and then: the hostile provider wrote its log line after its reply, and the test reads the log as soon as it has the reply. The line now comes first (`benchmark/evil_provider/server.py`). Regression case: `LogOrderTest` in `benchmark/evil_provider/test_server.py`, seen failing first, locally. The attacks and the replies are unchanged.
+
+# Session 2026-12-28 16:45 WAT · ENV-04 · BO1 fork (Founder order of 28 Dec 2026)
+
+## Session summary
+- What changed ([#1608](https://github.com/Noemai-org/noema/pull/1608)): merged `main` (conflict only in this file; both sections kept); `services/core/cmd/synthetic-idp/approvalclaims_test.go` no longer uses the word "customer" (the variable is `otherAudience`, the comment says "an end user"). No behaviour changed.
+- Why: SR2's read of 28 Dec 2026: `checks` was red at `e92b43ab9` in the neutrality ratchet step: `NEW services/core/cmd/synthetic-idp/approvalclaims_test.go: term:customer 3 > baseline 0` ([run 52313126449](https://github.com/Noemai-org/noema/actions/runs/52313126449/job/161788456468), the failing-first evidence). The guard and the baseline are untouched (INV-14).
+- Base: `feat/TRU-15-approval-token` is the branch of the merged [#1556](https://github.com/Noemai-org/noema/pull/1556) (A941: the base PR is closed); the PR is retargeted to `main`.
+- Tests added: none (a rename in a test); `go test ./cmd/synthetic-idp` passes (0.160 s); the neutrality guard with `--base-baseline` the merge base's file prints no NEW line.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Codex findings that stay open (not this PR)
+Replayed `jti`, a revoked approver, a stale packet, the wrong tenant, and no grant or dispatch without an approval need the Trust code that consumes the verifier and the once-only `jti` column (A832). The Architect accepted that nothing calls the verifier yet (A1808, A1773). Owner: the wiring task. The issuer stays bench-only (a `cmd/synthetic-idp` flag, in no image).
+
+## Attack pass
+- Does the rename hide a planted term? The ratchet counts by term and file: the file's `customer` count is now 0 (guard run above), and no other term was added.
+- Can the issuer mint for arbitrary identifiers? Yes by design (the caller supplies decision, packet and binding values); `TestADecisionIdIsDecAndAUlidAndNothingWider` bounds the decision id; the real verifier refuses another audience, an altered binding, another key, an expired and a cut token (`TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime`).
+- Is the issuer reachable from the core image? No: `cmd/synthetic-idp` is in no image (the earlier README line).
+
+## Pre-work for the next agent
+- Exact next step: the wiring task that calls the verifier from Trust and adds the once-only `jti` column; this PR changes nothing there.
+- Do not touch: `trust/approval`.
+
+# Session 2026-12-28 · ENV-04 · IL (A941)
+
+## Session summary
+- What changed: this note only (no code). PR #1608 was retargeted from the branch of #1556 to `main` after #1556 merged (A941). The `core-frozen-diff` run at head `a24c10e12` read `BASE_REF=feat/TRU-15-approval-token` and a merge ref built against that old base, so its scope step listed 1803 files that this PR does not touch. Against `main` the test merge differs in 3 files (`cmd/synthetic-idp/approvalclaims.go`, `approvalclaims_test.go`, this file).
+- Why this push: `core-frozen-diff` has no `edited` trigger, so a retarget does not re-run it; a push does. This note is that push.
+- Risks: none; the diff stays inside the allowlist.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read `core-frozen-diff` at the new head; it must pass with `BASE_REF=main`. If an `edited` trigger is wanted on that workflow, it is a `.github/` change that needs a Founder go-ahead and SR.
+- Do not touch: the other agents' commits on this branch.
