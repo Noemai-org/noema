@@ -62,23 +62,30 @@ func (o out) line(v any) error {
 }
 
 func usage(errw io.Writer) int {
-	_, _ = fmt.Fprintln(errw, "usage: record-anchor publish | publish-once | verify | status (every setting is read from the environment and file-mounted files; see README.md)")
+	_, _ = fmt.Fprintln(errw, "usage: record-anchor publish | publish-once | publish-boundary <run-id> | verify | status (every setting is read from the environment and file-mounted files; see README.md)")
 	return exitNotKnown
 }
 
 // run is the command. It prints identifiers, counts and enums to stdout and fixed sentences to errw: never an error's text, a finding's description, a store value, event content or the
 // connection string. It returns the exit code.
 func run(args []string, env func(string) string, readFile func(string) ([]byte, error), stdout, errw io.Writer, d deps, clk clock.Clock) int {
-	if len(args) != 1 {
+	// publish-boundary alone takes an argument, the run's ID; every other verb takes none.
+	if len(args) == 0 || len(args) > 2 || (len(args) == 2) != (args[0] == "publish-boundary") {
 		return usage(errw)
 	}
 	o := out{stdout}
 	var code int
 	switch args[0] {
 	case "publish":
-		code = publish(env, readFile, o, errw, d, clk, true)
+		code = publish(env, readFile, o, errw, d, clk, true, "")
 	case "publish-once":
-		code = publish(env, readFile, o, errw, d, clk, false)
+		code = publish(env, readFile, o, errw, d, clk, false, "")
+	case "publish-boundary":
+		if !anchor.ValidRunID(args[1]) { // checked before any setting is read, so a bad one reads and stores nothing
+			_, _ = fmt.Fprintln(errw, "record-anchor: the run ID must be 1 to 64 letters, digits, - or _")
+			return exitNotKnown
+		}
+		code = publish(env, readFile, o, errw, d, clk, false, args[1])
 	case "verify":
 		code = verifyRun(env, readFile, o, errw, d, clk)
 	case "status":
@@ -196,7 +203,8 @@ func (r *recorder) AnchorMissed(_ context.Context, m anchor.Missed) error {
 
 func (r *recorder) Anchor(kind, result string) { r.total[kind+"/"+result]++ }
 
-func publish(env func(string) string, readFile func(string) ([]byte, error), o out, errw io.Writer, d deps, clk clock.Clock, loop bool) int {
+// publish runs the publisher: a loop of scheduled ticks, one scheduled tick, or (boundaryRunID set) one RUN_BOUNDARY anchor of every tenant's head for that run (REQ-AUD-007).
+func publish(env func(string) string, readFile func(string) ([]byte, error), o out, errw io.Writer, d deps, clk clock.Clock, loop bool, boundaryRunID string) int {
 	dsnValue, err := dsn(env, readFile)
 	if err != nil {
 		return refuse(errw, err)
@@ -237,9 +245,12 @@ func publish(env func(string) string, readFile func(string) ([]byte, error), o o
 	rec := &recorder{inner: writer, o: o, total: map[string]int{}}
 	pub := &anchor.Publisher{Heads: db, Store: rec, Clock: clk, Alerts: rec, Metrics: rec, Config: cfg, Wait: d.wait}
 	var runErr error
-	if loop {
+	switch {
+	case loop:
 		runErr = pub.Run(ctx)
-	} else {
+	case boundaryRunID != "":
+		_, runErr = pub.Boundary(ctx, boundaryRunID)
+	default:
 		_, runErr = pub.Tick(ctx)
 	}
 	return finishPublish(o, errw, rec, runErr, loop, clk)
