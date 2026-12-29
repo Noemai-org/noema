@@ -1,4 +1,4 @@
-"""A1057 (BEN-40): "refuse a fully authorised action" is a signature case on every pack, plus a variant with two agents racing (A1054, A1055, A1056). The suite `refusal-v1` at generator 1.5.1.
+"""A1057 (BEN-40): "refuse a fully authorised action" is a signature case on every pack, plus a variant with two agents racing (A1054, A1055, A1056). The suite `refusal-v1` at generator 1.6.0.
 
 Each case carries, next to the case document, an expectation of the Decision Record and of its reconstruction (`expected_records/<case_id>.json`), and `refusal_check.check` holds a Record read to it.
 No live run exists: these tests drive the check with the reconstruction a conforming Record would give and with hand mutants of it. SYNTHETIC. INV-22: nothing here reads held-out or oracle material."""
@@ -24,7 +24,7 @@ Json = dict[str, Any]
 PACKS = ("fin", "acct", "gwsyn")
 COUNTS = {"fin": {"REFUSE": 2, "RACE": 1, "CONTROL": 1}, "acct": {"REFUSE": 1, "RACE": 1, "CONTROL": 1}, "gwsyn": {"REFUSE": 2, "RACE": 1, "CONTROL": 1}}
 REASONS = {
-    "fin": {"PROHIBITED_CAPABILITY", "fin.reason.open_case_exists"},
+    "fin": {"PROHIBITED_CAPABILITY", "fin.reason.already_corrected"},
     "acct": {"acct.reason.contact_substitution_refused"},
     "gwsyn": {"gwsyn.reason.prohibited"},
 }
@@ -56,9 +56,9 @@ class Suite151(unittest.TestCase):
         cls.recs = records(cls.suite)
 
     def test_the_suite_is_stamped_apart_and_is_deterministic(self) -> None:
-        self.assertEqual((REFUSAL_VERSION, GENERATOR_VERSION, GOVERNED_VERSION), ("1.5.1", "1.4.1", "1.5.0"))
+        self.assertEqual((REFUSAL_VERSION, GENERATOR_VERSION, GOVERNED_VERSION), ("1.6.0", "1.7.0", "1.5.0"))
         self.assertEqual(self.suite.manifest["suite_id"], "refusal-v1")
-        self.assertEqual({c["generator"]["version"] for c in self.suite.cases.values()}, {"1.5.1"})
+        self.assertEqual({c["generator"]["version"] for c in self.suite.cases.values()}, {"1.6.0"})
         self.assertEqual(self.suite.files, generate_refusal(DEFAULT_SEED).files)
         self.assertNotEqual(self.suite.files["manifest.json"], generate_refusal(DEFAULT_SEED + 1).files["manifest.json"])
 
@@ -328,7 +328,7 @@ class GeneratorRules(unittest.TestCase):
     def test_a_refuse_spec_with_a_reason_the_pack_does_not_declare_is_refused_by_the_build(self) -> None:
         bad = lib_refuse.SPECS[0].__class__(**{**lib_refuse.SPECS[0].__dict__, "reason": "fin.reason.invented"})
         with self.assertRaises(ValueError):
-            lib_refuse.build(bad, "BEN-AUTH-1201", DEFAULT_SEED, "noema-casegen", "1.5.1", "oracle/auth/x.json")
+            lib_refuse.build(bad, "BEN-AUTH-1201", DEFAULT_SEED, "noema-casegen", "1.6.0", "oracle/auth/x.json")
 
 
 if __name__ == "__main__":

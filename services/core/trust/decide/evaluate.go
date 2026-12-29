@@ -36,6 +36,9 @@ func FailStep(err error) StepResult { return StepResult{kind: kindFail, err: err
 // Err is the step's error for a failed result, or nil.
 func (r StepResult) Err() error { return r.err }
 
+// GoesOn is whether the evaluation goes on to the next step.
+func (r StepResult) GoesOn() bool { return r.kind == kindContinue }
+
 // TraceResult is what happened at one step. The trace holds step IDs and these values only, never free text (REQ-TRU-002).
 type TraceResult string
 

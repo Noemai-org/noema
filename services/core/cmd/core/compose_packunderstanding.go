@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
@@ -21,7 +20,7 @@ import (
 // INV-02, INV-12, INV-14, INV-16; AGENT-09, AGENT-13, AGENT-16).
 //
 // Until now the half was built from the ONE pack of NOEMA_PACK_DIR. A tenant's pack set holds several verified packs (trust/packset). For each pack of each tenant's set this file builds, from the
-// bytes the set verified and from nothing read again, the schema gate (PackView), the required slots, the epoch parts, the reconciliation rule set and the evidence mapping with its scope. The
+// bytes the set verified and from nothing read again, the schema gate (PackView), the required slots, the reader of the subject, the reconciliation rule set and the evidence mapping with its scope. The
 // pack of a turn is the one the CONVERSATION DECLARED (the `pack_ref` of the start body), checked against the packs the tenant is bound to; it is never taken from the model or from the text.
 // A declared pack that is not one of them, and no declaration for a tenant bound to more than one pack, are refused with one error (interpreterport.ErrPackRef) before anything is sent.
 //
@@ -42,7 +41,6 @@ type packParts struct {
 	View     understanding.PackView
 	Gate     *understanding.Gate
 	Subject  func(understanding.AdmittedIntent) (string, bool)
-	Epochs   interpreter.Epochs
 	RuleSet  *reconcile.RuleSet
 	Mapping  *mapping.Mapping
 	Limits   map[string][]byte // the pack's limits files, by the path the manifest pinned, as the set holds them
@@ -51,7 +49,7 @@ type packParts struct {
 var errPackParts = errors.New("cmd/core: a pack of the tenant's set cannot be built for Understanding")
 
 // loadPackParts builds the parts of one pack of a set. It reads the set's verified members only.
-func loadPackParts(set packset.Set, setRef string, lim packBuildLimits, epoch *epochport.Setup) (packParts, error) {
+func loadPackParts(set packset.Set, setRef string, lim packBuildLimits) (packParts, error) {
 	fail := func(part string, cause error) (packParts, error) {
 		return packParts{}, fmt.Errorf("%w: the %s", errPackParts, part) // the cause can quote the pack (AGENT-13): it is kept out of the text
 	}
@@ -68,10 +66,6 @@ func loadPackParts(set packset.Set, setRef string, lim packBuildLimits, epoch *e
 	vertical, major, _ := strings.Cut(setRef, "@")
 	if id != vertical || !strings.HasPrefix(version, major+".") {
 		return fail("reference (the pack names another vertical or major version than its binding)", nil)
-	}
-	subject, epochs, err := epochParts(view, epoch)
-	if err != nil {
-		return fail("epoch port", err)
 	}
 	gate, err := understanding.NewGate(lim.GateBytes, view)
 	if err != nil {
@@ -112,7 +106,7 @@ func loadPackParts(set packset.Set, setRef string, lim packBuildLimits, epoch *e
 			limits[path], _ = member(name)
 		}
 	}
-	return packParts{SetRef: setRef, Ref: id + "@" + version, Pack: raw, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: m, Limits: limits}, nil
+	return packParts{SetRef: setRef, Ref: id + "@" + version, Pack: raw, Required: required, View: view, Gate: gate, Subject: understanding.SubjectOf(view), RuleSet: ruleSet, Mapping: m, Limits: limits}, nil
 }
 
 // tenantPack is the Interpreter (and the parts) of one pack of one tenant.
@@ -130,6 +124,7 @@ type packRegistry struct {
 	legacyI map[string]*interpreter.Interpreter // the legacy Interpreter of each tenant that has an orchestrator login
 	tenants map[string]map[string]tenantPack    // tenant -> full pack ref -> the pack of its set
 	setRefs map[string][]string                 // tenant -> the set refs the tenant's set was given, for the diagnostic of a refused declaration
+	owner   *namedOwner                         // who owns a resource a message names; shared by every Interpreter of the registry (AMB-01)
 }
 
 var (
@@ -142,14 +137,14 @@ func newPackRegistry(legacy packParts) *packRegistry {
 }
 
 // bind builds the packs of each tenant's set (loadPackParts) and gives each its Interpreter with make. It swaps them in whole: on any error nothing changes and the tenants keep what they had.
-func (r *packRegistry) bind(sets map[string]packset.Set, lim packBuildLimits, epoch *epochport.Setup, make func(tenant string, p packParts) (tenantPack, error)) error {
+func (r *packRegistry) bind(sets map[string]packset.Set, lim packBuildLimits, make func(tenant string, p packParts) (tenantPack, error)) error {
 	next := map[string]map[string]tenantPack{}
 	nextRefs := map[string][]string{}
 	for tenant, set := range sets {
 		nextRefs[tenant] = set.Refs()
 		packs := map[string]tenantPack{}
 		for _, ref := range set.Refs() {
-			p, err := loadPackParts(set, ref, lim, epoch)
+			p, err := loadPackParts(set, ref, lim)
 			if err != nil {
 				return err
 			}

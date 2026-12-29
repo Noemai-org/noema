@@ -126,7 +126,7 @@ class BenchTenants(unittest.TestCase):
         # so the four cannot name different tenants.
         expr = '"${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"'
         self.assertEqual(OVERLAY.count("NOEMA_TENANTS: " + expr), 3, "postgres, tenants-create and tenants-provision")
-        self.assertEqual(OVERLAY.count("TRUST_DSN_TENANTS: " + expr), 1)
+        self.assertEqual(OVERLAY.count("TRUST_DSN_TENANTS: " + expr), 2, "trust-dsn-init and ops-dsn-init (SEC-04: the login that publishes)")
         for service in ("tenants-create", "tenants-provision"):
             block = re.search(r"(?ms)^  " + service + r":\n(.*?)(?=^  [a-z][a-z-]*:\n)", OVERLAY)
             assert block, service

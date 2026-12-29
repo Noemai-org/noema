@@ -10,14 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -47,10 +46,8 @@ type fRec struct{}
 
 func (fRec) Record(context.Context, layer.Observation) (layer.Item, error) { return layer.Item{}, nil }
 
-type fCases struct{ caseread.Lists }
-
 func fullParts() Parts {
-	return Parts{Cases: fCases{}, MaxListBytes: 1 << 16, Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
+	return Parts{Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
 		ReadTimeout: 2 * time.Second, SealTimeout: 3 * time.Second}
 }
 
@@ -70,21 +67,17 @@ func TestTheAdapterIsWiredFromTheSourceThePackAndTheGivenParts(t *testing.T) { /
 	if a.Intents != p.Intents || a.Reconciler != p.Reconciler || a.Sealer != p.Sealer || a.Tx != p.Tx {
 		t.Error("a given part was replaced")
 	}
-	scoped, ok := a.Transactions.(portread.PortScoped) // the port's Scope over the reader (EVD-07 slice 1)
-	r := scoped.Reader
+	r, ok := a.Transactions.(*portread.TransactionReader) // the generic reader over the connector's port (EVD-07 slice 2)
 	if !ok || r == nil {
-		t.Fatalf("Transactions is %T; want portread.PortScoped over a *portread.Reader", a.Transactions)
+		t.Fatalf("Transactions is %T; want a *portread.TransactionReader", a.Transactions)
 	}
 	want, _ := SourcesFor(p.Pack, p.Roles)
-	if r.Sources != want || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" {
+	if r.Sources != want || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" || r.SubjectKind != "acme.thing" {
 		t.Errorf("reader %+v", r)
 	}
-	wantCases, _ := CaseSourcesFor(p.Pack, p.Roles)
-	if r.CaseSources != wantCases || r.MaxPayloadBytes != 1<<16 || r.Cases != p.Cases || r.CaseRecords != p.Cases || a.Cases != readseal.Cases(portread.PortScoped{Reader: r}) {
-		t.Errorf("the case lists are not wired: %+v", r.CaseSources)
-	}
-	if r.Primary != src.Client || r.Switch != src.Client || r.Destination != src.Client {
-		t.Error("the read ports are not the stand-in client")
+	if got, ok := r.Source.(synthetic_tushe.TransactionSource); !ok || got.Primary != src.Client || got.Switch != src.Client || got.Destination != src.Client ||
+		got.PrimaryID != want.Primary.ID || got.SwitchID != want.Switch.ID || got.DestinationID != want.Destination.ID || got.FinalityID != want.Finality.ID || want.Finality.ID == "" {
+		t.Errorf("the read ports are not the stand-in client under the pack's source ids: %+v", r.Source)
 	}
 }
 
@@ -100,8 +93,6 @@ func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing
 		"no read timeout": func(p *Parts) { p.ReadTimeout = 0 },
 		"no seal timeout": func(p *Parts) { p.SealTimeout = -time.Second },
 		"no slot":         func(p *Parts) { p.Roles.TransactionSlot = "" },
-		"no case port":    func(p *Parts) { p.Cases = nil },
-		"no list limit":   func(p *Parts) { p.MaxListBytes = 0 }, // A1252: no default
 		"an unknown role": func(p *Parts) { p.Roles.Switch = "acme.src.absent" },
 	}
 	for name, mutate := range cases {
@@ -122,19 +113,19 @@ func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing
 
 type versionStub struct{}
 
-func (versionStub) VersionToken(context.Context, adapters.Scope, string) (string, error) {
+func (versionStub) VersionToken(context.Context, sourceread.Scope, sourceread.Target, string) (string, error) {
 	return "opaque", nil
 }
 
 func TestTheVersionPortIsGivenToTheReaderOnlyWhenPartsHaveOne(t *testing.T) { // A1425
 	src, p := theSource(), fullParts()
 	a, err := src.Adapter(p)
-	if err != nil || a.Transactions.(portread.PortScoped).Reader.Versions != nil {
+	if err != nil || a.Transactions.(*portread.TransactionReader).Versions != nil {
 		t.Fatalf("no port was given, err %v", err)
 	}
 	p.Versions = versionStub{}
 	a, err = src.Adapter(p)
-	if err != nil || a.Transactions.(portread.PortScoped).Reader.Versions != p.Versions {
+	if err != nil || a.Transactions.(*portread.TransactionReader).Versions != p.Versions {
 		t.Fatalf("the port was not handed to the reader, err %v", err)
 	}
 }

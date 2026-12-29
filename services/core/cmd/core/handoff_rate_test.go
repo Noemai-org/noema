@@ -1,0 +1,232 @@
+package main
+
+// EXE-18 (REQ-TRU-010, REQ-TRU-012; INV-03, INV-04; A2037; SYNTHETIC): a console handoff never counts against an hourly limit and is never blocked by one. Trust's real intake, recorder and rate adapter run over one
+// PostgreSQL, with the pack's own limit of the write of the matter used up: the matter is still decided ESCALATE, on the Record, in the console's list as waiting, and opened, and the opening changes no counter.
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/policy"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
+)
+
+// handoffTrust hands the matter of the write asked for off, for reason. While wait is set its evidence is still converging, so Trust answers WAIT. With direct it permits
+// the write.
+type handoffTrust struct {
+	*us18Trust
+	reason string
+	wait   bool
+	direct bool
+}
+
+func (h *handoffTrust) Reconcile(ctx context.Context, tenant, snapshot string) (intake.Reconciliation, error) {
+	if h.wait {
+		return intake.Reconciliation{Classification: reconcile.InsufficientEvidence, WaitUntil: apiEpoch.Add(time.Hour).Unix()}, nil
+	}
+	return h.us18Trust.Reconcile(ctx, tenant, snapshot)
+}
+
+func (h *handoffTrust) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
+	e := intake.PolicyEvaluation{Effect: policy.Escalate, ReasonCode: h.reason, Rules: []decide.PolicyRuleVersion{{RuleID: us18Pack.Policy + ".synthetic_escalate", PolicyID: us18Pack.Policy, Version: "3.1"}},
+		Versions: []decide.PolicyVersionRef{{PolicyID: us18Pack.Policy, Version: "3.1"}}}
+	if h.direct {
+		e.Effect, e.ReasonCode, e.PermitMatched = policy.Permit, "", true
+	}
+	return e, nil
+}
+
+// noConfirmation asks nobody.
+type noConfirmation struct{}
+
+func (noConfirmation) Terms(context.Context, intake.AdmittedIntent) (trustport.ConfirmationTerms, error) {
+	return trustport.ConfirmationTerms{}, nil
+}
+
+// newHandoffWorld is the US-18 rig, Trust's real intake and recorder over PostgreSQL, whose policy hands every matter off, for a tenant in GOVERNED with the console as its destination. adm is its control plane.
+func newHandoffWorld(t *testing.T) (w *us18World, trust *handoffTrust, adm *pgxpool.Pool) {
+	t.Helper()
+	w = newUS18World(t, noConfirmation{})
+	trust = &handoffTrust{us18Trust: w.svc.Ports.Intents.(*us18Trust), reason: "zz.reason.handed_off"}
+	w.svc.Ports.Policies, w.svc.Ports.Capabilities, w.svc.Ports.Reconciler, w.svc.Ports.Planner = trust, trust, trust, trust
+	w.svc.Runnable = trust
+	adm = testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), confTenant, "admin")
+	for _, id := range governedWrites {
+		tierA(t, adm, confTenant, id)
+		if _, err := adm.Exec(deadline(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, $2, now())`, id, endOperator); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setHandoff(t, adm, w.app(), confTenant, us18Corr, 0, toConsole)
+	return w, trust, adm
+}
+
+// app appends the events of the rig's other powers.
+func (w *us18World) app() *chain.Appender {
+	return &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil), Signers: recordsig.Local("us18", nil, "admin", "core-outcome", "core-workflows")}
+}
+
+// writeGrants plants n grants of the governed write to the user, issued just now.
+func (w *us18World) writeGrants(n int) {
+	w.t.Helper()
+	for i := range n {
+		if _, err := w.admin.Exec(deadline(w.t), fmt.Sprintf(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+			VALUES ('dec_RATE%[1]d', '%[2]s', jsonb_build_object('decision_id', 'dec_RATE%[1]d', 'tenant_id', '%[2]s', 'outcome', 'ALLOW', 'sig', jsonb_build_object('key_id', 'k1', 'value', 'aa')) || `+testpg.BoundFieldsSQL+`, 'ALLOW', 'sha256:%064[3]d', '[]', 'k1', 'aa')`,
+			i, confTenant, i+1)); err != nil {
+			w.t.Fatal(err)
+		}
+		if _, err := w.admin.Exec(deadline(w.t), fmt.Sprintf(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
+			VALUES ('grt_RATE%[1]d', '%[2]s', 'dec_RATE%[1]d', 'n_RATE%[1]d', jsonb_build_object('decision_id', 'dec_RATE%[1]d', 'tenant_id', '%[2]s', 'principal_id', '%[3]s', 'capability_id', '%[4]s') || `+testpg.GrantBoundSQL+`,
+			'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, i, confTenant, us18User, us18Pack.Capability)); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+}
+
+// rowsOfEveryTable counts the rows of every table: whatever keeps a rate, an exposure or a spend is among them.
+func (w *us18World) rowsOfEveryTable() map[string]int {
+	w.t.Helper()
+	rows, err := w.admin.Query(deadline(w.t), `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(tables) == 0 {
+		w.t.Fatalf("%d tables, %v", len(tables), err)
+	}
+	out := map[string]int{}
+	for _, name := range tables {
+		out[name] = w.count(`SELECT count(*) FROM ` + pgx.Identifier{"public", name}.Sanitize())
+	}
+	return out
+}
+
+func TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne(t *testing.T) {
+	w, _, adm := newHandoffWorld(t)
+	limit, declared := decPack(t).RatePerPrincipalPerHour(us18Pack.Capability)
+	if !declared || limit < 1 {
+		t.Fatalf("the pack declares no hourly limit of the write: %d, %v", limit, declared)
+	}
+	rates := func(limit int) *trustport.Rates {
+		t.Helper()
+		r, err := trustport.NewRates(trustport.PoolsOf(map[string]*pgxpool.Pool{confTenant: w.trust}), everyLimit(limit), 10*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	over := func(limit int) bool {
+		t.Helper()
+		got, err := rates(limit).Exceeded(deadline(t), intake.RateQuery{TenantID: confTenant, PrincipalID: us18User, CapabilityID: us18Pack.Capability})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	w.writeGrants(limit)
+	if !over(limit) || over(limit+1) {
+		t.Fatalf("the rate of the write is not exactly used up at %d", limit)
+	}
+	w.svc.Rates = rates(limit)
+	w.seal("AA1", us18Pack.Before)
+	res, err := w.run.RunWrite(deadline(t), us18Session, us18Turn)
+	if err != nil || res.Investigation.State != "ESCALATING" {
+		t.Fatalf("with the limit used up: %+v, %v; want ESCALATING", res, err)
+	}
+	p, err := list.Read(deadline(t), adm, w.clk, true, 0, 10)
+	if err != nil || len(p.Rows) != 1 || !p.Rows[0].Waiting || p.Rows[0].Mode != "GOVERNED" {
+		t.Fatalf("the console's list: %+v, %v; want the one handoff, waiting", p.Rows, err)
+	}
+	if n, err := list.Waiting(deadline(t), adm); err != nil || n != 1 {
+		t.Fatalf("%d waiting, %v; want 1", n, err)
+	}
+
+	want := w.rowsOfEveryTable()
+	want["handoff_opened"]++
+	want["record_event"]++
+	store := &openstore.Store{Appender: w.app()}
+	inTx(t, adm, func(tx pgx.Tx) error {
+		_, first, err := store.Open(deadline(t), tx, confTenant, endOperator, p.Rows[0].Ref)
+		if err == nil && !first {
+			t.Error("it was open already")
+		}
+		return err
+	})
+	if got := w.rowsOfEveryTable(); !maps.Equal(got, want) {
+		t.Errorf("the opening wrote more than its event and its row:\n%v\nwant\n%v", got, want)
+	}
+	if !over(limit) || over(limit+1) {
+		t.Error("the handoff or its opening moved the count of the hour")
+	}
+}
+
+// everyLimit gives every capability the one limit.
+type everyLimit int
+
+func (l everyLimit) RatePerPrincipalPerHour(string) (int, bool) { return int(l), true }
+
+// REQ-TRU-012 (INV-03): the exemption is the handoff's, not the write's. A person who asks for the write itself is held to its hourly limit: at the limit it is refused and nothing is granted, under it one grant is
+// issued, and that grant uses the hour up.
+func TestADirectAskForAWriteIsHeldToItsHourlyLimit(t *testing.T) {
+	w, trust, _ := newHandoffWorld(t)
+	trust.direct = true
+	const planted = 2
+	w.writeGrants(planted)
+	for i, c := range []struct {
+		limit   int
+		outcome decide.Outcome
+		reasons []string
+		grants  int
+	}{{planted, decide.Reject, []string{"RATE_LIMITED"}, 0}, {planted + 1, decide.Allow, nil, 1}, {planted + 1, decide.Reject, []string{"RATE_LIMITED"}, 0}} {
+		r, err := trustport.NewRates(trustport.PoolsOf(map[string]*pgxpool.Pool{confTenant: w.trust}), everyLimit(c.limit), 10*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.svc.Rates = r
+		w.seal([]string{"AA1", "BB2", "CC3"}[i], us18Pack.Before) // each ask reads its own evidence: one input has one stored decision
+		res := w.evaluate(w.snap)
+		if got := reasonsOf(res.Decision); res.Decision.Outcome() != c.outcome || !slices.Equal(got, c.reasons) || len(res.GrantIDs) != c.grants {
+			t.Errorf("ask %d, a limit of %d: %s %v, grants %v, %v; want %s %v and %d grants", i, c.limit, res.Decision.Outcome(), got, res.GrantIDs, res.FailedError, c.outcome, c.reasons, c.grants)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM decision_grant`); n != planted+1 {
+		t.Errorf("%d grants, want the %d planted ones and one", n, planted)
+	}
+}
+
+func (w *us18World) request(snapshot string) intake.Request {
+	return intake.Request{Session: intake.Session{TenantID: us18Session.TenantID, PrincipalID: us18Session.PrincipalID, Role: us18Session.Role}, CorrelationID: us18Corr, IntentRef: us18Intent + "@1", EvidenceSnapshotID: snapshot}
+}
+
+// evaluate asks Trust once about the rig's intent over one sealed snapshot.
+func (w *us18World) evaluate(snapshot string) intake.Result {
+	w.t.Helper()
+	res, err := w.svc.Evaluate(deadline(w.t), w.request(snapshot))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return res
+}
+
+func reasonsOf(d decide.Decision) (out []string) {
+	for _, r := range d.Reasons() {
+		out = append(out, r.String())
+	}
+	return out
+}

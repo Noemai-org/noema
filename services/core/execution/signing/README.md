@@ -60,3 +60,9 @@ From `services/core/`: `go test -race ./execution/signing/...` (the command in t
 
 - Read: earlier README, `doc.go`, function list, importer grep, tasks.csv.
 - Not recorded: the current state of DEC-2026-11-01.
+
+## Tag-bound signer (SEC-21 qualsig, A2390b)
+
+`Ring.SignerFor(tag)` returns the `platform/signer.Signer` of the ring's newest key, bound to one tag: it signs a message only if the message begins with that tag and carries more than the tag, and it is
+refused for an unknown tag, a tag no identity owns and a ring whose identity does not own the tag. The key-hiding `Key` is not a `Signer`, so the one caller that needs one (the ops process, `qualsig/sign.New`) gets this.
+Tests: `tag_signer_test.go`.

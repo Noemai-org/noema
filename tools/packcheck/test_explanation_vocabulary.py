@@ -1,6 +1,6 @@
 """packcheck against a pack's explanation vocabulary (A1151; REQ-EXP-002, REQ-TST-006; INV-14, AGENT-04). SYNTHETIC.
 
-`<pack folder>/explanation/vocabulary.json` (schema `packs/schemas/explanation_vocabulary.v1.json`) names the pack's explanation fact kinds and its identifier-suffix word per locale. packcheck holds it
+`<pack folder>/explanation/vocabulary.json` (schema `packs/schemas/explanation_vocabulary.v2.json`) names the pack's explanation fact kinds and its identifier-suffix word per locale. packcheck holds it
 to the closed schema and to the pack: its pack id, one fact kind per place the explainer fills, a unit the pack declares, locales the pack has, a word for every locale that has templates, and a fact
 kind for every `{fact:...}` slot those templates use.
 """
@@ -15,17 +15,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v1.json"
+SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v2.json"
 
 PACK = {"pack_id": "zz", "understanding": {"locales": [{"code": "en-NG"}, {"code": "yo"}]}, "units": [{"code": "XTS"}]}
-KINDS = [("order.total", "subject.amount"), ("order.holder", "subject.identifier_suffix"), ("order.placed", "subject.time"), ("ticket.ref", "case.reference"), ("ticket.team", "case.team"),
-         ("ticket.due", "case.committed_time")]
+KINDS = [("order.total", "subject.amount"), ("order.holder", "subject.identifier_suffix"), ("order.placed", "subject.time")]
 
 
 def good() -> dict:
     kinds = [{"id": i, "grouping": g} for i, g in KINDS]
     kinds[0]["unit_ref"] = "XTS"
-    return {"schema_version": "1.0", "pack_id": "zz", "label": "SYNTHETIC", "fact_kinds": kinds, "identifier_suffix_word": {"en-NG": "ending"}}
+    return {"schema_version": "2.0", "pack_id": "zz", "label": "SYNTHETIC", "fact_kinds": kinds, "identifier_suffix_word": {"en-NG": "ending"}}
 
 
 def problems(doc: dict, pack: dict = PACK, templates: dict | None = None) -> list:
@@ -48,7 +47,9 @@ class TheVocabularyIsHeldToItsSchemaAndItsPack(unittest.TestCase):
             "another pack's": edit(lambda d: d.update(pack_id="yy")),
             "a grouping twice": edit(lambda d: d["fact_kinds"][1].update(grouping="subject.time")),
             "one id twice": edit(lambda d: d["fact_kinds"][1].update(id="order_total")),
-            "a case kind missing": edit(lambda d: d["fact_kinds"].pop()),
+            "a place missing": edit(lambda d: d["fact_kinds"].pop()),
+            "a fact about a work item (A2307)": edit(lambda d: d["fact_kinds"].append({"id": "ticket.ref", "grouping": "case.reference"})),
+            "version 1": edit(lambda d: d.update(schema_version="1.0")),
             "an amount with no unit": edit(lambda d: d["fact_kinds"][0].pop("unit_ref")),
             "a unit the pack lacks": edit(lambda d: d["fact_kinds"][0].update(unit_ref="ZZZ")),
             "a unit on another kind": edit(lambda d: d["fact_kinds"][1].update(unit_ref="XTS")),
@@ -85,9 +86,9 @@ class TheContractIsClosedAndNeutral(unittest.TestCase):
 
     def test_the_schema_names_no_pack_and_no_domain_thing(self):
         """INV-14: the contract is core. Every pack id of the tree and the domain nouns of those packs stay out of it."""
-        text = SCHEMA.read_text(encoding="utf-8").lower()
+        text = SCHEMA.read_text(encoding="utf-8").replace("so version 1's three `case.*` places are gone", "").lower()  # the migration note names what version 1 had
         ids = {json.loads(p.read_text(encoding="utf-8"))["pack_id"] for p in (ROOT / "packs").glob("*_v*.json")}
-        for word in [*(f"{i}\\." for i in ids), "payment", "transaction", "account", "ledger", "currency", "customer", "naira", "ngn", "contact"]:
+        for word in [*(f"{i}\\." for i in ids), "payment", "transaction", "account", "ledger", "currency", "customer", "naira", "ngn", "contact", "case"]:
             self.assertIsNone(re.search(rf"\b{word}", text), word)
 
     def test_the_manifest_can_list_it(self):

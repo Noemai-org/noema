@@ -19,6 +19,9 @@ import (
 // maxSafeInt is 2^53-1, the integer ceiling of every Noema contract.
 const maxSafeInt = 9007199254740991
 
+// MaxSafeInt is that ceiling for a caller that checks a contract integer against it (the bound of mode-change-request.v1 `expected_version`).
+const MaxSafeInt = maxSafeInt
+
 // CanonicalJSON returns the RFC 8785 form of v for the value types Noema contracts use: objects, arrays,
 // strings, integers within 2^53-1, booleans and null. A fractional or exponent number is refused, so a float
 // can never reach a hash or a signature.
@@ -270,6 +273,8 @@ const (
 	// ConnectorQualificationLabel is the label of the OLD HMAC form of a connector qualification record's signature (A1024). It is verified read-only, for replay and audit, and signs nothing: the
 	// Ed25519 form has its own tag (execution/signing.QualificationTag, A2010).
 	ConnectorQualificationLabel = "noema/connector-qualification/v1"
+	// ConfirmationApprovalLabel is the label of an approval's evidence in CONFIRMATION_RECEIVED (TRU-15; record-event.v4 minor 4.14, ConfirmationApproval).
+	ConfirmationApprovalLabel = "noema/confirmation-approval/v1"
 	// DecisionRecordLabelV2 and DecisionRecordLabelV3 are the labels of a Decision Record's signature (rulings A5, A13, A942, A889). The signed bytes are the label, a 0x00 byte and the JCS
 	// form of the record with sig.value removed and sig.key_id kept.
 	DecisionRecordLabelV2 = "noema/decision-record/v2"

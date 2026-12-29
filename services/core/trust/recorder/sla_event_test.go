@@ -21,14 +21,9 @@ import (
 
 const slaCorrelation = "corr_sla01"
 
-func slaEvaluation() clocks.Evaluation {
+func slaStatus() clocks.Status {
 	started, deadline, remaining := int64(1_000), int64(1_000+259_200), int64(100)
-	return clocks.Evaluation{
-		Status:     clocks.Status{ClockID: "syn.clock.test_72h", Label: contracts.ClockV1LabelSYNTHETIC, StartedAt: &started, DeadlineAt: &deadline, Elapsed: 259_100, Remaining: &remaining, Phase: clocks.AtRisk},
-		Priority:   "HIGH",
-		OwnerQueue: "SYNTHETIC_QUEUE",
-		Raised:     true,
-	}
+	return clocks.Status{ClockID: "syn.clock.test_72h", Label: contracts.ClockV1LabelSYNTHETIC, StartedAt: &started, DeadlineAt: &deadline, Elapsed: 259_100, Remaining: &remaining, Phase: clocks.AtRisk}
 }
 
 func (w *world) appendSLA(t *testing.T, r recorder.SLARequest, commit bool) error {
@@ -47,9 +42,62 @@ func (w *world) appendSLA(t *testing.T, r recorder.SLARequest, commit bool) erro
 	return nil
 }
 
-func TestAClockEvaluationAppendsOneSLAEvaluatedEventWithEveryField(t *testing.T) { // REQ-TRU-006 "SLA_EVALUATED (all fields)"
+// routingMembers are what no SLA_EVALUATED event may hold (A1862, A1887): the routing stays in the pack.
+var routingMembers = []string{"owner_queue", "priority", "priority_raised", "reroute"}
+
+func TestNoSLAEvaluatedEventHoldsAQueueOrAPriority(t *testing.T) { // A1862, A1887: the event is permanent, so nothing of a routing reaches it, whatever the clock's phase
 	w := newWorld(t)
-	if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: slaEvaluation()}, true); err != nil {
+	started, deadline, remaining := int64(1_000), int64(260_200), int64(0)
+	for i, phase := range []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached} {
+		e := slaStatus()
+		e.ClockID, e.Phase = contracts.CommonV1PackId("syn.clock.n"+string(rune('a'+i))), phase
+		e.StartedAt, e.DeadlineAt, e.Remaining = &started, &deadline, &remaining
+		if phase == clocks.NotStarted {
+			e.StartedAt, e.DeadlineAt, e.Remaining, e.Elapsed = nil, nil, nil, 0
+		}
+		if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Status: e}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := w.eventsOf(t, "SLA_EVALUATED")
+	if len(rows) != 4 {
+		t.Fatalf("%d events, want 4", len(rows))
+	}
+	for _, r := range rows {
+		var got map[string]any
+		if r.Payload == nil || json.Unmarshal([]byte(*r.Payload), &got) != nil {
+			t.Fatal("the event carries no readable payload")
+		}
+		for _, m := range routingMembers {
+			if _, there := got[m]; there {
+				t.Errorf("%v: the event holds %s: %v", got["phase"], m, got)
+			}
+		}
+		for m := range got { // sla-evaluated-payload.v2 and nothing else
+			switch m {
+			case "clock_id", "label", "phase", "started_at", "deadline_at", "elapsed", "remaining":
+			default:
+				t.Errorf("%v: the event holds %s", got["phase"], m)
+			}
+		}
+		if got["label"] != "SYNTHETIC" { // AGENT-25
+			t.Errorf("%v: the label is %v", got["phase"], got["label"])
+		}
+		var body struct {
+			SchemaVersion string `json:"schema_version"`
+		}
+		if err := json.Unmarshal([]byte(r.Body), &body); err != nil {
+			t.Fatal(err)
+		}
+		if minor, ok := contracts.EventMinor("SLA_EVALUATED"); !ok || minor != "4.12" || r.SchemaVersion != minor || body.SchemaVersion != minor {
+			t.Errorf("%v: written at %s, the signed body says %s, the table says %s", got["phase"], r.SchemaVersion, body.SchemaVersion, minor)
+		}
+	}
+}
+
+func TestAClockEvaluationAppendsOneSLAEvaluatedEventWithItsClock(t *testing.T) { // REQ-TRU-006 "SLA_EVALUATED (all fields)" of the clock
+	w := newWorld(t)
+	if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Status: slaStatus()}, true); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := chain.ReadChain(ctx(t), w.reader)
@@ -66,21 +114,21 @@ func TestAClockEvaluationAppendsOneSLAEvaluatedEventWithEveryField(t *testing.T)
 	if rows[0].Payload == nil || json.Unmarshal([]byte(*rows[0].Payload), &got) != nil {
 		t.Fatal("the event carries no readable payload")
 	}
-	for k, v := range slaEvaluation().EventPayload() {
+	for k, v := range slaStatus().EventPayload() {
 		b, _ := json.Marshal(v)
 		g, _ := json.Marshal(got[k])
 		if string(b) != string(g) {
 			t.Errorf("payload %s: got %s, want %s", k, g, b)
 		}
 	}
-	if len(got) != len(slaEvaluation().EventPayload()) {
-		t.Errorf("payload has %d members, want %d: %v", len(got), len(slaEvaluation().EventPayload()), got)
+	if len(got) != len(slaStatus().EventPayload()) {
+		t.Errorf("payload has %d members, want %d: %v", len(got), len(slaStatus().EventPayload()), got)
 	}
 }
 
 func TestARolledBackTransactionLeavesNoSLAEvaluatedEvent(t *testing.T) { // REQ-AUD-001
 	w := newWorld(t)
-	if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: slaEvaluation()}, false); err != nil {
+	if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Status: slaStatus()}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.events(t); len(got) != 0 {
@@ -93,7 +141,7 @@ func TestAFailedSLAEvaluatedAppendIsReturnedAndLeavesNothing(t *testing.T) { // 
 	clk := clock.NewManual(epoch)
 	base := ids.New(clk, rand.New(rand.NewSource(3)))
 	w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: base, prefix: "recev", nth: 1})
-	err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: slaEvaluation()}, true)
+	err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Status: slaStatus()}, true)
 	if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), "append SLA_EVALUATED") {
 		t.Fatalf("got %v, want the SLA_EVALUATED append failure", err)
 	}
@@ -103,47 +151,46 @@ func TestAFailedSLAEvaluatedAppendIsReturnedAndLeavesNothing(t *testing.T) { // 
 }
 
 func TestARequestThatIsNotAnEvaluationIsRefusedBeforeAnythingIsWritten(t *testing.T) { // INV-16
-	good := slaEvaluation()
-	noPhase := slaEvaluation()
-	noPhase.Status.Phase = ""
-	noPriority := slaEvaluation()
-	noPriority.Priority = ""
-	noClock := slaEvaluation()
-	noClock.Status.ClockID = ""
-	// A694 (SR on noema#977): the Recorder re-checks what the evaluator promised; a caller that builds an Evaluation by hand gets no further than the refusal.
-	mod := func(f func(e *clocks.Evaluation)) clocks.Evaluation {
-		e := slaEvaluation()
+	good := slaStatus()
+	noPhase := slaStatus()
+	noPhase.Phase = ""
+	noClock := slaStatus()
+	noClock.ClockID = ""
+	// A694 (SR on noema#977): the Recorder re-checks what the evaluator promised; a caller that builds a Status by hand gets no further than the refusal.
+	mod := func(f func(e *clocks.Status)) clocks.Status {
+		e := slaStatus()
 		f(&e)
 		return e
 	}
 	neg := int64(-1)
 	for name, r := range map[string]recorder.SLARequest{
-		"no tenant":                     {CorrelationID: slaCorrelation, Evaluation: good},
-		"bad tenant":                    {TenantID: "tenant-a", CorrelationID: slaCorrelation, Evaluation: good},
-		"no correlation":                {TenantID: tenant, Evaluation: good},
-		"bad correlation":               {TenantID: tenant, CorrelationID: "case 1", Evaluation: good},
-		"no phase":                      {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: noPhase},
-		"no priority":                   {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: noPriority},
-		"no clock":                      {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: noClock},
-		"zero value":                    {},
-		"negative elapsed":              {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) { e.Status.Elapsed = -1 })},
-		"negative remaining":            {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) { e.Status.Remaining = &neg })},
-		"raised to the lowest priority": {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) { e.Priority = clocks.PriorityLow })},
-		"not started names a start": {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) {
-			e.Status.Phase = clocks.NotStarted
-			e.Status.Elapsed = 0
-			e.Status.Remaining = nil
-			e.Status.DeadlineAt = nil
+		"no tenant":          {CorrelationID: slaCorrelation, Status: good},
+		"bad tenant":         {TenantID: "tenant-a", CorrelationID: slaCorrelation, Status: good},
+		"no correlation":     {TenantID: tenant, Status: good},
+		"bad correlation":    {TenantID: tenant, CorrelationID: "case 1", Status: good},
+		"no phase":           {TenantID: tenant, CorrelationID: slaCorrelation, Status: noPhase},
+		"no clock":           {TenantID: tenant, CorrelationID: slaCorrelation, Status: noClock},
+		"zero value":         {},
+		"negative elapsed":   {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) { e.Elapsed = -1 })},
+		"negative remaining": {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) { e.Remaining = &neg })},
+		"not started names a start": {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) {
+			e.Phase = clocks.NotStarted
+			e.Elapsed = 0
+			e.Remaining = nil
+			e.DeadlineAt = nil
 		})},
-		"not started names a remaining": {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) {
-			e.Status.Phase = clocks.NotStarted
-			e.Status.Elapsed = 0
-			e.Status.StartedAt = nil
-			e.Status.DeadlineAt = nil
+		"not started with an elapsed time": {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) {
+			*e = clocks.Status{ClockID: e.ClockID, Label: e.Label, Phase: clocks.NotStarted, Elapsed: 1}
 		})},
-		"running without a start":     {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) { e.Status.StartedAt = nil })},
-		"running without a deadline":  {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) { e.Status.DeadlineAt = nil })},
-		"running without a remaining": {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) { e.Status.Remaining = nil })},
+		"not started names a remaining": {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) {
+			e.Phase = clocks.NotStarted
+			e.Elapsed = 0
+			e.StartedAt = nil
+			e.DeadlineAt = nil
+		})},
+		"running without a start":     {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) { e.StartedAt = nil })},
+		"running without a deadline":  {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) { e.DeadlineAt = nil })},
+		"running without a remaining": {TenantID: tenant, CorrelationID: slaCorrelation, Status: mod(func(e *clocks.Status) { e.Remaining = nil })},
 	} {
 		w := newWorld(t)
 		err := w.appendSLA(t, r, true)
@@ -158,24 +205,10 @@ func TestARequestThatIsNotAnEvaluationIsRefusedBeforeAnythingIsWritten(t *testin
 
 func TestAnEvaluationForAnotherTenantIsRefusedByTheDatabaseAndLeavesNothing(t *testing.T) { // REQ-SEC-004
 	w := newWorld(t)
-	if err := w.appendSLA(t, recorder.SLARequest{TenantID: "ten_bb", CorrelationID: slaCorrelation, Evaluation: slaEvaluation()}, true); err == nil {
+	if err := w.appendSLA(t, recorder.SLARequest{TenantID: "ten_bb", CorrelationID: slaCorrelation, Status: slaStatus()}, true); err == nil {
 		t.Fatal("an event naming another tenant than the login's was appended")
 	}
 	if got := w.events(t); len(got) != 0 {
 		t.Fatalf("events remain: %v", got)
-	}
-}
-
-func TestAnOwnerQueueOutsideThePacksShapeIsRefusedBeforeAnythingIsWritten(t *testing.T) { // A694, INV-16: the shape of #984's owner_queue and of the pack's queue
-	for name, q := range map[string]string{"lower case": "synthetic_queue", "leading digit": "1QUEUE", "space": "BAD QUEUE", "newline": "QUEUE\n", "too long": "QABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ"} {
-		e := slaEvaluation()
-		e.OwnerQueue = q
-		w := newWorld(t)
-		if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: e}, true); !errors.Is(err, recorder.ErrRequest) {
-			t.Errorf("%s: got %v, want ErrRequest", name, err)
-		}
-		if got := w.events(t); len(got) != 0 {
-			t.Errorf("%s: events remain: %v", name, got)
-		}
 	}
 }

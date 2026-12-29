@@ -32,6 +32,23 @@ func TestUnitsComeFromThePacksUnits(t *testing.T) {
 	}
 }
 
+// A1972: a label writes the minor part after the mark the pack's own pattern puts there; a unit with no minor part has none.
+func TestTheMinorMarkIsWhatThePatternPutsBetweenTheTwoParts(t *testing.T) {
+	got, err := factsource.UnitsFromPack([]contracts.PackV3UnitsItem{
+		unitItem("XTA", 2, "XTA {major}", "XTA {major}.{minor}"),
+		unitItem("XTB", 2, "{major} XTB", "{major},{minor} XTB"),
+		unitItem("XTS", 0, "{major} XTS"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for code, want := range map[string]string{"XTA": ".", "XTB": ",", "XTS": ""} {
+		if mark := got[code].MinorMark(); mark != want {
+			t.Errorf("%s: %q; want %q", code, mark, want)
+		}
+	}
+}
+
 func TestAUnitTheCoreCannotWriteIsRefusedNeverGuessed(t *testing.T) {
 	for name, items := range map[string][]contracts.PackV3UnitsItem{
 		"no pattern with minor for an exponent of 2": {unitItem("XTA", 2, "XTA {major}")},

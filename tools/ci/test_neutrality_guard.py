@@ -390,5 +390,301 @@ class SeededRoots(unittest.TestCase):
         self.assertTrue(config["seeded_roots"]["packs/schemas"].strip())
 
 
+CHANNEL_CONFIG = {**TERM_CONFIG, "channel_products": ["Slack"], "channel_product_roots": ["services/core", "services/model", "contracts", "packs"]}
+
+
+def channel_hits(files: dict[str, str]) -> list[str]:
+    return sorted(path for kind, path in found(tree(files), CHANNEL_CONFIG) if kind == "channel_product")
+
+
+class ChannelProducts(unittest.TestCase):
+    """NEU-11, A1900: no channel product is named in the core, contracts, migrations, Trust rules or packs. A product's name appears only in that product's connector, simulator, tests, tenant
+    settings and deployment allowlist. SYNTHETIC trees; the planted name is the first product A1900 names."""
+
+    def test_a_planted_product_name_is_refused_in_every_refused_place(self) -> None:
+        planted = {
+            "core go code": "services/core/x/x.go", "core go comment": "services/core/y/y.go", "core camelCase": "services/core/z/z.go", "a migration": "services/core/migrations/0001_a.sql",
+            "a trust rule": "services/core/trust/rules/r.go", "a contract": "contracts/schemas/a.v1.json", "a pack's data": "packs/zed/rules.json", "a pack's schema": "packs/schemas/p.v1.json",
+            "capitals": "services/core/w/w.go", "snake_case in python under the core": "services/core/tools/t.py",
+        }
+        text = {
+            "services/core/x/x.go": 'package x\n\nvar dest = "slack"\n', "services/core/y/y.go": "package y\n\n// post the handoff to Slack\nfunc F() {}\n",
+            "services/core/z/z.go": "package z\n\nfunc postToSlack() {}\n", "services/core/migrations/0001_a.sql": "-- a slack_channel column\nSELECT 1;\n",
+            "services/core/trust/rules/r.go": "package rules\n\nvar SlackOnly = true\n", "contracts/schemas/a.v1.json": json.dumps({"description": "the Slack channel id"}),
+            "packs/zed/rules.json": json.dumps({"destination": "slack"}), "packs/schemas/p.v1.json": json.dumps({"enum": ["SLACK", "WEBHOOK"]}),
+            "services/core/w/w.go": 'package w\n\nconst k = "SLACK_TOKEN"\n', "services/core/tools/t.py": "slack_channel = 1\n",
+        }
+        for name, path in planted.items():
+            with self.subTest(name):
+                self.assertEqual(channel_hits({path: text[path]}), [path])
+
+    def test_the_name_is_allowed_in_tests_its_own_connector_and_the_trees_the_rule_does_not_refuse(self) -> None:
+        allowed = {
+            "services/core/x/x_test.go": 'package x\n\nvar dest = "Slack"\n', "services/core/x/testdata/a.json": json.dumps({"to": "Slack"}), "packs/tests/test_a.py": "SLACK = 1\n",
+            "services/core/adapters/slack/client.go": "package slack\n\n// chat.postMessage on Slack\n", "services/core/adapters/slackhandoff/c.go": "package slackhandoff\n\nvar Slack = 1\n",
+            "deploy/compose/allowlist.txt": "slack.com\n", "synthetic/slack_sim/sim.py": "SLACK = 1\n", "adapters/slack/a.go": "package slack\n",
+            "services/core/internal/contracts/a_gen.go": "package contracts\n\n// Slack\n",
+        }
+        self.assertEqual(channel_hits(allowed), [])
+
+    def test_another_products_connector_may_not_name_it(self) -> None:
+        self.assertEqual(channel_hits({"services/core/adapters/acme/a.go": "package acme\n\n// forward to Slack\n"}), ["services/core/adapters/acme/a.go"])
+
+    def test_a_word_that_only_contains_the_name_is_not_a_finding(self) -> None:
+        self.assertEqual(channel_hits({"services/core/x/x.go": "package x\n\n// the slackness of the rope; Slackware is a distribution\nvar slacker = 1\nvar unslack = 2\n"}), [])
+
+    def test_the_model_service_is_scanned_too_and_its_generated_models_are_not(self) -> None:
+        """A1988 answers status/NEU-11.md stop 4. The generated models are skipped because the contract they come from is scanned."""
+        files = {"services/model/noema_model/a.py": "# hand it to Slack\n", "services/model/prompts/p.md": "Post it in slack\n", "services/model/noema_model/contracts/c.py": "SLACK = 1\n", "services/model/tests/test_a.py": "SLACK = 1\n"}
+        self.assertEqual(channel_hits(files), ["services/model/noema_model/a.py", "services/model/prompts/p.md"])
+
+    def test_with_no_product_listed_the_rule_finds_nothing(self) -> None:
+        cfg = {k: v for k, v in CHANNEL_CONFIG.items() if k != "channel_products"}
+        self.assertEqual([p for k, p in found(tree({"services/core/x/x.go": "package x\n\n// Slack\n"}), cfg) if k == "channel_product"], [])
+
+    def test_a_hit_is_new_against_an_empty_baseline_so_a_blocking_run_fails(self) -> None:
+        now = ng.baseline_of(ng.scan(tree({"services/core/x/x.go": "package x\n\n// Slack\n"}), CHANNEL_CONFIG))
+        new, _ = ng.ratchet(now, {})
+        self.assertEqual(new, ["services/core/x/x.go: channel_product 1 > baseline 0"])
+
+    def test_the_committed_config_refuses_slack_in_the_core_the_model_service_the_contracts_and_the_packs(self) -> None:
+        config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertEqual(config["channel_products"], ["Slack"])
+        self.assertEqual(config["channel_product_roots"], ["services/core", "services/model", "contracts", "packs"])
+        baseline = json.loads((Path(__file__).resolve().parent / "neutrality_baseline.json").read_text(encoding="utf-8"))
+        self.assertEqual([p for p, kinds in baseline.items() if "channel_product" in kinds], [])
+
+
+WORK_CONFIG = {**CONFIG, "connector_roots": ["services/core/adapters"], "workflow_terms": ["owner_queue", "case", "escalat", "complaint", "queue"], "workflow_not_terms": ["casefold"],
+               "workflow_allowed": [{"name": n, "reason": "SYNTHETIC"} for n in ("ESCALATE", "ESCALATING", "decide.Escalate", "zed.cap.*", "TaskQueue")],
+               "workflow_skip": [{"path": "contracts/schemas/benchmark-*.json", "reason": "SYNTHETIC"}], "seeded_kinds": {"workflow_term": "SYNTHETIC"}}
+GO, PY, SQL, CONTRACT = "services/core/x/x.go", "services/model/m.py", "services/core/migrations/0001_a.sql", "contracts/schemas/a.v1.json"
+
+
+def words_in(path: str, text: str, config: dict = WORK_CONFIG) -> list[str]:
+    return sorted(f.detail for f in ng.scan(tree({path: text}), config) if f.kind == "workflow_term")
+
+
+class WorkflowTerms(unittest.TestCase):
+    """NEU-09 (A1407, A1988; INV-14; REQ-TST-011): case, escalat*, complaint, queue and owner_queue in the names and strings of the core, the model service and the contracts. SYNTHETIC trees."""
+
+    def test_a_planted_word_is_found_in_every_scanned_place(self) -> None:
+        planted = [
+            (GO, "package x\n\nvar caseID string\n", ["case"]), (GO, "package x\n\ntype OwnerQueue struct{}\n", ["owner_queue"]), (GO, "package x\n\nfunc EscalationStart() {}\n", ["escalat"]),
+            (GO, "package x\n\nconst A = COMPLAINT_REF\n", ["complaint"]), (GO, "package x\n\nimport \"x/caseread\"\n", ["case"]), (GO, 'package x\n\nvar a = "the complaint is open"\n', ["complaint"]),
+            (GO, "package x\n\ntype T struct {\n\tA int `json:\"owner_queue\"`\n}\n", ["owner_queue"]), (GO, "package x\n\nvar queues = HTTPCase{}\n", ["case", "queue"]),
+            (PY, "case_id = 1\n", ["case"]), (PY, "def f(*, queue): pass\n", ["queue"]), (PY, "import a.caseread as b\n", ["case"]), (PY, "class Escalation: pass\n", ["escalat"]), (PY, "x.complaint_ref\n", ["complaint"]),
+            (PY, "f(owner_queue=1)\n", ["owner_queue"]), (PY, "x = f\"the {y} queue\"\n", ["queue"]), (PY, "def f():\n    global case_1\n", ["case"]),
+            (SQL, "CREATE TABLE cases (id text);\n", ["case"]), (SQL, "SELECT 'ESCALATION';\n", ["escalat"]), (SQL, 'ALTER TABLE t ADD "case" text;\n', ["case"]),
+            (CONTRACT, json.dumps({"properties": {"owner_queue": {"type": "string"}}}), ["owner_queue"]), (CONTRACT, json.dumps({"enum": ["CASE_OPENED", "OTHER"]}), ["case"]),
+        ]
+        for path, text, want in planted:
+            with self.subTest(text):
+                self.assertEqual(words_in(path, text), want)
+
+    def test_the_keyword_is_never_a_finding(self) -> None:
+        go = "package x\n\nfunc F(a any, c chan int) {\n\tswitch a.(type) {\n\tcase int, string:\n\tcase\n\t\t[]int:\n\t}\n\tswitch {\n\tcase a == nil:\n\t}\n\tselect {\n\tcase <-c:\n\tcase c <- 1:\n\tdefault:\n\t}\n}\n"
+        self.assertEqual(words_in(GO, go), [])
+        self.assertEqual(words_in(GO, go.replace("case int,", "case caseKind,")), ["case"], "a name on the keyword's own line is still read")
+        py = "match x:\n    case 1 | 2:\n        pass\n    case (a, b):\n        pass\n    case {'k': v, **rest}:\n        pass\n    case _:\n        pass\n"
+        self.assertEqual(words_in(PY, py), [])
+        self.assertEqual(words_in(PY, "for case in rows:\n    use(case)\n"), ["case", "case"], "a variable called case is a name, not the keyword")
+        self.assertEqual(words_in(PY, "match x:\n    case [case_id, *cases]:\n        pass\n"), ["case", "case"])
+        self.assertEqual(words_in(SQL, "SELECT CASE WHEN a THEN 1 ELSE 2 END, case b when 1 then 2 end FROM t;\n"), [])
+
+    def test_a_comment_a_docstring_and_a_description_are_not_names(self) -> None:
+        self.assertEqual(words_in(GO, "package x\n\n// in this case the queue\n/* a complaint\nescalates */\nfunc F() {}\n"), [])
+        self.assertEqual(words_in(PY, '"""In this case."""\n\n\ndef f():\n    """The queue."""\n\n\n# a complaint\n'), [])
+        self.assertEqual(words_in(SQL, "-- in case of a queue\n/* a complaint */\nSELECT 1;\n"), [])
+        self.assertEqual(words_in(CONTRACT, json.dumps({"description": "in this case", "$comment": "the queue"})), [])
+        self.assertEqual(words_in(CONTRACT, json.dumps({"properties": {"description": {"const": "queue"}}})), ["queue"], "a property that is called description is not prose")
+
+    def test_a_quote_or_a_comment_mark_inside_the_other_does_not_hide_a_name(self) -> None:
+        self.assertEqual(words_in(GO, 'package x\n\nvar a, r = "//", \'"\'\nvar caseA = `"` // "\nvar b = "\\"" + caseB\n'), ["case", "case"])
+        self.assertEqual(words_in(GO, 'package x\n\nvar a = "x\\ncase \\x63ase \\u0063ase \\143ase"\n'), ["case"] * 4)
+        self.assertEqual(words_in(SQL, "SELECT 'it''s -- no comment', case_id;\n"), ["case"])
+
+    def test_a_word_that_only_contains_a_term_is_not_a_finding(self) -> None:
+        self.assertEqual(words_in(GO, "package x\n\nvar lowercase, showcase, enqueue, dequeueAll = 1, 2, 3, 4\n"), [])
+        self.assertEqual(words_in(PY, "x = y.casefold()\n"), [])
+
+    def test_the_names_that_are_kept_pass_and_nothing_built_on_them_does(self) -> None:
+        self.assertEqual(words_in(GO, 'package x\n\nvar a = "ESCALATE"\nvar b = decide.Escalate\nvar c = w.TaskQueue\nvar d = "INVESTIGATION_OPEN"\nvar e = decide.Escalate.String()\n'), [])
+        for text, want in (('"ESCALATE_NOW"', "escalat"), ("other.Escalate", "escalat"), ("x.decide.Escalate", "escalat"), ("Escalate", "escalat"), ("TaskQueues", "queue"), ('"escalate"', "escalat"),
+                           ("decide.EscalateCaseNow", None), ('"INVESTIGATION_QUEUE"', "queue")):
+            with self.subTest(text):
+                self.assertEqual(words_in(GO, f"package x\n\nvar a = {text}\n"), [want] if want else ["case", "escalat"])
+        self.assertEqual(words_in(PY, 'A = "zed.cap.open_case"\n'), [])
+        self.assertEqual(words_in(PY, 'A = "zed.cap.open_case.queue"\nB = "yet.cap.open_case"\n'), ["case", "queue"])
+
+    def test_tests_connectors_generated_files_packs_and_skipped_contracts_are_not_read(self) -> None:
+        go = "package x\n\nvar caseID = 1\n"
+        files = {"services/core/x/x_test.go": go, "services/core/adapters/acme/a.go": go, "services/core/internal/contracts/a_gen.go": go, "services/core/x/testdata/a.go": go,
+                 "services/model/tests/test_a.py": "case = 1\n", "services/model/noema_model/contracts/a.py": "case = 1\n", "packs/zed/a.json": json.dumps({"queue": 1}),
+                 "packs/schemas/zed/a.v1.json": json.dumps({"title": "queue"}), "contracts/schemas/benchmark-x.v1.json": json.dumps({"title": "case"})}
+        cfg = {**WORK_CONFIG, "schema_roots": ["contracts/schemas", "packs/schemas"]}
+        self.assertEqual([f for f in ng.scan(tree(files), cfg) if f.kind == "workflow_term"], [])
+        self.assertEqual(words_in("services/core/adapters/case.go", go), ["case"], "the port layer is core, not a connector")
+        self.assertEqual(words_in("contracts/schemas/my-benchmark-x.v1.json", json.dumps({"title": "case"})), ["case"])
+
+    def test_python_that_does_not_parse_is_a_finding_and_not_a_pass(self) -> None:
+        self.assertEqual(sorted(f.kind for f in ng.scan(tree({PY: "def (:\n"}), WORK_CONFIG)), ["unreadable_code"])
+
+    def test_an_allowed_or_skipped_entry_needs_a_reason(self) -> None:
+        for key, entry in (("workflow_allowed", {"name": "QueueX", "reason": " "}), ("workflow_allowed", {"name": "", "reason": "r"}), ("workflow_skip", {"path": "a"}), ("workflow_allowed", "QueueX")):
+            with self.subTest(key=key, entry=entry):
+                cfg = {**WORK_CONFIG, key: [entry]}
+                self.assertTrue(ng.exemption_problems(tree({}), cfg))
+                self.assertEqual(words_in(GO, "package x\n\nvar QueueX = 1\n", cfg), ["queue"])
+        self.assertEqual(ng.exemption_problems(tree({}), WORK_CONFIG), [])
+
+    def test_the_committed_config_holds_the_five_words_and_the_names_a1859_keeps(self) -> None:
+        config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(config["workflow_terms"]), {"case", "escalat", "complaint", "queue", "owner_queue"})
+        self.assertEqual(config["go_roots"] + config["py_roots"], ["services/core", "services/model"])
+        self.assertEqual(list(config["seeded_kinds"]), ["workflow_term"])
+        kept = {e["name"] for e in config["workflow_allowed"]}
+        self.assertLessEqual({"ESCALATE", "ESCALATING", "ESCALATED", "fin.cap.*", "EscalateCase", "TaskQueue"}, kept)
+        self.assertEqual({n for n in kept if "*" in n}, {"fin.cap.*"}, "no other name is open-ended")
+        self.assertEqual([e["path"] for e in config["workflow_skip"]], ["contracts/schemas/benchmark-*.json"])
+        for text in ('"INVESTIGATION_OPEN"', '"INVESTIGATION_STEP_FAILED"', '"ESCALATED"'):
+            self.assertEqual(words_in(GO, f"package x\n\nvar a = {text}\n", {**WORK_CONFIG, "workflow_allowed": config["workflow_allowed"]}), [])
+
+
+class SeededKind(unittest.TestCase):
+    """A1407: the workflow words are recorded once, at the counts of that day, and only fall from then on. The base's own baseline is the judge, not the file in the working tree."""
+
+    def setUp(self) -> None:
+        self.root = tree({GO: "package x\n\nvar caseA, caseB = 1, 2 // payment\n"})
+        self.cfg, self.bl, self.base = self.root / "cfg.json", self.root / ng.BASELINE_PATH, self.root / "base.json"
+        self.cfg.write_text(json.dumps({**WORK_CONFIG, "terms": ["payment"], "blocking": True}), encoding="utf-8")
+        self.bl.parent.mkdir(parents=True)
+        self.base.write_text(json.dumps({GO: {"term:payment": 1}}), encoding="utf-8")
+
+    def run_guard(self, *extra: str) -> int:
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = ng.main(["--root", str(self.root), "--config", str(self.cfg), *extra])
+        self.out = out.getvalue()
+        return rc
+
+    def edit(self, text: str) -> None:
+        (self.root / GO).write_text(text, encoding="utf-8")
+
+    def test_it_is_seeded_against_a_base_that_never_recorded_it_and_then_only_falls(self) -> None:
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 0, self.out)
+        written = json.loads(self.bl.read_text(encoding="utf-8"))
+        self.assertEqual(written, {GO: {"term:payment": 1, "workflow_term:case": 2}, "_seeded": {"workflow_term": 1}})
+        self.assertEqual(self.run_guard("--base-baseline", str(self.base)), 0, self.out)
+        self.base.write_text(self.bl.read_text(encoding="utf-8"), encoding="utf-8")
+        self.edit("package x\n\nvar caseA, caseB, caseC = 1, 2, 3 // payment\n")
+        self.assertEqual(self.run_guard("--base-baseline", str(self.base)), 1)
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 1, "a count above the base is refused")
+        self.bl.write_text(json.dumps({GO: {"term:payment": 1, "workflow_term:case": 3}, "_seeded": {"workflow_term": 1}}), encoding="utf-8")
+        self.assertEqual(self.run_guard("--base-baseline", str(self.base)), 1, "a baseline raised by hand to match the tree")
+        self.assertIn("above the merge base's", self.out)
+        self.edit("package x\n\nvar caseA = 1 // payment\n")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 0)
+        self.assertEqual(json.loads(self.bl.read_text(encoding="utf-8"))[GO]["workflow_term:case"], 1)
+
+    def test_a_kind_that_came_down_to_nothing_is_not_seeded_again(self) -> None:
+        self.edit("package x\n\n// payment\n")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 0)
+        self.base.write_text(self.bl.read_text(encoding="utf-8"), encoding="utf-8")
+        self.edit("package x\n\nvar caseA = 1 // payment\n")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 1)
+
+    def test_another_kind_is_never_raised_by_the_seeding(self) -> None:
+        self.edit("package x\n\nvar caseA = 1 // payment payment\n")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 1)
+        self.assertIn("term:payment 2 > 1", self.out)
+        self.assertFalse(self.bl.exists(), "a refused write leaves no file")
+
+    def test_a_hand_edited_baseline_is_refused(self) -> None:
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 0)
+        good = json.loads(self.bl.read_text(encoding="utf-8"))
+        self.bl.write_text(json.dumps({GO: good[GO]}), encoding="utf-8")
+        self.assertEqual(self.run_guard("--base-baseline", str(self.base)), 1, "the baseline must say that it recorded the kind")
+        self.base.write_text(json.dumps(good), encoding="utf-8")
+        self.cfg.write_text(json.dumps({**WORK_CONFIG, "terms": ["payment"], "blocking": True, "seeded_kinds": {}}), encoding="utf-8")
+        self.assertEqual(self.run_guard("--base-baseline", str(self.base)), 1, "the base recorded it, so the head may not forget it")
+        self.assertIn("no longer says", self.out)
+
+    def test_the_write_is_judged_by_the_base_even_when_the_file_in_the_tree_is_a_merge_conflict(self) -> None:
+        self.bl.write_text("<<<<<<< HEAD\n", encoding="utf-8")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.base)), 0, self.out)
+        self.assertEqual(self.run_guard("--write-baseline", "--base-baseline", str(self.root / "nothing.json")), 1, "no base to compare with: nothing is written")
+
+    def test_the_base_can_be_read_from_git_and_a_ref_that_cannot_be_read_is_an_error(self) -> None:
+        import subprocess
+
+        def git(*a: str) -> None:
+            subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a], check=True, capture_output=True)
+
+        git("init", "-q", "-b", "main")
+        git("add", "packs")
+        git("commit", "-qm", "no baseline yet")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-ref", "HEAD"), 1, "a base with no baseline is not a base to write against")
+        self.bl.write_text(self.base.read_text(encoding="utf-8"), encoding="utf-8")
+        git("add", ng.BASELINE_PATH)
+        git("commit", "-qm", "a baseline")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-ref", "HEAD"), 0, self.out)
+        git("add", ng.BASELINE_PATH)
+        git("commit", "-qm", "seeded")
+        self.edit("package x\n\nvar caseA, caseB, caseC = 1, 2, 3 // payment\n")
+        self.assertEqual(self.run_guard("--write-baseline", "--base-ref", "HEAD"), 1)
+        self.assertEqual(self.run_guard("--write-baseline", "--base-ref", "HEAD~1"), 0, "an older ref is the caller's choice; CI compares with the pull request's own base")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_guard("--write-baseline", "--base-ref", "no-such-ref")
+
+
+class PackSchemaTitle(unittest.TestCase):
+    """A1988: a pack schema may be titled with the capability id that its own pack declares for that very file, and with nothing else."""
+
+    FILE = "packs/schemas/fin/look.v1.json"
+    CFG = {**TERM_CONFIG, "schema_roots": ["contracts/schemas", "packs/schemas"]}
+
+    def hits(self, schema: dict, capability: str = "fin.cap.look", path: str = "schemas/fin/look.v1.json", pack: str = "fin", at: str = FILE) -> int:
+        packs = {"packs/fin.json": json.dumps({"pack_id": pack, "capabilities": [{"capability_id": capability, "input_schema": path}]}),
+                 "packs/other.json": json.dumps({"pack_id": "acct", "capabilities": [{"capability_id": "acct.cap.fin.refund", "input_schema": "schemas/acct/refund.v1.json"}]})}
+        return sum(1 for f in ng.scan(tree({**packs, at: json.dumps(schema, indent=1)}), self.CFG) if f.kind == "term" and f.path == at)
+
+    def test_its_own_declared_id_is_not_a_finding(self) -> None:
+        self.assertEqual(self.hits({"title": "fin.cap.look"}), 0)
+        self.assertEqual(self.hits({"title": "fin.cap.refund"}, capability="fin.cap.refund"), 0, "every word of the id is covered")
+
+    def test_any_other_title_is(self) -> None:
+        for title in ("fin.cap.loo", "fin.cap.look.now", "fin.cap.look now", " fin.cap.look", "FIN fin.cap.look", "fin.cap.other"):
+            with self.subTest(title):
+                self.assertGreater(self.hits({"title": title}), 0)
+        self.assertGreater(self.hits({"title": "acct.cap.fin.refund"}), 0, "another pack's id")
+
+    def test_an_id_the_pack_does_not_declare_for_this_file_is(self) -> None:
+        self.assertEqual(self.hits({"title": "fin.cap.look"}, capability="fin.cap.gone"), 1, "not declared")
+        self.assertEqual(self.hits({"title": "fin.cap.look"}, path="schemas/fin/other.v1.json"), 1, "declared for another file")
+        self.assertEqual(self.hits({"title": "fin.cap.look"}, pack="acct2"), 1, "declared by a pack in another pack's namespace")
+        self.assertEqual(self.hits({"title": "fin.cap.look"}, at="contracts/schemas/look.v1.json"), 1, "a contract is not a pack's schema")
+
+    def test_the_same_id_anywhere_else_in_the_file_is_still_counted(self) -> None:
+        self.assertEqual(self.hits({"title": "fin.cap.look", "description": "fin.cap.look"}), 1)
+        self.assertEqual(self.hits({"$comment": "see fin.cap.look", "title": "fin.cap.look", "properties": {"title": {"title": "fin.cap.look"}}}), 2)
+        self.assertEqual(self.hits({"properties": {"title": "fin.cap.look"}}), 1, "a nested title is not the schema's title")
+
+
+class FasterReading(unittest.TestCase):
+    """The rewritten readers give what the plain ones gave (the guard ran for 25 seconds before)."""
+
+    def test_the_words_found_are_the_pattern_s_own(self) -> None:
+        rx = ng._term_regex(TERM_CONFIG)
+        for text in ("Ledger ledger_a xledger NGN NGNX ngn fin. fin fin.x FIN. loanLoan debit-credit", "\u0130 a loan", "di\u017fpute dispute", "", "paymentpayment payment", "x\x0cloan"):
+            with self.subTest(text):
+                self.assertEqual([m.span() for m in ng._term_matches(text, rx)], [m.span() for m in rx.pattern.finditer(text)])
+
+    def test_go_strings_keep_their_line_and_value(self) -> None:
+        go = 'package x // "no"\n/* "no"\n*/\nvar a = "a\\"b"\nvar r = \'"\'\nvar b = `c\n"d"`\nvar c = "//e"\n'
+        self.assertEqual(ng._go_literals(go), [(4, 'a\\"b'), (6, 'c\n"d"'), (8, "//e")])
+
+
 if __name__ == "__main__":
     unittest.main()
