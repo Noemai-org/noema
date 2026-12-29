@@ -1,7 +1,7 @@
 package main
 
 // CON-12 slice 4 round 2 (A900; REQ-TRU-015, REQ-UI-001, REQ-SEC-003; INV-12, INV-25; AGENT-13): GET /v1/confirmations/{confirmation_request_id}/packet gives the approver the
-// approval-packet-view.v1 of one packet. Identity and tenant come from the session only; the approver role is required; the stored text is hashed again before anything is shown;
+// approval-packet-view.v2 of one packet. Identity and tenant come from the session only; the approver role is required; the stored text is hashed again before anything is shown;
 // every code is shown with the pack's label, and a code the pack has no label for, a label that holds a digit run, or a packet that is not the contract's refuses the whole answer. Fakes
 // and the packet are SYNTHETIC.
 
@@ -136,9 +136,9 @@ func TestTheApproverGetsTheViewOfTheStoredPacketWithThePacksLabels(t *testing.T)
 	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Content-Type") != "application/json" {
 		t.Errorf("headers %v", rec.Header())
 	}
-	var got contracts.ApprovalPacketViewV1
+	var got contracts.ApprovalPacketViewV2
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("the answer is not approval-packet-view.v1: %v\n%s", err, rec.Body.String())
+		t.Fatalf("the answer is not approval-packet-view.v2: %v\n%s", err, rec.Body.String())
 	}
 	if string(got.PacketHash) != rows.row.Hash || string(got.ConfirmationRequestId) != apvRequestID || string(got.DecisionId) != "dec_9F1" || string(got.ExpiresAt) != "2026-10-01T09:58:00Z" {
 		t.Errorf("identity members %+v", got)
