@@ -61,6 +61,9 @@ type stack struct {
 	done              chan struct{}
 }
 
+// listenAddr picks the address a ledger listener is given. A test replaces it to make one pick a port that is taken (PLT-02, the port race of noema#1977).
+var listenAddr = freeAddr
+
 func freeAddr() (string, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -85,11 +88,11 @@ func startStack(ctx context.Context, binary, workDir, dsn string) (*stack, error
 	write, _ := s.file("write", writeToken)
 	bench, _ := s.file("bench", benchToken)
 	dsnFile, _ := s.file("dsn", dsn)
-	rt, err := freeAddr()
+	rt, err := listenAddr()
 	if err != nil {
 		return nil, err
 	}
-	bn, err := freeAddr()
+	bn, err := listenAddr()
 	if err != nil {
 		return nil, err
 	}
