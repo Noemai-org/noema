@@ -13,7 +13,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
-// clarification.go maps a CLARIFY decision to the clarification.v1 object its Decision Record carries (A563, A786; REQ-AMB-004). The question is the decision's own
+// clarification.go maps a CLARIFY decision to the clarification object its Decision Record carries (the member is typed as clarification.v1, which decision-record.v3 references; the object is
+// checked against clarification.v2, A2224(b), so it satisfies both: version 2 only narrows version 1's strings) (A563, A786; REQ-AMB-004). The question is the decision's own
 // (decide.Clarification: the mode, the template key, the options the core built, "none of these"); the slot, the candidate set, the expiry and the round are the caller's
 // (NewClarification); the clr_ ID is the writer's. The generated type checks the shape; the conditional rules of the contract (what each mode requires and forbids) are checked here,
 // because the generated decoder does not know them (tools/contracts/validate.py checks them on the fixtures).
@@ -74,9 +75,17 @@ func (w *Writer) clarificationOf(r Request, id string) (*contracts.Clarification
 	if err != nil {
 		return nil, fmt.Errorf("%wmarshal the clarification: %w", ErrRequest, err)
 	}
-	var checked contracts.ClarificationV1
+	var checked contracts.ClarificationV2
 	if err := checked.UnmarshalJSON(raw); err != nil {
-		return nil, fmt.Errorf("%w: the clarification does not satisfy clarification.v1: %w", ErrRequest, err)
+		return nil, fmt.Errorf("%w: the clarification does not satisfy clarification.v2: %w", ErrRequest, err)
+	}
+	// clarification.v2 (A2224(b)) holds the shared digit guard at its free-text members (the producer sets no question_text, so the option labels are the site); the generated decoder checks shape, not patterns, so the guard is applied here.
+	if checked.Options != nil {
+		for _, o := range *checked.Options {
+			if payloadguard.SharedRun(o.Label) {
+				return nil, fmt.Errorf("%w: an option's label breaks the shared digit guard of clarification.v2", ErrRequest)
+			}
+		}
 	}
 	if f.Round < 1 || f.Round > ceilings.MaxClarificationRounds {
 		return nil, fmt.Errorf("%w: the round is outside the contract's bounds", ErrRequest)
