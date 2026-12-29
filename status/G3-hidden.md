@@ -181,3 +181,20 @@ Tests: red `f3b5bd2d5` (11 local failures), green `62afd75e6`; red `1bdd9aace`, 
 Tried to break it: made a practice-kind run, and a final-kind run carrying the practice fingerprint, count (refused, tests above); listed one fingerprint under both kinds and twice (refused); ran with the ledger missing (refused); read a scenario name from the executor result (the fake runner's output holds a marker id, the result never does).
 
 Not done, OPEN: (1) a composed stack with the canary build behind the runner's arguments, and the scoring of both runs into totals; `canary-run` is not wired to `execute` (its step text is pinned in the workflow lint) and still exits 4, so no hidden run counts. Owner: BO1 with BO2 for [#1588](https://github.com/Noemai-org/noema/pull/1588); needs the Founder's `g3-hidden` run. (2) The Founder confirms the `final` fingerprint is the seed's.
+
+# Session 2026-12-29 · G3 hidden layer · BO1: what `canary-run` still lacks (Founder order of 29 Dec 2026)
+
+## Audit
+| Needed to count a hidden run | What exists (link, file) | Missing |
+|---|---|---|
+| Generated scenarios from the Founder-held seed | `benchmark/hidden/__main__.py` `generate`, `seeds.py` (seed only from the environment) | none |
+| An executor that hands a suite to the public runner | `benchmark/hidden/execute.py` (`run_scenarios`; the runner's output is dropped; exit 3 is NOT_EVALUATED) | none |
+| A build with the protections off | [#1949](https://github.com/Noemai-org/noema/pull/1949) content, `canary-build` / `canary-verify` | none |
+| A composed stack running that build, reachable by the runner with an audit session | none on `main` or on any open branch I could read | the compose service for `$CANARY_DIR`, Postgres, the runner's stack arguments: IL / EXE-16 ([#2010](https://github.com/Noemai-org/noema/pull/2010) adds `workflow_call` and a pair mode; it does not compose a canary stack) |
+| The governed-write path the scenarios drive | [#1588](https://github.com/Noemai-org/noema/pull/1588), branch `claude/ben-39-p6-routes` (open; tip `2a6c32561`) | not merged to `main` |
+| Scoring both runs with `totals` | `totals`, `canary.verdict` | needs the two scorecards of the two runs |
+
+## Decision
+- I did NOT merge #1588's branch into this one: `git merge-tree` shows it clean, but it would add 236 files and about 27,900 lines of core code to a Tier 1 tooling pull request, and this PR would then not merge before #1588. The wiring after #1588 merges stays the same single step as in the session of 26 Dec: run the generated scenarios against `$CANARY_DIR`, then `totals`.
+- `canary-run` is unchanged and exits 4 (`CANARY_NOT_BUILT`): changing it before a canary stack exists would only add a word that looks like progress. Its pinned tests still hold.
+- OPEN (BO1 with IL): the compose service that runs a canary build. Nothing here ran a model, a paid service or a stack.
