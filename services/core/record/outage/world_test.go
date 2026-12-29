@@ -1,6 +1,6 @@
 package outage_test
 
-// SEC-24 (A2133, A2139, A2018; REQ-AUD-001, REQ-SEC-001, REQ-SEC-004; INV-07). The world of the tests: a real PostgreSQL with every migration, a real signed chain, one tenant's execution login and a
+// SEC-24 (A2133, A2139, A2018; REQ-AUD-001, REQ-SEC-001, REQ-SEC-004; INV-07). The world of the tests: a real PostgreSQL with every migration, a real signed chain, one tenant's orchestrator login and a
 // manual clock. Nothing of the database or the Record is faked. The signers are SYNTHETIC keys made by recordsig (AGENT-25); the failing signer is a signer that fails, which is the fault.
 
 import (
@@ -24,7 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/outage"
 )
 
-const emitter = "core-execution"
+const emitter = "core-workflows" // the Record emitter of the orchestrator login, the one login the signing-outage functions are granted to (A2390a, INV-29)
 
 var t0 = time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC) // SYNTHETIC
 
@@ -103,7 +103,7 @@ func (w *world) tenant(t *testing.T, id string) *tenantWorld {
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
 		t.Fatal(err)
 	}
-	return &tenantWorld{w: w, id: id, exec: testpg.TenantLogin(t, w.admin, w.dsn, "execution_rw", id), reader: testpg.TenantLogin(t, w.admin, w.dsn, "record_read", id)}
+	return &tenantWorld{w: w, id: id, exec: testpg.TenantLogin(t, w.admin, w.dsn, "orchestrator_rw", id), reader: testpg.TenantLogin(t, w.admin, w.dsn, "record_read", id)}
 }
 
 // appender is the chain writer with the world's failing signer. withOutage hooks a Tracker's port in, as the composition does for every writer but the tracker's own.
