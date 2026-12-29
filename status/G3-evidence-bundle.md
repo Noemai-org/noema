@@ -73,3 +73,19 @@ Hand mutants of `bench_stack_reset.sh`, each caught: reset removed (4 tests), ex
 - Exact next step: SR reads the bundle once (Tier 1: `.github`, `tools/ci`, deploy and secrets through [#1922](https://github.com/Noemai-org/noema/pull/1922)).
 - Open questions: who changes [#1912](https://github.com/Noemai-org/noema/pull/1912) or [#1918](https://github.com/Noemai-org/noema/pull/1918) so the reset-before-suite property is kept honestly (BO1 owns both; a ruling on which one wins is welcome).
 - Do not touch: the member branches that were folded. Reopen a member if the bundle is not merged.
+
+# Session 2026-12-29 · G3-evidence-bundle · BO1 fork: the reds at `8e633c961`, and title, body and members agreeing
+
+## Session summary
+- Merged `origin/main` (135 commits behind, clean). Read every red check of `8e633c961` from its job log and fixed each by root cause, one commit each, pushed as a newer head `390569ca4`:
+  - `arch-lint`: `mock-library` in `benchmark/runner/test_custodian_console.py` and `test_custodian_prestart.py` (from [#1930](https://github.com/Noemai-org/noema/pull/1930)). Both now use `benchmark/runner/test_swap.py` (`swapped`, `raising`), which sets a module attribute and puts it back; no assertion changed. `d8fb4cd47`.
+  - `checks`: neutrality guard `NEW inv17_property_test.go: term:ledger 2 > baseline 0` (from [#1917](https://github.com/Noemai-org/noema/pull/1917)). Two fault names say "store" instead of the word; baseline shrank from 3 to 1. `ac4c52e68`.
+  - `deep`: `SURVIVED INV-34 m34-tierc` (from [#1917](https://github.com/Noemai-org/noema/pull/1917)). The random draw reaches a current tier-C qualification in about three runs of a hundred. The property now also checks it on every run; with the mutant planted locally it fails ("need AUTONOMOUS, a current tier-C qualification: action DISPATCH"), without it passes. `2ca63e7ac`.
+  - `tests (1)`: `TestDebt01EachPlantedSecondPathMakesThePinFail` failed with `role "record_read__ten_bb_t_20001_19" does not exist` (from [#1911](https://github.com/Noemai-org/noema/pull/1911)). `pg_has_role` ran for every role in the cluster, and another package's test dropped one at that moment. A `CASE` in the query asks it only about the named roles. `3d71caa06`. Cannot run here (PostgreSQL 17 as non-root); CI is the first run of this change.
+  - `core` failed only because it aggregates `tests (1)`. `pr-base-guard`, `images`, `codegen-diff`, `nightly`, `changed` were skipped, not findings.
+- First `chaos` run links for [#1913](https://github.com/Noemai-org/noema/pull/1913)'s content are in `status/TST-06.md`.
+- The red of each fix is the CI log of `8e633c961` (the failing jobs above), not a separate red commit on this head; the planted-mutant run for m34-tierc is local.
+
+## Pre-work for the next agent
+- Exact next step: read check-runs once at the head after `390569ca4`; if `tests (1)` still fails on the debt test, read that log first.
+- Do not touch: the members' assertions.
