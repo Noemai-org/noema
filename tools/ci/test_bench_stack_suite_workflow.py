@@ -53,7 +53,8 @@ class BenchStackSuiteWorkflow(unittest.TestCase):
     def test_a_pair_that_is_not_evidence_fails_the_job_and_its_record_is_uploaded_only_after_the_scan(self):
         self.assertIn("benchmark/out/replay-twice/", TEXT.split("Upload the files")[1].split("Publish the step summary")[0])
         self.assertIn("PAIR: ${{ steps.pair.outputs.pair }}", TEXT)
-        self.assertRegex(TEXT.split("Result (only a suite")[1], r'\[ "\$\{TWICE:-0\}" = 1 \].*PAIR')
+        self.assertIn('[ "${PAIR:-missing}" = 0 ] ||', TEXT.split("Result (only a suite")[1])
+        self.assertRegex(TEXT.split("Result (only a suite")[1], r'\[ "\$\{TWICE:-false\}" = true \].*PAIR')
 
     def test_the_suites_it_can_run_are_the_74_case_evil_suite_and_the_full_suite_only(self):
         self.assertEqual(DOC[True]["workflow_dispatch"]["inputs"]["suite"]["options"], ["evil", "full"])

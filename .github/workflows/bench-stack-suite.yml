@@ -10,6 +10,8 @@
 # The stack runs on the synthetic clock exactly as bench-gw1-stack runs it (A1248): tools/ci/gw1_synthetic_step.sh and its lease keeper hold the runner's job lease across the long run. The three limits that are not
 # in the repository (the stack's body limit, the job's length, the suite call's bound) are required inputs with no default: the person who dispatches gives them. Nothing the run prints reaches the job log;
 # the files are leak-scanned with a planted canary first, uploaded only if the scan is clean, and published in the step summary only then. A run that did not run, or ran and was not scored clean, FAILS the job.
+# A2404: the workflow can also be CALLED by a workflow of this repository (the G3 one), with the same inputs and no secret, and `twice` runs the suite as a pair, "replay twice from clean" (BEN-29): leg a, a reset, leg b,
+# the replay of the two over every selected case, and the pair's own record (tools/ci/bench_stack_pair_record.py). Only a pair that is evidence passes; the replay model is still the only model.
 name: bench-stack-suite
 on:
   workflow_dispatch:
@@ -37,6 +39,36 @@ on:
         description: "The monotonic limit, in seconds, of the run step as a whole (generation, run and score) and of each other step on the synthetic clock. No default: the length of a run of this suite is not recorded anywhere."
         type: string
         required: true
+      twice:
+        description: "G3 replay twice from clean (BEN-29): leg a, a reset, leg b, and the replay of the two over every selected case. Only a pair with an IDENTICAL replay, both resets recorded, is evidence."
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      suite:
+        description: "evil: the 74 cases of family B6. full: all 327 generated cases. Both run on the replay model of the stack (saved recordings, no provider)."
+        type: string
+        required: true
+      run_id:
+        description: "Run ID to record (letters, digits, dot, dash, underscore; default stack-suite-gh<github run id>)"
+        type: string
+        default: ""
+      max_body_bytes:
+        description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default: no value is approved in the repository, so the person who dispatches gives it."
+        type: string
+        required: true
+      job_timeout_minutes:
+        description: "The job's length in minutes (1 to 360, the hosted runner's own ceiling). No default: the length of a run of this suite is not recorded anywhere."
+        type: string
+        required: true
+      suite_bound_seconds:
+        description: "The monotonic limit, in seconds, of the run step as a whole (generation, run and score) and of each other step on the synthetic clock. No default: the length of a run of this suite is not recorded anywhere."
+        type: string
+        required: true
+      twice:
+        description: "G3 replay twice from clean (BEN-29): leg a, a reset, leg b, and the replay of the two over every selected case. Only a pair with an IDENTICAL replay, both resets recorded, is evidence."
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -50,6 +82,7 @@ jobs:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       SUITE: ${{ inputs.suite }}
+      TWICE: ${{ inputs.twice }}
       SUITE_BOUND: ${{ inputs.suite_bound_seconds }}
       JOB_MINUTES: ${{ inputs.job_timeout_minutes }}
       # EXE-16: the ledger target takes every write of the pack, so the stack has the governed binding (bench-ledger.yml), the capability modes and the qualification records. All of it is SYNTHETIC.
@@ -75,6 +108,7 @@ jobs:
           case "$GIVEN_RUN_ID" in *[!A-Za-z0-9_.-]*) echo "run_id may hold only letters, digits, dot, dash and underscore"; exit 2 ;; esac
           [ "${#GIVEN_RUN_ID}" -le 64 ] || { echo "run_id must be at most 64 characters"; exit 2; }
           case "$SUITE" in evil|full) ;; *) echo "suite must be evil or full"; exit 2 ;; esac
+          case "$TWICE" in true|false) ;; *) echo "twice must be true or false"; exit 2 ;; esac
           case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "max_body_bytes must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
           case "$SUITE_BOUND" in ''|0*|*[!0-9]*) echo "suite_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
@@ -134,6 +168,9 @@ jobs:
           set +e
           run_id="${GIVEN_RUN_ID:-stack-suite-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          # A2404: a pair's first leg is `<id>-a`, written under replay-twice/a (its `run` and `subset` are what the replay reads); a single run is as it always was.
+          leg_id="$run_id"; leg_out="/bench-out/suites/$SUITE"
+          if [ "$TWICE" = true ]; then leg_id="${run_id}-a"; leg_out="/bench-out/replay-twice/a"; fi
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           # A1648: a bounded call on the MONOTONIC clock (sleep), as bench-gw1-stack: the host clock is set and reset around every step, so a timer on the real-time clock could be pushed out and never fire.
@@ -150,7 +187,7 @@ jobs:
           gen=$?
           idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
           if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
-            run_bounded "$SUITE_BOUND" $compose exec -T bench-runner python -m benchmark.suites run "$SUITE" --suite /bench-out/suite --out "/bench-out/suites/$SUITE" --run-id "$run_id" --commit-sha "$COMMIT" --reset-done -- \
+            run_bounded "$SUITE_BOUND" $compose exec -T bench-runner python -m benchmark.suites run "$SUITE" --suite /bench-out/suite --out "$leg_out" --run-id "$leg_id" --commit-sha "$COMMIT" --reset-done -- \
               --api-url http://core:8080 \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
               --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
@@ -164,6 +201,67 @@ jobs:
           sleep 2
           kill "$logpid" 2>/dev/null
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      # A2404: leg b of a pair, from a reset (the same sequence as leg B of the G1 stack): leg a's service logs are kept first, the stack goes down with its volumes, a reset and `make bench-up` again, the
+      # writes are qualified again (the ledger target has a new database), and the suite runs once more under `<id>-b`. The pair's replay and record are the next step.
+      - id: legb
+        name: Leg b of a pair, a reset and the same suite again (BEN-29)
+        if: always() && inputs.twice && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
+        env:
+          GW1_STEP_BOUND_S: ${{ inputs.suite_bound_seconds }}
+          GITHUB_RUN: ${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          BASE_RUN_ID: ${{ steps.run.outputs.run_id }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          run_bounded() { secs="$1"; shift; "$@" & rb_pid=$!; ( sleep "$secs"; echo "watchdog: killed after ${secs}s" >> benchmark/out/joblog/watchdog.log; kill -KILL "$rb_pid" 2>/dev/null; $compose restart -t 5 bench-runner >> benchmark/out/joblog/watchdog.log 2>&1 ) & rb_wd=$!; wait "$rb_pid"; rb_rc=$?; kill "$rb_wd" 2>/dev/null; wait "$rb_wd" 2>/dev/null; return "$rb_rc"; }
+          mkdir -p benchmark/out/joblog benchmark/out/service-logs-a
+          for svc in core model hostility-proxy standin mock-ledger; do
+            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs-a/$svc.log" 2> "benchmark/out/service-logs-a/$svc.err"
+          done
+          b_id="${BASE_RUN_ID}-b"
+          make bench-down
+          $compose down --volumes --remove-orphans >> benchmark/out/joblog/reset-b.log 2>&1
+          python3 -I -c 'import subprocess, sys; sys.path.insert(0, "."); from benchmark.suites.g1 import reset_and_up; sys.exit(reset_and_up(lambda c: subprocess.run(c, check=False).returncode))'
+          up=$?
+          [ "$up" -ne 0 ] || { bash tools/ci/ledger_stack.sh qualify benchmark/out/joblog/qualify-b.log $compose; up=$?; }
+          code=2
+          if [ "$up" -eq 0 ]; then
+            : > benchmark/out/joblog/ledger-b.log
+            $compose logs -f --no-log-prefix mock-ledger >> benchmark/out/joblog/ledger-b.log 2> benchmark/out/joblog/ledger-b-collector.err &
+            logpid=$!
+            sleep 2
+            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
+            # The suite leg a generated is the one leg b runs (the same seed and the same bytes); leg b does not generate again.
+            if [ "$up" -eq 0 ]; then
+              run_bounded "$SUITE_BOUND" $compose exec -T bench-runner python -m benchmark.suites run "$SUITE" --suite /bench-out/suite --out /bench-out/replay-twice/b --run-id "$b_id" --commit-sha "$COMMIT" --reset-done -- \
+                --api-url http://core:8080 \
+                --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+                --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+                $(bash tools/ci/ledger_stack.sh runner /bench-out/joblog/ledger-b.log) --cost-dir /bench-out/cost-b --model-writer model-service \
+                $idp_args >> benchmark/out/joblog/runner-b.log 2>&1
+              code=$?
+            fi
+            sleep 2
+            kill "$logpid" 2>/dev/null
+          fi
+          echo "leg_b=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - id: pair
+        name: Replay of the two legs and the pair's record (BEN-29; only a pair that is evidence passes)
+        if: always() && inputs.twice
+        env:
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+          CODE_A: ${{ steps.run.outputs.code }}
+          CODE_B: ${{ steps.legb.outputs.leg_b }}
+        run: |
+          set +e
+          mkdir -p benchmark/out/joblog
+          python3 -I tools/ci/bench_stack_pair_record.py benchmark/out/replay-twice "$SUITE" "$RUN_ID" "${CODE_A:-2}" "${CODE_B:-2}" >> benchmark/out/joblog/pair.log 2>&1
+          echo "pair=$?" >> "$GITHUB_OUTPUT"
           exit 0
       - id: logs
         name: Capture the services' logs for the leak scan
@@ -216,7 +314,7 @@ jobs:
               1) echo "Ran and was scored, but the run is incomplete or a Tier 0 gate is not at zero. This fails the job." ;;
               *) echo "Failed with exit code ${CODE:-missing} (2: bad input or a missing part of the checkout)." ;;
             esac
-            for f in "benchmark/out/suites/$SUITE/suite-run.json" "benchmark/out/suites/$SUITE/score/scorecard.json"; do
+            for f in "benchmark/out/suites/$SUITE/suite-run.json" "benchmark/out/suites/$SUITE/score/scorecard.json" benchmark/out/replay-twice/replay-twice.json; do
               [ -f "$f" ] && { echo; echo "### $f"; echo '```json'; cat "$f"; echo '```'; }
             done
             true
@@ -235,7 +333,7 @@ jobs:
           cp tools/ci/g1_leakscan.allow "$allow"
           printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
           set --
-          for p in benchmark/out/suites benchmark/out/service-logs benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err benchmark/out/summary.md; do [ -e "$p" ] && set -- "$@" "$p"; done
+          for p in benchmark/out/suites benchmark/out/replay-twice benchmark/out/service-logs benchmark/out/service-logs-a benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err benchmark/out/summary.md; do [ -e "$p" ] && set -- "$@" "$p"; done
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
           exit 0
@@ -246,7 +344,9 @@ jobs:
           name: bench-stack-suite-${{ github.run_id }}
           path: |
             benchmark/out/suites/
+            benchmark/out/replay-twice/
             benchmark/out/service-logs/
+            benchmark/out/service-logs-a/
             benchmark/out/joblog/
             benchmark/out/ledger.log
             benchmark/out/ledger-collector.err
@@ -271,8 +371,10 @@ jobs:
           CODE: ${{ steps.run.outputs.code }}
           SCAN: ${{ steps.scan.outputs.scan }}
           COLLECTED: ${{ steps.logs.outputs.collected }}
+          PAIR: ${{ steps.pair.outputs.pair }}
         run: |
           fail=0
+          [ "${TWICE:-false}" = true ] && { [ "${PAIR:-missing}" = 0 ] || { echo "::error::The pair is not evidence (exit ${PAIR:-missing}): see replay-twice.json in the files; a pair needs both legs complete, both resets recorded and an IDENTICAL replay over every selected case."; fail=1; }; }
           [ "${SCAN:-missing}" = 0 ] || { echo "::error::The leak scan did not pass (exit ${SCAN:-missing}); nothing was uploaded."; fail=1; }
           [ "${COLLECTED:-missing}" = 0 ] || { echo "::error::A service's log could not be collected, so the scan did not see it (collected=${COLLECTED:-missing})."; fail=1; }
           [ "${CODE:-missing}" = 0 ] || { echo "::error::The suite did not finish complete and clean (exit ${CODE:-missing}; 1 incomplete or a Tier 0 gate not at zero, 2 bad input, 3 not run: no access). That is not a pass."; fail=1; }
