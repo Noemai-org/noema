@@ -4,7 +4,7 @@ import "unicode"
 
 // SharedRun reports whether s breaks either rule of the shared digit guard (tools/contracts/digit_run.py; A154, A194, A231, A317 to A328 interim; A2224(b)) that the v2 majors of the public
 // contracts hold at their free-text members: a run of more than four digits of any script across separators (this package's own definition, the one Mask and the guard use), or ten digits or
-// more joined by separators or ASCII commas. "NGN 20,000,000" and "ending 2144" pass; "1,234,567,890" and five digits across a space, a dash or a zero-width character do not. It is a test
+// more joined by separators or ASCII commas. "UAA 20,000,000" and "ending 2144" pass; "1,234,567,890" and five digits across a space, a dash or a zero-width character do not. It is a test
 // of a string; it masks nothing and has no exemption (a typed ID, a hash or a money string is the caller's own rule).
 func SharedRun(s string) bool {
 	if Mask(s) != s {

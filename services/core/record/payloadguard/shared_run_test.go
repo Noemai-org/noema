@@ -33,7 +33,7 @@ func TestSharedRunRefusesWhatTheSharedGuardRefuses(t *testing.T) {
 }
 
 func TestSharedRunLetsThroughWhatTheSharedGuardLetsThrough(t *testing.T) {
-	for _, s := range []string{"", "no digits at all", "ending 2144", "NGN 20,000,000 at 07:12", "total 12,345", "1,234,567,89", "opt_1 and opt_2"} {
+	for _, s := range []string{"", "no digits at all", "ending 2144", "UAA 20,000,000 at 07:12", "total 12,345", "1,234,567,89", "opt_1 and opt_2"} {
 		if payloadguard.SharedRun(s) {
 			t.Errorf("%q was refused", s)
 		}

@@ -217,7 +217,7 @@ func TestAClarifyWhoseLabelBreaksTheSharedDigitGuardIsRefusedAndNothingIsWritten
 	}
 	q := optionsQuestion()
 	q.Options = append([]decide.Option(nil), q.Options...)
-	q.Options[0].Label = "Lunch, NGN 20,000,000 at 07:12, card ending 4321"
+	q.Options[0].Label = "Lunch, UAA 20,000,000 at 07:12, card ending 4321"
 	if _, err := w.write(t, clarifyRequest(t, q, optionFacts()), true); err != nil {
 		t.Errorf("a label inside the guard was refused: %v", err)
 	}
