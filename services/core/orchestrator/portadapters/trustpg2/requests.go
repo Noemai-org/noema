@@ -395,7 +395,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	}
 	// REQ-TRU-017 (a), INV-25: a second line behind the route. Only a SELF request is answered by its requester; for any other requirement the requester, and a request that does not name one,
 	// answer nothing (the same rule as trust/confirm). The refusal is read in the answer's own transaction, so no answer can slip in between.
-	if requirement != "SELF" && (requester == "" || a.ApproverID == requester) {
+	if requirement != confirm.RequirementSelf && (requester == "" || a.ApproverID == requester) {
 		return "", ErrSelfApproval
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, approval_jti)
