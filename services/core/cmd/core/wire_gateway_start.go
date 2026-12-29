@@ -330,10 +330,10 @@ func (g *gatewayService) Ready() (bool, string) {
 // buildGatewayService builds the investigation workers, then the gateway over their Start. With none of the settings it returns no service and no error. A settings error is
 // returned before any pool is opened. If the gateway cannot be built the workers are shut down. The composition's call (see status/EDG-01-wire-gateway.md):
 //
-//	svc, err := buildGatewayService(ctx, env, clk, ids, components.Records, recorderStarts{rec}, writeRunner, logFailed)
+//	svc, err := buildGatewayService(ctx, env, clk, ids, components.Records, components.Obs, recorderStarts{rec}, writeRunner, logFailed)
 //
 // stores is recorderStarts{rec} over buildRecorder's value, runner the *orchestrator.WriteRunner, failed a logger that records the investigation ID and the error class only.
-func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, stores startStores, runner turnRunner, failed func(string, error), packs ...func(tenantID, declared string) error) (*gatewayService, error) {
+func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, procObs *obsMetrics, stores startStores, runner turnRunner, failed func(string, error), packs ...func(tenantID, declared string) error) (*gatewayService, error) {
 	cfg, configured, err := parseStartConfig(env)
 	if err != nil {
 		return nil, err
@@ -346,7 +346,7 @@ func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 		start = starter.Start
 	}
-	g, closePools, err := buildGateway(ctx, env, clk, ids, records, start, packs...)
+	g, closePools, err := buildGateway(ctx, env, clk, ids, records, procObs, start, packs...)
 	if err != nil {
 		if starter != nil {
 			starter.Shutdown()

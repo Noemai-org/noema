@@ -34,7 +34,7 @@ func (t tenantInjectionRecorder) Record(ctx context.Context, s injection.Subject
 
 // buildEvidenceRecorder builds the injection Recorder from the evidence login's settings (A722, A754). With none of the three settings it returns no recorder and no error (the screen is
 // built for its Alert side only and /readyz names the gap); with them it needs the record timeout, which has no default, and an invalid timeout or key is an error that names the setting.
-func buildEvidenceRecorder(ctx context.Context, env Env, clk clock.Clock, gen chain.IDSource) (injection.Recorder, func(), error) {
+func buildEvidenceRecorder(ctx context.Context, env Env, clk clock.Clock, gen chain.IDSource, procObs *obsMetrics) (injection.Recorder, func(), error) {
 	set, missing, err := evidenceSettingsFrom(env)
 	if err != nil {
 		return nil, nil, err
@@ -64,7 +64,7 @@ func buildEvidenceRecorder(ctx context.Context, env Env, clk clock.Clock, gen ch
 	if err != nil {
 		return nil, nil, err
 	}
-	return perTenant(pools, &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{evidenceIdentity: ring}}, timeout), closer, nil
+	return perTenant(pools, procObs.appender(&chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{evidenceIdentity: ring}}), timeout), closer, nil
 }
 
 func perTenant(pools map[string]*pgxpool.Pool, app *chain.Appender, timeout time.Duration) tenantInjectionRecorder {

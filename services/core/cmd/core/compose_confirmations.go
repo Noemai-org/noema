@@ -115,7 +115,7 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 
 // buildConfirmationRoute sets Components.Confirmations over the tenants' Trust logins and the core-trust appender, on whichever path builds Trust. Without the appender key, the bound or the
 // logins the route is not built and /readyz names it; an invalid setting is the error. It sets nothing when the route is already set.
-func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, start standingStartCheck, routeStart routeStartCheck, c *Components) error {
+func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, start standingStartCheck, routeStart routeStartCheck, procObs *obsMetrics, c *Components) error {
 	gen, ok := ids.(*idgen.Generator)
 	if !ok || c.Confirmations != nil {
 		return nil
@@ -126,7 +126,7 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		return err
 	}
 	if ring != nil {
-		app = &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+		app = procObs.appender(&chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}) // SEC-24: reports a signing refusal to the outage tracker
 	}
 	cfg, why, err := buildConfirmations(env, clk, gen, logins, app, logger)
 	if err != nil {

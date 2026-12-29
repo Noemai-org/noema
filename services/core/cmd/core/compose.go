@@ -53,6 +53,8 @@ type Components struct {
 	// SigningOutage is the signing-outage tracker for each tenant (SEC-24, A2401); nil when its settings are not given, and then no writer reports an outage. It is not a component /readyz names:
 	// the core serves without it, as it did before it existed.
 	SigningOutage *signingOutagePort
+	// Obs is the process's metrics, kept for the surfaces that build a Record appender after the components (the Input Gateway; SEC-24). Nil observes and reports nothing.
+	Obs *obsMetrics
 	// Gateway is the Input Gateway (UND-02); POST /v1/conversations is mounted only with it.
 	Gateway *inputgateway.Gateway
 	// Investigations reads the caller's own investigation (the read-only store method of A243); GET /v1/investigations/{id} is mounted only with it.
@@ -355,7 +357,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	closers = append(closers, closeRecords)
-	recorder, closeRecorder, err := buildRecorder(ctx, env, clk, ids, records)
+	recorder, closeRecorder, err := buildRecorder(ctx, env, clk, ids, records, d.Obs)
 	if err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
@@ -373,9 +375,9 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	closers = append(closers, closeOutage)
 	if outagePort != nil && d.Obs != nil {
-		d.Obs.outage = outagePort
+		d.Obs.setOutage(outagePort)
 	}
-	c := Components{SigningOutage: outagePort, Records: records, ServedTenants: servedTenants(env), AccessLog: redactedLog(logger)}
+	c := Components{Obs: d.Obs, SigningOutage: outagePort, Records: records, ServedTenants: servedTenants(env), AccessLog: redactedLog(logger)}
 	if records != nil {
 		c.Ports.Admissions = admissionsport.Port{Reader: &admission.Reader{DBs: records}}
 	}
@@ -414,7 +416,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	// A704: the injection screen of the payload reader. An absent limit is a named gap, an invalid one stops the process; no Record port is wired here (nil).
-	evRec, closeEvRec, err := buildEvidenceRecorder(ctx, env, clk, ids)
+	evRec, closeEvRec, err := buildEvidenceRecorder(ctx, env, clk, ids, d.Obs)
 	if err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
@@ -468,7 +470,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeLogins)
 			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
-			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, d.RouteStart, &c); err != nil {
+			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, d.RouteStart, d.Obs, &c); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -576,7 +578,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins, approvalSigner = parts.Logins, parts.Signer
 			if len(parts.Logins) > 0 {
-				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, d.RouteStart, &c); cerr != nil {
+				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, d.RouteStart, d.Obs, &c); cerr != nil {
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, cerr
 				}
@@ -596,6 +598,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			return Components{}, TrustParts{}, closeAll, err
 		}
 	}
+	ev.Obs = d.Obs
 	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
@@ -883,7 +886,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins, Refusals: parts.Refusals}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins, Refusals: parts.Refusals, Obs: d.Obs}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()

@@ -92,7 +92,7 @@ func sfGatewayWorld(t *testing.T) (envMap, reconstruct.TenantDBs, *orchestratorR
 	}
 	records := recordsOf(t, e)
 	clk := clock.NewManual(apiEpoch)
-	rec, closer, err := buildRecorder(t.Context(), osEnv(e), clk, ids.New(clk, nil), records)
+	rec, closer, err := buildRecorder(t.Context(), osEnv(e), clk, ids.New(clk, nil), records, nil)
 	if err != nil || rec == nil {
 		t.Fatalf("recorder %v, error %v", rec, err)
 	}
@@ -103,7 +103,7 @@ func sfGatewayWorld(t *testing.T) (envMap, reconstruct.TenantDBs, *orchestratorR
 func sfBuildGateway(t *testing.T, e envMap, records reconstruct.TenantDBs, rec *orchestratorRecorder, runner turnRunner) (*gatewayService, []string, error) {
 	t.Helper()
 	clk := clock.NewManual(apiEpoch)
-	return buildGatewaySurface(t.Context(), osEnv(e), clk, ids.New(clk, nil), records, rec, runner, (&failures{}).report)
+	return buildGatewaySurface(t.Context(), osEnv(e), clk, ids.New(clk, nil), records, nil, rec, runner, (&failures{}).report)
 }
 
 // None of the gateway's settings: a plain gap (Components.Gateway nil names it), no extra line, no error.

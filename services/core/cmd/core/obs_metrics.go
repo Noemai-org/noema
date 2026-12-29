@@ -42,6 +42,8 @@ type obsMetrics struct {
 	attempts *alerting.Attempts
 	// outage is the signing-outage port the writers report to (SEC-24, A2401); nil reports nothing. It is set once by buildComponentsWith, before any writer is built.
 	outage signoutage.Port
+	// built are the appenders made through appender, so that setOutage can give the port to those built before it existed (the orchestrator's Recorder is built first: its key signs the summary).
+	built []*chain.Appender
 }
 
 // outagePort is the port a writer reports a signing refusal to, or nil. A nil obsMetrics has none.
@@ -103,8 +105,21 @@ func (o *obsMetrics) appender(a *chain.Appender) *chain.Appender {
 	if o != nil && a != nil {
 		a.Observe = o.recordAppend
 		a.Outage = o.outage
+		o.built = append(o.built, a)
 	}
 	return a
+}
+
+// setOutage gives the signing-outage port to the process's metrics and to every appender already built through them. It is called once while the composition is built, before any request is served
+// (the appenders are not read concurrently yet). A nil port changes nothing.
+func (o *obsMetrics) setOutage(p signoutage.Port) {
+	if o == nil || p == nil {
+		return
+	}
+	o.outage = p
+	for _, a := range o.built {
+		a.Outage = p
+	}
 }
 
 // attach makes a gate's counter live (it was NO SOURCE). A failure is a defect of the sources list and stops the composition: a zero must never be shown for a source that is not there.

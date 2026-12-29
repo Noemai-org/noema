@@ -63,7 +63,7 @@ func orchEnv(d orchDirs, maxActive string) Env {
 func build(t *testing.T, env Env, records reconstruct.TenantDBs) (*orchestratorRecorder, func(), error) {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC))
-	return buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records)
+	return buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records, nil)
 }
 
 // With none of the settings there is no Recorder and no error: the slice is not composed and /readyz says so (the state of today).

@@ -114,7 +114,7 @@ func (w *wireWorld) reader(t *testing.T) (InvestigationReader, func()) {
 		t.Fatal(err)
 	}
 	clk := clock.NewManual(apiEpoch)
-	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records)
+	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records, nil)
 	if err != nil || rec == nil {
 		t.Fatalf("recorder %v, %v", rec, err)
 	}

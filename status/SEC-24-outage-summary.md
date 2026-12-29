@@ -157,3 +157,35 @@ Also tried: a group-writable login file and a symlinked one (both refused), a tr
 ## Pre-work for the next agent
 - Exact next step: a `deploy/` PR that mounts the `orchestrator_rw__<tenant>` login file at a path and sets `NOEMA_SIGNING_OUTAGE_DSN_DIR` and `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS=10000` on the core only.
 - Do not touch: migration 0237 here (it lives in #1797).
+
+
+---
+
+# Session 2026-12-29 · SEC-24 (the silent appenders report to the tracker)
+
+## Session summary
+- Built (STACKED ON [#2020](https://github.com/Noemai-org/noema/pull/2020), A2381): the ten Record appenders of `cmd/core` that were named in `obs06_wiring_test.go` as "not plumbed" are now built through `obsMetrics.appender`, so each reports a signing refusal to the tracker's port and its append is timed with the others: the Evidence adapter's and the held-evidence seal's (`compose_evidence_adapter.go`, `compose_held_evidence.go`), the Evidence recorder (`compose_evidence_recorder.go`), the explainer, the confirmation route, the Trust recorder-facts freeze row, the Outcome watch (its writer and the exposure driver), the pack set's `PACK_LOADED`, the Input Gateway and the orchestrator's investigation store. The eight classes of the brief are these ten files (evidence is three of them).
+- The orchestrator's Recorder is built before the tracker (its key signs the summary), so its appender cannot have the port when it is made. `obsMetrics.setOutage` keeps every appender made through the metrics and gives them the port when it is set, so an appender is given the port whether it was built before or after it.
+- Each builder gets the process's metrics in the way its neighbours do: a field (`explainerIn.Obs`, `exposureIn.Obs`, `packSetsIn.Obs`, `evidenceFromTrust.Obs`, `heldEvidenceIn.Obs`, `Components.Obs`, which is not a component `/readyz` names and is listed so in `wire_readiness_test.go`) or a parameter named `procObs` (`buildRecorder`, `buildEvidenceRecorder`, `buildConfirmationRoute`, `buildGateway*`).
+- The allowlist in `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` keeps one entry, the tracker's own summary appender (it reports to nobody on purpose). No test was weakened; `TestTheCompositionHandsTheMetricsToEveryCallSite` gained the new hand-offs as ratchet strings.
+- Red `87a2e80bc` (first failing assertion: `compose_confirmations.go builds a chain.Appender that is neither observed (Obs.appender) nor named as not observed`, ten files; red not observed in CI: queue). Then the wiring and `compose_signing_outage_appenders_test.go`.
+- Tests (REQ-AUD-001, REQ-SEC-001; INV-07, INV-29): `TestAnAppenderBuiltBeforeThePortIsGivenItWhenItIsSet`, `TestTheEvidenceRecorderAppenderReportsToThePort`, `TestTheInvestigationStoreAppenderReportsToThePortOnceItIsSet`, `TestTheExposureDriverAppenderReportsToThePort`, plus the two ratchets above.
+
+## Attack
+| Mutant (each reverted) | Killed by |
+|---|---|
+| `setOutage` does not update appenders built earlier | `TestAnAppenderBuiltBeforeThePortIsGivenItWhenItIsSet`, `TestTheInvestigationStoreAppenderReportsToThePortOnceItIsSet` |
+| the exposure driver's appender not built through the metrics | `TestTheExposureDriverAppenderReportsToThePort` |
+| the evidence recorder's appender not built through the metrics | `TestTheEvidenceRecorderAppenderReportsToThePort` |
+| the recorder-facts appender not built through the metrics | `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` |
+| the explainer is given no metrics (`explainerIn{Obs: d.Obs`) | `TestTheCompositionHandsTheMetricsToEveryCallSite` |
+| the gateway surface is given nil metrics | `TestTheCompositionHandsTheMetricsToEveryCallSite` |
+| the port never handed to the metrics (`setOutage` not called) | `TestBuildComponentsGivesTheProcessMetricsThePort` |
+- Wrong tenant: unchanged; the port answers per tenant and a tenant with no tracker is refused (`ErrNoOutageTrackerForTenant`); a refusal of an appender whose tenant has no tracker costs only the report (the signing failure is still the append's error). Replay: a retried append that signs reports again; the tracker counts per class and does not double an open outage. Clock skew: the tracker's own clock stamps the outage, not the appender's.
+- Not proved by a behaviour test (only by the source ratchet, because they need a live database or a full pack set): the confirmation route, the explainer, the pack set, the gateway, the held-evidence seal, the recorder-facts freeze row and the Evidence adapter's seal. A hand-off dropped at one of their call sites is caught by the ratchet strings; an appender that is wrapped but whose builder is never reached in a deployment is not.
+- Timing side effect: these appends now also feed `noema_record_append_ms`; the gate counters are untouched (`TestInTheComposedCoreOnlyAGateWithALiveSourceReadsAZero` passes).
+- Not run: the full `go test ./...` of other packages; CI. The `cmd/core` package passes under the local pgsodium shim apart from what is named in the PR.
+
+## Pre-work for the next agent
+- Exact next step: the `deploy/` PR that mounts the tracker's login and sets its two settings (unchanged from the section above).
+- Do not touch: migration 0237 (in [#1797](https://github.com/Noemai-org/noema/pull/1797)).

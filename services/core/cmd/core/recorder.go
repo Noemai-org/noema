@@ -92,7 +92,7 @@ func (l lookuper) Lookup(ctx context.Context, tenantID, eventID string) (investi
 // buildRecorder builds the Recorder from the three settings and the Record reader, and returns a function that closes every pool (safe to call more than once). With none of
 // the settings it returns no Recorder, a function that does nothing and no error. With some but not all, or with any that cannot be applied safely, it returns an error that
 // names the setting or the tenant, with no Recorder and no pool left open. Nothing is dialled here.
-func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs) (*orchestratorRecorder, func(), error) {
+func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, procObs *obsMetrics) (*orchestratorRecorder, func(), error) {
 	noop := func() {}
 	settings := []string{EnvOrchestratorDSNDir, EnvOrchestratorKeyDir, EnvOrchestratorKeyMaxActive}
 	given := 0
@@ -127,11 +127,12 @@ func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	inputs := investigations.ConfirmWith(lookuper{&admission.Reader{DBs: records}})
 	stores := make(map[string]*investigations.Store, len(pools))
 	for tenant, pool := range pools {
-		stores[tenant] = newStore(pool, clk, ids, ring, inputs)
+		stores[tenant] = newStore(pool, clk, ids, ring, inputs, procObs)
 	}
 	return &orchestratorRecorder{stores: stores, pools: pools, signer: ring}, closer, nil
 }
 
-func newStore(pool *pgxpool.Pool, clk clock.Clock, ids chain.IDSource, ring *signing.Ring, inputs investigations.Inputs) *investigations.Store {
-	return &investigations.Store{Pool: pool, Appender: &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{orchestratorIdentity: ring}}, Inputs: inputs}
+func newStore(pool *pgxpool.Pool, clk clock.Clock, ids chain.IDSource, ring *signing.Ring, inputs investigations.Inputs, procObs *obsMetrics) *investigations.Store {
+	// SEC-24: the investigation state appends report a signing refusal to the outage tracker (the tracker is built after this, and setOutage hands it to this appender).
+	return &investigations.Store{Pool: pool, Appender: procObs.appender(&chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{orchestratorIdentity: ring}}), Inputs: inputs}
 }

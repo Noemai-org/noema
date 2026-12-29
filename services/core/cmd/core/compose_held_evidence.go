@@ -74,6 +74,8 @@ type heldEvidenceIn struct {
 	IDs         evidenceIDs
 	// The bounds come from settings that have no default (AGENT-16): the Trust login read, the connector read, the seal and the evidence record.
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
+	// Obs is the process's metrics: the sealing appender reports a signing refusal to the outage tracker (SEC-24). Nil observes and reports nothing.
+	Obs *obsMetrics
 }
 
 // buildHeldEvidence returns, per tenant, the Evidence adapter of each held node of its set. A tenant with no held node has none. Any part that is absent is an error: a held node that is
@@ -131,7 +133,7 @@ func (in heldEvidenceIn) adapter(tenant, ref string, pack []byte, n heldNode) (o
 	clk := in.Clock
 	rec := &layer.Builder{Pool: login, Clock: clk, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout}
 	reader := &entityread.Reader{Connector: in.Src, SubjectKind: n.Kind, Entities: entities, Rec: rec, Clock: clk, ReadBy: "TRUST", ReadTimeout: in.ReadTimeout, DataSource: heldDataSource, Versions: heldVersions(in.Src)}
-	trustRec := &chain.Appender{Clock: clk, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
+	trustRec := in.Obs.appender(&chain.Appender{Clock: clk, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}})
 	return &readseal.Adapter{TenantID: tenant, TransactionSlot: n.Slot, ResourceKind: n.Kind, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Transactions: readseal.EntityReads{Reader: reader},
 		Reconciler: classifier, Sealer: &snapshot.Sealer{Rec: trustRec, Clock: clk, IDs: in.IDs}, Tx: trust, Timeout: in.SealTimeout}, nil
 }

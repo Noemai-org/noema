@@ -509,7 +509,7 @@ func TestAnInvalidStartSettingStopsTheServiceBeforeAnyPoolIsOpened(t *testing.T)
 func buildGatewayServiceForTest(t *testing.T, env Env, records reconstruct.TenantDBs) (*gatewayService, error) {
 	t.Helper()
 	clk := clock.NewManual(apiEpoch)
-	return buildGatewayService(t.Context(), env, clk, ids.New(clk, nil), records, fakeStores{by: map[string]*fakeStarter{tenA: {}}}, &fakeRunner{}, (&failures{}).report)
+	return buildGatewayService(t.Context(), env, clk, ids.New(clk, nil), records, nil, fakeStores{by: map[string]*fakeStarter{tenA: {}}}, &fakeRunner{}, (&failures{}).report)
 }
 
 // A run that finished frees its input: a redelivery of an investigation that never moved is run again, not remembered as in flight for ever.

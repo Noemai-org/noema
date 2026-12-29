@@ -102,7 +102,7 @@ func (x tenantIndex) Find(ctx context.Context, id inputgateway.Identity, request
 // gateway, a function that does nothing and no error, and /readyz says the gateway is missing. With some but not all, or any that cannot be applied, it returns an error naming
 // the setting or the tenant, no gateway and no pool left open. Nothing is dialled here. records must be the Record reader of buildRecordReader (its per-tenant record_read pools
 // serve the index, so a tenant's lookup is made by that tenant's own login); start is the orchestrator seam and must be idempotent per Turn.Input (inputgateway README).
-func buildGateway(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, start func(context.Context, inputgateway.Turn) error, packs ...func(tenantID, declared string) error) (*inputgateway.Gateway, func(), error) {
+func buildGateway(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, procObs *obsMetrics, start func(context.Context, inputgateway.Turn) error, packs ...func(tenantID, declared string) error) (*inputgateway.Gateway, func(), error) {
 	noop := func() {}
 	settings := []string{EnvEdgeDSNDir, EnvEdgeKeyDir, EnvEdgeKeyMaxActive, EnvInputHashKeyFile, EnvInputWindow, EnvInputRecordTimeout, edge.EnvMaxBody}
 	if env.Getenv(EnvEdgeDSNDir) == "" && env.Getenv(EnvEdgeKeyDir) == "" && env.Getenv(EnvEdgeKeyMaxActive) == "" && env.Getenv(EnvInputHashKeyFile) == "" &&
@@ -155,7 +155,7 @@ func buildGateway(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSou
 	}
 	recorders := make(map[string]inputgateway.Recorder, len(pools))
 	indexes := make(map[string]inputgateway.Index, len(pools))
-	appender := &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{edgeIdentity: ring}}
+	appender := procObs.appender(&chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{edgeIdentity: ring}})
 	for tenant, pool := range pools {
 		read, ok := readers.pools[tenant]
 		if !ok {

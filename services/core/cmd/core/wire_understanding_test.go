@@ -627,7 +627,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 	clk := clock.NewManual(apiEpoch)
 	records, closeRecords, err := buildRecordReader(t.Context(), env)
 	must(t, err)
-	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records)
+	rec, closeRec, err := buildRecorder(t.Context(), env, clk, ids.New(clk, nil), records, nil)
 	must(t, err)
 	t.Cleanup(func() { closeRec(); closeRecords() })
 	parts, err := buildUnderstanding(env, clk, rec, undTurnAdmissions{spoken: more[undSpokenTurn] != ""})

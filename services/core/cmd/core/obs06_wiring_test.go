@@ -230,7 +230,13 @@ func TestTheCompositionHandsTheMetricsToEveryCallSite(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
 		"compose.go": {"d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))", "d.Obs.interpreter(und.Interpreter)", "d.Obs.compilerWrap()", "d.Obs.writeSeam(surfSeams.Write)", "Obs: d.Obs}, seams) // the Outcome verifier",
-			"Readers: readers, Obs: d.Obs}", "Log: c.AccessLog, Obs: d.Obs})", "trustWiringIn{Env: env, Clock: clk, Obs: d.Obs", "startRecordObserver(ctx, env, d.Obs, c, logger)"},
+			"Readers: readers, Obs: d.Obs}", "Log: c.AccessLog, Obs: d.Obs})", "trustWiringIn{Env: env, Clock: clk, Obs: d.Obs", "startRecordObserver(ctx, env, d.Obs, c, logger)",
+			// SEC-24 (A2381): the appenders that report a signing refusal to the outage tracker are handed the metrics here.
+			"buildRecorder(ctx, env, clk, ids, records, d.Obs)", "buildEvidenceRecorder(ctx, env, clk, ids, d.Obs)", "logger, d.StandingStart, d.RouteStart, d.Obs, &c)", "ev.Obs = d.Obs", "Refusals: parts.Refusals, Obs: d.Obs}, orch", "c := Components{Obs: d.Obs, SigningOutage: outagePort,", "d.Obs.setOutage(outagePort)"},
+		"compose_explainer.go":              {"explainerIn{Obs: d.Obs,"},
+		"compose_surfaces.go":               {"buildGatewaySurface(ctx, env, clk, ids, c.Records, c.Obs, rec,"},
+		"compose_packset_wire.go":           {"Timeout: timeout, Obs: in.Obs})"},
+		"compose_evidence_adapter.go":       {"Log: c.AccessLog, Obs: ev.Obs}", "c.Understanding.SealTimeout, ev.Obs"},
 		"compose_writepath.go":              {"Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}"},
 		"compose_trust_wiring.go":           {"Facts: in.Facts, Obs: in.Obs"},
 		"execution_side.go":                 {"s.Obs.controller(observed)", "s.Obs.appender(&chain.Appender{"},

@@ -26,7 +26,7 @@ func evSettings(t *testing.T) envMap {
 func evBuild(t *testing.T, e envMap) (interface{}, error) {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC))
-	rec, closer, err := buildEvidenceRecorder(context.Background(), osEnv(e), clk, ids.New(clk, nil))
+	rec, closer, err := buildEvidenceRecorder(context.Background(), osEnv(e), clk, ids.New(clk, nil), nil)
 	if closer != nil {
 		t.Cleanup(closer)
 	}

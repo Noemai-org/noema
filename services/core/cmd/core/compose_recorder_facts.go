@@ -84,7 +84,7 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, ro
 	freeze := trustport.NewFreezeRow(trustport.FreezeRowConfig{
 		Begin:    begin,
 		Reads:    recordReadsOf(in.RecordReads),
-		Appender: &chain.Appender{Clock: in.Clock, IDs: ids.New(in.Clock, nil), Signers: map[string]chain.Signer{trustRecordIdentity: ring}},
+		Appender: in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: ids.New(in.Clock, nil), Signers: map[string]chain.Signer{trustRecordIdentity: ring}}),
 	})
 	steps, err := trustport.NewSealedSteps(trustport.SealedStepsConfig{Mapping: ti.Mapping, Payloads: payloads, Reconciler: inputs.Reconciler, Freeze: freeze})
 	if err != nil {

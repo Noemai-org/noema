@@ -54,6 +54,8 @@ type evidenceAdapterIn struct {
 	Circuits *circuitLimits
 	// Log takes the start-up line that says the reads have no circuit; nil writes none.
 	Log *slog.Logger
+	// Obs is the process's metrics: the Trust appender the adapter seals with reports a signing refusal to the outage tracker (SEC-24). Nil observes and reports nothing.
+	Obs *obsMetrics
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is
@@ -100,7 +102,7 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	if circuits == nil { // the pack names no read capability: the reads are made, and the process says that nothing guards them (SR2 on noema#1548)
 		warnNoCircuit(in.Log, circuitSideReads, circuitPartReads)
 	}
-	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
+	trustRec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}})
 	out := tenantEvidence{}
 	for _, src := range sources {
 		trust := in.Trust[src.TenantID]
@@ -180,6 +182,8 @@ type evidenceFromTrust struct {
 	Held heldEvidenceIn
 	// Gate is the ports Trust itself refuses a request with (UND-07); empty while Trust is not built, and it then changes nothing.
 	Gate evidenceGate
+	// Obs is the process's metrics, for the appenders the adapters seal with (SEC-24: a signing refusal reaches the outage tracker); nil observes and reports nothing.
+	Obs *obsMetrics
 }
 
 // composeEvidenceAdapters builds Ports.Evidence from the settings and the parts above. With no adapter settings it does nothing (A1000 names that gap). A bound that is given but invalid stops
@@ -203,7 +207,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 		}
 		return recorderSettingMS(env, name)
 	}
-	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits, Log: c.AccessLog}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits, Log: c.AccessLog, Obs: ev.Obs}
 	if in.Versions, err = versionsFrom(env.Getenv, c.AccessLog); err != nil {
 		return err
 	}
@@ -236,7 +240,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 // names the setting; an absent one is a named gap.
 func composeHeldEvidence(env Env, clk clock.Clock, gen evidenceIDs, evRec injection.Recorder, ev evidenceFromTrust, base orchestrator.Evidence, c *Components) error {
 	in := ev.Held
-	in.Clock, in.IDs, in.Trust, in.Signer, in.SealTimeout = clk, gen, ev.Logins, ev.Signer, c.Understanding.SealTimeout
+	in.Clock, in.IDs, in.Trust, in.Signer, in.SealTimeout, in.Obs = clk, gen, ev.Logins, ev.Signer, c.Understanding.SealTimeout, ev.Obs
 	in.Evidence, _ = evRec.(tenantInjectionRecorder)
 	var gaps []string
 	for _, b := range []struct {

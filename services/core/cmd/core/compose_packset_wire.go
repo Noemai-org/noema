@@ -28,6 +28,7 @@ type packSetsIn struct {
 	Tenants []string
 	Signers map[string]chain.Signer // the Record signers by emitter identity; PACK_LOADED is written as trustRecordIdentity
 	Timeout time.Duration           // the deadline of each tenant's build
+	Obs     *obsMetrics             // the process's metrics: PACK_LOADED reports a signing refusal to the outage tracker (SEC-24); nil reports nothing
 }
 
 // errPackSetBuild is the fixed text of a build whose inputs are not all there; it names no value.
@@ -46,7 +47,7 @@ func buildPackSets(ctx context.Context, in packSetsIn) (map[string]packset.Set, 
 	if in.Timeout <= 0 || in.Clock == nil || len(in.Pools) == 0 {
 		return nil, fmt.Errorf("%w: the deadline, the clock and the Trust logins are required", errPackSetBuild)
 	}
-	app := &chain.Appender{Clock: in.Clock, IDs: ids.New(in.Clock, nil), Signers: in.Signers}
+	app := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: ids.New(in.Clock, nil), Signers: in.Signers})
 	rec := packLoadedRecorder{begin: trustBegin(in.Pools), app: app}
 	bindings := tenantPackBindings(in.Pools)
 	out := map[string]packset.Set{}
@@ -126,5 +127,5 @@ func wirePackSets(in trustWiringIn, timeout time.Duration, timeoutGiven bool) (m
 		return nil, fmt.Errorf("%w: missing %s", errPackSetBuild, strings.Join(missing, ", "))
 	}
 	return buildPackSets(context.Background(), packSetsIn{Env: in.Env, Clock: in.Clock, Pools: in.Pools, Tenants: in.Tenants,
-		Signers: map[string]chain.Signer{trustRecordIdentity: ring}, Timeout: timeout})
+		Signers: map[string]chain.Signer{trustRecordIdentity: ring}, Timeout: timeout, Obs: in.Obs})
 }
