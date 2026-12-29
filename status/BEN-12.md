@@ -739,6 +739,9 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 ||||||| merged common ancestors
 ||||||||| e906b0cec
 =========
+||||||| merged common ancestors
+||||||||| f435dfd68
+=========
 ---
 
 # Session 2026-12-28 · BEN-12 (IO findings pass, #1675)
