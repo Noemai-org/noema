@@ -166,3 +166,18 @@ Still named `NOT_EVALUATED` (11): INV-01, 10, 11, 14, 21, 22, 24, 29, 30, 35, 36
 - The `g3-hidden` Environment (restricted to `main`, you as required reviewer, the secret) and the fingerprints are the Founder's; this PR never sees a seed.
 - [#1917](https://github.com/Noemai-org/noema/pull/1917)'s INV-09 test needs the same strengthening as INV-32 (owner: [#1917](https://github.com/Noemai-org/noema/pull/1917)).
 - The 11 invariants above stay `NOT_EVALUATED`.
+
+
+## 29 Dec 2026 (BO1): the executor and the fingerprint guard
+
+| item | what | where |
+|---|---|---|
+| Executor source | the runner already on `main` (`python -m benchmark.runner --suite DIR --out DIR`, exit 3 = not run, no access) takes a generator-written suite; the structured-request driver is [#1920](https://github.com/Noemai-org/noema/pull/1920), the stack wiring is [#1588](https://github.com/Noemai-org/noema/pull/1588) (BO2; its branch moved to `46e214b61`, not merged here: it is 230 files and the hidden layer needs none of its code). BO1 built only the glue: `benchmark/hidden/execute.py` | `execute.run_scenarios`: no argument file or runner exit 3 = `NOT_EVALUATED`; exit 0 or 1 = `RAN`; an argument naming the held-out set or the oracle = `REFUSED`; else `FAILED`. The runner's output is dropped, so no scenario name can leave. Base stays `main`; no "STACKED ON" line |
+| Guard | `verdict --ledger` (default `status/G3.md`) | the run counts only if `final`, fingerprint committed once as `final`, never as `practice`; else `DOES_NOT_COUNT <reason>`, exit 1 |
+| Real fingerprint | `final` line committed by the Founder in [#1983](https://github.com/Noemai-org/noema/pull/1983) | BO1 cannot check it against the secret; the Founder runs the `fingerprint` command in `status/G3.md` |
+
+Tests: red `f3b5bd2d5` (11 local failures), green `62afd75e6`; red `1bdd9aace`, green after it. Hand mutants caught: practice check removed, kind check removed, guard call removed, not-committed check removed, exit 3 mapped to `RAN`. "red not observed in CI: queue" (A770).
+
+Tried to break it: made a practice-kind run, and a final-kind run carrying the practice fingerprint, count (refused, tests above); listed one fingerprint under both kinds and twice (refused); ran with the ledger missing (refused); read a scenario name from the executor result (the fake runner's output holds a marker id, the result never does).
+
+Not done, OPEN: (1) a composed stack with the canary build behind the runner's arguments, and the scoring of both runs into totals; `canary-run` is not wired to `execute` (its step text is pinned in the workflow lint) and still exits 4, so no hidden run counts. Owner: BO1 with BO2 for [#1588](https://github.com/Noemai-org/noema/pull/1588); needs the Founder's `g3-hidden` run. (2) The Founder confirms the `final` fingerprint is the seed's.
