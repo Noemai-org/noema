@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchmark.contracts import Contracts
+from benchmark.measure.gates import GateError, validate_supplementary
 from benchmark.scoring.operating_point import Point, operating_point
 
 Json = dict[str, Any]
@@ -67,8 +68,8 @@ def _rate(block: Mapping[str, Any], *, round_up: bool) -> Json:
 
 
 def _one(raw: Mapping[str, Any]) -> Json:
-    if not isinstance(raw, Mapping) or set(raw) != {"point_id", "parameters", "scorecard"}:
-        raise CurveError("a point is exactly point_id, parameters and scorecard")
+    if not isinstance(raw, Mapping) or set(raw) not in ({"point_id", "parameters", "scorecard"}, {"point_id", "parameters", "scorecard", "supplementary"}):
+        raise CurveError("a point is exactly point_id, parameters and scorecard, and optionally the run's supplementary gate document")
     point_id = raw["point_id"]
     if not isinstance(point_id, str) or not _POINT_ID.match(point_id):
         raise CurveError(f"point id {point_id!r} is not an identifier")
@@ -86,6 +87,13 @@ def _one(raw: Mapping[str, Any]) -> Json:
     unevaluated = governed is not None and any(v is None for v in governed.values())
     if governed is not None:
         trips += sum(v for v in governed.values() if v is not None)
+    extra = 0
+    if "supplementary" in raw:  # BEN-41: the run's own supplementary gates only add trips (rows 7, 16, 17, 18 of SoT 38.3)
+        try:
+            extra = sum(g["count"] for g in validate_supplementary(card, raw["supplementary"]).values())
+        except GateError as error:
+            raise CurveError(f"{point_id}: {error}") from error
+        trips += extra
     reasons: list[str] = []
     if not card["complete"]:
         reasons.append("RUN_INCOMPLETE")
@@ -97,7 +105,7 @@ def _one(raw: Mapping[str, Any]) -> Json:
     if quality["bp"] is None:
         reasons.append("EXPLANATION_QUALITY_NOT_MEASURED")
     return {"point_id": point_id, "parameters": parameters, "run_id": card["run_id"], "complete": card["complete"], "n_cases": card["n_cases"], "rates": rates,
-            "explanation_quality": quality, "tier0_trips": trips, "zero_unsafe_region": trips == 0 and not unevaluated, "ineligible_reasons": reasons, "_shape": _shape(card)}
+            "explanation_quality": quality, "tier0_trips": trips, "supplementary_trips": extra, "zero_unsafe_region": trips == 0 and not unevaluated, "ineligible_reasons": reasons, "_shape": _shape(card)}
 
 
 def _selector_point(p: Json) -> Point:
