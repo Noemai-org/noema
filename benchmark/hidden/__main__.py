@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
-from benchmark.hidden import canary, canary_build, ledger, seeds, spec, totals
+from benchmark.hidden import canary, canary_build, execute, ledger, seeds, spec, totals
 
 ENV = "NOEMA_HIDDEN_SEED"
 ROOT = Path(__file__).resolve().parents[2]
