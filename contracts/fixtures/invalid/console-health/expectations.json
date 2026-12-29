@@ -61,5 +61,8 @@
   "anchoring_no_data_with_findings.json": "type",
   "chain_word_not_in_list.json": "enum",
   "record_negative_events.json": "minimum",
-  "anchoring_source_none.json": "const"
+  "anchoring_source_none.json": "const",
+  "anchoring_shown_without_voided.json": "type",
+  "anchoring_no_data_with_voided.json": "type",
+  "anchoring_voided_negative.json": "minimum"
 }

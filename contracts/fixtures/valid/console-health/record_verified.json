@@ -93,6 +93,7 @@
     "anchor": "OK",
     "anchors_read": 3,
     "findings": 0,
+    "voided": 0,
     "newest_matched_at": "2026-12-26T07:30:00Z"
   },
   "keys": {

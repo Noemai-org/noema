@@ -93,6 +93,7 @@
     "anchor": "NOT_CHECKED",
     "anchors_read": 0,
     "findings": 0,
+    "voided": 0,
     "newest_matched_at": null
   },
   "keys": {

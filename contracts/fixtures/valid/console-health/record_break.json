@@ -93,6 +93,7 @@
     "anchor": "FINDINGS",
     "anchors_read": 2,
     "findings": 2,
+    "voided": 0,
     "newest_matched_at": null
   },
   "keys": {

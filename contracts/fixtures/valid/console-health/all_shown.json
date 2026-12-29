@@ -90,6 +90,7 @@
     "anchor": null,
     "anchors_read": null,
     "findings": null,
+    "voided": null,
     "newest_matched_at": null
   },
   "keys": {
