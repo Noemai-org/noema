@@ -122,3 +122,38 @@ Local note: with the pgsodium shim, `TestAFailedAppendLosesNothingAndIsRetried/l
 
 # Session 2026-12-28 · SEC-24-outage-summary · folded
 - [#1841](https://github.com/Noemai-org/noema/pull/1841) (head `1f662782a`) was merged, with a merge commit and no rebase, into [#1797](https://github.com/Noemai-org/noema/pull/1797)'s branch `feat/TRU-RELEASE-2b-decision-members-oidc` on the Founder's order of 28 Dec 2026 (Release bundle). Further work on this task goes on that branch. Its checks and attack notes are in the 28 Dec section of `status/TRU-RELEASE-2b.md`.
+
+# Session 2026-12-29 · SEC-24 · compose the signing-outage tracker in `cmd/core` (A2401; IO)
+
+## Session summary
+- What changed (PR: the one this file travels in, STACKED ON [#1797](https://github.com/Noemai-org/noema/pull/1797), which carries migration 0237 as edited by A2390a): `cmd/core/compose_signing_outage.go` builds one `record/outage.Tracker` for each tenant (`signingOutagePort`, a `signoutage.Port` that routes by tenant and refuses a tenant with no login, `ErrNoOutageTrackerForTenant`). Settings: `NOEMA_SIGNING_OUTAGE_DSN_DIR` (one file per tenant, the tenant's own `orchestrator_rw__<tenant>` login, read through the checked secret reader `loginPools`/`keyfiles`: a regular file you own, mode 0400, no link) and `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS` (`Tracker.Timeout`, no default). Neither set: no tracker, nothing changes. One without the other, an invalid value, no orchestrator key ring, or a login that is not the tenant's `orchestrator_rw` login: the core refuses, naming the setting and never a value, login or password.
+- The one small wiring commit: `buildComponentsWith` builds the port after the orchestrator Recorder (its key ring signs the summary as `core-workflows`; `orchestratorRecorder.signer`), keeps it on `Components.SigningOutage` and on the process's metrics; `obsMetrics.appender`, the decision writer's configuration (`wire_decisions.go`, and `RecorderConfig.Outage` in `orchestrator/portadapters/trust`, one field and its pass-through) and each Execution controller (`Outage`, which the sweeper's `Recover` settles through) take it from there.
+- INV-29: the login is the orchestrator's, the database grants EXECUTE on the five functions to `orchestrator_rw` alone and gives it no privilege on the table (migration 0237 as edited in #1797), the model service has no database login, and `TestTheModelServiceNeverSeesTheTrackersSettingsOrLogin` finds no mention of the settings, `signing_outage_` or `orchestrator_rw` under `services/model` and none in the model's Compose service. A2401 said "INSERT-only on its own summary table": the built form is stricter (no table privilege at all; only the five functions).
+- Founder's value: `Tracker.Timeout` 10 s (A2401) is configuration, `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS=10000`; it is in no code and in no deployment file in this PR.
+- Red `d373e45d9` (does not build: undefined `signingOutagePort`, `buildSigningOutage` ...; first failing assertion once it builds: `TestAnUnsetTimeoutRefusesToStartTheTracker`), green `compose_signing_outage.go` commit; red `wire` commit (does not build: `RecorderConfig.Outage`, `Components.SigningOutage`, `obsMetrics.outage`), green adapter commit, then the wiring commit. "red not observed in CI: queue" (A770).
+- The inventory guard `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed` names `compose_signing_outage.go` as not observed, with its reason (the tracker's own summary appender reports to nobody on purpose). `wire_readiness_test.go` lists `SigningOutage` as not a component /readyz names (the core serves without it, as before).
+- Tests (REQ-AUD-001, REQ-SEC-001, REQ-SEC-004, REQ-SEC-009; INV-07, INV-12, INV-29, AGENT-16): `cmd/core/compose_signing_outage_test.go`, `compose_signing_outage_wire_test.go`, `orchestrator/portadapters/trust/recorder_outage_test.go`.
+
+## Attack
+| Mutant (each reverted) | Killed by |
+|---|---|
+| a default of 10 s when the timeout is unset | `TestAnUnsetTimeoutRefusesToStartTheTracker`, `TestTheComponentsHoldTheTrackerOnlyWithTheOrchestratorsKeys` |
+| the setting ignored (a fixed 10 s) | `TestTheTimeoutIsTheSettingsAndEachTenantHasItsOwnTracker` (2500 ms case) |
+| no check of the login name | `TestOnlyTheOrchestratorLoginOfTheTenantIsAccepted` (no user, a reader) |
+| the check names the group only (another tenant's login accepted) | same test ("another tenant") |
+| a tenant with no login is answered with another tenant's tracker | `TestATenantWithNoLoginHasNoTrackerAndNothingIsCounted` |
+| the tracker's own appender reports to a port | `TestTheTimeoutIsTheSettingsAndEachTenantHasItsOwnTracker` |
+| appender, controller, decision writer not given the port | `TestAnAppenderBuiltThroughTheMetricsReportsToThePort`, `TestTheDecisionWriterAndEveryControllerAreGivenThePort` |
+| the metrics never given the port | `TestBuildComponentsGivesTheProcessMetricsThePort` (first run of this mutant survived; the test was added) |
+| a signer-less tracker accepted | `TestATrackerWithoutTheOrchestratorSignerIsRefused` |
+Also tried: a group-writable login file and a symlinked one (both refused), a trust/execution/emitter/reader/superuser login in the file (refused), a malformed tenant file name (refused by `loginPools`), the same login in two tenants' files (refused by `loginPools`), a timeout of `0`, `-5`, `10s`, `1.5`, ` 10000` and an overflow (all refused and never echoed).
+
+## Not built, and why
+- The login itself and its mount in the deployment (`deploy/compose/postgres/init.sh`, `deploy/compose/bench-stack.yml`, `netcheck/profiles.py`): `deploy/` is outside this PR's paths and needs its own PR with SR's read and the Founder's provisioning (A2401). Until then no deployment sets the two settings, so no deployment reports an outage.
+- The appenders that do not go through `Obs.appender` (evidence, explainer, confirmation, recorder-facts, outcome-watch, pack set, gateway, the orchestrator's investigations) do not report; each is named in `obs06_wiring_test.go` as not observed. Trust's grant issuer and the decision writer do report (via `RecorderConfig.Outage`).
+- A tracker per tenant means a connection pool per tenant for it; if the dedicated login is the same orchestrator login the Recorder uses, the database sees two pools of one login.
+- Real pgsodium (CI only): `record/outage` `TestAFailedAppendLosesNothingAndIsRetried/lie` fails locally under the shim, as before.
+
+## Pre-work for the next agent
+- Exact next step: a `deploy/` PR that mounts the `orchestrator_rw__<tenant>` login file at a path and sets `NOEMA_SIGNING_OUTAGE_DSN_DIR` and `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS=10000` on the core only.
+- Do not touch: migration 0237 here (it lives in #1797).

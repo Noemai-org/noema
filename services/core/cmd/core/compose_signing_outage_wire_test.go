@@ -4,11 +4,13 @@ package main
 // signs is given its port: the chain appenders built through the process's metrics, Trust's decision writer and the Execution controllers (whose sweeper settles). Keys and DSNs are SYNTHETIC.
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -108,5 +110,35 @@ func TestTheComponentsHoldTheTrackerOnlyWithTheOrchestratorsKeys(t *testing.T) {
 		t.Fatalf("the core started the tracker with its timeout unset: %v", err)
 	} else if closer != nil {
 		closer()
+	}
+}
+
+// The port reaches the writers through the process's metrics: buildComponentsWith sets it there before any writer is built. (Mutant: the line that sets it is dropped and every writer reports to nobody.)
+func TestBuildComponentsGivesTheProcessMetricsThePort(t *testing.T) {
+	rd, _ := dsnDir(t, map[string]string{"ten_aa": synthDSN("record_read_aa")})
+	o := newOrchDirs(t, "ten_aa")
+	out, _ := dsnDir(t, map[string]string{"ten_aa": outageLogin("ten_aa")})
+	e := envMap{EnvRecordReadDSNDir: rd, EnvOrchestratorDSNDir: o.dsn, EnvOrchestratorKeyDir: o.keys, EnvOrchestratorKeyMaxActive: "2", EnvReadTimeoutMS: "2000",
+		EnvSigningOutageDSNDir: out, EnvSigningOutageTimeoutMS: "10000"}
+	clk := clock.NewManual(time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC))
+	d := productionDeps()
+	d.Obs = testObsWithOutage(t, nil)
+	c, _, closer, err := buildComponentsWith(t.Context(), Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, clk, ids.New(clk, nil), discardLog(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer()
+	if c.SigningOutage == nil || d.Obs.outagePort() != signoutage.Port(c.SigningOutage) {
+		t.Fatalf("the metrics' port is %v, want the components' tracker", d.Obs.outagePort())
+	}
+	// with no tracker settings the metrics hold no port at all
+	d2 := productionDeps()
+	d2.Obs = testObsWithOutage(t, nil)
+	delete(e, EnvSigningOutageDSNDir)
+	delete(e, EnvSigningOutageTimeoutMS)
+	if _, _, closer2, err := buildComponentsWith(t.Context(), Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, clk, ids.New(clk, nil), discardLog(), d2); err != nil || d2.Obs.outagePort() != nil {
+		t.Fatalf("no settings: %v, port %v", err, d2.Obs.outagePort())
+	} else {
+		closer2()
 	}
 }
