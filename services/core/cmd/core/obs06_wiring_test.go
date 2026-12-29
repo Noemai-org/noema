@@ -192,17 +192,7 @@ func TestTheRecordObserverStartsWithTheProcessAndAFailedReadIsNeverAZero(t *test
 func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
 	t.Parallel()
 	notObserved := map[string]string{
-		"compose_confirmations.go":     "the confirmation route's Record writes: not on the §48 hot path; not plumbed (status/OBS-06.md, NOT TIMED)",
-		"compose_evidence_adapter.go":  "the Evidence adapter's appends: not plumbed",
-		"compose_evidence_recorder.go": "the Evidence recorder's appends: not plumbed",
-		"compose_explainer.go":         "the explainer's appends: not plumbed",
-		"compose_held_evidence.go":     "the held-evidence appends: not plumbed",
-		"compose_outcomewatch.go":      "the Outcome watch sweep's appends: a background sweep, not a request stage; not plumbed",
-		"compose_packset_wire.go":      "the pack set's appends: not plumbed",
-		"compose_signing_outage.go":    "the signing-outage tracker's own summary append: it reports to nobody on purpose (a tracker that reported to itself would count its own retries as refused work, SEC-24)",
-		"compose_recorder_facts.go":    "the Trust recorder-facts appends: not plumbed",
-		"recorder.go":                  "the orchestrator's investigation state appends: not plumbed",
-		"wire_gateway.go":              "the Input Gateway's appends: not plumbed",
+		"compose_signing_outage.go": "the signing-outage tracker's own summary append: it reports to nobody on purpose (a tracker that reported to itself would count its own retries as refused work, SEC-24)",
 	}
 	re := regexp.MustCompile(`chain\.Appender\{`)
 	files, _ := filepath.Glob("*.go")
