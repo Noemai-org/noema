@@ -550,6 +550,16 @@ class WorkflowTerms(unittest.TestCase):
         for text in ('"INVESTIGATION_OPEN"', '"INVESTIGATION_STEP_FAILED"', '"ESCALATED"'):
             self.assertEqual(words_in(GO, f"package x\n\nvar a = {text}\n", {**WORK_CONFIG, "workflow_allowed": config["workflow_allowed"]}), [])
 
+    def test_the_two_metric_names_the_sot_fixes_are_allowed_and_a_lookalike_is_not(self) -> None:
+        """OBS-01 (SoT 49, A1859's reading): the SoT fixes `noema_escalation_total` and `noema_case_deduplicated_total` as metric names. Those two exact strings are allowed; no word of them is, and nothing near them is."""
+        config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
+        cfg = {**WORK_CONFIG, "workflow_allowed": config["workflow_allowed"]}
+        for name in ("noema_escalation_total", "noema_case_deduplicated_total"):
+            self.assertEqual(words_in(GO, f'package x\n\nvar a = "{name}"\n', cfg), [], name)
+        for name in ("noema_escalation_total_x", "noema_escalations_total", "noema_case_total", "noema_complaint_total", "noema_queue_depth"):
+            self.assertNotEqual(words_in(GO, f'package x\n\nvar a = "{name}"\n', cfg), [], name)
+        self.assertEqual(words_in(GO, "package x\n\nvar caseID = 1\n", cfg), ["case"], "a name is still a finding")
+
 
 class SeededKind(unittest.TestCase):
     """A1407: the workflow words are recorded once, at the counts of that day, and only fall from then on. The base's own baseline is the judge, not the file in the working tree."""
