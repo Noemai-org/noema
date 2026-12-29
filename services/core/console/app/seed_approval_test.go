@@ -162,3 +162,13 @@ func TestApprovedWithNoVerdictIsNeverVerifiedAndBothOverloadsAnswer(t *testing.T
 		t.Errorf("both overloads should list the tenant's approvals, got %d and %d", n5, n3)
 	}
 }
+
+// The System health seeds of the control port work on the database the dashboard's set is planted in (the stack's own order): a connector, an expired one, a failover of the Record and an acknowledged write.
+func TestHealthSeedsOfTheControlPortAreSeedable(t *testing.T) {
+	_, _, ctl := controlWorld(t)
+	for _, q := range []string{"what=connector", "what=connector&state=expired", "what=failover", "what=acknowledged"} {
+		if code, body := post(t, ctl+"/health-seed?"+q); code != http.StatusOK {
+			t.Errorf("health-seed?%s: %d %s", q, code, body)
+		}
+	}
+}
