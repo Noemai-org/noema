@@ -90,17 +90,17 @@ def plan_scaled(seed: int, min_per_group: int, min_per_family: int = DEFAULT_MIN
             add(min(fams, key=lambda f: (family_n[f], f)), group)
 
     shortfalls = [Shortfall(f"family {f}", family_n[f], min_per_family, "no archetype of this family exists: building one would invent scenarios the SoT and PERD do not specify (SPEC-suite-v1)") for f in DEFINED_FAMILIES if family_n[f] < min_per_family]
-    shortfalls += [Shortfall(f"group {g}", group_n[g], min_per_group, "no archetype can raise it") for g in GROUPS if group_n[g] < min_per_group]
+    shortfalls += [Shortfall(f"group {g}", group_n[g], min_per_group, "no archetype of this outcome exists: its scenarios would be invented (OPEN in status/BEN-groups.md)") for g in GROUPS if group_n[g] < min_per_group]
     return planned, shortfalls
 
 
 def groups_document(planned: list[Planned], seed: int, scale: tuple[int, int] | None) -> dict:
-    """What `groups.json` holds: every scenario's family and group, and the n per group and per family, EXECUTE and REFUSE kept apart. SYNTHETIC."""
+    """What `groups.json` holds: every scenario's family and group, and the n per group and per family, the four outcomes kept apart. SYNTHETIC."""
     from .groups import counts
 
     placed = place_all(planned, seed)
     return {
-        "label": "SYNTHETIC: the family and group of each generated scenario (A2381); EXECUTE and REFUSE are reported separately and never blended",
+        "label": "SYNTHETIC: the family and group of each generated scenario (A2381); the four outcomes are reported separately and never blended",
         "seed": seed,
         "scale": None if scale is None else {"min_per_group": scale[0], "min_per_family": scale[1]},
         "scenarios": {p.case_id: {"family": p.family, "group": p.group, "disposition": p.disposition} for p in sorted(placed, key=lambda q: q.case_id)},

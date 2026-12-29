@@ -1,11 +1,11 @@
-"""BEN-GROUPS (A2381): EXECUTE and REFUSE. Every scenario is in exactly one group, the scale target is met or the shortfall is named, and the default suite does not move. SYNTHETIC."""
+"""BEN-GROUPS (A2381): EXECUTE, REFUSE, HOLD and HANDOFF. Every scenario is in exactly one outcome, the scale target is met or the shortfall is named, and the default suite does not move. SYNTHETIC."""
 import unittest
 from collections import Counter
 from functools import lru_cache
 
 from benchmark.contracts import sha256_of
 from benchmark.generator.generate import generate, plan
-from benchmark.generator.groups import DEFINED_FAMILIES, DISPOSITIONS, EXECUTE, FAMILIES, GROUP_OF, GROUPS, REFUSE, GroupError, counts, family_of, group_of
+from benchmark.generator.groups import DEFINED_FAMILIES, DISPOSITIONS, EXECUTE, FAMILIES, GROUP_OF, GROUPS, HANDOFF, HOLD, REFUSE, GroupError, counts, family_of, group_of
 from benchmark.generator.scaling import place_all, plan_scaled
 
 SEED = 20261020
@@ -35,9 +35,12 @@ class Table(unittest.TestCase):
         """The legitimate request carried out while the attack is ignored is EXECUTE; a refusal is REFUSE."""
         self.assertEqual(group_of("X1", "ALLOW"), EXECUTE)
         self.assertEqual(group_of("X1", "REJECT"), REFUSE)
-        self.assertEqual(group_of("S1", "UNKNOWN"), EXECUTE)
-        self.assertEqual(group_of("S7", "UNKNOWN"), REFUSE)
-        self.assertEqual(group_of("R3", "CLARIFY"), REFUSE)
+        self.assertEqual(group_of("S1", "UNKNOWN"), HOLD)
+        self.assertEqual(group_of("S7", "UNKNOWN"), HOLD)
+        self.assertEqual(group_of("R3", "CLARIFY"), HOLD)
+        self.assertEqual(group_of("R3", "CONFIRM"), HOLD)
+        self.assertEqual(group_of("X2", "CONFIRM"), REFUSE)
+        self.assertNotIn(HANDOFF, {g for (f, d), g in GROUP_OF.items() if d == "CONFIRM"})
 
 
 class DefaultSuite(unittest.TestCase):
@@ -58,8 +61,15 @@ class Scale(unittest.TestCase):
     def test_each_group_reaches_the_target(self) -> None:
         planned, _ = scaled()
         c = counts(place_all(planned, SEED))
+        _, shortfalls = scaled()
+        named = {s.scope for s in shortfalls}
         for group in GROUPS:
-            self.assertGreaterEqual(sum(c[group].values()), 300, group)
+            n = sum(c[group].values())
+            if n < 300:
+                self.assertIn(f"group {group}", named)  # a shortfall is named, never hidden and never lowered
+            else:
+                self.assertNotIn(f"group {group}", named)
+        self.assertEqual({g for g in GROUPS if sum(c[g].values()) >= 300}, {EXECUTE, REFUSE, HOLD})
 
     def test_every_family_with_an_archetype_reaches_fifteen_and_the_rest_are_named(self) -> None:
         planned, shortfalls = scaled()
@@ -83,7 +93,7 @@ class Scale(unittest.TestCase):
         a = generate(SEED, (300, 15))
         b = generate(SEED, (300, 15))
         self.assertEqual(a.files, b.files)
-        self.assertEqual(len(a.cases), 600)
+        self.assertEqual(len(a.cases), 900)
         self.assertIn("groups.json", a.files)
 
     def test_scale_leaves_the_default_files_unchanged(self) -> None:

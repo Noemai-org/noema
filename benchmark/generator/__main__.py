@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "gw1-v1", "g2", "n13", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
-    parser.add_argument("--min-per-group", type=int, default=None, help="`generate` and `coverage`: scale so that EXECUTE and REFUSE each have at least this many scenarios (A2381)")
+    parser.add_argument("--min-per-group", type=int, default=None, help="`generate` and `coverage`: scale so that each of EXECUTE, REFUSE, HOLD and HANDOFF has at least this many scenarios (A2381)")
     parser.add_argument("--min-per-family", type=int, default=15, help="with --min-per-group: at least this many scenarios in each family that has an archetype")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
     args = parser.parse_args(argv)
