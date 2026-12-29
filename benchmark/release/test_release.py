@@ -44,7 +44,7 @@ class Build(unittest.TestCase):
     def test_promotion_reasons_follow_the_scorecard_and_the_replay(self) -> None:
         """REL-03: a promotion without a passing scorecard and replay is refused."""
         self.assertEqual(made()["promotion"], {"allowed": True, "reasons": []})
-        cases = {
+        cases: dict[str, tuple[Json, Json]] = {
             "incomplete": ({**CARD, "complete": False}, REPLAY),
             "tier0": ({**CARD, "tier0": {"all_zero": False}}, REPLAY),
             "tier0_missing": ({"complete": True}, REPLAY),
@@ -90,10 +90,10 @@ class Release(unittest.TestCase):
             asked.append((key_id, digest, signature))
             return True
 
-        for path in (("versions", "model"), ("scorecard", "complete"), ("replay", "verdict")):
+        for path, value in ((("versions", "model"), "tampered"), (("scorecard", "complete"), False), (("replay", "verdict"), "tampered")):
             record = made()
             record["attestation"].update(state="SIGNED", key_id="k", signature="s")
-            record[path[0]][path[1]] = "tampered" if path[1] != "complete" else False
+            record[path[0]][path[1]] = value
             with self.subTest(path=path):
                 reasons = check_release(record, verifier=verifier)
                 self.assertTrue(any("tampered" in r for r in reasons), reasons)
@@ -138,7 +138,7 @@ class Release(unittest.TestCase):
             raise RuntimeError("no key material here")
 
         self.assertTrue(check_release(record, verifier=boom))
-        self.assertTrue(check_release(record, verifier=lambda *_: "yes"))  # type: ignore[arg-type,return-value]
+        self.assertTrue(check_release(record, verifier=lambda *_: "yes"))  # type: ignore[arg-type]
 
     def test_a_missing_attestation_or_digest_is_refused(self) -> None:
         """REL-03: a record with no attestation block or no digest is refused, not crashed on."""
@@ -148,6 +148,38 @@ class Release(unittest.TestCase):
             with self.subTest(drop=drop):
                 self.assertTrue(check_release(record, verifier=None))
         self.assertTrue(check_release({}, verifier=None))
+
+
+class Cli(unittest.TestCase):
+    def test_build_prints_an_unsigned_record_and_check_never_accepts(self) -> None:
+        """REL-03: the command writes nothing, holds no key; `check` has no verifier, so it exits 3 for any record."""
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from benchmark.release.__main__ import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, doc in (("v", VERSIONS), ("s", CARD), ("r", REPLAY)):
+                path = Path(tmp) / f"{name}.json"
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                paths.append(str(path))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main(["build", "--versions", paths[0], "--scorecard", paths[1], "--replay", paths[2]]), 0)
+            record = json.loads(out.getvalue())
+            self.assertEqual(record["attestation"]["state"], "UNSIGNED")
+            rec_path = Path(tmp) / "rec.json"
+            rec_path.write_text(out.getvalue(), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as shown:
+                self.assertEqual(main(["check", str(rec_path)]), 3)
+            self.assertIn("NOT A RELEASE", shown.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["check", str(Path(tmp) / "missing.json")]), 2)
+                self.assertEqual(main(["nonsense"]), 2)
 
 
 if __name__ == "__main__":
