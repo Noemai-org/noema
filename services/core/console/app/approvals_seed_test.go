@@ -208,19 +208,21 @@ func (w *world) startCore(t *testing.T, s *seeds) *stubCore {
 	return sc
 }
 
-// packets is the tenant's own Trust login, made once: the stored packet is Trust's to write (migration 0053).
+// packets is the tenant's own Trust login, made once for each database: the stored packet is Trust's to write (migration 0053). A test's database and its pools end with the test, so the cache is of the
+// world and never of the package.
 func (s *seeds) packets(tenant string) *pgxpool.Pool {
 	s.t.Helper()
 	packetLogins.Lock()
 	defer packetLogins.Unlock()
-	if p, ok := packetLogins.m[tenant]; ok {
+	key := s.w.baseDSN + "|" + tenant
+	if p, ok := packetLogins.m[key]; ok {
 		return p
 	}
 	p := testpg.TenantLogin(s.t, s.w.admin, s.w.baseDSN, "trust_rw", tenant)
 	if packetLogins.m == nil {
 		packetLogins.m = map[string]*pgxpool.Pool{}
 	}
-	packetLogins.m[tenant] = p
+	packetLogins.m[key] = p
 	return p
 }
 
