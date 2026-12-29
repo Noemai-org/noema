@@ -15,14 +15,14 @@ import (
 
 type plainFacts struct{ err error }
 
-func (p plainFacts) Facts(context.Context, explanation.Subject, string) (contracts.ExplanationFactsV3, error) {
-	return contracts.ExplanationFactsV3{Classification: "SYNTH_PLAIN"}, p.err
+func (p plainFacts) Facts(context.Context, explanation.Subject, string) (contracts.ExplanationFactsV4, error) {
+	return contracts.ExplanationFactsV4{Classification: "SYNTH_PLAIN"}, p.err
 }
 
 type factsWithVerdict struct{ plainFacts }
 
-func (f factsWithVerdict) FactsAndVerdicts(context.Context, explanation.Subject, string) (contracts.ExplanationFactsV3, []contracts.EnumsV1Verdict, error) {
-	return contracts.ExplanationFactsV3{Classification: "SYNTH_VERDICT"}, []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictACHIEVED}, f.err
+func (f factsWithVerdict) FactsAndVerdicts(context.Context, explanation.Subject, string) (contracts.ExplanationFactsV4, []contracts.EnumsV1Verdict, error) {
+	return contracts.ExplanationFactsV4{Classification: "SYNTH_VERDICT"}, []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictACHIEVED}, f.err
 }
 
 // A1957, INV-04: the router gives the verdicts of the source that owns the outcome, and none for a source that gives none.

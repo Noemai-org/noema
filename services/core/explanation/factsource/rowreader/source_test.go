@@ -77,17 +77,17 @@ type movementsFake struct {
 	gotScopeOK bool
 }
 
-func (p *movementsFake) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (p *movementsFake) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem, error) {
 	p.calls++
 	p.gotTen, p.gotRef = tenantID, ref
 	p.gotScope, p.gotScopeOK = factsource.ScopeFrom(ctx)
 	if p.err != nil {
 		return nil, nil, p.err
 	}
-	f := func(kind, v string) contracts.ExplanationFactsV3FactsItem {
-		return contracts.ExplanationFactsV3FactsItem{FactId: "fct_" + strings.ReplaceAll(kind, ".", "_"), Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: v, SourceLabel: "ledger", AsOf: "2026-11-12T09:50:00Z"}
+	f := func(kind, v string) contracts.ExplanationFactsV4FactsItem {
+		return contracts.ExplanationFactsV4FactsItem{FactId: "fct_" + strings.ReplaceAll(kind, ".", "_"), Kind: kind, FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: v, SourceLabel: "ledger", AsOf: "2026-11-12T09:50:00Z"}
 	}
-	return []contracts.ExplanationFactsV3FactsItem{f("item.amount", "XTA 20,000"), f("account", "ending 4321"), f("item.time", "10:42 on 12 Nov")}, nil, nil
+	return []contracts.ExplanationFactsV4FactsItem{f("item.amount", "XTA 20,000"), f("account", "ending 4321"), f("item.time", "10:42 on 12 Nov")}, nil, nil
 }
 
 type localesFake struct {
@@ -125,7 +125,7 @@ func newWorld(t *testing.T, rows rowreader.Rows, edit ...func(*rowreader.Config)
 	return w
 }
 
-func (w *world) facts(t *testing.T) contracts.ExplanationFactsV3 {
+func (w *world) facts(t *testing.T) contracts.ExplanationFactsV4 {
 	t.Helper()
 	f, err := w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 	if err != nil {
@@ -134,21 +134,21 @@ func (w *world) facts(t *testing.T) contracts.ExplanationFactsV3 {
 	return f
 }
 
-func byKind(f contracts.ExplanationFactsV3) map[string]contracts.ExplanationFactsV3FactsItem {
-	m := map[string]contracts.ExplanationFactsV3FactsItem{}
+func byKind(f contracts.ExplanationFactsV4) map[string]contracts.ExplanationFactsV4FactsItem {
+	m := map[string]contracts.ExplanationFactsV4FactsItem{}
 	for _, x := range f.Facts {
 		m[x.Kind] = x
 	}
 	return m
 }
 
-func unknownOf(f contracts.ExplanationFactsV3, kind string) (contracts.ExplanationFactsV3UnknownsItem, bool) {
+func unknownOf(f contracts.ExplanationFactsV4, kind string) (contracts.ExplanationFactsV4UnknownsItem, bool) {
 	for _, u := range f.Unknowns {
 		if u.Kind == kind {
 			return u, true
 		}
 	}
-	return contracts.ExplanationFactsV3UnknownsItem{}, false
+	return contracts.ExplanationFactsV4UnknownsItem{}, false
 }
 
 // The whole answer of a verified write: the movement facts of the seam and nothing else, the pack's outcome from the verdict, the sealed classification, the correlation of the decision and the locale of the
@@ -156,7 +156,7 @@ func unknownOf(f contracts.ExplanationFactsV3, kind string) (contracts.Explanati
 func TestAVerifiedWriteGivesTheSubjectsFactsAndTheEnvelope(t *testing.T) {
 	w := newWorld(t, goodRows())
 	f := w.facts(t)
-	if f.SchemaVersion != "3.0" || f.CorrelationId != corr || f.Locale != "en-NG" || string(f.OutcomeId) != writeOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
+	if f.SchemaVersion != "4.0" || f.CorrelationId != corr || f.Locale != "en-NG" || string(f.OutcomeId) != writeOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
 		t.Fatalf("envelope %+v", f)
 	}
 	got := byKind(f)
@@ -176,7 +176,7 @@ func TestAVerifiedWriteGivesTheSubjectsFactsAndTheEnvelope(t *testing.T) {
 	}
 }
 
-func unknownKinds(f contracts.ExplanationFactsV3, kinds ...string) []string {
+func unknownKinds(f contracts.ExplanationFactsV4, kinds ...string) []string {
 	var out []string
 	for _, k := range kinds {
 		if _, ok := unknownOf(f, k); ok {
@@ -189,7 +189,7 @@ func unknownKinds(f contracts.ExplanationFactsV3, kinds ...string) []string {
 // The outcome is the pack's outcome of the verdict of the decision's own grant. A decision with no verdict has none (ErrNoVerdict); two outcomes are ambiguous; the same outcome twice is
 // one; and the verdict of another decision's grant of the investigation never names the outcome.
 func TestTheOutcomeComesFromTheDecisionsOwnVerdicts(t *testing.T) {
-	ask := func(rows rowreader.Rows) (contracts.ExplanationFactsV3, error) {
+	ask := func(rows rowreader.Rows) (contracts.ExplanationFactsV4, error) {
 		return newWorld(t, rows).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 	}
 	none := goodRows()
@@ -433,7 +433,7 @@ func noWriteRows() rowreader.Rows {
 	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "SUCCESS_CONFIRMED", SubjectRef: string(txnRef), DecisionOutcome: string(contracts.EnumsV1DecisionOutcomeALLOW)}
 }
 
-func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV3, error) {
+func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV4, error) {
 	t.Helper()
 	return w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 }

@@ -17,13 +17,13 @@ const packTemplates = "../../../packs/fintech/templates"
 
 var locales = []string{"en-NG"}
 
-func facts(outcome, class string) contracts.ExplanationFactsV3 {
-	return contracts.ExplanationFactsV3{Locale: "en-NG", OutcomeId: contracts.CommonV1PackId(outcome), Classification: class,
-		Facts: []contracts.ExplanationFactsV3FactsItem{
-			{FactId: "f1", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"},
+func facts(outcome, class string) contracts.ExplanationFactsV4 {
+	return contracts.ExplanationFactsV4{Locale: "en-NG", OutcomeId: contracts.CommonV1PackId(outcome), Classification: class,
+		Facts: []contracts.ExplanationFactsV4FactsItem{
+			{FactId: "f1", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"},
 			// The other kinds of the slot inventory (noema#586, ruling A155): the pack's templates hold {fact:<kind>} slots, so a render needs the facts of its outcome's group.
-			{FactId: "f2", Kind: "account", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "ending 0001", SourceLabel: "SYNTHETIC ledger"},
-			{FactId: "f3", Kind: "payment.time", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "10:42 on 12 Nov", SourceLabel: "SYNTHETIC ledger"}}}
+			{FactId: "f2", Kind: "account", FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: "ending 0001", SourceLabel: "SYNTHETIC ledger"},
+			{FactId: "f3", Kind: "payment.time", FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: "10:42 on 12 Nov", SourceLabel: "SYNTHETIC ledger"}}}
 }
 
 func load(t *testing.T) explanation.Templates {
@@ -101,7 +101,7 @@ func TestAnEmptyTemplateTextIsRefusedAtLoad(t *testing.T) {
 	}
 }
 
-func good(f contracts.ExplanationFactsV3) explanation.Rendered {
+func good(f contracts.ExplanationFactsV4) explanation.Rendered {
 	return explanation.Rendered{Text: "Your payment of NGN 5,000 is confirmed.", TemplateID: "en-NG/x/y", Claims: []explanation.Claim{{Span: "Your payment of NGN 5,000 is confirmed.", FactIDs: []string{"f1"}}}}
 }
 
@@ -192,7 +192,7 @@ func TestALongDigitRunIsBlockedEvenFromTheFactsAndATemplateIDMustBeTheRenderedOn
 
 // Codex review of noema#224. A fact's own timestamp is fact data; a figure must match a whole figure of the facts (50 is not 50,000); a name the facts do not
 // contain is blocked (the REQ-EXP-002 corpus has an INVENTED_NAME case).
-func withTime(f contracts.ExplanationFactsV3) contracts.ExplanationFactsV3 {
+func withTime(f contracts.ExplanationFactsV4) contracts.ExplanationFactsV4 {
 	f.Facts[0].AsOf = "2026-11-05T10:42:00Z"
 	f.Facts[0].SourceLabel = "Access Bank ledger"
 	f.Facts[0].ValueMasked = "NGN 50,000"
@@ -257,7 +257,7 @@ func TestATemplateForADifferentOutcomeOrClassificationThanTheFactsIsBlocked(t *t
 	if p := explanation.Validate(tpl, r, success, nil); len(p) != 0 {
 		t.Fatalf("the matching template was blocked: %v", p)
 	}
-	for name, other := range map[string]contracts.ExplanationFactsV3{
+	for name, other := range map[string]contracts.ExplanationFactsV4{
 		"another classification": facts("fin.outcome.exception.status_explained", "INSUFFICIENT_EVIDENCE"),
 		"another outcome":        facts("fin.outcome.exception.case_opened", "SUCCESS_CONFIRMED"),
 	} {
@@ -280,13 +280,13 @@ func TestAClaimBackedOnlyByAnInferredFactIsBlocked(t *testing.T) {
 	if p := explanation.Validate(tpl, claimed("Your payment of NGN 5,000 is confirmed."), f, nil); len(p) != 0 {
 		t.Fatalf("a KNOWN-backed claim was blocked: %v", p)
 	}
-	f.Facts[0].FactStatus = contracts.ExplanationFactsV3FactsItemFactStatusINFERRED
+	f.Facts[0].FactStatus = contracts.ExplanationFactsV4FactsItemFactStatusINFERRED
 	rule := "rule_x"
 	f.Facts[0].RuleId = &rule
 	if p := explanation.Validate(tpl, claimed("Your payment of NGN 5,000 is confirmed."), f, nil); len(p) == 0 {
 		t.Fatal("a claim backed only by an INFERRED fact passed")
 	}
-	f.Facts = append(f.Facts, contracts.ExplanationFactsV3FactsItem{FactId: "f2", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"})
+	f.Facts = append(f.Facts, contracts.ExplanationFactsV4FactsItem{FactId: "f2", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"})
 	both := explanation.Rendered{Text: "Your payment of NGN 5,000 is confirmed.", Claims: []explanation.Claim{{Span: "Your payment of NGN 5,000 is confirmed.", FactIDs: []string{"f1", "f2"}}}}
 	if p := explanation.Validate(tpl, both, f, nil); len(p) == 0 {
 		t.Fatal("a claim citing an INFERRED fact alongside a KNOWN one passed")
@@ -313,10 +313,10 @@ func TestDuplicateFactIDsAreRefusedSoAStatusCannotBeOverwritten(t *testing.T) {
 	tpl := load(t)
 	f := facts("o", "c")
 	dup := f.Facts[0]
-	dup.FactStatus = contracts.ExplanationFactsV3FactsItemFactStatusINFERRED
+	dup.FactStatus = contracts.ExplanationFactsV4FactsItemFactStatusINFERRED
 	rule := "rule_x"
 	dup.RuleId = &rule
-	for name, facts := range map[string][]contracts.ExplanationFactsV3FactsItem{"inferred first": {dup, f.Facts[0]}, "known first": {f.Facts[0], dup}} {
+	for name, facts := range map[string][]contracts.ExplanationFactsV4FactsItem{"inferred first": {dup, f.Facts[0]}, "known first": {f.Facts[0], dup}} {
 		g := f
 		g.Facts = facts
 		if p := explanation.Validate(tpl, claimed("Your payment of NGN 5,000 is confirmed."), g, nil); len(p) == 0 {
