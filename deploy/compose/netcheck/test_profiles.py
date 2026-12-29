@@ -181,6 +181,57 @@ class EachFileIsGivenOnce(unittest.TestCase):  # BEN-12: two merges each added t
         for flag, files in zip(flags, seen, strict=True):
             self.assertEqual(sorted(set(files)), sorted(files), flag)
 
+class TheSigningOutageTrackerWiring(unittest.TestCase):  # SEC-24; REQ-AUD-001, REQ-SEC-004; INV-12, INV-29, AGENT-16; A2401 (the timeout is the Architect's value, 10 s, SYNTHETIC bench configuration)
+    SETTINGS = {"NOEMA_SIGNING_OUTAGE_DSN_DIR": "/run/orchestrator-dsn", "NOEMA_SIGNING_OUTAGE_TIMEOUT_MS": "10000"}
+
+    def test_the_two_settings_are_pinned_and_only_the_bench_setup_carries_them(self) -> None:
+        for name, value in self.SETTINGS.items():
+            self.assertEqual(profiles.BENCH_CORE_SETTINGS.get(name), value, name)
+        compose = pathlib.Path(profiles.__file__).resolve().parent.parent
+        for f in sorted(compose.glob("*.yml")):
+            carried = [n for n in self.SETTINGS if n in f.read_text(encoding="utf-8")]
+            self.assertEqual(carried, list(self.SETTINGS) if f.name == "bench-stack.yml" else [], f.name)
+
+    def test_the_tracker_reads_the_tenants_own_orchestrator_login_directory(self) -> None:
+        self.assertEqual(profiles.BENCH_CORE_SETTINGS["NOEMA_SIGNING_OUTAGE_DSN_DIR"], profiles.BENCH_CORE_SETTINGS["NOEMA_ORCHESTRATOR_DSN_DIR"])
+
+    def _bench(self):
+        import copy
+        return copy.deepcopy(profiles.resolved("bench"))
+
+    def test_the_resolved_bench_core_has_both_and_is_clean(self) -> None:
+        cfg = self._bench()
+        env = cfg["services"]["core"]["environment"]
+        for name, value in self.SETTINGS.items():
+            self.assertEqual(env.get(name), value, name)
+        self.assertEqual(profiles.check(cfg, "bench"), [])
+
+    def test_no_service_but_the_core_may_name_the_trackers_settings(self) -> None:
+        for service in ("model", "ui", "bench-runner", "postgres"):
+            for setting in self.SETTINGS:
+                cfg = self._bench()
+                cfg["services"][service].setdefault("environment", {})[setting] = "x"
+                found = profiles.check(cfg, "bench")
+                self.assertTrue([f for f in found if setting in f and service in f], (service, setting, found))
+
+    def test_the_model_cannot_mount_the_login_directory(self) -> None:
+        cfg = self._bench()
+        cfg["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "orchestrator_dsns", "target": "/run/orchestrator-dsn", "read_only": True})
+        self.assertTrue([f for f in profiles.check(cfg, "bench") if "model" in f and "orchestrator_dsns" in f])
+
+    def test_a_changed_timeout_or_a_missing_setting_is_found(self) -> None:
+        for mutate in (lambda e: e.update({"NOEMA_SIGNING_OUTAGE_TIMEOUT_MS": "60000"}), lambda e: e.pop("NOEMA_SIGNING_OUTAGE_TIMEOUT_MS"), lambda e: e.pop("NOEMA_SIGNING_OUTAGE_DSN_DIR"), lambda e: e.update({"NOEMA_SIGNING_OUTAGE_DSN_DIR": "/run/trust-dsn"})):
+            cfg = self._bench()
+            mutate(cfg["services"]["core"]["environment"])
+            self.assertTrue([f for f in profiles.check(cfg, "bench") if "NOEMA_SIGNING_OUTAGE" in f])
+
+    def test_a_world_readable_login_directory_mount_is_found(self) -> None:
+        cfg = self._bench()
+        for v in cfg["services"]["core"]["volumes"]:
+            if v.get("source") == "orchestrator_dsns":
+                v["read_only"] = False
+        self.assertTrue([f for f in profiles.check(cfg, "bench") if "orchestrator_dsns" in f])
+
 
 if __name__ == "__main__":
     unittest.main()
