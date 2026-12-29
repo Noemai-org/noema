@@ -259,11 +259,14 @@ func TestAGateWithNoSourceIsNeverACleanZeroInTheExposition(t *testing.T) {
 // REQ-OBS-002: the appender observer reports the Record append stage in milliseconds, and the composition's helper sets it.
 func TestTheAppenderObserverFeedsTheRecordAppendStage(t *testing.T) {
 	o, _ := newObs(t)
+	if err := configureAppendObserver(envOf(map[string]string{EnvMetricsAppendObserveBound: "50"}), o, nil); err != nil { // the bound has no default (OBS-06); a test value
+		t.Fatal(err)
+	}
 	a := o.appender(&chain.Appender{})
 	if a.Observe == nil {
 		t.Fatal("the appender was given no observer")
 	}
-	a.Observe(12 * time.Millisecond)
+	a.Observe.Report(12 * time.Millisecond)
 	if countOf(t, o, stageRecordAppend) != 1 {
 		t.Fatal("the append was not observed")
 	}

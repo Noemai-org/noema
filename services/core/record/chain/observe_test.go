@@ -39,11 +39,22 @@ type seen struct {
 
 func (s *seen) observe(d time.Duration) { s.mu.Lock(); s.d = append(s.d, d); s.mu.Unlock() }
 
+// boundedObserver wraps fn in the Observer that Appender.Observe now takes. The bound is a test value on a simulated clock that never advances here, so the hook is always waited for (OBS-06, A2381: the
+// production bound has no default and is the Founder's; observer_bound_test.go proves the bound itself).
+func boundedObserver(t testing.TB, fn func(time.Duration)) *chain.Observer {
+	t.Helper()
+	o, err := chain.NewObserver(clock.NewManual(time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)), time.Hour, fn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
 func observed(t *testing.T, w *world) (*chain.Appender, *stepClock, *seen) {
 	t.Helper()
 	clk := &stepClock{now: time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)}
 	s := &seen{}
-	return &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: w.app.Signers, Observe: s.observe}, clk, s
+	return &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: w.app.Signers, Observe: boundedObserver(t, s.observe)}, clk, s
 }
 
 // REQ-OBS-002, INV-21: an append that reaches the database is observed once, with the time the clock measured.
@@ -117,7 +128,7 @@ func TestAnObserverThatPanicsChangesNoAppend(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	app, _, _ := observed(t, w)
 	calls := 0
-	app.Observe = func(time.Duration) { calls++; panic("SYNTHETIC: a broken observer") }
+	app.Observe = boundedObserver(t, func(time.Duration) { calls++; panic("SYNTHETIC: a broken observer") })
 	tx, err := w.pool("ten_aa").Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +180,11 @@ func TestTheObserverAddsNothingMeasurableToARealAppend(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	sysClk := clock.System{}
 	run := func(observe func(time.Duration)) []time.Duration {
-		app := &chain.Appender{Clock: sysClk, IDs: w.app.IDs, Signers: w.app.Signers, Observe: observe}
+		var hook *chain.Observer
+		if observe != nil {
+			hook = boundedObserver(t, observe)
+		}
+		app := &chain.Appender{Clock: sysClk, IDs: w.app.IDs, Signers: w.app.Signers, Observe: hook}
 		var out []time.Duration
 		for i := 0; i < 60; i++ {
 			tx, err := w.pool("ten_aa").Begin(ctx(t))

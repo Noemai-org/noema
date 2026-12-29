@@ -841,6 +841,9 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		d.Obs = obs
 	}
 	p.Obs = d.Obs
+	if err := configureAppendObserver(env, d.Obs, logger); err != nil { // OBS-06: the append observer's bound, before any appender is made; an invalid value stops the process
+		return p, err
+	}
 	c, parts, closeComponents, err := buildComponentsWith(ctx, env, clk, ids, logger, d)
 	p.Close = closeComponents
 	if err != nil {

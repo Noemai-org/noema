@@ -184,3 +184,27 @@ func TestASlowObserverCannotHoldAnAppendPastTheBoundAndTheEventIsStored(t *testi
 		t.Fatalf("the event is not stored once: %d, %v", n, err)
 	}
 }
+
+// Attack: sixty-four writers report at once while the hook is stuck. Exactly one reaches the hook; the other sixty-three return at once and are counted, and none starts a goroutine.
+func TestManyWritersReportingAtOnceReachTheHookOnce(t *testing.T) {
+	clk := clock.NewManual(synthStart)
+	release := make(chan struct{})
+	var calls atomic.Int64
+	o, err := chain.NewObserver(clk, time.Hour, func(time.Duration) { calls.Add(1); <-release })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	gate := make(chan struct{})
+	for i := 0; i < 64; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); <-gate; o.Report(time.Millisecond) }()
+	}
+	close(gate)
+	settle(t, "the one call that reached the hook", func() bool { return calls.Load() == 1 && o.Dropped() == 63 })
+	close(release) // the hook returns, the one waiting Report with it
+	wg.Wait()
+	if calls.Load() != 1 || o.Dropped() != 63 {
+		t.Fatalf("calls %d dropped %d; want 1 and 63", calls.Load(), o.Dropped())
+	}
+}
