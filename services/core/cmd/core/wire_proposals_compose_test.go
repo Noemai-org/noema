@@ -183,7 +183,8 @@ func composeIn(t *testing.T) proposalPartsIn {
 	e := envMap{EnvStoreTimeoutMS: "2000", EnvInvestigationWorkers: "1", EnvInvestigationQueue: "1", EnvInvestigationRunTimeoutMS: "1000", EnvInvestigationStartTimeoutMS: "1000"}
 	return proposalPartsIn{Env: Env{Getenv: e.get}, Clock: clock.NewManual(viewNow), Packs: newPackRegistry(composeParts(t, composePack, false)),
 		Rec: &orchestratorRecorder{stores: map[string]*investigations.Store{}, proposals: map[string]*investigations.Store{}}, Records: &failingDBs{},
-		Starter: newStarter(t, cfg(1, 1), &fakeStarter{}, &fakeRunner{}, f), Runner: &fakeProposalRunner{}, Hold: &fakeRunHold{}}
+		Starter: newStarter(t, cfg(1, 1), &fakeStarter{}, &fakeRunner{}, f), Runner: &fakeProposalRunner{}, Hold: &fakeRunHold{},
+		Own: func(string, string) string { return "" }} // SYNTHETIC: a node with no capability slot (A2250)
 }
 
 // A1679: with every part, Mode 2's admission and run are composed: the gateway's Admitter is the enabled Admission and its Runner is proposalRuns over the
@@ -214,8 +215,10 @@ func TestModeTwoWithAPartMissingComposesNothing(t *testing.T) {
 		"no write runner":  func(in *proposalPartsIn) { in.Runner = nil },
 		"no run hold":      func(in *proposalPartsIn) { in.Hold = nil },
 		"no clock":         func(in *proposalPartsIn) { in.Clock = nil },
-		"no store timeout": func(in *proposalPartsIn) { in.Env = Env{Getenv: envMap{EnvInvestigationStartTimeoutMS: "1000"}.get} },
-		"no start setting": func(in *proposalPartsIn) { in.Env = Env{Getenv: envMap{EnvStoreTimeoutMS: "2000"}.get} },
+		// A2250: without the node's own capability the admission would refuse every proposal while /readyz and Mode 2 stayed up; this row is what catches its absence.
+		"no own capability": func(in *proposalPartsIn) { in.Own = nil },
+		"no store timeout":  func(in *proposalPartsIn) { in.Env = Env{Getenv: envMap{EnvInvestigationStartTimeoutMS: "1000"}.get} },
+		"no start setting":  func(in *proposalPartsIn) { in.Env = Env{Getenv: envMap{EnvStoreTimeoutMS: "2000"}.get} },
 		"a store timeout word": func(in *proposalPartsIn) {
 			in.Env = Env{Getenv: envMap{EnvStoreTimeoutMS: "soon", EnvInvestigationStartTimeoutMS: "1000"}.get}
 		},
