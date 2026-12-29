@@ -26,7 +26,7 @@ var newMajors = []struct {
 }{
 	{sigverify.FamilyGrant, "decision-grant.v3.json", "3", "2", sigverify.GrantV2Digest, "noema/decision-grant/v2+sha256", "\x00"},
 	{sigverify.FamilyConfirmationRequest, "confirmation-request.v2.json", "2", "1", sigverify.ConfirmationRequestV1Digest, "noema/confirmation-request/v1+sha256", "\x00"},
-	{sigverify.FamilyDecisionRecord, "decision-record.v4.json", "4", "3", sigverify.DecisionRecordV3Digest, "noema/decision-record/v3+sha256", "\x00"},
+	{sigverify.FamilyDecisionRecord, "decision-record.v5.json", "5", "3", sigverify.DecisionRecordV3Digest, "noema/decision-record/v3+sha256", "\x00"},
 	{sigverify.FamilyReceipt, "execution-receipt.v2.json", "2", "1", sigverify.ReceiptV1Digest, "noema/receipt/v1+sha256", "\n"},
 	{sigverify.FamilyVerdict, "outcome-verdict.v2.json", "2", "1", sigverify.OutcomeVerdictV1Digest, "noema/outcome-verdict/v1+sha256", "\n"},
 }

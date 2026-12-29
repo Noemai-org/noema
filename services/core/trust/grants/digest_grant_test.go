@@ -459,8 +459,8 @@ func TestADocumentSignedByTrustUnderAVersionNoKindReadsIsRefused(t *testing.T) {
 			t.Errorf("a v2 request signed by Trust under the version %q verifies: %v", v, err)
 		}
 	}
-	rec := recordV4(t, "allow_all_nine_members.json")
-	for _, v := range []string{"3.0", "40.0", "4", "2.0", ""} {
+	rec := recordV5(t, "allow_all_nine_members.json")
+	for _, v := range []string{"3.0", "4.0", "50.0", "40.0", "5", "2.0", ""} {
 		x := rec
 		x.SchemaVersion = v
 		sig, err := k.Ring.Sign(ctx, crypto.DigestSigningMessage(crypto.DecisionRecordLabelV3, signedBody(t, x, "trust.ed25519.2")))
@@ -468,7 +468,7 @@ func TestADocumentSignedByTrustUnderAVersionNoKindReadsIsRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		x.Sig = contracts.CommonV3Sig{KeyId: "trust.ed25519.2", Value: sig}
-		if err := k.V.VerifyRecordV4(x); err == nil {
+		if err := k.V.VerifyRecordV5(x); err == nil {
 			t.Errorf("a v4 record signed by Trust under the version %q verifies", v)
 		}
 	}
