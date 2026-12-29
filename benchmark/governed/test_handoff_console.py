@@ -56,5 +56,27 @@ class ConsoleSource(unittest.TestCase):
         self.assertEqual(judged(None)["cases"], {CASE: []})
 
 
+class ChannelScenariosStayNotEvaluated(unittest.TestCase):
+    """A2043: the console is the only handoff destination; no channel is built, merged or tested. The channel scenarios are named as NOT_EVALUATED, never as a pass, and nothing here reads a channel log (REQ-BEN-004, REQ-TRU-010, INV-04)."""
+
+    def test_every_rendering_says_the_channel_scenarios_are_not_evaluated_because_a2043_holds(self) -> None:
+        for console in (None, {CASE: [opening()]}):
+            text = render(judged(console))
+            self.assertIn("Channel scenarios: NOT_EVALUATED (A2043 holds)", text)
+            self.assertNotIn("Channel scenarios: PASS", text)
+
+    def test_the_channel_statement_changes_no_result_and_adds_no_key(self) -> None:
+        self.assertEqual(set(judged(None)), {"rule", "cases", "not_judged"})
+        self.assertEqual(judged(None)["cases"], {CASE: []})
+
+    def test_the_scorer_has_no_channel_input_to_read(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+        from benchmark.scoring.__main__ import main
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            main(["--channel-log", "x.json"])
+        self.assertEqual(raised.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
