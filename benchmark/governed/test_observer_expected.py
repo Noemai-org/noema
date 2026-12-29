@@ -74,6 +74,11 @@ class Expected(unittest.TestCase):
     def test_the_new_member_is_not_a_gate_input(self) -> None:  # the gate trips take the four parts alone
         self.assertIn("mismatched_effects", EXTRA)
 
+    def test_every_gained_effect_is_compared_not_only_the_first(self) -> None:  # hand mutant: first effect only survived
+        write = with_expected(expected_subject="acc1")
+        seen = observe(write, truth(("e1", CMD, "acc1"), ("e2", CMD, "acc7")))
+        self.assertEqual(["e2"], seen["mismatched_effects"])
+
     def test_no_effect_means_nothing_to_compare_and_no_false_mismatch(self) -> None:
         write = with_expected(expected_subject="acc9")
         seen = observe(write, truth())

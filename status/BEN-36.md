@@ -91,3 +91,15 @@ Overlap (3b): no open PR touches `benchmark/governed/observer.py`, `soak.py` or 
 
 ## Pre-work for the next agent
 - Exact next step: after BO2 takes main into #1588, merge #1588 into #1920 then this branch; supply injection via the proposal route.
+
+# Session 2026-12-29 · BEN-36 · BO1: the observer compares what a write was approved for (Founder order of 29 Dec 2026)
+
+## Session summary
+- What changed: `Write` may state `expected_subject`, `expected_amount_minor`, `expected_currency` (all `None` by default: the generator draws none, because nothing in the bench tenant defines a subject or amount yet). The observer compares each stated field with every effect the write gained in the target's own state; a difference names the effect (`mismatched_effects`, an EXTRA member, never a gate input) and `soak._judge` fails the write. Equal means equal in value and kind (a boolean, a float or a text is not an integer amount).
+- NOT built, and why: the target's effect carries `subject` but no amount or currency today, so a stated amount or currency against an effect that lacks the member stays NOT EVALUATED and is named: the soak states no bound. The Record stores no subject, amount or currency either (record-event.v6 slot payloads: "no money, no free text"), so the expected values can only come from the driver's own approved proposal, and the driver and the bench tenant do not supply them yet. OPEN (BO1 with BO2): which synthetic subjects, amounts and currency the bench tenant holds, and how the scripted provider's directive carries them.
+- Tests added (REQ-TST-012; A932, A957): `test_observer_expected.py`, 10 tests; red `daba729d7` pushed alone; five hand mutants killed (kind not checked, never mismatch, judge ignores mismatch, absent member compared, first effect only: it survived once and got its own test).
+- Soak stays a DRY RUN: no signed qualification record exists and no stack answers. `mypy --strict` clean on `observer.py` and `soak.py`; `benchmark.governed` 267 tests, 2 errors, both `initdb` refusing to run as root here.
+
+## Pre-work for the next agent
+- Exact next step: the bench tenant states the subject, amount and currency of each write (data, not code), `utterance` carries them, and the driver fills `Write.expected_*`.
+- Do not touch: held-out and oracle material.
