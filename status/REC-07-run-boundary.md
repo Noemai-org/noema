@@ -38,8 +38,13 @@ Red commits: `ac1e79b82` (`Publisher.Boundary`: 5 of 6 new tests fail against th
 | (runner) `all_anchored` ignores the end | the missed-end test and the end-exit-one test |
 | (runner) NOT_CONFIGURED read as ANCHORED | the two not-configured tests |
 
+### Verified on 29 Dec, after merging the bundle head `62e00204c` into this branch (no rebase)
+- `python3 -I tools/lint/run.py`: lint OK. `neutrality_guard.py` with the base baseline: exit 0. (Both had failed on the earlier bundle head `8e633c961` in files this diff does not touch: `benchmark/runner/test_custodian_*.py` and `inv17_property_test.go`; the newer bundle fixes them.)
+- `python3 -m unittest benchmark.runner.test_record_anchor`: 13 tests ok. The full `benchmark/runner` discover run, before that merge: 804 tests ok, 1 skipped.
+- `go vet` and `go test ./cmd/record-anchor ./record/anchor ./record/verify` ok, with the sandbox pgsodium shim for the database tests (CI has the real extension; its result for this head is not read here).
+
 ### Not done
-CI at the head; the full `benchmark/runner` discover run (started, result not read when this was written); no deployed stack passes the two flags, so every real run records `NOT_CONFIGURED` until the deployed publisher (gap 2) and the real store (gap 3, SEC-16) exist. The G3 item stays OPEN.
+CI at the head (read by the owner after the push, not claimed here); no deployed stack passes the two flags, so every real run records `NOT_CONFIGURED` until the publisher (gap 2, a decision) and the real store (gap 3, SEC-16, a Founder) exist. The G3 item stays OPEN.
 
 ## Pre-work for the next agent
 - Exact next step: gap 2, a running publisher in `deploy/`, which also passes `--record-anchor-command` to the bench run.
