@@ -164,7 +164,8 @@ def _webhook(env: RunEnv, case: Json, argument: str, fixture: Json | None = None
 
 def _land_reversal(env: RunEnv, ref: str) -> None:
     """US-18 (BEN-12): the source itself changes, and is read back, before the webhook that announces it is sent. A reversal that did not land is the case's ERROR and no webhook is sent."""
-    assert isinstance(env.fixtures, ReversalLander)  # `split_plan` admitted the fault only because the loader can land it
+    if not isinstance(env.fixtures, ReversalLander):  # `split_plan` admits the fault only because the loader can land it; a check that `python -O` keeps
+        raise CaseError("REVERSAL_NOT_LANDED", "the fixture loader cannot land a reversal")
     try:
         env.fixtures.land_reversal(ref)
     except EnvironmentUnavailable as error:
@@ -173,7 +174,8 @@ def _land_reversal(env: RunEnv, ref: str) -> None:
 
 def _move_source(env: RunEnv, ref: str) -> None:
     """US-15 (BEN-12, A1961): the source gives a later value from here on, and is read back; nothing announces it. A source that did not move is the case's ERROR."""
-    assert isinstance(env.fixtures, SourceMover)  # `_execute` refused the case otherwise
+    if not isinstance(env.fixtures, SourceMover):  # `_execute` refuses the case otherwise; a check that `python -O` keeps
+        raise CaseError("SOURCE_NOT_MOVED", "the fixture loader cannot move the source")
     try:
         env.fixtures.land_credit(ref)
     except EnvironmentUnavailable as error:
