@@ -104,3 +104,28 @@ Values ready for that slice (all labelled SYNTHETIC, bench setup files only; a r
 - Wrong tenant / wrong identity / replay are held by the members' own tests, which all ran green (OIDC `nbf`, SHADOW no grant, colon principals refused, outage tenant bound to the login, the synthetic IdP refused outside bench profiles).
 - Clock skew: the `nbf` skew test and the tracker's end-before-start refusal ran green. Generated files: edited only by `generate.py --write`.
 - Not attacked here: anything needing real pgsodium, Docker or the bench stack (CI only).
+
+# Session 2026-12-29 · TRU-RELEASE-2b · migration 0237, the summary function (A2390a; IO)
+
+## Session summary
+- What changed: migration `0237_signing_outage.sql` is unmerged and owned by this PR, so it is edited in place. `signing_outage_summarised_t` is now `(p_outage, p_event)`: (a) the event must EXIST in the tenant's Record, be a `SIGNING_OUTAGE_RECOVERED` and be about that outage (`object_ref`); anything else is refused with `no_data_found` (P0002) and the row stays unsummarised; (b) the tenant is `record_login_tenant('write')`, there is no tenant argument (`record/outage/tracker.go` calls it with two); (c) EXECUTE on all five `signing_outage_*_t` functions goes to `orchestrator_rw` alone (before: trust, execution, outcome, evidence, orchestrator and record_emitter). INV-29 check: `deploy/compose/postgres/init.sh` creates no login for the model service (the groups with per-tenant logins are trust, execution, outcome, evidence, orchestrator, record_read; emitters are `record_emitter__*` logins of the core's edge and the policy publisher); a test pins that no role named for a model exists. The four other functions keep their checked `p_tenant` argument (refused with 42501 when it is not the login's).
+- Consequence: the tracker's pool is now the orchestrator login (emitter `core-workflows`), not an execution login. The sweeper that calls `Settle` must hold that login: SEC-24's composition (the follow-up PR stacked on this one) takes it.
+- Red `5593783a8` (local, "red not observed in CI: queue", A770): `TestSummarisedTakesNoTenantArgument` "has 3 arguments, want 2"; `TestOnlyTheOrchestratorLoginMayCallTheOutageFunctions` "trust_rw: ... want permission denied (42501), got <nil>" (also execution_rw and outcome_rw could count a refusal). Green: the next commit.
+- PLT-11 guards: `reviewedTenantArgDefiners` in `platform/db/tenant_matrix_spec_test.go` loses `signing_outage_summarised_t` (no tenant argument now) and the other four list executors `orchestrator_rw,record_append`; `TestEveryTenantTable|TestTenantReach|Reviewed|TestEveryTenant|TestTenant|TestEverySecurity` pass.
+- Tests (REQ-AUD-001, REQ-SEC-004; INV-07, INV-12, INV-29): `record/outage/summarised_test.go`: missing event; event of another type, another outage, another tenant's Record; no tenant argument (and the old three-argument call does not resolve, 42883); the other powers, the emitter login and a reader are refused (42501) on all five functions; the catalogue lists no other grantee and not PUBLIC; no model-service role.
+
+## Attack
+| Mutant (SQL, each reverted) | Result |
+|---|---|
+| no existence check | killed: `TestSummarisedRefusesAnEventThatIsNotInTheRecord`, "taken as the summary: <nil>" |
+| object_ref not matched | killed: `...EachOnItsOwn`, "the right type, about another outage" |
+| event type not matched | killed: `...EachOnItsOwn`, "another type, about this outage" |
+| EXECUTE also to `execution_rw` | killed: `TestOnlyTheOrchestratorLoginMayCallTheOutageFunctions` |
+| EXECUTE also to `record_emitter` | killed: same test |
+| event lookup without `tenant_id = v_tenant` | SURVIVES, and is equivalent: FORCE row security on `record_event` (migration 0018) already hides another tenant's events from the owner role; the explicit filter stays as a second guard. The cross-tenant case is still asserted. |
+| update without `tenant_id = v_tenant` | SURVIVES for the same reason (FORCE policy on `signing_outage`). |
+Also tried: a login of tenant B naming A's outage with B's genuine event (refused, P0002); the replay of a genuine summary (the row guard refuses a second change); the old three-argument call (no such function). Not attacked: real pgsodium (CI only; `TestAFailedAppendLosesNothingAndIsRetried/lie` fails locally under the shim, as before).
+
+## Pre-work for the next agent
+- Exact next step: [#1797](https://github.com/Noemai-org/noema/pull/1797) carries the SQL; SEC-24's composition (feat/SEC-24-tracker-compose) uses an orchestrator login per tenant.
+- Do not touch: the other `signing_outage` SQL that is unchanged.

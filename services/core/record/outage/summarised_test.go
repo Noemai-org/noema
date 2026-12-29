@@ -15,6 +15,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/signoutage"
+	"github.com/Noemai-org/noema/services/core/record/outage"
 )
 
 func sqlState(err error) string {
@@ -187,5 +188,54 @@ func TestNoModelServiceLoginExistsInTheDatabase(t *testing.T) {
 	var n int
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM pg_roles WHERE rolname ILIKE '%model%'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("a role named for the model service exists (%d, %v)", n, err)
+	}
+}
+
+// look returns an event of the tenant's own Record that looks like a summary in all but one respect: the type, the object it is about, or the tenant that holds it.
+func (tn *tenantWorld) look(t *testing.T, eventType, objectRef string) string {
+	t.Helper()
+	tx, err := tn.exec.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := appendEvent()
+	ev.TenantID, ev.EventType, ev.ObjectRef = tn.id, eventType, objectRef
+	if eventType == outage.EventType {
+		ev.SchemaVersion = "4.18"
+		ev.Payload = map[string]any{"outage_id": objectRef, "started_at": "2026-12-25T10:00:00.000Z", "ended_at": "2026-12-25T10:01:00.000Z", "refused": map[string]any{"GRANT_ISSUANCE": 1}}
+	}
+	st, err := tn.appender(nil).Append(ctx(t), tx, ev)
+	if err != nil {
+		t.Fatalf("append %s: %v", eventType, err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	return st.EventID
+}
+
+// Each of the three things a summary event must be is checked on its own, so that dropping one is caught: the type, the outage it is about, and the tenant whose Record holds it.
+func TestSummarisedChecksTheTypeTheOutageAndTheTenantOfTheEventEachOnItsOwn(t *testing.T) {
+	w := newWorld(t)
+	a, b := w.tenant(t, tenantA), w.tenant(t, tenantB)
+	id := endedOutage(t, a)
+	for name, ev := range map[string]string{
+		"another type, about this outage":             a.look(t, "GRANT_SPENT", id),
+		"the right type, about another outage":        a.look(t, outage.EventType, "sgo_01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+		"the right type and outage, another's Record": b.look(t, outage.EventType, id),
+	} {
+		if _, err := a.exec.Exec(ctx(t), `SELECT signing_outage_summarised_t($1, $2)`, id, ev); sqlState(err) != "P0002" {
+			t.Errorf("%s: taken as the summary: %v", name, err)
+		}
+	}
+	if summaryOf(t, a, id) != nil {
+		t.Fatal("the outage was marked summarised by an event that is not its summary")
+	}
+	good := a.look(t, outage.EventType, id)
+	if _, err := a.exec.Exec(ctx(t), `SELECT signing_outage_summarised_t($1, $2)`, id, good); err != nil {
+		t.Fatalf("a genuine summary event of the outage was refused: %v", err)
+	}
+	if s := summaryOf(t, a, id); s == nil || *s != good {
+		t.Fatalf("the outage did not take its summary event: %v", s)
 	}
 }

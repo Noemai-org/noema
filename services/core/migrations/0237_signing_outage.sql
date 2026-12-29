@@ -10,7 +10,7 @@
 -- still down is never taken for a recovered one because another signer worked. There is no debounce and no threshold: an outage is a refusal followed by the recovery of what it refused (A2133).
 -- summary_event_id is the SIGNING_OUTAGE_RECOVERED event of the outage, set in the SAME transaction as the event itself: a tenant has at most one event for an outage (the unique index below), and a summary
 -- whose append failed leaves the row unsummarised, to be retried, never lost. Counts only grow, an ended outage is never reopened and a summarised one is never changed; nothing is deleted.
--- The tenant is the login's (record_login_tenant), never an argument: a call that names another tenant is refused (42501).
+-- The tenant is the login's (record_login_tenant). Four functions take it as a check argument and refuse a different one (42501); the summary function takes none (A2390a). Only the orchestrator's login may execute them (A2390a, INV-29).
 
 CREATE TABLE signing_outage (
   tenant_id                          text NOT NULL REFERENCES tenant (tenant_id),
@@ -158,16 +158,20 @@ BEGIN
 END $$;
 ALTER FUNCTION public.signing_outage_next_t(text) OWNER TO record_append;
 
--- The summary event of an outage was appended in this transaction: the row takes its identifier. The outage must be ended and have none yet (otherwise no_data_found).
-CREATE FUNCTION public.signing_outage_summarised_t(p_tenant text, p_outage text, p_event text) RETURNS void
+-- The summary event of an outage was appended in this transaction: the row takes its identifier (A2390a). The tenant is the calling login's own (record_login_tenant), never an argument, so a call cannot name
+-- another tenant's outage or event. The event must EXIST in that tenant's Record, be a SIGNING_OUTAGE_RECOVERED and be about this outage (its object_ref): an identifier that names no such event, another type,
+-- another outage's summary or another tenant's event is refused (P0002, no_data_found) and the row stays unsummarised. The outage must be ended and have none yet (otherwise no_data_found).
+CREATE FUNCTION public.signing_outage_summarised_t(p_outage text, p_event text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.record_login_tenant('write');
 BEGIN
-  IF p_tenant IS DISTINCT FROM v_tenant THEN
-    RAISE EXCEPTION 'signing outage: this login is not that tenant''s' USING ERRCODE = 'insufficient_privilege';
-  END IF;
   IF p_outage IS NULL OR p_event IS NULL THEN
     RAISE EXCEPTION 'signing outage: the outage and its event are needed' USING ERRCODE = 'null_value_not_allowed';
+  END IF;
+  PERFORM 1 FROM public.record_event e
+   WHERE e.tenant_id = v_tenant AND e.event_id = p_event AND e.event_type = 'SIGNING_OUTAGE_RECOVERED' AND e.object_ref = p_outage;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'signing outage: the Record of this tenant has no summary event with that identifier for that outage' USING ERRCODE = 'no_data_found';
   END IF;
   UPDATE public.signing_outage o SET summary_event_id = p_event
   WHERE o.tenant_id = v_tenant AND o.outage_id = p_outage AND o.summary_event_id IS NULL AND o.ended_at IS NOT NULL;
@@ -175,12 +179,12 @@ BEGIN
     RAISE EXCEPTION 'signing outage: no ended outage of this tenant without a summary has that identifier' USING ERRCODE = 'no_data_found';
   END IF;
 END $$;
-ALTER FUNCTION public.signing_outage_summarised_t(text, text, text) OWNER TO record_append;
+ALTER FUNCTION public.signing_outage_summarised_t(text, text) OWNER TO record_append;
 
 REVOKE ALL ON FUNCTION public.signing_outage_refused_t(text, text, text, timestamptz), public.signing_outage_recovered_t(text, text, timestamptz), public.signing_outage_waiting_t(text),
-  public.signing_outage_next_t(text), public.signing_outage_summarised_t(text, text, text) FROM PUBLIC;
+  public.signing_outage_next_t(text), public.signing_outage_summarised_t(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.signing_outage_refused_t(text, text, text, timestamptz), public.signing_outage_recovered_t(text, text, timestamptz), public.signing_outage_waiting_t(text),
-  public.signing_outage_next_t(text), public.signing_outage_summarised_t(text, text, text)
-  TO trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_emitter;
+  public.signing_outage_next_t(text), public.signing_outage_summarised_t(text, text)
+  TO orchestrator_rw;   -- the orchestrator's login alone (A2390a; INV-29): no other power's, no emitter group's (record_emitter holds the logins of the edge and the publisher), no reader's, no model service's
 
 REVOKE CREATE ON SCHEMA public FROM record_append;

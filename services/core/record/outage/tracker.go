@@ -333,7 +333,7 @@ func (t *Tracker) settleOne(ctx context.Context, tenantID string) (bool, error) 
 	if err := t.at(PointAfterAppend); err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, `SELECT signing_outage_summarised_t($1, $2, $3)`, tenantID, r.id, st.EventID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT signing_outage_summarised_t($1, $2)`, r.id, st.EventID); err != nil {
 		return false, fmt.Errorf("%smark: %w", errPrefix, mapErr(err))
 	}
 	if err := t.at(PointAfterMark); err != nil {
