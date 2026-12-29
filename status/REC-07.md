@@ -163,3 +163,23 @@ Overlap check (3b): paths touched are `record/anchor/correction.go`, `record/anc
 Secret scan note: gitleaks flagged a SYNTHETIC S3 version ID literal in the red test (generic-api-key); the string was replaced by a derived value and the local history of the five commits was rewritten before anything was pushed (the SHAs above are the rewritten ones). `gitleaks_range.py` over `origin/feat/REC-07-correction-anchor..HEAD`: no leaks found.
 Not run: the UI typecheck and Playwright (no UI change), the contract tests beyond `tools/contracts/validate.py` (no contract change here; #1934 owns it), CI. The `record/chain`, `record/keyannounce` and six `platform/db` failures are the known pgsodium-shim set (signature-forgery and receipt tests); `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` failed once on this change and passes after the inventory line was added.
 
+
+---
+
+# Session 2026-12-29 · REC-07 (the void column, its own small PR)
+
+## Session summary
+- Built: migration `0239_record_verification_result_voided.sql` (the number is a claim above the open claims 0230 to 0238; main's highest is 0229; the first to merge keeps it, A2304, A2355). `record_verification_result` gains `anchor_voided` (integer, NOT NULL, default 0, at most `anchors_checked`). Test: `platform/db/record_verification_voided_test.go`. No role, grant or policy change: the writer's table-level INSERT of 0228 covers the column; the verifier and a tenant's trust login read it.
+- Why a count and no per-finding table: the verifier (the correction PR's `AnchorReport.Voided`) keeps a voided finding as a marker count; a row per finding would be a second Record-like store with no reader. The Record's own evidence of a voiding is the correction's `ANCHOR_CORRECTED` event and the earlier FINDINGS row, both append-only.
+- Not built (stacked on the correction PR, which owns `AnchorReport.Voided` and the verifier): `PGResultStore.Store` writing the count and the status reader reading it. They land after that PR merges, in the same small shape: one more column in the INSERT and the SELECT. Until then every row has the default 0 and reads as before.
+- Red `5c0ee4277` (the column did not exist; first failing assertion: `the column anchor_voided: no rows in result set`; red not observed in CI: queue).
+- Tests (REQ-AUD-007, REQ-SEC-004, INV-11, INV-12): the column shape; good and bad counts (more voided than anchors read, negative, NULL, on NO_ANCHORS, NOT_CHECKED and ERROR results); a voided finding is never deleted or unmarked (an UPDATE lowering or raising it, a DELETE of the row and a TRUNCATE are refused for the writer, the verifier and the administrator, and the row and its count are still there); the verifier cannot write a result; the verifier and the tenant's own trust login read the count; the writer holds INSERT and nothing else on the column.
+
+## Attack
+- Hand mutants of the migration, each caught: no `voided_part` check; no `>= 0`; nullable column. A fourth, a check that voided exists only on OK or FINDINGS, survived because 0199 already makes the other outcomes read none (so `voided_part` covers them); it was removed, not kept as dead text.
+- Replay and concurrency: the column is part of one INSERT; nothing reads then writes. Wrong tenant: row security is unchanged (a tenant's trust login reads its own rows only; asserted). Wrong identity: the verification login still holds no INSERT (asserted). Forgery: a writer that is taken over can write a count, as it can write any result; that is the A2240 trade, and the count only ever adds a marker (a count cannot make a finding disappear: findings are their own column and the status reads them).
+- Not run: the six `platform/db` tests that need the real pgsodium extension (`sig_test.go`) fail under the local shim and are not related; CI runs them. `record/chain` tests (no change).
+
+## Pre-work for the next agent
+- Exact next step: after the correction PR (REC-07 operator action) merges, write `AnchorReport.Voided` in `PGResultStore.Store` and read it in `record/anchorstatus`, test first. Renumber 0239 if another migration merged first.
+- Do not touch: merged migrations 0199 and 0228.
