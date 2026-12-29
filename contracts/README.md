@@ -377,6 +377,14 @@ Date: 2026-12-25.
 - **Migration note.** Nothing to migrate: every v3 document stays valid. No shipped pack holds the member: the value is the enterprise's, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
 - **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/failed_evaluation_repeats_*.json`; `platform/trustlimits/repeats_test.go`; `cmd/core/wait_repeats_test.go`.
 
+## confirmation-request.v3: the shared digit guard (CON-03; A2224(b); REQ-SEC-003, REQ-API-001; AGENT-15; 29 Dec 2026)
+
+`schemas/confirmation-request.v3.json` sits beside `confirmation-request.v2.json`, which is not edited (`tools/contracts/test_digit_guard_confirmation_request_v3.py` pins its bytes and compares the two schemas member by member).
+
+- **What changed.** The free-text member of `display` carries `DIGIT_RUN` of `tools/contracts/digit_run.py` (the one definition, A154 to A328) in place of the private pattern of five ASCII digits in a row. Five digits of any script joined by any separator of the core's set, and ten digits joined by commas, are refused. The prose is unchanged; `display.target` is the one digit member. The carried-forward fixtures write whole-number amounts where a string held a decimal amount.
+- **Migration note.** A new file; nothing is edited in place and nothing stored is rejected. A producer or reader that moves to version 3 refuses more strings than version 2 did, never fewer: no string that version 3 accepts was refused by version 2. Consumers of version 2 today (`grep -rln 'confirmation-request.v2' services ui`): `services/core/platform/sigverify/newmajor_test.go`, `services/core/trust/grants/confirmation_request_v2.go`, `services/core/trust/grants/digest_grant_test.go`, `services/core/trust/grants/digest_request_test.go`. They move in follow-up pull requests, one per consumer family; until then every producer keeps writing version 2.
+- **Fixtures and models.** `fixtures/{valid,invalid}/confirmation-request.v3` (SYNTHETIC): every version 2 fixture carried forward, plus three invalid ones that version 2 accepted (`digit_guard_*`). Go and Pydantic models come from `tools/codegen`.
+
 ## evidence-source.v1 gains `read_capability` (CAP-01; A1949, Interim; REQ-CAP-003; INV-14; AGENT-15)
 
 Date: 2026-12-24.

@@ -242,6 +242,7 @@ var Types = map[string]func() any{
 	"confirmation-event.v2":                                                                func() any { return new(ConfirmationEventV2) },
 	"confirmation-request.v1":                                                              func() any { return new(ConfirmationRequestV1) },
 	"confirmation-request.v2":                                                              func() any { return new(ConfirmationRequestV2) },
+	"confirmation-request.v3":                                                              func() any { return new(ConfirmationRequestV3) },
 	"connector-mapping.v1":                                                                 func() any { return new(ConnectorMappingV1) },
 	"connector-mapping.v1#Apply":                                                           func() any { return new(ConnectorMappingV1Apply) },
 	"connector-mapping.v1#Apply/properties/headers/items":                                  func() any { return new(ConnectorMappingV1ApplyHeadersItem) },
