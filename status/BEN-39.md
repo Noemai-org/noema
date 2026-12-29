@@ -1737,8 +1737,7 @@ Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every wr
 - **What:** the Founder's order folds the stack bottom-up with merge commits (no rebase, no squash; A941: every base PR was still open). The branches of #1589, #1590, #1591, #1592, #1595, #1596 and #1597 are merged into `claude/ben-39-p6-routes`; each head is an ancestor of this branch (`git merge-base --is-ancestor`). Only `status/BEN-39.md` conflicted (both sides kept).
 - **Attack pass (what I tried):** every folded head contained in HEAD; `go vet ./...`, `gofmt`, lint, the neutrality guard and INV-14 hard-code guard, and the netcheck profiles (0 FAIL) on the folded tree; the two OBS-06 guards pass. Not run here: the database tests (no pgsodium), the benchmark stack, the hostile run. CI at the head is their evidence.
 - **Known open, named:** #1592 needs a run with the Founder's limits mounted, after the limits record; the six values are the Founder's (#1955 proposes SYNTHETIC ones).
-<<<<<<< HEAD
-=======
+
 
 
 # Session 2026-12-27 · BEN-39 · reconstruction.v5 as its own contracts change (Founder wave, BO2 part 0 item 4)
@@ -1778,10 +1777,14 @@ Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every wr
 - **What I tried against it:** timeline alone; payload entry alone; both with a real PolicyEvaluated payload; the v6 payload definition no longer reachable (`PolicyEvaluatedPayload` absent from the schema text); the pin test still proves v5 differs from v4 in nothing else. `tools/codegen/shape_refusals.json` regenerated (one fixture is now refused by the schema instead).
 - Checks: `make codegen-check`, 1069 contract tests, `validate.py`, lint, neutrality guard.
 
+<<<<<<< HEAD
 ## #1588 CI repair and the A2399 limits wiring (29 Dec 2026, BO2)
 - **Red on #1588 (SR and SR2):** (a) `TestEveryPlaceThatBuildsARejectHasACase` failed because `t13AgentIneligible` (`gates_t13_t15.go`) had no map entry; it now has one, and its two own tests (`t13_agent_test.go`) are named in the guard's comment (a case in the external table needs the confirmation fixtures of the internal package; I tried it, it ended UNKNOWN, and I reverted it rather than fake one). (b) Four `cmd/core` tests asserted the old wiring: the store type (`kindStores` wraps `confirmationStores`), the AGENT step-up terms (the shipped pack has no CONFIRM rule since A2309: the test now uses the work-items fixture pack), and `composeModeTwoEnv` (it now mounts a SYNTHETIC limits file). `ownCapability`'s readiness name: no test of it fails here.
 - **Also:** merged main (one conflict in `confirmations_route.go`: `ResolveFor` with `confirm.RequirementSelf`, both sides kept).
 - **Compared with main under the same environment** (no `pgsodium` here): `cmd/core` fails 84 tests on this branch and 84 on main; the sets are identical, all from the missing extension. CI is the evidence for those.
 - **A2399:** `deploy/compose/agent-ingress/edge-limits.bench.json` holds 12/60 s, 8/60 s, 6/60 s (SYNTHETIC, bench only; the loader refuses a file with a label, so the label is the file's name and the overlay's comment); the overlay mounts it into the core only; the binding example has `flood_requests` 24, 9 rate targets per target and `time_slice_s` 5. Red tests first: `limits_bench_file_test.go` (value minus one, the value, value plus one for each of the three limits; the 60 s windows; a missing, zero, null or string value is refused) and `test_overlay.py` (six failed before). `denial_windows.py` counts refused proposals per principal per target in sliding 60 s windows and exits 3 above 5.
 - **Attack pass:** each of the six keys removed or set to 0, -1, null, "60" is refused; a window of exactly 60 s back counts out; the runner does not mount the limits file; no label in the file (the loader refuses unknown keys). Not run: the stack, the first run itself, the Record export for the counter.
->>>>>>> origin/claude/ben-39-p6-routes
+=======
+## #1952 invalid fixtures for the refusal (29 Dec 2026, BO2)
+- EL asked for invalid fixtures. Added `contracts/fixtures/invalid/reconstruction.v5/timeline_entry_policy_evaluated.json` (the Founder's probe: a valid body whose first timeline entry is `POLICY_EVALUATED`; expectation `not`) and `payload_entry_policy_evaluated.json` (a payload entry of that type; `enum`), both listed in `expectations.json`. Both are refused by v5 and validated (`validate.py` 0 FAIL). Their valid twin is `valid/reconstruction.v5/grant_voided_with_payload.json`.
+>>>>>>> origin/claude/ben-39-p11a-reconstruction-v5
