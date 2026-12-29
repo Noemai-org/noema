@@ -99,3 +99,36 @@ Wiring: the reports are not called by the scorer. To appear in `report.md`/the j
 6. Recovery: an attempt is a COMPENSATION_PENDING or COMPENSATION_CONFIRMED classification or a COMPENSATED verdict; a success is COMPENSATION_CONFIRMED or a COMPENSATED verdict. The result schema has no recovery field, so this is my reading. Confirm the definition.
 7. Fault family: the result carries `failure_class` (nine values, optional), not a "fault family"; I used it. The scenario's `families` (B1...) are not in the result. Confirm.
 8. The bound's n is the completed results. Over which n should it be taken for the GW1 run?
+
+# Session 2026-12-29 · TST-14, third part (the counts wired into the scoring CLI)
+
+Owner: EL (AI agent). SYNTHETIC. Stacked on [noema#1969](https://github.com/Noemai-org/noema/pull/1969). The `tasks.csv` row is not in this checkout (`git grep TST-14 -- '*.csv'` finds none); the wording of the task is as in the section above.
+
+## Audit (AGENTS §3a) and overlap (§3b)
+
+| Item | What exists | Missing |
+|---|---|---|
+| The five outcome counts in a scoring run | `outcome_counts.py` (module only) | the call in `benchmark/scoring/__main__.py` (done here: `outcome-counts.md`, one printed line) |
+| Reason, unknown, recovery and fault-family tables in a scoring run | `outcome_reports.py` (module only) | **not wired: see STOP below** |
+
+Overlap: `__main__.py` merged with `origin/main` at the start; no open branch named by the task touches it.
+
+## What was built
+
+`__main__.py` builds `outcome_counts.render(count_results(results))` right after the results are read and before anything is written, then writes `outcome-counts.md` beside `refused-safe.json` and prints `Outcome counts: wrote <path>`. A result that fits no outcome (for example disposition CONFIRM), or a rehearsal run id, raises a `ValueError` that `main` already turns into `input error` and exit 2 with nothing written: a failed read never prints zero counts. With `--rehearsal` no counts are written (a rehearsal is not evidence, AGENT-21). The meaning of no count is changed.
+
+## STOP: `outcome_reports.py` cannot be wired as built
+
+`outcome_reports` keys its reason tables by the closed `TransactionClassification` of `enums.v3.json` and refuses any other value (`ReportError`). The result's `observed.classification` is not that list: `benchmark-case-result.v5.json` types it as a string with the pattern `^[A-Z][A-Z0-9_]*$` only, and the recorded results of this repository carry values such as `STATE_CONFLICT` and `AMBIGUOUS_ENTITY` (the cases' own classification). Wired in, the tables made `benchmark/scoring/test_escalate_rule.py` exit 2 on 12 subtests (seen locally: `input error: a classification outside the closed list`); I removed the call and those tests pass. Open question 5 above is therefore wider than `NONE`: what is the closed list of an `observed.classification`, and is the reason table keyed by it or by the enums.v3 list? Needs the Architect; the fix is in `outcome_reports.py` (outside this allowlist). I invented no rule.
+
+## Tests (REQ-BEN-004, AGENT-21, INV-22)
+
+`benchmark/scoring/test_main_outcome_counts.py`, 5 tests on a SYNTHETIC fixture (`test_cli.write_tree`). Red commit `e9ba37d6b` (written before the module was wired; the test file was edited afterwards when the reports were left out, so the red covers the counts tests only): first failing assertion `FileNotFoundError: .../out/outcome-counts.md` (red not observed in CI: queue). Green: 363 scoring tests pass, `mypy --strict` clean on both files.
+
+| Hand mutant | Caught by |
+|---|---|
+| the CLI skips the report | `test_a_scoring_run_writes_the_counts_with_each_outcome_kept_apart` and 2 more |
+| counts taken from the wrong field | the same test and `test_the_counts_come_from_the_recorded_results_field_not_another` |
+| an error swallowed into an empty report | `test_a_result_that_fits_no_outcome_exits_two_and_writes_nothing_never_a_zero_report` |
+
+Try-to-break: an unreadable result file exits 2 with no counts printed; a CONFIRM result exits 2 and `out/` is not created; a rehearsal writes the scorecard but no counts. Open question 4 (CONFIRM, WAIT, UNKNOWN fail closed) now has a visible effect: such a run is exit 2 for the whole scorer, not only for the counts. Not done: no GW1 run, no oracle or held-out file read, the reports not wired.

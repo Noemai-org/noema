@@ -1,4 +1,4 @@
-"""TST-14 wiring (REQ-BEN-004; AGENT-21, INV-22): `python -m benchmark.scoring` writes the outcome counts and the count tables. SYNTHETIC fixture only.
+"""TST-14 wiring (REQ-BEN-004; AGENT-21, INV-22): `python -m benchmark.scoring` writes the outcome counts. SYNTHETIC fixture only.
 
 Seen failing first: the CLI wrote neither file, so the first assertion (the file exists) failed."""
 import io
@@ -6,12 +6,12 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import Any
 
 from benchmark.scoring.__main__ import main
 from benchmark.scoring.test_cli import run_cli, write_tree
 
 COUNTS = "outcome-counts.md"
-REPORTS = "outcome-reports.md"
 
 
 class WiredOutcomeCountsTest(unittest.TestCase):
@@ -25,13 +25,10 @@ class WiredOutcomeCountsTest(unittest.TestCase):
             counts = (root / "out" / COUNTS).read_text(encoding="utf-8")
             for line in ("- autonomous_resolution: 2", "- clarification: 2", "- refusal: 0", "- handoff: 2", "- error: 0"):
                 self.assertIn(line, counts)
-            reports = (root / "out" / REPORTS).read_text(encoding="utf-8")
-            self.assertIn("## Handoff reasons", reports)
-            self.assertIn("- execution_outcome_unknown: 2", reports.split("## Refusal reasons")[0])
             self.assertIn(f"Outcome counts: wrote {root / 'out' / COUNTS}", printed)
 
     def test_the_counts_come_from_the_recorded_results_field_not_another(self) -> None:
-        def turn(results: list[dict]) -> None:
+        def turn(results: list[dict[str, Any]]) -> None:
             for r in results:
                 if r["observed"]["disposition"] == "ALLOW":
                     r["observed"]["disposition"] = "REJECT"
@@ -45,7 +42,7 @@ class WiredOutcomeCountsTest(unittest.TestCase):
             self.assertIn("- refusal: 2", counts)
 
     def test_a_result_that_fits_no_outcome_exits_two_and_writes_nothing_never_a_zero_report(self) -> None:
-        def odd(results: list[dict]) -> None:
+        def odd(results: list[dict[str, Any]]) -> None:
             results[4]["observed"]["disposition"] = "CONFIRM"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -76,14 +73,13 @@ class WiredOutcomeCountsTest(unittest.TestCase):
             self.assertIn(code, (0, 1))
             self.assertTrue((root / "out" / "scorecard.json").exists())
             self.assertFalse((root / "out" / COUNTS).exists())
-            self.assertFalse((root / "out" / REPORTS).exists())
 
     def test_the_two_files_hold_no_rate_percent_or_total(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_tree(root)
             run_cli(root, root / "out")
-            for name in (COUNTS, REPORTS):
+            for name in (COUNTS,):
                 text = (root / "out" / name).read_text(encoding="utf-8")
                 self.assertNotIn("%", text)
                 self.assertNotIn("total", text.lower())

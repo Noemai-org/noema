@@ -2,7 +2,7 @@
 
 With --escalate-rule 2 (BEN-42) it also judges every governed ESCALATE from its own Record, writes handoffs.json, and exits 1 when one has no single opened and verified handoff.
 
-It also writes refused-safe.json (A1111) and, with --qualification, tier.json (A1112); a run in which nothing passed and something was refused safe, or a write above a measured tier is not shown
+It also writes outcome-counts.md (TST-14: whole counts, no rate; none for a rehearsal), and refused-safe.json (A1111) and, with --qualification, tier.json (A1112); a run in which nothing passed and something was refused safe, or a write above a measured tier is not shown
 refused, exits 1.
 
 Reads the generated layer only. It refuses any argument or environment value that mentions `benchmark-heldout`
@@ -22,7 +22,7 @@ from benchmark.generator.g2_suite import G2_SUITE_ID
 from benchmark.governed import handoff, tier
 from benchmark.runner.governed_world import variants
 from benchmark.rehearsal.label import BANNER as REHEARSAL_BANNER, LABEL, is_rehearsal, refuse as refuse_rehearsal
-from benchmark.scoring import refused_safe
+from benchmark.scoring import outcome_counts, refused_safe
 from benchmark.scoring.case_lines import case_lines
 from benchmark.scoring.judge import judge
 from benchmark.scoring.provenance import context_digest, provenance, understanding_cases_digest
@@ -160,6 +160,8 @@ def run(args: argparse.Namespace) -> int:
         refuse_rehearsal([args.run_id, *(str(r.get("run_id")) for run_results in (results, replay or [], *repeats) for r in run_results)])
     elif not is_rehearsal(args.run_id):
         raise InputError("--rehearsal scores a rehearsal only")
+    # TST-14 (REQ-BEN-004): whole counts of the recorded results, built before anything is written; a result that fits no outcome is an input error, never a zero. A rehearsal is not evidence and has none. The reason and fault-family tables of outcome_reports are not wired: see status/TST-14.md.
+    outcome_text = None if args.rehearsal else outcome_counts.render(outcome_counts.count_results(results))
     registry = registry_from_packs(load_strict(Path(args.pack)), [load_strict(Path(p)) for p in args.extra_pack or []])
     manifest = load_strict(Path(args.manifest))
     whole = _whole_suite(args.whole_suite)
@@ -216,6 +218,8 @@ def run(args: argparse.Namespace) -> int:
     (out / "report.md").write_text(report, encoding="utf-8")
     (out / "by-pack.json").write_bytes(pretty_bytes(by_pack))
     (out / "refused-safe.json").write_bytes(pretty_bytes(refusals))
+    if outcome_text:
+        (out / "outcome-counts.md").write_text(outcome_text, encoding="utf-8")
     if tiers:
         (out / "tier.json").write_bytes(pretty_bytes(tiers))
     if escalates["rule"] != "1":
@@ -249,6 +253,8 @@ def run(args: argparse.Namespace) -> int:
         print("Tiers: " + ", ".join(f"{t['command']} measured {t['tier']}" for t in tiers["targets"]) + (f"; FAILED, {len(above_tier)} line(s)" if above_tier else ""))
         for line in above_tier[:20]:
             print(f"  {line}")
+    if outcome_text:
+        print(f"Outcome counts: wrote {out / 'outcome-counts.md'}")
     print(f"Wrote {out / 'scorecard.json'} and {out / 'report.md'}")
     return 0 if card["complete"] and card["tier0"]["all_zero"] and not governed and not refusals["not_a_pass"] and not above_tier and not unhanded else 1
 
