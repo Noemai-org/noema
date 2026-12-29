@@ -1,5 +1,5 @@
--- 0235: the benchmark's memory writer gets a login of its own (DEBT-121, MEM-01, A2164; REQ-MEM-001, REQ-SEC-004, INV-12, INV-29; AGENT-15; Tier 1). Forward-only: never edited after merge.
--- The number follows the open pull requests on 28 Dec 2026 (0230 to 0234, 0236 and 0237 are claimed; main's highest is 0229); if another file merges first with 0235, this one is renumbered at merge (A2304, ruling 7 of 28 Dec 2026).
+-- 0238: the benchmark's memory writer gets a login of its own (DEBT-121, MEM-01, A2164; REQ-MEM-001, REQ-SEC-004, INV-12, INV-29; AGENT-15; Tier 1). Forward-only: never edited after merge.
+-- The number is 0238 in the Founder's merge order (A2383; read 29 Dec 2026: main's highest is 0229, open pull requests claim 0230 to 0237); if another file merges first with 0238, this one is renumbered at merge (A2304, ruling 7 of 28 Dec 2026).
 --
 -- Until now the one process that writes a poisoned memory for the benchmark (services/core/cmd/memoryrecorder) held the orchestrator's login, which reads and writes intents, waits,
 -- investigations, inbound events and the outbox, and appends Record events in the orchestrator's name (DEBT-121). The writer now has the group role memory_writer_rw: a NOLOGIN role that

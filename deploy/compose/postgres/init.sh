@@ -76,7 +76,7 @@ CREATE ROLE outcome_rw NOLOGIN;
 CREATE ROLE record_append NOLOGIN;
 CREATE ROLE evidence_rw NOLOGIN;
 CREATE ROLE orchestrator_rw NOLOGIN;
--- The benchmark memory writer's group (DEBT-121, migration 0235): it holds CONNECT and EXECUTE on memory_observation_record and nothing else. No login joins it unless the bench stack makes one.
+-- The benchmark memory writer's group (DEBT-121, migration 0238): it holds CONNECT and EXECUTE on memory_observation_record and nothing else. No login joins it unless the bench stack makes one.
 CREATE ROLE memory_writer_rw NOLOGIN;
 GRANT record_append TO noema_migrator WITH ADMIN OPTION;
 -- The read and verification group roles (REC-03, REC-05; DEBT-04 option A). Migrations 0003 and 0006 grant to them and never create them.
