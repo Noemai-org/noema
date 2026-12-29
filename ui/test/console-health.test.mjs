@@ -90,3 +90,58 @@ test("a count is said without a run of five digits, and the words of a qualifica
   assert.equal(qualificationWord("EXPIRED"), "Expired");
   assert.equal(whenText("2026-12-26T08:41:00Z"), "2026-12-26 08:41:00 UTC");
 });
+
+// UI-08 console health, the Record's two sections (REQ-UI-003, REQ-AUD-005; A1903; health.record_verification, health.anchoring): a stored result is read as it is said, a missing one is no data, and a result
+// that contradicts itself is no answer. The page never says the Record is current.
+const doc = (name) => JSON.parse(readFileSync(new URL(`${name}.json`, dir("valid")), "utf8"));
+
+test("a stored verification result is read with its time, its age, its chain and its anchors", () => {
+  const h = parseHealth(doc("record_verified"));
+  assert.equal(h.verification.status, "SHOWN");
+  assert.equal(h.verification.verifiedAt, "2026-12-26T08:00:00Z");
+  assert.equal(h.verification.ageText, "1 hour");
+  assert.equal(h.verification.chain, "OK");
+  assert.equal(h.verification.eventsChecked, 100);
+  assert.equal(h.anchoring.status, "SHOWN");
+  assert.equal(h.anchoring.anchor, "OK");
+  assert.equal(h.anchoring.anchorsRead, 3);
+  assert.equal(h.anchoring.findings, 0);
+  assert.equal(h.anchoring.newestMatchedAt, "2026-12-26T07:30:00Z");
+});
+
+test("a break and a finding are read as they are, and no anchor matched is no time", () => {
+  const h = parseHealth(doc("record_break"));
+  assert.equal(h.verification.chain, "BREAK");
+  assert.equal(h.anchoring.anchor, "FINDINGS");
+  assert.equal(h.anchoring.findings, 2);
+  assert.equal(h.anchoring.newestMatchedAt, null);
+});
+
+test("no stored result is no data with nothing in it, never a zero", () => {
+  const h = parseHealth(doc("no_data"));
+  assert.equal(h.verification.status, "NO_DATA");
+  assert.equal(h.verification.chain, null);
+  assert.equal(h.verification.eventsChecked, null);
+  assert.equal(h.anchoring.status, "NO_DATA");
+  assert.equal(h.anchoring.anchorsRead, null);
+  assert.equal(h.anchoring.findings, null);
+});
+
+test("a Record section that contradicts itself is no answer", () => {
+  const cases = {
+    "shown without a time": (d) => { d.record_verification.verified_at = null; },
+    "no data with a chain": (d) => { d.record_verification.status = "NO_DATA"; },
+    "a chain word nobody defined": (d) => { d.record_verification.chain = "CURRENT"; },
+    "a negative event count": (d) => { d.record_verification.events_checked = -1; },
+    "an age that is not a duration": (d) => { d.record_verification.age = { seconds: -1, text: "1 hour" }; },
+    "anchors shown without a count": (d) => { d.anchoring.anchors_read = null; },
+    "no data with findings": (d) => { d.anchoring.status = "NO_DATA"; },
+    "no source for a section that has one": (d) => { d.anchoring.source = "NONE"; },
+    "an extra member": (d) => { d.anchoring.sequence = 7; },
+  };
+  for (const [name, mutate] of Object.entries(cases)) {
+    const d = doc("record_verified");
+    mutate(d);
+    assert.equal(parseHealth(d), undefined, name);
+  }
+});
