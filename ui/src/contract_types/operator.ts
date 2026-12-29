@@ -13,6 +13,7 @@ import { parseErrorsV3 } from "./errors_v3.js";
 import { parseInvestigationResponseV1 } from "./investigation_response_v1.js";
 import { parseMessageRequestV1 } from "./message_request_v1.js";
 import { parseNoemaResolutionV1 } from "./noema_resolution_v1.js";
+import { parseNoemaResolutionV2 } from "./noema_resolution_v2.js";
 import { parseOverlayCardV1 } from "./overlay_card_v1.js";
 import { parseReconstructionV3 } from "./reconstruction_v3.js";
 import { parseRecordEventV3 } from "./record_event_v3.js";
@@ -34,6 +35,7 @@ export const PARSERS: Record<string, (v: unknown) => unknown> = {
   "investigation-response.v1": parseInvestigationResponseV1,
   "message-request.v1": parseMessageRequestV1,
   "noema-resolution.v1": parseNoemaResolutionV1,
+  "noema-resolution.v2": parseNoemaResolutionV2,
   "overlay-card.v1": parseOverlayCardV1,
   "reconstruction.v3": parseReconstructionV3,
   "record-event.v3": parseRecordEventV3,
@@ -53,6 +55,7 @@ export * from "./errors_v3.js";
 export * from "./investigation_response_v1.js";
 export * from "./message_request_v1.js";
 export * from "./noema_resolution_v1.js";
+export * from "./noema_resolution_v2.js";
 export * from "./overlay_card_v1.js";
 export * from "./reconstruction_v3.js";
 export * from "./record_event_v3.js";

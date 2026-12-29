@@ -35,3 +35,31 @@ KILLED   M7 the first digit site loses its pattern
 - Open questions (Architect): the shared guard refuses a decimal amount (`NGN 20,000.00`: `000.00` is five digits joined by a point), so a producer that writes one cannot move to v2 (status/CON-digit-tightenings.md, open question 1).
 - Files to read first: `tools/contracts/digit_run.py`, `tools/contracts/test_digit_guard_noema_resolution_v2.py`.
 - Do not touch: `contracts/schemas/noema-resolution.v1.json`.
+
+# Session 2026-12-29 · CON-03 · the page moves to noema-resolution.v2 (A2381)
+
+## Audit (AGENTS 3a, 3b)
+| done when | what the base branch (the pull request [#2038](https://github.com/Noemai-org/noema/pull/2038)) satisfies | missing |
+|---|---|---|
+| the one reader of the resolution message reads v2 | the schema, fixtures, Go and Pydantic models | `ui/src/verified.ts` parsed v1; `tools/codegen/ts.json` did not list v2, so the UI had no v2 parser (this change) |
+| Go and Python readers | none exist: `grep -rn 'noema-resolution\|NoemaResolution\|noema_resolution' services ui tools` finds only generated models, the registries and `ui/` | nothing to move; no producer of the message exists in `services` either |
+| a stored v1 message stays readable | nothing stores it (it is a message posted to the host page, never a Record payload) | the v1 contract, its fixtures and its generated TS parser are kept (listed in `ts.json` beside v2) |
+
+Overlap (3b): `tools/codegen/ts.json`, `ui/src/contract_types/operator.ts` and `ui/src/contract_types/common_v2.ts`/`enums_v3.ts` (generated) are touched by no other open pull request that I found; base [#2038](https://github.com/Noemai-org/noema/pull/2038).
+
+## Session summary
+- What changed: `tools/codegen/ts.json` lists `noema-resolution.v2.json` (v1 stays); `generate.py --write` regenerated `ui/src/contract_types/{noema_resolution_v2,operator,common_v2,enums_v3}.ts`; `ui/src/verified.ts` parses v2 (renames: `scenario_ref`, `owner_group`, `end_user_message`); `ui/test/verified.test.mjs` reads the v2 fixtures.
+- Tests (REQ-UI-001, REQ-API-001, REQ-SEC-003): the verified rule on the v2 fixtures; a v1 message, majors `1.0`, `3.0`, `2`, `x` and any old member name are refused; the end-user message refuses five digits, five across a separator, another script's digits and ten digits joined by commas.
+- Debt entries: none. Conflicts: none.
+
+## Adversarial QA
+```
+KILLED     M1 verified.ts parses v1 again
+KILLED     M3 an empty verdict set may be verified
+EQUIVALENT M2 verified.ts drops its own rule: the generated parser's conditional check (CHECK_0) enforces the same rule first
+```
+Attacks: a v1 message, wrong majors, old member names, digit runs (above). Wrong tenant: the message carries no tenant. Replay and clock skew: not in play (a parser). Local: `npm run typecheck`, `node --test` over all 444 UI node tests, `test_codegen` (53), `test_public_api` (23), `generate.py --check`, neutrality guard exit 0 pass. Not run: Playwright.
+
+## Pre-work for the next agent
+- Exact next step: when no page reads v1, remove `noema-resolution.v1.json` from `tools/codegen/ts.json` in its own change (the Go and Pydantic v1 models stay).
+- Do not touch: `contracts/schemas/noema-resolution.v1.json`.
