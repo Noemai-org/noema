@@ -141,3 +141,40 @@ func TestVerifyHoldsAVersionFourPacketToTheSharedDigitGuard(t *testing.T) {
 		t.Fatal("a version 4 packet with five digits of another script was accepted")
 	}
 }
+
+func TestVersionFourBuildHoldsTheCommaRuleOfTheSharedDigitGuard(t *testing.T) {
+	for name, set := range map[string]func(in *approvalpacket.Input){
+		"summary":    func(in *approvalpacket.Input) { in.Summary = "Correct 1,234,567,890 now" },
+		"on approve": func(in *approvalpacket.Input) { in.OnApprove = "Card 4111,1111,1111,1111 is corrected." },
+		"on decline": func(in *approvalpacket.Input) { in.OnDecline = "Nothing is written for 1234,5678,90" },
+	} {
+		in := nonMonetary()
+		set(&in)
+		if _, err := approvalpacket.BuildNonMonetary(in); !errors.Is(err, approvalpacket.ErrDigitRun) {
+			t.Errorf("%s: want ErrDigitRun, got %v", name, err)
+		}
+	}
+	for _, ok := range []string{"Correct 20,000,000 now", "Correct 12,345 now", "Ends 4821", "No digits at all"} {
+		in := nonMonetary()
+		in.Summary = ok
+		if _, err := approvalpacket.BuildNonMonetary(in); err != nil {
+			t.Errorf("%q: want accepted, got %v", ok, err)
+		}
+	}
+}
+
+func TestVerifyRefusesAVersionFourPacketWithTenDigitsJoinedByCommas(t *testing.T) {
+	text, _ := builtV4(t)
+	bad := strings.Replace(text, "Correct the amount", "Correct 1,234,567,890 amount", 1)
+	if bad == text {
+		t.Fatal("the summary was not found")
+	}
+	if _, err := approvalpacket.Verify(bad, sha(bad), "ten_demo"); !errors.Is(err, approvalpacket.ErrDigitRun) {
+		t.Fatalf("want ErrDigitRun, got %v", err)
+	}
+	// the same text under a version 3 label is a valid version 3 packet: stored data is read under its own major, never rewritten
+	as3 := strings.Replace(bad, `"schema_version":"4.0"`, `"schema_version":"3.0"`, 1)
+	if v, err := approvalpacket.Verify(as3, sha(as3), "ten_demo"); err != nil || v.Major != 3 {
+		t.Fatalf("version 3 reads under its own shape: %+v, %v", v, err)
+	}
+}
