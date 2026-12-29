@@ -122,7 +122,7 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 	}
 	if v, ok := node["maxItems"].(json.Number); ok {
 		n, _ := v.Int64()
-		out.maxItems = int(n)
+		out.maxItems, out.empty = int(n), n == 0
 	}
 	if v, ok := node["maxLength"].(json.Number); ok { // changed_fact (minor 4.5, A1202)
 		n, _ := v.Int64()
@@ -145,7 +145,7 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
-	if v, ok := node["minItems"].(json.Number); ok { // reason_codes (minor 4.10, A1593)
+	if v, ok := node["minItems"].(json.Number); ok { // rule_ids and reason_codes (minor 4.10, A1593)
 		n, _ := v.Int64()
 		out.minItems = int(n)
 	}
@@ -297,7 +297,7 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			}
 		}
 	}
-	// The other direction: every payload definition of the contract is served (the union of VERIFICATION_READ has no members of its own: its two alternatives are).
+	// The other direction: every payload definition of the contract is served (a union has no members of its own: its alternatives are).
 	defs := s.file(t, "record-event.v4.json")["$defs"].(map[string]any)
 	for name, d := range defs {
 		if !strings.HasSuffix(name, "Payload") {
@@ -310,19 +310,22 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			t.Errorf("record-event.v4.json defines %s and no event type of the allow-list is served from it", name)
 		}
 	}
-	union := defNamed(t, s, "VerificationReadServedPayload")["anyOf"].([]any)
-	var alts []string
-	for _, a := range union {
-		alts = append(alts, strings.TrimPrefix(a.(map[string]any)["$ref"].(string), "#/$defs/"))
-	}
-	var have []string
-	for _, f := range payloadAllow["VERIFICATION_READ"] {
-		have = append(have, f.def)
-	}
-	sort.Strings(alts)
-	sort.Strings(have)
-	if !reflect.DeepEqual(alts, have) {
-		t.Errorf("VERIFICATION_READ is served in the forms %v, the contract's union is %v", have, alts)
+	for et, name := range map[string]string{"VERIFICATION_READ": "VerificationReadServedPayload", "TRUST_REFUSED": "TrustRefusedServedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedServedPayload"} {
+		var alts, have []string
+		for _, a := range defNamed(t, s, name)["anyOf"].([]any) {
+			alts = append(alts, strings.TrimPrefix(a.(map[string]any)["$ref"].(string), "#/$defs/"))
+		}
+		for i, f := range payloadAllow[et] {
+			have = append(have, f.def)
+			if last := i == len(payloadAllow[et])-1; last != (f.when == "") { // the form with no selector is the default, so it is the last and the only one
+				t.Errorf("%s: form %d (%s) has the selector %q", et, i, f.def, f.when)
+			}
+		}
+		sort.Strings(alts)
+		sort.Strings(have)
+		if !reflect.DeepEqual(alts, have) {
+			t.Errorf("%s is served in the forms %v, the contract's union is %v", et, have, alts)
+		}
 	}
 }
 
@@ -337,8 +340,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 31 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 31", n)
+	if n := len(payloadAllow); n != 32 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: POLICY_NO_RULE_MATCHED at 4.14 (A2303)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 32", n)
 	}
 }
 
@@ -406,12 +409,13 @@ func validPayloads() map[string]map[string]any {
 		"TRIPWIRE_FIRED": {"rule_id": "synth.stale_burst", "signal": "STALE_VERSION_REJECTIONS", "scope_kind": "CAPABILITY", "scope_ref": capA, "rules_hash": digestA},
 		"POLICY_EVALUATED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{"synth.pol.default.permit_reads", "synth.pol.tenant.hold"},
 			"reason_codes": []any{"NOT_AUTHORIZED", "synth.reason.hold"}},
-		"SLA_EVALUATED":         {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
-		"HANDOFF_OPENED":        {"handoff_ref": "hof_synth0001"},
-		"PLAN_CREATED":          planPayload(),
-		"CONFIRMATION_RECEIVED": confirmationPayload(),
-		"EXPLANATION_RENDERED":  explanationPayload(),
-		"TRUST_REFUSED":         {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
+		"SLA_EVALUATED":          {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
+		"HANDOFF_OPENED":         {"handoff_ref": "hof_synth0001"},
+		"POLICY_NO_RULE_MATCHED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1"},
+		"PLAN_CREATED":           planPayload(),
+		"CONFIRMATION_RECEIVED":  confirmationPayload(),
+		"EXPLANATION_RENDERED":   explanationPayload(),
+		"TRUST_REFUSED":          {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,

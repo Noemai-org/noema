@@ -51,6 +51,8 @@ type StoredAnswer struct {
 type StoredRequest struct {
 	Request confirm.Request
 	Answer  *StoredAnswer
+	// Signed is true only when the store verified Trust's signature over the request's body, rebuilt from the stored row (A2276). The path never reads a signature: a request that is not Signed gives no grant.
+	Signed bool
 }
 
 // ConfirmationStore is the read side of the confirmation store. The adapter never writes: the Recorder persists a new request and the immutable resolution row.
@@ -86,7 +88,7 @@ func NewConfirmationPath(d ConfirmationDeps) (ConfirmationPath, error) {
 
 func validRequirement(r string) bool {
 	switch {
-	case r == "SELF", r == "MAKER_CHECKER":
+	case r == confirm.RequirementSelf, r == "MAKER_CHECKER":
 		return true
 	case strings.HasPrefix(r, "ROLE:"):
 		return len(r) > len("ROLE:")
@@ -147,7 +149,7 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	}
 	req := stored.Request
 	b := req.Binding
-	if req.ID == "" || b.PrincipalID != a.PrincipalID || req.RequesterID != a.PrincipalID || b.IntentHash != a.IntentHash {
+	if !ownRequest(req, a) {
 		return fresh, nil
 	}
 	expired := d.Clock.Now().Unix() > req.ExpiresAt
@@ -170,6 +172,9 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		if stored.Answer.EventID == "" {
 			return intake.Confirmation{}, fmt.Errorf("%w: an answer with no event ID", ErrBadAnswer)
 		}
+		if !stored.Signed { // A2276: the grant path checks the request's signature again; the refusal is the binding mismatch of A897 (no reason), recorded with the REJECT
+			return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: req.ID}, nil
+		}
 		if refused, err := c.standing(ctx, a.TenantID, req, stored.Answer.Event.ApproverID); err != nil || refused {
 			if err != nil {
 				return intake.Confirmation{}, err
@@ -189,6 +194,40 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		return intake.Confirmation{}, ErrWrongRequest
 	}
 	return intake.Confirmation{}, fmt.Errorf("%w: resolution %q", ErrBadAnswer, res)
+}
+
+// LateAccept says whether the person's ACCEPT of this very intent was given for other evidence than the evidence read now, and names the request it answered (US-18; REQ-TRU-009, INV-25, A897). It is for a
+// target a confirmed compensation has frozen, where no plan and no policy is asked for any more, so only the evidence value of the binding is compared, by the same rule as Status (confirm.Resolve). It
+// writes nothing. No request, no answer, a decline, an answer out of time or not of an eligible person, and evidence with no digest, are not a late ACCEPT.
+func (c ConfirmationPath) LateAccept(ctx context.Context, a intake.AdmittedIntent, evidenceHash string) (intake.Confirmation, bool, error) {
+	if c.d.Store == nil {
+		return intake.Confirmation{}, false, ErrConfig
+	}
+	if a.TenantID == "" || a.PrincipalID == "" || a.IntentID == "" {
+		return intake.Confirmation{}, false, ErrSession
+	}
+	stored, found, err := c.d.Store.Latest(ctx, a.TenantID, a.PrincipalID, a.IntentID, a.Version)
+	if err != nil {
+		return intake.Confirmation{}, false, fmt.Errorf("trustport: read the confirmation store: %w", err)
+	}
+	if req := stored.Request; !found || stored.Answer == nil || evidenceHash == "" || !ownRequest(req, a) {
+		return intake.Confirmation{}, false, nil
+	}
+	now := stored.Request.Binding
+	now.EvidenceSetHash = evidenceHash
+	res, err := confirm.Resolve(stored.Request, stored.Answer.Event, now)
+	if err != nil {
+		return intake.Confirmation{}, false, fmt.Errorf("%w: resolve the confirmation: %v", ErrBadAnswer, err)
+	}
+	if res != confirm.BindingChanged {
+		return intake.Confirmation{}, false, nil
+	}
+	return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: stored.Request.ID}, true, nil
+}
+
+// ownRequest says that the stored request is this principal's, for this very intent (INV-12).
+func ownRequest(req confirm.Request, a intake.AdmittedIntent) bool {
+	return req.ID != "" && req.Binding.PrincipalID == a.PrincipalID && req.RequesterID == a.PrincipalID && req.Binding.IntentHash == a.IntentHash
 }
 
 // NewConfirmationRequest is what the Recorder persists, in one transaction with the CONFIRM Decision Record, when Status answers Pending with a NewRequest: a new

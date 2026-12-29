@@ -284,7 +284,7 @@ func (s *Store) PrincipalOf(ctx context.Context, sess orchestrator.Session, inve
 type Snapshot struct {
 	State     orchestrator.State
 	Principal string
-	// Version and CorrelationID are the row's own (RCV-06, gap 4): the end of an escalation case moves the row by a change made against this version, for this correlation only.
+	// Version and CorrelationID are the row's own (RCV-06, gap 4): the end of an escalation moves the row by a change made against this version, for this correlation only.
 	Version       int64
 	CorrelationID string
 }

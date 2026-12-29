@@ -21,6 +21,25 @@ var (
 // refusal; any other error means it could not tell, and the input is refused with nothing recorded.
 type Bind func(ctx context.Context, id Identity, conversationRef string) (correlationID string, err error)
 
+// PackOf says which pack the named conversation runs in, or "" when it needs none said or none is known; the pack admission then judges that like a declaration. It is asked only for a follow-up
+// whose body declares no pack, on every delivery of it, and it refuses as Bind does.
+type PackOf func(ctx context.Context, id Identity, conversationRef string) (packRef string, err error)
+
+// packOfFollowUp is the pack of the input: the one its body declares, or for a follow-up that declares none the conversation's own. The hash of the body is not touched: it is of what the client sent.
+func (g *Gateway) packOfFollowUp(ctx context.Context, id Identity, in input) (string, error) {
+	if in.conversationRef == "" || in.packRef != "" || g.packOf == nil {
+		return in.packRef, nil
+	}
+	ref, err := g.packOf(ctx, id, in.conversationRef)
+	switch {
+	case errors.Is(err, ErrNoConversation):
+		return "", ErrNoConversation
+	case err != nil:
+		return "", fmt.Errorf("%w: the pack of the conversation cannot be read: %v", ErrStart, err)
+	}
+	return ref, nil
+}
+
 // chainOf is the correlation a new input is recorded under, and the conversation it links when that is a new one.
 func (g *Gateway) chainOf(ctx context.Context, id Identity, in input) (corr, linked string, err error) {
 	if in.conversationRef != "" && g.bind != nil {

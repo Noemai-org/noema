@@ -282,7 +282,7 @@ func TestEveryDecisionOutcomeTakesItsTableArrowAndOnlyAnAllowedReadExplains(t *t
 		contracts.EnumsV1DecisionOutcomeESCALATE: "ESCALATING", contracts.EnumsV1DecisionOutcomeREJECT: "REJECTED", contracts.EnumsV1DecisionOutcomeUNKNOWN: "BLOCKED_UNKNOWN",
 	} {
 		f := happy()
-		f.decision = orchestrator.Decision{ID: "dec_BB22", Outcome: outcome}
+		f.decision = orchestrator.Decision{ID: "dec_BB22", Outcome: outcome, IntentRef: f.interp.IntentRef}
 		res, err := runner(t, f).RunRead(context.Background(), sess, turn)
 		if err != nil || res.Investigation.State != want || res.Answer != "" {
 			t.Errorf("%s: %+v, %v; want %s and no answer", outcome, res.Investigation, err, want)

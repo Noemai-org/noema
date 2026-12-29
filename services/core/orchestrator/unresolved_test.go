@@ -26,8 +26,8 @@ func (o *openTrust) Decide(ctx context.Context, s orchestrator.Session, intentRe
 	return o.fakes.Decide(ctx, s, intentRef, e)
 }
 
-// unresolvedRuns are the runs a person's message can take, over the same ports, each with its escalation port.
-func unresolvedRuns(t *testing.T, f *fakes, e *escPort) (map[string]func() (orchestrator.Result, error), *openTrust) {
+// unresolvedRuns are the runs a person's message can take, over the same ports.
+func unresolvedRuns(t *testing.T, f *fakes) (map[string]func() (orchestrator.Result, error), *openTrust) {
 	t.Helper()
 	tab, err := orchestrator.LoadTable()
 	if err != nil {
@@ -36,7 +36,7 @@ func unresolvedRuns(t *testing.T, f *fakes, e *escPort) (map[string]func() (orch
 	f.interp = orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: "int_AA11@1"}
 	o := &openTrust{fakes: f}
 	ports := orchestrator.Ports{Interpreter: f, Evidence: f, Trust: o, Explainer: f, Recorder: f, Admissions: f}
-	m, q := &orchestrator.Machine{Table: tab}, &queuePort{queue: testQueue}
+	m := &orchestrator.Machine{Table: tab}
 	r, err := orchestrator.NewRunner(m, ports)
 	if err != nil {
 		t.Fatal(err)
@@ -46,8 +46,6 @@ func unresolvedRuns(t *testing.T, f *fakes, e *escPort) (map[string]func() (orch
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.WithEscalation(e).WithEscalationQueues(q)
-	w.WithEscalation(e).WithEscalationQueues(q)
 	t.Cleanup(func() {
 		if len(x.calls) != 0 {
 			t.Errorf("the write path was reached: %v", x.calls)
@@ -70,10 +68,9 @@ func TestAnUnresolvedIntentIsPutToTrustWithNoEvidenceAndTakesTheArrowOfItsDecisi
 		contracts.EnumsV1DecisionOutcomeUNKNOWN:  {"", []orchestrator.State{"INTERPRETING", "EVALUATING", "BLOCKED_UNKNOWN"}},
 	} {
 		for _, kind := range []string{"read", "write"} {
-			f, e := happy(), &escPort{}
+			f := happy()
 			f.decision = orchestrator.Decision{ID: c.id, Outcome: outcome}
-			e.seen = func() int { return len(f.changes) }
-			runs, o := unresolvedRuns(t, f, e)
+			runs, o := unresolvedRuns(t, f)
 			res, err := runs[kind]()
 			if err != nil || !reflect.DeepEqual(states(f.changes), c.moves) || res.Investigation.State != c.moves[len(c.moves)-1] || res.Answer != "" {
 				t.Errorf("%s %s: states %v, %+v, %v; want %v and no answer", kind, outcome, states(f.changes), res.Investigation, err, c.moves)
@@ -83,13 +80,6 @@ func TestAnUnresolvedIntentIsPutToTrustWithNoEvidenceAndTakesTheArrowOfItsDecisi
 			}
 			if o.intent != "int_AA11@1" || !reflect.DeepEqual(o.evidence, []orchestrator.EvidenceRef{{}}) || f.session != sess {
 				t.Errorf("%s %s: Trust asked about %q on %+v as %+v; want the intent, no evidence and the turn's own session", kind, outcome, o.intent, o.evidence, f.session)
-			}
-			want := []orchestrator.EscalationRequest(nil)
-			if outcome == contracts.EnumsV1DecisionOutcomeESCALATE {
-				want = []orchestrator.EscalationRequest{{InvestigationID: turn.InvestigationID, DispositionDecisionID: "dec_AA11", IntentRef: "int_AA11@1", Queue: testQueue}}
-			}
-			if !reflect.DeepEqual(e.reqs, want) || (want != nil && e.atStart != 3) {
-				t.Errorf("%s %s: escalations %+v at %d moves; want %+v after the last move", kind, outcome, e.reqs, e.atStart, want)
 			}
 		}
 	}
@@ -111,13 +101,15 @@ func TestAnAnswerAnUnresolvedIntentCannotHaveMovesNothing(t *testing.T) {
 		"a question nobody recorded":    {Outcome: contracts.EnumsV1DecisionOutcomeCLARIFY},
 		"a handoff nobody recorded":     {Outcome: contracts.EnumsV1DecisionOutcomeESCALATE},
 		"a question of a malformed one": {ID: "dec AA11", Outcome: contracts.EnumsV1DecisionOutcomeCLARIFY},
+		"a refusal nobody recorded":     {Outcome: contracts.EnumsV1DecisionOutcomeREJECT},
+		"a refusal of a malformed one":  {ID: "dec AA11", Outcome: contracts.EnumsV1DecisionOutcomeREJECT},
 	} {
 		for _, kind := range []string{"read", "write"} {
-			f, e := happy(), &escPort{}
+			f := happy()
 			f.decision = d
-			runs, _ := unresolvedRuns(t, f, e)
+			runs, _ := unresolvedRuns(t, f)
 			res, err := runs[kind]()
-			if !errors.Is(err, orchestrator.ErrBadPortAnswer) || res.Investigation.State != "INTERPRETING" || len(f.changes) != 1 || len(e.reqs) != 0 || res.Answer != "" || f.calls[len(f.calls)-1] != "decide" {
+			if !errors.Is(err, orchestrator.ErrBadPortAnswer) || res.Investigation.State != "INTERPRETING" || len(f.changes) != 1 || res.Answer != "" || f.calls[len(f.calls)-1] != "decide" {
 				t.Errorf("%s, %s: %+v, %v, calls %v; want ErrBadPortAnswer where the run stood", kind, name, res.Investigation, err, f.calls)
 			}
 		}
@@ -140,7 +132,7 @@ func TestATrustThatFailsOnAnUnresolvedIntentLeavesTheInvestigationWhereItStood(t
 	for _, kind := range []string{"read", "write"} {
 		f := happy()
 		f.decideEr = boom
-		runs, _ := unresolvedRuns(t, f, &escPort{})
+		runs, _ := unresolvedRuns(t, f)
 		if res, err := runs[kind](); !errors.Is(err, boom) || res.Investigation.State != "INTERPRETING" || len(f.changes) != 1 {
 			t.Errorf("%s: %+v, %v", kind, res.Investigation, err)
 		}
@@ -159,11 +151,11 @@ func TestAMoveAfterTrustsAnswerThatIsNotRecordedStopsTheRun(t *testing.T) {
 		"the handoff":   {contracts.EnumsV1DecisionOutcomeESCALATE, 3, "EVALUATING"},
 		"the rejection": {contracts.EnumsV1DecisionOutcomeREJECT, 3, "EVALUATING"},
 	} {
-		f, e := happy(), &escPort{}
+		f := happy()
 		f.decision, f.failAt = orchestrator.Decision{ID: "dec_AA11", Outcome: c.outcome}, c.failAt
-		runs, _ := unresolvedRuns(t, f, e)
-		if res, err := runs["write"](); !errors.Is(err, orchestrator.ErrRecordFailed) || res.Investigation.State != c.state || len(e.reqs) != 0 {
-			t.Errorf("%s: %+v, %v, escalations %v", name, res.Investigation, err, e.reqs)
+		runs, _ := unresolvedRuns(t, f)
+		if res, err := runs["write"](); !errors.Is(err, orchestrator.ErrRecordFailed) || res.Investigation.State != c.state {
+			t.Errorf("%s: %+v, %v", name, res.Investigation, err)
 		}
 	}
 }

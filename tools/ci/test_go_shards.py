@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE))
 import go_shards  # noqa: E402
 
 PREFIX = "github.com/Noemai-org/noema/services/core/"
-PKGS = [PREFIX + p for p in ("record/chain", "platform/db", "record/reconstruct", "trust/grants", "outcome/store", "evidence/layer", "execution/controller", "execution/e2e",
+PKGS = [PREFIX + p for p in ("record/chain", "platform/db", "record/reconstruct", "trust/grants", "outcome/store", "evidence/layer", "execution/controller", "execution/ledger",
                              "adapters", "adapters/outcome_e2e", "trust/decide", "migrations", "edge", "cmd/core", "workflows", "orchestrator")]
 
 
@@ -88,6 +88,79 @@ class Shards(unittest.TestCase):
         for args in (["--shards", "0", "--index", "0"], ["--shards", "2", "--index", "2"], ["--shards", "2", "--index", "-1"]):
             r = subprocess.run([sys.executable, "-I", str(HERE / "go_shards.py"), *args], input="a\n", capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0, args)
+
+
+class TheBusiestShardOnMain(unittest.TestCase):
+    """CI capacity (the Architect, 27 Dec 2026): shard 0 of `tests` took 16 m 47 s on main against its 20 minute limit; no shard may exceed about 12 minutes. A job is about 100 s of setup
+    and image build, the test step, and up to 25 s of the checks that follow it on shard 0, so the test step has to stay under about 9 minutes. The fixture holds what each package took on main
+    (three runs, averaged). Go starts the packages of one `go test` in the order they are listed, a few at a time, so a long package listed late starts late: the plan is replayed with three
+    packages at a time in the order the splitter prints them. Three is what the shards that were not stacked ran at on main (the replay of the old plan gives 589 s to 674 s for shards of
+    the same weight as the 565 s to 609 s they took); the shard that held `cmd/core` and `platform/db` ran slower than that, which is why the bound below leaves room."""
+
+    LIMIT = 540  # seconds of test step; about 12 minutes of job
+    AT_A_TIME = 3
+
+    @staticmethod
+    def replay(durations: list) -> float:
+        import heapq
+        free = [0.0] * TheBusiestShardOnMain.AT_A_TIME
+        heapq.heapify(free)
+        end = 0.0
+        for d in durations:
+            start = heapq.heappop(free)
+            heapq.heappush(free, start + d)
+            end = max(end, start + d)
+        return end
+
+    def plan(self) -> list:
+        measured = json.loads((HERE / "testdata" / "go_shard_measured.json").read_text())["seconds"]
+        weights = json.loads((HERE / "go_shard_weights.json").read_text())["seconds"]
+        pkgs = [PREFIX + p for p in measured]
+        out = []
+        for i in range(3):
+            mine = go_shards.shard(pkgs, 3, i, weights)
+            out.append([measured[p.removeprefix(PREFIX)] for p in mine])
+        return out
+
+    def test_no_shard_of_the_plan_runs_longer_than_the_limit_on_the_measured_seconds(self) -> None:
+        times = [self.replay(d) for d in self.plan()]
+        self.assertTrue(all(t <= self.LIMIT for t in times), [round(t) for t in times])
+
+    def test_the_packages_of_a_shard_are_listed_longest_first(self) -> None:
+        measured = json.loads((HERE / "testdata" / "go_shard_measured.json").read_text())["seconds"]
+        weights = json.loads((HERE / "go_shard_weights.json").read_text())["seconds"]
+        pkgs = [PREFIX + p for p in measured]
+        for i in range(3):
+            listed = go_shards.shard(pkgs, 3, i, weights)
+            ws = [weights.get(p.removeprefix(PREFIX), go_shards.DEFAULT) for p in listed]
+            self.assertEqual(ws, sorted(ws, reverse=True), f"shard {i}")
+
+    def test_every_measured_package_that_took_ten_seconds_has_its_own_weight(self) -> None:
+        measured = json.loads((HERE / "testdata" / "go_shard_measured.json").read_text())["seconds"]
+        weights = json.loads((HERE / "go_shard_weights.json").read_text())["seconds"]
+        missing = sorted(k for k, v in measured.items() if v >= 10 and k not in weights)
+        self.assertEqual(missing, [])
+        for k, v in measured.items():
+            if v >= 10:
+                self.assertLessEqual(abs(weights[k] - v), max(2, v * 0.05), k)
+
+    def test_listing_longest_first_is_never_slower_than_listing_by_name(self) -> None:
+        """The order is the point of the change as much as the weights: the same shards listed by name start `platform/db` late. The replay must show the order helps, on every shard."""
+        measured = json.loads((HERE / "testdata" / "go_shard_measured.json").read_text())["seconds"]
+        weights = json.loads((HERE / "go_shard_weights.json").read_text())["seconds"]
+        pkgs = [PREFIX + p for p in measured]
+        for i in range(3):
+            listed = go_shards.shard(pkgs, 3, i, weights)
+            by_name = self.replay([measured[p.removeprefix(PREFIX)] for p in sorted(listed)])
+            self.assertLessEqual(self.replay([measured[p.removeprefix(PREFIX)] for p in listed]), by_name, f"shard {i}")
+
+
+class TheShardsTimeLimit(unittest.TestCase):
+    def test_the_shard_gives_each_package_twenty_minutes(self) -> None:
+        """Go stops a package after 10 minutes unless it is told otherwise, and `cmd/core` takes most of that in CI. Approved by the Founder on 26 Dec 2026."""
+        text = (HERE.parent.parent / ".github/workflows/core.yml").read_text(encoding="utf-8")
+        runs = [line.split() for line in text.splitlines() if "go test" in line and "/tmp/shard-packages.txt" in line]
+        self.assertEqual(runs, [["go", "test", "-race", "-timeout", "20m", "$(cat", "/tmp/shard-packages.txt)"]])
 
 
 if __name__ == "__main__":

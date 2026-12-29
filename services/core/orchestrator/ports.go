@@ -68,8 +68,6 @@ type Decision struct {
 	Read      bool
 	GrantIDs  []string
 	IntentRef string
-	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
-	Governed bool
 	// ReasonCodes are the machine reasons of a decision that is not an ALLOW, in Trust's order: codes, never a sentence for a person.
 	ReasonCodes []string
 	// WaitUntil is the time a WAIT is to be evaluated again (REQ-RES-005); the zero time for every other outcome.
@@ -137,6 +135,8 @@ const (
 	ReceiptUnknown ReceiptClass = "UNKNOWN"
 	// ReceiptBudgetSpent: the database refused the dispatch because the key's budget is used up (A153). Nothing was spent, written or dispatched (A216, A217).
 	ReceiptBudgetSpent ReceiptClass = "BUDGET_SPENT"
+	// ReceiptSlotHeld: the spend refused the grant because an earlier write holds its effect slot (A888, A986, INV-37). Nothing was spent, written or dispatched, and the grant is never spent.
+	ReceiptSlotHeld ReceiptClass = "SLOT_HELD"
 )
 
 // Receipt is the Controller's answer for one grant.

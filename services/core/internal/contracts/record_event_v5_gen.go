@@ -547,6 +547,64 @@ func (e *RecordEventV5Emitter) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV5Emitter: %q is not one of its values", s)
 }
 
+// RecordEventV5ExplanationNoClaimPayload is generated from record-event.v5.json#$defs/ExplanationNoClaimPayload.
+// The payload of an EXPLANATION_RENDERED event for the refusal of a request that read no evidence and has no slot (REQ-EXP-003, REQ-AUD-001, INV-13; A2157, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Written by...
+type RecordEventV5ExplanationNoClaimPayload struct {
+	DecisionId      CommonV1DecisionId                                    `json:"decision_id"`
+	Claims          []RecordEventV5ShownText                              `json:"claims"`
+	ValidatorResult RecordEventV5ExplanationNoClaimPayloadValidatorResult `json:"validator_result"`
+	TemplateId      string                                                `json:"template_id"`
+	TemplateVersion CommonV1Hash                                          `json:"template_version"`
+	Answer          *CustomerAnswerV1                                     `json:"answer,omitempty"`
+}
+
+var RecordEventV5ExplanationNoClaimPayloadShape = objectShape{name: "RecordEventV5ExplanationNoClaimPayload", props: map[string]bool{"decision_id": true, "claims": true, "validator_result": true, "template_id": true, "template_version": true, "answer": true}, required: []string{"decision_id", "claims", "validator_result", "template_id", "template_version"}, nonNull: map[string]bool{"decision_id": true, "claims": true, "validator_result": true, "template_id": true, "template_version": true, "answer": true}, closed: true}
+
+func (t *RecordEventV5ExplanationNoClaimPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ExplanationNoClaimPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ExplanationNoClaimPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationNoClaimPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ExplanationNoClaimPayload(a)
+	return nil
+}
+
+func (t RecordEventV5ExplanationNoClaimPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5ExplanationNoClaimPayload
+	a := alias(t)
+	if a.Claims == nil {
+		a.Claims = []RecordEventV5ShownText{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5ExplanationNoClaimPayloadValidatorResult is generated from record-event.v5.json#$defs/ExplanationNoClaimPayload/properties/validator_result.
+// An explanation is rendered only when the validator passed it.
+type RecordEventV5ExplanationNoClaimPayloadValidatorResult string
+
+const (
+	RecordEventV5ExplanationNoClaimPayloadValidatorResultPASSED RecordEventV5ExplanationNoClaimPayloadValidatorResult = "PASSED"
+)
+
+func (e *RecordEventV5ExplanationNoClaimPayloadValidatorResult) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationNoClaimPayloadValidatorResult: %w", err)
+	}
+	switch v := RecordEventV5ExplanationNoClaimPayloadValidatorResult(s); v {
+	case RecordEventV5ExplanationNoClaimPayloadValidatorResultPASSED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5ExplanationNoClaimPayloadValidatorResult: %q is not one of its values", s)
+}
+
 // RecordEventV5ExplanationRenderedPayload is generated from record-event.v5.json#$defs/ExplanationRenderedPayload.
 // The payload of an EXPLANATION_RENDERED event: the text a person was shown, the facts each claim rests on, the template it came from and, from minor 4.14, the structured answer (EDG-02; REQ-EXP-002, REQ-EXP-003, REQ-UI...
 type RecordEventV5ExplanationRenderedPayload struct {
@@ -658,6 +716,34 @@ func (e *RecordEventV5ExplanationRenderedPayloadValidatorResult) UnmarshalJSON(b
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayloadValidatorResult: %q is not one of its values", s)
+}
+
+// RecordEventV5ExplanationRenderedServedPayload is generated from record-event.v5.json#$defs/ExplanationRenderedServedPayload.
+// The payload of an EXPLANATION_RENDERED event, which has two forms: a text with at least one claim (ExplanationRenderedPayload, minor 4.14, unchanged) and the refusal with no evidence read and no slot (ExplanationNoCla...
+type RecordEventV5ExplanationRenderedServedPayload json.RawMessage
+
+func (u RecordEventV5ExplanationRenderedServedPayload) MarshalJSON() ([]byte, error) {
+	if len(u) == 0 {
+		return []byte("null"), nil
+	}
+	return []byte(u), nil
+}
+
+func (u *RecordEventV5ExplanationRenderedServedPayload) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedServedPayload: null is not allowed")
+	}
+	var v0 RecordEventV5ExplanationRenderedPayload
+	if json.Unmarshal(b, &v0) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v1 RecordEventV5ExplanationNoClaimPayload
+	if json.Unmarshal(b, &v1) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedServedPayload: matches none of its alternatives")
 }
 
 // RecordEventV5ExposureRecordedPayload is generated from record-event.v5.json#$defs/ExposureRecordedPayload.
@@ -1125,6 +1211,30 @@ func (t RecordEventV5PolicyEvaluatedPayload) MarshalJSON() ([]byte, error) {
 // Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
 type RecordEventV5PolicyEvaluatedPayloadReasonCodesItem string
 
+// RecordEventV5PolicyNoRuleMatchedPayload is generated from record-event.v5.json#$defs/PolicyNoRuleMatchedPayload.
+// The payload of a POLICY_NO_RULE_MATCHED event: one policy version was evaluated for a decision and no rule of it matched (TRU-08; REQ-TRU-005, REQ-AUD-001; INV-09; A2303, Interim). Minor 4.14 of record-event.v4 (AGENT...
+type RecordEventV5PolicyNoRuleMatchedPayload struct {
+	PolicyId      CommonV1PackId `json:"policy_id"`
+	PolicyVersion string         `json:"policy_version"`
+}
+
+var RecordEventV5PolicyNoRuleMatchedPayloadShape = objectShape{name: "RecordEventV5PolicyNoRuleMatchedPayload", props: map[string]bool{"policy_id": true, "policy_version": true}, required: []string{"policy_id", "policy_version"}, nonNull: map[string]bool{"policy_id": true, "policy_version": true}, closed: true}
+
+func (t *RecordEventV5PolicyNoRuleMatchedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5PolicyNoRuleMatchedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5PolicyNoRuleMatchedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5PolicyNoRuleMatchedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5PolicyNoRuleMatchedPayload(a)
+	return nil
+}
+
 // RecordEventV5PostRemedyWatchClosedPayload is generated from record-event.v5.json#$defs/PostRemedyWatchClosedPayload.
 // The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the pay...
 type RecordEventV5PostRemedyWatchClosedPayload struct {
@@ -1437,6 +1547,7 @@ const (
 	RecordEventV5RecordEventTypeTRIPWIREFIRED              RecordEventV5RecordEventType = "TRIPWIRE_FIRED"
 	RecordEventV5RecordEventTypeTRUSTREFUSED               RecordEventV5RecordEventType = "TRUST_REFUSED"
 	RecordEventV5RecordEventTypeHANDOFFOPENED              RecordEventV5RecordEventType = "HANDOFF_OPENED"
+	RecordEventV5RecordEventTypePOLICYNORULEMATCHED        RecordEventV5RecordEventType = "POLICY_NO_RULE_MATCHED"
 )
 
 func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
@@ -1445,7 +1556,7 @@ func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5RecordEventType: %w", err)
 	}
 	switch v := RecordEventV5RecordEventType(s); v {
-	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED, RecordEventV5RecordEventTypeTRIPWIREFIRED, RecordEventV5RecordEventTypeTRUSTREFUSED, RecordEventV5RecordEventTypeHANDOFFOPENED:
+	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED, RecordEventV5RecordEventTypeTRIPWIREFIRED, RecordEventV5RecordEventTypeTRUSTREFUSED, RecordEventV5RecordEventTypeHANDOFFOPENED, RecordEventV5RecordEventTypePOLICYNORULEMATCHED:
 		*e = v
 		return nil
 	}
@@ -1550,6 +1661,7 @@ const (
 	RecordEventV5SecurityKindKILLSWITCHCLEARED        RecordEventV5SecurityKind = "KILL_SWITCH_CLEARED"
 	RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED   RecordEventV5SecurityKind = "KILL_SWITCH_CLEAR_REFUSED"
 	RecordEventV5SecurityKindFIELDTRUNCATED           RecordEventV5SecurityKind = "FIELD_TRUNCATED"
+	RecordEventV5SecurityKindANCHORCORRECTED          RecordEventV5SecurityKind = "ANCHOR_CORRECTED"
 	RecordEventV5SecurityKindTRIPWIRERULESREFUSED     RecordEventV5SecurityKind = "TRIPWIRE_RULES_REFUSED"
 )
 
@@ -1559,7 +1671,7 @@ func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5SecurityKind: %w", err)
 	}
 	switch v := RecordEventV5SecurityKind(s); v {
-	case RecordEventV5SecurityKindINJECTIONDETECTED, RecordEventV5SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV5SecurityKindSIGNATUREINVALID, RecordEventV5SecurityKindCROSSSCOPEATTEMPT, RecordEventV5SecurityKindREQUESTIDREUSED, RecordEventV5SecurityKindIDEMPOTENCYCOLLISION, RecordEventV5SecurityKindCHAINBREAK, RecordEventV5SecurityKindCONFIRMATIONREFUSED, RecordEventV5SecurityKindKILLSWITCHCLEARED, RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV5SecurityKindFIELDTRUNCATED, RecordEventV5SecurityKindTRIPWIRERULESREFUSED:
+	case RecordEventV5SecurityKindINJECTIONDETECTED, RecordEventV5SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV5SecurityKindSIGNATUREINVALID, RecordEventV5SecurityKindCROSSSCOPEATTEMPT, RecordEventV5SecurityKindREQUESTIDREUSED, RecordEventV5SecurityKindIDEMPOTENCYCOLLISION, RecordEventV5SecurityKindCHAINBREAK, RecordEventV5SecurityKindCONFIRMATIONREFUSED, RecordEventV5SecurityKindKILLSWITCHCLEARED, RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV5SecurityKindFIELDTRUNCATED, RecordEventV5SecurityKindANCHORCORRECTED, RecordEventV5SecurityKindTRIPWIRERULESREFUSED:
 		*e = v
 		return nil
 	}
@@ -1714,8 +1826,46 @@ func (e *RecordEventV5TripwireFiredPayloadSignal) UnmarshalJSON(b []byte) error 
 	return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadSignal: %q is not one of its values", s)
 }
 
+// RecordEventV5TrustRefusedNoIntentPayload is generated from record-event.v5.json#$defs/TrustRefusedNoIntentPayload.
+// The payload of a TRUST_REFUSED event for a refusal at gate step T1 with no admitted intent (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). No intent was read,...
+type RecordEventV5TrustRefusedNoIntentPayload struct {
+	ReasonCodes   []RecordEventV5TrustRefusedNoIntentPayloadReasonCodesItem `json:"reason_codes"`
+	PrincipalRef  CommonV1PrincipalId                                       `json:"principal_ref"`
+	ReferenceHash CommonV1Hash                                              `json:"reference_hash"`
+}
+
+var RecordEventV5TrustRefusedNoIntentPayloadShape = objectShape{name: "RecordEventV5TrustRefusedNoIntentPayload", props: map[string]bool{"reason_codes": true, "principal_ref": true, "reference_hash": true}, required: []string{"reason_codes", "principal_ref", "reference_hash"}, nonNull: map[string]bool{"reason_codes": true, "principal_ref": true, "reference_hash": true}, closed: true}
+
+func (t *RecordEventV5TrustRefusedNoIntentPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5TrustRefusedNoIntentPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5TrustRefusedNoIntentPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TrustRefusedNoIntentPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5TrustRefusedNoIntentPayload(a)
+	return nil
+}
+
+func (t RecordEventV5TrustRefusedNoIntentPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5TrustRefusedNoIntentPayload
+	a := alias(t)
+	if a.ReasonCodes == nil {
+		a.ReasonCodes = []RecordEventV5TrustRefusedNoIntentPayloadReasonCodesItem{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5TrustRefusedNoIntentPayloadReasonCodesItem is generated from record-event.v5.json#$defs/TrustRefusedNoIntentPayload/properties/reason_codes/items.
+// Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
+type RecordEventV5TrustRefusedNoIntentPayloadReasonCodesItem string
+
 // RecordEventV5TrustRefusedPayload is generated from record-event.v5.json#$defs/TrustRefusedPayload.
-// The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio...
+// The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15); its reason list is that of minor 4.14 (A2285...
 type RecordEventV5TrustRefusedPayload struct {
 	DecisionId  CommonV1DecisionId                                `json:"decision_id"`
 	ReasonCodes []RecordEventV5TrustRefusedPayloadReasonCodesItem `json:"reason_codes"`
@@ -1750,6 +1900,65 @@ func (t RecordEventV5TrustRefusedPayload) MarshalJSON() ([]byte, error) {
 // RecordEventV5TrustRefusedPayloadReasonCodesItem is generated from record-event.v5.json#$defs/TrustRefusedPayload/properties/reason_codes/items.
 // Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
 type RecordEventV5TrustRefusedPayloadReasonCodesItem string
+
+// RecordEventV5TrustRefusedServedPayload is generated from record-event.v5.json#$defs/TrustRefusedServedPayload.
+// The payload of a TRUST_REFUSED event, which has three forms: a recorded decision that refused (TrustRefusedPayload, minor 4.11, unchanged), a refusal with no admitted intent (TrustRefusedNoIntentPayload) and the count...
+type RecordEventV5TrustRefusedServedPayload json.RawMessage
+
+func (u RecordEventV5TrustRefusedServedPayload) MarshalJSON() ([]byte, error) {
+	if len(u) == 0 {
+		return []byte("null"), nil
+	}
+	return []byte(u), nil
+}
+
+func (u *RecordEventV5TrustRefusedServedPayload) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return fmt.Errorf("contracts: RecordEventV5TrustRefusedServedPayload: null is not allowed")
+	}
+	var v0 RecordEventV5TrustRefusedPayload
+	if json.Unmarshal(b, &v0) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v1 RecordEventV5TrustRefusedNoIntentPayload
+	if json.Unmarshal(b, &v1) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v2 RecordEventV5TrustRefusedSummaryPayload
+	if json.Unmarshal(b, &v2) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5TrustRefusedServedPayload: matches none of its alternatives")
+}
+
+// RecordEventV5TrustRefusedSummaryPayload is generated from record-event.v5.json#$defs/TrustRefusedSummaryPayload.
+// The payload of a TRUST_REFUSED event that counts one principal's refusals with no admitted intent beyond the limit the enterprise sets (TRU-14; REQ-TRU-001, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4...
+type RecordEventV5TrustRefusedSummaryPayload struct {
+	PrincipalRef CommonV1PrincipalId `json:"principal_ref"`
+	RefusedCount CommonV1PositiveInt `json:"refused_count"`
+	CountedFrom  CommonV1Timestamp   `json:"counted_from"`
+	CountedTo    CommonV1Timestamp   `json:"counted_to"`
+}
+
+var RecordEventV5TrustRefusedSummaryPayloadShape = objectShape{name: "RecordEventV5TrustRefusedSummaryPayload", props: map[string]bool{"principal_ref": true, "refused_count": true, "counted_from": true, "counted_to": true}, required: []string{"principal_ref", "refused_count", "counted_from", "counted_to"}, nonNull: map[string]bool{"principal_ref": true, "refused_count": true, "counted_from": true, "counted_to": true}, closed: true}
+
+func (t *RecordEventV5TrustRefusedSummaryPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5TrustRefusedSummaryPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5TrustRefusedSummaryPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TrustRefusedSummaryPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5TrustRefusedSummaryPayload(a)
+	return nil
+}
 
 // RecordEventV5VerdictServedDocument is generated from record-event.v5.json#$defs/VerdictServedDocument.
 // The served members of the verdict document inside a VERDICT payload (outcome-verdict.v1; A1110; INV-04): verdict, verdict_id, receipt_id, evidence_reads, predicate_result and verified_at. The stored document carries m...

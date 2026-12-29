@@ -113,3 +113,33 @@ The words in `cmd/core/testdata/us18_texts.json` are synthetic test words, not p
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1830.
 - Files to read first: the green commit above.
+
+# Session 2026-12-26 17:20 WAT · TRU-07 · G2 · the benchmark's approval values stop at the benchmark (A2274)
+
+## Session summary
+- What changed (noema#1830): a core refuses to start when the longest life of an approval token is 300 seconds and the clock difference 60 seconds together, unless its run profile is `bench` or `test` (`cmd/core/approval_profile.go`). Those two are the values a Founder approved for the synthetic benchmark (OD-P-339, docs#447). Each alone is allowed: it may be a value a Founder later chooses for a real tenant.
+- Why: A2274; AGENT-16. The reading follows noema#1884 for the operator's values (A2236).
+- Tests: `cmd/core/approval_profile_test.go`. Red `931642599`, seen failing locally; green `bf35d7a05`. Red not observed in CI: this pull request conflicts with its base until the integration pass, so no job runs on it.
+- Risk: a deployment that is told no profile is treated as deployable, so it refuses them. That is the safe side.
+- Debt entries, conflicts: none. Open question: OD-P-340, how an enterprise's own approval channel learns the binding hash (docs#447).
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.
+
+# Session 2026-12-26 17:50 WAT · TRU-07 · G2 · a late approval of a correction that is already reversed (US-18)
+
+## Session summary
+- What changed (PR links): noema#1830.
+  - A person approves a correction, and the payment is reversed before the approval arrives. T10 froze the target and handed the matter to a person, so T13 never refused the late approval by name. T10 now asks the Confirmations port whether a person accepted this very intent for other evidence (`trust/intake/late_accept.go`, `ConfirmationPath.LateAccept`), keeps the refusal and goes on. The policy is still asked, for the basis and its layer. T13 refuses.
+  - The refusal's text is looked up under the pack's name of the new state. It was looked up under the core's name, so no pack's sentence for a reversal was ever found (`explanation/factsource/rowreader/source.go`).
+- Why: PERD US-18 and J6 step 3 ("No grant; new decision references the old confirmation request; explanation shows the reversal"). Found by running BEN-POL-0007 on the live stack (SYNTHETIC). The composed tests missed it because their reconciler gave the state of before the reversal; it now gives the sealed one.
+- What stays: PERD 23.3's table of what each step may end with is unchanged (T10 still ends only in ESCALATE). A contradiction, a policy that escalates, and a reversal nobody had accepted for go to a person as before (INV-20). No path here can reach a plan or a grant.
+- Risks: a Confirmations port that cannot say is as before, an escalation; a routed pack whose port cannot say is an error. Both are closed.
+- Tests added: `trust/intake/late_accept_test.go`, `orchestrator/portadapters/trust/late_accept_test.go`, `cmd/core/compose_packroute_late_test.go`, `cmd/core/approval_threshold_test.go` (US-18, REQ-TRU-009, INV-20, INV-25), `rowreader/source_test.go`. Red `85ed142c1` and `a7b41393d`, seen failing locally; green `9e99e7277` and `629a23915`. Red not observed in CI: this pull request conflicts with its base until the integration pass.
+- Hand mutants: 17 of the new lines, 17 caught (one survived first, a refusal given for another reason; it has its test now).
+- Debt entries, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: `trust/intake/late_accept.go`.

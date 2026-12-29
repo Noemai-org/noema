@@ -290,3 +290,16 @@ The Founder ordered on 26 Dec 2026 that this starts now, stacked on noema#1830, 
 - Open questions (owner): none.
 - Files to read first: `services/core/cmd/core/wire_worker.go`.
 - Do not touch: the drain setting.
+
+# Session 2026-12-29 · EXE-19 · #1899 rebuilt on main's lapse ports (HO)
+
+## Session summary
+- What changed ([noema#1899](https://github.com/Noemai-org/noema/pull/1899)): retargeted to `main` ([noema#1871](https://github.com/Noemai-org/noema/pull/1871) merged), `main` merged in (one comment-only conflict in `wire_worker.go`). The production change is unchanged: a drain that gives up ends the calls still inside (`activityGate.over`, `drainTimeout`).
+- The tests no longer build on `main` because the case system took `workflows.GrantExecutor`, `EscalateActivities` and `boundedExecutor` with it (A2309). Rebuilt on the lapse ports, which are the worker's only activity ports now: `drain_cancels_test.go` uses a held `LapseApplier` through `boundedLapseApplier`; `wire_worker_ports_kept_test.go` covers the two lapse ports. `drain_effects_test.go` keeps its Controller rig (target holds, `DISPATCH_ATTEMPTED`, recovery, no resend) and calls the Controller through `activityBound.call`, since the worker has no external write port on `main` now; it pins the composition for any later write port.
+- Attack: hand mutant (the drain no longer ends its calls, `g.giveUp` removed) turns `TestADrainThatGivesUpEndsTheCallsStillInside` red ("nothing ended it"); restored, green. The Postgres rig test `TestWhatTheTargetHoldsWhenADrainGivesUpOnAWrite` passes.
+- AGENTS 3b, [noema#1901](https://github.com/Noemai-org/noema/pull/1901) (BO2, `fix/EXE-drain-on-stop`): it touches `worker_run.go`, `main.go`, `worker_dial.go` and adds `serve_drain.go`. It starts the drain on a stop signal; this PR ends what the drain gives up on. They are complementary, not duplicates, so neither folds into the other. The overlap is `worker_run.go` (`Stop` and `reportDrain`); the PR that merges second merges `main` and resolves it (A2237).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge `main` just before the Founder merges; run `go test -run 'Drain|ShutGate|KeepsEveryPort' ./cmd/core/`.
+- Do not touch: `activityGate.shut` ordering.

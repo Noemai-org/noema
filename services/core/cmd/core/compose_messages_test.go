@@ -2,7 +2,7 @@ package main
 
 // AMB-03 (REQ-AMB-005, REQ-AMB-006, US-02, PUS-01, PUS-02, EC-A14, EC-A15; INV-02, INV-06, INV-12, EC-E16): the answer to a question about candidates, through the mounted route. Real: PostgreSQL, the
 // Record chain, the gate and the stored intents, the shipped pack with its limits, the candidate read, Trust's intake up to the question, the edge and its session. Doubles: the gates before T7, the
-// epoch source, the Evidence port and the enterprise read, whose rows are SYNTHETIC.
+// Evidence port and the enterprise read, whose rows are SYNTHETIC.
 
 import (
 	"context"
@@ -56,19 +56,6 @@ func (e *ansEvidence) Read(context.Context, orchestrator.Session, string) (orche
 	return orchestrator.EvidenceRef{SnapshotID: "evs_synth01"}, e.err
 }
 
-// ansEpochs is the case list's answer: the epoch of a subject, by the subject.
-type ansEpochs struct {
-	mu    sync.Mutex
-	asked []string
-}
-
-func (e *ansEpochs) EpochOf(_ context.Context, tenant, principal, subject string) (int, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.asked = append(e.asked, tenant+" "+principal+" "+subject)
-	return 4, nil
-}
-
 // ansGoesOn is what an answer that settles the reference leaves on the Record in this world, where the step after T7 refuses.
 const ansGoesOn = "CLARIFICATION_ANSWERED INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE TRUST_REFUSED"
 
@@ -91,7 +78,6 @@ type ansWorld struct {
 	*clzWorld
 	kind     string
 	evidence *ansEvidence
-	epochs   *ansEpochs
 	owns     *ansOwns
 	api      http.Handler
 	iss      *edgetest.Issuer
@@ -134,7 +120,7 @@ func newAnsWorld(t *testing.T, edits ...func(pack string) string) *ansWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &ansWorld{clzWorld: w, kind: kind, evidence: &ansEvidence{}, epochs: &ansEpochs{}, owns: &ansOwns{}}
+	a := &ansWorld{clzWorld: w, kind: kind, evidence: &ansEvidence{}, owns: &ansOwns{}}
 	w.svc.Ports.Ownership = a.owns
 	gen := ids.New(w.clk, nil)
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, w.admin, "amb03", nil, "core-workflows")}
@@ -145,7 +131,7 @@ func newAnsWorld(t *testing.T, edits ...func(pack string) string) *ansWorld {
 	w.seed(node, gate, rec.stores[clzTenant])
 	a.c = Components{TrustLogins: w.trust}
 	a.c.Ports.Trust, a.c.Ports.Evidence = trustport.Port{Evaluator: w.svc, Intents: stored, Records: ansNoRecords{}}, a.evidence
-	a.c.Understanding.Packs = newPackRegistry(packParts{Ref: "synthetic", Pack: raw, View: view, Gate: gate, Required: required, Subject: understanding.SubjectOf(view), Epochs: a.epochs})
+	a.c.Understanding.Packs = newPackRegistry(packParts{Ref: "synthetic", Pack: raw, View: view, Gate: gate, Required: required, Subject: understanding.SubjectOf(view)})
 	env := envMap{EnvInvestigationWorkers: "1", EnvInvestigationQueue: "1", EnvInvestigationRunTimeoutMS: "30000", EnvInvestigationStartTimeoutMS: "1000", EnvStoreTimeoutMS: "5000"}
 	clar := clarificationsIn{Records: w.records, Verified: w.pack, IDs: gen}
 	a.in = ansParts{Env{Getenv: env.get}, clar, TrustParts{Service: w.svc}, rec}
@@ -297,7 +283,7 @@ func (a *ansWorld) refOf(label string) string {
 }
 
 // US-02, REQ-AMB-005: each option, chosen through the route, becomes the next version that names exactly the transaction the option's label described, with the question it answers on the Record and the
-// subject and epoch a new subject has; Trust then runs again over that version under the answer's own turn.
+// subject and the one epoch; Trust then runs again over that version under the answer's own turn.
 func TestAMB03AChosenOptionBecomesTheNextVersionThatNamesItsOwnTransaction(t *testing.T) {
 	t.Parallel()
 	for i := range 2 {
@@ -314,8 +300,8 @@ func TestAMB03AChosenOptionBecomesTheNextVersionThatNamesItsOwnTransaction(t *te
 		if got.Version != 2 || got.Supersedes != ansIntent+"@1" || got.Slot.Status != "RESOLVED" || got.Slot.Ref != want || got.Slot.Set != string(*q.CandidateSetId) || got.Slot.Words != "the transfer" || got.Slot.Confidence != nil {
 			t.Errorf("option %d (%q): stored %+v; want version 2 over 1 that names %s", i+1, o.Label, got, want)
 		}
-		if got.Subject != want || got.Epoch != 4 || len(a.epochs.asked) != 1 || a.epochs.asked[0] != clzTenant+" "+clzUser+" "+want {
-			t.Errorf("option %d: subject %q epoch %d asked %v; want the chosen subject and its own epoch", i+1, got.Subject, got.Epoch, a.epochs.asked)
+		if got.Subject != want || got.Epoch != 1 { // A2309: one epoch, the strictest reading: a later request on the subject keeps this one's key
+			t.Errorf("option %d: subject %q epoch %d; want the chosen subject and epoch 1", i+1, got.Subject, got.Epoch)
 		}
 		// A1969: the person's own choice settles the reference, though the two candidates still score the same. They are not asked again: Trust goes on to whether it is theirs, over the chosen one.
 		if ev := a.since(n); ev != ansGoesOn || a.evidence.calls != 1 || a.lastOutcome() != string(decide.Reject) || len(a.owns.asked) != 1 || a.owns.asked[0] != clzTenant+" "+clzUser+" "+want {
@@ -332,7 +318,7 @@ func TestAMB03NoneOfTheseResolvesNothingAndHandsOffAfterTheRoundLimit(t *testing
 	if rec := a.post(q.ClarificationId, *q.NoneOptionId); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
-	if got := a.latest(); got.Version != 2 || got.Slot.Status != "AMBIGUOUS" || got.Slot.Ref != "" || got.Subject != "" || got.Epoch != 1 || len(a.epochs.asked) != 0 {
+	if got := a.latest(); got.Version != 2 || got.Slot.Status != "AMBIGUOUS" || got.Slot.Ref != "" || got.Subject != "" || got.Epoch != 1 {
 		t.Fatalf("stored %+v; want version 2 that names nothing", got)
 	}
 	second := a.lastQuestion()

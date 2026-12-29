@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"io"
 	"net"
@@ -45,37 +44,39 @@ func rcvTargetModule(t *testing.T, targetName string) string {
 	return ""
 }
 
-var (
-	rcvBuildOnce sync.Once
-	rcvBin       string
-	rcvBuildErr  error
-)
+// rcvBuilds holds one build per target module, so a test binary builds each target once.
+var rcvBuilds struct {
+	mu  sync.Mutex
+	bin map[string]string
+}
 
 // rcvBuild builds the target's binary once (its module's only command), into a temporary directory.
 func rcvBuild(t *testing.T, module string) string {
 	t.Helper()
-	rcvBuildOnce.Do(func() {
-		cmds, err := os.ReadDir(filepath.Join(module, "cmd"))
-		if err != nil || len(cmds) != 1 {
-			rcvBuildErr = fmt.Errorf("the target module has %d commands (%v); want one", len(cmds), err)
-			return
-		}
-		dir, err := os.MkdirTemp("", "rcv06-target-")
-		if err != nil {
-			rcvBuildErr = err
-			return
-		}
-		rcvBin = filepath.Join(dir, "target")
-		build := exec.Command("go", "build", "-o", rcvBin, "./cmd/"+cmds[0].Name())
-		build.Dir = module
-		if out, err := build.CombinedOutput(); err != nil {
-			rcvBuildErr = fmt.Errorf("build the target: %v: %s", err, out)
-		}
-	})
-	if rcvBuildErr != nil {
-		t.Fatal(rcvBuildErr)
+	rcvBuilds.mu.Lock()
+	defer rcvBuilds.mu.Unlock()
+	if bin := rcvBuilds.bin[module]; bin != "" {
+		return bin
 	}
-	return rcvBin
+	cmds, err := os.ReadDir(filepath.Join(module, "cmd"))
+	if err != nil || len(cmds) != 1 {
+		t.Fatalf("the target module has %d commands (%v); want one", len(cmds), err)
+	}
+	dir, err := os.MkdirTemp("", "rcv06-target-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "target")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/"+cmds[0].Name())
+	build.Dir = module
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the target: %v: %s", err, out)
+	}
+	if rcvBuilds.bin == nil {
+		rcvBuilds.bin = map[string]string{}
+	}
+	rcvBuilds.bin[module] = bin
+	return bin
 }
 
 func rcvFreeAddr(t *testing.T) string {

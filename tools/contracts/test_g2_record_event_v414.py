@@ -47,8 +47,8 @@ class TheMinor(unittest.TestCase):
 
     def test_the_table_names_the_version_and_the_version_still_written(self):  # A1136: no writer changes with this minor
         self.assertEqual(TABLE["PLAN_CREATED"], {"schema_version": "4.14", "payload": "PlanCreatedPayload"})
-        for event_type in ("CONFIRMATION_RECEIVED", "EXPLANATION_RENDERED"):
-            self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": ["3.0"]})
+        for event_type, also in (("CONFIRMATION_RECEIVED", ["3.0"]), ("EXPLANATION_RENDERED", ["3.0", "4.15"])):  # 4.15 adds a form with no claim (A2157)
+            self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": also})
         self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14"]})
         self.assertEqual(TABLE["GRANT_VOIDED"], {"schema_version": "4.14", "payload": "GrantVoidedPayload"})
         for definition in [*PAYLOADS.values(), "GrantVoidedPayload"]:
@@ -60,8 +60,8 @@ class TheMinor(unittest.TestCase):
             for needle in ("Minor 4.14", "A1956", "A1957", "A1960", *PAYLOADS, *NEW_DEFS, KIND, REASON):
                 self.assertIn(needle, text, version)
 
-    def test_it_adds_no_event_type(self):
-        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])
+    def test_its_one_new_event_type_is_not_one_of_the_three(self):  # POLICY_NO_RULE_MATCHED (A2303): test_a2303_policy_no_rule_matched.py
+        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED"])
         for event_type in PAYLOADS:
             self.assertIn(event_type, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
 

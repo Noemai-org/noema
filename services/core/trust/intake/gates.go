@@ -24,6 +24,8 @@ type evaluation struct {
 	askedSlot string
 	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
 	candidateSetID string
+	// candidateRefs is the resource of each candidate of that read, by candidate ID, for what the question's event says it showed (A2318).
+	candidateRefs map[string]string
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
 	resolution     *RecordResolution
 	reconciliation *RecordReconciliation
@@ -56,16 +58,16 @@ type evaluation struct {
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.
 	waitUntil          int64
 	allowedUnderFreeze []string
+	// lateAccept is the refusal T10 found owed to a person who accepted this write before a confirmed compensation froze its target (US-18); T13 gives it, with the layers
+	// the policy left. Nil on every other path.
+	lateAccept *Confirmation
+	lateLayers decide.Authority
 	// authorized is the capabilities the intent and the tenant's policy authorize (Capabilities.Authorized plus the intent's own capability), sorted, read once per evaluation
 	// by the first step that needs it (T11 for a write): T11 asks the policy about each (A306), T12 asks the dispatch budget for each, T14 refuses a plan step outside it
 	// (Codex P1 and P2 on noema#572). nil until first read.
 	authorized []string
 	// step is set only by a continuation evaluation (EvaluateStep): the one capability it decides. nil for Evaluate.
 	step *stepScope
-	// disposition is the verified ESCALATE a continuation of the escalation plan follows (A1257), read once by verifiedDisposition; non-nil makes the step the write of the evaluation.
-	verified        *RecordedDisposition
-	dispositionRead bool
-	dispositionErr  error
 	// policyParams are the winning PERMIT rule's params T11 read, per capability (TRU-14); passed to the Planner.
 	policyParams map[string]map[string]string
 	// first is the capabilities a first evaluation of a write plans (A511: authorized and runnable, sorted), valid once firstRead is true. Read once, by firstCapabilities.
@@ -157,14 +159,6 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if e.step != nil && !needs {
-		// A1257: a verified escalation step is the write of this evaluation, at every gate. Anything the Record does not verify is not one, and fails closed below.
-		d, err := e.verifiedDisposition(ctx)
-		if err != nil {
-			return decide.FailStep(err)
-		}
-		needs = d != nil
-	}
 	e.late.needsWrite = needs
 	if !needs {
 		if e.step != nil {
@@ -184,20 +178,6 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 
 // t4: a capability the intent asks for must be registered and not prohibited. A capability the registry does not know has no adapter and is refused the same way.
 func (e *evaluation) t4(ctx context.Context) decide.StepResult {
-	if v, err := e.verifiedDisposition(ctx); err != nil {
-		return decide.FailStep(err)
-	} else if e.step != nil && v != nil {
-		// A1257: the capability of a verified escalation step is the requested write; the registry and the prohibited list are asked about it, for the session's role.
-		c, err := e.svc.Ports.Capabilities.Check(ctx, e.req.Session.TenantID, e.step.capabilityID, e.req.Session.Role)
-		if err != nil {
-			return decide.FailStep(err)
-		}
-		if !c.Registered || c.Prohibited {
-			return e.refuse(decide.T4Capability)
-		}
-		e.capability = &c
-		return decide.Continue()
-	}
 	c, present, err := e.svc.Ports.Capabilities.Requested(ctx, *e.intent)
 	if err != nil {
 		return decide.FailStep(err)

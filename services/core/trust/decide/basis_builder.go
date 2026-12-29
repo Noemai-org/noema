@@ -104,7 +104,7 @@ func (b *BasisBuilder) RecordEvidence(snapshotID string, items []Freshness) erro
 }
 
 // RecordPolicy is what T11 calls with the policy rules that matched, each with its policy and version, and with every policy version the evaluation used, matched or not. Once. The versions
-// are for the Record's POLICY_EVALUATED (TRU-08) and are not part of the basis digest: a decision rests on rules, and the writer reads the versions from here, never from the decision. A version
+// are for the Record's POLICY_EVALUATED and POLICY_NO_RULE_MATCHED (TRU-08) and are not part of the basis digest: a decision rests on rules, and the writer reads the versions from here, never from the decision. A version
 // that only a rule names is one of them.
 func (b *BasisBuilder) RecordPolicy(rules []PolicyRuleVersion, versions ...PolicyVersionRef) error {
 	b.mu.Lock()

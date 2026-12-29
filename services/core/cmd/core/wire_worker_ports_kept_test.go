@@ -43,9 +43,6 @@ func portsKept(t *testing.T, bounded any) {
 // the second decision of a voided handoff was lost here, and only the rehearsal showed it.
 func TestTheBoundOfTheActivitiesKeepsEveryPort(t *testing.T) {
 	b := activityBound{mustGate(t, time.Second), time.Second}
-	acts := &workflows.EscalateActivities{}
-	everyPort(t, acts, boundedExecutor{}, boundedReader{}, boundedIssuer{}, boundedEvidence{}, boundedVerifier{}, boundedEnds{}, boundedCreate{})
-	portsKept(t, b.handoff(acts))
 	lapse := &workflows.LapseActivities{}
 	everyPort(t, lapse, boundedLapseReader{}, boundedLapseApplier{})
 	portsKept(t, b.lapses(lapse))
@@ -61,11 +58,10 @@ func TestAShutGateStopsEveryPortOfEveryActivity(t *testing.T) {
 		t.Fatalf("shut: %v", err)
 	}
 	b := activityBound{g, time.Second}
-	acts, lapse := &workflows.EscalateActivities{}, &workflows.LapseActivities{}
-	everyPort(t, acts, boundedExecutor{}, boundedReader{}, boundedIssuer{}, boundedEvidence{}, boundedVerifier{}, boundedEnds{}, boundedCreate{})
+	lapse := &workflows.LapseActivities{}
 	everyPort(t, lapse, boundedLapseReader{}, boundedLapseApplier{})
 	called := 0
-	for _, bounded := range []any{b.handoff(acts), b.lapses(lapse)} {
+	for _, bounded := range []any{b.lapses(lapse)} {
 		v := reflect.ValueOf(bounded).Elem()
 		for i := range v.NumField() {
 			f := v.Field(i)
@@ -86,7 +82,7 @@ func TestAShutGateStopsEveryPortOfEveryActivity(t *testing.T) {
 			}
 		}
 	}
-	if called < 9 {
-		t.Errorf("%d port methods were called; want at least one for each of the nine ports", called)
+	if called < 2 {
+		t.Errorf("%d port methods were called; want one for each of the lapse's two ports", called)
 	}
 }

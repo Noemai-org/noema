@@ -14,9 +14,8 @@ import (
 // drain_cancels_test.go (EXE-19; SR's condition 2 on noema#1739; REQ-EXE-006, INV-07, AGENT-08): a drain that gives up ends the calls that are still inside, before the process closes the
 // pools they write to. Without it a write could still be sent, for as long as its activity's own deadline, by a process that can no longer record its answer. SYNTHETIC throughout.
 
-// held is an executor that waits until its context ends or the test lets it go, and says which it was.
+// held is a lapse applier (the worker's one write port, AMB-05) that waits until its context ends or the test lets it go, and says which it was.
 type held struct {
-	workflows.GrantExecutor
 	started, letGo chan struct{}
 	ended          chan error
 }
@@ -25,15 +24,15 @@ func newHeld() *held {
 	return &held{started: make(chan struct{}, 1), letGo: make(chan struct{}), ended: make(chan error, 1)}
 }
 
-func (h *held) ExecuteGrant(ctx context.Context, _, _ string) (workflows.GrantRun, error) {
+func (h *held) ApplyLapse(ctx context.Context, _, _, _ string) (workflows.LapseApplied, error) {
 	h.started <- struct{}{}
 	select {
 	case <-ctx.Done():
 		h.ended <- ctx.Err()
-		return workflows.GrantRun{}, context.Cause(ctx)
+		return workflows.LapseApplied{}, context.Cause(ctx)
 	case <-h.letGo:
 		h.ended <- ctx.Err()
-		return workflows.GrantRun{}, nil
+		return workflows.LapseApplied{}, nil
 	}
 }
 
@@ -46,7 +45,7 @@ func inside(t *testing.T, clk spClock) (*activityGate, *held, chan error) {
 	}
 	h, got := newHeld(), make(chan error, 1)
 	go func() {
-		_, err := boundedExecutor{h, activityBound{g, time.Hour}}.ExecuteGrant(context.Background(), spTenant, spGrant)
+		_, err := boundedLapseApplier{h, activityBound{g, time.Hour}}.ApplyLapse(context.Background(), spTenant, spInvestigation, "EXPIRE")
 		got <- err
 	}()
 	<-h.started

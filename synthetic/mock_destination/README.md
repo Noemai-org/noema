@@ -1,6 +1,6 @@
 # synthetic/mock_destination
 
-**Implements:** REQ-ENV-012 (task ENV-24, Vellum Bank payment rail, A861), REQ-ENV-011 (the control FaultPlan v3 will drive), INV-22; the `mock_case` pattern (REQ-ENV-008).
+**Implements:** REQ-ENV-012 (task ENV-24, Vellum Bank payment rail, A861), REQ-ENV-011 (the control FaultPlan v3 will drive), INV-22; REQ-ENV-008.
 **Status:** first slice, 5 Dec 2026. SYNTHETIC: every response carries `X-Mock-Destination-Synthetic: true`, the clock is a SYNTHETIC clock kept in the database (it moves only when the bench control moves it), every transfer is invented. Results from it are "deterministic synthetic verification".
 
 A separate Go module with its own Dockerfile, its own PostgreSQL database and its own read and bench credentials (file-mounted, `MOCK_DESTINATION_READ_CREDENTIAL_FILE`, `MOCK_DESTINATION_BENCH_CREDENTIAL_FILE`, `MOCK_DESTINATION_DSN_FILE`; they must differ). Ports 8105 (runtime), 8106 (bench). It holds no Noema logic, no decision, grant, Record, provider or core-database credential, and is not a Noema deployable (DEC-2026-10-16 E5).
@@ -23,7 +23,7 @@ Tests: `make env-mock-destination-test` (real PostgreSQL, throwaway server via `
 
 ## Bench listener (A959)
 
-It never defaults. Set exactly one of `MOCK_DESTINATION_BENCH_LISTEN` or `MOCK_DESTINATION_BENCH_ADDR` (an address), or `MOCK_DESTINATION_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_DESTINATION_BENCH_PORT`, default 8106). The logic is copied from `synthetic/mock_case/internal/listen`.
+It never defaults. Set exactly one of `MOCK_DESTINATION_BENCH_LISTEN` or `MOCK_DESTINATION_BENCH_ADDR` (an address), or `MOCK_DESTINATION_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_DESTINATION_BENCH_PORT`, default 8106).
 
 The rail has no new fault route (A960): `status_lag` and `contradictory_settlement` are made through `POST /control/v1/events`.
 

@@ -22,18 +22,17 @@ import (
 
 const exception = "fin.outcome.exception."
 
-// groupKinds is the slot inventory of noema#586 as approved: the fact kinds each outcome's templates hold, in the order the sentence holds them. Kinds the inventory marked [REC]
-// (case.team, case.clock) are not in the pack yet, and there is no recipient kind (A711, A676).
+// groupKinds is the slot inventory of noema#586 as approved: the fact kinds each outcome's templates hold, in the order the sentence holds them. There is no recipient kind (A711, A676), and
+// the four outcomes of a case system went with it (A2309).
 var groupKinds = map[string][]string{
-	exception + "status_explained":  {"payment.amount", "account", "payment.time"},
-	exception + "case_opened":       {"case.ref"},
-	exception + "case_routed":       {"case.ref"},
-	exception + "complaint_logged":  {"case.ref"},
-	exception + "evidence_recorded": {"case.ref"},
+	exception + "status_explained": {"payment.amount", "account", "payment.time"},
 }
 
 // A1649: an outcome the pack explains by the Outcome verdict (read from the pack's own keys, never named here) states the amount and the account, the first two kinds of the status sentence, each from a KNOWN fact.
 func verdictKinds() []string { return groupKinds[exception+"status_explained"][:2] }
+
+// toldWithTheFacts are the refusals Trust gives after it read the evidence (A1650, A2252): their text is a claim, so it holds every slot of its outcome (A1641).
+var toldWithTheFacts = map[string]bool{"ALREADY_CORRECTED": true, "OPEN_CASE_EXISTS": true}
 
 // slotKinds is the slots of a template. The classification keys of a verdict-explained outcome stay for the pack's coverage and are never chosen (A1649); they hold no slot.
 func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool) {
@@ -44,7 +43,7 @@ func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool
 		return nil, true
 	}
 	kinds, ok := groupKinds[outcome]
-	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && reason != "ALREADY_CORRECTED" && !statesTheMatter(reason) {
+	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && !toldWithTheFacts[reason] && !statesTheMatter(reason) {
 		return nil, true // a refusal made before any evidence carries no fact (A1974)
 	}
 	return kinds, ok
@@ -110,14 +109,14 @@ func needed(tpl explanation.Templates) []string {
 	return out
 }
 
-var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3", "case.ref": "f4"}
+var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3"}
 
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)
 	keys := summaryKeys(tpl)
 	need := needed(tpl)
-	if len(need) != 70 { // 8 outcomes by 8 classifications, and the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649)
-		t.Fatalf("%d summaries are needed, want 70", len(need))
+	if len(need) != 38 { // 4 outcomes by 8 classifications, and the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649)
+		t.Fatalf("%d summaries are needed, want 38", len(need))
 	}
 	for _, key := range need {
 		if !slices.Contains(keys, key) {

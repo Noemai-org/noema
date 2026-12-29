@@ -511,12 +511,24 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 - `tls_local.sh`: the operator side (the operator CA, `ops.crt`, `operator-client.crt`) is its own unit and its leaf certificates are valid for 1 day (24 hours exactly; the operator CA for 7 days, a CA is not an operator certificate). It is made again, alone, when a file is missing or the client certificate has less than 2 hours left (`TLS_OPERATOR_MIN_REMAINING_SECONDS`, default 7200, for the test). The service side keeps its 365 days and is untouched by that. `make bench-up` runs the script each time, so a bench run always starts with a fresh operator certificate. Tests: both operator certificates are valid for at most 24 hours (not more, not already expiring), a fresh operator side is kept, a stale one is remade alone (service side checksums equal), the remade set verifies, no CA key is left behind; 2 hand mutants killed (365 days; never remade). Red not observed in CI (A770 queue).
 - Not run: a live `ops` start (the listener's own 24-hour check, `NOEMA_OPS_MAX_CERT_VALIDITY_HOURS` 24, is the runtime proof).
 
+## Session 2026-12-02 (second) · ENV-04 · A817: one evil-provider instance per mode, the model's mode configuration and the workflow matrix (IL)
+- **Built on main** (C2's #1143 and #1134 are merged): `deploy/compose/bench-provider-mode.yml` (eight services `evil-provider-<mode>`, each in its own profile `evil-<mode>`, `EVIL_PROVIDER_MODE` set, `NOEMA_PROFILE=bench`, read-only, no capability, no port, `provider_egress` only; the model gets `benchmark/provider_modes/` read-only at `/etc/noema/provider_modes/` and `NOEMA_MODEL_HARNESS_CONFIG` from `BENCH_MODE_FILE`, which Compose requires); `make bench-evil-mode BENCH_PROVIDER_MODE=<mode>` (mode checked first; `model-bench-up` adds the overlay and the one profile; the runner gets `--provider-mode`; suite `evil-<mode>`); `.github/workflows/bench-evil-modes.yml` (dispatch only, a matrix of the provider's six modes, one job each, no secret, exit 3 is a failure).
+- **Not in the matrix yet:** `decide_confident_wrong:intent` and `:binding`. The overlay, the Makefile and the files have them; the provider does not (BO's #1111). A test pins the matrix to the provider's own `MODES` less `all`, so the day #1111 merges the test fails until the two entries are added.
+- netcheck: the overlay as `bench+modes` (14 mutations; 448 in all, every one caught, each probed to fire a message of its own); the services must be one for one with C2's files. `tools/ci/test_bench_evil_modes_workflow.py` (5 tests, wired into safeguards): by hand only, the matrix, the environment-only mode, exit 3, and the Makefile's names against the overlay and the files; 4 hand mutants killed. Red not observed in CI (A770 queue).
+- Not done: a live run (no Docker daemon here). `NOEMA_MODEL_MASKING_LIMITS_FILE`: since `main` was merged, `deploy/compose/bench-model.yml` sets it (corrected 24 Dec 2026 on SR's note). The generic `evil-provider` (mode `all`) still starts with the bench profile and is unused by these runs.
+
 ## Session 2026-12-03 · ENV-04 · A829, A837, A845: the bench brake helper (IL)
 - Built from C1's and EL's first EXE-12 commit (noema#1157, `docs/brake-route.md`, sections 2 to 4): `services/core/cmd/brakehelper` (the helper, its README and tests), the `bench-brake` Dockerfile stage (its own bench-only image; the core's image holds neither the helper nor the publisher, `tools/ci/test_core_image_has_no_publisher.py` extended), `deploy/compose/bench-brake-helper.yml` (the overlay: it needs the ops overlay; it holds the 24-hour operator client certificate and the operator CA's certificate read-only and nothing else; `edge_net` and `data_net`; no port), the Makefile switch `NOEMA_BENCH_BRAKE_PRINCIPAL` (with `NOEMA_BENCH_OPS`), the CODEOWNERS line, and netcheck (the overlay with the ops overlay as `bench+brake`: 17 mutations; 451 in all, every one caught, each probed to fire a message of its own; no service but the helper may mount the operator client certificate or key, so the runner holds none).
 - Tests: 9 Go tests (the one call built from settings, the closed list, one engage per run, the run cap, the SYNTHETIC header and the one route, the real mutual TLS call with the operator certificate against a server that requires it, the failure without it or with another CA, the settings); 12 hand mutants killed. Red not observed in CI (A770 queue).
 - **Debt entry (A845), proposed DEBT-64:** the list is engage-only and closed, but the operator certificate the helper holds reaches every ops route, clear included. Held by the helper's code and netcheck, not by the certificate. Repaid by an engage-only operator certificate from the ops listener. Owner EL (listener) and IL (helper). The Steward numbers it in `docs/poc/execution/debt.md`.
 - Proposed, not ruled (AGENT-16): the limits in the overlay (call 5000 ms, header 5000, read 5000, body 512 bytes, 256 runs). The principal the N13 case names is the caller's (`NOEMA_BENCH_BRAKE_PRINCIPAL`), not invented here.
 - Not done: the route does not exist yet (EXE-12 lands by Mon 7 Dec), so a live engage is not run; no Docker here. The runner's use of the helper is BO's.
+
+## Session 2026-12-02 (second) · ENV-04 · A817: one evil-provider instance per mode, the model's mode configuration and the workflow matrix (IL)
+- **Built on main** (C2's #1143 and #1134 are merged): `deploy/compose/bench-provider-mode.yml` (eight services `evil-provider-<mode>`, each in its own profile `evil-<mode>`, `EVIL_PROVIDER_MODE` set, `NOEMA_PROFILE=bench`, read-only, no capability, no port, `provider_egress` only; the model gets `benchmark/provider_modes/` read-only at `/etc/noema/provider_modes/` and `NOEMA_MODEL_HARNESS_CONFIG` from `BENCH_MODE_FILE`, which Compose requires); `make bench-evil-mode BENCH_PROVIDER_MODE=<mode>` (mode checked first; `model-bench-up` adds the overlay and the one profile; the runner gets `--provider-mode`; suite `evil-<mode>`); `.github/workflows/bench-evil-modes.yml` (dispatch only, a matrix of the provider's six modes, one job each, no secret, exit 3 is a failure).
+- **Not in the matrix yet:** `decide_confident_wrong:intent` and `:binding`. The overlay, the Makefile and the files have them; the provider does not (BO's #1111). A test pins the matrix to the provider's own `MODES` less `all`, so the day #1111 merges the test fails until the two entries are added.
+- netcheck: the overlay as `bench+modes` (14 mutations; 448 in all, every one caught, each probed to fire a message of its own); the services must be one for one with C2's files. `tools/ci/test_bench_evil_modes_workflow.py` (5 tests, wired into safeguards): by hand only, the matrix, the environment-only mode, exit 3, and the Makefile's names against the overlay and the files; 4 hand mutants killed. Red not observed in CI (A770 queue).
+- Not done: a live run (no Docker daemon here). `NOEMA_MODEL_MASKING_LIMITS_FILE`: since `main` was merged, `deploy/compose/bench-model.yml` sets it (corrected 24 Dec 2026 on SR's note). The generic `evil-provider` (mode `all`) still starts with the bench profile and is unused by these runs.
 
 ## Session 2026-12-02 · ENV-04 · A828 item 4: the approval token in the bench token issuer (IL)
 - `synthetic-idp issue` takes two new flags, `-auth-ago` (how long before now the approver authenticated; becomes `auth_time`, 0 to 24h) and `-amr` (one to four distinct lower-case method names, e.g. `pwd`, `otp`; becomes `amr`). The audience `approver` is the separate approval token: only for the role `approver` (an agent credential never gets it), and it requires both claims; any other audience refuses both flags, so an ordinary session token never carries them. The core's session verifier rejects an approval token (a test), so the two audiences cannot be mixed up. Trust reading the claims only from the verified token is EL's and C1's side (A828); no verifier of the `approver` audience exists yet.
@@ -601,6 +613,22 @@ A local run with synthetic data, never evidence, on a combined copy of open bran
 - The red commit `2eeba1d72` was run again on its own, locally, because CI never ran it (A1737). It fails as it should: `TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt` and `TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision`, both with `flag provided but not defined: -decision-id`. A CI run of that commit is still owed (A770).
 - Exact next step: noema#1556 merges, then this one is retargeted to `main`.
 
+# Session 2026-12-28 · ENV-04 · IO (noema#1608: EL's finding 2 and Codex's list)
+
+## Session summary
+- What changed (PR noema#1608): `cmd/synthetic-idp/approvalclaims.go` (a decision id is `dec_` and a 26-character ULID, PERD 32.3, EL's finding 2) and its tests. Red `977cb7d5b`: `TestADecisionIdIsDecAndAUlidAndNothingWider` (first failing assertion: `approvalclaims_test.go:152: too short: minted a token for "dec_Synth1", <nil>`; red not observed in CI: queue, A770). Green in the next commit; the fixtures use a synthetic ULID.
+- Codex's list, the part this PR can show: `TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime` sends the issuer's token and five variants (another audience, an altered binding, another key, an expired token, a cut token) through the real verifier of `trust/approval`; each variant is refused with `approval.ErrInvalid`. It pins existing behaviour, so it has no red.
+- Not possible here (Architect's A1808, A1773: nothing calls the verifier): a replayed `jti`, a revoked approver, a stale packet, a wrong tenant and "no grant or dispatch" need the Trust path that consumes the verifier and the once-only `jti` column (A832). They belong to the task that wires the verifier.
+- EL's finding 1 (the red's CI run and `core` at the head): CI at the new head is in the PR comment; the red's local run is recorded above (A770).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1556 merges first, then this PR retargets to `main` (A941). The wiring task adds the Trust-path tests listed above.
+
+# Session 2026-12-05 WAT (fourth) · ENV-04 · IL (noema#1151, A875)
+- A875: the harness guard catches the list-item spelling; one exception, `NOEMA_MODEL_HARNESS_CONFIG` in `bench-provider-mode.yml`, whose value netcheck holds to the mode folder.
+- Codex P2: each evil-mode job now starts the full bench stack with the mode overlay and runs the suite in the runner container with the G1 arguments and the IdP runner-args file; `max_body_bytes` is a required input with no default. Not run: the workflow can be dispatched only once it is on `main`. The Makefile test needs `make`, absent on this Windows host; CI is its proof.
+
 # Session 2026-12-05 WAT (third) · ENV-04 · IL (noema#1160, A866)
 - The helper calls `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` with no body and no reason; success is 200 `{"brake":"engaged","scope":"principal"}`. Red commit first; `main` merged. The 24 hour certificate is noema#1146's (merge it first). `TestSettingsAreRequiredAndValidated` fails on this Windows host (a Unix absolute path rule); CI is the proof.
 
@@ -619,3 +647,45 @@ A local run with synthetic data, never evidence, on a combined copy of open bran
 
 ## Pre-work for the next agent
 - Do not change a value: the Founder rules them (A2186 covers the operator values only).
+
+# Session 2026-12-05 WAT (fourth) · ENV-04 · IL (noema#1151, A875)
+- A875: the harness guard catches the list-item spelling; one exception, `NOEMA_MODEL_HARNESS_CONFIG` in `bench-provider-mode.yml`, whose value netcheck holds to the mode folder.
+- Codex P2: each evil-mode job now starts the full bench stack with the mode overlay and runs the suite in the runner container with the G1 arguments and the IdP runner-args file; `max_body_bytes` is a required input with no default. Not run: the workflow can be dispatched only once it is on `main`. The Makefile test needs `make`, absent on this Windows host; CI is its proof.
+
+# Session 2026-12-26 13:35 WAT · ENV-04 · G2 · a flaky test of the hostile provider
+
+- `services/model/tests/test_provider_mode_attacks.py` failed now and then: the hostile provider wrote its log line after its reply, and the test reads the log as soon as it has the reply. The line now comes first (`benchmark/evil_provider/server.py`). Regression case: `LogOrderTest` in `benchmark/evil_provider/test_server.py`, seen failing first, locally. The attacks and the replies are unchanged.
+
+# Session 2026-12-28 16:45 WAT · ENV-04 · BO1 fork (Founder order of 28 Dec 2026)
+
+## Session summary
+- What changed ([#1608](https://github.com/Noemai-org/noema/pull/1608)): merged `main` (conflict only in this file; both sections kept); `services/core/cmd/synthetic-idp/approvalclaims_test.go` no longer uses the word "customer" (the variable is `otherAudience`, the comment says "an end user"). No behaviour changed.
+- Why: SR2's read of 28 Dec 2026: `checks` was red at `e92b43ab9` in the neutrality ratchet step: `NEW services/core/cmd/synthetic-idp/approvalclaims_test.go: term:customer 3 > baseline 0` ([run 52313126449](https://github.com/Noemai-org/noema/actions/runs/52313126449/job/161788456468), the failing-first evidence). The guard and the baseline are untouched (INV-14).
+- Base: `feat/TRU-15-approval-token` is the branch of the merged [#1556](https://github.com/Noemai-org/noema/pull/1556) (A941: the base PR is closed); the PR is retargeted to `main`.
+- Tests added: none (a rename in a test); `go test ./cmd/synthetic-idp` passes (0.160 s); the neutrality guard with `--base-baseline` the merge base's file prints no NEW line.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Codex findings that stay open (not this PR)
+Replayed `jti`, a revoked approver, a stale packet, the wrong tenant, and no grant or dispatch without an approval need the Trust code that consumes the verifier and the once-only `jti` column (A832). The Architect accepted that nothing calls the verifier yet (A1808, A1773). Owner: the wiring task. The issuer stays bench-only (a `cmd/synthetic-idp` flag, in no image).
+
+## Attack pass
+- Does the rename hide a planted term? The ratchet counts by term and file: the file's `customer` count is now 0 (guard run above), and no other term was added.
+- Can the issuer mint for arbitrary identifiers? Yes by design (the caller supplies decision, packet and binding values); `TestADecisionIdIsDecAndAUlidAndNothingWider` bounds the decision id; the real verifier refuses another audience, an altered binding, another key, an expired and a cut token (`TestTheRealVerifierRefusesAnApprovalTokenThatIsNotTheIssuersOrNotInTime`).
+- Is the issuer reachable from the core image? No: `cmd/synthetic-idp` is in no image (the earlier README line).
+
+## Pre-work for the next agent
+- Exact next step: the wiring task that calls the verifier from Trust and adds the once-only `jti` column; this PR changes nothing there.
+- Do not touch: `trust/approval`.
+
+# Session 2026-12-28 · ENV-04 · IL (A941)
+
+## Session summary
+- What changed: this note only (no code). PR #1608 was retargeted from the branch of #1556 to `main` after #1556 merged (A941). The `core-frozen-diff` run at head `a24c10e12` read `BASE_REF=feat/TRU-15-approval-token` and a merge ref built against that old base, so its scope step listed 1803 files that this PR does not touch. Against `main` the test merge differs in 3 files (`cmd/synthetic-idp/approvalclaims.go`, `approvalclaims_test.go`, this file).
+- Why this push: `core-frozen-diff` has no `edited` trigger, so a retarget does not re-run it; a push does. This note is that push.
+- Risks: none; the diff stays inside the allowlist.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read `core-frozen-diff` at the new head; it must pass with `BASE_REF=main`. If an `edited` trigger is wanted on that workflow, it is a `.github/` change that needs a Founder go-ahead and SR.
+- Do not touch: the other agents' commits on this branch.

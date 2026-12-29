@@ -21,9 +21,9 @@ func TestADecisionTheRecordContradictsRestsAndTheMoveSaysSo(t *testing.T) {
 		{"not known", orchestrator.Decision{Outcome: contracts.EnumsV1DecisionOutcomeUNKNOWN}, []orchestrator.State{"BLOCKED_UNKNOWN"}},
 		{"a refusal is a decision", orchestrator.Decision{ID: "dec_AA11", Outcome: contracts.EnumsV1DecisionOutcomeREJECT, Contradicted: true}, []orchestrator.State{"REJECTED"}},
 	} {
-		f, e := happy(), &escPort{}
+		f := happy()
 		f.decision = c.d
-		runs, _ := unresolvedRuns(t, f, e)
+		runs, _ := unresolvedRuns(t, f)
 		check(t, c.name+", unresolved", f, runs["write"], c.end)
 
 		f = happy()
@@ -36,9 +36,6 @@ func TestADecisionTheRecordContradictsRestsAndTheMoveSaysSo(t *testing.T) {
 		check(t, c.name+", write", w.fakes, func() (orchestrator.Result, error) { return newWrite(t, w).RunWrite(context.Background(), sess, turn) }, c.end)
 		if w.nExec != 0 {
 			t.Errorf("%s: %d executes", c.name, w.nExec)
-		}
-		if len(e.reqs) != 0 {
-			t.Errorf("%s: an escalation was started: %+v", c.name, e.reqs)
 		}
 	}
 }

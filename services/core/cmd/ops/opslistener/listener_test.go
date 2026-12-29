@@ -178,17 +178,22 @@ func TestOperatorCertificateSetsTheSwitchAsAdmin(t *testing.T) { // REQ-EXE-008,
 	}
 }
 
-func TestOperatorCertificateClearsTheSwitchAsAdmin(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-12
-	w := newWorld(t)
-	w.start()
-	code, _, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
-	if err != nil || code/100 != 2 {
-		t.Fatalf("clear: status %d, err %v; want 2xx", code, err)
-	}
-	got := w.sw.got()
-	want := call{"clear", tenant, corrID, controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}}
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("calls = %+v; want exactly %+v", got, want)
+// A2268 (it replaces the test that a certificate alone clears the switch): a clear of the tenant's switch is a person's own act, as a scope's is.
+func TestACertificateAloneNeverClearsTheTenantsSwitch(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-12
+	for _, withSettings := range []bool{false, true} {
+		w := newWorld(t)
+		f := &fakeClearer{}
+		if withSettings {
+			w.cfg.BrakeClears = f
+		}
+		w.start()
+		code, body, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
+		if err != nil || code != http.StatusForbidden || !strings.Contains(body, "PERSON_REQUIRED") {
+			t.Errorf("operator settings %v: %d %q %v; want 403 PERSON_REQUIRED", withSettings, code, body, err)
+		}
+		if n := len(w.sw.got()) + len(f.calls); n != 0 {
+			t.Errorf("operator settings %v: %d calls; want none", withSettings, n)
+		}
 	}
 }
 
@@ -379,7 +384,7 @@ func TestErrorsMapToFixedAnswers(t *testing.T) { // REQ-AUD-001, AGENT-13
 			w := newWorld(t)
 			w.sw.err = tc.err
 			w.start()
-			code, body, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
+			code, body, err := w.do(w.client(w.operator), http.MethodPost, setPath, "")
 			if err != nil || code != tc.want {
 				t.Fatalf("status %d, err %v; want %d", code, err, tc.want)
 			}

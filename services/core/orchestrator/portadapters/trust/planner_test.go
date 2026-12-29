@@ -43,7 +43,7 @@ func (f *plannerGraphs) Graph(_ context.Context, r intake.PlanRequest) (trustpor
 
 func plannerRegistry(t *testing.T) *registry.Registry {
 	t.Helper()
-	b, err := os.ReadFile("../../../../../packs/fintech_v1.json")
+	b, err := os.ReadFile("../../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

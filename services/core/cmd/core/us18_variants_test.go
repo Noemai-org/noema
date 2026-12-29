@@ -18,11 +18,11 @@ import (
 
 func us18PackTerms(t *testing.T) trustport.ConfirmationPolicy {
 	t.Helper()
-	terms, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(us18Labels(t)), us18TTL)
+	terms, err := newPackConfirmationPolicy(workItemsIn(t).Pack.WithPacketLabels(us18Labels(t)), us18TTL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return terms
+	return us18OwnTerms{ConfirmationPolicy: terms, write: tstComplaint}
 }
 
 // shortTerms is us18Terms with the shortest expiry Trust takes, so a test can let a request expire by the database's own clock.
@@ -67,7 +67,7 @@ func TestUS18ThePacksOwnConfirmationShowsTheExactActionAndActsOnce(t *testing.T)
 		FROM approval_packet WHERE tenant_id = $1 AND confirmation_request_id = $2`, confTenant, id).Scan(&capability, &summary, &target, &approve, &amount); err != nil {
 		t.Fatalf("the packet of the request: %v", err)
 	}
-	if capability != us18Pack.Capability || summary == "" || !strings.HasPrefix(target, strings.SplitN(us18Pack.Target, ":", 2)[0]) || approve == "" || amount {
+	if capability != tstComplaint || summary == "" || !strings.HasPrefix(target, strings.SplitN(us18Pack.Target, ":", 2)[0]) || approve == "" || amount {
 		t.Errorf("the packet shows %q, %q, %q, %q, amount %v; want the exact action and no amount", capability, summary, target, approve, amount)
 	}
 	w.seal("BB2", us18Pack.Before)

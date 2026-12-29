@@ -2,7 +2,6 @@ package rowreader
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"regexp"
 	"sort"
@@ -26,17 +25,11 @@ var (
 	ErrNoVerdict = errors.New("rowreader: the decision has no verdict")
 )
 
-// Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds, zone and owner-queue names (factsource.Config). Label is the
-// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case, or OpensNoTarget is set for
-// a pack that has none (A1949): its case row is then never known. Exactly one of the two is given. QueueParam names the step_params member that holds the owner queue
-// of the case, as the pack's binding gives it; empty means no source for the queue. NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
+// Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds and zone (factsource.Config). The facts are the subject's alone: what a target answered to a write is never
+// told (A2307, A2309; INV-04). NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
 // decision with no verdict is not explained.
 type Config struct {
 	Facts          factsource.Config
-	Label          string
-	CaseCapability string
-	OpensNoTarget  bool
-	QueueParam     string
 	NoWriteOutcome string
 	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no
 	// default (AGENT-16); a nil map gives no advice. A class not listed gets none.
@@ -133,7 +126,7 @@ func NewSource(cfg Config, reader RowsReader, movements Movements, locales Local
 			}
 		}
 	}
-	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || (cfg.CaseCapability == "") != cfg.OpensNoTarget || cfg.Facts.Validate() != nil {
+	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
@@ -244,10 +237,6 @@ func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionI
 	if len(s.cfg.Outcomes) > 0 && !s.cfg.Outcomes[outcome] {
 		return contracts.ExplanationFactsV3{}, ErrOtherOutcome
 	}
-	row, err := s.caseRow(rows)
-	if err != nil {
-		return contracts.ExplanationFactsV3{}, err
-	}
 	class := packKey(rows.Classification)
 	variant := class
 	if reject != "" {
@@ -257,7 +246,6 @@ func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionI
 			return contracts.ExplanationFactsV3{}, err
 		}
 	}
-	asOf := s.clk.Now()
 	facts, unknowns, err := s.movement(factsource.WithScope(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}), sub.TenantID, rows.SubjectRef)
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
@@ -266,10 +254,9 @@ func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionI
 	if err != nil || !s.allowed[loc] {
 		return contracts.ExplanationFactsV3{}, wrapped(ErrLocale, err)
 	}
-	cf, cu := factsource.Case(s.cfg.Facts, row, asOf, s.cfg.Label)
 	return contracts.ExplanationFactsV3{
 		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
-		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
+		Facts: facts, Unknowns: unknowns,
 		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[class]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
 	}, nil
@@ -312,7 +299,7 @@ func (s *Source) decline(rows Rows) (key, variant string, ok bool) {
 	return "", "", false
 }
 
-// declineFacts are the facts of a decline: the conversation's locale and nothing else. No movement and no case is read, so a decline text that asks for a fact is blocked by the explainer.
+// declineFacts are the facts of a decline: the conversation's locale and nothing else. No movement is read, so a decline text that asks for a fact is blocked by the explainer.
 func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows Rows, key, variant string) (contracts.ExplanationFactsV3, error) {
 	loc, err := s.locales.Locale(ctx, sub, rows.CorrelationID)
 	if err != nil || !s.allowed[loc] {
@@ -326,7 +313,7 @@ func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows
 // lateConfirmation is the template token of a refused late ACCEPT (A1967): the contract's error code for it and the classification of the snapshot the refusal was decided on, which is the new state.
 // So the pack writes one sentence per state, and a state it wrote none for is not explained: a person is never told that something changed without being told what it is now.
 func lateConfirmation(classification string) string {
-	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + classification
+	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + packKey(classification) // a snapshot of version 2 stores the neutral name (A1544)
 }
 
 // rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal
@@ -434,44 +421,6 @@ func verdictOf(rows Rows, outcome string) (string, error) {
 		return "", ErrNoVerdict
 	}
 	return verdict, nil
-}
-
-// caseRow is what the case receipt of the investigation says. No receipt of the case capability is a row that is not known (a status answer has no case); two are ErrAmbiguous. The row is
-// KNOWN only for an ACKNOWLEDGED receipt whose current verdict is ACHIEVED (INV-04, INV-07).
-func (s *Source) caseRow(rows Rows) (factsource.CaseRow, error) {
-	var found *Execution
-	for i := range rows.Executions {
-		if s.cfg.OpensNoTarget || rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
-			continue
-		}
-		if found != nil {
-			return factsource.CaseRow{}, ErrAmbiguous
-		}
-		found = &rows.Executions[i]
-	}
-	row := factsource.CaseRow{Status: contracts.EnumsV1FactStatusUNAVAILABLE}
-	if found == nil || found.ReceiptID == "" || found.State != "ACKNOWLEDGED" || found.Verdict != string(contracts.EnumsV1VerdictACHIEVED) {
-		return row, nil
-	}
-	row.Status = contracts.EnumsV1FactStatusKNOWN
-	if found.ExternalAck != nil {
-		row.ExternalAck = *found.ExternalAck
-	}
-	row.OwnerQueue = s.queue(found)
-	return row, nil
-}
-
-// queue is the owner queue the receipt's signed step_params name under the configured member: a non-empty string, else none.
-func (s *Source) queue(e *Execution) string {
-	raw, ok := e.StepParams[s.cfg.QueueParam]
-	if !ok || s.cfg.QueueParam == "" {
-		return ""
-	}
-	var q string
-	if json.Unmarshal(raw, &q) != nil {
-		return ""
-	}
-	return q
 }
 
 // movement asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).

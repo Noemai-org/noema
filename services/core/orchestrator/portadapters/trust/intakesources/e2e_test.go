@@ -1,6 +1,6 @@
 package intakesources_test
 
-// The readers behind the real Policies adapter of trust/intakeadapters, the shipped fintech pack, the real engine and a real PostgreSQL, each tenant read as its own Trust login.
+// The readers behind the real Policies adapter of trust/intakeadapters, the frozen pack of packs/fixtures/workitems, the real engine and a real PostgreSQL, each tenant read as its own Trust login.
 // Proves REQ-TRU-004, REQ-TRU-005, REQ-TRU-007, A306, INV-09, INV-16, INV-19: a write capability whose rules read only facts of the stored intent is evaluated; one whose rules read
 // a case row, an epoch or a case reference is an error (UNKNOWN at the intake), never a REJECT or a PERMIT built on an empty set.
 
@@ -17,7 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/policy"
 )
 
-const packPath = "../../../../../../packs/fintech_v1.json"
+const packPath = packDir + "/fintech_v1.json"
 
 func readPack() ([]byte, error) { return os.ReadFile(packPath) }
 

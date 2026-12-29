@@ -14,8 +14,14 @@
 // the generated decoder does not know them: SLOT offers nothing and names no candidate set (A582, A593); OPTIONS and ATTRIBUTE name theirs. A CLARIFY with an incomplete basis (a question
 // asked before the evidence is read) is not written: the early key of migration 0040 and its CHECK (0043) allow only ESCALATE and REJECT (listed for a ruling).
 //
+// An UNKNOWN is not written, but for one: the kill switch's (T3, WRITES_DISABLED alone, reached before the evidence; A2161, migration 0227). It is an early decision like the others: DECISION_MADE names the reason, and it
+// has no TRUST_REFUSED, which is for a REJECT, and no grant.
+//
+// A refusal at T1 with no admitted intent has no decision to write. Refusals (refusal.go; A2156, migration 0226) writes its one TRUST_REFUSED, with the hash of the raw reference, and the summary of a principal's
+// refusals beyond the limit the enterprise sets.
+//
 // Order inside Write, which is the order of the Record-first rule (PERD §32.4, EC-E16): the request and the basis are checked; POLICY_EVALUATED is appended, one for
-// each policy version that was evaluated, with an empty rule list when none matched (TRU-08, policy_evaluated.go), SLA_EVALUATED, one for each clock evaluated (TRU-06, sla_decision.go), then DECISION_MADE; the
+// each policy version that was evaluated, or POLICY_NO_RULE_MATCHED for a version of which no rule matched (TRU-08, A2303, policy_evaluated.go), SLA_EVALUATED, one for each clock evaluated (TRU-06, sla_decision.go), then DECISION_MADE; the
 // signed Decision Record (decision-record.v2) is inserted; then for each step the grant is issued, inserted, and its GRANT_ISSUED event appended. Any failure
 // is returned and the caller rolls back, so the record, the grants and the events appear together or not at all. A failed append fails the write, so a
 // grant never exists without its event.
@@ -74,17 +80,9 @@
 // confirmations cannot give two grants on one input. An ALLOW or a REJECT that rests on no confirmation, on the tuple of a stored CONFIRM, is still ErrDecisionConflict (same state, other
 // outcome). DECISION_MADE names the state it rests on as confirmation_request_id.
 //
-// Disposition linkage (TRU-10; REQ-TRU-010, INV-25; PERD 23.1; rulings A297 and A317 to A328, interim). An action decision is the per-write-step decision of an escalation: the decision of
-// one step of the escalation plan, which names its ESCALATE disposition in Request.DispositionDecisionID. Three rules, all refused before anything is written (no row, no Record event; the
-// caller still rolls back). (1) Every decision that issues grants, an ALLOW with steps, must name a disposition: none is ErrDispositionRequired (A317 to A328: "every grant-issuing action
-// decision links a disposition"). (2) A decision that names a disposition names an existing ESCALATE decision of its own tenant (read in the caller's transaction; a missing decision, another
-// tenant's and one with another outcome are one answer, ErrDispositionNotValid). The database's foreign key (migration 0012) says the same behind it and its failure maps to the same error.
-// (3) Every step of such a decision must carry a capability of the pack's escalation plan, which the composition root injects as Writer.Escalation (an EscalationSet built from pack data;
-// this package holds no capability ID, INV-14). A step outside the set is ErrStepOutsideEscalation; the zero set allows no step. A decision with no steps (a refusal, a WAIT, an ALLOW of a
-// disclosure) needs no disposition. Consequence, for the Architect (status/TRU-10.md): a write outside the escalation plan, the complaint write of another graph for one, can no longer be
-// recorded with grants through Write: it would need an ESCALATE disposition and a step in the escalation set. Building the set from the pack's escalation plan is the production adapter's
-// job and is not built here. The disposition's intent is not compared with the action decision's: the PERD gives the disposition "for the investigation intent" and each step its own
-// decision, so the two need not share an intent ID.
+// No decision rests on a handoff (REQ-TRU-010, INV-25; A2309). An ESCALATE carries no step and no grant (ErrGrantsNeedAllow), and no request can name one as its authority: the four writes
+// that followed a handoff went with the case system, and their link (`disposition_decision_id` of decision-record.v2) is written by nothing. A stored record that names one is history: it is
+// never returned as the answer to a new request (ErrDecisionConflict).
 //
 // Not built here: a refusal before any evidence is read (decision-record.v2 requires a snapshot
 // and a policy, which T1 to T6 do not have: a gap in the contract, named in status/TRU-05.md), KEY_ROTATED and key loading.

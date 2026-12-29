@@ -23,11 +23,11 @@ func (u *run) askUnresolved(intentRef string) (Result, error) {
 		return u.result(""), fmt.Errorf("%w: a grant or a read for an unresolved intent", ErrBadPortAnswer)
 	}
 	switch d.Outcome {
-	case contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeESCALATE:
+	case contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeESCALATE, contracts.EnumsV1DecisionOutcomeREJECT:
 		if !plainID(d.ID) {
 			return u.result(""), fmt.Errorf("%w: %s with no recorded decision", ErrBadPortAnswer, d.Outcome)
 		}
-	case contracts.EnumsV1DecisionOutcomeREJECT, contracts.EnumsV1DecisionOutcomeUNKNOWN:
+	case contracts.EnumsV1DecisionOutcomeUNKNOWN: // Trust that cannot decide records no decision
 	default:
 		return u.result(""), fmt.Errorf("%w: decision outcome %q for an unresolved intent", ErrBadPortAnswer, d.Outcome)
 	}
@@ -50,5 +50,5 @@ func (u *run) askUnresolved(intentRef string) (Result, error) {
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef // as evaluate: Trust's answer to this very question
 	}
-	return res, u.startHandoff(intentRef, d)
+	return res, ownHandoff(intentRef, d)
 }

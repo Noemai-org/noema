@@ -11,17 +11,22 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-// ctlExecutor is the worker's executor port over the rig's Controller.
-type ctlExecutor struct{ r *rcvRig }
+// gatedController is the rig's Controller called through the worker's one bound (activityBound), as the worker called its executor port before the case system left (A2309). The worker
+// has no external write port on main now; the composition of the bound and the Controller is what this test pins, so a later write port that goes through the bound keeps its guarantee.
+type gatedController struct {
+	r *rcvRig
+	b activityBound
+}
 
-func (e ctlExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID string) (workflows.GrantRun, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	_, err := e.r.ctl.Execute(ctx, tenantID, grantID)
-	return workflows.GrantRun{}, err
+func (g gatedController) ExecuteGrant(ctx context.Context, tenantID, grantID string) (struct{}, error) {
+	return struct{}{}, g.b.call(ctx, func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		_, err := g.r.ctl.Execute(ctx, tenantID, grantID)
+		return err
+	})
 }
 
 // slowTarget makes the target wait inside its own transaction until release is called.
@@ -97,7 +102,7 @@ func TestWhatTheTargetHoldsWhenADrainGivesUpOnAWrite(t *testing.T) {
 				}
 				return nil
 			}
-			worker := boundedExecutor{ctlExecutor{r}, activityBound{gate, time.Hour}}
+			worker := gatedController{r, activityBound{gate, time.Hour}}
 			if _, err := worker.ExecuteGrant(rcvCtx(t), rcvTenant, grant); err == nil {
 				t.Error("the ended call reported no error")
 			}

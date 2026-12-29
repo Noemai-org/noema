@@ -58,7 +58,7 @@ func agentRequirement(requirement, requesterKind string) error {
 	switch {
 	case requesterKind != ActorKindAgent, requirement == requirementMaker:
 		return nil
-	case requirement == requirementSelf:
+	case requirement == RequirementSelf:
 		return ErrSelfIneligibleForAgent
 	}
 	return ErrRoleIneligibleForAgent

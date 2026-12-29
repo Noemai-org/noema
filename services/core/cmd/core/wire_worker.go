@@ -15,13 +15,23 @@ import (
 )
 
 // wire_worker.go: the worker's lane of the composition (STM-04; REQ-VER-004, REQ-EXE-006, REQ-EXE-005; INV-30, INV-07, AGENT-08, AGENT-16). The activity gate and the bounded ports
-// put every activity of the live worker (buildComposedWorkerWith) behind one deadline, one drain and one refusal after Stop (EXE-19). It builds no port: the Controller behind the Executor, the case adapter behind the Reader and Trust behind
-// the Issuer are made elsewhere and handed in. The workflows do no I/O (INV-30): every effect is one of these three ports, and a write activity is never retried by Temporal (D8).
+// put every activity of the live worker (buildComposedWorker) behind one deadline, one drain and one refusal after Stop (EXE-19). It builds no port: they are handed in. The
+// workflows do no I/O (INV-30): every effect is one of these ports, and a write activity is never retried by Temporal (D8).
+
+// envWorkerShutdownDrain is how long Stop waits for in-flight activities before it stops the worker anyway, in milliseconds.
+const envWorkerShutdownDrain = "NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS"
+
+var (
+	// ErrWorkerDrainTimeout is returned by Stop when in-flight activities did not finish within the drain bound.
+	ErrWorkerDrainTimeout = errors.New("worker: in-flight activities did not finish within the drain bound")
+	// ErrWorkerStopping is what an activity gets when it starts after Stop began: nothing is written once the worker is going down.
+	ErrWorkerStopping = errors.New("worker: the worker is stopping")
+)
 
 // activityGate is the door of a worker's activities (REQ-EXE-006, INV-07, AGENT-08): every call enters and leaves it, no call enters once it is shut (ErrWorkerStopping), and shut
 // waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). A call that is still inside then is ended through its context: the
 // process is about to close the pools it records with, so it must not send a write it could no longer record. What it had sent is unknown and is read back (INV-07), never sent again.
-// The live worker (buildComposedWorkerWith) holds it.
+// The live worker (buildComposedWorker) holds it.
 type activityGate struct {
 	drain time.Duration
 	clk   clock.Clock // times the drain
@@ -113,34 +123,7 @@ func (b activityBound) call(ctx context.Context, f func(context.Context) error) 
 	return f(ctx)
 }
 
-// handoff returns a with every port that is set behind the bound; a port that is not set stays unset, so its activity keeps its own refusal.
-func (b activityBound) handoff(a *workflows.HandoffActivities) *workflows.HandoffActivities {
-	out := &workflows.HandoffActivities{}
-	if a.Executor != nil {
-		out.Executor = boundedExecutor{a.Executor, b}
-	}
-	if a.Reader != nil {
-		out.Reader = boundedReader{a.Reader, b}
-	}
-	if a.Issuer != nil {
-		out.Issuer = boundedIssuer{a.Issuer, b}
-	}
-	if a.Evidence != nil {
-		out.Evidence = boundedEvidence{a.Evidence, b}
-	}
-	if a.Verifier != nil {
-		out.Verifier = boundedVerifier{a.Verifier, b}
-	}
-	if a.Ends != nil {
-		out.Ends = boundedEnds{a.Ends, b}
-	}
-	if a.Create != nil {
-		out.Create = boundedCreate{a.Create, b}
-	}
-	return out
-}
-
-// lapses returns a (the activities of AMB-05's timer) with its ports behind the bound, as handoff does.
+// lapses returns a (the activities of AMB-05's timer) with its ports behind the bound; a port that is not set stays unset, so its activity keeps its own refusal.
 func (b activityBound) lapses(a *workflows.LapseActivities) *workflows.LapseActivities {
 	out := &workflows.LapseActivities{}
 	if a.Reader != nil {
@@ -153,7 +136,7 @@ func (b activityBound) lapses(a *workflows.LapseActivities) *workflows.LapseActi
 }
 
 // gatedRegistry registers what the composition adds to the worker with every activity port behind the bound. An activities value of a type it does not know is not registered and is
-// named in unknown: buildComposedWorkerWith registers through it once over noRegistry before the dial, and refuses the worker when anything is named.
+// named in unknown: buildComposedWorker registers through it once over noRegistry before the dial, and refuses the worker when anything is named.
 type gatedRegistry struct {
 	registry
 	b       activityBound
@@ -162,8 +145,6 @@ type gatedRegistry struct {
 
 func (r gatedRegistry) RegisterActivity(a any) {
 	switch v := a.(type) {
-	case *workflows.HandoffActivities:
-		r.registry.RegisterActivity(r.b.handoff(v))
 	case *workflows.LapseActivities:
 		r.registry.RegisterActivity(r.b.lapses(v))
 	default:
@@ -195,76 +176,6 @@ func gatedRegistrations(b activityBound, more []func(registry)) ([]func(registry
 }
 
 // The bounded ports: each call through activityBound.call.
-type boundedExecutor struct {
-	p workflows.GrantExecutor
-	b activityBound
-}
-
-func (b boundedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID string) (run workflows.GrantRun, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { run, e = b.p.ExecuteGrant(ctx, tenantID, grantID); return e })
-	return run, err
-}
-
-type boundedReader struct {
-	p workflows.CaseReader
-	b activityBound
-}
-
-func (b boundedReader) ReadCaseByKey(ctx context.Context, tenantID, key string) (v workflows.CaseView, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { v, e = b.p.ReadCaseByKey(ctx, tenantID, key); return e })
-	return v, err
-}
-
-type boundedIssuer struct {
-	p workflows.RouteGrantIssuer
-	b activityBound
-}
-
-func (b boundedIssuer) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueRouteGrant(ctx, req); return e })
-	return id, err
-}
-
-type boundedCreate struct {
-	p workflows.CreateGrantIssuer
-	b activityBound
-}
-
-func (b boundedCreate) IssueCreateGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueCreateGrant(ctx, req); return e })
-	return id, err
-}
-
-type boundedEvidence struct {
-	p workflows.EvidenceGrantIssuer
-	b activityBound
-}
-
-func (b boundedEvidence) IssueEvidenceGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueEvidenceGrant(ctx, req); return e })
-	return id, err
-}
-
-type boundedVerifier struct {
-	p workflows.GrantVerifier
-	b activityBound
-}
-
-func (b boundedVerifier) VerifyGrant(ctx context.Context, req workflows.VerifyRequest) (verdict string, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { verdict, e = b.p.VerifyGrant(ctx, req); return e })
-	return verdict, err
-}
-
-type boundedEnds struct {
-	p workflows.InvestigationEnds
-	b activityBound
-}
-
-func (b boundedEnds) EndEscalation(ctx context.Context, req workflows.EndRequest) (moved bool, err error) {
-	err = b.b.call(ctx, func(ctx context.Context) (e error) { moved, e = b.p.EndEscalation(ctx, req); return e })
-	return moved, err
-}
-
 type boundedLapseReader struct {
 	p workflows.LapseReader
 	b activityBound
