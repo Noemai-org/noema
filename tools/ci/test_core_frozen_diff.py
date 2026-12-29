@@ -346,6 +346,21 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.TEXT.count("go build -trimpath"), 2)
         self.assertIn("cmp ", self.TEXT)
 
+    def test_a_pull_request_runs_again_when_its_body_title_or_base_is_edited_and_what_it_checks_is_unchanged(self) -> None:
+        # A2404: `edited` is added to the three default types; push to main and the steps are as they were.
+        import yaml
+
+        doc = yaml.safe_load(self.TEXT)
+        self.assertEqual(["opened", "synchronize", "reopened", "edited"], doc[True]["pull_request"]["types"])
+        self.assertEqual({"branches": ["main"]}, doc[True]["push"])
+        self.assertEqual({"contents": "read"}, doc["permissions"])
+        self.assertNotIn("if", doc["jobs"]["core-frozen-diff"])
+        names = [s.get("name") or s.get("uses", "") for s in doc["jobs"]["core-frozen-diff"]["steps"]]
+        for kept in ("The core is byte-identical", "Scope (A1053)", "Is this change pack-only?", "Build the core binary after the packs run, and compare"):
+            self.assertTrue(any(n.startswith(kept) for n in names), kept)
+        # the steps that judge a pull request still run for every type of event, none is limited to one action
+        self.assertNotIn("github.event.action", self.TEXT)
+
     def test_the_conformance_packs_run_with_the_fin_pack_and_every_conformance_file(self) -> None:
         self.assertIn("packs/conformance/*.json", self.TEXT)
         self.assertIn("packs/fintech_v1.json", self.TEXT)
