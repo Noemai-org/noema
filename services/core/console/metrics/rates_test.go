@@ -1,7 +1,7 @@
 package metrics_test
 
 // UI-08 console rates (REQ-UI-003, REQ-AUD-003; INV-04, AGENT-21; A1903, A2306): the verified resolution rate, the refusal rate, the unknown-outcome rate and the autonomy rate, counted from the facts of the
-// ended actions that needed a write. An action whose requirement is not stored is in no denominator; a missing or disputed verdict is never achieved; the figure is "No data", never a zero, when
+// ended actions that needed a write. An action whose requirement is not stored is in no denominator; a missing verdict or verdicts that differ is never achieved; the figure is "No data", never a zero, when
 // nothing is in the denominator. The handoff rate has no stored source for a verified delivery and stays "No source". Every action below is SYNTHETIC.
 
 import (
@@ -62,14 +62,14 @@ func TestAnActionWhoseRequirementIsNotStoredIsInNoDenominatorAndNoDataIsNeverZer
 	wantRate(t, analytics(t, f, metrics.Last7, metrics.Filter{}), 3, 5, "resolution", "verified_resolution_rate")
 }
 
-func TestAMissingVerdictAndADisputedOneAreNeverAchievedAndNeverRaiseAnyRate(t *testing.T) { // AGENT-21, INV-04
+func TestAMissingVerdictAndAnUnsettledOneAreNeverAchievedAndNeverRaiseAnyRate(t *testing.T) { // AGENT-21, INV-04
 	f := withNeeds()
 	for i := range f.Actions {
 		switch f.Actions[i].ID {
 		case "inv_c9":
 			f.Actions[i].AllAchieved = nil // a receipt that no check ever reached
 		case "inv_c1":
-			f.Actions[i].VerdictDisputed = true // the verdict newest by stamp is not the one newest by id: a verifier's clock cannot make an action achieved
+			f.Actions[i].VerdictsDiffer = true // the verdict newest by stamp is not the one newest by id: a verifier's clock cannot make an action achieved
 		}
 	}
 	a := analytics(t, f, metrics.Last7, metrics.Filter{})

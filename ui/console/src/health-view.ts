@@ -85,7 +85,7 @@ function AnchorBlock({ d }: { d: Health["anchoring"] }) {
   const none = d.status === "NO_DATA";
   return h(Section, { id: "anchoring", title: d.title, metric: d.metricId, definition: d.definition, chip: none ? h(Chip, { kind: "none" }, NO_DATA) : h(Chip, { kind: d.anchor === "OK" ? "ok" : d.anchor === "FINDINGS" || d.anchor === "ERROR" ? "bad" : "none" }, d.anchor === "OK" ? "Matches" : d.anchor === "FINDINGS" ? "Does not match" : d.anchor === "ERROR" ? "Check did not finish" : "Not checked") },
     h("p", null, d.text),
-    none ? null : h("p", { className: "console-note" }, `Anchors read: ${countText(d.anchorsRead)}. Findings: ${d.findings === 0 ? "None" : countText(d.findings)}. ${d.newestMatchedAt ? `Newest anchor that matched: ${whenText(d.newestMatchedAt)}.` : "No anchor matched."}`));
+    none ? null : h("p", { className: "console-note" }, `Anchors read: ${countText(d.anchorsRead)}. Findings: ${d.findings === 0 ? "None" : countText(d.findings)}. Voided by a correction: ${d.voided === 0 ? "None" : countText(d.voided)}. ${d.newestMatchedAt ? `Newest anchor that matched: ${whenText(d.newestMatchedAt)}.` : "No anchor matched."}`));
 }
 
 export function HealthScreen({ f, refreshSeconds, refreshKey }: Props) {

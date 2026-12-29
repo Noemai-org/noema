@@ -177,7 +177,7 @@
    "name": "Verified resolution rate",
    "section": "Resolution",
    "definition": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim).",
-   "computability": "NOT_COMPUTABLE",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "actions with a required action that ended ACHIEVED",
    "denominator": "all ended actions with a required action"
   },
@@ -195,8 +195,8 @@
    "name": "Refusal rate",
    "section": "Resolution",
    "definition": "Ended actions with a required action that Trust refused, over all ended actions with a required action.",
-   "computability": "NOT_COMPUTABLE",
-   "numerator": "ended actions with a required action with a decision of outcome REJECT",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "ended actions with a required action that ended REJECTED (Trust refused)",
    "denominator": "all ended actions with a required action"
   },
   {
@@ -204,7 +204,7 @@
    "name": "Unknown-outcome rate",
    "section": "Resolution",
    "definition": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action.",
-   "computability": "NOT_COMPUTABLE",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "ended actions with a required action whose latest verdict is UNKNOWN",
    "denominator": "all ended actions with a required action"
   },
@@ -231,7 +231,7 @@
    "name": "Autonomy rate",
    "section": "Autonomy",
    "definition": "Actions ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED actions with a required action (A1903, verbatim).",
-   "computability": "NOT_COMPUTABLE",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "actions ended ACHIEVED in GOVERNED with no approval and no handoff",
    "denominator": "all ended GOVERNED actions with a required action"
   },

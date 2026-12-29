@@ -19,7 +19,7 @@ func (w *consoleWorld) requirements(t *testing.T, p string) map[string]string {
 	if p == "B" {
 		pool = w.b
 	}
-	rows := w.dashCall(t, pool, `SELECT o_investigation_id, o_needs_write, o_recorded_mode, o_verdict_disputed FROM console_action_requirements_t($1, $2) ORDER BY 1`, dFrom, dTo)
+	rows := w.dashCall(t, pool, `SELECT o_investigation_id, o_needs_write, o_recorded_mode, o_verdicts_differ FROM console_action_requirements_t($1, $2) ORDER BY 1`, dFrom, dTo)
 	out := map[string]string{}
 	for _, r := range rows {
 		nw, md := "unknown", "-"
@@ -29,7 +29,7 @@ func (w *consoleWorld) requirements(t *testing.T, p string) map[string]string {
 		if r[2] != nil {
 			md = r[2].(string)
 		}
-		out[r[0].(string)] = nw + "|" + md + "|" + map[bool]string{true: "disputed", false: "agreed"}[r[3].(bool)]
+		out[r[0].(string)] = nw + "|" + md + "|" + map[bool]string{true: "differ", false: "agreed"}[r[3].(bool)]
 	}
 	return out
 }
@@ -84,7 +84,7 @@ func TestTheRequirementsOfAnActionAreTheNewestDecisionThatSaysItBySequenceAndAVe
 	w.seedRequirements(t)
 	got := w.requirements(t, "A")
 	want := map[string]string{
-		"inv_c1": "write|GOVERNED|disputed", // the later decision did not say: the first answer stands; the verdicts disagree about the latest, so it is not achieved
+		"inv_c1": "write|GOVERNED|differ", // the later decision did not say: the first answer stands; the verdicts disagree about the latest, so it is not achieved
 		"inv_c2": "write|ASSISTED|agreed",
 		"inv_c3": "no-write|-|agreed",
 		"inv_c4": "unknown|-|agreed", // no DECISION_MADE with the member: unknown, never "no write"
@@ -92,7 +92,7 @@ func TestTheRequirementsOfAnActionAreTheNewestDecisionThatSaysItBySequenceAndAVe
 		"inv_c6": "unknown|-|agreed", // the member is not a boolean, so the decision does not carry it: unknown, and no mode
 		"inv_c7": "unknown|-|agreed",
 		"inv_c8": "write|-|agreed",
-		"inv_c9": "write|GOVERNED|disputed", // the newest by sequence is the one stamped earlier
+		"inv_c9": "write|GOVERNED|differ", // the newest by sequence is the one stamped earlier
 	}
 	for k, v := range want {
 		if got[k] != v {
@@ -129,7 +129,7 @@ func TestTheRequirementsReadRefusesAnEmptyOrBackwardsWindowATrustLoginAndAnyColu
 	for _, f := range rows.FieldDescriptions() {
 		cols = append(cols, f.Name)
 	}
-	if got, want := strings.Join(cols, ","), "o_investigation_id,o_needs_write,o_recorded_mode,o_verdict_disputed"; got != want {
+	if got, want := strings.Join(cols, ","), "o_investigation_id,o_needs_write,o_recorded_mode,o_verdicts_differ"; got != want {
 		t.Errorf("the requirements read answers %q, want %q", got, want)
 	}
 }

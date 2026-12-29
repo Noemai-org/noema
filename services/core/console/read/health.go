@@ -42,6 +42,7 @@ type HealthVerification struct {
 	EventsChecked         int64
 	Anchor                string
 	AnchorsRead, Findings int64
+	Voided                int64 // how many findings of that run a verified correction voided (migration 0239): read, and no finding
 	NewestMatchedAt       *time.Time
 }
 
@@ -105,6 +106,10 @@ func healthVerification(ctx context.Context, tx pgx.Tx) (*HealthVerification, er
 	}
 	if err != nil {
 		return nil, err
+	}
+	// the voided count of the newest result by id, in the same transaction (migration 0241): a run is never shown with another run's count
+	if err := tx.QueryRow(ctx, `SELECT o_voided FROM console_health_anchor_voided_t()`).Scan(&v.Voided); err != nil {
+		return nil, err // a result with no count is not a result the page can say
 	}
 	v.VerifiedAt = v.VerifiedAt.UTC()
 	if newest != nil {

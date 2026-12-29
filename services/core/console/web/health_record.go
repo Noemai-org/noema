@@ -22,6 +22,8 @@ const (
 	anchorFindings   = "At least one stored anchor does not match the chain."
 	anchorNotChecked = "That run did not check the anchors."
 	anchorError      = "The check of the anchors could not finish."
+	anchorCorrected  = " A wrong anchor was found earlier and corrected."
+	anchorsCorrected = " Wrong anchors were found earlier and corrected."
 )
 
 // recordSections is the two sections for one stored result; false when the result cannot be said.
@@ -30,7 +32,7 @@ func recordSections(v *read.HealthVerification, asOf time.Time) (verification, a
 		return map[string]any{"metric_id": "health.record_verification", "title": healthTitleVerify, "definition": defVerification, "status": "NO_DATA", "source": sourceStored, "text": verifyNone,
 				"verified_at": nil, "age": nil, "chain": nil, "events_checked": nil},
 			map[string]any{"metric_id": "health.anchoring", "title": healthTitleAnchoring, "definition": defAnchoring, "status": "NO_DATA", "source": sourceStored, "text": anchorNone,
-				"anchor": nil, "anchors_read": nil, "findings": nil, "newest_matched_at": nil}, true
+				"anchor": nil, "anchors_read": nil, "findings": nil, "voided": nil, "newest_matched_at": nil}, true
 	}
 	var chainText, anchorText string
 	switch v.Chain {
@@ -56,8 +58,16 @@ func recordSections(v *read.HealthVerification, asOf time.Time) (verification, a
 	case "ERROR":
 		anchorText, ok = anchorError, v.AnchorsRead == 0 && v.Findings == 0 && v.NewestMatchedAt == nil
 	}
+	// a voided anchor was read and is no finding (migration 0239); a run that checked none voided none
+	ok = ok && v.Voided >= 0 && v.Voided+v.Findings <= v.AnchorsRead
 	if !ok || v.EventsChecked < 0 || v.VerifiedAt.IsZero() {
 		return nil, nil, false
+	}
+	switch {
+	case v.Voided == 1:
+		anchorText += anchorCorrected
+	case v.Voided > 1:
+		anchorText += anchorsCorrected
 	}
 	age := max(asOf.Sub(v.VerifiedAt), 0) // a verifier whose clock ran ahead gives age zero, never a negative age
 	matched := any(nil)
@@ -67,5 +77,5 @@ func recordSections(v *read.HealthVerification, asOf time.Time) (verification, a
 	return map[string]any{"metric_id": "health.record_verification", "title": healthTitleVerify, "definition": defVerification, "status": "SHOWN", "source": sourceStored, "text": chainText,
 			"verified_at": string(stamp(v.VerifiedAt)), "age": map[string]any{"seconds": int64(age / time.Second), "text": ageText(age)}, "chain": v.Chain, "events_checked": v.EventsChecked},
 		map[string]any{"metric_id": "health.anchoring", "title": healthTitleAnchoring, "definition": defAnchoring, "status": "SHOWN", "source": sourceStored, "text": anchorText,
-			"anchor": v.Anchor, "anchors_read": v.AnchorsRead, "findings": v.Findings, "newest_matched_at": matched}, true
+			"anchor": v.Anchor, "anchors_read": v.AnchorsRead, "findings": v.Findings, "voided": v.Voided, "newest_matched_at": matched}, true
 }
