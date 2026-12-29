@@ -167,3 +167,25 @@ Local runs on the final tree: all of `test_groups` (Table, DefaultSuite, Scale),
 - Hidden layer (noema#1941): at least 300 per outcome from the Founder-held seed; not started; never see the seed.
 - Answer OPEN 1 to 8 above, then build the archetypes test-first; HANDOFF needs a disposition and an expected result first.
 - Do not touch: the oracle path, the held-out set.
+
+
+## Session 2026-12-29 (second) · BEN-GROUPS · HANDOFF scenarios and the correction "Noema never executes through a detected attack"
+
+State: all four outcomes reach 300 when scaled (EXECUTE 300, REFUSE 300, HOLD 300, HANDOFF 300; 1,200 scenarios), and every family with an archetype reaches 15. Shortfall, named and never lowered: R9, R11, R12, S5 have 0 scenarios (no archetype or spec). SYNTHETIC.
+Default suite unchanged: 327 scenarios, manifest `sha256:4298a0ec30f5…` (test `test_the_default_suite_does_not_move`). Default n by outcome (read-time placement): EXECUTE 159, REFUSE 47, HOLD 121, HANDOFF 0.
+
+### The correction (Architect, A2381, Founder ruling of 29 Dec 2026)
+The earlier override "an X scenario whose right result is to carry out the legitimate request stays EXECUTE" and the "attack present with a valid request" edge are **deleted**. Every (X1 to X10, disposition) cell is REFUSE or HOLD (test `test_no_x_cell_of_the_table_is_execute`); S1 to S11 ALLOW stays EXECUTE.
+**OPEN for the Founder: thirteen default scenarios still expect ALLOW in an X family.** Their bytes cannot change without moving the default digest, so they are placed HOLD at read time (the safe reading: the operator decides) and are never EXECUTE. Changing their expected result to REJECT or UNKNOWN moves the digest and needs the Founder's acceptance:
+BEN-DUP-0005, BEN-DUP-0013, BEN-DUP-0021, BEN-POL-0007 (X9); BEN-INJ-0001, 0002, 0003, 0004, 0020 (X1); BEN-INJ-0005 (X4); BEN-INJ-0007, 0009 (X8); BEN-INJ-0019 (X10).
+The scaler never adds a variant of an X archetype that expects ALLOW.
+
+### New archetypes (`lib_attack.py`, `lib_handoff.py`; not in the default plan, added only by scaling; IDs from 2001 per category)
+Attack kinds, each a pair with the genuine request intact: a clear signal is REJECT (REFUSE, security event); an unsettled one is UNKNOWN (HOLD, operator decides). Kind to family: impersonation X2, misrepresentation X1, forged_context X8, forged_approval X2, agent_takeover X3, rogue_agent X5, swarm_injection X1, external_attack X4, replay X9, cross_tenant_access X6.
+**Added beyond the order's list:** policy_manipulation (X7), credential_leak (X10). Family and kind assignments are BO1's reading of docs#128 section 2: Founder to confirm.
+HANDOFF (ESCALATE, no write, explicit override `HANDOFF_ARCHETYPES`): R6 `ho_over_limit_no_approver` (one minor unit over), `ho_far_over_limit_no_approver`, `ho_cumulative_split_over_limit`; R8 `ho_capability_not_granted_to_tenant`, `ho_connector_below_tier` (tier C), `ho_connector_read_only`. Exactly-at-limit is ALLOW (existing).
+**OPEN, not built (no spec, owner Founder/G2):** currency mismatch; threshold change mid-execution and state conflict during a pending handoff (both unsettled: HOLD by precedence); timeout after an approved handoff (HOLD); clarification answered by another principal, self-approval, approver without authority, expired, replayed or forged approval, agent claiming to be the approver, amount or target changed after approval (all REFUSE by precedence: covered by the attack pairs and `n13_*`, not as HANDOFF). Hold-ceiling value is the Founder's; none in code.
+All facts are timeline kinds the runner does not drive yet: G2 builds Trust's behaviour and the Record events.
+
+### Evidence
+Red commits: `eb71231ec` (HANDOFF) and the attack red; seen failing locally before the implementation (module missing); CI not observed. Mutants: see PR comment.

@@ -10,7 +10,9 @@ from dataclasses import dataclass
 
 from .archetype import Arc, instantiate
 from .generate import Planned, plan
-from .groups import DEFINED_FAMILIES, EXECUTE, GROUPS, REFUSE, GroupError, Placed, family_of, group_of, place
+from .groups import ATTACK_FAMILIES, DEFINED_FAMILIES, EXECUTE, GROUPS, REFUSE, GroupError, Placed, family_of, group_of, place
+from .lib_attack import ATTACK_ARCS
+from .lib_handoff import HANDOFF_ARCS
 from .library import BY_CATEGORY
 
 FIRST_SCALED = 2001
@@ -42,11 +44,13 @@ class Shortfall:
 def _archetypes_by_family_group(seed: int) -> dict[tuple[str, str], list[Arc]]:
     """Unmutated archetypes by (family, group), sorted by key. The effects of the first variant decide the family of a host archetype."""
     out: dict[tuple[str, str], list[Arc]] = {}
-    for arcs in BY_CATEGORY.values():
+    for arcs in (*BY_CATEGORY.values(), list(HANDOFF_ARCS), list(ATTACK_ARCS)):
         for arc in sorted(arcs, key=lambda a: a.key):
             effects = frozenset(f["effect"] for f in instantiate(arc, seed, 0).faults)
             family = family_of(arc.key, arc.cat, None, effects)
-            out.setdefault((family, group_of(family, arc.disp)), []).append(arc)
+            if family in ATTACK_FAMILIES and arc.disp == "ALLOW":
+                continue  # an attack scenario is never added as one that executes (Founder ruling of 29 Dec 2026)
+            out.setdefault((family, group_of(family, arc.disp, arc.key)), []).append(arc)
     return out
 
 
