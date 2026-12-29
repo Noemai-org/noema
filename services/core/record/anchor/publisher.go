@@ -216,6 +216,11 @@ func (p *Publisher) Tick(ctx context.Context) ([]Published, error) {
 	return out, errors.Join(errs...)
 }
 
+// Boundary is the scaffold of the run-boundary anchor (REC-07, REQ-AUD-007); its behaviour follows the red tests.
+func (p *Publisher) Boundary(ctx context.Context, runID string) ([]Published, error) {
+	return nil, errors.New(errPrefix + "not built")
+}
+
 // Run ticks every Config.Interval until ctx ends. A configuration that cannot run is refused before the first tick, so a zero or negative interval can never spin. A tick that misses a
 // tenant's anchor has raised its alert; the loop carries on and tries again at the next tick, and the missed anchors are returned joined with the reason the run ended, never discarded.
 // A tick that cannot run at all (the publisher is not ready) is not a missed anchor: Run ends with that error rather than waiting and failing again, silently, at every tick.
