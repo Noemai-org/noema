@@ -60,7 +60,7 @@ next:
 }
 
 var rcNames = []string{
-	alerting.MetricTrustOutcome, alerting.MetricGrantVoided, alerting.MetricEscalation, alerting.MetricClarification,
+	alerting.MetricTrustOutcome, alerting.MetricGrantVoided, alerting.MetricHandedToPerson, alerting.MetricClarification,
 	alerting.MetricUnknownState, alerting.MetricPostconditionUnverified, alerting.MetricContradictionFreeze,
 	alerting.MetricInjectionDetected, alerting.MetricInputDeduplicated, alerting.MetricCallbackFailures,
 }
@@ -86,7 +86,7 @@ func TestBeforeTheSourceIsLiveNothingReadsAsAZero(t *testing.T) {
 	if _, err := alerting.NewRecordCounts(reg); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{alerting.MetricEscalation, alerting.MetricClarification, alerting.MetricUnknownState} {
+	for _, n := range []string{alerting.MetricHandedToPerson, alerting.MetricClarification, alerting.MetricUnknownState} {
 		if v := rcValue(reg, n); v != -1 {
 			t.Errorf("%s shows %v before its source is live", n, v)
 		}
@@ -119,7 +119,7 @@ func TestARowIsCountedOnce(t *testing.T) {
 	rows := []chain.Row{rcDecision(1, "ESCALATE"), rcDecision(1, "ESCALATE")}
 	_, _ = rc.Observe("ten_synth01", rows)
 	_, _ = rc.Observe("ten_synth01", rows)
-	if got := rcValue(reg, alerting.MetricEscalation); got != 1 {
+	if got := rcValue(reg, alerting.MetricHandedToPerson); got != 1 {
 		t.Errorf("escalations = %v, want 1", got)
 	}
 	if got := rcValue(reg, alerting.MetricTrustOutcome, "outcome", "ESCALATE"); got != 1 {
@@ -133,7 +133,7 @@ func TestEachEventMovesOnlyItsOwnCounter(t *testing.T) {
 		row  chain.Row
 		want string
 	}{
-		"escalation is a decision that escalates": {rcDecision(1, "ESCALATE"), alerting.MetricEscalation},
+		"escalation is a decision that escalates": {rcDecision(1, "ESCALATE"), alerting.MetricHandedToPerson},
 		"a clarification request":                 {rcRow(1, "CLARIFICATION_REQUESTED", `{}`, `{"slot":"x"}`), alerting.MetricClarification},
 		"a contradiction freeze":                  {rcRow(1, "CONTRADICTION_FREEZE_SET", `{}`, ""), alerting.MetricContradictionFreeze},
 		"an injection security event":             {rcRow(1, "SECURITY_EVENT", `{"kind":"INJECTION_DETECTED"}`, ""), alerting.MetricInjectionDetected},
@@ -170,7 +170,7 @@ func TestLookAlikesCountNothing(t *testing.T) {
 		rcVerdict(2, "ACHIEVED", "PREDICATE_TRUE"),
 		rcDecision(3, "ALLOW"),
 	})
-	for _, n := range []string{alerting.MetricInjectionDetected, alerting.MetricUnknownState, alerting.MetricPostconditionUnverified, alerting.MetricEscalation} {
+	for _, n := range []string{alerting.MetricInjectionDetected, alerting.MetricUnknownState, alerting.MetricPostconditionUnverified, alerting.MetricHandedToPerson} {
 		if got := rcValue(reg, n); got > 0 {
 			t.Errorf("%s = %v on a look-alike", n, got)
 		}
@@ -244,7 +244,7 @@ func TestEachTenantHasItsOwnCursor(t *testing.T) {
 	reg, rc := newRC(t)
 	_, _ = rc.Observe("ten_synth01", []chain.Row{rcDecision(1, "ESCALATE"), rcDecision(2, "ESCALATE")})
 	_, _ = rc.Observe("ten_synth02", []chain.Row{rcDecision(1, "ESCALATE")})
-	if got := rcValue(reg, alerting.MetricEscalation); got != 3 {
+	if got := rcValue(reg, alerting.MetricHandedToPerson); got != 3 {
 		t.Errorf("escalations = %v, want 3", got)
 	}
 	if _, err := rc.Observe("", nil); err == nil {

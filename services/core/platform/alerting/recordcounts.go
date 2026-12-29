@@ -32,7 +32,7 @@ import (
 const (
 	MetricTrustOutcome            = "noema_trust_outcome_total"
 	MetricGrantVoided             = "noema_grant_voided_total"
-	MetricEscalation              = "noema_escalation_total"
+	MetricHandedToPerson          = "noema_escalation_total"
 	MetricClarification           = "noema_clarification_total"
 	MetricUnknownState            = "noema_unknown_state_total"
 	MetricPostconditionUnverified = "noema_postcondition_unverified_total"
@@ -51,7 +51,7 @@ const (
 	eventDeduplicated  = "INPUT_DEDUPLICATED"
 	eventCallbackFail  = "CALLBACK_FAILED"
 	kindInjection      = "INJECTION_DETECTED"
-	outcomeEscalate    = "ESCALATE"
+	outcomeHandOff     = "ESCALATE"
 	verdictUnknown     = "UNKNOWN"
 	reasonUnverified   = "POSTCONDITION_UNVERIFIED"
 )
@@ -75,7 +75,7 @@ type RecordCounts struct {
 }
 
 var simpleHelp = map[string]string{
-	MetricEscalation:              "decisions on the Record whose outcome is ESCALATE. Diagnostic, never proof of an outcome.",
+	MetricHandedToPerson:          "decisions on the Record whose outcome is ESCALATE. Diagnostic, never proof of an outcome.",
 	MetricClarification:           "CLARIFICATION_REQUESTED events on the Record. Diagnostic.",
 	MetricUnknownState:            "VERDICT events on the Record whose verdict is UNKNOWN. Diagnostic.",
 	MetricPostconditionUnverified: "VERDICT events on the Record whose reason is POSTCONDITION_UNVERIFIED. Diagnostic.",
@@ -95,7 +95,7 @@ func NewRecordCounts(reg *metrics.Registry) (*RecordCounts, error) {
 	if rc.voided, err = reg.NewCounterVec(MetricGrantVoided, "GRANT_VOIDED events on the Record by reason. Diagnostic.", metrics.Label{Name: "reason", Values: chain.GrantVoidReasonsV4()}); err != nil {
 		return nil, fmt.Errorf("alerting: %s: %w", MetricGrantVoided, err)
 	}
-	for _, name := range []string{MetricEscalation, MetricClarification, MetricUnknownState, MetricPostconditionUnverified, MetricContradictionFreeze, MetricInjectionDetected, MetricInputDeduplicated, MetricCallbackFailures} {
+	for _, name := range []string{MetricHandedToPerson, MetricClarification, MetricUnknownState, MetricPostconditionUnverified, MetricContradictionFreeze, MetricInjectionDetected, MetricInputDeduplicated, MetricCallbackFailures} {
 		c, err := reg.NewCounter(name, simpleHelp[name])
 		if err != nil {
 			return nil, fmt.Errorf("alerting: %s: %w", name, err)
@@ -175,8 +175,8 @@ func (rc *RecordCounts) count(r chain.Row) (counted int, ok bool) {
 		}
 		c.Inc()
 		counted = 1
-		if p.Outcome == outcomeEscalate {
-			rc.simple[MetricEscalation].Inc()
+		if p.Outcome == outcomeHandOff {
+			rc.simple[MetricHandedToPerson].Inc()
 			counted++
 		}
 		return counted, true
