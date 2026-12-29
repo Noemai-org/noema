@@ -279,18 +279,22 @@ func (a *answeringFake) LastAnswer(context.Context, string, string) (*explanatio
 }
 
 func cleanAnswer() *explanation.Answer {
-	when := "by the end of the week"
-	return &explanation.Answer{
-		SchemaVersion: "1.0",
-		Found:         []string{"The transfer to the account ending 1234 is recorded."},
-		NotKnown:      []contracts.CustomerAnswerV1NotKnownItem{{What: "The bank's reply", Why: "It has not arrived yet."}},
-		Done:          contracts.CustomerAnswerV1Done{Summary: "We checked the transfer.", Verified: true},
-		Advice:        contracts.CustomerAnswerV1Advice{Do: []string{"Keep the receipt."}, DoNot: []string{"Send it again."}},
-		Next:          contracts.CustomerAnswerV1Next{What: "We will tell you", When: &when},
+	const body = `{
+		"schema_version": "1.0",
+		"found": ["The transfer to the account ending 1234 is recorded."],
+		"not_known": [{"what": "The bank's reply", "why": "It has not arrived yet."}],
+		"done": {"summary": "We checked the transfer.", "verified": true},
+		"advice": {"do": ["Keep the receipt."], "do_not": ["Send it again."]},
+		"next": {"what": "We will tell you", "when": "by the end of the week"}
+	}`
+	var a explanation.Answer
+	if err := json.Unmarshal([]byte(body), &a); err != nil {
+		panic(err)
 	}
+	return &a
 }
 
-// getAnswered reads an investigation that holds the given answer, as the customer.
+// getAnswered reads an investigation that holds the given answer, as the end user.
 func getAnswered(t *testing.T, a *explanation.Answer) *httptest.ResponseRecorder {
 	t.Helper()
 	iss := edgetest.NewIssuer(t)
