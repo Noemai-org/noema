@@ -104,11 +104,13 @@ func TestTheVerifyingHalfHasNoWayToSign(t *testing.T) { // A1024: Execution hold
 // verifying half names the settings too (EXE-15, A1046): the bench stack and its secret, and the netcheck pins of those values. These lines are for the Security Reviewer to confirm. The bench runner's
 // and the model service's services never name them: netcheck pins that the model mounts no key volume of the ring, and no other service reads it.
 var mayNameQualificationKeys = map[string]string{
-	"deploy/compose/bench-ops.yml":        "the operator process's overlay: the ops path holds the signing ring (A1024)",
-	"deploy/compose/bench-stack.yml":      "the core's verifying half and the one-shot that writes the ring (A1024, A1046); the core never signs",
-	"deploy/compose/secrets_local.sh":     "the SYNTHETIC local secret of the ring, made beside the other key secrets (A1024)",
-	"contracts/README.md":                 "the migration note of the qualification record's signature (documentation only, A2010)",
-	"deploy/compose/netcheck/profiles.py": "the pins of the ring's settings and volume, and the mutation cases that keep the model and every other service out of it (A1024)",
+	"deploy/compose/bench-ops.yml":                   "the operator process's overlay: the ops path holds the signing ring (A1024)",
+	"deploy/compose/bench-stack.yml":                 "the core's verifying half and the one-shot that writes the ring (A1024, A1046); the core never signs",
+	"deploy/compose/secrets_local.sh":                "the SYNTHETIC local secret of the ring, made beside the other key secrets (A1024)",
+	"contracts/README.md":                            "the migration note of the qualification record's signature (documentation only, A2010)",
+	"deploy/compose/netcheck/profiles.py":            "the pins of the ring's settings and volume, and the mutation cases that keep the model and every other service out of it (A1024)",
+	"benchmark/connector_kit/ops_bench_stack.py":     "BEN-36: starts a throwaway SYNTHETIC ops process whose ring is made in a temporary directory only that process reads; the benchmark never holds a key (A1024; the Founder's approval of 29 Dec 2026)",
+	"benchmark/connector_kit/test_post_gwsyn_ops.py": "BEN-36: the test of the gwsyn post against that throwaway ops process; it names the settings to point the process at its own temporary ring (A1024; the Founder's approval of 29 Dec 2026)",
 }
 
 func TestNoFileOutsideTheCoreNamesTheQualificationKeySettings(t *testing.T) { // A1024

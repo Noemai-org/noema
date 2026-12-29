@@ -68,3 +68,12 @@ Empty file, no result, a record twice, a signed record, an earlier post, a below
 - Exact next step: the Architect's answer on the boundary-test lines; then commit `ops_bench_stack.py` and `test_post_gwsyn_ops.py` from `/tmp/claude-0/r2/wtD_e2e/` and open the `.github`/`deploy` PR above.
 - Files to read first: `benchmark/connector_kit/post_gwsyn.py`, `provision.py`, `services/core/cmd/ops/qualifications.go`.
 - Do not touch: `qualify_gwsyn.py` (main's), the ops route, the signer.
+
+## Update 2026-12-29 (EL): the real-process tests are committed
+
+The Founder approved (29 Dec 2026) adding two files to `mayNameQualificationKeys` in `services/core/execution/connector/qualsig/boundary_test.go` (A1024): `benchmark/connector_kit/ops_bench_stack.py` and `benchmark/connector_kit/test_post_gwsyn_ops.py`, each with its reason. They start a throwaway SYNTHETIC `cmd/ops` over a real PostgreSQL, with the Ed25519 key made in a temporary directory that only that process reads; no key is committed.
+
+- Boundary test passes with both listed; with one entry removed it fails ("names the qualification key settings, label or signer"), so the list is what lets them in and no more.
+- `python3 -m unittest benchmark.connector_kit.test_post_gwsyn_ops`: 8 tests pass. Stored rows verify under the published public key (checked with `openssl`); the signature is bound to `ten_gwsynbench`; another tenant is refused; a second post adds no row; a body that arrives signed is refused; a record altered after signing does not verify; an UPDATE of the table is refused; an unreachable route is OUTCOME_UNKNOWN.
+- The mutation script `mut.py` is a scratch tool and is not committed.
+- Not run here: the Go `cmd/ops` suite at this head.
