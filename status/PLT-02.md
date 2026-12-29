@@ -237,3 +237,32 @@ Overlap (3b): `.github/workflows/safeguards.yml` is edited by other open pull re
 - Open questions: whether to also refuse an edited or removed merged file (proposed, not built).
 - Files to read first: `tools/ci/check_migration_order.py`.
 - Do not touch: other pull requests' migration numbers (A771).
+
+# Session 2026-12-27 15:10 UTC · PLT-02 (C1, the core test shards rebalanced; the Architect's order of 27 Dec 2026 to IL, taken by C1 because the CI-capacity change is C1's since A2208)
+
+## Session summary
+- What changed: `tools/ci/go_shard_weights.json` holds the measured seconds of 201 packages (it held 22 from 12 Nov); `tools/ci/go_shards.py` prints each shard's packages longest first; `tools/ci/test_go_shards.py` replays the plan against `tools/ci/testdata/go_shard_measured.json`. The 20 minute limit, the shard count and everything else are unchanged.
+- Why: shard 0 of `tests` took 16 m 47 s on main (882 s of test step), shard 1 7 m 21 s, shard 2 10 m 55 s. Most packages added since 12 Nov were not in the weights file and counted 2 s, so `cmd/core` (404 s) and `platform/db` (307 s) were placed as if they were instant: the sums of seconds the shards held were 1611, 955 and 1708. Go also starts the packages of one command in the order they are listed, and the list was by name, so `platform/db` started at about +577 s and was the last to finish.
+- Measured (three main runs, 27 Dec: 52106462506, 52069869796, 52058111110): per-package seconds were stable between runs (`cmd/core` 405/420/311, `platform/db` 307/315/276, `execution/ledger` 238/265/231).
+- Predicted from those numbers, replaying the shard in its printed order with three packages at a time (the rate shards 1 and 2 ran at on main: 324 s predicted for 345 s observed, 589 for 565): shard sums 1365, 1356 and 1345 s, and 456, 452 and 449 s of test step, against 674, 324 and 589 predicted for the plan that ran. With two packages at a time, which is what the shard that held `cmd/core` and `platform/db` behaved like (870 s predicted for 882 s observed), the three shards would take about 680 s, so the test step may be 8 to 11 minutes and the job about 10 to 13 minutes. That is a prediction. What counts is the `tests (n)` durations of this pull request's own run and of the first run on main after it merges; both are read and posted before this is called done.
+- Risks, and how they are contained: a stale weight changes the balance, never the coverage (every package stays in exactly one shard; the tests prove it). The order of the list changes when a package starts, not whether it runs. `-timeout 20m` is untouched, so a package that hangs is still found at the same time.
+- Tests added: `TheBusiestShardOnMain` (4 tests) in `tools/ci/test_go_shards.py`; the existing balance tests pass on the new weights.
+- Debt: the weights are measured by hand from a run on main. A refresh is a manual step (the weights file says how); a job that rewrites them from a run would be a new tool and is not proposed here.
+
+## Pre-work for the next agent
+- Exact next step: read the `tests (n)` job durations of this pull request's head and of the first run on main after the merge; if a shard is over about 12 minutes, refresh the two files from that run.
+- Open questions (owner): none.
+- Files to read first: `tools/ci/go_shards.py`, `tools/ci/test_go_shards.py`.
+- Do not touch: `core.yml`'s `-timeout 20m`.
+
+# Session 2026-12-28 · PLT-02 · review sweep on noema#1951 (IO sub-agent)
+
+| finding | reviewer, head | state | resolution |
+|---|---|---|---|
+| `contracts` and `core-frozen-diff` fail: `test_gwsyn_pack.InNoTenantsPackSet.test_no_deployment_service_manifest_or_tenant_pack_names_it`; the weights file and the measured fixture name the bench pack's connector package (A964) | SR, `0324a0399`, jobs 161204292028 and 161188238486 | fixed | both entries removed from `tools/ci/go_shard_weights.json` and `tools/ci/testdata/go_shard_measured.json`; the package counts the 2 s fallback. The guard passes locally (`python3 -m unittest packs.tests.test_gwsyn_pack`) |
+| `tests (2)` fails: `TestNoFileOutsideTheCoreNamesTheQualificationKeySettings` (`boundary_test.go:139`, A1024); the same two files name `execution/connector/qualsig` | SR, `0324a0399`, job 161207178912 | fixed | `qualsig`, `qualsig/sign` and `qualsig/internal/ring` removed from both files; `mayNameQualificationKeys` is not touched. The test passes locally |
+| Re-measure after the fix | SR | OPEN | what counts is the `tests (n)` durations of the final head and of main after merge |
+| Duplicate of #1948 | SR | OPEN | Founder/Architect: merge one |
+| A1737: red `92fa0159f` has a local result only | SR | open | local result is in the PR comment of 27 Dec; the red run was not observed in CI |
+
+The red for the two fixed findings is the existing guards failing at `0324a0399` in CI; they were also run here before the change (both failed) and after (both pass). No new test was needed: the guards are the tests.
