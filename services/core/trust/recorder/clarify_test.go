@@ -195,3 +195,30 @@ func TestAQuestionNamesTheResourcesItShowedMasked(t *testing.T) {
 		}
 	}
 }
+
+// CON-03 (A2224(b), A2381; REQ-SEC-003, REQ-AMB-004): the question is checked against clarification.v2, whose option labels hold the shared digit guard: digits of another script, five digits
+// across separators and ten digits joined by commas are refused before anything is written, which clarification.v1 let through.
+func TestAClarifyWhoseLabelBreaksTheSharedDigitGuardIsRefusedAndNothingIsWritten(t *testing.T) {
+	w := newWorld(t)
+	for name, label := range map[string]string{
+		"digits of another script":  "Lunch, ref \u0662\u0661\u0664\u0664\u0665",
+		"five digits across a dash": "Lunch, ref 12-34-5",
+		"ten digits and commas":     "Lunch, total 1,234,567,890",
+	} {
+		q := optionsQuestion()
+		q.Options = append([]decide.Option(nil), q.Options...)
+		q.Options[0].Label = label
+		if _, err := w.write(t, clarifyRequest(t, q, optionFacts()), true); !errors.Is(err, recorder.ErrRequest) {
+			t.Errorf("%s: error %v; want ErrRequest", name, err)
+		}
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_record`); n != 0 {
+		t.Errorf("%d records written for refused questions; want none", n)
+	}
+	q := optionsQuestion()
+	q.Options = append([]decide.Option(nil), q.Options...)
+	q.Options[0].Label = "Lunch, NGN 20,000,000 at 07:12, card ending 4321"
+	if _, err := w.write(t, clarifyRequest(t, q, optionFacts()), true); err != nil {
+		t.Errorf("a label inside the guard was refused: %v", err)
+	}
+}
