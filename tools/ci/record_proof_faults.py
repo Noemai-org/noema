@@ -51,14 +51,12 @@ FAULTS: dict[str, Fault] = {
     "publisher_anchors_nothing": Fault(
         "record/anchor/publisher.go", 'got, err := p.Publish(ctx, id, KindScheduled, "")', "_ = id; got, err := Published{}, ErrNoHead",
         ("TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers",)),
-}
-# A fault the first CI run showed NO required test catches (run 52027241269 on cb1e52487: the verifier tests stayed green with the fault in). It is NOT a proved check and is not in FAULTS or the workflow matrix.
-# The reason: `tamper "another identity's key named"` swaps in a key whose signature cannot verify, so the next case (the signature check) breaks the event anyway and the identity case is never the one that decides.
-# Catching it needs a test in record/verify (core Record test code, C2's) that signs an event with a different emitter's real private key, so only the identity check can refuse it.
-UNPROVED: dict[str, Fault] = {
     "wrong_writer_identity_accepted": Fault(
-        "record/verify/signatures.go", "case *identity != writtenBy:", "case false:", ("TestEverySignatureFaultIsABreakAtTheEvent",)),
+        "record/verify/signatures.go", "case *identity != writtenBy:", "case false:", ("TestAnEventSignedByAnotherEmittersRealKeyIsRefused",)),
 }
+# The tenth fault. The first CI run (run 52027241269 on cb1e52487) showed the verifier tests stayed green with it in: `tamper "another identity's key named"` swaps in a key whose signature cannot verify, so the signature case breaks the event anyway.
+# It is proved by C2's test in record/verify, which signs an event with another emitter's REAL key, so only the identity case can refuse it (status/REC-07-writer-identity.md; on main).
+UNPROVED: dict[str, Fault] = {}
 _NOT_BUILT = re.compile(r"\[(?:build|setup) failed\]|^# ", re.M)
 
 

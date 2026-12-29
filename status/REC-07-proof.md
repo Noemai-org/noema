@@ -99,3 +99,9 @@ Source: every review, inline comment and issue comment on the PR (Codex x4 revie
 | Run-boundary anchoring, publisher, SEC-16, writer identity | SR2 4, Codex | open for the G3 tick; owners C2, REC-07 owner, Founder |
 | Verifier-path proof only | Codex | stated in the body; word pinned `e349ffc48`
 No finding I had not already held. Replies posted as one issue comment naming each.
+
+
+## Session 2026-12-29 · BO1 · REC-07 (the tenth fault, A2381: not waiting on C2)
+C2's test `TestAnEventSignedByAnotherEmittersRealKeyIsRefused` is already on `main` (`services/core/record/verify/signatures_test.go:127`; C2's note `status/REC-07-writer-identity.md`). It is now wired in: `wrong_writer_identity_accepted` moved from `UNPROVED` to `FAULTS` (target: that test), the test is in `REQUIRED` and in the workflow `-run` list, the leg is in the matrix, and the open item is gone. `UNPROVED` is empty.
+What it proves: with `case *identity != writtenBy:` made false, the new test turns red, because only the identity case can refuse an event carrying a real signature of another emitter (C2's local mutants: red with the fault, green on main). What it does NOT prove: that this leg is red in CI (the matrix leg has its first run at this head; red-before-green is the plant itself, not a marker), the real write-once store (SEC-16), run-boundary anchoring or a running publisher (still open).
+Red commit `a90012b44` (the wiring test fails: the fault is still in `UNPROVED`), then the green wiring. The go test of the identity arm needs the pinned PostgreSQL 17.11 and runs only in CI.

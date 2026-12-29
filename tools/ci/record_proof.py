@@ -27,12 +27,12 @@ REC07 = (
     "TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers",
     "TestAnchoringRunsEndToEndAndAnOfflineRewriteIsDetectedAgainstTheAnchors",
     "TestWriterCannotReadOrListAndVerifierCannotWrite",
+    "TestAnEventSignedByAnotherEmittersRealKeyIsRefused",  # the tenth fault: the identity case decides, not the signature case after it
 )
 REQUIRED = REC08 + REC07
 OPEN_ITEMS = (
     "REC-07 asks for an anchor at every run boundary: the product never publishes a run boundary anchor outside tests (KindRunBoundary is named only in record/anchor).",
     "No running publisher is deployed: nothing under deploy/ runs record-anchor, so scheduled anchoring does not happen in a stack.",
-    "NOT PROVED: that the Record verifier refuses an event signed by a real key of another emitter. The fault `wrong_writer_identity_accepted` (record/verify/signatures.go, `case *identity != writtenBy:` made false) leaves every required test green, because the signature check breaks the event next; a record/verify test that signs with the other emitter's real key is needed (C2).",
     "The real write-once store is UNKNOWN until the Founder restores its values (SEC-16); these tests use the store double.",
 )
 _LINE = re.compile(r"^\s*--- (PASS|FAIL|SKIP): (\S+)", re.M)

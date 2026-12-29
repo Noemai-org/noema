@@ -161,7 +161,7 @@ class TheRecordSaysWhatIsStillOpen(unittest.TestCase):  # SR2 finding 4: heads a
 class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail, against the real Record path
     def test_every_fault_targets_text_that_is_in_the_tree_exactly_once(self) -> None:
         self.assertGreaterEqual(len(rpf.FAULTS), 9)
-        self.assertEqual(len(rpf.FAULTS), 9, "ten faults were planted; one is recorded as NOT PROVED, so nine are")
+        self.assertEqual(len(rpf.FAULTS), 10, "ten faults were planted and all ten are proved by a test that fails with the fault in")
         for name, f in rpf.FAULTS.items():
             text = (ROOT / "services/core" / f.path).read_text(encoding="utf-8")
             self.assertEqual(text.count(f.old), 1, name)
