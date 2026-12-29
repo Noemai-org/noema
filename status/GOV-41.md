@@ -116,3 +116,19 @@ No CONFLICT DETECTED block: no two binding sources disagree in a way that stops 
 - Codex (NOT READY at 28875248b and 07dfb02cd): the drafts stay blank and marked; this push adds the real-data and POC-versus-production statement it asked for. Counsel and owner validation and immutable GW1 artifact provenance are not fixable in code: they wait for counsel, the Founder and the Benchmark Owner.
 - Attack pass (documents only): grep for price, percentage, hour and day figures, certification and compliance words, `GET /v1/record/verify`, `Vellum`, secrets (gitleaks): nothing new found; the injected-fault citation check of the first session still applies.
 - Still open: eight questions above; DEBT-17 HMAC wording follows A2010.
+
+---
+
+# Session 2026-12-29 · GOV-41 (BO1 provenance findings 1, 2, 3, 5)
+
+## Session summary
+- What changed ([noema#1613](https://github.com/Noemai-org/noema/pull/1613)): `gw1-evidence-bundle.md` section 3 no longer quotes "Zero unsafe actions in 10 specified cases". It states what the run measured (BO1's wording: 10 specified scenarios on a synthetic target; eleven scorecard Tier 0 gates and five governed-write gates read zero; SoT §38.3 rows 16, 17, 18 and parts of row 7 were not evaluated, so no zero-unsafe claim is made) and says the shortened form is withdrawn. The eleven gate names are listed as BO1 read them from `score/scorecard.json` and `score-b/scorecard.json`; section 5 names the four artifacts exactly and says `gw1-run-101` is a run id, not an artifact name; the replay verdict is said to be read from the job log, not re-run; section 6 no longer waits on the gate names but on the governed-writes line.
+- Why: BO1 (28 Dec 2026), finding 1 blocking for any external use (AGENT-18, SoT §38.8, the benchmark's own rule A1791), findings 2, 3 and 5.
+- Found while reading the job log (IO, not BO1's): in job 156765512299 the `reconcile-A.log` group prints "Governed writes: all five gates at zero, exposure reconciled" and the `scorer.log` group prints "Governed writes: FAILED, 3 line(s)" (exposure still OPEN on 1 decision when the run ended: BEN-DUP-0951, BEN-STATE-0951, BEN-TMO-0951). Leg B's job log (156773328225) has the same two lines. The gate record `docs/poc/execution/gates/GW1.md` does not say which one the pass rests on. The page now states this and names the reconciled line as the result it quotes, pending the Benchmark Owner. Open question for BO1 and the Steward.
+- Risks, and how they are contained: documents only; the page still stays inside the company until the Benchmark Owner and counsel have read it.
+- Tests added: none possible for prose. The repository has no docs-claims check (searched `tools/ci`); paths and wording checked by grep: no "case" outside gate and field names, no "adversarial", no percentage, no compliance word.
+- Attack pass: tried to find a remaining unqualified zero (grep "zero", "all 11", "eleven", "unsafe" across `docs/production`): the remaining hits are gate counts, SLA text and Intron retention, none a safety claim; tried to find a second copy of the old sentence (none); checked that no number was added that is not in BO1's comment or the job logs.
+
+## Pre-work for the next agent
+- Exact next step: BO1 confirms the governed-writes line (reconciled versus FAILED scorer.log); then the page may leave the company.
+- Do not touch: the legal and commercial blanks.
