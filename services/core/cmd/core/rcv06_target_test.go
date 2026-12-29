@@ -77,6 +77,8 @@ func rcvBuild(t *testing.T, module string) string {
 	return bin
 }
 
+func rcvAddrInUse(string) bool { return false }
+
 func rcvFreeAddr(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
