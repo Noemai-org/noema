@@ -669,3 +669,32 @@ func TestAMalformedAnchorIsAlertedAndTheRunIsNotCleanAndStopsNoOne(t *testing.T)
 		t.Fatalf("exit %d, stdout %q: the malformed anchor must be alerted and the run not clean", code, stdout)
 	}
 }
+
+// REC-07 (Founder ruling of 28 Dec 2026): the status line shows the voided count when one is stored, and null ("No data") when none is: never a zero that was not stored.
+func TestStatusShowsTheVoidedCountAndNullWhereThereIsNone(t *testing.T) {
+	two, zero := 2, 0
+	base := anchorstatus.Record{VerifiedAt: fixedNow.Add(-10 * time.Minute), ChainOutcome: "OK", AnchorOutcome: "OK", Anchors: 3, NewestSeq: ptr(4), NewestAt: ptrT(fixedNow.Add(-30 * time.Minute))}
+	withTwo, withZero := base, base
+	withTwo.Voided, withZero.Voided = &two, &zero
+	for _, c := range []struct {
+		name string
+		recs map[string]anchorstatus.Record
+		want string
+	}{
+		{"two voided", map[string]anchorstatus.Record{"ten_aa": withTwo}, `"anchors_voided":2`},
+		{"zero stored", map[string]anchorstatus.Record{"ten_aa": withZero}, `"anchors_voided":0`},
+		{"not carried", map[string]anchorstatus.Record{"ten_aa": base}, `"anchors_voided":null`},
+		{"no result", nil, `"anchors_voided":null`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness()
+			h.db.src = fakeSource{recs: c.recs}
+			env := h.env()
+			env[anchorstatus.EnvTolerance] = "10800"
+			_, stdout, _ := h.exec(t, env, "status")
+			if !strings.Contains(stdout, c.want) {
+				t.Fatalf("stdout lacks %s: %q", c.want, stdout)
+			}
+		})
+	}
+}
