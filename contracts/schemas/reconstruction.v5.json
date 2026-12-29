@@ -2,17 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/reconstruction.v5.json",
   "title": "Reconstruction response (v5)",
-  "description": "v5 (EXP-01, A2318, A331; AGENT-15): reconstruction.v4.json with one change. The `disclosed_refs` fact of a claim is the reference the reader serves, which it masks like any other string, so the digits before the last four are `*` (`test.transaction:TX*8213` for `test.transaction:TX88213`); v3 and v4 type it as the common ResourceRef, whose id does not admit `*`, and refuse the body the reader serves. In v5 its items are the MaskedResourceRef defined here: the ResourceRef of common.v1.json with `*` admitted in the id, nowhere in the namespace or the kind, and the same bound of 50 items. Nothing else changes: every v4 body is a v5 body with the major bumped. reconstruction.v3.json and reconstruction.v4.json are merged and are not edited. A body served under v4 stays valid under v4 when no disclosed reference is masked.",
+  "description": "v5 (BEN-39 P11, ruling A1681; REQ-AUD-003, REQ-AUD-001; AGENT-15): reconstruction.v4.json for a correlation of either mode. Its events are record-event.v3, v4 or v6 events: the chain still writes every Mode 1 type as major 3 or 4 and the three Mode 2 types as major 6 (record-event.v6; A1680), so a Mode 2 correlation's events are a mix of those majors. The timeline names every event type of record-event.v6 except the one whose payload holds core reason codes, which the client must never reach (an entry of that type does not validate; the README of contracts names it), and the payload definitions are record-event.v6's, which carry record-event.v4's byte for byte. Its schema_version is major 5, so a body says which reconstruction major it is. A Mode 2 REQUEST item is the PROPOSAL_RECEIVED, by identifiers only (proposal_id, request_id, agent_id, kid, delegation_ref, capability_id); never a hash of the body, the params or the stated reasoning, never the signature's replay key and never the key list (AGENT-13). Identifiers are served as written when they have the shape of their key and are not masked (A1681); any other value is masked as in v4. Everything else is v4's: the payloads, the access-log line before they are served, the twelve sections and their facts. common and enums definitions are read from common.v3 and enums.v4 (the same definitions, except that the classification names are those of enums.v3, A1067). reconstruction.v4.json is unchanged.",
   "type": "object",
   "properties": {
     "schema_version": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+      "description": "Contract version of this body: major 5. Bodies of v1 to v4 carry another major and are not valid here.",
+      "type": "string",
+      "pattern": "^5\\.[0-9]+$"
     },
     "tenant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
     },
     "correlation_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
     },
     "chain": {
       "description": "The verification that must have passed before this body is served.",
@@ -22,10 +24,10 @@
           "const": true
         },
         "head_event_id": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
         },
         "head_hash": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
         }
       },
       "required": [
@@ -36,7 +38,7 @@
       "additionalProperties": false
     },
     "events": {
-      "description": "Every Record event of the correlation, in chain order (record-event.v3 or record-event.v4).",
+      "description": "Every Record event of the correlation, in chain order (record-event.v3, v4 or v6: the majors the chain writes).",
       "type": "array",
       "items": {
         "anyOf": [
@@ -45,6 +47,9 @@
           },
           {
             "$ref": "https://contracts.noema.invalid/record-event.v4.json"
+          },
+          {
+            "$ref": "https://contracts.noema.invalid/record-event.v6.json"
           }
         ]
       },
@@ -375,7 +380,7 @@
                         "resolved_target": {
                           "oneOf": [
                             {
-                              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+                              "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
                             },
                             {
                               "type": "null"
@@ -417,7 +422,7 @@
                           "description": "A name of enums.v3, which the core has written since A1067, or the name an older Record holds: stored history is not rewritten, so the view serves what was stored.",
                           "anyOf": [
                             {
-                              "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClassification"
+                              "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/TransactionClassification"
                             },
                             {
                               "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/TransactionClassification"
@@ -451,7 +456,7 @@
                     "facts": {
                       "properties": {
                         "decision_outcome": {
-                          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/DecisionOutcome"
+                          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/DecisionOutcome"
                         },
                         "reason_codes": {
                           "type": "array",
@@ -461,7 +466,7 @@
                           "maxItems": 50
                         },
                         "disposition_decision_id": {
-                          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+                          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
                         }
                       },
                       "required": [
@@ -493,13 +498,13 @@
                     "facts": {
                       "properties": {
                         "capability_id": {
-                          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
                         },
                         "execution_state": {
-                          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ExecutionState"
+                          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/ExecutionState"
                         },
                         "attempt": {
-                          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+                          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
                         },
                         "grant_state": {
                           "description": "The grant's state at the moment of spend, derived by core from the Record (GRANT_ISSUED, GRANT_SPENT, DISPATCH_ATTEMPTED) and never asserted by a caller: VALID when a grant was issued for this capability, target and parameters, unspent and unexpired at that instant; MISSING when none was issued; EXPIRED, SPENT or UNMATCHED otherwise. Any value but VALID on a dispatch is a breach of INV-03.",
@@ -544,10 +549,10 @@
                     "facts": {
                       "properties": {
                         "capability_id": {
-                          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
                         },
                         "verdict": {
-                          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/Verdict"
+                          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/Verdict"
                         }
                       }
                     }
@@ -597,7 +602,7 @@
                           "description": "The status of the fact this claim is bound to (KNOWN, INFERRED, ...); null when the claim is bound to no fact, which is itself a finding (INV-13).",
                           "oneOf": [
                             {
-                              "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/FactStatus"
+                              "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/FactStatus"
                             },
                             {
                               "type": "null"
@@ -607,7 +612,7 @@
                         "disclosed_refs": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/MaskedResourceRef"
+                            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
                           },
                           "maxItems": 50
                         }
@@ -629,7 +634,7 @@
       "type": "object",
       "properties": {
         "record_event_id": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
         },
         "object_ref": {
           "type": "string",
@@ -702,13 +707,23 @@
       "type": "object",
       "properties": {
         "record_event_id": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
         },
         "at": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
         },
         "event_type": {
-          "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/RecordEventType"
+          "allOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/RecordEventType"
+            },
+            {
+              "not": {
+                "const": "POLICY_EVALUATED"
+              }
+            }
+          ],
+          "description": "Every event type of record-event.v6 except the one whose payload holds core reason codes (REQ-UI-001, INV-02): an entry of that type is refused."
         },
         "text": {
           "type": "string",
@@ -726,11 +741,11 @@
       "additionalProperties": false
     },
     "PayloadEntry": {
-      "description": "One event's payload as record-event.v4.json defines it for the event type: the members of the definition and no others. The entry cites the event it was served from.",
+      "description": "One event's payload as record-event.v6.json defines it for the event type: the members of the definition and no others. The entry cites the event it was served from.",
       "type": "object",
       "properties": {
         "record_event_id": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
         },
         "event_type": {
           "enum": [
@@ -749,7 +764,6 @@
             "GRANT_VOIDED",
             "HANDOFF_OPENED",
             "INCIDENT_OPENED",
-            "POLICY_EVALUATED",
             "POLICY_NO_RULE_MATCHED",
             "POST_REMEDY_WATCH_CLOSED",
             "POST_REMEDY_WATCH_OPENED",
@@ -792,7 +806,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ConnectorQualifiedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ConnectorQualifiedPayload"
               }
             }
           }
@@ -811,7 +825,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/DispatchAttemptedServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/DispatchAttemptedServedPayload"
               }
             }
           }
@@ -830,7 +844,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/EffectSlotAppliedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/EffectSlotAppliedPayload"
               }
             }
           }
@@ -849,7 +863,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/EffectSlotDispatchedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/EffectSlotDispatchedPayload"
               }
             }
           }
@@ -868,7 +882,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/EffectSlotReleasedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/EffectSlotReleasedPayload"
               }
             }
           }
@@ -887,7 +901,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/EffectSlotReservedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/EffectSlotReservedPayload"
               }
             }
           }
@@ -906,7 +920,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/EffectSlotUnknownPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/EffectSlotUnknownPayload"
               }
             }
           }
@@ -925,7 +939,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExposureRecordedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ExposureRecordedPayload"
               }
             }
           }
@@ -944,7 +958,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExposureReleasedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ExposureReleasedPayload"
               }
             }
           }
@@ -963,7 +977,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExposureReservedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ExposureReservedPayload"
               }
             }
           }
@@ -982,7 +996,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/GrantSpentServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/GrantSpentServedPayload"
               }
             }
           }
@@ -1001,7 +1015,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/GrantVoidedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/GrantVoidedPayload"
               }
             }
           }
@@ -1020,7 +1034,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/IncidentOpenedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/IncidentOpenedPayload"
               }
             }
           }
@@ -1039,7 +1053,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PostRemedyWatchClosedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/PostRemedyWatchClosedPayload"
               }
             }
           }
@@ -1058,7 +1072,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PostRemedyWatchOpenedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/PostRemedyWatchOpenedPayload"
               }
             }
           }
@@ -1077,7 +1091,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ReceiptServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ReceiptServedPayload"
               }
             }
           }
@@ -1096,7 +1110,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/RecoveryRequestedServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/RecoveryRequestedServedPayload"
               }
             }
           }
@@ -1115,7 +1129,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/RevalidationFailedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/RevalidationFailedPayload"
               }
             }
           }
@@ -1134,7 +1148,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/VerdictServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/VerdictServedPayload"
               }
             }
           }
@@ -1153,7 +1167,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/VerificationReadServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/VerificationReadServedPayload"
               }
             }
           }
@@ -1172,7 +1186,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/WatchCreatedServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/WatchCreatedServedPayload"
               }
             }
           }
@@ -1191,7 +1205,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/WorkOrderIssuedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/WorkOrderIssuedPayload"
               }
             }
           }
@@ -1210,7 +1224,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/CircuitStateChangedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/CircuitStateChangedPayload"
               }
             }
           }
@@ -1229,26 +1243,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TripwireFiredPayload"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "event_type": {
-                "const": "POLICY_EVALUATED"
-              }
-            },
-            "required": [
-              "event_type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyEvaluatedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/TripwireFiredPayload"
               }
             }
           }
@@ -1267,7 +1262,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/TrustRefusedServedPayload"
               }
             }
           }
@@ -1286,7 +1281,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/SlaEvaluatedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/SlaEvaluatedPayload"
               }
             }
           }
@@ -1305,7 +1300,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/HandoffOpenedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/HandoffOpenedPayload"
               }
             }
           }
@@ -1324,7 +1319,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PlanCreatedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/PlanCreatedPayload"
               }
             }
           }
@@ -1343,7 +1338,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ConfirmationReceivedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ConfirmationReceivedPayload"
               }
             }
           }
@@ -1362,7 +1357,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedServedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/ExplanationRenderedServedPayload"
               }
             }
           }
@@ -1381,18 +1376,13 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyNoRuleMatchedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/PolicyNoRuleMatchedPayload"
               }
             }
           }
         }
       ],
       "additionalProperties": false
-    },
-    "MaskedResourceRef": {
-      "description": "A pack resource reference as the reader serves it masked (A331, A2318): the ResourceRef of common.v1.json, <vertical>.<kind>:<id>, with the mark `*` of a hidden digit admitted in the id (for example test.transaction:TX*8213). The mark is admitted nowhere else.",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[A-Za-z0-9_.*-]{1,64}$"
     }
   }
 }

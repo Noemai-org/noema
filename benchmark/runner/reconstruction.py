@@ -86,10 +86,18 @@ def _rejection_note(request_items: list[Json]) -> str:
     return "; INTENT_REJECTED_AT_GATE reason codes: " + ", ".join(dict.fromkeys(codes)) if codes else ""
 
 
+def _contract_of(body: dict[str, Any]) -> str:
+    """The contract a served body is read against: reconstruction.v6 for a body that says it is major 6 (A2382: v5 plus the masked disclosed reference), v4 for any other body with payloads
+    (A1260: what the core serves the audit principal until its reader serves v6), and v3 for one without."""
+    if str(body.get("schema_version", "")).startswith("6."):
+        return "reconstruction.v6"
+    return "reconstruction.v4" if "payloads" in body else "reconstruction.v3"
+
+
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    problems = _contracts.located("reconstruction.v5" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v5, the next version of v4, (payloads beside the events) to the audit principal
+    problems = _contracts.located(_contract_of(body), body)
     if problems:
         raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(*problems[0])}")
     if not body["chain"]["verified"]:

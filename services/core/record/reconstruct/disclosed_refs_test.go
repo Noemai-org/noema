@@ -59,7 +59,7 @@ func TestAQuestionServesTheResourcesItsOptionsShowed(t *testing.T) {
 }
 
 // A2318, AGENT-15 (REQ-AUD-003, REQ-SEC-003): the body the reader serves for a masked disclosed reference is the golden file that
-// tools/contracts/test_exp01_reconstruction_v5.py validates against reconstruction.v5.json (and shows reconstruction.v4.json refuse). The two
+// tools/contracts/test_exp01_reconstruction_v6.py validates against reconstruction.v6.json (and shows reconstruction.v5.json and v4 refuse). The two
 // tests meet in this file, so the contract is checked against what is served and not against a hand-written copy. Run with -update to rewrite it.
 // SYNTHETIC data only (AGENT-25).
 func TestTheServedMaskedBodyIsTheGoldenTheContractIsCheckedAgainst(t *testing.T) {

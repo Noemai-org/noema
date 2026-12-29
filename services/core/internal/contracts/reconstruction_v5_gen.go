@@ -9,7 +9,7 @@ import (
 
 // ReconstructionV5Item is generated from reconstruction.v5.json#$defs/Item.
 type ReconstructionV5Item struct {
-	RecordEventId CommonV1RecordEventId     `json:"record_event_id"`
+	RecordEventId CommonV3RecordEventId     `json:"record_event_id"`
 	ObjectRef     string                    `json:"object_ref"`
 	Basis         ReconstructionV5ItemBasis `json:"basis"`
 	Facts         ReconstructionV5ItemFacts `json:"facts"`
@@ -148,14 +148,10 @@ func (u *ReconstructionV5ItemFactsValue) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: ReconstructionV5ItemFactsValue: matches none of its alternatives")
 }
 
-// ReconstructionV5MaskedResourceRef is generated from reconstruction.v5.json#$defs/MaskedResourceRef.
-// A pack resource reference as the reader serves it masked (A331, A2318): the ResourceRef of common.v1.json, <vertical>.<kind>:<id>, with the mark `*` of a hidden digit admitted in the id (for example test.transaction:T...
-type ReconstructionV5MaskedResourceRef string
-
 // ReconstructionV5PayloadEntry is generated from reconstruction.v5.json#$defs/PayloadEntry.
-// One event's payload as record-event.v4.json defines it for the event type: the members of the definition and no others. The entry cites the event it was served from.
+// One event's payload as record-event.v6.json defines it for the event type: the members of the definition and no others. The entry cites the event it was served from.
 type ReconstructionV5PayloadEntry struct {
-	RecordEventId CommonV1RecordEventId                 `json:"record_event_id"`
+	RecordEventId CommonV3RecordEventId                 `json:"record_event_id"`
 	EventType     ReconstructionV5PayloadEntryEventType `json:"event_type"`
 	Payload       map[string]json.RawMessage            `json:"payload"`
 }
@@ -205,7 +201,6 @@ const (
 	ReconstructionV5PayloadEntryEventTypeGRANTVOIDED           ReconstructionV5PayloadEntryEventType = "GRANT_VOIDED"
 	ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED         ReconstructionV5PayloadEntryEventType = "HANDOFF_OPENED"
 	ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED        ReconstructionV5PayloadEntryEventType = "INCIDENT_OPENED"
-	ReconstructionV5PayloadEntryEventTypePOLICYEVALUATED       ReconstructionV5PayloadEntryEventType = "POLICY_EVALUATED"
 	ReconstructionV5PayloadEntryEventTypePOLICYNORULEMATCHED   ReconstructionV5PayloadEntryEventType = "POLICY_NO_RULE_MATCHED"
 	ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED ReconstructionV5PayloadEntryEventType = "POST_REMEDY_WATCH_CLOSED"
 	ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED ReconstructionV5PayloadEntryEventType = "POST_REMEDY_WATCH_OPENED"
@@ -230,7 +225,7 @@ func (e *ReconstructionV5PayloadEntryEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ReconstructionV5PayloadEntryEventType: %w", err)
 	}
 	switch v := ReconstructionV5PayloadEntryEventType(s); v {
-	case ReconstructionV5PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV5PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV5PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV5PayloadEntryEventTypeGRANTSPENT, ReconstructionV5PayloadEntryEventTypeGRANTVOIDED, ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV5PayloadEntryEventTypePOLICYEVALUATED, ReconstructionV5PayloadEntryEventTypePOLICYNORULEMATCHED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV5PayloadEntryEventTypeRECEIPT, ReconstructionV5PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV5PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV5PayloadEntryEventTypeVERDICT, ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV5PayloadEntryEventTypeWATCHCREATED, ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV5PayloadEntryEventTypeSLAEVALUATED, ReconstructionV5PayloadEntryEventTypePLANCREATED, ReconstructionV5PayloadEntryEventTypeCONFIRMATIONRECEIVED, ReconstructionV5PayloadEntryEventTypeEXPLANATIONRENDERED:
+	case ReconstructionV5PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV5PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV5PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV5PayloadEntryEventTypeGRANTSPENT, ReconstructionV5PayloadEntryEventTypeGRANTVOIDED, ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV5PayloadEntryEventTypePOLICYNORULEMATCHED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV5PayloadEntryEventTypeRECEIPT, ReconstructionV5PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV5PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV5PayloadEntryEventTypeVERDICT, ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV5PayloadEntryEventTypeWATCHCREATED, ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV5PayloadEntryEventTypeSLAEVALUATED, ReconstructionV5PayloadEntryEventTypePLANCREATED, ReconstructionV5PayloadEntryEventTypeCONFIRMATIONRECEIVED, ReconstructionV5PayloadEntryEventTypeEXPLANATIONRENDERED:
 		*e = v
 		return nil
 	}
@@ -302,9 +297,9 @@ func (e *ReconstructionV5SectionKind) UnmarshalJSON(b []byte) error {
 
 // ReconstructionV5TimelineEntry is generated from reconstruction.v5.json#$defs/TimelineEntry.
 type ReconstructionV5TimelineEntry struct {
-	RecordEventId CommonV1RecordEventId        `json:"record_event_id"`
-	At            CommonV1Timestamp            `json:"at"`
-	EventType     RecordEventV4RecordEventType `json:"event_type"`
+	RecordEventId CommonV3RecordEventId        `json:"record_event_id"`
+	At            CommonV3Timestamp            `json:"at"`
+	EventType     RecordEventV6RecordEventType `json:"event_type"`
 	Text          string                       `json:"text"`
 }
 
@@ -329,8 +324,8 @@ func (t *ReconstructionV5TimelineEntry) UnmarshalJSON(b []byte) error {
 // The verification that must have passed before this body is served.
 type ReconstructionV5Chain struct {
 	Verified    bool                  `json:"verified"`
-	HeadEventId CommonV1RecordEventId `json:"head_event_id"`
-	HeadHash    CommonV1Hash          `json:"head_hash"`
+	HeadEventId CommonV3RecordEventId `json:"head_event_id"`
+	HeadHash    CommonV3Hash          `json:"head_hash"`
 }
 
 var ReconstructionV5ChainShape = objectShape{name: "ReconstructionV5Chain", props: map[string]bool{"verified": true, "head_event_id": true, "head_hash": true}, required: []string{"verified", "head_event_id", "head_hash"}, nonNull: map[string]bool{"verified": true, "head_event_id": true, "head_hash": true}, closed: true}
@@ -377,15 +372,20 @@ func (u *ReconstructionV5EventsItem) UnmarshalJSON(b []byte) error {
 		*u = append((*u)[:0], b...)
 		return nil
 	}
+	var v2 RecordEventV6
+	if json.Unmarshal(b, &v2) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
 	return fmt.Errorf("contracts: ReconstructionV5EventsItem: matches none of its alternatives")
 }
 
 // ReconstructionV5 is generated from reconstruction.v5.json.
-// v5 (EXP-01, A2318, A331; AGENT-15): reconstruction.v4.json with one change. The `disclosed_refs` fact of a claim is the reference the reader serves, which it masks like any other string, so the digits before the last...
+// v5 (BEN-39 P11, ruling A1681; REQ-AUD-003, REQ-AUD-001; AGENT-15): reconstruction.v4.json for a correlation of either mode. Its events are record-event.v3, v4 or v6 events: the chain still writes every Mode 1 type as...
 type ReconstructionV5 struct {
-	SchemaVersion CommonV1SchemaVersion           `json:"schema_version"`
-	TenantId      CommonV1TenantId                `json:"tenant_id"`
-	CorrelationId CommonV1CorrelationId           `json:"correlation_id"`
+	SchemaVersion string                          `json:"schema_version"`
+	TenantId      CommonV3TenantId                `json:"tenant_id"`
+	CorrelationId CommonV3CorrelationId           `json:"correlation_id"`
 	Chain         ReconstructionV5Chain           `json:"chain"`
 	Events        []ReconstructionV5EventsItem    `json:"events"`
 	Sections      []ReconstructionV5Section       `json:"sections"`

@@ -34,11 +34,11 @@ class Parse(unittest.TestCase):
         parsed = parse({**v3, "payloads": []})
         self.assertEqual(parsed.observed["disposition"], parse(v3).observed["disposition"])
 
-    def test_a_served_body_with_a_masked_disclosed_reference_is_read_against_reconstruction_v5(self) -> None:
-        # EXP-01 (reconstruction.v5; noema#1958): the audit principal's body holds a disclosed reference in its masked form; the runner judges it by v5, which admits it, so no reconstruction fails its contract on a mask.
-        v5 = json.loads((FIXTURES / "valid" / "reconstruction.v5" / "disclosed_reference_masked_as_served.json").read_text())
-        self.assertEqual(Contracts().errors("reconstruction.v5", v5), [])
-        self.assertIsNotNone(parse({**v5, "payloads": []}))  # the runner picks v5 for a body with payloads, which is what the core serves the audit principal
+    def test_a_served_body_with_a_masked_disclosed_reference_is_read_against_reconstruction_v6(self) -> None:
+        # EXP-01 (reconstruction.v6; noema#1958, A2382): the audit principal's body holds a disclosed reference in its masked form; the runner judges it by v6, which admits it, so no reconstruction fails its contract on a mask.
+        v6 = json.loads((FIXTURES / "valid" / "reconstruction.v6" / "disclosed_reference_masked_as_served.json").read_text())
+        self.assertEqual(Contracts().errors("reconstruction.v6", v6), [])
+        self.assertIsNotNone(parse({**v6, "payloads": []}))  # the runner picks v6 for a body that says it is major 6; the body the core serves today says 1.0 and is read against v4, until its reader serves v6
 
     def test_a_body_that_carries_payloads_still_breaks_its_contract_when_it_is_not_v4(self) -> None:
         v3 = json.loads((FIXTURES / "valid" / "reconstruction.v3" / "full_write_case.json").read_text())
