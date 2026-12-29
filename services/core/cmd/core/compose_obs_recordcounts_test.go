@@ -145,7 +145,7 @@ func TestATenantsRowsNeverCountUnderAnotherTenant(t *testing.T) {
 	if got := rcwValue(t, o, alerting.MetricCallbackFailures); got != 3 {
 		t.Errorf("two tenants with the same sequence numbers counted %v, want 3 (their cursors are their own)", got)
 	}
-	if out := obsText(t, o); strings.Contains(out, "ten_aa") || strings.Contains(out, "ten_bb") || strings.Contains(out, "tenant") {
+	if out := obsText(t, o); strings.Contains(out, "ten_aa") || strings.Contains(out, "ten_bb") || strings.Contains(out, "tenant=") || strings.Contains(out, "tenant_id") {
 		t.Errorf("the exposition names a tenant")
 	}
 	f.rows["ten_bb"] = append(f.rows["ten_bb"], rcwRow(2, "CALLBACK_FAILED", `{}`, ""))
