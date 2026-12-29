@@ -171,10 +171,6 @@ func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabi
 		return modes.Off, err
 	}
 	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
-	if m == modes.Governed && g.custodyLapse(ctx, tx, tenantID) != nil {
-		// the same rules as Authorize (A2017): a lapse of the key custody treats GOVERNED as ASSISTED, so a handoff never names a mode the grant path would not give. No alert here: it is raised where a grant is issued.
-		m = modes.Assisted
-	}
 	return m, nil
 }
 

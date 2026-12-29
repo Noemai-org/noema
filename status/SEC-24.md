@@ -161,3 +161,17 @@ Slice A of three. The old [#1836](https://github.com/Noemai-org/noema/pull/1836)
 ## Pre-work for the next agent
 - Slice B: the Trust gate asks the custody at grant issuance and raises the alert (`modegate`). Then the composition in `cmd/core/compose_modes.go` once a managed signer is composed.
 - Do not touch: `trust/keycustody` (it is [#1691](https://github.com/Noemai-org/noema/pull/1691)'s).
+
+# Session 2026-12-29 · SEC-24 · the key custody at grant issuance, slice B of the re-cut of [#1836](https://github.com/Noemai-org/noema/pull/1836) (A2017, A2131; IO)
+
+Stacked on slice A. The Trust gate asks the custody again at grant issuance, on `main`'s `Authorize` (after its recorded-hold check `g.recorded`, so the order is: the pack and tier caps, the recorded hold, then the custody, then `AuthorizeStep`): `TrustGate.WithCustody(facts, alerter)`, `modegate.KeyCustody` (the composition's signers and intervals, the keys' creation times and REC-07's `anchorstatus.Reader` over the Trust login's own rows), `modegate.LapseAlerter`. A lapse makes GOVERNED ASSISTED for that grant (`Binding.CustodyLapse`) and raises one alert that names the missing part and no value. A gate built with no facts is a lapse, never a pass; a facts source that fails is a lapse.
+
+**Red:** `98a566f11` (`undefined: modegate.KeyCustodyConfig`); not observed in CI (A770): local build.
+
+**Attack** (the tests of `modegate/custody_test.go`, plus these mutants, each killed): the gate asks another tenant (`TestKeyCustodyHeldLetsGovernedStandAndRaisesNoAlert`); no alert is raised (`TestAKeyCustodyLapseTreatsGovernedAsAssistedAtGrantIssuance`, `TestAGateWithNoCustodyFactsOrAFailingSourceTreatsGovernedAsAssisted`); the lapse is ignored by `AuthorizeStep` (three tests). Cases the tests run: anchors UNKNOWN (no result; the anchor check failed), STALE (a finding; the newest anchor too old; exactly the allowed age passes, one second past does not), another tenant's result is no anchor of this tenant, a signer on a key file, a key past the rotation interval, a key whose creation cannot be read, a synthetic tenant and an ASSISTED capability (not downgraded, no alert), no facts and a failing source.
+
+**What changed against `main`'s design, and one open question.** `main` has a second path that reads the mode in force: `TrustGate.ModeInForce` (the mode a handoff names, A1855, A2121), documented as "by the same rules as Authorize". This slice does **not** apply the custody lapse there. I built it, and three tests of `cmd/core` (`TestA2121AStoredGovernedWithNoDestinationRunsInAssistedAndTheRecordSaysSoOnce`, `TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne`, `TestAHandoffAboutNothingIsRefusedWhenOnePackOfTheTenantCannotBeDecoded`) then fail, because the composition in `cmd/core` supplies no custody yet and so every real tenant's GOVERNED reads as lapsed. That is a change to what handoffs say on `main`, outside this PR's allowlist, so it is left out and the PR does not claim it. **Needs ruling:** should a handoff name ASSISTED while the custody has lapsed? If yes, it follows the composition of `KeyCustody` in `cmd/core` (so the three tests are updated with it, not before).
+
+## Pre-work for the next agent
+- Compose `modegate.NewKeyCustody` and the alerter in `cmd/core/compose_modes.go` once a managed signer is composed; decide the `ModeInForce` question above in the same PR.
+- Do not touch: `trust/keycustody`, `record/anchorstatus`.
