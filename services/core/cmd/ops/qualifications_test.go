@@ -236,6 +236,10 @@ func TestACrashAtEachStepStoresNothingAndALaterRetrySucceeds(t *testing.T) { // 
 		t.Fatal(err)
 	}
 	k := ring.Newest()
+	ks, err := ring.SignerFor(signing.QualificationTag) // the key-hiding Key signs nothing; the ring gives a signer bound to the qualification tag (A2390b)
+	if err != nil {
+		t.Fatal(err)
+	}
 	pub := ring.PublicKeys()[k.ID()]
 	down := true
 	var mu sync.Mutex
@@ -245,7 +249,7 @@ func TestACrashAtEachStepStoresNothingAndALaterRetrySucceeds(t *testing.T) { // 
 		if down {
 			return "", errors.New("the key service is down")
 		}
-		return k.Sign(ctx, m)
+		return ks.Sign(ctx, m)
 	}}
 	s, err := sign.New(svc, pub)
 	if err != nil {

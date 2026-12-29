@@ -198,7 +198,7 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 		}
 		w.pools["admin|"+tenant] = testpg.EmitterLogin(t, admin, dsn, tenant, "admin")
 		governedModes(t, w.pools["admin|"+tenant], twCap, twOther)
-		provisionTier(t, w.pools["admin|"+tenant], twConnector, twCommand) // every write goes through the tier gate (EXE-16, A2312)
+		provisionTier(t, w.pools["admin|"+tenant], tenant, twConnector, twCommand) // every write goes through the tier gate (EXE-16, A2312)
 		w.parts.ExecutionPools[tenant] = w.pools["execution_rw|"+tenant]
 		polHash := "sha256:" + strings.Repeat("4", 64)
 		if err := testpg.PublishPolicyAt(t, admin, tenant, twPolicy, "1.0", &polHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
@@ -363,7 +363,7 @@ const (
 )
 
 // provisionTier provisions a signed tier A qualification of the command for the tenant of the login, as the operator would (REQ-EXE-010). It is signed with the key the world's seams verify with (rcvQualKeys).
-func provisionTier(t *testing.T, admin *pgxpool.Pool, connectorRef, command string) {
+func provisionTier(t *testing.T, admin *pgxpool.Pool, tenant, connectorRef, command string) {
 	t.Helper()
 	s, _ := rcvQualKeys(t)
 	lag := int64(120)
@@ -372,7 +372,7 @@ func provisionTier(t *testing.T, admin *pgxpool.Pool, connectorRef, command stri
 		QualifiedAt: contracts.CommonV1Timestamp(now.Add(-time.Hour).Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp(now.Add(48 * time.Hour).Format(time.RFC3339)),
 		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},
 		MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("c", 64))}
-	raw, err := s.Seal(rec)
+	raw, err := s.Seal(twCtx(t), tenant, rec)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,8 +5,6 @@ package main
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,13 +15,14 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
 // requalify stores a newer signed record of the rig's connector command, or of another connector, through the control plane's own function, as the tenant's admin login.
 func (r *rcvRig) requalify(ctx context.Context, s *sign.Signer, connectorRef string, tier contracts.ConnectorQualificationRecordV1Tier, validFor time.Duration) {
 	r.t.Helper()
 	at, lag := r.clk.Now().UTC().Truncate(time.Second).Add(-time.Second), int64(120)
-	raw, err := s.Seal(contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: connectorRef, Command: r.command, Tier: tier,
+	raw, err := s.Seal(ctx, rcvTenant, contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: connectorRef, Command: r.command, Tier: tier,
 		QualifiedAt: contracts.CommonV1Timestamp(at.Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp(at.Add(validFor).Format(time.RFC3339)),
 		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},
 		MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("d", 64))})
@@ -51,11 +50,8 @@ func (r *rcvRig) requalify(ctx context.Context, s *sign.Signer, connectorRef str
 // foreignSigner signs with a key this deployment does not hold.
 func foreignSigner(t *testing.T) *sign.Signer {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "qualification.hmac.1.key"), []byte(strings.Repeat("c3", 32)+"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	s, err := sign.Load(dir, 1)
+	ring := sigtest.NewRing(t, "foreign-deployment", "qualification.ed25519.1") // a SYNTHETIC key of another label: its public half is not in this deployment's directory
+	s, err := sign.New(ring, ring.Public("qualification.ed25519.1"))
 	if err != nil {
 		t.Fatal(err)
 	}

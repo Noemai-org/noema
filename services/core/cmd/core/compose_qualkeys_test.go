@@ -84,8 +84,11 @@ func TestTheProductionQualificationRingVerifiesWhatTheOpsSignerSealed(t *testing
 	if err != nil || v == nil {
 		t.Fatalf("load: %v", err)
 	}
-	k := ring.Newest()
-	s, err := sign.New(k, ring.PublicKeys()[k.ID()])
+	ks, err := ring.SignerFor(signing.QualificationTag) // bound to the qualification tag (A2390b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.New(ks, ring.PublicKeys()[ks.KeyID()])
 	if err != nil {
 		t.Fatal(err)
 	}

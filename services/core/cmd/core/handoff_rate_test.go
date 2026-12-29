@@ -68,7 +68,7 @@ func newHandoffWorld(t *testing.T) (w *us18World, trust *handoffTrust, adm *pgxp
 	w.svc.Runnable = trust
 	adm = testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), confTenant, "admin")
 	for _, id := range governedWrites {
-		tierA(t, adm, id)
+		tierA(t, adm, confTenant, id)
 		if _, err := adm.Exec(deadline(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, $2, now())`, id, endOperator); err != nil {
 			t.Fatal(err)
 		}

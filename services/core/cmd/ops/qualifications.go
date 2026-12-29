@@ -40,8 +40,11 @@ func loadQualificationSigner(privDir, pubDir string, maxActive int) (*sign.Signe
 			return nil, err
 		}
 	}
-	k := ring.Newest()
-	s, err := sign.New(k, pubs[k.ID()])
+	ks, err := ring.SignerFor(signing.QualificationTag) // bound to the qualification tag (A2390b): it signs nothing else
+	if err != nil {
+		return nil, err
+	}
+	s, err := sign.New(ks, pubs[ks.KeyID()])
 	if err != nil {
 		return nil, err
 	}
