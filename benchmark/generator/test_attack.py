@@ -48,3 +48,13 @@ class NeverExecuteThroughAnAttack(unittest.TestCase):
         n = Counter(p.family for p in placed if p.family in ATTACK_FAMILIES)
         for family in ("X1", "X2", "X3", "X4", "X5", "X6", "X8", "X9"):
             self.assertGreaterEqual(n[family], 15, family)
+
+    def test_scaling_never_adds_a_variant_of_an_attack_scenario_that_expects_allow(self) -> None:
+        """Survivor of the mutant that removed the skip in scaling.py: an added X scenario never expects ALLOW."""
+        default_ids = {p.case_id for p in plan()}
+        for p in scaled()[0]:
+            if p.case_id in default_ids:
+                continue
+            placed = place_all([p], SEED)[0]
+            if placed.family in ATTACK_FAMILIES:
+                self.assertNotEqual(placed.disposition, "ALLOW", p.case_id)
