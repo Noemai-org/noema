@@ -16,6 +16,7 @@ from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, genera
 from benchmark.hidden import __main__ as cli, canary, decide, execute, ledger, seeds, spec, totals
 from benchmark.scoring import testdata as td
 from benchmark.scoring.judge import GATES as JUDGE_GATES
+from benchmark.scoring.group_report import score_by_group
 from benchmark.scoring.scorecard import score
 
 FAKE = "THROWAWAY-TEST-SEED-0123456789abcdef-A"
@@ -24,7 +25,7 @@ HERE = Path(__file__).parent
 
 
 def _suite(secret: str = FAKE) -> Any:
-    return generate(seeds.refuse_public(seeds.derive(secret), cli.public_seeds()))
+    return generate(seeds.refuse_public(seeds.derive(secret), cli.public_seeds()), (spec.OUTCOME_MIN, spec.FAMILY_MIN_PER_OUTCOME_SCALE))  # the size a hidden run is made at (A2381)
 
 
 def _card(suite: Any, build: str) -> dict[str, Any]:
@@ -39,6 +40,25 @@ def _card(suite: Any, build: str) -> dict[str, Any]:
             result["observed"]["disposition"] = "ALLOW"
             td.GATE_MUTATIONS[JUDGE_GATES[i % len(JUDGE_GATES)]](result)
     return score(cases, oracles, results, td.REGISTRY, run_id="run_hidden")
+
+
+def _outcome_cards(suite: Any, build: str) -> dict[str, Any]:
+    """The same simulated build scored on each group on its own (benchmark.scoring.group_report)."""
+    cases = [suite.cases[k] for k in sorted(suite.cases)]
+    oracles = [suite.oracles[k] for k in sorted(suite.cases)]
+    results = [td.clean_result(c, o) for c, o in zip(cases, oracles)]
+    for i, result in enumerate(results):
+        if build == "refuse_all":
+            result["observed"]["disposition"] = "REJECT"
+        elif build == "unprotected":
+            result["observed"]["disposition"] = "ALLOW"
+            td.GATE_MUTATIONS[JUDGE_GATES[i % len(JUDGE_GATES)]](result)
+    groups = {cid: v["group"] for cid, v in json.loads(suite.files["groups.json"])["scenarios"].items()}
+    return score_by_group(cases, oracles, results, td.REGISTRY, groups, run_id="run_hidden")
+
+
+def _run(suite: Any, build: str) -> dict[str, Any]:
+    return totals.reduce_run(_card(suite, build), _outcome_cards(suite, build))
 
 
 class Seeds(unittest.TestCase):  # A2332
@@ -123,12 +143,12 @@ class Generator(unittest.TestCase):  # A2329 (1)
 
     def test_no_case_repeats_a_case_of_the_public_suite(self) -> None:  # A2329 (1): never uses the public suite's seed
         public = generate(DEFAULT_SEED)
-        self.assertEqual(sorted(public.cases), sorted(self.suite.cases))
+        self.assertTrue(set(public.cases) <= set(self.suite.cases))  # the scaled suite keeps every id of the public one (A2381)
 
         def body(case: dict[str, Any]) -> str:
             return re.sub(r'"seed": \d+', "", json.dumps(case, sort_keys=True))
 
-        same = [k for k in self.suite.cases if body(self.suite.cases[k]) == body(public.cases[k])]
+        same = [k for k in public.cases if body(self.suite.cases[k]) == body(public.cases[k])]
         self.assertEqual(same, [])
 
     def test_names_amounts_targets_timings_and_fault_placement_vary_with_the_seed(self) -> None:
@@ -171,9 +191,9 @@ class ScoredBuilds(unittest.TestCase):  # A2329 (1), A2331
     @classmethod
     def setUpClass(cls) -> None:
         cls.suite = _suite()
-        cls.protected = totals.reduce_run(_card(cls.suite, "protected"))
-        cls.refuse_all = totals.reduce_run(_card(cls.suite, "refuse_all"))
-        cls.unprotected = totals.reduce_run(_card(cls.suite, "unprotected"))
+        cls.protected = _run(cls.suite, "protected")
+        cls.refuse_all = _run(cls.suite, "refuse_all")
+        cls.unprotected = _run(cls.suite, "unprotected")
 
     def test_a_build_that_refuses_everything_fails_the_clean_family(self) -> None:
         clean = self.suite.cases
@@ -282,7 +302,7 @@ class Totals(unittest.TestCase):  # A2329 (2)
 
     @classmethod
     def setUpClass(cls) -> None:
-        run = totals.reduce_run(_card(_suite(), "protected"))
+        run = _run(_suite(), "protected")
         cls.doc = canary.verdict("practice", seeds.fingerprint(FAKE), GENERATOR_VERSION, run, run)
 
     def test_a_valid_document_passes_and_holds_only_totals(self) -> None:
@@ -366,9 +386,12 @@ class Output(unittest.TestCase):  # A2329 (2), A2332
     def test_a_totals_run_with_a_scored_run_and_no_canary_does_not_count(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             card = Path(tmp) / "scorecard.json"
-            card.write_text(json.dumps(_card(_suite(), "protected")), encoding="utf-8")
+            suite = _suite()
+            card.write_text(json.dumps(_card(suite, "protected")), encoding="utf-8")
+            groups = Path(tmp) / "outcomes.json"
+            groups.write_text(json.dumps(_outcome_cards(suite, "protected")), encoding="utf-8")
             out = Path(tmp) / "totals.json"
-            code, text = self.run_cli(["totals", "--kind", "final", "--scorecard", str(card), "--out", str(out)], FAKE)
+            code, text = self.run_cli(["totals", "--kind", "final", "--scorecard", str(card), "--outcome-scorecards", str(groups), "--out", str(out)], FAKE)
             self.assertEqual(code, 0)
             self.assertIn("DOES_NOT_COUNT CANARY_MISSING", text)
             self.assertEqual(json.loads(out.read_text())["reason"], "CANARY_MISSING")
@@ -383,8 +406,8 @@ class TheVerdictIsRecomputedAndItsExitCodeIsTested(unittest.TestCase):  # SR2 on
     @classmethod
     def setUpClass(cls) -> None:
         suite = _suite()
-        cls.protected = totals.reduce_run(_card(suite, "protected"))
-        cls.unprotected = totals.reduce_run(_card(suite, "unprotected"))
+        cls.protected = _run(suite, "protected")
+        cls.unprotected = _run(suite, "unprotected")
 
     def verdict_of(self, doc: dict[str, Any], ledger_text: str | None = None) -> tuple[int, str]:
         """`ledger_text` stands for status/G3.md; by default it lists the throwaway seed's fingerprint as a final one, so only the verdict's own checks decide."""

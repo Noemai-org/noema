@@ -47,8 +47,9 @@ def _fingerprint(args: argparse.Namespace) -> None:
 
 def _generate(args: argparse.Namespace) -> None:
     seed = seeds.refuse_public(seeds.derive(_secret()), public_seeds())
-    suite = generate(seed)
+    suite = generate(seed, (spec.OUTCOME_MIN, spec.FAMILY_MIN_PER_OUTCOME_SCALE))  # the public generator's scale parameter: at least OUTCOME_MIN in each of EXECUTE and REFUSE (A2381)
     spec.check_cases(suite.cases)
+    spec.check_outcomes(json.loads(suite.files["groups.json"]))  # nothing is written, and nothing is counted, if either group is short
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for name, data in suite.files.items():
@@ -58,10 +59,17 @@ def _generate(args: argparse.Namespace) -> None:
     print("GENERATED")
 
 
+def _reduce(scorecard: str | None, outcome_scorecards: str | None) -> dict[str, Any] | None:
+    """A run's totals from its scorecard and the scorecards of its outcomes (a JSON object with one scorecard per outcome). Either file missing is a run that was not scored."""
+    if not (scorecard and outcome_scorecards and Path(scorecard).is_file() and Path(outcome_scorecards).is_file()):
+        return None
+    return totals.reduce_run(json.loads(Path(scorecard).read_text()), json.loads(Path(outcome_scorecards).read_text()))
+
+
 def _totals(args: argparse.Namespace) -> None:
     fp = seeds.fingerprint(_secret())
-    real = totals.reduce_run(json.loads(Path(args.scorecard).read_text())) if args.scorecard and Path(args.scorecard).is_file() else None
-    side = totals.reduce_run(json.loads(Path(args.canary_scorecard).read_text())) if args.canary_scorecard and Path(args.canary_scorecard).is_file() else None
+    real = _reduce(args.scorecard, args.outcome_scorecards)
+    side = _reduce(args.canary_scorecard, args.canary_outcome_scorecards)
     doc = canary.verdict(args.kind, fp, GENERATOR_VERSION, real, side)
     Path(args.out).write_text(json.dumps(doc, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     print("TOTALS_WRITTEN")
@@ -125,7 +133,9 @@ def build_parser() -> argparse.ArgumentParser:
     t = sub.add_parser("totals")
     t.add_argument("--kind", choices=seeds.KINDS, required=True)
     t.add_argument("--scorecard")
+    t.add_argument("--outcome-scorecards")
     t.add_argument("--canary-scorecard")
+    t.add_argument("--canary-outcome-scorecards")
     t.add_argument("--out", required=True)
     v = sub.add_parser("verdict")
     v.add_argument("--totals", required=True)

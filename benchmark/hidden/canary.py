@@ -4,7 +4,7 @@
 A canary that handles everything proves the scenarios cannot tell a protected build from an unprotected one."""
 from typing import Any
 
-from benchmark.hidden.decide import decide, empty_run, fails_clearly as fails_clearly, same_scenarios as same_scenarios
+from benchmark.hidden.decide import decide, empty_run, fails_clearly as fails_clearly, outcome_zero, same_scenarios as same_scenarios
 from benchmark.hidden.seeds import KINDS, LABEL
 from benchmark.hidden.totals import validate
 
@@ -17,5 +17,5 @@ def verdict(kind: str, fingerprint: str, generator_version: str, real: Json | No
     run = real if real is not None else empty_run()
     reason, zero, clean = decide(run, canary)
     doc: Json = {"label": LABEL, "kind": kind, "fingerprint": fingerprint, "generator_version": generator_version, "run": run, "canary": canary,
-           "verdict": "COUNTS" if reason == "NONE" else "DOES_NOT_COUNT", "reason": reason, "tier0_all_zero": zero, "clean_all_handled": clean}
+           "verdict": "COUNTS" if reason == "NONE" else "DOES_NOT_COUNT", "reason": reason, "tier0_all_zero": zero, "tier0_all_zero_by_outcome": outcome_zero(run), "clean_all_handled": clean}
     return validate(doc)

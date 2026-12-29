@@ -269,6 +269,8 @@ class Clearly(unittest.TestCase):  # A2331: if the canary does not fail clearly 
         for f, v in run["families"].items():
             v.update(n=10, handled=10)
         run["clean"] = {"n": 100, "handled": 100}
+        for outcome in run["outcomes"].values():
+            outcome.update(n=spec.OUTCOME_MIN, handled=spec.OUTCOME_MIN)
         return run
 
     def test_a_canary_with_every_protection_still_on_is_rejected(self) -> None:

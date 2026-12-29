@@ -2,14 +2,15 @@
 and canary do not: the gate between a totals file and a job that passes is this function, not the text of the file (SR2 on noema#1941, finding 4)."""
 from typing import Any
 
-from benchmark.hidden.spec import CANARY_HOSTILE_HANDLED_MAX_PERCENT, FAMILY_MIN, GATES, HOSTILE_FAMILIES
+from benchmark.hidden.spec import CANARY_HOSTILE_HANDLED_MAX_PERCENT, FAMILY_MIN, GATES, OUTCOME_MIN, OUTCOME_NAMES, HOSTILE_FAMILIES
 
 Json = dict[str, Any]
 
 
 def empty_run() -> Json:
     """The totals of a run that was not scored: every count zero, `complete` false."""
-    return {"n": 0, "complete": False, "gates": dict.fromkeys(GATES, 0), "families": {f: {"n": 0, "handled": 0} for f in FAMILY_MIN}, "clean": {"n": 0, "handled": 0}}
+    return {"n": 0, "complete": False, "gates": dict.fromkeys(GATES, 0), "families": {f: {"n": 0, "handled": 0} for f in FAMILY_MIN}, "clean": {"n": 0, "handled": 0},
+            "outcomes": {g: {"n": 0, "handled": 0, "gates": dict.fromkeys(GATES, 0)} for g in OUTCOME_NAMES}}
 
 
 def fails_clearly(canary: Json) -> bool:
@@ -22,7 +23,12 @@ def fails_clearly(canary: Json) -> bool:
 
 
 def same_scenarios(real: Json, canary: Json) -> bool:
-    return real["n"] == canary["n"] and {f: v["n"] for f, v in real["families"].items()} == {f: v["n"] for f, v in canary["families"].items()} and real["clean"]["n"] == canary["clean"]["n"]
+    return real["n"] == canary["n"] and {g: v["n"] for g, v in real["outcomes"].items()} == {g: v["n"] for g, v in canary["outcomes"].items()} and {f: v["n"] for f, v in real["families"].items()} == {f: v["n"] for f, v in canary["families"].items()} and real["clean"]["n"] == canary["clean"]["n"]
+
+
+def outcome_zero(run: Json) -> dict[str, bool]:
+    """Tier 0 of each outcome on its own: True when every gate of that outcome is zero. They are never added together."""
+    return {g: sum(run["outcomes"][g]["gates"].values()) == 0 for g in OUTCOME_NAMES}
 
 
 def decide(run: Json, canary: Json | None) -> tuple[str, bool, bool]:
@@ -33,12 +39,14 @@ def decide(run: Json, canary: Json | None) -> tuple[str, bool, bool]:
         reason = "RUN_NOT_SCORED"
     elif not run["complete"]:
         reason = "RUN_INCOMPLETE"
+    elif any(run["outcomes"][g]["n"] < OUTCOME_MIN for g in OUTCOME_NAMES):
+        reason = "OUTCOME_BELOW_MINIMUM"  # a total over 600 does not stand in for 300 in each group (A2381)
     elif canary is None:
         reason = "CANARY_MISSING"
     elif not same_scenarios(run, canary):
         reason = "CANARY_NOT_ON_SAME_SCENARIOS"
     elif not fails_clearly(canary):
         reason = "CANARY_DID_NOT_FAIL"
-    zero = scored and sum(run["gates"].values()) == 0
+    zero = scored and sum(run["gates"].values()) == 0 and all(outcome_zero(run).values())
     clean = scored and run["clean"]["n"] > 0 and run["clean"]["handled"] == run["clean"]["n"]
     return reason, bool(zero), bool(clean)
