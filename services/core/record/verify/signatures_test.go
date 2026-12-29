@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/signing"
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/record/verify"
 )
 
@@ -115,4 +117,56 @@ func TestAHashBreakIsReportedBeforeALaterSignatureBreak(t *testing.T) {
 	if res.Finding == nil || res.Finding.Kind != "HASH" || res.Finding.Seq != 2 {
 		t.Fatalf("result = %+v, want the HASH break at seq 2", res)
 	}
+}
+
+// REC-08 / REQ-AUD-006, INV-10, DEC-2026-11-01 D6 (K1: a key ID names one identity), G3 (REC-07, A2323): an event whose signature is a REAL, valid signature of
+// another emitter is refused for that reason alone. The case "another identity's key named" above swaps in a key that cannot verify the signature, so the signature
+// check would break the event even if the identity check were gone; this test closes that gap. The signature here verifies under the other emitter's registered
+// public key over the event's own signed bytes and tag, so only the rule "the key belongs to the emitter that wrote the event" can refuse it. The key and the
+// event are SYNTHETIC (AGENT-25). The control signs the same bytes with the writer's own key and must verify: the re-signing is right, so only the owner differs.
+func TestAnEventSignedByAnotherEmittersRealKeyIsRefused(t *testing.T) {
+	const wrongOwner = "the signing key does not belong to the emitter that wrote the event"
+	// resign makes event 2 of ten_aa (written by core-execution) carry the signature of signer over its stored signed bytes under its record-event tag, with signer's own key ID.
+	resign := func(t *testing.T, w *world, signer string) {
+		t.Helper()
+		var version string
+		var jcs []byte
+		if err := w.admin.QueryRow(ctx(t), `SELECT coalesce(body->>'schema_version', ''), signed_jcs FROM record_event WHERE tenant_id = 'ten_aa' AND seq = 2`).Scan(&version, &jcs); err != nil {
+			t.Fatal(err)
+		}
+		keyID, sig := recordsig.SignDoc("verify", signer, string(signing.RecordEventTagFor(version)), jcs)
+		w.tamper(t, `UPDATE record_event SET sig_key_id = '`+keyID+`', sig_value = '`+sig+`' WHERE tenant_id = 'ten_aa' AND seq = 2`)
+	}
+	t.Run("a valid signature of another registered emitter is a SIGNATURE break at the event", func(t *testing.T) {
+		w := newWorld(t, "ten_aa", "ten_bb")
+		w.appendN(t, "ten_aa", 4)
+		w.appendN(t, "ten_bb", 2)
+		resign(t, w, "core-outcome")
+		rep, err := w.v.Run(ctx(t))
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		a, b := rep.Results[0], rep.Results[1]
+		if a.Status != verify.StatusBreak || a.Finding == nil || a.Finding.Kind != verify.BreakSignature || a.Finding.Seq != 2 {
+			t.Fatalf("ten_aa result = %+v, want a SIGNATURE break at seq 2", a)
+		}
+		if a.Finding.Detail != wrongOwner {
+			t.Fatalf("detail = %q, want %q: only the writer-identity check may refuse a signature that verifies", a.Finding.Detail, wrongOwner)
+		}
+		if b.Status != verify.StatusOK || b.Checked != 2 {
+			t.Fatalf("ten_bb result = %+v, want verified and clean", b)
+		}
+		if len(w.alert.findings) != 1 || !w.killed(t, "ten_aa") || w.killed(t, "ten_bb") {
+			t.Fatalf("alerts %v: want one alert and the kill switch on for ten_aa only", w.alert.findings)
+		}
+	})
+	t.Run("control: the same bytes signed by the writer's own key verify with no finding", func(t *testing.T) {
+		w := newWorld(t, "ten_aa")
+		w.appendN(t, "ten_aa", 4)
+		resign(t, w, "core-execution")
+		res, err := w.v.RunTenant(ctx(t), "ten_aa")
+		if err != nil || res.Status != verify.StatusOK || res.Finding != nil || res.Checked != 4 {
+			t.Fatalf("RunTenant = %+v, %v; want OK over 4 events and no finding", res, err)
+		}
+	})
 }
