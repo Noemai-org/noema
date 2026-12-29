@@ -1,0 +1,113 @@
+# Optional bench overlay (REC-07; A2390d; REQ-AUD-007, REQ-SEC-001, REQ-SEC-005; INV-11, INV-12, INV-29): gives the ops process what the anchor correction route needs, and nothing else gets any of it.
+# Use it with `bench-ops.yml` (NOEMA_BENCH_OPS set), beside the stack files; it is NOT in the default bench stack and no profile starts it alone. SYNTHETIC values only: the Record key and the two store identities
+# are made up by secrets_local.sh and name no real bucket, key or account (the real store is the Founder's, SEC-16, and its identities never go in a repository file).
+#
+# What ops gets, and only ops (netcheck/corrections.py checks each line):
+#   - the Record signing key ring (identity core-record, `core-record.ed25519.1.key`, mode 0400, owner 65532) in the volume `ops_record_keys`, written by `ops-record-keys-init` from its own seed secret;
+#     a directory of its own, never the admin ring's, never mounted by the core or the model;
+#   - the two anchor store identities (the put-only writer and the read-only reader, two files, mode 0400, owner 65532) in the volume `ops_anchor_store`, written by `ops-anchor-init` from two file secrets;
+#   - the one way out to the store: the network `anchor_egress`, not internal, with ops as its only member. The core, the model and every other service have no route to the store (PERD 65.1);
+#   - the operator settings the route verifies a person's token with, which the mode route of the same process uses (the operator IdP's public keys, read-only): the policy values have NO default here.
+# What ops does NOT get: the pinned-keys file. The public half of the Record key is pinned in the VERIFIER's own configuration (record-anchor, NOEMA_RECORD_ANCHOR_CORRECTION_PINNED_KEYS_FILE), outside the
+# process that signs and outside the database, so a correction signed by a key that is not pinned is never honoured; the ops process does not read that file, so it does not mount it. record-anchor is not
+# a service of this stack; its deployment pins the public half of `core-record.ed25519.1`.
+#
+# Values with no default (AGENT-16): the Record ring's overlap, and the operator token and step-up values (OD-P-321, the Founder's). `make`/the workflow gives them; an unset one stops Compose.
+networks:
+  # The only way out to the anchor store (a real S3 bucket in a deployment). ops is its only member; no other service joins it.
+  anchor_egress: {}
+
+volumes:
+  ops_record_keys: {}
+  ops_anchor_store: {}
+
+secrets:
+  core_record_ed25519_seed_1:
+    file: ./secrets/core_record_ed25519_seed_1
+  anchor_writer_settings:
+    file: ./secrets/anchor_writer_settings
+  anchor_verifier_settings:
+    file: ./secrets/anchor_verifier_settings
+
+services:
+  # One-shot, as root, no network: the core-keys-init script, for the Record seed only (the ops-keys-init pattern). The seed is held by this step alone.
+  ops-record-keys-init:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETUID, SETGID]
+    environment:
+      CORE_KEYS_SRC: /run/secrets
+      CORE_KEYS_FILES: "core_record_ed25519_seed_1=/out/record/core-record.ed25519.1.key"
+      CORE_KEYS_UID: "65532"
+      CORE_KEYS_GID: "65532"
+    command: ["python3", "-I", "/init/init.py"]
+    secrets: [core_record_ed25519_seed_1]
+    volumes:
+      - ./core-keys/init.py:/init/init.py:ro
+      - ops_record_keys:/out/record
+
+  # One-shot, as root, no network: writes the two store identity files for ops at mode 0400 owned by 65532 (ops-anchor/init.py), checked by reading them as that user. It holds the two file secrets only.
+  ops-anchor-init:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETUID, SETGID]
+    environment:
+      ANCHOR_INIT_SRC: /run/secrets
+      ANCHOR_INIT_FILES: "anchor_writer_settings=/out/writer.json anchor_verifier_settings=/out/verifier.json"
+      ANCHOR_INIT_UID: "65532"
+      ANCHOR_INIT_GID: "65532"
+    command: ["python3", "-I", "/init/init.py"]
+    secrets: [anchor_writer_settings, anchor_verifier_settings]
+    volumes:
+      - ./ops-anchor/init.py:/init/init.py:ro
+      - ops_anchor_store:/out
+
+  ops:
+    networks: [anchor_egress]
+    depends_on:
+      ops-record-keys-init:
+        condition: service_completed_successfully
+      ops-anchor-init:
+        condition: service_completed_successfully
+    environment:
+      NOEMA_OPS_RECORD_KEY_DIR: /run/ops-record-keys
+      NOEMA_OPS_RECORD_KEY_MAX_ACTIVE: "${NOEMA_OPS_RECORD_KEY_MAX_ACTIVE:?the overlap of the Record key ring has no default (AGENT-16): give it}"
+      NOEMA_ANCHOR_WRITER_FILE: /run/ops-anchor/writer.json
+      NOEMA_ANCHOR_VERIFIER_FILE: /run/ops-anchor/verifier.json
+      # The operator settings the route verifies a person's token with (the same group the mode route reads). The keys are the bench operator IdP's PUBLIC keys; the policy values are the Founder's (OD-P-321) and have no default.
+      NOEMA_PROFILE: bench
+      NOEMA_OPS_OPERATOR_KEY_DIR: /run/operator-keys
+      NOEMA_OPS_OPERATOR_ISSUER: bench-operator-idp
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:?the longest an operator token may live has no default: give it}"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:?the leeway on an operator token's times has no default: give it}"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "${NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS:?the age of a step-up login is a Founder's value (OD-P-321) and has no default: give it}"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: "${NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR:?the factors of a step-up login are a Founder's value (OD-P-321) and have no default: give them}"
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: "${NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR:?the possession factors of a step-up login are a Founder's value (OD-P-321) and have no default: give them}"
+      NOEMA_OPS_MODE_EVIDENCE_DIR: /run/mode-evidence
+      NOEMA_PACK_DIR: /run/packs
+      NOEMA_PACK_MANIFEST: fintech/manifest.v3.json
+      NOEMA_PACK_MAX_BYTES: "1048576"
+    volumes:
+      - ops_record_keys:/run/ops-record-keys:ro
+      - ops_anchor_store:/run/ops-anchor:ro
+      - ../../packs:/run/packs:ro
+      - type: bind
+        source: ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/operator-keys
+        target: /run/operator-keys
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/mode-evidence:mode=0555

@@ -56,3 +56,23 @@ Overlap check: paths are new files except `opslistener/listener.go` (optional fi
 
 ## Pre-work for the next agent
 - Exact next step: deploy overlay for the ops container (key ring, two store files, egress); pin the public half in the record-anchor verifier.
+
+---
+
+# Session 2026-12-29 · REC-07 (deploy wiring of the ops process; A2381, A2390d)
+
+## Session summary
+- Built (new branch `feat/REC-07-ops-deploy`, stacked on `feat/REC-07-correction-operator-action`): `deploy/compose/bench-ops-corrections.yml` (optional overlay with `bench-ops.yml`), `ops-anchor/init.py` (+ `test_init.py`), `netcheck/corrections.py`, hooks in `netcheck/profiles.py`, `secrets_local.sh` (+ its test), `Makefile` (`NOEMA_BENCH_OPS_CORRECTIONS`), README rows.
+- What ops gets and nobody else: the Record key ring in `ops_record_keys` (written by `ops-record-keys-init` from `core_record_ed25519_seed_1`, 0400, owner 65532, read-only for ops), the two anchor store identities in `ops_anchor_store` (written by `ops-anchor-init`, 0400, owner 65532, read-only for ops; the reader must have its own key_id and secret), the network `anchor_egress` (not internal; ops its only member), and the operator settings. SYNTHETIC values; no default for `NOEMA_OPS_RECORD_KEY_MAX_ACTIVE` or the operator token/step-up values (Founder's, OD-P-321).
+- Deviation from the brief, stated: the pinned-keys file is NOT mounted on ops. The pin is the verifier's setting (`record-anchor`) and the ops process never reads it; mounting it on the signer would put the pin inside the process it protects against. `corrections.problems` refuses any service that names a `PINNED` setting.
+- Tests: red `e9d7ba0e3` and the red of `test_secrets_local.sh` (own commit), then green. `ops-anchor/test_init.py` (8 tests, run as a non-root user), `test_profiles.py` `TheOpsCorrectionsOverlay` (7 tests), `profiles.py --self-test` (682 mutations, 40 of them this overlay's, all caught), `test_secrets_local.sh`.
+- Attack pass: a core or model mount of either volume, a writable ops mount, ops on the admin ring's directory, the core/model/ui/postgres joining `anchor_egress`, the egress made internal, the pinned setting named by ops or the core, an ops-only secret held by another service, both identities in one file, a root-owned or world-readable file (init refuses a non-0400 or wrong-owner result, reads it back as the user), a symlinked or oversized secret, an output directory holding another entry, a second identity equal to the first, a document with an unknown member. Not run: a live stack (no Docker daemon here) and the ownership check by another user (init runs as root in the stack; the tests run as one user).
+- No real store, key or account was used or invented. The synthetic bench store names a bucket that does not exist; a correction in the bench stack fails at the store with 403 (that is the bench's honest result, not an outcome).
+
+## Not done
+- `ops-anchor/test_init.py` is not yet run by CI: it needs one line in `.github/workflows/compose-scripts.yml` (`python3 -I deploy/compose/ops-anchor/test_init.py`), a `.github` path outside this card; the A2404 `.github` PR or SR names the owner.
+- The `record-anchor` deployment that pins the public half of `core-record.ed25519.1` (not a service of this stack).
+- A real store: the Founder's (SEC-16).
+
+## Pre-work for the next agent
+- Exact next step: SR read of `deploy/` and the one CI line above.
