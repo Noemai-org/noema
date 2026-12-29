@@ -473,7 +473,6 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
   - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).
 
-<<<<<<< HEAD
 # Session 2026-12-25 · BEN-39 · A1781, migration 0103 (BO2)
 
 ## Session summary
@@ -577,7 +576,7 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Open questions (owner): Codex's retention inequality and the wiring into the production proposal path belong to P6, not to this migration PR.
 - Files to read first: `services/core/migrations/0232_record_proposal_signature_lookup.sql`.
 - Do not touch: other agents' migrations.
-=======
+
 # Session 2026-12-27 · BEN-39 · reconstruction.v5 as its own contracts change (Founder wave, BO2 part 0 item 4)
 
 ## Session summary
@@ -614,7 +613,6 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **The Founder's probe:** changing only a timeline entry's `event_type` to POLICY_EVALUATED validated with 0 errors, because `TimelineEntry.event_type` referenced every record-event.v6 type. Red `test_a_timeline_entry_alone_of_policy_evaluated_is_refused` failed with `a POLICY_EVALUATED timeline entry validated with 0 errors`; green: `TimelineEntry.event_type` is `allOf [RecordEventType, not const POLICY_EVALUATED]`, and the payload entry's enum already lacks it.
 - **What I tried against it:** timeline alone; payload entry alone; both with a real PolicyEvaluated payload; the v6 payload definition no longer reachable (`PolicyEvaluatedPayload` absent from the schema text); the pin test still proves v5 differs from v4 in nothing else. `tools/codegen/shape_refusals.json` regenerated (one fixture is now refused by the schema instead).
 - Checks: `make codegen-check`, 1069 contract tests, `validate.py`, lint, neutrality guard.
->>>>>>> origin/main
 
 ## #1837: the migration number (29 Dec 2026, BO2)
 - `0232_record_proposal_signature_lookup.sql` is 0239 in the Founder's merge order (A2383). It renumbers at merge, in merge order, by the Steward's ledger (the first to merge keeps its number); the file stays as C1 reads it, so its checksum does not move. Main's highest is still 0229 at this head.
