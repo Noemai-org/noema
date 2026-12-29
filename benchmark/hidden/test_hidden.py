@@ -386,13 +386,18 @@ class TheVerdictIsRecomputedAndItsExitCodeIsTested(unittest.TestCase):  # SR2 on
         cls.protected = totals.reduce_run(_card(suite, "protected"))
         cls.unprotected = totals.reduce_run(_card(suite, "unprotected"))
 
-    def verdict_of(self, doc: dict[str, Any]) -> tuple[int, str]:
+    def verdict_of(self, doc: dict[str, Any], ledger_text: str | None = None) -> tuple[int, str]:
+        """`ledger_text` stands for status/G3.md; by default it lists the throwaway seed's fingerprint as a final one, so only the verdict's own checks decide."""
+        if ledger_text is None:
+            ledger_text = f"fingerprint final {seeds.fingerprint(FAKE)} status: unused\n"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "totals.json"
             path.write_text(json.dumps(doc), encoding="utf-8")
+            led = Path(tmp) / "G3.md"
+            led.write_text(ledger_text, encoding="utf-8")
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-                code = cli.main(["verdict", "--totals", str(path)])
+                code = cli.main(["verdict", "--totals", str(path), "--ledger", str(led)])
             return code, buf.getvalue()
 
     def counting(self) -> dict[str, Any]:
@@ -441,6 +446,75 @@ class TheVerdictIsRecomputedAndItsExitCodeIsTested(unittest.TestCase):  # SR2 on
         doc["run"] = totals.empty_run()
         code, text = self.verdict_of(doc)
         self.assertEqual((code, text.strip()), (2, "REFUSED TOTALS_VERDICT_MISMATCH"))
+
+
+    # Only a real committed fingerprint counts (A2329 to A2332): practice and final seeds stay separate.
+    FP = seeds.fingerprint(FAKE)
+    PRACTICE_FP = seeds.fingerprint(OTHER)
+
+    def line(self, kind: str, fp: str, status: str = "unused") -> str:
+        return f"fingerprint {kind} {fp} status: {status}\n"
+
+    def test_a_final_run_with_a_committed_final_fingerprint_counts_whether_unused_or_marked_run(self) -> None:
+        for status in ("unused", "run"):
+            code, text = self.verdict_of(self.counting(), self.line("final", self.FP, status))
+            self.assertEqual((code, text.strip()), (0, "COUNTS"))
+
+    def test_a_run_with_the_practice_fingerprint_does_not_count_even_if_it_says_final(self) -> None:
+        doc = canary.verdict("final", self.PRACTICE_FP, GENERATOR_VERSION, self.protected, self.unprotected)
+        code, text = self.verdict_of(doc, self.line("practice", self.PRACTICE_FP) + self.line("final", self.FP))
+        self.assertEqual((code, text.strip()), (1, "DOES_NOT_COUNT FINGERPRINT_IS_PRACTICE"))
+
+    def test_a_practice_run_never_counts_as_final_evidence(self) -> None:
+        doc = canary.verdict("practice", self.PRACTICE_FP, GENERATOR_VERSION, self.protected, self.unprotected)
+        for text in (self.line("practice", self.PRACTICE_FP), self.line("final", self.PRACTICE_FP)):
+            code, out = self.verdict_of(doc, text)
+            self.assertEqual((code, out.strip()), (1, "DOES_NOT_COUNT FINGERPRINT_IS_PRACTICE"))
+
+    def test_an_uncommitted_fingerprint_does_not_count(self) -> None:
+        for ledger_text in (self.line("final", self.PRACTICE_FP), "# G3\nno entries\n"):
+            code, text = self.verdict_of(self.counting(), ledger_text)
+            self.assertEqual((code, text.strip()), (1, "DOES_NOT_COUNT FINGERPRINT_NOT_COMMITTED"))
+
+    def test_a_fingerprint_listed_twice_or_under_both_kinds_does_not_count(self) -> None:
+        for ledger_text in (self.line("final", self.FP) * 2, self.line("final", self.FP) + self.line("practice", self.FP)):
+            code, text = self.verdict_of(self.counting(), ledger_text)
+            self.assertEqual(code, 1)
+            self.assertTrue(text.startswith("DOES_NOT_COUNT FINGERPRINT_"), text)
+
+    def test_a_missing_ledger_does_not_count_and_the_default_ledger_is_status_g3(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "totals.json"
+            path.write_text(json.dumps(self.counting()), encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cli.main(["verdict", "--totals", str(path), "--ledger", str(Path(tmp) / "none.md")])
+        self.assertEqual((code, buf.getvalue().strip()), (1, "DOES_NOT_COUNT LEDGER_MISSING"))
+        self.assertEqual(cli.ROOT / "status" / "G3.md", Path(cli.build_parser().parse_args(["verdict", "--totals", "x"]).ledger))
+
+    def test_a_run_that_does_not_count_for_its_own_reasons_says_so_first(self) -> None:
+        doc = self.counting()
+        doc["run"] = totals.empty_run()
+        doc["canary"] = None
+        doc.update(verdict="DOES_NOT_COUNT", reason="RUN_NOT_SCORED", tier0_all_zero=False, clean_all_handled=False)
+        code, text = self.verdict_of(doc, self.line("final", self.FP))
+        self.assertEqual((code, text.strip()), (1, "DOES_NOT_COUNT RUN_NOT_SCORED"))
+
+    def test_the_committed_ledger_keeps_the_two_kinds_apart_and_no_practice_fingerprint_counts(self) -> None:
+        entries = ledger.entries((cli.ROOT / "status" / "G3.md").read_text(encoding="utf-8"))
+        practice = {fp for kind, fp, _ in entries if kind == "practice"}
+        final = {fp for kind, fp, _ in entries if kind == "final"}
+        self.assertTrue(final and practice)
+        self.assertEqual(practice & final, set())
+        for fp in practice:
+            doc = canary.verdict("final", fp, GENERATOR_VERSION, self.protected, self.unprotected)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "t.json"
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    code = cli.main(["verdict", "--totals", str(path)])
+            self.assertEqual((code, buf.getvalue().strip()), (1, "DOES_NOT_COUNT FINGERPRINT_IS_PRACTICE"))
 
 
 class PublicSeedsDoNotReadOracleOrHeldOutFolders(unittest.TestCase):  # SR2 on noema#1941 (finding 7); INV-22, A2328
