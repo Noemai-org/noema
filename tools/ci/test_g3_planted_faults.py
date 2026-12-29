@@ -191,18 +191,16 @@ class RepositoryGuards(Tmp):  # the steps that read a directory: each red with i
 class Aggregator(unittest.TestCase):
     OK = [sys.executable, "-c", "pass"]
 
-    def test_the_two_scans_the_repository_does_not_have_keep_the_verdict_off_clean(self) -> None:
-        """A planted vulnerable dependency or insecure code is reported by no scanner here, so no log may read CLEAN: every row is NOT_RUN and the job goes red (exit 3)."""
-        rec = gs.run([("all-guards", self.OK)], gs.ABSENT)
+    def test_the_two_scans_run_as_named_steps_so_a_missing_scanner_keeps_the_verdict_off_clean(self) -> None:
+        """A2403: a scanner that is absent or cannot start is NOT_RUN on its own row, so no log reads CLEAN without a dependency scan and a code scan."""
+        steps = gs.default_steps("gitleaks", "/nonexistent/osv-scanner", "/nonexistent/gosec")
+        rec = gs.run([s for s in steps if s[0] in ("dependency-vulnerability-scan", "static-code-security-scan")], gs.ABSENT)
+        self.assertEqual({r["step"]: r["result"] for r in rec["steps"]}, {"dependency-vulnerability-scan": "NOT_RUN", "static-code-security-scan": "NOT_RUN"})
         self.assertEqual(rec["verdict"], "NOT_RUN")
-        rows = {r["step"]: r["result"] for r in rec["steps"]}
-        self.assertEqual(rows["dependency-vulnerability-scan"], "NOT_RUN")
-        self.assertEqual(rows["static-code-security-scan"], "NOT_RUN")
-        self.assertEqual(rows["all-guards"], "CLEAN")
         self.assertEqual(gs.finish(rec, str(Path(tempfile.mkdtemp()) / "log.json")), 3)
 
-    def test_the_default_run_carries_both_absent_scans(self) -> None:
-        self.assertEqual([n for n, _ in gs.ABSENT], ["dependency-vulnerability-scan", "static-code-security-scan"])
+    def test_nothing_is_recorded_as_absent_any_more(self) -> None:
+        self.assertEqual(gs.ABSENT, [])
 
     def test_exit_codes_map_0_clean_1_findings_anything_else_not_run(self) -> None:
         self.assertEqual([gs.result_of(c) for c in (0, 1, 2, 3, 127, -9)], ["CLEAN", "FINDINGS", "NOT_RUN", "NOT_RUN", "NOT_RUN", "NOT_RUN"])
@@ -210,14 +208,14 @@ class Aggregator(unittest.TestCase):
         self.assertEqual([s["result"] for s in rec["steps"]], ["NOT_RUN", "NOT_RUN"])
 
     def test_the_log_names_the_commit_and_the_scanner_versions(self) -> None:
-        info = gs.versions(GITLEAKS or "gitleaks")
-        self.assertEqual(set(info), {"commit", "gitleaks", "python"})
+        info = gs.versions(GITLEAKS or "gitleaks", "osv-scanner", "gosec")
+        self.assertEqual(set(info), {"commit", "gitleaks", "osv-scanner", "gosec", "python"})
         self.assertEqual(gs.run([("a", self.OK)], None, info)["run"], info)
 
     def test_every_default_step_is_named_so_none_can_be_dropped_unseen(self) -> None:
-        names = [n for n, _ in gs.default_steps("gitleaks")]
-        self.assertEqual(names, ["secret-scan-full-history", "planted-canaries", "planted-leak-probe-selftest", "workflow-secret-refs", "workflow-env-refs", "dependency-pins", "workflow-permissions", "neutrality-guard", "no-rapid-files"])
-        self.assertIn("g3_secret_guard.py", " ".join(dict(gs.default_steps("gitleaks"))["secret-scan-full-history"]))
+        names = [n for n, _ in gs.default_steps("gitleaks", "osv-scanner", "gosec")]
+        self.assertEqual(names, ["secret-scan-full-history", "planted-canaries", "planted-leak-probe-selftest", "workflow-secret-refs", "workflow-env-refs", "dependency-pins", "workflow-permissions", "neutrality-guard", "no-rapid-files", "dependency-vulnerability-scan", "dependency-scan-planted-selftest", "static-code-security-scan", "code-scan-planted-selftest"])
+        self.assertIn("g3_secret_guard.py", " ".join(dict(gs.default_steps("gitleaks", "osv-scanner", "gosec"))["secret-scan-full-history"]))
 
 
 if __name__ == "__main__":
