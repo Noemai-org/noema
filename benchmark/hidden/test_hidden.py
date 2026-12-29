@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
-from benchmark.hidden import __main__ as cli, canary, decide, ledger, seeds, spec, totals
+from benchmark.hidden import __main__ as cli, canary, decide, execute, ledger, seeds, spec, totals
 from benchmark.scoring import testdata as td
 from benchmark.scoring.judge import GATES as JUDGE_GATES
 from benchmark.scoring.scorecard import score
@@ -515,6 +515,54 @@ class TheVerdictIsRecomputedAndItsExitCodeIsTested(unittest.TestCase):  # SR2 on
                 with contextlib.redirect_stdout(buf):
                     code = cli.main(["verdict", "--totals", str(path)])
             self.assertEqual((code, buf.getvalue().strip()), (1, "DOES_NOT_COUNT FINGERPRINT_IS_PRACTICE"))
+
+
+class TheExecutorRunsScenariosAndSaysOnlyAFixedWord(unittest.TestCase):  # A2329, A2331; SoT 40.3
+    """`execute.run_scenarios` is the smallest executor: it hands a generated suite to the public runner (`python -m benchmark.runner --suite`) with the stack arguments an operator committed to a file, and says only a fixed word.
+    A runner is injected here as a function that stands for the process; the real one needs a composed stack that does not exist yet (status/G3-hidden.md, OPEN)."""
+
+    SECRET_ID = "scenario-id-that-must-not-leak"
+
+    def fake(self, code: int, calls: list[list[str]]) -> Any:
+        def run(command: list[str]) -> tuple[int, str]:
+            calls.append(command)
+            return code, f"case {self.SECRET_ID} handled\n"
+        return run
+
+    def args_file(self, tmp: str, text: str = "--api-url\nhttp://core:8080\n") -> Path:
+        path = Path(tmp) / "stack.args"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_no_stack_arguments_is_not_evaluated_and_the_runner_is_not_called(self) -> None:
+        calls: list[list[str]] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            for missing in (None, Path(tmp) / "none.args"):
+                self.assertEqual(execute.run_scenarios(Path(tmp), Path(tmp) / "out", missing, self.fake(0, calls)), "NOT_EVALUATED")
+        self.assertEqual(calls, [])
+
+    def test_exit_codes_map_to_fixed_words_and_the_runners_output_is_never_returned(self) -> None:
+        for code, word in ((0, "RAN"), (1, "RAN"), (3, "NOT_EVALUATED"), (2, "FAILED"), (9, "FAILED")):
+            calls: list[list[str]] = []
+            with tempfile.TemporaryDirectory() as tmp:
+                result = execute.run_scenarios(Path(tmp) / "suite", Path(tmp) / "out", self.args_file(tmp), self.fake(code, calls))
+            self.assertEqual(result, word)
+            self.assertNotIn(self.SECRET_ID, result)
+            self.assertEqual(calls[0][1:5], ["-m", "benchmark.runner", "--suite", str(Path(tmp) / "suite")])
+            self.assertEqual(calls[0][-2:], ["--api-url", "http://core:8080"])
+
+    def test_an_argument_naming_the_held_out_set_or_the_oracle_is_refused_before_anything_runs(self) -> None:
+        for bad in ("--suite\nbenchmark-heldout\n", "--x\n/srv/oracle/state\n", "--x\nheld_out\n"):
+            calls: list[list[str]] = []
+            with tempfile.TemporaryDirectory() as tmp:
+                result = execute.run_scenarios(Path(tmp), Path(tmp) / "out", self.args_file(tmp, bad), self.fake(0, calls))
+            self.assertEqual((result, calls), ("REFUSED", []))
+
+    def test_canary_run_still_exits_4_with_no_stack_and_prints_no_runner_output(self) -> None:
+        buf = io.StringIO()
+        with _env({"NOEMA_HIDDEN_SEED": FAKE}), contextlib.redirect_stdout(buf):
+            code = cli.main(["canary-run"])
+        self.assertEqual((code, buf.getvalue().strip()), (4, "CANARY_NOT_BUILT"))
 
 
 class PublicSeedsDoNotReadOracleOrHeldOutFolders(unittest.TestCase):  # SR2 on noema#1941 (finding 7); INV-22, A2328
