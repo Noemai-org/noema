@@ -167,7 +167,8 @@ def meaning(ref):
 
 class TheReferencesAreToCurrentVersions(unittest.TestCase):
     def test_a_reference_that_moved_names_an_identical_definition(self):  # A1383: a new schema depends on no legacy version
-        old, new = refs(SCHEMAS[OLD_FILE]), refs(SCHEMAS[NEW_FILE])
+        keep = lambda rs: [r for r in rs if not r.endswith("#/$defs/SchemaVersion")]  # noqa: E731  (the version member is pinned inline in the new version)
+        old, new = keep(refs(SCHEMAS[OLD_FILE])), keep(refs(SCHEMAS[NEW_FILE]))
         self.assertEqual(len(old), len(new))
         for a, b in zip(old, new):
             if a != b:

@@ -567,6 +567,7 @@ var Types = map[string]func() any{
 	"noema-resolution.v1":                                                               func() any { return new(NoemaResolutionV1) },
 	"outcome-definition.v1":                                                             func() any { return new(OutcomeDefinitionV1) },
 	"outcome-updated.v1":                                                                func() any { return new(OutcomeUpdatedV1) },
+	"outcome-updated.v2":                                                                func() any { return new(OutcomeUpdatedV2) },
 	"outcome-verdict.v1":                                                                func() any { return new(OutcomeVerdictV1) },
 	"overlay-card.v1":                                                                   func() any { return new(OverlayCardV1) },
 	"overlay-card.v1#ClarificationCard":                                                 func() any { return new(OverlayCardV1ClarificationCard) },
