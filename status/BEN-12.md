@@ -735,3 +735,11 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 ## Pre-work for the next agent
 - Exact next step: push the red alone and see it fail in CI, then the green; SR reads `bench-g2-run.yml` again.
 - Do not touch: `tools/ci/gw1_synthetic_step.sh` (GW1's).
+||||||| e906b0cec
+---
+
+# Session 2026-12-28 · BEN-12 (IO findings pass, #1643)
+
+## Session summary
+- EL P2 (#1643): the readiness report's JSON key `webhooks` became `drivers`. Said in `benchmark/runner/README.md` now, with how to read the old key. Documentation only; no code or test changed.
+- Not done, not IO's: Codex's NOT READY asks for tests of retries, rate-limit reset timing and a present-but-unusable helper counted as runnable (design scope, benchmark owner).
