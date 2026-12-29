@@ -27,14 +27,11 @@ class JourneysMode(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^          - journeys$")
         self.assertIn('case "$MODE" in full|stack-check|journeys)', self.text)
 
-    def test_only_the_journeys_mode_adds_the_real_core_overlay(self) -> None:
-        start = self.step("name: Start the bench stack with the real-core overlay")
-        self.assertIn("if: inputs.mode == 'journeys'", start)
-        self.assertIn("-f ui/browser-stack/compose.real-core.yml --profile bench", start)
-        self.assertTrue((ROOT / "ui" / "browser-stack" / "compose.real-core.yml").is_file())
-        plain = self.step("run: make bench-up\n")
-        self.assertIn("if: inputs.mode != 'journeys'", plain)
-        self.assertNotIn("real-core", plain)
+    def test_the_journeys_mode_keeps_the_full_runs_composition(self) -> None:
+        # A2404: the stack is the full run's own (its overlay already holds the UI's proxy to the core); a journeys run never replaces the Compose command.
+        self.assertNotIn("BENCH_COMPOSE=", self.text)
+        self.assertNotIn("compose.real-core.yml", self.text)
+        self.assertIn("ui/browser-stack/compose.reconstruction.yml", self.text)
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed")
     def test_the_runner_is_given_exactly_the_manifests_cases(self) -> None:
@@ -91,6 +88,52 @@ class JourneysMode(unittest.TestCase):
         self.assertIn("not evidence for G1", passed.stdout)
         for name, value in (("CODE", "1"), ("CODE", "3"), ("CODE", ""), ("JOURNEYS", "1"), ("JOURNEYS", ""), ("SCAN", "1"), ("COLLECTED", "1"), ("FILES_MATCH", "1")):
             self.assertEqual(1, self.result(**{name: value}).returncode, f"{name}={value!r}")
+
+
+@unittest.skipIf(shutil.which("bash") is None, "bash is needed")
+class JourneysStep(unittest.TestCase):
+    """Runs the journeys step's own script with stub tools (make, npm, npx) and a stub summary: the outcome it writes is the one the Result step reads (A2404, UI-01)."""
+
+    def run_step(self, *, summary: int | None, npx: int = 0, make: int = 0) -> tuple[subprocess.CompletedProcess[str], str]:
+        text = WORKFLOW.read_text(encoding="utf-8")
+        block = next(b for b in re.split(r"(?m)^(?=      - )", text) if "- id: journeys\n" in b)
+        script = "\n".join(line[10:] for line in block.split("run: |\n", 1)[1].splitlines() if not line.lstrip().startswith("# "))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "bin").mkdir()
+            (root / "ui").mkdir()
+            for name, code in (("make", make), ("npm", 0), ("npx", npx)):
+                tool = root / "bin" / name
+                tool.write_text(f"#!/bin/sh\nexit {code}\n", encoding="utf-8")
+                tool.chmod(0o755)
+            if summary is not None:
+                (root / "benchmark" / "runner").mkdir(parents=True)
+                (root / "benchmark" / "runner" / "journeys_summary.py").write_text(f"raise SystemExit({summary})\n", encoding="utf-8")
+            out = root / "github_output"
+            env = {"PATH": f"{root / 'bin'}:{os.environ.get('PATH', '')}", "GITHUB_OUTPUT": str(out), "RUNNER_TEMP": str(root / "tmp"), "BENCH_MAX_BODY_BYTES": "1"}
+            done = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True, check=False)
+            return done, out.read_text(encoding="utf-8") if out.exists() else ""
+
+    def test_a_missing_summary_script_ends_not_run_and_never_passes(self) -> None:
+        done, output = self.run_step(summary=None)
+        self.assertEqual("journeys=3\n", output, done.stderr)
+
+    def test_a_failing_browser_run_is_not_swallowed(self) -> None:
+        for summary in (0, 1):
+            done, output = self.run_step(summary=summary, npx=1)
+            self.assertEqual("journeys=1\n", output, f"summary {summary}: {done.stderr}")
+
+    def test_a_summary_with_no_result_fails_a_run_whose_browser_exited_zero(self) -> None:
+        done, output = self.run_step(summary=1)
+        self.assertEqual("journeys=1\n", output, done.stderr)
+
+    def test_token_issue_failure_is_its_own_outcome(self) -> None:
+        done, output = self.run_step(summary=0, make=1)
+        self.assertEqual("journeys=2\n", output, done.stderr)
+
+    def test_a_passing_browser_run_with_a_readable_summary_is_zero(self) -> None:
+        done, output = self.run_step(summary=0)
+        self.assertEqual("journeys=0\n", output, done.stderr)
 
 
 if __name__ == "__main__":
