@@ -483,6 +483,7 @@ var Types = map[string]func() any{
 	"explanation-facts.v1":                                                              func() any { return new(ExplanationFactsV1) },
 	"explanation-facts.v2":                                                              func() any { return new(ExplanationFactsV2) },
 	"explanation-facts.v3":                                                              func() any { return new(ExplanationFactsV3) },
+	"explanation-facts.v4":                                                              func() any { return new(ExplanationFactsV4) },
 	"explanation_vocabulary.v1":                                                         func() any { return new(ExplanationVocabularyV1) },
 	"explanation_vocabulary.v2":                                                         func() any { return new(ExplanationVocabularyV2) },
 	"handoff-setting-change-request.v1":                                                 func() any { return new(HandoffSettingChangeRequestV1) },
