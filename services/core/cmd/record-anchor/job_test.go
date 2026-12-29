@@ -417,6 +417,78 @@ func TestPublishOnceAnchorsEveryTenantsHeadWithTheWriterAndReadsNoVerifierFile(t
 	}
 }
 
+// REQ-AUD-007 (at every benchmark-run boundary): `publish-boundary <run-id>` anchors every tenant's head once as RUN_BOUNDARY with the run's ID, with the writer identity only, and
+// prints the same lines and exit codes as publish-once. A run anchors its start and its end under two IDs.
+func TestPublishBoundaryAnchorsEveryTenantAsARunBoundaryWithTheWriterAndReadsNoVerifierFile(t *testing.T) {
+	h := newHarness()
+	code, stdout, stderr := h.exec(t, h.env(), "publish-boundary", "run-42-start")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	want := []string{anchor.TenantPrefix("ten_aa") + "00000000000000000004-RUN_BOUNDARY-run-42-start.json", anchor.TenantPrefix("ten_bb") + "00000000000000000002-RUN_BOUNDARY-run-42-start.json"}
+	if got := h.writerSt.keys(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("stored %v, want %v", got, want)
+	}
+	if len(h.writerFor) != 1 || len(h.readerFor) != 0 {
+		t.Fatalf("writer built %d times, reader built %d times: a boundary uses the put-only identity alone", len(h.writerFor), len(h.readerFor))
+	}
+	for _, p := range h.read {
+		if p == verifierPath {
+			t.Fatal("the boundary anchor read the verifier's credential file")
+		}
+	}
+	if strings.Count(stdout, `"kind":"RUN_BOUNDARY"`) != 2 || !strings.Contains(stdout, `"msg":"RECORD_ANCHOR_PUBLISHED"`) || !strings.Contains(stdout, `"result":"published"`) {
+		t.Fatalf("stdout %q", stdout)
+	}
+	if code, _, _ := h.exec(t, h.env(), "publish-boundary", "run-42-end"); code != 0 || len(h.writerSt.objects) != 4 {
+		t.Fatalf("the end of the run: exit %d, %d versions, want 4: one anchor per tenant per boundary", code, len(h.writerSt.objects))
+	}
+}
+
+func TestPublishBoundaryNeedsExactlyOneValidRunIDAndStoresNothingWithout(t *testing.T) {
+	for _, args := range [][]string{{"publish-boundary"}, {"publish-boundary", "a", "b"}, {"publish-boundary", ""}, {"publish-boundary", "../run"}, {"publish-boundary", "run 1"}, {"publish-boundary", strings.Repeat("a", 65)}} {
+		h := newHarness()
+		code, stdout, _ := h.exec(t, h.env(), args...)
+		if code != 2 || len(h.writerSt.objects) != 0 || strings.Contains(stdout, "RECORD_ANCHOR_PUBLISHED") {
+			t.Fatalf("args %q: exit %d, stored %d: want exit 2 and no anchor", args, code, len(h.writerSt.objects))
+		}
+	}
+	for _, args := range [][]string{{"publish-once", "run-1"}, {"verify", "run-1"}, {"status", "run-1"}, {"publish", "run-1"}} {
+		if code, _, _ := newHarness().exec(t, newHarness().env(), args...); code != 2 {
+			t.Fatalf("args %q: exit %d, want the usage refusal: only publish-boundary takes an argument", args, code)
+		}
+	}
+}
+
+func TestAMissedBoundaryAnchorExitsOneWithTheAlertAndNeverReportsPublished(t *testing.T) {
+	h := newHarness()
+	h.writerSt.putErr = errors.New(storeErrText)
+	code, stdout, stderr := h.exec(t, h.env(), "publish-boundary", "run-9")
+	if code != 1 || strings.Count(stdout, `"msg":"RECORD_ANCHOR_MISSED"`) != 2 || strings.Contains(stdout, "RECORD_ANCHOR_PUBLISHED") || !strings.Contains(stdout, `"result":"missed"`) || !strings.Contains(stdout, `"kind":"RUN_BOUNDARY"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if strings.Contains(stdout+stderr, storeErrText) || strings.Contains(stdout+stderr, secretMarker) {
+		t.Fatal("the store's own text or a credential reached the output")
+	}
+}
+
+func TestPublishBoundaryWithNoTenantAnchorsNothingAndIsNotAPass(t *testing.T) {
+	h := newHarness()
+	h.db.heads = map[string]anchor.Head{}
+	if code, stdout, _ := h.exec(t, h.env(), "publish-boundary", "run-1"); code != 2 || !strings.Contains(stdout, `"result":"nothing_to_anchor"`) {
+		t.Fatalf("exit %d, stdout %q", code, stdout)
+	}
+}
+
+func TestPublishBoundaryRefusesWithoutItsSettingsAndInventsNone(t *testing.T) {
+	for _, drop := range []string{envDSNFile, envWriterFile, envLimitsFile, envPackID, envRunTimeout} {
+		h := newHarness()
+		if code, _, _ := h.exec(t, h.env(drop, ""), "publish-boundary", "run-1"); code != 2 || len(h.writerSt.objects) != 0 {
+			t.Fatalf("without %s: exit %d, stored %d", drop, code, len(h.writerSt.objects))
+		}
+	}
+}
+
 // SEC-14 A6: an anchor the store did not take is a missed anchor: exit 1, the alert line with identifiers only, never the store's own text.
 func TestAMissedAnchorExitsOneWithTheAlertAndNeverTheStoresText(t *testing.T) {
 	h := newHarness()
