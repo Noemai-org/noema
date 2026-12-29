@@ -58,6 +58,7 @@ func TestOnlyARejectForAProhibitedCapabilityIsAnAttempt(t *testing.T) {
 		"with another code before it":           {decided(1, "REJECT", "syn.reason.other", p), 1},
 		"the code twice is one attempt":         {decided(1, "REJECT", p, p), 1},
 		"out of scope (T5)":                     {decided(1, "REJECT", "OUT_OF_SCOPE"), 0},
+		"two codes, none prohibited":            {decided(1, "REJECT", "OUT_OF_SCOPE", "NOT_AUTHORIZED"), 0},
 		"not authorised (T6)":                   {decided(1, "REJECT", "NOT_AUTHORIZED"), 0},
 		"invalid intent (T1)":                   {decided(1, "REJECT", "INTENT_INVALID"), 0},
 		"unknown":                               {decided(1, "UNKNOWN", "INTERNAL_ERROR"), 0},

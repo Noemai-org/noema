@@ -10,5 +10,4 @@ manifest only, so `packs/tests/test_gwsyn_evidence.py` checks this one. No core 
 
 2026-12-10 (A1142): what the rules answer. An entry that is `APPLIED` reads SUCCESS_CONFIRMED, `FAILED` reads REJECTED_CONFIRMED, `PENDING` reads EXECUTION_OUTCOME_UNKNOWN, two different
 answers read CONTRADICTORY_STATE. A hold that is `ACTIVE` and a record whose channel was updated (`YES`) read SUCCESS_CONFIRMED, from the states the read source of noema#1482 gives. No hold
-seen, a hold `RELEASED` (the source never says it), a record `NO`, an unavailable required source and anything else read INSUFFICIENT_EVIDENCE (A1111). The pack has no connector binding and
-no adapter of its own. Tests: `python -m unittest discover -s packs/tests`.
+seen, a hold `RELEASED` (the source never says it), a record `NO`, an unavailable required source and anything else read INSUFFICIENT_EVIDENCE (A1111). Each of its three governed writes names the native `gwsyn` connector to the tier gate by `adapter_binding` (DEC-2026-12-28-gwsyn-adapter-binding); a prohibited capability has none, and the pack has no adapter of its own. Tests: `python -m unittest discover -s packs/tests`.
