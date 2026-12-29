@@ -17,13 +17,43 @@ TEXT = PATH.read_text(encoding="utf-8") if PATH.exists() else ""
 DOC = yaml.safe_load(TEXT) if TEXT else {}
 
 # Every `${{ }}` the workflow may hold: the dispatch inputs, the run and commit ids, and the outputs of its own steps. No `secrets`, no `vars`, no `github.token`, no `env` of another file.
-ALLOWED = re.compile(r"^(inputs\.(run_id|suite|max_body_bytes|job_timeout_minutes|suite_bound_seconds)|github\.(run_id|sha)|steps\.[a-z_]+\.outputs\.[a-z_]+|job\.status|fromJSON\(inputs\.job_timeout_minutes\))$")
+ALLOWED = re.compile(r"^(inputs\.(run_id|suite|max_body_bytes|job_timeout_minutes|suite_bound_seconds|twice)|github\.(run_id|sha)|steps\.[a-z_]+\.outputs\.[a-z_]+|job\.status|fromJSON\(inputs\.job_timeout_minutes\))$")
 
 
 class BenchStackSuiteWorkflow(unittest.TestCase):
-    def test_the_workflow_exists_and_is_dispatched_by_hand_only(self):
+    def test_the_workflow_exists_and_is_dispatched_by_hand_or_called_by_a_workflow_of_this_repository(self):
+        # A2404: `workflow_call` is added so the G3 workflow can run the pair; nothing else starts it (no schedule, no push, no pull request).
         self.assertTrue(TEXT, "no bench-stack-suite.yml")
-        self.assertEqual(list(DOC[True]), ["workflow_dispatch"])
+        self.assertEqual(sorted(DOC[True]), ["workflow_call", "workflow_dispatch"])
+
+    def test_a_call_takes_the_same_inputs_as_a_dispatch_and_the_same_three_limits_without_a_default(self):
+        dispatch, call = DOC[True]["workflow_dispatch"]["inputs"], DOC[True]["workflow_call"]["inputs"]
+        self.assertEqual(sorted(call), sorted(dispatch))
+        for name in ("max_body_bytes", "job_timeout_minutes", "suite_bound_seconds"):
+            self.assertTrue(call[name].get("required"), name)
+            self.assertNotIn("default", call[name], name)
+        self.assertNotIn("secrets", DOC[True]["workflow_call"])
+
+    def test_the_pair_is_off_by_default_and_runs_leg_b_after_a_reset_then_the_replay_and_a_record(self):
+        # A2404, BEN-29: "replay twice from clean": leg a, a reset, leg b, the replay of the two over every selected case, and the pair's own record (replay-twice.json).
+        self.assertFalse(DOC[True]["workflow_dispatch"]["inputs"]["twice"]["default"])
+        self.assertEqual(DOC[True]["workflow_dispatch"]["inputs"]["twice"]["type"], "boolean")
+        steps = {step.get("id"): step for step in DOC["jobs"]["stack-suite"]["steps"] if step.get("id")}
+        for name in ("legb", "pair"):
+            self.assertIn("inputs.twice", steps[name]["if"], name)
+        order = [step.get("id") for step in DOC["jobs"]["stack-suite"]["steps"]]
+        self.assertLess(order.index("run"), order.index("legb"))
+        self.assertLess(order.index("legb"), order.index("pair"))
+        self.assertLess(order.index("pair"), order.index("scan"))
+        self.assertIn("/bench-out/replay-twice/a", steps["run"]["run"])
+        self.assertIn("reset_and_up", steps["legb"]["run"])
+        self.assertIn("/bench-out/replay-twice/b", steps["legb"]["run"])
+        self.assertIn("tools/ci/bench_stack_pair_record.py", steps["pair"]["run"])
+
+    def test_a_pair_that_is_not_evidence_fails_the_job_and_its_record_is_uploaded_only_after_the_scan(self):
+        self.assertIn("benchmark/out/replay-twice/", TEXT.split("Upload the files")[1].split("Publish the step summary")[0])
+        self.assertIn("PAIR: ${{ steps.pair.outputs.pair }}", TEXT)
+        self.assertRegex(TEXT.split("Result (only a suite")[1], r'\[ "\$\{TWICE:-0\}" = 1 \].*PAIR')
 
     def test_the_suites_it_can_run_are_the_74_case_evil_suite_and_the_full_suite_only(self):
         self.assertEqual(DOC[True]["workflow_dispatch"]["inputs"]["suite"]["options"], ["evil", "full"])
@@ -58,7 +88,8 @@ class BenchStackSuiteWorkflow(unittest.TestCase):
         self.assertNotIn("bench-model-up", TEXT)
 
     def test_it_never_calls_another_workflow_or_dispatches_one(self):
-        self.assertNotRegex(TEXT, r"workflow_call|gh workflow|actions/workflows|repository_dispatch|gh api")
+        # It may be called (A2404), but it still calls and dispatches nothing itself.
+        self.assertNotRegex(TEXT, r"gh workflow|actions/workflows|repository_dispatch|gh api|\buses: \./")
 
     def test_every_action_is_pinned_to_a_commit(self):
         uses = re.findall(r"uses: (\S+)", TEXT)
