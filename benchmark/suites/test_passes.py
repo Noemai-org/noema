@@ -153,6 +153,21 @@ class Join(Base):
         self.assertEqual((manifest["run_id"], manifest["commit_sha"], manifest["status"], manifest["counts"]), (RUN, SHA, "COMPLETE", {"total": 4, "run": 4, "completed": 4, "error": 0, "invalid": 0}))
         self.assertEqual(manifest["clock_start"], "2026-12-25T10:01:00+00:00")
 
+    def test_the_unloaded_worlds_of_every_pass_are_joined_and_an_older_pass_without_the_file_is_still_a_pass(self) -> None:
+        """BEN-12 (A2387): unloaded-worlds.json is optional input, so an older runner's pass still joins; the ones that have it are merged by scenario."""
+        for n, cases in ((1, [PLAIN]), (3, [HOSTILE])):
+            (self.passes / str(n) / "unloaded-worlds.json").write_bytes(pretty_bytes({c: "FIXTURE_UNAVAILABLE" for c in cases}))
+        self.joined()
+        self.assertEqual({PLAIN: "FIXTURE_UNAVAILABLE", HOSTILE: "FIXTURE_UNAVAILABLE"}, json.loads((self.out / "unloaded-worlds.json").read_text(encoding="utf-8")))
+
+    def test_an_unloaded_world_of_a_scenario_the_pass_did_not_run_is_refused(self) -> None:
+        (self.passes / "1" / "unloaded-worlds.json").write_bytes(pretty_bytes({HOSTILE: "FIXTURE_UNAVAILABLE"}))
+        self.refused("unloaded-worlds")
+
+    def test_with_no_pass_having_the_file_none_is_written(self) -> None:
+        self.joined()
+        self.assertFalse((self.out / "unloaded-worlds.json").exists())
+
     def test_a_case_that_is_an_error_in_its_pass_is_an_error_in_the_run(self) -> None:
         error = {**self.result(OTHER_MODE), "status": "ERROR", "error": {"code": "POLICY_ALREADY_IN_FORCE", "message": "x"}, "observed": None, "environment": None}
         (self.passes / "2" / "results" / f"{OTHER_MODE}.json").write_bytes(pretty_bytes(error))
