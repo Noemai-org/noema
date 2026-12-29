@@ -38,6 +38,12 @@ func newMetricsRig(t *testing.T) *metricsRig {
 	t.Helper()
 	ca := newTestCA(t, "synthetic-metrics-ca")
 	crt, key := ca.issue(t, "core-metrics", true)
+	return newMetricsRigWith(t, ca, crt, key)
+}
+
+// newMetricsRigWith is the rig for a CA and the server's certificate and key that the caller made.
+func newMetricsRigWith(t *testing.T, ca testCA, crt, key []byte) *metricsRig {
+	t.Helper()
 	files := writeMTLS(t, crt, key, ca.pem)
 	o, err := newObsMetrics(clock.NewManual(obsStart))
 	if err != nil {

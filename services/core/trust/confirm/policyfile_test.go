@@ -14,7 +14,7 @@ import (
 const goodPolicyDoc = `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic","max_age_seconds":300,"allowed_amr":["hwk","otp"],"possession_amr":["hwk"]}`
 
 func TestAPolicyDocumentIsReadFromThePacksBytes(t *testing.T) {
-	pol, err := confirm.LoadEvidencePolicy(map[string][]byte{"limits/approval_evidence.json": []byte(goodPolicyDoc)}, "limits/approval_evidence.json", "fin")
+	pol, err := confirm.LoadEvidencePolicy(map[string][]byte{"limits/approval_evidence.json": []byte(goodPolicyDoc)}, "limits/approval_evidence.json", "fin", 86400)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestNoDocumentIsAPolicyThatRefusesEveryApproval(t *testing.T) {
 		files map[string][]byte
 		path  string
 	}{{"no path named", map[string][]byte{}, ""}, {"a path the manifest does not pin", map[string][]byte{}, "limits/approval_evidence.json"}, {"no files", nil, "limits/approval_evidence.json"}} {
-		pol, err := confirm.LoadEvidencePolicy(c.files, c.path, "fin")
+		pol, err := confirm.LoadEvidencePolicy(c.files, c.path, "fin", 86400)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -55,7 +55,7 @@ func TestADocumentThatIsPresentButCannotBeReadIsAnError(t *testing.T) {
 		"a wrong schema version":          `{"schema_version":"2.0","pack_id":"fin","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`,
 	}
 	for name, doc := range bad {
-		pol, err := confirm.LoadEvidencePolicy(map[string][]byte{"p": []byte(doc)}, "p", "fin")
+		pol, err := confirm.LoadEvidencePolicy(map[string][]byte{"p": []byte(doc)}, "p", "fin", 86400)
 		if err == nil {
 			t.Errorf("%s: loaded %+v", name, pol)
 		}
