@@ -44,6 +44,7 @@ class Route:
 
     def close(self) -> None:
         self.server.shutdown()
+        self.server.server_close()
 
 
 class Post(unittest.TestCase):
@@ -70,7 +71,7 @@ class Post(unittest.TestCase):
     def test_a_signed_record_or_file_is_refused_before_anything_is_sent(self) -> None:
         r = self.route([200])
         a = doc()
-        a["results"][1]["record"]["sig"] = {"key_id": "qualification.hmac.1", "value": "00"}
+        a["results"][1]["record"]["sig"] = {"key_id": "legacy.hmac.1", "value": "00"}
         b = doc()
         b["signed"] = True
         c = doc()
@@ -124,8 +125,14 @@ class Post(unittest.TestCase):
 
     def test_the_driver_holds_no_key_and_imports_no_signing_code(self) -> None:  # INV-29
         import ast
-        tree = ast.parse(open(post_gwsyn.__file__, encoding="utf-8").read())
-        imported = {n.module.split(".")[0] if isinstance(n, ast.ImportFrom) and n.module else a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in (n.names if isinstance(n, ast.Import) else [n])}
+        with open(post_gwsyn.__file__, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        imported: set[str] = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                imported.update(a.name.split(".")[0] for a in n.names)
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                imported.add(n.module.split(".")[0])
         self.assertFalse(imported & {"hashlib", "hmac", "secrets", "os", "cryptography", "nacl", "ssl"}, imported)
 
 
