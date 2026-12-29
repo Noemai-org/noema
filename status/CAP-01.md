@@ -303,3 +303,21 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1830.
 - Files to read first: the green commit above.
+
+# Session 2026-12-28 · CAP-01 · fold into main (HO)
+
+## Session summary
+- What changed (PR links): [noema#1548](https://github.com/Noemai-org/noema/pull/1548) now carries one file against `main`: `cmd/core/cap01_circuits_broken_limits_test.go`. Its code change is dropped: `main`'s `circuitLimitsOf` already refuses an execution-limits file that does not load (SR's finding).
+- Why: the test is the regression case for EL's finding 3 and `main` lacked it.
+- Risks, and how they are contained: none in code (test only). Retargeted from the merged base of [noema#1568](https://github.com/Noemai-org/noema/pull/1568) to `main` (A941).
+- Tests added (REQ-CAP-001; INV-07): `TestCAP01ABrokenExecutionLimitsFileIsRefusedNotSkipped`, `TestCAP01ABrokenExecutionLimitsFileIsRefusedAndAnotherKindIsNot`.
+- Attack (AGENTS section 12): hand mutant on `main`'s code, the load error turned into `continue` (the skip): both tests go red; restored, both pass. Wrong-kind file: the second test shows a limits file of another kind is still skipped. The check is on the file's name and content, not the pack.
+- Regression cases added: the two tests above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge this PR.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/compose_circuits.go`.
+- Do not touch: `compose_circuits.go` in this PR (it is `main`'s).
