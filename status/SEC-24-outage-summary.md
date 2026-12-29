@@ -157,3 +157,18 @@ Also tried: a group-writable login file and a symlinked one (both refused), a tr
 ## Pre-work for the next agent
 - Exact next step: a `deploy/` PR that mounts the `orchestrator_rw__<tenant>` login file at a path and sets `NOEMA_SIGNING_OUTAGE_DSN_DIR` and `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS=10000` on the core only.
 - Do not touch: migration 0237 here (it lives in #1797).
+
+---
+
+# Session 2026-12-29 · SEC-24 (deploy wiring of the tracker; A2381, A2401)
+
+## Session summary
+- Built (new branch `feat/SEC-24-tracker-deploy`, stacked on `feat/SEC-24-tracker-compose`): the bench core gets `NOEMA_SIGNING_OUTAGE_DSN_DIR=/run/orchestrator-dsn` and `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS=10000` in `deploy/compose/bench-stack.yml`, both in `BENCH_CORE_SETTINGS` of `netcheck/profiles.py`.
+- Decision: no new login. The tracker must run as the tenant's own `orchestrator_rw__<tenant>` login (the core refuses any other), and `init.sh` and `trust-dsn-init` already make that login per tenant and write it to the `orchestrator_dsns` volume, which only the core (and the bench-only memory writer overlay) mounts read-only. A second login would only add a second pool of the same role. `init.sh` is unchanged.
+- New rule `signing_outage_problems`: any service but the core naming a `NOEMA_SIGNING_OUTAGE_*` setting is refused (INV-29); the existing DSN-volume rule refuses the model any `orchestrator_dsns` mount.
+- Tests (red `18076076b`, then green): `TheSigningOutageTrackerWiring` in `netcheck/test_profiles.py` (pinned values, only `bench-stack.yml` carries them, directory equals the orchestrator one, resolved bench is clean, model/ui/runner/postgres naming either setting is found, model mount of the login volume is found, timeout changed or dropped is found, directory pointing at another power's login is found, writable login mount is found) plus 8 self-test mutants in `profiles.py`.
+- Attack: a model-service mount or setting (refused), a writable or other-power login directory (refused), the timeout changed (refused: a number changes by ruling), a world-readable key file (the mode 0400 check is the core's checked reader, `TestTheTrackerRefusesALooseModeFile...` in #2020; the volume is written 0400 by `trust-dsn-init`, tested in `trust-dsn/test_init.py`). Not tested here: a running stack (no Docker daemon in this environment).
+- Values: the timeout 10000 is A2401's (Architect-approved), SYNTHETIC; no secret added.
+
+## Pre-work for the next agent
+- Exact next step: SR read of `deploy/`; none for the deployment.

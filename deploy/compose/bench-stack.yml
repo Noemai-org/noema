@@ -194,6 +194,10 @@ services:
       # lifetime must not exceed the record lifetime. NOEMA_WRITE_SWAP_DECISIONS is a test-only switch and is never a Compose setting.
       NOEMA_RECORD_READ_DSN_DIR: /run/record-read-dsn
       NOEMA_ORCHESTRATOR_DSN_DIR: /run/orchestrator-dsn
+      # SEC-24, A2401: the signing-outage tracker runs as the tenant's own orchestrator login, the same per-tenant file mounted above (read-only, mode 0400, owner 65532); no other login or volume. The timeout is the
+      # Architect's value (10 s), SYNTHETIC bench configuration with no default in code. The model service names neither (INV-29; netcheck/profiles.py).
+      NOEMA_SIGNING_OUTAGE_DSN_DIR: /run/orchestrator-dsn
+      NOEMA_SIGNING_OUTAGE_TIMEOUT_MS: "10000"
       NOEMA_EDGE_DSN_DIR: /run/edge-dsn
       NOEMA_ORCHESTRATOR_KEY_DIR: /run/orchestrator-keys
       NOEMA_EDGE_KEY_DIR: /run/edge-keys

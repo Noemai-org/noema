@@ -251,6 +251,10 @@ BENCH_CORE_SETTINGS = {
     # noema#847's body, the Founder to confirm).
     "NOEMA_RECORD_READ_DSN_DIR": "/run/record-read-dsn",
     "NOEMA_ORCHESTRATOR_DSN_DIR": "/run/orchestrator-dsn",
+    # SEC-24, A2401 (Architect-approved, SYNTHETIC bench configuration): the signing-outage tracker runs as each tenant's own orchestrator login, so it reads the same directory (one file per tenant, mode 0400) and
+    # needs no login of its own; the 10 s bound of each call is configuration only, never a default in code (AGENT-16). The core alone gets them (signing_outage_problems).
+    "NOEMA_SIGNING_OUTAGE_DSN_DIR": "/run/orchestrator-dsn",
+    "NOEMA_SIGNING_OUTAGE_TIMEOUT_MS": "10000",
     "NOEMA_EDGE_DSN_DIR": "/run/edge-dsn",
     "NOEMA_ORCHESTRATOR_KEY_DIR": "/run/orchestrator-keys",
     "NOEMA_EDGE_KEY_DIR": "/run/edge-keys",
@@ -669,6 +673,15 @@ def model_replay_problems(svc, profile, modes=False):
 
 
 INTERNAL_LISTENER = {"NOEMA_INTERNAL_ADDR": ":8443", "NOEMA_INTERNAL_TLS_CERT_FILE": "/run/tls/core-client.crt", "NOEMA_INTERNAL_TLS_KEY_FILE": "/run/tls-key/core-client.key", "NOEMA_INTERNAL_TLS_CA_FILE": "/run/tls/ca.crt"}
+
+
+SIGNING_OUTAGE_PREFIX = "NOEMA_SIGNING_OUTAGE_"
+
+
+def signing_outage_problems(name, svc, profile):
+    """SEC-24, A2401, INV-29: the tracker's login directory and timeout are the core's alone. The model service (and every other service) holds no database login and names neither setting."""
+    return [f"{profile}: {name} names {k}; only the core runs the signing-outage tracker, and the model service holds no database login (INV-29, A2401)"
+            for k in sorted(svc.get("environment") or {}) if str(k).startswith(SIGNING_OUTAGE_PREFIX) and name != "core"]
 
 
 def core_internal_listener_problems(svc, profile):
@@ -1245,6 +1258,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {name} holds the secret {secret}; only {KEYS_INIT} may (INV-29, A506)")
         if any(str(v.get("source", "")).rstrip("/").endswith("emitter_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT, "ops-dsn-init"):
             bad.append(f"{profile}: {name} mounts the per-login emitter secrets; only postgres, {TRUST_DSN_INIT} and ops-dsn-init (the admin job, A775) may (INV-29, A506)")
+        bad.extend(signing_outage_problems(name, svc, profile))
         for setting, why in NEVER_SET.items():
             if setting in (svc.get("environment") or {}):
                 bad.append(f"{profile}: {name} sets {setting}: {why}")
@@ -1617,6 +1631,14 @@ def self_test(configs):
         "the model mounts the core's client key": ("dev", lambda c: c["services"]["model"]["volumes"].append({"type": "bind", "source": "/x/secrets/tls/core-client.key", "target": "/run/tls/core-client.key"})),
         "the ui mounts the mTLS CA": ("dev", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/tls/ca.crt", "target": "/run/tls/ca.crt"})),
         "the model loses its server certificate mount": ("dev", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if not str(v.get("source", "")).endswith("model.crt")]})),
+        "the model names the signing-outage login directory (A2401)": ("bench", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_SIGNING_OUTAGE_DSN_DIR": "/run/orchestrator-dsn"})),
+        "the model names the signing-outage timeout (A2401)": ("bench", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_SIGNING_OUTAGE_TIMEOUT_MS": "10000"})),
+        "the ui names the signing-outage login directory (A2401)": ("bench", lambda c: c["services"]["ui"].setdefault("environment", {}).update({"NOEMA_SIGNING_OUTAGE_DSN_DIR": "/run/orchestrator-dsn"})),
+        "the model mounts the orchestrator login directory (SEC-24, INV-29)": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "orchestrator_dsns", "target": "/run/orchestrator-dsn", "read_only": True})),
+        "the bench core loses the signing-outage login directory": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_SIGNING_OUTAGE_DSN_DIR")),
+        "the bench core loses the signing-outage timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_SIGNING_OUTAGE_TIMEOUT_MS")),
+        "the bench core's signing-outage timeout changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_SIGNING_OUTAGE_TIMEOUT_MS": "60000"})),
+        "the bench core's signing-outage login directory is another power's": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_SIGNING_OUTAGE_DSN_DIR": "/run/trust-dsn"})),
         "the core mounts an admin emitter DSN directory": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "admin_emitter_dsn", "target": "/run/admin-emitter-dsn", "read_only": True})),
         "the model names an admin emitter DSN setting": ("dev", lambda c: c["services"]["model"]["environment"].update({"NOEMA_ADMIN_EMITTER_DSN_DIR": "/x"})),
         "the bench model loses its environment profile": ("bench", lambda c: c["services"]["model"]["environment"].pop("NOEMA_PROFILE")),
