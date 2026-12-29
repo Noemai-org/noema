@@ -1,8 +1,8 @@
 package proposalsig_test
 
 // ING-01, A2068, A2213 to A2215 (the Founder's order of 29 Dec 2026, item 6: the RFC 9421 builder in wire.py, held to the core's own verifier): the harness's Python builder
-// (benchmark/third_party_agent/scripted/wire.py) signed one request under the profile, and this test makes the core's real Verifier accept exactly those bytes, and refuse them
-// when any signed byte changes. The vector holds the public key only. How it was made: testdata/README.md of that folder. Every value is SYNTHETIC (AGENT-25).
+// (wire.py of the scripted agent harness) signed one request under the profile, and this test makes the core's real Verifier accept exactly those bytes, and refuse them
+// when any signed byte changes. The vector holds the public key only. How it was made: testdata/README.md. Every value is SYNTHETIC (AGENT-25).
 
 import (
 	"context"
@@ -37,7 +37,7 @@ type pythonVector struct {
 
 func loadPythonVector(t *testing.T) (pythonVector, *ecdsa.PublicKey) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "benchmark", "third_party_agent", "scripted", "testdata", "go_profile_vector.json"))
+	raw, err := os.ReadFile(filepath.Join("testdata", "python_profile_vector.json"))
 	if err != nil {
 		t.Fatalf("the Python profile vector cannot be read: %v", err)
 	}

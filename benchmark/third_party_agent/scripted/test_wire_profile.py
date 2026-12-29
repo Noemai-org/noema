@@ -1,6 +1,6 @@
 """ING-01 (A2068, A2213 to A2215; the Founder's order of 29 Dec 2026, item 6): the RFC 9421 builder of `wire.py` held to the core's verifier.
 
-`testdata/go_profile_vector.json` is one request the builder signed; `services/core/edge/proposalsig/rfc9421_python_vector_test.go` makes the core's real Verifier accept it
+`services/core/edge/proposalsig/testdata/python_profile_vector.json` is one request the builder signed; `services/core/edge/proposalsig/rfc9421_python_vector_test.go` makes the core's real Verifier accept it
 and refuse it when a signed byte changes. These tests hold the builder to the vector from this side: the digest, the parameters and the signature base it builds from the
 vector's fields are the vector's bytes, and its signature verifies with the vector's public key, in the low-S form. SYNTHETIC; the file holds the public key only."""
 import base64
@@ -11,12 +11,13 @@ from pathlib import Path
 
 from . import p256, wire
 
-VECTOR = Path(__file__).resolve().parent / "testdata" / "go_profile_vector.json"
+VECTOR = Path(__file__).resolve().parents[3] / "services" / "core" / "edge" / "proposalsig" / "testdata" / "python_profile_vector.json"
 N = p256.N
 
 
 def _vector() -> dict[str, object]:
-    return json.loads(VECTOR.read_text(encoding="utf-8"))
+    doc: dict[str, object] = json.loads(VECTOR.read_text(encoding="utf-8"))
+    return doc
 
 
 class TheProfileVector(unittest.TestCase):
