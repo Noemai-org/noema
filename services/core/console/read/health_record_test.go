@@ -48,3 +48,31 @@ func TestTheHealthReadCarriesTheNewestStoredVerificationOfTheLoginsOwnTenant(t *
 		t.Errorf("B reads %+v, want its own ERROR result with no matched anchor", b.Verification)
 	}
 }
+
+func TestTheHealthReadCarriesHowManyFindingsACorrectionVoidedFromTheNewestResultByIdOnly(t *testing.T) { // REQ-AUD-005, INV-12: a voided anchor was read and is no finding
+	w := newHealthWorld(t)
+	run := func(tenant, at string, anchors, findings, voided int) {
+		t.Helper()
+		if _, err := w.admin.Exec(ctx(t), `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, anchor_voided)
+			VALUES ($1,$2::timestamptz,'OK',10,'OK',$3,$4,$5)`, tenant, at, anchors, findings, voided); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(tenantA, "2026-12-26T08:00:00Z", 5, 0, 3)
+	run(tenantA, "2026-12-25T08:00:00Z", 4, 0, 1) // the newest by id, stamped earlier
+	run(tenantB, "2026-12-26T08:30:00Z", 2, 0, 2)
+	a, err := w.console[tenantA].Health(ctx(t), w.clk, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Verification == nil || a.Verification.Voided != 1 || a.Verification.AnchorsRead != 4 {
+		t.Errorf("A reads %+v, want the voided count of the newest result by id (1 of 4 read)", a.Verification)
+	}
+	b, err := w.console[tenantB].Health(ctx(t), w.clk, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Verification == nil || b.Verification.Voided != 2 {
+		t.Errorf("B reads %+v, want only its own 2", b.Verification)
+	}
+}

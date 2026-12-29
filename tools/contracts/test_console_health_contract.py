@@ -29,7 +29,7 @@ METRICS = json.loads((ROOT / "docs" / "design" / "console-metrics.v1.json").read
 SECTIONS = {"connectors": "health.connectors", "ai_providers": "health.ai_providers", "voice_providers": "health.voice_providers", "delivery_channels": "health.delivery_channels",
             "record_verification": "health.record_verification", "anchoring": "health.anchoring", "keys": "health.key_status", "alerts": "health.alerts"}
 NO_SOURCE_SECTIONS = ["voice_providers", "delivery_channels", "alerts"]
-RECORD_SECTIONS = {"record_verification": {"verified_at", "age", "chain", "events_checked"}, "anchoring": {"anchor", "anchors_read", "findings", "newest_matched_at"}}
+RECORD_SECTIONS = {"record_verification": {"verified_at", "age", "chain", "events_checked"}, "anchoring": {"anchor", "anchors_read", "findings", "voided", "newest_matched_at"}}
 
 
 def schema():
@@ -139,6 +139,16 @@ class MissingDataIsNeverZero(unittest.TestCase):
                 self.assertEqual(sec["properties"]["source"], {"const": "STORED_RECORDS"})
                 for member in members:
                     self.assertIn({"type": "null"}, sec["properties"][member]["oneOf"], member)
+
+    def test_the_voided_count_is_an_integer_when_shown_and_null_when_there_is_no_result(self):
+        # REC-07 (migration 0239): how many findings of the newest result a verified correction voided; a stored zero is a zero, and no stored result is NO_DATA with the member null
+        sec = resolve(schema()["properties"]["anchoring"])
+        self.assertIn("voided", sec["required"])
+        self.assertEqual(sec["properties"]["voided"]["oneOf"][0], {"type": "integer", "minimum": 0, "maximum": 9007199254740991})
+        shown = {"metric_id": "health.anchoring", "title": "x", "definition": "x", "status": "SHOWN", "source": "STORED_RECORDS", "text": "x", "anchor": "OK", "anchors_read": 3, "findings": 0, "voided": None, "newest_matched_at": None}
+        self.assertTrue(errors({**load_strict(FIXTURES / "valid" / NAME / "all_shown.json"), "anchoring": shown}), "a shown section with no voided count is refused")
+        nodata = {**shown, "status": "NO_DATA", "anchor": None, "anchors_read": None, "findings": None, "voided": 2}
+        self.assertTrue(errors({**load_strict(FIXTURES / "valid" / NAME / "no_data.json"), "anchoring": nodata}), "a section with no result and a voided count is refused")
 
     def test_the_record_sections_never_say_the_record_is_current(self):
         # a stored result says what was seen at a time; "current" is a tolerance the platform sets with no default, so no member or enum word says it

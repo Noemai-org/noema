@@ -94,3 +94,49 @@ func TestAResultStampedAfterTheClockHasAgeZero(t *testing.T) { // clock skew: th
 		t.Errorf("age %+v, want zero seconds", h.RecordVerification.Age)
 	}
 }
+
+func TestTheAnchoringSectionSaysHowManyWrongAnchorsACorrectionVoidedAsANumberOrNoData(t *testing.T) { // REQ-AUD-005, AGENT-21
+	r, fh := healthRig(t)
+	hl := fullHealth()
+	hl.Verification = verified("OK", "OK", 3, 0, nil)
+	hl.Verification.Voided = 2
+	fh.set(hl, nil)
+	h, _ := getHealth(t, signedIn(t, r, "ops-person"))
+	a := h.Anchoring
+	if a.Voided == nil || *a.Voided != 2 || !strings.Contains(strings.ToLower(string(a.Text)), "corrected") || a.Findings == nil || *a.Findings != 0 {
+		t.Errorf("anchoring %+v / %q: want 2 voided by a correction, said in words, and no finding", a, a.Text)
+	}
+	hl.Verification.Voided = 0
+	fh.set(hl, nil)
+	h, _ = getHealth(t, signedIn(t, r, "ops-person"))
+	if h.Anchoring.Voided == nil || *h.Anchoring.Voided != 0 || strings.Contains(strings.ToLower(string(h.Anchoring.Text)), "corrected") {
+		t.Errorf("a stored zero is a zero and says nothing of a correction: %+v / %q", h.Anchoring, h.Anchoring.Text)
+	}
+	fh.set(fullHealth(), nil) // no stored result: no data, no number
+	h, _ = getHealth(t, signedIn(t, r, "ops-person"))
+	if h.Anchoring.Status != "NO_DATA" || h.Anchoring.Voided != nil {
+		t.Errorf("no stored result must hold no voided count: %+v", h.Anchoring)
+	}
+}
+
+func TestAVoidedCountThePageCannotSayIsUnavailableNeverShown(t *testing.T) { // the rules of migration 0239: a voided anchor was read and is no finding; a run that checked none voided none
+	for name, vr := range map[string]*read.HealthVerification{
+		"a negative count":                    withVoided(verified("OK", "OK", 3, 0, nil), -1),
+		"more voided than read":               withVoided(verified("OK", "OK", 3, 0, nil), 4),
+		"voided and findings beyond the read": withVoided(verified("BREAK", "FINDINGS", 3, 2, nil), 2),
+		"voided on a run that checked none":   withVoided(verified("OK", "NOT_CHECKED", 0, 0, nil), 1),
+	} {
+		r, fh := healthRig(t)
+		hl := fullHealth()
+		hl.Verification = vr
+		fh.set(hl, nil)
+		if res := signedIn(t, r, "ops-person").get("/console/v1/health"); res.StatusCode == 200 {
+			t.Errorf("%s: the page showed it", name)
+		}
+	}
+}
+
+func withVoided(v *read.HealthVerification, n int64) *read.HealthVerification {
+	v.Voided = n
+	return v
+}
