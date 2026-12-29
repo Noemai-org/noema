@@ -92,6 +92,8 @@ func plantDashboardSet(t *testing.T, w *world, s *seeds) {
 			return s.trust[tenant]
 		case emitter == "admin":
 			return s.admin[tenant]
+		case emitter == "" && group == "orchestrator_rw":
+			return w.orchestratorLogin(t, tenant) // made once in a database: the health seeds that follow use this one, and do not make a second
 		}
 		return nil
 	}
