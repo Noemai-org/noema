@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
@@ -80,16 +80,16 @@ type RecipientMatcher interface {
 // PartyHistory says whether the principal has dealt with a party before. Like the matcher, it is given the name and returns nothing of it (A676). How far back "before" reaches is the
 // implementation's configuration; this package holds no window.
 type PartyHistory interface {
-	Known(ctx context.Context, scope adapters.Scope, name string) (bool, error)
+	Known(ctx context.Context, scope finread.Scope, name string) (bool, error)
 }
 
 // Config is everything the reader needs; nothing has a default (AGENT-16). Parties may be nil: the field of the party-known role is then left out and scores nothing.
 type Config struct {
 	Parties      PartyHistory
-	Source       adapters.Transactions // the principal-scoped candidate search
-	Matcher      RecipientMatcher      // the recipient match, computed in core from the request's counterparty_surface
-	ReadTimeout  time.Duration         // the deadline of the search; from configuration, zero refuses
-	ResourceKind string                // the pack's <vertical>.<kind> of the resource this reader serves
+	Source       finread.Transactions // the principal-scoped candidate search
+	Matcher      RecipientMatcher     // the recipient match, computed in core from the request's counterparty_surface
+	ReadTimeout  time.Duration        // the deadline of the search; from configuration, zero refuses
+	ResourceKind string               // the pack's <vertical>.<kind> of the resource this reader serves
 	// Unbounded is set only when the pack marks the resource kind `time_bounded: false` (A1184); the reader then answers ReadUnbounded. The zero value is time-bounded.
 	Unbounded bool
 	// Fields is the pack's candidate table: which field each value the source returns fills, by its role (A1108). This reader holds no field's name.
@@ -181,7 +181,7 @@ func (r Reader) answer(ctx context.Context, req contracts.CandidatesRequestV2, o
 
 // parties adds, to each candidate, whether the principal has dealt with its party before, when the pack has a field of that role and there is a source for it. It runs under the read's
 // deadline. A source that fails refuses the whole answer, never a "no": its own error is dropped, because it may hold the name.
-func (r Reader) parties(ctx context.Context, scope adapters.Scope, req contracts.CandidatesRequestV2, rows []adapters.Candidate, out []contracts.CandidatesResponseV3Candidate) error {
+func (r Reader) parties(ctx context.Context, scope finread.Scope, req contracts.CandidatesRequestV2, rows []finread.Candidate, out []contracts.CandidatesResponseV3Candidate) error {
 	key, ok := r.cfg.Fields.Key(sourceread.RolePartyKnown)
 	if !ok || r.cfg.Parties == nil {
 		return nil
@@ -206,7 +206,7 @@ func (r Reader) parties(ctx context.Context, scope adapters.Scope, req contracts
 
 // search is a request turned into what the source is asked and what the rows are then held to.
 type search struct {
-	query   adapters.TransactionQuery
+	query   finread.TransactionQuery
 	surface *string           // the words said about the other party, for the name match
 	equals  map[string]string // field key to the value a row must have
 	nothing bool              // the quantity range matches no row
@@ -214,13 +214,13 @@ type search struct {
 
 // query checks the request and builds the search. Every filter is on a field of the pack's table, of the kind the table gives it, and its role says what it filters; one this reader cannot
 // apply is a refusal, never ignored. No window, no read (REQ-AMB-002), unless the search is open: then a window is not taken at all (A1184).
-func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, adapters.Scope, error) {
-	bad := func() (search, adapters.Scope, error) { return search{}, adapters.Scope{}, refuse(ErrRequest, nil) }
+func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, finread.Scope, error) {
+	bad := func() (search, finread.Scope, error) { return search{}, finread.Scope{}, refuse(ErrRequest, nil) }
 	if !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) ||
 		!correlRe.MatchString(string(req.CorrelationId)) || req.ResourceKind != r.cfg.ResourceKind {
 		return bad()
 	}
-	s := search{query: adapters.TransactionQuery{Limit: MaxCandidates + 1}, equals: map[string]string{}}
+	s := search{query: finread.TransactionQuery{Limit: MaxCandidates + 1}, equals: map[string]string{}}
 	windowed := false
 	for key, raw := range req.Filters {
 		f, ok := r.cfg.Fields.Field(key)
@@ -271,7 +271,7 @@ func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, ada
 	if !(windowed || open) || s.query.Validate() != nil {
 		return bad()
 	}
-	return s, adapters.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
+	return s, finread.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
 }
 
 // window reports two UTC instants of the contract's shape, the first not after the second.
@@ -287,7 +287,7 @@ func window(from, to string) bool {
 // shape turns the rows into candidates, newest first, ties on the candidate id, and numbers the counterparties in that order. A name is used for two things inside this function and for nothing
 // else: the name match, which is computed here, and the equality of two names after normalisation, which decides with the source's suffix whether two candidates share an ordinal (partyNumbers). Neither
 // puts any of it in the answer.
-func (r Reader) shape(req contracts.CandidatesRequestV2, s search, rows []adapters.Candidate) ([]contracts.CandidatesResponseV3Candidate, error) {
+func (r Reader) shape(req contracts.CandidatesRequestV2, s search, rows []finread.Candidate) ([]contracts.CandidatesResponseV3Candidate, error) {
 	out := make([]contracts.CandidatesResponseV3Candidate, 0, len(rows))
 	seen := make(map[string]bool, len(rows))
 	times := make(map[string]time.Time, len(rows))
@@ -344,7 +344,7 @@ func textAttribute(key, value string) contracts.CandidatesResponseV3Attribute {
 func normalName(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
 // candidate fills the pack's fields from one row, each by its role. The ordinal is added by the caller, which knows the order. A field of a role the source has no value for is left out.
-func (r Reader) candidate(req contracts.CandidatesRequestV2, surface *string, c adapters.Candidate) (contracts.CandidatesResponseV3Candidate, time.Time, error) {
+func (r Reader) candidate(req contracts.CandidatesRequestV2, surface *string, c finread.Candidate) (contracts.CandidatesResponseV3Candidate, time.Time, error) {
 	var zero contracts.CandidatesResponseV3Candidate
 	if err := c.Validate(); err != nil || !refTailRe.MatchString(c.TransactionRef) || !r.moneyOK(c.AmountMinor, c.Currency) {
 		return zero, time.Time{}, ErrMalformed

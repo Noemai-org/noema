@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
@@ -20,10 +20,10 @@ import (
 type partiesFake struct {
 	known  string
 	err    error
-	scopes []adapters.Scope
+	scopes []finread.Scope
 }
 
-func (p *partiesFake) Known(_ context.Context, scope adapters.Scope, name string) (bool, error) {
+func (p *partiesFake) Known(_ context.Context, scope finread.Scope, name string) (bool, error) {
 	p.scopes = append(p.scopes, scope)
 	return name == p.known, p.err
 }

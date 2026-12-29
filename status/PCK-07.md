@@ -186,3 +186,19 @@ State: PR open; see the session section below.
 ## Pre-work for the next agent
 - Exact next step: B2 of PCK-07 (the generic ports in package `ports`), stacked on this PR.
 - Do not touch: `integration-contract.v1.json` and `.v2.json` (bytes are pinned).
+
+# Session 2026-12-29 · PCK-07 · B2: the generic ports, and the banking read model out of the port layer (HO)
+
+## Session summary
+- What changed: new package `services/core/ports` (A1052): `SourceReader` (alias of `platform/sourceread.Reader`, A1083), `ActionConnector` (one apply of action-connector.v1) and `TargetRecordReader` (`ReadState`, `FindEffect`); `execution/bridge.Applier` is now an alias of `ports.ActionConnector`. Then, one mechanical commit, the package `adapters` (`fin.go`, `readerror.go`, `sourceread_bridge.go`, `tushe_log.go` and their tests) moved with `git mv` to `adapters/finread`: package name `finread`, 29 importers say `finread.X` where they said `adapters.X`, no line of logic edited. `adapters/` keeps `doc.go`, the README and `no_case_system_test.go`.
+- Why: A1052 takes the payments types out of the core's port layer. A file directly in `adapters/` is scanned by the neutrality guard and counted; a file in `adapters/<target>/` is a connector's and is not. The baseline shrank by 25 lines (only lowered, `--write-baseline`).
+- Tests (REQ-CAP-002, REQ-CAP-007, REQ-NFR-006; INV-14): `ports/ports_test.go` first, seen not to build before `ports.go` existed; it pins that `connectorsdk.Connector` satisfies both ports, that the bridge's port and the ports' are one type, and that one call of each port reaches one operation. The moved tests ran unchanged.
+- Checked at this head, locally: `go vet ./...` clean; `go test` over `adapters/...`, `evidence/...`, `execution/...`, `platform/...`, `ports/...` all ok; `gofmt` clean; neutrality guard and `guards.sh` OK. Full CI not read.
+- Hand mutants: the ports are interface shapes, so a mutant (drop `FindEffect` or change `Apply`'s type) fails to compile in `ports_test.go` and in `connectorsdk`; no runtime mutant applies. The move is checked by the compiler and by the moved tests.
+- Not done, said plainly: the core's evidence layer (`evidence/portread`, `evidence/layer`, `evidence/candidates_api`) still imports `adapters/finread`: B3 moves it onto the sources the pack declares. `finread` is a name I chose for the target directory (A1052 says `adapters/<target>/`, not which); a rename is mechanical. The `FIN:` raw-code prefix is unchanged (OD-P-183 item 6). The case-handling half of A1052 (`adapters/case.go`) is already gone on main (A2309).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: B3, stacked on this PR: the evidence layer off the old model (`Ledger`, `Switch`, `Destination`) and onto the sources the pack declares through `platform/sourceread`.
+- Files to read first: `adapters/finread/sourceread_bridge.go`, `evidence/portread/reader.go`, `evidence/layer/classify.go`.
+- Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
@@ -24,7 +24,7 @@ func suffixed(t *testing.T, bound bool, rows ...string) (ordinals, values string
 	if err != nil {
 		t.Fatalf("a pack that binds the role: %v", err)
 	}
-	s := &source{rows: map[string][]adapters.Candidate{}}
+	s := &source{rows: map[string][]finread.Candidate{}}
 	for i, r := range rows {
 		name, suffix, _ := strings.Cut(r, "/")
 		c := row(fmt.Sprintf("txn_synth%04d", i), fmt.Sprintf("2026-11-01T09:%02d:00Z", 50-i), 500000)

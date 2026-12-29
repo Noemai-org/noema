@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
@@ -77,35 +77,35 @@ func (m *tokenMatcher) Match(surface, name string) (candidates_api.Match, error)
 
 // source is a candidate search that scopes its rows by the scope it is given, as the real one does, and records what it was asked.
 type source struct {
-	rows  map[string][]adapters.Candidate // keyed by tenant|principal
-	page  *adapters.CandidatePage         // when set, answers this whatever the scope
+	rows  map[string][]finread.Candidate // keyed by tenant|principal
+	page  *finread.CandidatePage         // when set, answers this whatever the scope
 	err   error
 	block bool
-	got   []adapters.TransactionQuery
-	scope []adapters.Scope
+	got   []finread.TransactionQuery
+	scope []finread.Scope
 }
 
-func (s *source) FindCandidates(ctx context.Context, sc adapters.Scope, q adapters.TransactionQuery) (adapters.CandidatePage, error) {
+func (s *source) FindCandidates(ctx context.Context, sc finread.Scope, q finread.TransactionQuery) (finread.CandidatePage, error) {
 	s.got, s.scope = append(s.got, q), append(s.scope, sc)
 	if s.block {
 		<-ctx.Done()
-		return adapters.CandidatePage{}, ctx.Err()
+		return finread.CandidatePage{}, ctx.Err()
 	}
 	if s.err != nil {
-		return adapters.CandidatePage{}, s.err
+		return finread.CandidatePage{}, s.err
 	}
 	if s.page != nil {
 		return *s.page, nil
 	}
-	return adapters.CandidatePage{Items: s.rows[sc.TenantID+"|"+sc.PrincipalID], Complete: true}, nil
+	return finread.CandidatePage{Items: s.rows[sc.TenantID+"|"+sc.PrincipalID], Complete: true}, nil
 }
 
-func reader(t *testing.T, s adapters.Transactions) shaped {
+func reader(t *testing.T, s finread.Transactions) shaped {
 	t.Helper()
 	return readerWith(t, s, &tokenMatcher{})
 }
 
-func readerWith(t *testing.T, s adapters.Transactions, m candidates_api.RecipientMatcher) shaped {
+func readerWith(t *testing.T, s finread.Transactions, m candidates_api.RecipientMatcher) shaped {
 	t.Helper()
 	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
@@ -145,12 +145,12 @@ func request() contracts.CandidatesRequestV1 {
 	}
 }
 
-func row(ref, at string, amount int64) adapters.Candidate {
-	return adapters.Candidate{TransactionRef: ref, AccountRef: "acct_synth_00001234", Direction: adapters.DirectionOutgoing, AmountMinor: amount, Currency: "UAA", Counterparty: "Tunde Synthetic", OccurredAt: at}
+func row(ref, at string, amount int64) finread.Candidate {
+	return finread.Candidate{TransactionRef: ref, AccountRef: "acct_synth_00001234", Direction: finread.DirectionOutgoing, AmountMinor: amount, Currency: "UAA", Counterparty: "Tunde Synthetic", OccurredAt: at}
 }
 
 func world() *source {
-	return &source{rows: map[string][]adapters.Candidate{
+	return &source{rows: map[string][]finread.Candidate{
 		tTenant + "|" + tPrincipal:  {row("txn_synth0001", "2026-11-01T08:00:00Z", 500000), row("txn_synth0002", "2026-11-01T09:30:00Z", 500000), row("txn_synth0003", "2026-11-01T09:30:00Z", 250000)},
 		tTenant + "|usr_synthB2":    {row("txn_other0001", "2026-11-01T10:00:00Z", 500000)},
 		"ten_synth02|" + tPrincipal: {row("txn_other0002", "2026-11-01T11:00:00Z", 500000)},
@@ -164,7 +164,7 @@ func TestTheReadIsScopedToTheRequestsTenantAndPrincipalAndAsksForOneMore(t *test
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
-	if len(s.scope) != 1 || s.scope[0] != (adapters.Scope{TenantID: tTenant, PrincipalID: tPrincipal}) {
+	if len(s.scope) != 1 || s.scope[0] != (finread.Scope{TenantID: tTenant, PrincipalID: tPrincipal}) {
 		t.Fatalf("scope = %+v, want the request's tenant and principal only", s.scope)
 	}
 	if q := s.got[0]; q.Limit != candidates_api.MaxCandidates+1 || q.From != "2026-11-01T00:00:00Z" || q.To != "2026-11-02T00:00:00Z" || q.AccountRef != "" {
@@ -297,7 +297,7 @@ func TestHostileNamesNeverAppearAndTheReferenceIsOrdinal(t *testing.T) {
 		" Ada\tObi ",
 		"Ada Obi Stores",
 	}
-	s := &source{rows: map[string][]adapters.Candidate{tTenant + "|" + tPrincipal: nil}}
+	s := &source{rows: map[string][]finread.Candidate{tTenant + "|" + tPrincipal: nil}}
 	for i, n := range names {
 		r := row(fmt.Sprintf("txn_hostile%02d", i), fmt.Sprintf("2026-11-01T%02d:00:00Z", 10+i), int64(1000+i))
 		r.Counterparty = n
@@ -443,12 +443,12 @@ func TestNoNameReachesAnErrorALogLineOrTheLog(t *testing.T) {
 	surface := "Tunde"
 	req := request()
 	req.Filters.CounterpartySurface = &surface
-	for name, mutate := range map[string]func(r []adapters.Candidate){
-		"ok":             func(r []adapters.Candidate) {},
-		"direction":      func(r []adapters.Candidate) { r[0].Direction = "SIDEWAYS" },
-		"no amount":      func(r []adapters.Candidate) { r[0].AmountMinor = 0 },
-		"duplicate ref":  func(r []adapters.Candidate) { r[1].TransactionRef = r[0].TransactionRef },
-		"no four digits": func(r []adapters.Candidate) { r[0].AccountRef = "acct_synth_xx" },
+	for name, mutate := range map[string]func(r []finread.Candidate){
+		"ok":             func(r []finread.Candidate) {},
+		"direction":      func(r []finread.Candidate) { r[0].Direction = "SIDEWAYS" },
+		"no amount":      func(r []finread.Candidate) { r[0].AmountMinor = 0 },
+		"duplicate ref":  func(r []finread.Candidate) { r[1].TransactionRef = r[0].TransactionRef },
+		"no four digits": func(r []finread.Candidate) { r[0].AccountRef = "acct_synth_xx" },
 	} {
 		s := world()
 		rows := s.rows[tTenant+"|"+tPrincipal]
@@ -509,7 +509,7 @@ func TestARequestWithoutAUsableWindowOrOfAnotherKindIsRefusedBeforeTheSource(t *
 
 // An error is never an empty list; an answer that is more than the contract allows, or not complete, is refused whole.
 func TestAnErrorAnOverfullOrAnIncompletePageIsNeverAnEmptyOrCutList(t *testing.T) {
-	over := adapters.CandidatePage{Complete: true}
+	over := finread.CandidatePage{Complete: true}
 	for i := 0; i <= candidates_api.MaxCandidates; i++ {
 		over.Items = append(over.Items, row("txn_over"+strings.Repeat("a", 1)+string(rune('a'+i)), "2026-11-01T08:00:00Z", int64(1000+i)))
 	}
@@ -520,8 +520,8 @@ func TestAnErrorAnOverfullOrAnIncompletePageIsNeverAnEmptyOrCutList(t *testing.T
 	}{
 		"source error":  {&source{err: boom}, candidates_api.ErrRead},
 		"more than 20":  {&source{page: &over}, candidates_api.ErrTooMany},
-		"not complete":  {&source{page: &adapters.CandidatePage{Items: []adapters.Candidate{row("txn_synth0001", "2026-11-01T08:00:00Z", 5)}}}, candidates_api.ErrIncomplete},
-		"empty and not": {&source{page: &adapters.CandidatePage{}}, candidates_api.ErrIncomplete},
+		"not complete":  {&source{page: &finread.CandidatePage{Items: []finread.Candidate{row("txn_synth0001", "2026-11-01T08:00:00Z", 5)}}}, candidates_api.ErrIncomplete},
+		"empty and not": {&source{page: &finread.CandidatePage{}}, candidates_api.ErrIncomplete},
 	} {
 		resp, err := reader(t, c.s).Read(context.Background(), request())
 		if !errors.Is(err, c.want) || len(resp.Candidates) != 0 || resp.TenantId != "" {
@@ -538,7 +538,7 @@ func TestAnErrorAnOverfullOrAnIncompletePageIsNeverAnEmptyOrCutList(t *testing.T
 
 // An empty, complete page is a valid answer with no candidates (the intake turns it into ESCALATE).
 func TestACompleteEmptyPageIsAnEmptyAnswer(t *testing.T) {
-	resp, err := reader(t, &source{page: &adapters.CandidatePage{Complete: true, Items: []adapters.Candidate{}}}).Read(context.Background(), request())
+	resp, err := reader(t, &source{page: &finread.CandidatePage{Complete: true, Items: []finread.Candidate{}}}).Read(context.Background(), request())
 	if err != nil || resp.Candidates == nil || len(resp.Candidates) != 0 || resp.TenantId != tTenant {
 		t.Fatalf("resp = %+v, err = %v", resp, err)
 	}
@@ -546,15 +546,15 @@ func TestACompleteEmptyPageIsAnEmptyAnswer(t *testing.T) {
 
 // A row the reader cannot make safe (a duplicate, no four digits to show, a direction or amount the contract lacks) refuses the whole answer.
 func TestARowTheReaderCannotMakeSafeRefusesTheWholeAnswer(t *testing.T) {
-	bad := map[string]func(rows []adapters.Candidate){
-		"duplicate":        func(r []adapters.Candidate) { r[1].TransactionRef = r[0].TransactionRef },
-		"no four digits":   func(r []adapters.Candidate) { r[0].AccountRef = "acct_synth_xx" },
-		"direction":        func(r []adapters.Candidate) { r[0].Direction = "SIDEWAYS" },
-		"no amount":        func(r []adapters.Candidate) { r[0].AmountMinor = 0 },
-		"empty name":       func(r []adapters.Candidate) { r[0].Counterparty = "  " },
-		"ref off pattern":  func(r []adapters.Candidate) { r[0].TransactionRef = "txn synth/0001" },
-		"currency":         func(r []adapters.Candidate) { r[0].Currency = "ngn" },
-		"time not RFC3339": func(r []adapters.Candidate) { r[0].OccurredAt = "2026-11-01" },
+	bad := map[string]func(rows []finread.Candidate){
+		"duplicate":        func(r []finread.Candidate) { r[1].TransactionRef = r[0].TransactionRef },
+		"no four digits":   func(r []finread.Candidate) { r[0].AccountRef = "acct_synth_xx" },
+		"direction":        func(r []finread.Candidate) { r[0].Direction = "SIDEWAYS" },
+		"no amount":        func(r []finread.Candidate) { r[0].AmountMinor = 0 },
+		"empty name":       func(r []finread.Candidate) { r[0].Counterparty = "  " },
+		"ref off pattern":  func(r []finread.Candidate) { r[0].TransactionRef = "txn synth/0001" },
+		"currency":         func(r []finread.Candidate) { r[0].Currency = "ngn" },
+		"time not RFC3339": func(r []finread.Candidate) { r[0].OccurredAt = "2026-11-01" },
 	}
 	for name, mutate := range bad {
 		s := world()
@@ -792,7 +792,7 @@ func TestACandidateIDHoldsNoDigitSoItCanAlwaysBeRecorded(t *testing.T) {
 	s := world()
 	rows := s.rows[tTenant+"|"+tPrincipal]
 	for n := 0; n < 10; n++ {
-		batch := make([]adapters.Candidate, 0, 20)
+		batch := make([]finread.Candidate, 0, 20)
 		for i := 0; i < 20; i++ {
 			r := rows[0]
 			r.TransactionRef = fmt.Sprintf("txn_synth%04d", n*20+i+1)
