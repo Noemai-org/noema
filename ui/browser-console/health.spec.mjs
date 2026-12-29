@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 // UI-08 console slice 6, screen 7 (REQ-UI-003, REQ-AUD-003, REQ-SEC-004; WCAG 2.2 AA; A1901 to A1906, A1903, AGENT-21): the System health screen, in a real browser against the real console, the real
 // console_read login on a migrated database and the SYNTHETIC identity provider. Rows are seeded through the harness's control port (a qualification with its true bytes, a signed failover of the Record,
-// an acknowledged receipt) and a spec tells its own from the others by their labels. The first test runs before anything is seeded and so sees `No data`; the tables are immutable, so a row stays.
+// an acknowledged receipt) and a spec tells its own from the others by their labels. The first test runs before this spec seeds anything and so sees `No data` for what only it seeds; the tables are immutable, so a row stays.
 // SYNTHETIC people, tenant and data.
 
 test.describe.configure({ mode: "serial" });
@@ -46,7 +46,9 @@ test("before anything is stored the screen says No data, and what has no source 
   const body = await page.locator("main").innerText();
   expect(body).not.toMatch(/Failovers recorded: 0/u);
   expect(body).toMatch(/Failovers recorded: No data/u);
-  expect(body).toMatch(/Latest acknowledged write: No data/u);
+  // the screen says what is stored: the dashboard's set (planted once for every spec) holds acknowledged writes, so the line is a time; with none stored it is `No data`, and never a zero
+  const stored = (await ctl("/truth", "GET")).receipts_all;
+  expect(body).toMatch(stored > 0 ? /Latest acknowledged write: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/u : /Latest acknowledged write: No data/u);
   await assertAccessible(page);
 });
 

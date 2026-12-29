@@ -61,19 +61,7 @@ func TestBrowserStack(t *testing.T) {
 	configure(third, base+2, 600)
 	third["NOEMA_CONSOLE_ACTION_PENDING_SECONDS"] = "1" // SYNTHETIC: a begun action lives one second, so a spec can let one expire
 	w.port = base
-	consoleseed.Shift = clock.System{}.Now().UTC().Add(-time.Minute).Sub(consoleseed.AsOf)
-	consoleseed.NoControlFacts = true                                       // the capabilities specs own the pack and the mode settings of this database
-	consoleseed.Label = "console"                                           // the signing keys the world already registered for the Record's writers
-	consoleseed.Pools = func(group, tenant, emitter string) *pgxpool.Pool { // the logins the world made already
-		switch emitter {
-		case "core-trust":
-			return s.trust[tenant]
-		case "admin":
-			return s.admin[tenant]
-		}
-		return nil
-	}
-	consoleseed.Seed(t, w.admin, w.baseDSN)
+	plantDashboardSet(t, w, s)
 	control(t, w, s, base+3, core)
 	w.start(t)
 	w2 := *w
@@ -85,6 +73,30 @@ func TestBrowserStack(t *testing.T) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
+}
+
+// plantDashboardSet plants the SYNTHETIC set of internal/testpg/consoleseed in the tenants, once, before the consoles start, as the browser specs find it: its instants moved so that its "now" is the real now,
+// the control plane's facts left to the capabilities specs, the Record's keys and the logins the world made already, and a stored packet for each request it planted, as a real request has one.
+func plantDashboardSet(t *testing.T, w *world, s *seeds) {
+	t.Helper()
+	oldShift, oldNo, oldLabel, oldPools := consoleseed.Shift, consoleseed.NoControlFacts, consoleseed.Label, consoleseed.Pools
+	t.Cleanup(func() {
+		consoleseed.Shift, consoleseed.NoControlFacts, consoleseed.Label, consoleseed.Pools = oldShift, oldNo, oldLabel, oldPools
+	})
+	consoleseed.Shift = clock.System{}.Now().UTC().Add(-time.Minute).Sub(consoleseed.AsOf)
+	consoleseed.NoControlFacts = true                                       // the capabilities specs own the pack and the mode settings of this database
+	consoleseed.Label = "console"                                           // the signing keys the world already registered for the Record's writers
+	consoleseed.Pools = func(group, tenant, emitter string) *pgxpool.Pool { // the logins the world made already
+		switch {
+		case emitter == "core-trust":
+			return s.trust[tenant]
+		case emitter == "admin":
+			return s.admin[tenant]
+		}
+		return nil
+	}
+	consoleseed.Seed(t, w.admin, w.baseDSN)
+	s.packetsForPlanted("ten_aa")
 }
 
 // control is the browser specs' hand on the database and the provider, on a plain HTTP port of this machine only: it seeds a handoff, changes what the SYNTHETIC provider issues, ends the
@@ -170,7 +182,7 @@ func control(t *testing.T, w *world, s *seeds, port int, core *stubCore) {
 		req, cs := s.approval("ten_aa", suffix, ttl, mask)
 		switch r.URL.Query().Get("state") {
 		case "answered", "verified":
-			if _, err := w.admin.Exec(r.Context(), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ('ten_aa', $1, $2, 'ACCEPT', 'prn_synth_approver', ARRAY['approver'])`, "cfe_"+suffix, req); err != nil {
+			if err := answerRow(r.Context(), w.admin, "ten_aa", "cfe_"+suffix, req, "ACCEPT"); err != nil {
 				http.Error(rw, "no", http.StatusInternalServerError)
 				return
 			}

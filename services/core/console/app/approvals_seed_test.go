@@ -183,8 +183,7 @@ func (w *world) startCore(t *testing.T, s *seeds) *stubCore {
 			rw.WriteHeader(http.StatusServiceUnavailable)
 		default: // the answer row the real core's store writes in the same step; the stand-in writes it so the page can show what follows
 			tenant := "ten_aa"
-			if _, err := w.admin.Exec(r.Context(), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ($1, $2, $3, $4, 'prn_synth_approver', ARRAY['approver'])`,
-				tenant, "cfe_"+strings.TrimPrefix(r.PathValue("id"), "cfr_"), r.PathValue("id"), body.Response); err != nil {
+			if err := answerRow(r.Context(), w.admin, tenant, "cfe_"+strings.TrimPrefix(r.PathValue("id"), "cfr_"), r.PathValue("id"), body.Response); err != nil {
 				rw.WriteHeader(http.StatusConflict)
 				_, _ = rw.Write([]byte(`{"error":{"code":"IDEMPOTENCY_CONFLICT","message":"This request has already been answered.","retryable":false,"correlation_id":"corr_stub"}}`))
 				return
@@ -206,6 +205,73 @@ func (w *world) startCore(t *testing.T, s *seeds) *stubCore {
 	t.Cleanup(func() { _ = srv.Close() })
 	w.env[settings.EnvCoreURL], w.env[settings.EnvCoreCAFile], w.env[settings.EnvCoreTimeoutMS] = "https://"+ln.Addr().String(), w.pki.serverCA, "5000"
 	return sc
+}
+
+// packetsForPlanted gives every request of the tenant that has no stored packet one, as Trust stores it with a request: the dashboard's set (internal/testpg/consoleseed) plants requests, answers and expiries
+// for its counts and plants no packet, and the approvals screen never drops a request it cannot verify, so a list that holds one is unavailable as a whole. The packet is the contract's fixture, made the
+// request's own: its tenant, request, correlation, capability, hashes, policy and deadline are the stored request's, which is what the database's agreement check demands. It returns how many it stored.
+func (s *seeds) packetsForPlanted(tenant string) int {
+	s.t.Helper()
+	ctx := context.Background()
+	type planted struct {
+		id, corr, capability, intent, params, plan, evidence, policy, target string
+		expires                                                              time.Time
+	}
+	rows, err := s.w.admin.Query(ctx, `SELECT r.confirmation_request_id, r.correlation_id, r.capability_id, r.intent_hash, r.params_hash, r.plan_hash, r.evidence_set_hash, r.policy_version, r.target_ref, date_trunc('second', r.expires_at)
+		FROM confirmation_request r WHERE r.tenant_id = $1 AND NOT EXISTS (SELECT 1 FROM approval_packet p WHERE p.tenant_id = r.tenant_id AND p.confirmation_request_id = r.confirmation_request_id) ORDER BY 1`, tenant)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	var all []planted
+	for rows.Next() {
+		var p planted
+		if err := rows.Scan(&p.id, &p.corr, &p.capability, &p.intent, &p.params, &p.plan, &p.evidence, &p.policy, &p.target, &p.expires); err != nil {
+			s.t.Fatal(err)
+		}
+		all = append(all, p)
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		s.t.Fatal(rows.Err())
+	}
+	_, here, _, _ := runtime.Caller(0)
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(here), "../../../../contracts/fixtures/valid/approval-packet/correction_over_threshold.json"))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	for _, p := range all {
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			s.t.Fatal(err)
+		}
+		doc["tenant_id"], doc["confirmation_request_id"], doc["correlation_id"] = tenant, p.id, p.corr
+		doc["expires_at"] = p.expires.UTC().Format("2006-01-02T15:04:05Z")
+		doc["action"].(map[string]any)["capability_id"] = p.capability
+		doc["policy"].(map[string]any)["policy_version"] = p.policy
+		h := doc["hashes"].(map[string]any)
+		h["intent_hash"], h["params_hash"], h["plan_hash"], h["evidence_set_hash"] = p.intent, p.params, p.plan, p.evidence
+		doc["eligibility"].(map[string]any)["evidence_set_hash"] = p.evidence
+		a := doc["action"].(map[string]any)
+		a["summary"], a["target"] = "Correct the amount of an item the enterprise already handled", "item ending "+p.target[len(p.target)-4:]
+		text, err := json.Marshal(doc)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		sum := sha256.Sum256(text)
+		if _, err := s.packets(tenant).Exec(ctx, `INSERT INTO approval_packet (tenant_id, confirmation_request_id, packet_hash, packet_json) VALUES ($1, $2, $3, $4)`, tenant, p.id, "sha256:"+hex.EncodeToString(sum[:]), string(text)); err != nil {
+			s.t.Fatalf("the packet of %s: %v", p.id, err)
+		}
+	}
+	return len(all)
+}
+
+// answerRow writes the answer row the real core's store writes: an ACCEPT names the stored packet's hash (the database's own check, `confirmation_answer_accept_names_packet`, refuses one that does not),
+// a DECLINE names none.
+func answerRow(ctx context.Context, pool *pgxpool.Pool, tenant, event, request, response string) error {
+	_, err := pool.Exec(ctx, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, packet_hash)
+		SELECT $1::text, $2::text, $3::text, $4::text, 'prn_synth_approver', ARRAY['approver'], CASE WHEN $4::text = 'ACCEPT' THEN (SELECT p.packet_hash FROM approval_packet p WHERE p.tenant_id = $1::text AND p.confirmation_request_id = $3::text) END`,
+		tenant, event, request, response)
+	return err
 }
 
 // packets is the tenant's own Trust login, made once for each database: the stored packet is Trust's to write (migration 0053). A test's database and its pools end with the test, so the cache is of the
