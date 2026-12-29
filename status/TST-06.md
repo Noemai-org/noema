@@ -124,3 +124,9 @@ Source: every review, inline comment and issue comment on the PR (Codex x4 revie
 | Required-check config is not execution proof | Codex | open: Founder sets branch protection after first run |
 | No findings | SR2 READY | none
 No finding I had not already held. Replies posted as one issue comment naming each.
+
+# Session 2026-12-29 · TST-06 · BO1 fork: the first `chaos` runs (noema#1975 bundle)
+- First run of workflow `chaos.yml` on #1913's content: https://github.com/Noemai-org/noema/actions/runs/52015625484 (head `0c88b0afc`, ended cancelled by a newer push, not a finding).
+- First run that finished: https://github.com/Noemai-org/noema/actions/runs/52020011291 (head `aeb66a42a`; `changed`, `subset` and the required-check job `chaos` read success; `nightly` skipped, as on a pull request).
+- On the bundle ([#1975](https://github.com/Noemai-org/noema/pull/1975)) the job `chaos` read success at head `8e633c961`: https://github.com/Noemai-org/noema/actions/runs/52372584342
+- Not measured here: the subset's time against the bound of 15 minutes; read it from the job's start and end times.

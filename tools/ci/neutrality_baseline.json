@@ -663,7 +663,7 @@
   "term:ledger": 3
  },
  "services/core/execution/controller/inv_property_test.go": {
-  "term:ledger": 3
+  "term:ledger": 1
  },
  "services/core/execution/controller/ports.go": {
   "term:ledger": 3

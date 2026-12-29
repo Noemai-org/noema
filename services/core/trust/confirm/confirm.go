@@ -132,7 +132,8 @@ const (
 const ApproverRole = "approver"
 
 const (
-	requirementSelf  = "SELF"
+	// RequirementSelf is the approver requirement of a request its own requester may answer (the contract's SELF); other packages use this name, not the literal.
+	RequirementSelf  = "SELF"
 	requirementMaker = "MAKER_CHECKER"
 	rolePrefix       = "ROLE:"
 )
@@ -160,7 +161,7 @@ func eligible(req Request, ev Event) bool {
 		return false
 	}
 	switch {
-	case req.Requirement == requirementSelf:
+	case req.Requirement == RequirementSelf:
 		return ev.ApproverID == req.RequesterID
 	case req.Requirement == requirementMaker:
 		return mayApprove(req, ev.ApproverID) && holds(ev.ApproverRoles, ApproverRole)

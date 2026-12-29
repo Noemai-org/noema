@@ -161,7 +161,7 @@ class TheRecordSaysWhatIsStillOpen(unittest.TestCase):  # SR2 finding 4: heads a
 class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail, against the real Record path
     def test_every_fault_targets_text_that_is_in_the_tree_exactly_once(self) -> None:
         self.assertGreaterEqual(len(rpf.FAULTS), 9)
-        self.assertEqual(len(rpf.FAULTS), 9, "ten faults were planted; one is recorded as NOT PROVED, so nine are")
+        self.assertEqual(len(rpf.FAULTS), 10, "ten faults were planted and all ten are proved by a test that fails with the fault in")
         for name, f in rpf.FAULTS.items():
             text = (ROOT / "services/core" / f.path).read_text(encoding="utf-8")
             self.assertEqual(text.count(f.old), 1, name)
@@ -184,6 +184,18 @@ class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail,
             self.assertNotIn(name, legs, "a fault that is not caught must not sit in the matrix as a leg that is red")
             self.assertEqual((ROOT / "services/core" / f.path).read_text(encoding="utf-8").count(f.old), 1, name)
             self.assertTrue(any(name in item and "NOT PROVED" in item for item in rp.OPEN_ITEMS), name)
+
+    def test_the_tenth_fault_writer_identity_is_proved_by_the_test_that_signs_with_another_emitters_real_key(self) -> None:
+        # REC-07 / REC-08, SR2 condition 3 on noema#1915: the identity check must be decided by a test that only it can fail.
+        name, test = "wrong_writer_identity_accepted", "TestAnEventSignedByAnotherEmittersRealKeyIsRefused"
+        self.assertIn(name, rpf.FAULTS)
+        self.assertNotIn(name, rpf.UNPROVED)
+        self.assertEqual(rpf.FAULTS[name].expect, (test,))
+        self.assertIn(test, rp.REQUIRED)
+        text = (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8")
+        self.assertIn(f"          - {name}\n", text)
+        self.assertIn(test, re.search(r"-run '([^']*)'", text).group(1))
+        self.assertFalse(any(name in item for item in rp.OPEN_ITEMS), "the fault is proved: it is no longer an open item")
 
     def test_apply_changes_only_the_named_file_in_a_copy_and_a_rotted_fault_is_refused(self) -> None:
         t = tempfile.TemporaryDirectory()
