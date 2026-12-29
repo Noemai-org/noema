@@ -38,7 +38,7 @@ func TestTheConfirmationRouteIsBuiltOverTheTenantsTrustLoginsWithARequiredBound(
 	if err != nil || cfg == nil || gap != "" {
 		t.Fatalf("config %v, gap %q, err %v; want it built", cfg, gap, err)
 	}
-	if st, ok := cfg.Requests.(confirmationStores); !ok || st["ten_aa"].Verifier == nil { // A2276: the route's store verifies the request signature
+	if st, ok := cfg.Requests.(kindStores); !ok || st.confirmationStores["ten_aa"].Verifier == nil { // A2276: the route's store verifies the request signature; BEN-39 P6b wraps it with the read of the requester's kind
 		t.Errorf("the route's store holds no verifier: %T", cfg.Requests)
 	}
 	if _, found, err := cfg.Requests.Lookup(context.Background(), "ten_zz", "cfr_ABC12"); found || err != nil {

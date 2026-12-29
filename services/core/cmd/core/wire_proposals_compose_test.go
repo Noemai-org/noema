@@ -242,7 +242,11 @@ func composeModeTwoEnv(t *testing.T) envMap {
 		`"proposal_signature_skew_s":10,"key_file_size_cap_bytes":65536,"max_keys":7,"max_delegations":9,"max_delegation_depth":1,"replay_retention_s":61}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e[EnvAgentIngressSettings], e[EnvAgentKeyListDir] = settings, t.TempDir()
+	limits := filepath.Join(t.TempDir(), "limits.json") // SYNTHETIC test values: the real six are the deployment's (A2101, A2399)
+	if err := os.WriteFile(limits, []byte(`{"agent_requests":7,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e[EnvAgentIngressSettings], e[EnvAgentKeyListDir], e[EnvAgentEdgeLimits] = settings, t.TempDir(), limits
 	return e
 }
 
