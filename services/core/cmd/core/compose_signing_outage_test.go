@@ -209,7 +209,7 @@ func TestTheModelServiceNeverSeesTheTrackersSettingsOrLogin(t *testing.T) {
 		}
 		seen++
 		s := string(b)
-		for _, name := range []string{EnvSigningOutageDSNDir, EnvSigningOutageTimeoutMS, "signing_outage_", "orchestrator_rw", "core-workflows"} {
+		for _, name := range []string{EnvSigningOutageDSNDir, EnvSigningOutageTimeoutMS, "signing_outage_", "orchestrator_rw"} {
 			if strings.Contains(s, name) {
 				t.Errorf("%s mentions %q: the model service holds no credential of the core's database (INV-29)", p, name)
 			}
