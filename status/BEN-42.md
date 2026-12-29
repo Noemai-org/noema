@@ -189,3 +189,22 @@ Affected: BEN-42 row, A1885, A2043, REQ-TRU-010. Evidence: the row asks for the 
 ## Pre-work for the next agent
 - Exact next step: add `--opened-handoffs "$RUN/opened-handoffs.json"` to the four scorer calls of `gw1-v2` in `tools/ci/gw1_suite.sh` (with its pinned-calls test).
 - Do not touch: rule 1, held-out and oracle material.
+
+# Session 2026-12-29 · BEN-42, the channel scenarios (BO1, Founder's order "build now")
+
+## What was ordered, and what A2043 allows
+The order was to build the channel log and the channel scenarios. A2043 (`DEC-2026-12-24-rulings-a1978-a2050.md`, line 25 and the table row) says: "No channel is built, merged or tested until you decide otherwise." A chat order does not outrank a committed ruling (AGENTS 2 item 3, AGENT-27), and a dormant channel reader is still a channel built. Safer reading applied (AGENT-20): **no channel code, no channel-log reader, no opt-in switch.**
+
+## Built
+- The rule's document names the channel scenarios `NOT_EVALUATED (A2043 holds)` in every rendering, with or without the console's account, and says nothing counts toward a gate. Red `757719d8b`, green follows. No result and no dictionary key changed (the pinned `{"rule", "cases", "not_judged"}` shapes still pass).
+- A test that the scorer has no `--channel-log` input (argparse exits 2).
+
+## Not built, and why
+| item | state |
+|---|---|
+| channel-log reader | not built: A2043 forbids it; the Founder lifts A2043 first |
+| the channel scenarios (channel down, lost reply, false success, wrong tenant's channel) | not built; **OPEN:** neither the BEN-42 row nor the ruling fixes "three" scenarios or their content, only the four failure kinds named in the audit above. The Founder or the Architect names them when A2043 is lifted |
+| opt-in switch | not built: a switch that can turn a channel on is the channel's entry point |
+
+## Attack pass
+Tried: a channel log passed to the scorer (no such option, exit 2); a rendering that reads PASS for channel scenarios (test forbids); the console account given or not (both say NOT_EVALUATED); rule 1 scorecards (untouched, pinned by sha256 in `test_escalate_rule.py`). Hand mutants: removing the line, or changing it to PASS, fails the first test.

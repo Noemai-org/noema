@@ -271,6 +271,7 @@ def render(evaluation: Json) -> str:
     both = evaluation.get("sources") == ["record", "console"]
     lines += ["", "Read from: the Record" + (" and the console's own account of its openings (opened-handoffs.json); a disagreement between them fails the case (A2043: the console is the only destination, so there is no channel log)." if both else
                                            ", only: the console's own account was not given (A2043).")]
+    lines += ["", "Channel scenarios: NOT_EVALUATED (A2043 holds). The console is the only handoff destination; no channel is built, no channel log is read, and nothing here counts toward a gate."]
     if evaluation["not_judged"]:
         lines += ["", f"Not judged by this rule, scored as before: {', '.join(evaluation['not_judged'])}."]
     return "\n".join(lines) + "\n"
