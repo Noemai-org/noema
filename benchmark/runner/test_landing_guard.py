@@ -1,4 +1,4 @@
-"""US-18 (BEN-12, REQ-BEN-001): a loader that cannot land a reversal makes the case an ERROR with its own code, never a bare AssertionError (and never an AttributeError when assertions are off). SYNTHETIC."""
+"""US-18 (BEN-12, REQ-BEN-001): a loader that cannot land a reversal makes the scenario an ERROR with its own code, never a bare AssertionError (and never an AttributeError when assertions are off). SYNTHETIC."""
 import unittest
 from types import SimpleNamespace
 
