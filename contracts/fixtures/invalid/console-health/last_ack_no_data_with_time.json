@@ -72,17 +72,25 @@
     "metric_id": "health.record_verification",
     "title": "Record verification",
     "definition": "When the chain was last verified and the result.",
-    "status": "NO_SOURCE",
-    "source": "NONE",
-    "text": "No verification result is stored yet."
+    "status": "NO_DATA",
+    "source": "STORED_RECORDS",
+    "text": "No verification result is stored for this tenant yet.",
+    "verified_at": null,
+    "age": null,
+    "chain": null,
+    "events_checked": null
   },
   "anchoring": {
     "metric_id": "health.anchoring",
     "title": "Record anchoring",
     "definition": "The last anchor written, and whether the chain matches every stored anchor.",
-    "status": "NO_SOURCE",
-    "source": "NONE",
-    "text": "Nothing runs the anchoring yet, so there is no anchor to show."
+    "status": "NO_DATA",
+    "source": "STORED_RECORDS",
+    "text": "No anchor check is stored for this tenant yet.",
+    "anchor": null,
+    "anchors_read": null,
+    "findings": null,
+    "newest_matched_at": null
   },
   "keys": {
     "metric_id": "health.key_status",

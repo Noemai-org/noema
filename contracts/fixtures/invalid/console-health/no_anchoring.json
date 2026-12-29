@@ -72,9 +72,13 @@
     "metric_id": "health.record_verification",
     "title": "Record verification",
     "definition": "When the chain was last verified and the result.",
-    "status": "NO_SOURCE",
-    "source": "NONE",
-    "text": "No verification result is stored yet."
+    "status": "NO_DATA",
+    "source": "STORED_RECORDS",
+    "text": "No verification result is stored for this tenant yet.",
+    "verified_at": null,
+    "age": null,
+    "chain": null,
+    "events_checked": null
   },
   "keys": {
     "metric_id": "health.key_status",
