@@ -132,14 +132,14 @@ func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *
 	}
 }
 
-// stepUpFS is the real packs folder with the CONFIRM rule's params given a STEP_UP requirement for agents (A1557's shape; no real pack sets one).
+// stepUpFS is the work-items fixture pack (the shipped pack has no CONFIRM rule since A2309) with the CONFIRM rule's params given a STEP_UP requirement for agents (A1557's shape; no real pack sets one).
 type stepUpFS struct{ t *testing.T }
 
 func (f stepUpFS) Open(name string) (fs.File, error) {
 	if name != "fintech_v1.json" {
-		return os.DirFS(tiRoot()).Open(name)
+		return os.DirFS(workItemsRoot()).Open(name)
 	}
-	raw, err := os.ReadFile(filepath.Join(tiRoot(), name))
+	raw, err := os.ReadFile(filepath.Join(workItemsRoot(), name))
 	if err != nil {
 		return nil, err
 	}
