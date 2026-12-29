@@ -40,6 +40,7 @@ from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
 from . import custodian
+from .record_anchor import RunBoundaryAnchors
 from .run import run_suite
 from .waiting_handoffs import OPENED_BY
 from .suite import SuiteError, load_suite
@@ -101,20 +102,51 @@ def positive_seconds(value: str) -> float:
 TRACEBACK_EVERY_S = 300.0
 
 
-def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
-    """The command. A custodian run (`--cases-dir`) prints nothing from an exception raised anywhere before the run's own `try` either (environment set-up, readers, clients): its class only, exit 2 (INV-22, A2300).
-    A run on a generated suite is unchanged: the exception propagates."""
-    given = sys.argv[1:] if argv is None else argv
+def _boundary_anchors(given: list[str]) -> tuple[RunBoundaryAnchors, str, Path | None]:
+    """The run-boundary anchors (REC-07, REQ-AUD-007) from the three flags they need, read ahead of the full parse so `main` can anchor the end of the run whatever the run did. A flag that is
+    absent or wrong here is left for `_run`'s own parser to refuse; no command means NOT_CONFIGURED."""
+    q = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
+    q.add_argument("--record-anchor-command", type=Path)
+    q.add_argument("--record-anchor-timeout-s", type=float)
+    q.add_argument("--run-id", default="run")
+    q.add_argument("--out", type=Path)
     try:
-        return _run(argv, runner=runner)
+        known, _ = q.parse_known_args(given)
+        return RunBoundaryAnchors(known.record_anchor_command, known.record_anchor_timeout_s), known.run_id, known.out
+    except (argparse.ArgumentError, SystemExit, ValueError):
+        return RunBoundaryAnchors(None, None), "run", None
+
+
+def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
+    """The command. A custodian run (`--cases-dir`) prints nothing from an exception raised anywhere before the run's own `try` either (environment set-up, readers, clients): its class only, exit 2 (I
+    A run on a generated suite is unchanged: the exception propagates. The Record is anchored at the start and at the end of the run when `--record-anchor-command` is given (REC-07): the start is
+    anchored inside `_run` before the first case, the end here, and an end that is not anchored turns a successful run into exit 1."""
+    given = sys.argv[1:] if argv is None else argv
+    anchors, run_id, out = _boundary_anchors(given)
+    try:
+        code = _run(argv, runner=runner, anchors=anchors)
     except Exception as error:
+        _anchor_the_end(anchors, run_id, out)
         if not any(a == "--cases-dir" or a.startswith("--cases-dir=") for a in given):
             raise
         print(f"the run stopped before it started: {type(error).__name__}; a custodian run prints nothing from the cases")
         return 2
+    if _anchor_the_end(anchors, run_id, out) and code == 0:
+        print("the record anchor at the end of the run was not stored; the run's evidence is not covered by an anchor (record-anchors.json)")
+        return 1
+    return code
 
 
-def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
+def _anchor_the_end(anchors: RunBoundaryAnchors, run_id: str, out: Path | None) -> bool:
+    """Anchors the end of a run that started anchoring, writes `record-anchors.json`, and returns whether a command was given and the end was not stored."""
+    if not anchors.started or out is None:
+        return False
+    end = anchors.end(run_id)
+    anchors.write(out)
+    return anchors.configured and end["state"] != "ANCHORED"
+
+
+def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None, anchors: RunBoundaryAnchors | None = None) -> int:
     """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
     where = p.add_mutually_exclusive_group(required=True)
@@ -175,7 +207,11 @@ def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--case-clock", type=Path, help="GW1 (A1668): the directory shared with the host's clock keeper; each case's world starts at its fixed instant of the suite, which the host is asked to move its clock forward to first. Without it a case starts at the host's time")
     operator_route.add_arguments(p)
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
+    p.add_argument("--record-anchor-command", type=Path, help="REC-07: the core's `record-anchor` command; the Record is anchored at the start and at the end of the run (`publish-boundary <run-id>-start|end`). Needs --record-anchor-timeout-s. Without it no anchor is made and record-anchors.json says NOT_CONFIGURED")
+    p.add_argument("--record-anchor-timeout-s", type=float, help="how long one boundary anchor may take, in seconds; no default (required with --record-anchor-command)")
     args = p.parse_args(argv)
+    if (args.record_anchor_command is None) != (args.record_anchor_timeout_s is None) or (args.record_anchor_timeout_s is not None and args.record_anchor_timeout_s <= 0):
+        p.error("--record-anchor-command and --record-anchor-timeout-s (greater than zero) go together")
 
     named = [a for a in sys.argv[1:] + (argv or []) if FORBIDDEN in a] + [k for k, v in os.environ.items() if FORBIDDEN in v]
     if named:
@@ -329,6 +365,12 @@ def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
                                 customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None,
                                 ledgers={t: JsonClient(url, token=read_secret(cred)) for t, (url, cred) in ledgers.items()})
+    if anchors is not None:
+        start = anchors.start(args.run_id)  # REC-07: the Record is anchored before the first case; a command that was given and did not store the anchor stops the run (nothing is run on a Record no anchor covers)
+        if not anchors.may_start():
+            anchors.write(args.out)
+            print(f"not run: the record anchor at the start of the run was not stored ({start['state']}); nothing was run (record-anchors.json)")
+            return 3
     accesses = AccessCounter(args.target_log)  # A2154: this side owns the must-be-zero oracle-access counter, for the whole run; it is written whatever the run's end
     if runner is not None:
         try:

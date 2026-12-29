@@ -11,12 +11,13 @@ It RUNS the anchoring. A hash chain kept only in Postgres can be rewritten by so
 - REC-07 (Record-head anchoring; A2020), SEC-16 (the Founder restores the store's `ANCHOR_*` values; until then `unknown, not pass`). PERD: REQ-AUD-007, REQ-AUD-005, REQ-OPS-003. SoT: INV-11, OD-06, A1894.
 - Libraries it runs: `record/anchor` (publisher, checker), `record/verify` (the anchor check and the stored result), `record/anchorstatus` (the status read).
 
-## The four verbs
+## The verbs
 
 | Verb | What it does | Exit 0 | Exit 1 | Exit 2 |
 |---|---|---|---|---|
 | `publish` | anchors every tenant's head as SCHEDULED on the pack's interval until SIGINT or SIGTERM | stopped on a signal, no anchor missed | an anchor was missed (alert line printed) | a setting is absent, the database or store client could not be built, the publisher could not run |
 | `publish-once` | one tick, then exit | every tenant with a head was anchored | an anchor was missed | as above, or nothing was anchored |
+| `publish-boundary <run-id>` | one RUN_BOUNDARY anchor of every tenant's head for the run, with the writer identity only (REQ-AUD-007: "at every benchmark-run boundary"). The benchmark runner calls it twice, `<run>-start` and `<run>-end` (`benchmark/runner/record_anchor.py`, `--record-anchor-command`) | every tenant with a head was anchored | an anchor was missed (alert line printed) | as `publish-once`, or a run ID that is not 1 to 64 letters, digits, `-` or `_`, or nothing was anchored |
 | `verify` | chain + signatures + head + every stored anchor, per tenant; stores one `record_verification_result` row per tenant | every tenant verified and anchored | a break or an anchor finding (mismatch, truncation, or a malformed object, which is alerted and stops no tenant) | could not verify, or a tenant with events has no anchor, or the store was unreadable |
 | `status` | prints per tenant: state, reason, last result, last anchor time and sequence, last verification time | every tenant CURRENT | some tenant STALE and none UNKNOWN | some tenant UNKNOWN, none listed, or a read failed |
 
@@ -40,7 +41,7 @@ A file that is absent, empty, not the document, or missing a value is a refusal 
 ## What is not done
 
 - No real store value is configured, so no real anchor has been published and no real bucket has been read (SEC-16 stays unknown). The AWS check is `record/anchor/aws_integration_test.go`, which runs only in the `anchor-store` Environment.
-- Run-boundary anchors (`RUN_BOUNDARY`) are built in the library; the benchmark runner does not call them yet.
+- Run-boundary anchors: the command has the verb and the runner calls it when given `--record-anchor-command` and `--record-anchor-timeout-s`; no deployed stack passes them yet (see the publisher gap, `status/REC-07-publisher.md` if present), so a run records `NOT_CONFIGURED`, never ANCHORED.
 - The command is not in the core image or the Compose files, and nothing schedules `verify`; the values for the interval, the run timeout and the tolerance are the Founder's.
 - A tenant with no events has no anchor, so its status reads STALE `NO_ANCHORS`.
 

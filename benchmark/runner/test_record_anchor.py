@@ -1,13 +1,17 @@
 """REC-07 (REQ-AUD-007: "chain heads are anchored on a schedule and at every benchmark-run boundary"; INV-11, OD-06): the runner anchors the Record at the start and at the end of a run by calling
 `record-anchor publish-boundary <run-id>` and says what happened in `record-anchors.json`. A run with no command says NOT_CONFIGURED and never ANCHORED; a missed or unrunnable anchor is never a
 pass; nothing the command prints is kept but counts. The command here is a SYNTHETIC stand-in script (AGENT-25); the real command's own tests are in services/core/cmd/record-anchor."""
+import io
 import json
 import stat
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
+from benchmark.runner.__main__ import main
 from benchmark.runner.record_anchor import RunBoundaryAnchors
+from benchmark.runner.test_suite import suite_dir
 
 MARKER = "SYNTHETIC-STORE-TEXT-QZX"
 
@@ -104,14 +108,62 @@ class Boundaries(unittest.TestCase):
 
 
 class WiredIntoTheRunner(unittest.TestCase):
-    def test_the_runner_takes_the_command_and_its_timeout_as_flags_and_a_command_needs_a_timeout(self) -> None:
-        from benchmark.runner.__main__ import main
-        with self.assertRaises(SystemExit):
-            main(["--help"])
-        text = (Path(__file__).parent / "__main__.py").read_text(encoding="utf-8")
-        for flag in ("--record-anchor-command", "--record-anchor-timeout-s"):
-            self.assertIn(flag, text)
-        self.assertIn("record-anchors.json", (Path(__file__).parent / "record_anchor.py").read_text(encoding="utf-8"))
+    """The command line of the runner: the run ends 3 (not run, no stack here) and the run's own output says what the boundaries were."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = Path(self.tmp.name)
+        self.out = self.d / "o"
+
+    def go(self, *extra: str) -> tuple[int, str]:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = main(["--suite", str(suite_dir()), "--out", str(self.out), "--tokens-dir", str(self.d), "--run-id", "run-7", *extra])
+        return code, buf.getvalue()
+
+    def doc(self) -> dict:
+        return json.loads((self.out / "record-anchors.json").read_text())
+
+    def test_without_the_flags_no_anchor_is_made_and_the_file_says_not_configured(self) -> None:
+        code, _ = self.go()
+        self.assertEqual(code, 3)  # not run: there is no stack here, and nothing is faked
+        doc = self.doc()
+        self.assertFalse(doc["configured"])
+        self.assertEqual({b["state"] for b in doc["boundaries"]}, {"NOT_CONFIGURED"})
+
+    def test_with_the_command_the_start_and_the_end_are_anchored_under_the_runs_id(self) -> None:
+        f = Fake(self.d)
+        code, _ = self.go("--record-anchor-command", str(f.exe), "--record-anchor-timeout-s", "30")
+        self.assertEqual(code, 3)  # the run is still not run (no stack); the anchors are about the Record, not the verdict
+        self.assertEqual(f.calls(), ["publish-boundary run-7-start", "publish-boundary run-7-end"])
+        doc = self.doc()
+        self.assertTrue(doc["configured"] and doc["all_anchored"])
+
+    def test_a_start_that_was_not_stored_stops_the_run_before_any_case_and_says_so(self) -> None:
+        f = Fake(self.d, 1)
+        code, out = self.go("--record-anchor-command", str(f.exe), "--record-anchor-timeout-s", "30")
+        self.assertEqual(code, 3)
+        self.assertIn("the record anchor at the start of the run was not stored", out)
+        self.assertFalse((self.out / "run-manifest.json").exists(), "no run happened on a Record no anchor covers")
+        self.assertFalse(self.doc()["all_anchored"])
+        self.assertNotIn(MARKER, out)
+
+    def test_a_command_without_a_timeout_or_a_timeout_without_a_command_is_refused(self) -> None:
+        f = Fake(self.d)
+        for extra in (("--record-anchor-command", str(f.exe)), ("--record-anchor-timeout-s", "5"), ("--record-anchor-command", str(f.exe), "--record-anchor-timeout-s", "0")):
+            with self.assertRaises(SystemExit):
+                self.go(*extra)
+        self.assertEqual(f.calls(), [])
+
+    def test_an_end_that_was_not_stored_turns_a_successful_run_into_exit_one(self) -> None:
+        from benchmark.runner.__main__ import _anchor_the_end
+        f = Fake(self.d)
+        a = RunBoundaryAnchors(f.exe, 30)
+        a.start("run-7")
+        (self.d / "code").write_text("1")
+        self.assertTrue(_anchor_the_end(a, "run-7", self.out))
+        self.assertFalse(self.doc()["all_anchored"])
 
 
 if __name__ == "__main__":
