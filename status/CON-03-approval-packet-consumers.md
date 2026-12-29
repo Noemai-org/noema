@@ -36,3 +36,26 @@ Local: `go vet`, `gofmt -l`, `go test ./trust/recorder ./trust/approvalpacket ./
 ## Pre-work for the next agent
 - Exact next step: `cmd/core/approval_packet_route.go` calls `approvalpacket.Verify` and projects by major (it decodes version 2 only today). Owner: whoever has that file ([#2042](https://github.com/Noemai-org/noema/pull/2042) touches the approval route).
 - Do not touch: `contracts/schemas/approval-packet.v3.json`.
+
+# Session 2026-12-29 · CON-03 (the approval route reads a stored packet through Verify)
+
+## Session summary
+- What changed: `services/core/cmd/core/approval_packet_route.go` no longer decodes major 2 only. `packetView` calls `approvalpacket.Verify(text, storedHash, tenant)` (built in [#2044](https://github.com/Noemai-org/noema/pull/2044)), then picks the members out of the verified text. A stored packet of major 2, 3 or 4 is served as `approval-packet-view.v2`; an unknown major, a hash that is not the text's, non-canonical text and another tenant's packet are refused. Branch `feat/CON-03-approval-route-verify`, stacked on [#2042](https://github.com/Noemai-org/noema/pull/2042) (which sits on [#2041](https://github.com/Noemai-org/noema/pull/2041), on [#2036](https://github.com/Noemai-org/noema/pull/2036)); [#2044](https://github.com/Noemai-org/noema/pull/2044)'s branch is merged in (merge commit, no conflicts).
+- Why: A2224(b); REQ-TRU-015, REQ-TRU-017, REQ-SEC-004; INV-25, INV-12. The follow-up named in this file's pre-work.
+- Behaviour kept: a packet with no value (version 3 or 4, non-monetary) is refused (INTERNAL_SAFETY_BLOCK), because `approval-packet-view.v2` requires `value`. Showing it needs a view version without a required value (AGENT-15): not built here, not invented. The refusal is tested.
+- The route test's fixture moved from the version 1 packet to the version 2 packet: the route never stored a version 1 packet, and `Verify` (rightly) does not read major 1.
+- Tests added: `approval_packet_route_verify_test.go` (stored v2, v3, v4 served; unknown majors 1.0, 5.0, 4.1x, empty refused; hash mismatch; spaced text under its own hash; another tenant at every major; no value). Red commit `188f30489` (unknown major and non-canonical text served 200), green `dff0c62ef`. Red run locally (no CI observation: queue, A770).
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+```
+KILLED  M1 Verify result ignored (hash, schema and tenant tests fail)
+KILLED  M2 value-nil refusal removed (TestAPacketWithNoValueIsNeverShownByTheViewThatRequiresOne)
+KILLED  M3 tenant error mapped to the generic refusal (the one not-found tests fail)
+KILLED  M4 request-id match removed (TestAStoredPacketThatIsNotTheContractsIsNeverShown)
+```
+Tried and refused: relabelled major, spaced (non-canonical) text under its own SHA-256, text changed under the old hash, wrong tenant at v2/v3/v4, missing value. Replay and clock skew: the route reads no clock and writes nothing. Concurrency: a pure read.
+
+## Pre-work for the next agent
+- Exact next step: a view version that can show a packet with no value (needs a ruling and an AGENT-15 bump); until then the route refuses it.
+- Do not touch: `contracts/schemas/approval-packet.v3.json`.
