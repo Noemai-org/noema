@@ -181,6 +181,66 @@ class EachFileIsGivenOnce(unittest.TestCase):  # BEN-12: two merges each added t
         for flag, files in zip(flags, seen, strict=True):
             self.assertEqual(sorted(set(files)), sorted(files), flag)
 
+class TheOpsCorrectionsOverlay(unittest.TestCase):  # REC-07; REQ-AUD-007, REQ-SEC-001, REQ-SEC-005; INV-11, INV-12, INV-29; A2390d: the ops process alone composes the anchor correction
+    def _cfg(self):
+        import copy
+        return copy.deepcopy(profiles.resolved("bench", with_ops=True, with_corrections=True))
+
+    def _services_mounting(self, cfg, volume):
+        return sorted(n for n, s in cfg["services"].items() if any(isinstance(v, dict) and v.get("source") == volume for v in (s.get("volumes") or [])))
+
+    def test_the_overlay_as_written_has_no_finding(self) -> None:
+        self.assertEqual(profiles.check(self._cfg(), "bench"), [])
+
+    def test_ops_gets_the_four_settings_the_two_mounts_and_the_one_route_out(self) -> None:
+        ops = self._cfg()["services"]["ops"]
+        env = ops["environment"]
+        want = {"NOEMA_OPS_RECORD_KEY_DIR": "/run/ops-record-keys", "NOEMA_ANCHOR_WRITER_FILE": "/run/ops-anchor/writer.json", "NOEMA_ANCHOR_VERIFIER_FILE": "/run/ops-anchor/verifier.json"}
+        for k, v in want.items():
+            self.assertEqual(env.get(k), v, k)
+        self.assertIn("NOEMA_OPS_RECORD_KEY_MAX_ACTIVE", env)
+        mounts = {v["target"]: (v["source"], bool(v.get("read_only"))) for v in ops["volumes"] if isinstance(v, dict)}
+        self.assertEqual(mounts["/run/ops-record-keys"], ("ops_record_keys", True))
+        self.assertEqual(mounts["/run/ops-anchor"], ("ops_anchor_store", True))
+        self.assertEqual(sorted(ops["networks"]), ["anchor_egress", "data_net"])
+
+    def test_only_ops_can_reach_the_keys_the_store_identities_and_the_way_out(self) -> None:
+        cfg = self._cfg()
+        self.assertEqual(self._services_mounting(cfg, "ops_record_keys"), ["ops", "ops-record-keys-init"])
+        self.assertEqual(self._services_mounting(cfg, "ops_anchor_store"), ["ops", "ops-anchor-init"])
+        self.assertEqual(sorted(n for n, s in cfg["services"].items() if "anchor_egress" in (s.get("networks") or {})), ["ops"])
+        self.assertFalse(cfg["networks"]["anchor_egress"].get("internal"))
+
+    def test_the_pinned_keys_file_is_the_verifiers_and_ops_never_names_it(self) -> None:
+        cfg = self._cfg()
+        for name, svc in cfg["services"].items():
+            self.assertEqual([k for k in (svc.get("environment") or {}) if "PINNED" in k], [], name)
+
+    def test_no_value_has_a_default(self) -> None:
+        for name in sorted(profiles.corrections.TEST_ENV):
+            saved = dict(profiles.corrections.TEST_ENV)
+            profiles.corrections.TEST_ENV.pop(name)
+            try:
+                with self.assertRaises(SystemExit, msg=name):
+                    profiles.resolved("bench", with_ops=True, with_corrections=True)
+            finally:
+                profiles.corrections.TEST_ENV.clear()
+                profiles.corrections.TEST_ENV.update(saved)
+
+    def test_the_default_bench_and_the_plain_ops_stacks_have_none_of_it(self) -> None:
+        for cfg in (profiles.resolved("bench"), profiles.resolved("bench", with_ops=True)):
+            self.assertEqual([n for n in cfg["services"] if n in ("ops-record-keys-init", "ops-anchor-init")], [])
+            self.assertNotIn("anchor_egress", cfg.get("networks", {}))
+            self.assertEqual([k for s in cfg["services"].values() for k in (s.get("environment") or {}) if k.startswith(("NOEMA_ANCHOR_", "NOEMA_OPS_RECORD_"))], [])
+
+    def test_every_mutant_is_a_finding(self) -> None:
+        import copy
+        base = self._cfg()
+        for label, mutate in profiles.corrections.MUTANTS.items():
+            cfg = copy.deepcopy(base)
+            mutate(cfg)
+            self.assertTrue(profiles.check(cfg, "bench"), label)
+
 
 if __name__ == "__main__":
     unittest.main()
