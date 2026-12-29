@@ -1,6 +1,6 @@
 """G3 "Scanners clean" (SEC-07, SEC-03, PLT-05; REQ-SEC-003, REQ-SEC-007): run the repository's scanners together and record each step. A finding is FINDINGS; a scanner that cannot start, exits with any code but 0 or 1, or scans nothing is NOT_RUN. Neither is clean.
-Exit 0 CLEAN, 1 FINDINGS, 3 NOT_RUN. No new scanner is added (AGENT-14): every step is a tool the repository already pins. Two scans the repository does not have are recorded as NOT_RUN on every run, so the verdict is never CLEAN while they are missing:
-a dependency-vulnerability scan (REQ-SEC-007 asks for it nightly) and a static code-security scan. Which scanner to approve for them is the founders' decision (AGENT-14). Usage: python3 -I tools/ci/g3_scanners.py <gitleaks> <out.json>"""
+Exit 0 CLEAN, 1 FINDINGS, 3 NOT_RUN. Every step is a tool the repository pins in tools/ci/install_tools.sh (AGENT-14). A2403 approves one dependency-vulnerability scanner (OSV-Scanner) and one code-security scanner (gosec); each has a row and a planted-fault self-test row, and a scanner that is missing is NOT_RUN, never an omitted row.
+Usage: python3 -I tools/ci/g3_scanners.py <gitleaks> <osv-scanner> <gosec> <out.json>"""
 import json
 import subprocess
 import sys
@@ -11,7 +11,7 @@ Step = tuple[str, list[str]]
 PY = sys.executable
 
 
-def default_steps(gitleaks: str) -> list[Step]:
+def default_steps(gitleaks: str, osv: str, gosec: str) -> list[Step]:
     ci = "tools/ci"
     return [
         ("secret-scan-full-history", [PY, "-I", f"{ci}/g3_secret_guard.py", gitleaks]),
@@ -23,24 +23,25 @@ def default_steps(gitleaks: str) -> list[Step]:
         ("workflow-permissions", [PY, "-I", f"{ci}/check_workflow_permissions.py"]),
         ("neutrality-guard", [PY, "-I", f"{ci}/neutrality_guard.py"]),
         ("no-rapid-files", [PY, "-I", f"{ci}/check_no_rapid_files.py"]),
+        ("dependency-vulnerability-scan", [PY, "-I", f"{ci}/g3_code_scans.py", "dependency", osv]),
+        ("dependency-scan-planted-selftest", [PY, "-I", f"{ci}/g3_code_scans.py", "selftest-dependency", osv]),
+        ("static-code-security-scan", [PY, "-I", f"{ci}/g3_code_scans.py", "code", gosec]),
+        ("code-scan-planted-selftest", [PY, "-I", f"{ci}/g3_code_scans.py", "selftest-code", gosec]),
     ]
 
 
-# Scans the repository does not have. Each is a NOT_RUN row in every log, never an omitted row: "no dependency scan ran" must not read as "no vulnerable dependency".
-ABSENT: list[tuple[str, str]] = [
-    ("dependency-vulnerability-scan", "no scanner is approved for it (REQ-SEC-007 asks for a nightly one; only an SBOM exists); the founders choose one under AGENT-14"),
-    ("static-code-security-scan", "no scanner is approved for it; the founders choose one under AGENT-14"),
-]
+# Scans the repository does not have: none since A2403. Kept so a future missing scan is a NOT_RUN row, never an omitted one.
+ABSENT: list[tuple[str, str]] = []
 
 
-def versions(gitleaks: str) -> dict[str, str]:
+def versions(gitleaks: str, osv: str, gosec: str) -> dict[str, str]:
     def out(argv: list[str]) -> str:
         try:
             p = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
         except (OSError, subprocess.TimeoutExpired):
             return "unknown"
         return (p.stdout.strip().splitlines() or ["unknown"])[0][:80] if p.returncode == 0 else "unknown"
-    return {"commit": out(["git", "rev-parse", "HEAD"]), "gitleaks": out([gitleaks, "version"]), "python": sys.version.split()[0]}
+    return {"commit": out(["git", "rev-parse", "HEAD"]), "gitleaks": out([gitleaks, "version"]), "osv-scanner": out([osv, "--version"]), "gosec": out([gosec, "-version"]), "python": sys.version.split()[0]}
 
 
 def result_of(code: int) -> str:
@@ -73,10 +74,10 @@ def finish(rec: dict[str, Any], out: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("usage: g3_scanners.py <gitleaks> <out.json>", file=sys.stderr)
+    if len(argv) != 4:
+        print("usage: g3_scanners.py <gitleaks> <osv-scanner> <gosec> <out.json>", file=sys.stderr)
         return 2
-    return finish(run(default_steps(argv[0]), ABSENT, versions(argv[0])), argv[1])
+    return finish(run(default_steps(argv[0], argv[1], argv[2]), ABSENT, versions(argv[0], argv[1], argv[2])), argv[3])
 
 
 if __name__ == "__main__":
