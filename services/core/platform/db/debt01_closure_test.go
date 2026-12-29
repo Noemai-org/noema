@@ -93,9 +93,11 @@ func debt01Violations(t *testing.T, pool *pgxpool.Pool, extraRuntimeRoles ...str
 		}
 	}
 
+	// The CASE makes the planner ask pg_has_role only about the named roles. Without it the call can run for every role in the cluster, and a role another package's test drops at that moment fails
+	// the query with 'role does not exist' (seen in CI on the bundle's check `tests (1)`: role record_read__ten_bb_t_20001_19).
 	// 4. No runtime power can become the owner of the receipt table and the verifier, whatever the INHERIT and SET options of its membership.
 	if v := strs("membership", `SELECT r.rolname || ' (member=' || pg_has_role(r.rolname, 'noema_migrator', 'MEMBER')::text || ', set=' || pg_has_role(r.rolname, 'noema_migrator', 'SET')::text || ')'
-		FROM pg_roles r WHERE r.rolname = ANY($1::text[]) AND (pg_has_role(r.rolname, 'noema_migrator', 'MEMBER') OR pg_has_role(r.rolname, 'noema_migrator', 'SET'))
+		FROM pg_roles r WHERE CASE WHEN r.rolname = ANY($1::text[]) THEN (pg_has_role(r.rolname, 'noema_migrator', 'MEMBER') OR pg_has_role(r.rolname, 'noema_migrator', 'SET')) ELSE false END
 		ORDER BY 1`, append([]string{"execution_rw", "trust_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_append"}, extraRuntimeRoles...)); len(v) != 0 {
 		out = append(out, fmt.Sprintf("runtime powers that can become noema_migrator = %v", v))
 	}
