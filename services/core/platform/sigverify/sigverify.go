@@ -451,7 +451,7 @@ const (
 var versionKinds = map[Family]map[string]Kind{
 	FamilyGrant:               {"1": GrantV1, "2": GrantV2, "3": GrantV2Digest},
 	FamilyConfirmationRequest: {"1": ConfirmationRequestV1, "2": ConfirmationRequestV1Digest},
-	FamilyDecisionRecord:      {"4": DecisionRecordV3Digest},
+	FamilyDecisionRecord:      {"5": DecisionRecordV3Digest},
 	FamilyReceipt:             {"1": ReceiptV1, "2": ReceiptV1Digest},
 	FamilyVerdict:             {"1": OutcomeVerdictV1, "2": OutcomeVerdictV1Digest},
 }

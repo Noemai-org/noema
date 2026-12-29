@@ -70,7 +70,7 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 		return Result{}, false, fmt.Errorf("%sread the stored grants: %w", errPrefix, err)
 	}
 	defer rows.Close()
-	res := Result{Record: rec.v2, RecordV4: rec.v4}
+	res := Result{Record: rec.v2, RecordV5: rec.v5}
 	for rows.Next() {
 		var graw, keyID, sigValue string
 		if err := rows.Scan(&graw, &keyID, &sigValue); err != nil {
@@ -147,10 +147,10 @@ type storedRecord struct {
 	decisionID, disposition, packVersion string
 	reasons                              []string
 	v2                                   contracts.DecisionRecordV2
-	v4                                   *contracts.DecisionRecordV4
+	v5                                   *contracts.DecisionRecordV5
 }
 
-// readStoredRecord reads a stored record through the generated type of the major the document itself names (never the column): major 4 is a record signed in the fixed-size digest form (A2130),
+// readStoredRecord reads a stored record through the generated type of the major the document itself names (never the column): major 5 is a record signed in the fixed-size digest form (A2130),
 // every other major is read as the decision-record.v2 the Writer has always stored.
 func readStoredRecord(raw []byte) (storedRecord, error) {
 	var head struct {
@@ -159,12 +159,12 @@ func readStoredRecord(raw []byte) (storedRecord, error) {
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return storedRecord{}, fmt.Errorf("%sthe stored decision is not a document: %w", errPrefix, err)
 	}
-	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major == "4" {
-		var rec contracts.DecisionRecordV4
+	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major == "5" {
+		var rec contracts.DecisionRecordV5
 		if err := rec.UnmarshalJSON(raw); err != nil {
-			return storedRecord{}, fmt.Errorf("%sthe stored decision is not a decision-record.v4 document: %w", errPrefix, err)
+			return storedRecord{}, fmt.Errorf("%sthe stored decision is not a decision-record.v5 document: %w", errPrefix, err)
 		}
-		out := storedRecord{decisionID: string(rec.DecisionId), packVersion: rec.PackVersion, v4: &rec}
+		out := storedRecord{decisionID: string(rec.DecisionId), packVersion: rec.PackVersion, v5: &rec}
 		if rec.DispositionDecisionId.Set && !rec.DispositionDecisionId.Null {
 			out.disposition = string(rec.DispositionDecisionId.Value)
 		}

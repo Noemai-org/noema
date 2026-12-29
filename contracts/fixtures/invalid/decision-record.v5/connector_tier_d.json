@@ -1,5 +1,5 @@
 {
-  "schema_version": "4.0",
+  "schema_version": "5.0",
   "tenant_id": "ten_demo",
   "correlation_id": "corr_4c21f9",
   "decision_id": "dec_8R4",
@@ -30,5 +30,5 @@
     "key_id": "trust-2026-10",
     "value": "c2ln"
   },
-  "slot_key": "a b"
+  "connector_tier": "D"
 }

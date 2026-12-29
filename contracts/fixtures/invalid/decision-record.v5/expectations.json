@@ -7,6 +7,7 @@
   "evidence_finding_ref_with_space.json": "pattern",
   "schema_version_major_2.json": "pattern",
   "schema_version_major_3_is_the_old_form.json": "pattern",
+  "schema_version_major_4_is_the_other_contract.json": "pattern",
   "slot_epoch_zero.json": "minimum",
   "slot_key_with_space.json": "pattern",
   "unknown_member.json": "additionalProperties"

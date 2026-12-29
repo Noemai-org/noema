@@ -288,7 +288,7 @@ var Types = map[string]func() any{
 	"decision-record.v1":                                                                func() any { return new(DecisionRecordV1) },
 	"decision-record.v2":                                                                func() any { return new(DecisionRecordV2) },
 	"decision-record.v3":                                                                func() any { return new(DecisionRecordV3) },
-	"decision-record.v4":                                                                func() any { return new(DecisionRecordV4) },
+	"decision-record.v5":                                                                func() any { return new(DecisionRecordV5) },
 	"enums.v1":                                                                          func() any { return new(EnumsV1) },
 	"enums.v1#ApproverRequirement":                                                      func() any { return new(EnumsV1ApproverRequirement) },
 	"enums.v1#ApproverRequirement/oneOf/0":                                              func() any { return new(EnumsV1ApproverRequirementOption1) },

@@ -202,10 +202,10 @@ type NewClarification struct {
 
 // Result is what was written.
 type Result struct {
-	// Record is the decision-record.v2 of a writer whose signer signs the full form. RecordV4 is the decision-record.v4 of a writer whose active signer needs the fixed-size digest form (A2130, A2016):
+	// Record is the decision-record.v2 of a writer whose signer signs the full form. RecordV5 is the decision-record.v5 of a writer whose active signer needs the fixed-size digest form (A2130, A2016):
 	// exactly one of them is set, and DecisionID reads the ID from whichever it is. A decision stored under another signer is returned as stored, in its own form.
 	Record   contracts.DecisionRecordV2
-	RecordV4 *contracts.DecisionRecordV4
+	RecordV5 *contracts.DecisionRecordV5
 	Grants   []contracts.DecisionGrantV1
 	// GrantsV2 are the decision-grant.v2 grants of the governed steps (A1116, A1086): a step carrying a Slot is issued one and no v1 grant. A write's grants are Grants and GrantsV2 together, one per step.
 	GrantsV2 []contracts.DecisionGrantV2
@@ -223,8 +223,8 @@ type Result struct {
 
 // DecisionID is the ID of the decision the Result holds, whichever form its record was signed in.
 func (r Result) DecisionID() string {
-	if r.RecordV4 != nil {
-		return string(r.RecordV4.DecisionId)
+	if r.RecordV5 != nil {
+		return string(r.RecordV5.DecisionId)
 	}
 	return string(r.Record.DecisionId)
 }
@@ -393,7 +393,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		rec.ReevaluateAt = &at
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
-	// The record is signed in the form of the ACTIVE signer (A2130, A2016): a decision-record.v4 for a managed signer, the v2 record otherwise. Either way the member set is the same, so what is stored,
+	// The record is signed in the form of the ACTIVE signer (A2130, A2016): a decision-record.v5 for a managed signer, the v2 record otherwise. Either way the member set is the same, so what is stored,
 	// compared and recorded below is read from the document that was signed.
 	signed, err := grants.SignRecordFor(ctx, w.Signer, rec)
 	if err != nil {
@@ -401,8 +401,8 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	var recDoc any = signed.V2
 	var recSig contracts.CommonV1Sig
-	if signed.V4 != nil {
-		recDoc, recSig = signed.V4, contracts.CommonV1Sig(signed.V4.Sig)
+	if signed.V5 != nil {
+		recDoc, recSig = signed.V5, contracts.CommonV1Sig(signed.V5.Sig)
 	} else {
 		rec = *signed.V2
 		recSig = rec.Sig
@@ -411,10 +411,10 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err != nil {
 		return Result{}, fmt.Errorf("%smarshal: %w", errPrefix, err)
 	}
-	if signed.V4 != nil {
-		var checked contracts.DecisionRecordV4
+	if signed.V5 != nil {
+		var checked contracts.DecisionRecordV5
 		if err := checked.UnmarshalJSON(raw); err != nil {
-			return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v4: %w", ErrRequest, err)
+			return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v5: %w", ErrRequest, err)
 		}
 	} else {
 		var checked contracts.DecisionRecordV2
@@ -567,8 +567,8 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
 		return Result{}, err
 	}
-	res := Result{Record: rec, RecordV4: signed.V4, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
-	if signed.V4 != nil {
+	res := Result{Record: rec, RecordV5: signed.V5, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
+	if signed.V5 != nil {
 		res.Record = contracts.DecisionRecordV2{}
 	}
 	reserved := false

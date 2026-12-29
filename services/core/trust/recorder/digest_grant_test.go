@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,8 +69,8 @@ func TestEveryStepOfAManagedWriterIsIssuedAV3GrantThatVerifiesAndIsStored(t *tes
 	if res.GrantsV3[0].SlotKey == nil || res.GrantsV3[1].ActorKind == nil || res.GrantsV3[2].SlotKey != nil || res.GrantsV3[2].ActorKind != nil {
 		t.Fatalf("the slot, the agent and the plain step lost or gained members: %+v", res.GrantsV3)
 	}
-	// the Record: one DECISION_MADE and one GRANT_ISSUED for each grant; the service never saw a message of the full form
-	if ev := w.events(t); len(ev) != 4 {
+	// the Record: POLICY_EVALUATED (TRU-08), one DECISION_MADE and one GRANT_ISSUED for each grant, in that order; the service never saw a message of the full form
+	if ev := w.events(t); len(ev) != 5 || !strings.HasPrefix(ev[0], "POLICY_EVALUATED:") || !strings.HasPrefix(ev[1], "DECISION_MADE:") {
 		t.Fatalf("events %v", ev)
 	}
 	if m.Service.LargestMessage() > 4096 {
