@@ -41,7 +41,9 @@ func TestTheKeyCreationIsReadOnTheCallersTransaction(t *testing.T) {
 
 func TestAKeyCreationReaderOnTheTransactionThatFailsOrFindsNothingIsNoRotation(t *testing.T) {
 	for name, read := range map[string]func(context.Context, pgx.Tx, string) (time.Time, bool, error){
-		"fails":      func(context.Context, pgx.Tx, string) (time.Time, bool, error) { return time.Time{}, false, errors.New("SYNTHETIC outage") },
+		"fails": func(context.Context, pgx.Tx, string) (time.Time, bool, error) {
+			return time.Time{}, false, errors.New("SYNTHETIC outage")
+		},
 		"no key":     func(context.Context, pgx.Tx, string) (time.Time, bool, error) { return time.Time{}, false, nil },
 		"in future":  nil, // set below: a key dated after now is not a fresh key (a clock jump)
 		"past limit": nil,
@@ -52,7 +54,9 @@ func TestAKeyCreationReaderOnTheTransactionThatFailsOrFindsNothingIsNoRotation(t
 		w.plant(t, tenantA, "OK", "OK", w.clk.Now().Add(-time.Minute), &n)
 		switch name {
 		case "in future":
-			read = func(context.Context, pgx.Tx, string) (time.Time, bool, error) { return w.clk.Now().Add(time.Second), true, nil }
+			read = func(context.Context, pgx.Tx, string) (time.Time, bool, error) {
+				return w.clk.Now().Add(time.Second), true, nil
+			}
 		case "past limit":
 			read = func(context.Context, pgx.Tx, string) (time.Time, bool, error) {
 				return w.clk.Now().Add(-90*24*time.Hour - time.Second), true, nil
@@ -77,7 +81,9 @@ func TestAKeyCreatedExactlyAtTheCeilingStandsAndOneSecondPastDoesNot(t *testing.
 		n := w.clk.Now().Add(-time.Minute)
 		w.plant(t, tenantA, "OK", "OK", w.clk.Now().Add(-time.Minute), &n)
 		g := w.gatedBy(t, w.custody(t, func(c *modegate.KeyCustodyConfig) {
-			c.KeyCreatedIn = func(context.Context, pgx.Tx, string) (time.Time, bool, error) { return w.clk.Now().Add(-age), true, nil }
+			c.KeyCreatedIn = func(context.Context, pgx.Tx, string) (time.Time, bool, error) {
+				return w.clk.Now().Add(-age), true, nil
+			}
 		}), &alerts{})
 		b, err := w.authorizeWith(g, tenantA, "cfe_ROLE")
 		if err != nil || (b.Effective == modes.Governed) != held {

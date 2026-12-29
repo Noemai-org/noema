@@ -35,7 +35,9 @@ type KeyCustodyConfig struct {
 	Base keycustody.Inputs
 	// KeyCreated gives when the newest active key of an identity was created; found is false when there is none. An error or a missing key leaves the rotation not in force.
 	KeyCreated func(ctx context.Context, identity string) (created time.Time, found bool, err error)
-	Clock      clock.Clock
+	// KeyCreatedIn is KeyCreated on the caller's own transaction (the Trust login's, which may read signing_key). When it is set it is asked and KeyCreated is not.
+	KeyCreatedIn func(ctx context.Context, tx pgx.Tx, identity string) (created time.Time, found bool, err error)
+	Clock        clock.Clock
 	// Timeout bounds the status read; the read carries its own deadline (REC-07's status reader requires one).
 	Timeout time.Duration
 }
@@ -47,7 +49,7 @@ var _ CustodyFacts = (*KeyCustody)(nil)
 
 // NewKeyCustody builds the source. Every part is required.
 func NewKeyCustody(c KeyCustodyConfig) (*KeyCustody, error) {
-	if c.KeyCreated == nil || c.Clock == nil || c.Timeout <= 0 {
+	if (c.KeyCreated == nil && c.KeyCreatedIn == nil) || c.Clock == nil || c.Timeout <= 0 {
 		return nil, errors.New("modegate: the key custody needs the keys' creation times, a clock and a positive timeout")
 	}
 	return &KeyCustody{cfg: c}, nil
@@ -55,7 +57,7 @@ func NewKeyCustody(c KeyCustodyConfig) (*KeyCustody, error) {
 
 // Facts implements CustodyFacts. The anchoring is CURRENT by REC-07's status or it is not found: an UNKNOWN or STALE status, an unreadable one and a tenant with no result are all "not anchored".
 func (k *KeyCustody) Facts(ctx context.Context, tx pgx.Tx, tenantID string) (keycustody.Inputs, error) {
-	if k == nil || k.cfg.KeyCreated == nil || k.cfg.Clock == nil || tx == nil {
+	if k == nil || (k.cfg.KeyCreated == nil && k.cfg.KeyCreatedIn == nil) || k.cfg.Clock == nil || tx == nil {
 		return keycustody.Inputs{}, ErrCustodyUnread
 	}
 	in := k.cfg.Base
@@ -66,7 +68,7 @@ func (k *KeyCustody) Facts(ctx context.Context, tx pgx.Tx, tenantID string) (key
 	in.Now = k.cfg.Clock.Now()
 	in.ActiveKeyCreated = map[string]time.Time{}
 	for _, id := range in.Identities {
-		created, found, err := k.cfg.KeyCreated(ctx, id)
+		created, found, err := k.keyCreated(ctx, tx, id)
 		if err == nil && found {
 			in.ActiveKeyCreated[id] = created
 		}
@@ -79,6 +81,13 @@ func (k *KeyCustody) Facts(ctx context.Context, tx pgx.Tx, tenantID string) (key
 		in.AnchorFound, in.NewestAnchor = true, *st.LastAnchorAt
 	}
 	return in, nil
+}
+
+func (k *KeyCustody) keyCreated(ctx context.Context, tx pgx.Tx, identity string) (time.Time, bool, error) {
+	if k.cfg.KeyCreatedIn != nil {
+		return k.cfg.KeyCreatedIn(ctx, tx, identity)
+	}
+	return k.cfg.KeyCreated(ctx, identity)
 }
 
 // synthetic reads the class of the Trust login's own tenant: REAL when there is no row (migration 0100).
