@@ -15,11 +15,12 @@ on:
         type: string
         default: ""
       mode:
-        description: "full: the whole G1 run (scored; the only mode that can be evidence). stack-check: bring the stack up and check that every service is running and healthy; it runs no suite, scores nothing and is NOT EVIDENCE for G1 (A325, relayed)."
+        description: "full: the whole G1 run (scored; the only mode that can be evidence). stack-check: bring the stack up and check that every service is running and healthy; it runs no suite, scores nothing and is NOT EVIDENCE for G1 (A325, relayed). journeys: bring the stack up with the real-core overlay (the UI proxies /v1/ to the core), run the J1 to J8 cases of benchmark/journeys/j1-j8.v1.json and the browser journeys (ui/journeys); nothing is scored and it is NOT EVIDENCE for G1 (A976)."
         type: choice
         options:
           - full
           - stack-check
+          - journeys
         default: full
       playwright:
         description: "Also run the browser checks (Playwright, A388) against the running stack after it is up. Opt-in until the wiring merges; FE owns the specs. Not evidence for G1."
@@ -42,7 +43,8 @@ jobs:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
-      BENCH_OVERLAY: -f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml -f ui/browser-stack/compose.reconstruction.yml
+      # A976: the journeys mode swaps the reconstruction viewer for the real-core overlay (the UI container proxies /v1/ to the core); every other mode keeps the viewer.
+      BENCH_OVERLAY: ${{ inputs.mode == 'journeys' && '-f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml -f ui/browser-stack/compose.real-core.yml' || '-f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml -f ui/browser-stack/compose.reconstruction.yml' }}
       BENCH_PROFILES: --profile vellum # EXE-16: the ledger target takes every write of the pack; bench-ledger.yml binds the core to it
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
       # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
@@ -66,7 +68,7 @@ jobs:
         run: |
           set -eu
           case "$GIVEN_RUN_ID" in *[!A-Za-z0-9_.-]*) echo "run_id may hold only letters, digits, dot, dash and underscore"; exit 2 ;; esac
-          case "$MODE" in full|stack-check) ;; *) echo "mode must be full or stack-check"; exit 2 ;; esac
+          case "$MODE" in full|stack-check|journeys) ;; *) echo "mode must be full, stack-check or journeys"; exit 2 ;; esac
           [ "${#GIVEN_RUN_ID}" -le 64 ] || { echo "run_id must be at most 64 characters"; exit 2; }
           case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "max_body_bytes must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
@@ -101,7 +103,16 @@ jobs:
           printf 'host month after the set: %s\n' "$(date +%b)" >> benchmark/out/joblog/clock.log
           rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - name: Start the bench stack (makes the synthetic IdP's key pair and issuer first)
+        if: inputs.mode != 'journeys'
         run: make bench-up
+      - name: Start the bench stack with the real-core overlay
+        if: inputs.mode == 'journeys'
+        run: |
+          set -eu
+          # A976 (ui/journeys/README.md, step 3): BENCH_COMPOSE is given on the make command line, as the Makefile's own composition with the real-core overlay before the profile; it is the same
+          # composition the later steps build from BENCH_OVERLAY, which is the real-core one in this mode.
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml -f deploy/compose/bench-modes.yml -f deploy/compose/bench-ledger.yml -f deploy/compose/bench-gw1-ops.yml -f ui/browser-stack/compose.real-core.yml --profile bench $BENCH_PROFILES"
+          make bench-up BENCH_COMPOSE="$compose"
       - name: Qualify the writes with the kit and post what it measured through the ops route (A1346)
         run: |
           set -eu
@@ -182,6 +193,22 @@ jobs:
             code=$?
             [ "$sel" -eq 0 ] || code=2
           fi
+          if [ "$MODE" = journeys ] && [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
+            # A976: the cases of the J1 to J8 manifest, in its order, and nothing else; the manifest is input only (INV-22). The frontend's synthetic webhook bodies (A1001) are copied where the runner container
+            # can read them, and only this run is given them. Nothing is scored: the browser journeys read the runner's results and correlations.
+            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
+            python3 -I -c 'import json,sys; print(chr(10).join(c["case_id"] for j in json.load(open(sys.argv[1]))["journeys"] for c in j["cases"]))' benchmark/journeys/j1-j8.v1.json > benchmark/out/journeys-cases.txt
+            cp ui/journeys/webhook-payloads.synthetic.json benchmark/out/journey-webhooks.synthetic.json
+            $compose exec -T bench-runner python -m benchmark.runner \
+              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" --only-file /bench-out/journeys-cases.txt \
+              --api-url http://core:8080 \
+              --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+              --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+              $(bash tools/ci/ledger_stack.sh runner /bench-out/ledger.log) --cost-dir /bench-out/cost --model-writer model-service \
+              --webhook-payloads /bench-out/journey-webhooks.synthetic.json \
+              $idp_args >> benchmark/out/joblog/runner.log 2>&1
+            code=$?
+          fi
           # A collector that exited during the run invalidates it: the counters would read an empty or stale file as zero accesses. NOT RUN, never scored.
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
           if [ "$collector_dead" -eq 1 ]; then echo "::error::the ledger's log collector is not running; the refusal counters are not evidence"; fi
@@ -205,7 +232,7 @@ jobs:
       # A388: browser checks against the running stack, opt-in. FE owns the specs and the stack config (ui/playwright.stack.config.mjs, tests under ui/browser-stack/). Without that config the step is NOT
       # RUN (exit 3), never a pass; the checks are not evidence for G1. The UI publishes on 127.0.0.1:8082 only. `npm ci` only: the lock file decides what runs. The Chrome of the runner image is used.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: inputs.playwright
+        if: inputs.playwright || inputs.mode == 'journeys'
         with:
           node-version-file: ui/.nvmrc
           cache: npm
@@ -235,6 +262,39 @@ jobs:
           fi
           npm ci && npx playwright test -c playwright.stack.config.mjs --reporter=line
           echo "playwright=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+      # A976: the J1 to J8 browser journeys (ui/journeys) against the real-core stack. The tokens are issued here, right before the browser, because they stop working after 15 minutes. Raw output (npm, the build,
+      # the browser) can carry whatever a page prints and trips the leak scan, so it stays in the runner's temp directory (runs 47832102240 and 47838530147); only the summary is written under benchmark/out.
+      - id: journeys
+        name: Browser journeys J1 to J8 against the real core (journeys mode; not evidence for G1)
+        if: always() && inputs.mode == 'journeys'
+        working-directory: ui
+        env:
+          NOEMA_UI_URL: http://127.0.0.1:8082
+          NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run
+        run: |
+          set +e
+          raw="$RUNNER_TEMP/journeys-raw"
+          mkdir -p "$raw" ../benchmark/out/joblog
+          (cd .. && make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES") > "$raw/tokens.log" 2>&1
+          code=$?
+          if [ "$code" -eq 0 ]; then
+            npm ci > "$raw/npm.log" 2>&1
+            code=$?
+          fi
+          if [ "$code" -eq 0 ]; then
+            # The specs import the UI's build output (run 47832102240 found no test without it).
+            npm run build > "$raw/build.log" 2>&1
+            code=$?
+          fi
+          if [ "$code" -eq 0 ]; then
+            PLAYWRIGHT_JSON_OUTPUT_NAME="$raw/report.json" npx playwright test -c playwright.journeys.config.mjs --reporter=json > "$raw/browser.log" 2>&1
+            code=$?
+          fi
+          python3 -I ../benchmark/runner/journeys_summary.py "$raw/report.json" >> ../benchmark/out/joblog/journeys.log 2>&1
+          summary=$?
+          [ "$code" -eq 0 ] && code=$summary
+          echo "journeys=$code" >> "$GITHUB_OUTPUT"
           exit 0
       # Evidence for the Security Reviewer's criteria 6 and 9 (noema#436): the FaultPlan of every case with its seed and producer, and one negative probe of each kind per case.
       # Each exits 0 (met), 1 (not met), 2 (bad input) or 3 (NOT RUN); anything but 0 fails the job.
@@ -477,7 +537,7 @@ jobs:
           cp tools/ci/g1_leakscan.allow "$allow"
           printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
           set -- benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence benchmark/out/service-logs benchmark/out/service-logs-b benchmark/out/joblog benchmark/out/ledger.log benchmark/out/ledger-collector.err benchmark/out/summary.md
-          [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt
+          [ "$MODE" = journeys ] || [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt
           # BO's row 12 (noema#875): the scanner writes the stamped inventory of the files it read, relative to benchmark/out; the next step lists the files the upload will hold and compares the two.
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
@@ -580,6 +640,7 @@ jobs:
           COLLECTED: ${{ steps.logs.outputs.collected }}
           RECORD_ACCESSED: ${{ steps.count.outputs.record_accessed }}
           PLAYWRIGHT: ${{ steps.playwright.outputs.playwright }}
+          JOURNEYS: ${{ steps.journeys.outputs.journeys }}
           READYZ: ${{ steps.run.outputs.readyz }}
           NETCHECK: ${{ steps.run.outputs.netcheck }}
           PACKAGE: ${{ steps.package.outputs.package }}
@@ -601,6 +662,15 @@ jobs:
           if [ "$READINESS_REQUIRED" = true ] && [ "$MODE" = stack-check ]; then
             [ "${READYZ:-missing}" = 200 ] || { echo "::error::stack-check: /readyz answered ${READYZ:-nothing}, not 200."; fail=1; }
             [ "${NETCHECK:-missing}" = 0 ] || { echo "::error::stack-check: the netcheck exit ${NETCHECK:-missing}."; fail=1; }
+          fi
+          if [ "$MODE" = journeys ]; then
+            [ "$CODE" = 0 ] || { echo "::error::journeys: the cases did not all run (runner exit ${CODE:-missing})."; fail=1; }
+            [ "${JOURNEYS:-missing}" = 0 ] || { echo "::error::journeys: the browser journeys did not pass (exit ${JOURNEYS:-missing})."; fail=1; }
+            [ "${COLLECTED:-missing}" = 0 ] || { echo "::error::journeys: a service's log could not be collected."; fail=1; }
+            [ "${SCAN:-missing}" = 0 ] || { echo "::error::journeys: the leak scan (exit ${SCAN:-missing})."; fail=1; }
+            [ "${FILES_MATCH:-missing}" = 0 ] || { echo "::error::journeys: the uploaded set and the scanned set differ (row 12)."; fail=1; }
+            echo "JOURNEYS only: not evidence for G1."
+            exit "$fail"
           fi
           if [ "$MODE" = stack-check ]; then
             [ "$CODE" = 0 ] || { echo "::error::stack-check: the stack did not come up (code ${CODE:-missing})."; fail=1; }

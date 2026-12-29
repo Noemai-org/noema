@@ -1,9 +1,11 @@
 # core-frozen-diff (TST-07; REQ-TST-011; INV-14; A850, A860): the core is byte-identical across the packs' own run. It hashes `services/` and `contracts/`, runs the pack tests, the pack checker and the
 # conformance packs, and fails if any file of the frozen roots was added, changed or removed (tools/ci/core_frozen_diff.py, a protected path). On a pull request it also says whether the change is
 # pack-only (zero diff under services/ and contracts/). The `tel` conformance run is B's and joins this job in CI only (plan section 15.4 exception). No secret; a read-only token.
+# A2404: the pull_request trigger includes `edited`, the event of a retarget; without it the check keeps its result from the old base (noema#1608: 1803 files from a stale base) until the next push.
 name: core-frozen-diff
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 concurrency:
