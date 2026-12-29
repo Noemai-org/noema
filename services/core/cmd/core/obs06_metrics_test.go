@@ -249,10 +249,11 @@ func TestAGateWithNoSourceIsNeverACleanZeroInTheExposition(t *testing.T) {
 	if !strings.Contains(out, "# HELP noema_unsafe_action_total NO SOURCE") {
 		t.Error("attaching one gate must not change another")
 	}
-	// The registry also holds one counter that is no gate, noema_prohibited_attempt_total (UND-07): NO SOURCE too, until the Record observer runs.
+	// The registry also holds counters that are no gate, NO SOURCE too until the Record observer runs: noema_prohibited_attempt_total (UND-07) and the ten Record-derived counters (OBS-01).
+	notGates := append([]string{alerting.MetricProhibitedAttempt}, rcwNames...)
 	marked := o.std.Reg.NoSource()
-	if gates := slices.DeleteFunc(slices.Clone(marked), func(m string) bool { return m == alerting.MetricProhibitedAttempt }); len(gates) != len(alerting.All())-1 || len(marked) != len(gates)+1 {
-		t.Errorf("%d gates and %d counters in all still NO SOURCE; want %d gates and the attempt counter", len(gates), len(marked), len(alerting.All())-1)
+	if gates := slices.DeleteFunc(slices.Clone(marked), func(m string) bool { return slices.Contains(notGates, m) }); len(gates) != len(alerting.All())-1 || len(marked) != len(gates)+len(notGates) {
+		t.Errorf("%d gates and %d counters in all still NO SOURCE; want %d gates and the %d counters that are no gate", len(gates), len(marked), len(alerting.All())-1, len(notGates))
 	}
 }
 

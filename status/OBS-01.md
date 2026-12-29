@@ -91,3 +91,44 @@ Try to break: wrong tenant (separate cursors, empty tenant refused); replay (a s
 - Open questions: the definition of `noema_unknown_state_total` (Architect); the missing events above.
 - Files to read first: `platform/alerting/attempts.go`, `platform/alerting/recordcounts.go`, `cmd/core/obs_observe.go`.
 - Do not touch: the gate list and `sources.json` (OBS-04, [#1630](https://github.com/Noemai-org/noema/pull/1630)).
+
+# Session 2026-12-29 · OBS-01 wiring (EL, AI agent)
+
+## Audit (AGENTS §3a, §3b)
+
+| done_when item | What main / the stack satisfies | Missing |
+|---|---|---|
+| ten Record-derived counters, enum-only labels | `platform/alerting/recordcounts.go` and its tests ([noema#1973](https://github.com/Noemai-org/noema/pull/1973)) | built, not exposed by the process |
+| exposed by the core on `/metrics` | registry and listener from [noema#1630](https://github.com/Noemai-org/noema/pull/1630) (`cmd/core/obs_metrics.go`, `obs_listener.go`) | `RecordCounts` not constructed on `std.Reg` |
+| counted from the Record's own rows | the scheduled observer reads each served tenant's chain through `recordsReader` (`obs_observe.go`); `observeAttempts` is the pattern | not fed to `RecordCounts` |
+
+Overlap: `obs_metrics.go` and `obs_observe.go` are touched by [noema#1630](https://github.com/Noemai-org/noema/pull/1630), now merged into main, which this branch merged (no overlap left). No other open branch checked beyond that.
+
+## Built
+
+- New `services/core/cmd/core/compose_obs_recordcounts.go`: `obsMetrics.observeRecordCounts` wraps the observer's chain reader (same shape as `observeAttempts`); it calls `RecordCounts.Observe(tenant, rows)` on the rows of the same verified read, and `SetLive` only while every tenant's last read was good and judged. No new read, schedule or setting. Rows that cannot be judged go to `onError` with no content.
+- New `compose_obs_recordcounts_test.go`: ten series exposed on the core registry and NO SOURCE before a good read; one event of each kind moves its counter by exactly one; four reads of the same rows count once; a value outside the closed enum is not counted, not passed through, and the error carries no content; two tenants with the same sequence numbers each count (own cursors) and no tenant name is exposed; a failed read puts the counters back to NO SOURCE.
+- Small last commit (existing non-test files): `obs_metrics.go` builds `RecordCounts` on `std.Reg` (new field `counts`); `obs_observe.go` chains the wrapper over the reader (one line). `obs06_metrics_test.go`'s NO SOURCE census (an exact-set assertion) now names the ten counters that are no gate; it still asserts the exact set.
+- `recordcounts.go` unchanged. No error text is logged (A1310): the observer logs `error_class` only.
+
+## Red commit
+
+`a77fe4763`: stub that counts nothing. First failing assertion: `compose_obs_recordcounts_test.go:64: noema_trust_outcome_total is not exposed on the core's registry`. Red not observed in CI: queue.
+
+## Hand mutants (each caught)
+
+| Mutant | Caught by |
+|---|---|
+| count at a call site (a synthetic row added per read) | EachKind, TenantsRows, FailedRead |
+| count a replayed row twice (cursor keyed afresh each read) | ReplayThat, TenantsRows |
+| pass a label value through (unknown outcome mapped into ALLOW) | LabelOutside |
+| share a counter and cursor across tenants | TenantsRows |
+
+## Try to break
+
+Wrong tenant: own cursor per tenant. Replay: nothing appended counts nothing. Hostile label: not counted, not exposed, error has no content. A restart counts the chain again (in-memory cursor, as `Attempts`: a false repeat, never a missed count); persisting needs a migration and is not built. Counters carry no tenant label; the metric is process-wide by design (A2154).
+
+## Not done
+
+- Two neutrality findings are known and not mine: `noema_escalation_total` and `noema_case_deduplicated_total` in `recordcounts.go` (need a `workflow_allowed` entry in `tools/ci/neutrality_guard.json`). My files add none.
+- No alert rule, threshold or runbook. Gauges and histograms are slice 2.
