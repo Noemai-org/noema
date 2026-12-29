@@ -28,6 +28,7 @@ Updated 2026-11-24. Plan task STM-02: REQ-STM-002; Needs STM-01 (Done); done whe
 - Tests added (REQ-STM-002, INV-07, AGENT-21): six scripted runs through the existing assertions.
 - Regression cases added: seed 35 passes after the change; seeds 1 to 3000 give 0 failures. Hand mutant (the scripted runs removed) fails at seed 35.
 - Debt entries: none. Conflicts raised: none.
+- Lesson: a coverage guard that depends on the random seed is itself a flaky-test defect; the scripted runs in `stm02_test.go` are the regression case (`Regression case: services/core/orchestrator/stm02_test.go`, A156).
 
 ## Pre-work for the next agent
 - Exact next step: none.
