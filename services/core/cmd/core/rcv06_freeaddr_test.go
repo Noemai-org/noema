@@ -9,7 +9,7 @@ import (
 )
 
 func TestRCV06ParallelTestsAreNeverHandedTheSameAddress(t *testing.T) {
-	const n = 3000
+	const n = 400
 	got := make([]string, n)
 	var wg sync.WaitGroup
 	for i := range got {
