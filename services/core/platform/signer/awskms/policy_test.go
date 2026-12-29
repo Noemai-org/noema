@@ -127,3 +127,15 @@ func TestTheBenchSetupFileRecordsTheFoundersChoice(t *testing.T) {
 		t.Fatalf("the bench file is %+v", p)
 	}
 }
+
+// A2402: the rotation interval (the Founder's 60 days) and the ceiling (90 days) arrive by configuration; an absent, empty or null document is refused, so the code cannot run on a default.
+func TestAnAbsentOrEmptyRotationPolicyIsRefused(t *testing.T) {
+	for _, doc := range []string{"", " ", "{}", "null", "[]", `{"rotation_interval_days":60}`} {
+		if _, err := LoadRotationPolicy([]byte(doc)); err == nil {
+			t.Errorf("the document %q was accepted: there must be no default interval", doc)
+		}
+	}
+	if err := (RotationPolicy{}).Check(false); err == nil {
+		t.Error("a zero policy passed Check: an unset interval must be refused")
+	}
+}
