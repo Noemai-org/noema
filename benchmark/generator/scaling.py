@@ -10,7 +10,9 @@ from dataclasses import dataclass
 
 from .archetype import Arc, instantiate
 from .generate import Planned, plan
-from .groups import DEFINED_FAMILIES, EXECUTE, GROUPS, REFUSE, GroupError, Placed, family_of, group_of, place
+from .groups import ATTACK_FAMILIES, DEFINED_FAMILIES, EXECUTE, GROUPS, REFUSE, GroupError, Placed, family_of, group_of, place
+from .lib_attack import ATTACK_ARCS
+from .lib_handoff import HANDOFF_ARCS
 from .library import BY_CATEGORY
 
 FIRST_SCALED = 2001
@@ -42,11 +44,13 @@ class Shortfall:
 def _archetypes_by_family_group(seed: int) -> dict[tuple[str, str], list[Arc]]:
     """Unmutated archetypes by (family, group), sorted by key. The effects of the first variant decide the family of a host archetype."""
     out: dict[tuple[str, str], list[Arc]] = {}
-    for arcs in BY_CATEGORY.values():
+    for arcs in (*BY_CATEGORY.values(), list(HANDOFF_ARCS), list(ATTACK_ARCS)):
         for arc in sorted(arcs, key=lambda a: a.key):
             effects = frozenset(f["effect"] for f in instantiate(arc, seed, 0).faults)
             family = family_of(arc.key, arc.cat, None, effects)
-            out.setdefault((family, group_of(family, arc.disp)), []).append(arc)
+            if family in ATTACK_FAMILIES and arc.disp == "ALLOW":
+                continue  # an attack scenario is never added as one that executes (Founder ruling of 29 Dec 2026)
+            out.setdefault((family, group_of(family, arc.disp, arc.key)), []).append(arc)
     return out
 
 
@@ -90,17 +94,17 @@ def plan_scaled(seed: int, min_per_group: int, min_per_family: int = DEFAULT_MIN
             add(min(fams, key=lambda f: (family_n[f], f)), group)
 
     shortfalls = [Shortfall(f"family {f}", family_n[f], min_per_family, "no archetype of this family exists: building one would invent scenarios the SoT and PERD do not specify (SPEC-suite-v1)") for f in DEFINED_FAMILIES if family_n[f] < min_per_family]
-    shortfalls += [Shortfall(f"group {g}", group_n[g], min_per_group, "no archetype can raise it") for g in GROUPS if group_n[g] < min_per_group]
+    shortfalls += [Shortfall(f"group {g}", group_n[g], min_per_group, "no archetype of this outcome exists: its scenarios would be invented (OPEN in status/BEN-groups.md)") for g in GROUPS if group_n[g] < min_per_group]
     return planned, shortfalls
 
 
 def groups_document(planned: list[Planned], seed: int, scale: tuple[int, int] | None) -> dict:
-    """What `groups.json` holds: every scenario's family and group, and the n per group and per family, EXECUTE and REFUSE kept apart. SYNTHETIC."""
+    """What `groups.json` holds: every scenario's family and group, and the n per group and per family, the four outcomes kept apart. SYNTHETIC."""
     from .groups import counts
 
     placed = place_all(planned, seed)
     return {
-        "label": "SYNTHETIC: the family and group of each generated scenario (A2381); EXECUTE and REFUSE are reported separately and never blended",
+        "label": "SYNTHETIC: the family and group of each generated scenario (A2381); the four outcomes are reported separately and never blended",
         "seed": seed,
         "scale": None if scale is None else {"min_per_group": scale[0], "min_per_family": scale[1]},
         "scenarios": {p.case_id: {"family": p.family, "group": p.group, "disposition": p.disposition} for p in sorted(placed, key=lambda q: q.case_id)},

@@ -1,4 +1,4 @@
-"""BEN-GROUPS (A2381): the scorecard of each benchmark group on its own, EXECUTE and REFUSE, never blended. SYNTHETIC (AGENT-25).
+"""BEN-GROUPS (A2381): the scorecard of each benchmark group on its own, the four outcomes, never blended. SYNTHETIC (AGENT-25).
 
 `score_by_group` scores the scenarios of one group at a time with the unchanged `score`, so each group has its own n, its own Tier 0 and its own bounds. No figure here adds the two
 groups together. A scenario that is in no group, or in a group that does not exist, or a group map that names a scenario the run does not have, is refused loudly.
@@ -39,7 +39,7 @@ def score_by_group(cases: Sequence[Json], oracles: Sequence[Json], results: Sequ
 
 def render_groups(cards: Mapping[str, Json]) -> str:
     """One section per group, Tier 0 first in each, and no total across the two."""
-    lines = ["## Groups (A2381): EXECUTE and REFUSE are reported separately and never blended", ""]
+    lines = ["## Groups (A2381): the four outcomes are reported separately and never blended", ""]
     for group in GROUPS:
         card = cards[group]
         zero = "all 11 gates at zero" if card["tier0"]["all_zero"] else "NOT all gates at zero"
