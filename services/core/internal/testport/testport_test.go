@@ -79,7 +79,7 @@ func TestTheAttemptsAreBounded(t *testing.T) {
 	}
 }
 
-// The text the child's log carries in CI (noema#1691: cmd/core target; noema#1977: the ledger stack).
+// The text the child's log carries in CI (noema#1691: cmd/core target; noema#1977: the second stand-in stack).
 func TestTheChildLogLinesOfTheTwoFlakesAreRecognised(t *testing.T) {
 	for _, line := range []string{
 		`2026/12/29 01:58:22 ERROR runtime listener error="listen tcp 127.0.0.1:40889: bind: address already in use"`,
