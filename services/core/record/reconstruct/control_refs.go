@@ -66,7 +66,10 @@ func withControlRefs(items []item, docs map[string]PolicyDocument) ([]item, erro
 			continue
 		}
 		facts, _ := it.value["facts"].(map[string]any)
-		rules, _ := facts["rule_ids"].([]string)
+		rules, ok := facts["rule_ids"].([]string)
+		if !ok { // the projection serves a policy item's rule IDs as a list of strings; any other form is a defect to show, not a rule with no references (INV-10)
+			return nil, projErr("the rule IDs of the policy item of %s are not a list of strings", event)
+		}
 		for _, rule := range rules {
 			refs := doc.ControlRefs[rule]
 			if len(refs) == 0 {

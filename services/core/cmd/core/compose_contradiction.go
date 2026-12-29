@@ -29,6 +29,14 @@ func contradictionFlagOf(pack []byte) (string, error) {
 func settledByChoice(packs *packRegistry) func(tenantID, intentNode string) []string {
 	flags := settledFlags(packs)
 	return func(tenantID, intentNode string) []string {
-		return append(flags(tenantID, intentNode), contradictsPriorTurn)
+		out := flags(tenantID, intentNode)
+		parts, ok := packs.PartsOf(tenantID, intentNode)
+		if !ok {
+			return out
+		}
+		if flag, err := contradictionFlagOf(parts.Pack); err == nil && flag != "" { // only a pack that lists the flag settles it; one that does not, or that cannot be read, settles none (INV-14)
+			out = append(out, flag)
+		}
+		return out
 	}
 }
