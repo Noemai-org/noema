@@ -92,3 +92,26 @@ func TestTheStoredMalformedCountIsReadBack(t *testing.T) {
 		t.Fatalf("Latest = %+v, %v, %v, want 1 finding, 1 malformed", got, ok, err)
 	}
 }
+
+// REC-07 (migration 0239): the stored voided count is read back as stored, and a stored zero is a zero.
+func TestTheStoredVoidedCountIsReadBack(t *testing.T) {
+	admin, dsn := testpg.NewDatabase(t)
+	if _, err := db.Migrate(tctx(t), admin, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(tctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_aa', 'A')`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_aa")
+	for _, want := range []int{2, 0} {
+		if _, err := admin.Exec(tctx(t), `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, anchor_voided, newest_anchor_seq, newest_anchor_at)
+			VALUES ('ten_aa', $1, 'OK', 5, 'OK', 3, 0, $2, 4, $1)`, at, want); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := anchorstatus.PGSource{DB: trust}.Latest(tctx(t), "ten_aa")
+		if err != nil || !ok || got.Voided == nil || *got.Voided != want {
+			t.Fatalf("Latest = %+v, %v, %v, want voided %d", got, ok, err, want)
+		}
+	}
+}

@@ -379,13 +379,15 @@ func verifyRun(env func(string) string, readFile func(string) ([]byte, error), o
 // ---- status ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 type statusDoc struct {
-	Msg            string `json:"msg"`
-	TenantID       string `json:"tenant_id"`
-	State          string `json:"state"`
-	Reason         string `json:"reason,omitempty"`
-	LastResult     string `json:"last_result"`
-	LastAnchorAt   string `json:"last_anchor_at,omitempty"`
-	LastAnchorSeq  *int64 `json:"last_anchor_seq,omitempty"`
+	Msg           string `json:"msg"`
+	TenantID      string `json:"tenant_id"`
+	State         string `json:"state"`
+	Reason        string `json:"reason,omitempty"`
+	LastResult    string `json:"last_result"`
+	LastAnchorAt  string `json:"last_anchor_at,omitempty"`
+	LastAnchorSeq *int64 `json:"last_anchor_seq,omitempty"`
+	// AnchorsVoided is the count of findings the last run voided; null is "No data" (no result, or none carried), never zero.
+	AnchorsVoided  *int   `json:"anchors_voided"`
 	LastVerifiedAt string `json:"last_verified_at,omitempty"`
 }
 
@@ -453,7 +455,7 @@ func statusRun(env func(string) string, readFile func(string) ([]byte, error), o
 			res.Unknown++
 		}
 		if werr := o.line(statusDoc{Msg: "RECORD_ANCHOR_STATUS", TenantID: id, State: string(st.State), Reason: string(st.Reason), LastResult: string(st.LastResult),
-			LastAnchorAt: stamp(st.LastAnchorAt), LastAnchorSeq: st.LastAnchorSeq, LastVerifiedAt: stamp(st.LastVerifiedAt)}); werr != nil {
+			LastAnchorAt: stamp(st.LastAnchorAt), LastAnchorSeq: st.LastAnchorSeq, AnchorsVoided: st.Voided, LastVerifiedAt: stamp(st.LastVerifiedAt)}); werr != nil {
 			failed = true
 		}
 	}

@@ -183,3 +183,23 @@ Not run: the UI typecheck and Playwright (no UI change), the contract tests beyo
 ## Pre-work for the next agent
 - Exact next step: after the correction PR (REC-07 operator action) merges, write `AnchorReport.Voided` in `PGResultStore.Store` and read it in `record/anchorstatus`, test first. Renumber 0239 if another migration merged first.
 - Do not touch: merged migrations 0199 and 0228.
+
+
+---
+
+# Session 2026-12-29 · REC-07 (the void store write and the reader)
+
+## Session summary
+- Built (STACKED ON [#1959](https://github.com/Noemai-org/noema/pull/1959), also folds in [#2008](https://github.com/Noemai-org/noema/pull/2008)'s branch by merge commit, A2381): `PGResultStore.Store` writes `AnchorReport.Voided` into `anchor_voided` (one more column and parameter in the INSERT); `PGSource.Latest` reads it; `anchorstatus.Record.Voided` and `Status.Voided` are `*int`, so nil is "No data" and never zero; `record-anchor status` prints `anchors_voided` (a number, or `null`). A voided count never changes the state (it is not a finding, so it does not halt).
+- Red `0a6c437c5` (first failing assertion: `stored voided counts [0], want [1]` in `TestTheVoidedCountOfARunIsStoredWithItsResult`; the anchorstatus and record-anchor tests did not compile; red not observed in CI: queue).
+- Tests (REQ-AUD-007, REQ-AUD-005, REQ-SEC-004; INV-11, INV-12, INV-21): `record/verify/corrections_void_store_test.go` (a run that voided one stores 1; a run that voided none stores 0); `record/anchorstatus` (`TestTheVoidedCountIsCarriedAndNeverInventedAsZero`, `TestAVoidedCountDoesNotChangeTheState`, `TestTheStoredVoidedCountIsReadBack` through a tenant's own login); `cmd/record-anchor` (`TestStatusShowsTheVoidedCountAndNullWhereThereIsNone`: 2, stored 0, not carried, no result).
+
+## Attack
+- Hand mutants, each caught: the INSERT writes a constant 0 (verify test); the source drops the count (`r.Voided = nil`, pg test); the reader replaces nil with a zero (`new(int)`, status test); the status line omits the count (job test).
+- Wrong tenant and wrong identity: the read goes through the same `record_verification_result` query, bound to the login's tenant by row security (unchanged, asserted by the existing test); the verifier's own login still cannot store a result (existing test).
+- Replay and clock skew: each run is its own appended row and the newest by insertion order is read, as before; a skewed clock changes no count. A taken-over writer can write any count, as it can write any result (the A2240 trade, in 0239's notes); the count cannot hide a finding, which has its own column that decides the state.
+- Not run: the six `platform/db` tests that need the real pgsodium extension fail under the local shim (unrelated); `record/chain`; CI.
+
+## Pre-work for the next agent
+- Exact next step: the console metric that shows `anchors_voided` (UI-08 owns the `console_read` grant); renumber 0239 if another migration merges first.
+- Do not touch: merged migrations 0199 and 0228.

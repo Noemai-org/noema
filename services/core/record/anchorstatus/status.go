@@ -94,8 +94,10 @@ type Record struct {
 	Anchors       int
 	Findings      int
 	Malformed     int
-	NewestSeq     *int64
-	NewestAt      *time.Time
+	// Voided is how many findings of the run a verified correction voided (migration 0239). nil is no data: a source that does not carry the count. It is never filled with zero.
+	Voided    *int
+	NewestSeq *int64
+	NewestAt  *time.Time
 }
 
 // Source reads the newest stored result.
@@ -112,6 +114,8 @@ type Status struct {
 	LastAnchorAt   *time.Time
 	LastAnchorSeq  *int64
 	LastVerifiedAt *time.Time
+	// Voided is the count of findings the last run voided; nil is no data (no result, or a source without the count), never zero.
+	Voided *int
 }
 
 // Reader reads the status of a tenant.
@@ -144,7 +148,7 @@ func (r Reader) Read(ctx context.Context, tenantID string) (Status, error) {
 		return st, nil
 	}
 	verified := rec.VerifiedAt
-	st.LastVerifiedAt, st.LastAnchorAt, st.LastAnchorSeq = &verified, rec.NewestAt, rec.NewestSeq
+	st.LastVerifiedAt, st.LastAnchorAt, st.LastAnchorSeq, st.Voided = &verified, rec.NewestAt, rec.NewestSeq, rec.Voided
 	st.LastResult, st.State, st.Reason = classify(rec)
 	if st.State == Current {
 		st.State, st.Reason = r.age(rec)
