@@ -144,13 +144,13 @@ func TestAChoiceThatCannotBeReadIsAFaultAndNoAnswer(t *testing.T) { // fail clos
 	s := w.handing(t, toTheConsole())
 	over, cancel := context.WithCancel(ctx(t))
 	cancel()
-	if b, err := s.Governed(over, tenantA, capGov); err == nil || !errors.Is(err, context.Canceled) || b != (modes.GovernedBasis{}) {
+	if b, err := s.Governed(over, tenantA, capGov); err == nil || !errors.Is(err, context.Canceled) || !reflect.DeepEqual(b, modes.GovernedBasis{}) {
 		t.Errorf("%+v %v", b, err)
 	}
 	if _, err := w.admin.Exec(ctx(t), `ALTER FUNCTION handoff_setting_lock_t(text) RENAME TO handoff_setting_lock_gone`); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := s.Governed(ctx(t), tenantA, capGov); err == nil || b != (modes.GovernedBasis{}) {
+	if b, err := s.Governed(ctx(t), tenantA, capGov); err == nil || !reflect.DeepEqual(b, modes.GovernedBasis{}) {
 		t.Errorf("an unreadable choice: %+v %v", b, err)
 	}
 }

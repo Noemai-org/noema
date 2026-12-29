@@ -91,7 +91,8 @@ func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeSte
 	if err := g.recorded(ctx, tx, cfg, caps); err != nil {
 		return modes.Binding{}, err
 	}
-	return modes.AuthorizeStep(cfg, caps, path, g.clock.Now())
+	// nil: the key custody is not asked at issuance in this change; WithCustody and the lapse alert are the next one (A2017, A2131). Nothing here lowers what main does today.
+	return modes.AuthorizeStep(cfg, caps, path, g.clock.Now(), nil)
 }
 
 var _ recorder.HandoffModes = (*TrustGate)(nil)

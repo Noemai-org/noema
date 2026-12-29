@@ -50,13 +50,13 @@ func (failingCustody) Facts(context.Context, string) (keycustody.Inputs, error) 
 
 func TestGovernedOnARealTenantAlsoNeedsTheKeyCustodyAtTheSetTime(t *testing.T) { // A1894, A2017; the one check, not a second one
 	w := newWorld(t)
+	w.choose(t, tenantA, "", 0) // the tenant's own handoff destination (A2046), so only the custody decides
 	w.qualify(tenantA, "A", 24*time.Hour)
 	good := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}
-	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	raise := modes.Request{CapabilityID: capGov, ExpectedVersion: 0, ReadEnabled: true, WriteMode: modes.WriteGoverned}
 	set := func(c modesource.Custody) error {
-		st := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sourcesWith(t, good, modes.Governed, c), Clock: w.clk, Timeout: 5 * time.Second}
-		_, err := st.Set(ctx(t), corr, op, raise)
+		st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sourcesWith(t, good, modes.Governed, c), Clock: w.clk, Timeout: 5 * time.Second}
+		_, err := st.Set(ctx(t), corr, setOp(tenantA), raise)
 		return err
 	}
 	for name, c := range map[string]modesource.Custody{
@@ -75,5 +75,38 @@ func TestGovernedOnARealTenantAlsoNeedsTheKeyCustodyAtTheSetTime(t *testing.T) {
 	}
 	if err := set(heldCustody{}); err != nil {
 		t.Fatalf("custody held: %v", err)
+	}
+}
+
+// ownTenantCustody answers for one tenant only, as a composition's per-tenant status read does: another tenant's question is no answer (never the first tenant's facts).
+type ownTenantCustody struct{ tenant string }
+
+func (c ownTenantCustody) Facts(ctx context.Context, tenantID string) (keycustody.Inputs, error) {
+	if tenantID != c.tenant {
+		return keycustody.Inputs{}, errors.New("synthetic: no facts for this tenant")
+	}
+	return heldCustody{}.Facts(ctx, tenantID)
+}
+
+// Attack (SEC-24, A2017): the custody is asked for the tenant being set, never another's. A custody held for tenant B does not let tenant A into GOVERNED; held for A it does.
+func TestTheKeyCustodyOfAnotherTenantDoesNotCount(t *testing.T) {
+	w := newWorld(t)
+	w.choose(t, tenantA, "", 0)
+	w.qualify(tenantA, "A", 24*time.Hour)
+	good := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}
+	raise := modes.Request{CapabilityID: capGov, ExpectedVersion: 0, ReadEnabled: true, WriteMode: modes.WriteGoverned}
+	set := func(c modesource.Custody) error {
+		st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sourcesWith(t, good, modes.Governed, c), Clock: w.clk, Timeout: 5 * time.Second}
+		_, err := st.Set(ctx(t), corr, setOp(tenantA), raise)
+		return err
+	}
+	if err := set(ownTenantCustody{tenant: tenantB}); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+		t.Fatalf("custody held for another tenant: %v", err)
+	}
+	if rows := w.versions(t, tenantA); rows != 0 {
+		t.Fatalf("%d versions were written by the refusal", rows)
+	}
+	if err := set(ownTenantCustody{tenant: tenantA}); err != nil {
+		t.Fatalf("custody held for this tenant: %v", err)
 	}
 }

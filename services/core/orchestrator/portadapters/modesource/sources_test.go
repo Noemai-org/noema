@@ -339,7 +339,7 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	if _, err := st.Set(ctx(t), corr, op(tenantB), raise); err != nil {
 		t.Fatalf("a synthetic tenant needs no evidence: %v", err)
 	}
-	good := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed, heldCustody{}), Clock: w.clk, Timeout: 5 * time.Second}
+	good := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sourcesWith(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed, heldCustody{}), Clock: w.clk, Timeout: 5 * time.Second}
 	if _, err := good.Set(ctx(t), corr, op(tenantA), raise); err != nil {
 		t.Fatalf("the committed evidence record on a real tenant: %v", err)
 	}
