@@ -20,9 +20,9 @@ func inv17Defects() []defect {
 	out := []defect{defects[0]} // none: a valid grant, dispatched once
 	for _, d := range defects {
 		switch d.name {
-		case "a field changed after signing", "a signature of zeros", "a key the ledger does not know",
+		case "a field changed after signing", "a signature of zeros", "a key the store does not know",
 			"parameters that do not match, validly signed", "another tenant's grant, validly signed",
-			"a capability that does not match, validly signed", "a plan that does not match, validly signed", "a grant the ledger never stored":
+			"a capability that does not match, validly signed", "a plan that does not match, validly signed", "a grant the store never stored":
 			out = append(out, d)
 		}
 	}
