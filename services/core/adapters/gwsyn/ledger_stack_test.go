@@ -78,8 +78,29 @@ func (s *stack) file(name, content string) (string, error) {
 	return p, os.WriteFile(p, []byte(content), 0o600)
 }
 
-// startStack runs the ledger binary on loopback against the database dsn names. The credential files are in workDir.
+// errPortTaken is a start that failed because a port the harness had picked was taken by another holder before the ledger bound it.
+var errPortTaken = errors.New("ledgerharness: a picked port was taken before the ledger bound it")
+
+// portStartAttempts is how many times a start picks new ports when each pick was taken.
+const portStartAttempts = 5
+
+// startStack runs the ledger binary on loopback against the database dsn names. The credential files are in workDir. The harness picks a free port, closes it and only then lets the ledger bind it,
+// so another process of the same job can take the port in between: a start that meets that picks new ports and starts again, a few times, and never fails the suite on the first pick.
 func startStack(ctx context.Context, binary, workDir, dsn string) (*stack, error) {
+	var err error
+	for attempt := 0; attempt < portStartAttempts; attempt++ {
+		var s *stack
+		if s, err = startStackOnce(ctx, binary, workDir, dsn); !errors.Is(err, errPortTaken) {
+			return s, err
+		}
+	}
+	return nil, err
+}
+
+// healthClient bounds each health check: a port held by another process may accept a connection and never answer, and the check must not wait on it.
+var healthClient = &http.Client{Timeout: 2 * time.Second}
+
+func startStackOnce(ctx context.Context, binary, workDir, dsn string) (*stack, error) {
 	s := &stack{workDir: workDir, done: make(chan struct{})}
 	read, err := s.file("read", readToken)
 	if err != nil {
@@ -113,11 +134,19 @@ func startStack(ctx context.Context, binary, workDir, dsn string) (*stack, error
 		select {
 		case <-s.done:
 			b, _ := os.ReadFile(filepath.Join(workDir, "ledger.log"))
+			if bytes.Contains(b, []byte("address already in use")) {
+				return nil, errPortTaken
+			}
 			return nil, fmt.Errorf("ledgerharness: the ledger stopped at start: %.600s", b)
 		default:
 		}
-		if res, err := http.Get(s.runtimeURL + "/healthz"); err == nil {
+		if res, err := healthClient.Get(s.runtimeURL + "/healthz"); err == nil {
 			res.Body.Close()
+			select {
+			case <-s.done: // the answer came from the other holder of the port: the ledger itself has stopped
+				continue
+			default:
+			}
 			return s, nil
 		}
 		select {

@@ -266,3 +266,19 @@ Overlap (3b): `.github/workflows/safeguards.yml` is edited by other open pull re
 | A1737: red `92fa0159f` has a local result only | SR | open | local result is in the PR comment of 27 Dec; the red run was not observed in CI |
 
 The red for the two fixed findings is the existing guards failing at `0324a0399` in CI; they were also run here before the change (both failed) and after (both pass). No new test was needed: the guards are the tests.
+
+# Session 2026-12-29 · PLT-02 (C1, noema#1977: main merged, the ledger harness port race)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1977. Merged `main` into the branch (conflict only in this file: both sides added a session section, both kept). The red of the first head was `core/gwsyn` `TestHandMutantsOfAConnectorAreFailedByTheSuite`: `ledgerharness: the ledger stopped at start … listen tcp 127.0.0.1:33335: bind: address already in use`. Cause: `freeAddr` picks a port, closes it, and the ledger binds it later; another process of the job can take it between. Fix in `services/core/adapters/gwsyn/ledger_stack_test.go`: a start that meets a taken port picks new ports and starts again (five attempts); each health check is bounded (2 s), because a holder that accepts and never answers made the start wait for ever; an answer from the other holder after the ledger stopped is not taken as the ledger's.
+- Why: the red was the harness, not the migration-order check.
+- Risks, and how they are contained: test-support code only (`package gwsyn_test`); nothing in the core imports it. A real startup failure other than a taken port is still reported as before.
+- Tests added: `TestTheLedgerStartsAgainOnNewPortsWhenAFreePortWasTakenBeforeItBound` (REQ-TST-001; AGENT-11). Red commit `a13b84af0` (locally: "the start did not return in 90 seconds"); green is the next commit.
+- Hand mutants run, each caught by that test: one attempt only; no timeout on the health check.
+- Regression cases added: the test above.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read every check at the head; the first red here was a port race, so a second `address already in use` elsewhere means another harness uses `freeAddr`.
+- Files to read first: `services/core/adapters/gwsyn/ledger_stack_test.go`.
+- Do not touch: other agents' branches (A771).
