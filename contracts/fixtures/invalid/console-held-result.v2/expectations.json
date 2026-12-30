@@ -1,0 +1,7 @@
+{
+  "carries_token.json": "additionalProperties",
+  "code_unknown.json": "oneOf",
+  "recorded_with_code.json": "type",
+  "refused_without_code.json": "not",
+  "text_with_digit_run.json": "pattern"
+}

@@ -1,0 +1,11 @@
+{
+  "carries_token.json": "additionalProperties",
+  "carries_tenant.json": "additionalProperties",
+  "redirect_with_refusal.json": "type",
+  "refused_with_redirect.json": "type",
+  "refused_without_refusal.json": "not",
+  "redirect_without_address.json": "not",
+  "code_unknown.json": "oneOf",
+  "not_an_address.json": "oneOf",
+  "text_with_digit_run.json": "oneOf"
+}

@@ -328,6 +328,8 @@ var Types = map[string]func() any{
 	"console-held-action.v1":                                                              func() any { return new(ConsoleHeldActionV1) },
 	"console-held-decision.v1":                                                            func() any { return new(ConsoleHeldDecisionV1) },
 	"console-held-result.v1":                                                              func() any { return new(ConsoleHeldResultV1) },
+	"console-held-result.v2":                                                              func() any { return new(ConsoleHeldResultV2) },
+	"console-held-start.v1":                                                               func() any { return new(ConsoleHeldStartV1) },
 	"console-measure.v1":                                                                  func() any { return new(ConsoleMeasureV1) },
 	"console-measure.v1#Breakdown":                                                        func() any { return new(ConsoleMeasureV1Breakdown) },
 	"console-measure.v1#BreakdownRow":                                                     func() any { return new(ConsoleMeasureV1BreakdownRow) },

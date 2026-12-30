@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "result": "REFUSED",
+  "code": "TOKEN_REPLAYED",
+  "text": "That sign-in was already used. Nothing was changed."
+}
