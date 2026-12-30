@@ -121,7 +121,7 @@ func TestTheConsoleRoleHoldsNoPrivilegeOnAnyTableExceptTheListed(t *testing.T) {
 	}
 }
 
-// Every function of the public schema: console_read executes only the twenty named (the shell, the capabilities, the handoffs, UI-08 slice 6's four of the System health screen, slice 4's two of the approvals and actions screens and, from CONSOLE-5, eight of the dashboard and the analytics), and a login's membership brings no other.
+// Every function of the public schema: console_read executes only the twenty-one named (the one of the held action, UI-08 O9, the shell, the capabilities, the handoffs, UI-08 slice 6's four of the System health screen, slice 4's two of the approvals and actions screens and, from CONSOLE-5, eight of the dashboard and the analytics), and a login's membership brings no other.
 func TestTheConsoleRoleMayExecuteExactlyItsReviewedFunctions(t *testing.T) {
 	w := newConsoleWorld(t)
 	rows, err := w.admin.Query(ctx(t), `SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.prorettype <> 'trigger'::regtype AND has_function_privilege('console_read', p.oid, 'EXECUTE') ORDER BY 1`)
@@ -137,12 +137,12 @@ func TestTheConsoleRoleMayExecuteExactlyItsReviewedFunctions(t *testing.T) {
 	}
 	tz := "timestamp with time zone"
 	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_approvals_t(text,text," + tz + ",text,integer)", "console_actions_t(text," + tz + ",text,integer)", "console_health_acknowledged_t()", "console_health_connectors_t()", "console_health_failovers_t()", "console_health_keys_t()", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_analytics_actions_t(" + tz + "," + tz + "," + tz + ")",
-		"console_decisions_t(" + tz + "," + tz + ")", "console_exposure_limits_t()", "console_exposure_t(" + tz + "," + tz + ")", "console_handoff_facts_t(" + tz + "," + tz + ")", "console_login_tenant()",
+		"console_decisions_t(" + tz + "," + tz + ")", "console_exposure_limits_t()", "console_exposure_t(" + tz + "," + tz + ")", "console_handoff_facts_t(" + tz + "," + tz + ")", "console_login_tenant()", "console_held_t(text)",
 		"console_receipts_t(" + tz + "," + tz + ")", "console_shell_t()", "console_versions_t(" + tz + "," + tz + ")", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"}
 	sort.Strings(got)
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("console_read may execute %v, want exactly the twenty functions of its reviewed list %v", got, want)
+		t.Fatalf("console_read may execute %v, want exactly the twenty-one functions of its reviewed list %v", got, want)
 	}
 	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "console_health_acknowledged_t()", "console_health_connectors_t()", "console_health_failovers_t()", "console_health_keys_t()", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()", "console_approvals_t(text,text,timestamp with time zone,text,integer)", "console_actions_t(text,timestamp with time zone,text,integer)"} {
 		var pub, trust bool
