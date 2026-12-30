@@ -157,3 +157,10 @@ Also tried: a group-writable login file and a symlinked one (both refused), a tr
 ## Pre-work for the next agent
 - Exact next step: a `deploy/` PR that mounts the `orchestrator_rw__<tenant>` login file at a path and sets `NOEMA_SIGNING_OUTAGE_DSN_DIR` and `NOEMA_SIGNING_OUTAGE_TIMEOUT_MS=10000` on the core only.
 - Do not touch: migration 0237 here (it lives in #1797).
+
+# Session 2026-12-30 10:30 WAT · SEC-24 · SR's finding on [noema#2020](https://github.com/Noemai-org/noema/pull/2020)
+
+- What changed: the tracker accepts a tenant's login only when it equals `orchestrator_rw__<tenant>` exactly. The earlier `strings.HasPrefix` check accepted `orchestrator_rw__ten_aab` for tenant `ten_aa` and a suffixed login. Red commit first (`TestATenantWhoseIdIsAPrefixOfAnotherCannotTakeTheOthersLogin`: two cases accepted), then the one-line fix.
+- Hand mutant: restoring the prefix check fails the new test (run locally). The existing login tests (another power, another tenant, model login, reader, emitter, superuser) pass at this head.
+- Not run here: the full `cmd/core` suite and CI (local run only: the named tests).
+- Pre-work for the next agent: read CI at this head; merge this branch into [noema#2025](https://github.com/Noemai-org/noema/pull/2025) and [noema#2030](https://github.com/Noemai-org/noema/pull/2030).
