@@ -504,3 +504,38 @@ func TestACoreThatFailsGivesTheOneUnavailable(t *testing.T) {
 		t.Errorf("%d", res.StatusCode)
 	}
 }
+
+func TestAStaleOrEndedSessionNeverReachesTheCore(t *testing.T) { // INV-12: identity only from a live authenticated session
+	f := newHeld()
+	r := heldRig(t, f, 300)
+	b := r.browser()
+	b.signIn("holder")
+	csrf := b.csrf()
+	hdr := map[string]string{"X-Noema-CSRF": csrf, "Origin": r.srv.URL, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+	r.clk.Add(2 * time.Hour) // past the session's absolute end
+	if res := b.do("POST", "/console/v1/actions/inv_hold1/hold", hdr, body("OVERRIDE", "Checked.")); res.StatusCode != 401 {
+		t.Errorf("an expired session: %d", res.StatusCode)
+	}
+	if res := b.get("/console/v1/actions/inv_hold1/hold"); res.StatusCode != 401 {
+		t.Errorf("an expired session read: %d", res.StatusCode)
+	}
+	if len(f.calls()) != 0 {
+		t.Errorf("the core was reached: %+v", f.calls())
+	}
+}
+
+func TestADecisionAlreadyRecordedIsNotSentAgainEvenWithAFreshClick(t *testing.T) { // AGENT-08: once only per hold version
+	f := newHeld()
+	r := heldRig(t, f, 300)
+	b := r.browser()
+	b.signIn("holder")
+	if res := decide(b, "inv_hold1", body("REFUSE", "No.")); !strings.Contains(res.Body, `"RECORDED"`) {
+		t.Fatalf("%s", res.Body)
+	}
+	if res := decide(b, "inv_hold1", body("REFUSE", "No.")); !strings.Contains(res.Body, `"ALREADY_DECIDED"`) {
+		t.Errorf("a replay: %s", res.Body)
+	}
+	if n := len(f.calls()); n != 1 {
+		t.Errorf("the core was sent %d decisions", n)
+	}
+}
