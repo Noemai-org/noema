@@ -170,6 +170,16 @@ func (r *Registry) RatePerPrincipalPerHour(id string) (limit int, declared bool)
 	return int(d.Limits.RatePerPrincipalPerHour), true
 }
 
+// RetrySafety is the retry_safety the descriptor of an allowed capability declares (INV-24, A2297): NATIVE_IDEMPOTENT, QUERYABLE_BY_KEY or NONE. ok is false, and the answer empty, for an ID that
+// is not an allowed capability: a prohibited or unregistered capability has no declaration anyone may rely on, and no match is made by case folding or trimming.
+func (r *Registry) RetrySafety(id string) (declared string, ok bool) {
+	d, found := r.byID[id]
+	if !found || d.Prohibited || d.RetrySafety == nil {
+		return "", false
+	}
+	return string(*d.RetrySafety), true
+}
+
 // Registered reports whether id is an allowed (registered, not prohibited) capability.
 func (r *Registry) Registered(id string) bool {
 	d, ok := r.byID[id]

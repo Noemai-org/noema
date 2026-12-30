@@ -50,7 +50,7 @@ var defects = []defect{
 		g.Sig.Value = strings.Repeat("0", len(g.Sig.Value))
 		return g
 	}},
-	{name: "a key the ledger does not know", prepare: func(w *World, now time.Time) controller.SignedGrant {
+	{name: "a key the store does not know", prepare: func(w *World, now time.Time) controller.SignedGrant {
 		g := fresh(w, now)
 		g.Sig.KeyID = "sim-key-9"
 		return g
@@ -65,7 +65,7 @@ var defects = []defect{
 	{name: "another tenant's grant, validly signed", prepare: resigned(func(g *controller.Grant) { g.TenantID = "ten_other" })},
 	{name: "a capability that does not match, validly signed", prepare: resigned(func(g *controller.Grant) { g.CapabilityID = "sim.cap.other" })},
 	{name: "a plan that does not match, validly signed", prepare: resigned(func(g *controller.Grant) { g.PlanHash = hashOf("plan-2") })},
-	{name: "a grant the ledger never stored", unstored: true, prepare: fresh},
+	{name: "a grant the store never stored", unstored: true, prepare: fresh},
 	{name: "the kill switch on", prepare: fresh, world: func(w *World) { w.KillSwitch = true }},
 	{name: "the decision no longer ALLOW", prepare: fresh, world: func(w *World) { w.DecisionAllowed = false }},
 	{name: "the grant's policy has a newer active version", prepare: fresh, world: func(w *World) { w.ActivePolicies["sim.pol"] = "2.0" }},

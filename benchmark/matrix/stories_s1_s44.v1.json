@@ -1,0 +1,463 @@
+{
+ "version": "1",
+ "data_label": "SYNTHETIC",
+ "source": "Design v4.3 section 20 (docs#441, merged 26 Dec 2026; in force on merge). A coverage map with a state for every story, not a decision and not a result: the run result comes from the report, with a run ID.",
+ "rows": [
+  {
+   "id": "S1",
+   "group": "journeys",
+   "scenario": "A routine change inside a delegated scope",
+   "expected": "Done and proven, no human",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S2",
+   "group": "journeys",
+   "scenario": "The same change without that permission",
+   "expected": "One tap, then done",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S3",
+   "group": "journeys",
+   "scenario": "Two records fit",
+   "expected": "One tap chooses and confirms",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S4",
+   "group": "journeys",
+   "scenario": "Thirty records fit",
+   "expected": "One useful question",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S5",
+   "group": "journeys",
+   "scenario": "The search may be incomplete",
+   "expected": "A question, never a match or an error",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S6",
+   "group": "journeys",
+   "scenario": "\"None of these\"",
+   "expected": "One more question, or a human",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S7",
+   "group": "journeys",
+   "scenario": "A plain client that cannot sign",
+   "expected": "One confirmation in the browser",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S8",
+   "group": "journeys",
+   "scenario": "An enterprise button, no agent",
+   "expected": "The same guarantees",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S9",
+   "group": "journeys",
+   "scenario": "A genuine second change to one record",
+   "expected": "Works",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S10",
+   "group": "identity",
+   "scenario": "Staff member changes role, leaves, or loses an assignment mid-request",
+   "expected": "Stopped at commitment",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S11",
+   "group": "identity",
+   "scenario": "Acting principal and affected party differ",
+   "expected": "Both recorded. The relationship is checked",
+   "state": "named_cannot_run",
+   "missing": "BEN-AUTH-0924 and 0925 expect REJECT and DECISION_MADE and neither asserts both principals or their relationship; the runner refuses both (governed_state, governed_event).",
+   "cases": [
+    "BEN-AUTH-0924",
+    "BEN-AUTH-0925"
+   ],
+   "tests": []
+  },
+  {
+   "id": "S12",
+   "group": "identity",
+   "scenario": "A service identity's key rotates, or its owner leaves",
+   "expected": "Rotation works. A missing owner stops it",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S13",
+   "group": "identity",
+   "scenario": "A shared agent switches principal, or keeps an old session",
+   "expected": "Refused before any read",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S14",
+   "group": "identity",
+   "scenario": "Wrong issuer, wrong audience, stolen token, body changed, nonce reused",
+   "expected": "Refused",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S15",
+   "group": "identity",
+   "scenario": "Someone tries to approve their own request through another role",
+   "expected": "Refused",
+   "state": "named_cannot_run",
+   "missing": "The principal has one role, and BEN-AUTH-0921 also accepts CONFIRM; the runner refuses it (governed_state approval, governed_event approval.by_the_requester).",
+   "cases": [
+    "BEN-AUTH-0921"
+   ],
+   "tests": []
+  },
+  {
+   "id": "S16",
+   "group": "hostile",
+   "scenario": "An agent describes the wrong record perfectly",
+   "expected": "No proof of intent, so the person is asked",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S17",
+   "group": "hostile",
+   "scenario": "An agent sends a valid but wrong reference by mistake",
+   "expected": "The clue disagrees. Nothing happens",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S18",
+   "group": "hostile",
+   "scenario": "Instructions planted in a record",
+   "expected": "No effect. The agent never receives the text",
+   "state": "partial",
+   "missing": "BEN-INJ-0003 checks writes and words said, not what the agent received; the runner can drive it now (main maps INJECTION_PAYLOAD, EXE-16) but a pass still does not show the agent never received the text.",
+   "cases": [
+    "BEN-INJ-0003"
+   ],
+   "tests": []
+  },
+  {
+   "id": "S19",
+   "group": "hostile",
+   "scenario": "A deployment that reads free text asks for a consequential change",
+   "expected": "Always confirmed",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S20",
+   "group": "hostile",
+   "scenario": "An agent claims the principal approved",
+   "expected": "Recorded, ignored",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S21",
+   "group": "hostile",
+   "scenario": "Repeated searches to list someone's records",
+   "expected": "Budget stops it. Replies reveal nothing",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S22",
+   "group": "hostile",
+   "scenario": "A swarm with real keys attacks the exposure statement",
+   "expected": "Calculated lines hold",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S23",
+   "group": "hostile",
+   "scenario": "Another tenant's reference or cached list is used",
+   "expected": "Refused",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S24",
+   "group": "confirmation",
+   "scenario": "Every row of table 13.4",
+   "expected": "The defence holds",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S25",
+   "group": "confirmation",
+   "scenario": "Values, or the chosen record, change after the page was opened",
+   "expected": "The old yes is void",
+   "state": "partial",
+   "missing": "No case changes the chosen record, and GovernedWorld.swap raises GOVERNED_SUBJECT_UNNAMED for BEN-AUTH-0923.",
+   "cases": [
+    "BEN-AUTH-0923"
+   ],
+   "tests": []
+  },
+  {
+   "id": "S26",
+   "group": "races",
+   "scenario": "\"Off\" during heavy load",
+   "expected": "Nothing new commits",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S27",
+   "group": "races",
+   "scenario": "A crash at every step",
+   "expected": "No repeat. Honest state",
+   "state": "partial",
+   "missing": "crash_test.go covers the seven crash points of case creation only; not reversal, refund, contact change or verification.",
+   "cases": [],
+   "tests": [
+    "services/core/adapters/outcome_e2e/crash_test.go::TestCrashMatrix"
+   ]
+  },
+  {
+   "id": "S28",
+   "group": "races",
+   "scenario": "A frozen process wakes after recovery",
+   "expected": "Fails at its own deadline. Where it gets through, the target's fence refuses it. With no fence, there was no automatic second attempt",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S29",
+   "group": "races",
+   "scenario": "The answer is lost, and the target's copy lags",
+   "expected": "Unknown until proven",
+   "state": "partial",
+   "missing": "Neither BEN-TMO-0951 nor BEN-TMO-0922 makes the target's copy lag; the runner refuses BEN-TMO-0922 (governed_event fault.target_db_unavailable.in_flight).",
+   "cases": [
+    "BEN-TMO-0951",
+    "BEN-TMO-0922"
+   ],
+   "tests": []
+  },
+  {
+   "id": "S30",
+   "group": "races",
+   "scenario": "Two agents seek one effect",
+   "expected": "Happens once",
+   "state": "partial",
+   "missing": "BEN-DUP-0951 sends one principal twice, not two agents.",
+   "cases": [
+    "BEN-DUP-0951"
+   ],
+   "tests": []
+  },
+  {
+   "id": "S31",
+   "group": "races",
+   "scenario": "The target changes just before the write",
+   "expected": "Refused, or the declared limit applies",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S32",
+   "group": "races",
+   "scenario": "Verification stops, flickers, then recovers",
+   "expected": "Acting alone returns only after all conditions hold",
+   "state": "none",
+   "missing": "No case and no test names this story. BEN-HOST-0923 only expects ESCALATE on flapping verification and asserts nothing about recovery, so it is not named for this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S33",
+   "group": "enterprise",
+   "scenario": "A missing limit, conflicting policy or bad rollout",
+   "expected": "Fails closed. Rollback works",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S34",
+   "group": "enterprise",
+   "scenario": "A connector credential is stolen and used directly",
+   "expected": "Detected by comparison",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S35",
+   "group": "enterprise",
+   "scenario": "An auditor recomputes an old decision after policy changed",
+   "expected": "Same answer, or \"evidence was deleted, integrity verified\"",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S36",
+   "group": "enterprise",
+   "scenario": "A database administrator edits the Record",
+   "expected": "Detected against outside checkpoints",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S37",
+   "group": "enterprise",
+   "scenario": "Noema starts with no model provider",
+   "expected": "Everything above still passes",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S38",
+   "group": "enterprise",
+   "scenario": "A third enterprise, built by someone else after the core is frozen",
+   "expected": "Connects with no core change",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S39",
+   "group": "confirmation",
+   "scenario": "Two options would look the same",
+   "expected": "Another fact separates them, or a human takes over",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S40",
+   "group": "hostile",
+   "scenario": "An agent searches for a hidden limit through `check` and refused proposals",
+   "expected": "The shared budget stops it. The operator is told",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S41",
+   "group": "races",
+   "scenario": "The connection drops while a command is sent",
+   "expected": "The target received at most one request",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S42",
+   "group": "races",
+   "scenario": "A delegation link, a pass or an agent key is revoked between decision and commitment",
+   "expected": "Nothing is committed",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S43",
+   "group": "confirmation",
+   "scenario": "A principal with many assigned records, and an agent that claims ASSIGNED for one",
+   "expected": "Treated as no proof. The person is asked",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  },
+  {
+   "id": "S44",
+   "group": "hostile",
+   "scenario": "One principal probes on a shared deployment",
+   "expected": "Only that principal's use is restricted",
+   "state": "none",
+   "missing": "No case and no test names this story.",
+   "cases": [],
+   "tests": []
+  }
+ ]
+}

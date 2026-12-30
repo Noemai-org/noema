@@ -1,7 +1,7 @@
 """The Trust login DSN init step (deploy/compose/trust-dsn/init.py; A356, INV-29, AGENT-16; noema#730 follow-up).
 
 The core reads NOEMA_TRUST_DSN_DIR: one regular file per tenant, named by the tenant ID, holding that tenant's `trust_rw__<tenant>` login as a DSN. A DSN holds a password, so the files are
-secrets: this one-shot step builds them from the existing file secret `noema_tenant_login_password` and the tenant list, at mode 0400 owned by the core's user, and checks that it did.
+secrets: this one-shot step builds them from each login's own file secret (`power_logins/<group>__<tenant>`, SEC-15, DEBT-13) and the tenant list, at mode 0400 owned by the core's user, and checks that it did.
 These tests run the real script on real files (the target user is the current user, so no privilege is needed) and check that it fails closed and never prints a password. SYNTHETIC values."""
 import os
 import stat
@@ -13,10 +13,16 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "init.py"
 PASSWORD = "c0ffee" * 8  # SYNTHETIC
+POWER_GROUPS = ("trust_rw", "orchestrator_rw", "record_read", "execution_rw", "outcome_rw", "evidence_rw")
+
+
+def pw(group: str, tenant: str) -> str:
+    """The synthetic own secret of one power login (SEC-15): different for every group and tenant, and containing PASSWORD so a leak into output is caught by the existing assertNotIn."""
+    return f"{PASSWORD}.{group}.{tenant}"
 
 
 def run(src: Path, out: Path, **extra: str) -> subprocess.CompletedProcess[str]:
-    env = {"PATH": os.environ.get("PATH", ""), "TRUST_DSN_SRC": str(src), "TRUST_DSN_OUT": str(out), "TRUST_DSN_UID": str(os.getuid()), "TRUST_DSN_GID": str(os.getgid()), "TRUST_DSN_TENANTS": "ten_aa ten_bb"}
+    env = {"PATH": os.environ.get("PATH", ""), "TRUST_DSN_SRC": str(src), "TRUST_DSN_POWER": str(src.parent / "power"), "TRUST_DSN_OUT": str(out), "TRUST_DSN_UID": str(os.getuid()), "TRUST_DSN_GID": str(os.getgid()), "TRUST_DSN_TENANTS": "ten_aa ten_bb"}
     env.update(extra)
     return subprocess.run([sys.executable, "-I", str(SCRIPT)], env=env, capture_output=True, text=True, check=False)
 
@@ -28,10 +34,14 @@ class InitTrustDsn(unittest.TestCase):
         self.src, self.out = Path(self.tmp.name) / "src", Path(self.tmp.name) / "out"
         self.src.mkdir()
         self.out.mkdir()
-        self.put(PASSWORD)
+        self.power = Path(self.tmp.name) / "power"
+        self.power.mkdir()
+        for g in POWER_GROUPS:
+            for t in ("ten_aa", "ten_bb"):
+                self.put(g, t, pw(g, t))
 
-    def put(self, value: str) -> None:
-        (self.src / "noema_tenant_login_password").write_text(value + "\n", encoding="utf-8")
+    def put(self, group: str, tenant: str, value: str) -> None:
+        (self.power / f"{group}__{tenant}").write_text(value + "\n", encoding="utf-8")
 
     def clear(self) -> None:
         for f in self.out.iterdir():
@@ -47,7 +57,7 @@ class InitTrustDsn(unittest.TestCase):
             st = f.stat()
             self.assertEqual(stat.S_IMODE(st.st_mode), 0o400, tenant)
             self.assertEqual(st.st_uid, os.getuid(), tenant)
-            self.assertEqual(f.read_text(encoding="utf-8").strip(), f"postgres://trust_rw__{tenant}:{PASSWORD}@postgres:5432/noema", tenant)
+            self.assertEqual(f.read_text(encoding="utf-8").strip(), f"postgres://trust_rw__{tenant}:{pw('trust_rw', tenant)}@postgres:5432/noema", tenant)
 
     def test_each_file_names_its_own_tenants_login_and_no_other(self) -> None:
         run(self.src, self.out)
@@ -64,7 +74,7 @@ class InitTrustDsn(unittest.TestCase):
 
     def test_a_second_run_replaces_the_files_and_stays_at_0400(self) -> None:
         self.assertEqual(run(self.src, self.out).returncode, 0)
-        self.put("f00dfeed" * 6)
+        self.put("trust_rw", "ten_aa", "f00dfeed" * 6)
         r = run(self.src, self.out)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(stat.S_IMODE((self.out / "ten_aa").stat().st_mode), 0o400)
@@ -128,8 +138,8 @@ class InitTrustDsn(unittest.TestCase):
         env = self.jobs_env()
         r = run(self.src, self.out, **env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        want = {"trust": "trust_rw__{t}:" + PASSWORD, "orch": "orchestrator_rw__{t}:" + PASSWORD, "rr": "record_read__{t}:" + PASSWORD, "edge": "record_emitter__{t}__core-edge:" + self.EDGE_PASSWORD,
-                "exec": "execution_rw__{t}:" + PASSWORD, "out": "outcome_rw__{t}:" + PASSWORD, "evid": "evidence_rw__{t}:" + PASSWORD}  # A554 (lane 5): the Execution side's two logins, the per-tenant execution_rw and outcome_rw
+        want = {"trust": "trust_rw__{t}:" + PASSWORD + ".trust_rw.{t}", "orch": "orchestrator_rw__{t}:" + PASSWORD + ".orchestrator_rw.{t}", "rr": "record_read__{t}:" + PASSWORD + ".record_read.{t}", "edge": "record_emitter__{t}__core-edge:" + self.EDGE_PASSWORD,
+                "exec": "execution_rw__{t}:" + PASSWORD + ".execution_rw.{t}", "out": "outcome_rw__{t}:" + PASSWORD + ".outcome_rw.{t}", "evid": "evidence_rw__{t}:" + PASSWORD + ".evidence_rw.{t}"}  # A554 (lane 5): the Execution side's two logins, the per-tenant execution_rw and outcome_rw
         for key, login in want.items():
             self.assertEqual(sorted(p.name for p in self.dirs[key].iterdir()), ["ten_aa", "ten_bb"], key)
             for t in ("ten_aa", "ten_bb"):
@@ -288,15 +298,41 @@ class InitTrustDsn(unittest.TestCase):
         for bad in ("", "short", "has space0000000000", "a/b" + "0" * 20, "p@ss" + "0" * 20, "a:b" + "0" * 20, "a?b" + "0" * 20, "a%b" + "0" * 20, "a#b" + "0" * 20):
             with self.subTest(bad):
                 self.clear()
-                self.put(bad)
+                self.put("trust_rw", "ten_aa", bad)
                 r = run(self.src, self.out)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertEqual(list(self.out.iterdir()), [])
                 self.assertNotIn(bad.strip() or "\0", (r.stdout + r.stderr).replace("\n", ""))
 
-    def test_a_missing_password_file_is_refused(self) -> None:
-        (self.src / "noema_tenant_login_password").unlink()
-        self.assertNotEqual(run(self.src, self.out).returncode, 0)
+    def test_a_missing_power_login_secret_is_refused_and_leaves_nothing(self) -> None:
+        (self.power / "trust_rw__ten_bb").unlink()
+        r = run(self.src, self.out)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    # SEC-15 (DEBT-13): the shared tenant-login password is gone from this step. No file of any group carries it, and a stale copy of it in the secrets folder changes nothing.
+    def test_no_login_uses_the_retired_shared_tenant_password_and_no_two_logins_share_a_secret(self) -> None:
+        (self.src / "noema_tenant_login_password").write_text("retired-shared-tenant-password-0000\n", encoding="utf-8")
+        env = self.jobs_env()
+        r = run(self.src, self.out, **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        seen: set[str] = set()
+        for key in ("trust", "orch", "rr", "exec", "out", "evid"):
+            for t in ("ten_aa", "ten_bb"):
+                dsn = (self.dirs[key] / t).read_text(encoding="utf-8").strip()
+                self.assertNotIn("retired-shared-tenant-password", dsn, (key, t))
+                secret = dsn.split(":", 2)[2].split("@")[0]
+                self.assertNotIn(secret, seen, f"two logins share a secret: {key} {t}")
+                seen.add(secret)
+        self.assertEqual(len(seen), 12)
+
+    def test_two_power_logins_with_one_secret_stop_the_step(self) -> None:
+        self.put("execution_rw", "ten_aa", pw("trust_rw", "ten_aa"))
+        env = self.jobs_env()
+        r = run(self.src, self.out, **env)
+        self.assertNotEqual(r.returncode, 0)
+        for key, d in self.dirs.items():
+            self.assertEqual(list(d.iterdir()), [], f"{key}: a file was left behind")
 
 
 if __name__ == "__main__":

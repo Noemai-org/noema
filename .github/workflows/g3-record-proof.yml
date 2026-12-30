@@ -1,0 +1,97 @@
+# G3 "Record writers are authenticated per event and chain heads are anchored" (REC-07, REC-08; REQ-AUD-006, REQ-AUD-007): the named signature, forgery, rotation, anchor, tail-drop, chain-break and publisher tests run on the
+# pinned database (as core.yml) and are recorded with tools/ci/record_proof.py (the worst result of a test and its subtests wins; a skipped or absent test is NOT proof; the record names the commit, run, database and time).
+# A2323: the proof must be able to fail. Every leg of the matrix but `none` plants ONE fault in the real Record path (tools/ci/record_proof_faults.py, applied to this checkout only, never committed) and passes only when a
+# test that targets that fault goes red; a leg that did not build or ran nothing is NOT EVALUATED, never a catch. The `none` leg runs the unmodified tree and must be green. A file `.plant/record-proof` naming a fault plants it in
+# the `none` leg too, so one commit can show the real proof RED and the next, with the file removed, GREEN.
+# The anchor tests use the store double: a real write-once store is UNKNOWN until SEC-16 (anchor-aws.yml runs in the anchor-store Environment). The G3 item stays OPEN: see `open_items` in the record. The Record is
+# tamper-evident, never immutable. On a pull request GITHUB_SHA is the merge commit: the record names the pull request head as `commit` and the merge commit that was checked out as `tested_tree`. No secret is read; nothing is written to the repository. It runs on a change to the Record path or to this proof, and by hand.
+name: g3-record-proof
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/g3-record-proof.yml"
+      - "tools/ci/record_proof*.py"
+      - "tools/ci/test_record_proof.py"
+      - ".plant/**"
+      - "services/core/record/**"
+      - "services/core/migrations/**"
+      - "services/core/cmd/record-anchor/**"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  proof:
+    name: proof (${{ matrix.fault }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        fault:
+          - none
+          - forged_signed_document_may_carry_sig_and_hash
+          - forged_database_signature_check_off
+          - forged_go_signature_check_off
+          - tail_drop_head_unchecked
+          - missing_head_row_is_not_a_break
+          - chain_break_ignored
+          - truncation_finding_removed
+          - anchor_comparison_off
+          - publisher_anchors_nothing
+          - wrong_writer_identity_accepted
+    env:
+      NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      EXPECTED_POSTGRES: "17.11"
+      FAULT: ${{ matrix.fault }}
+      PROOF_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Start the database
+        run: |
+          set -eu
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name noema-pg-sig -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          docker exec noema-pg-sig pg_isready -U postgres
+      - name: Plant the fault in this checkout
+        run: |
+          set -eu
+          if [ "$FAULT" = none ] && [ -f .plant/record-proof ]; then FAULT="$(tr -d '[:space:]' < .plant/record-proof)"; echo "planting $FAULT in the real proof leg (.plant/record-proof)"; fi
+          echo "PLANTED=$FAULT" >> "$GITHUB_ENV"
+          if [ "$FAULT" != none ]; then python3 -I tools/ci/record_proof_faults.py apply "$GITHUB_WORKSPACE" "$FAULT"; git diff --stat; fi
+      - name: Run the Record proof tests
+        working-directory: services/core
+        run: |
+          set -eu
+          server="$(psql "$NOEMA_TEST_DATABASE_URL" -tAc 'SHOW server_version' | cut -d' ' -f1)"
+          test "$server" = "$EXPECTED_POSTGRES"
+          status=0
+          go test -count=1 -v -timeout 25m -run '^(TestAForgedEventIsRefusedBySignatureCheck|TestARevokedOrRetiredKeyIsRefusedAndRotationKeepsBothActiveKeys|TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential|TestEverySignatureFaultIsABreakAtTheEvent|TestAGenuinelySignedEventIsStoredForEveryPower|TestAnOfflineRewriteThatIsConsistentInItselfIsDetected|TestATruncatedChainIsDetected|TestAnOfflineRewriteThatTheChainAloneCannotSeeIsDetectedAgainstTheAnchorsAlertedAndStopsTheTenant|TestAnAnchorThatDisagreesWithTheChainIsAMismatchBreak|TestAnUnreadableStoreIsAnErrorNotAPassAndNotABreak|TestEveryTamperingIsDetectedAlertedAndStopsThatTenantOnly|TestAMissingOrStaleHeadStaysABreakWheneverTheTenantHasOrHadEvents|TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers|TestAnchoringRunsEndToEndAndAnOfflineRewriteIsDetectedAgainstTheAnchors|TestWriterCannotReadOrListAndVerifierCannotWrite|TestAnEventSignedByAnotherEmittersRealKeyIsRefused)$' ./record/chain ./record/verify ./record/anchor ./cmd/record-anchor > "$RUNNER_TEMP/record-proof.txt" || status=$?
+          tail -n 40 "$RUNNER_TEMP/record-proof.txt"
+          if [ "$FAULT" = none ] && [ "$PLANTED" = none ]; then
+            python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$PROOF_COMMIT" --tested-tree "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" || exit $?
+            test "$status" -eq 0
+          elif [ "$FAULT" = none ]; then
+            python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" --commit "$PROOF_COMMIT" --tested-tree "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --database-version "$server" --recorded-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          else
+            python3 -I ../../tools/ci/record_proof_faults.py judge "$FAULT" --log "$RUNNER_TEMP/record-proof.txt"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() && matrix.fault == 'none' }}
+        with:
+          name: g3-record-proof
+          path: ${{ runner.temp }}/record-proof.json
+          if-no-files-found: warn

@@ -22,7 +22,7 @@ func seconds(n int64) *int64 { return &n }
 
 // absence is a recorded find_effect answer of ABSENT_AUTHORITATIVE read after the latest dispatch.
 func absence() recovery.Finding {
-	return recovery.Finding{Ref: "ref_synthetic_1", Answer: recovery.AbsentAuthoritative, AsOf: dispatched.Add(time.Minute), LastDispatchAt: dispatched, InFlightHorizonSeconds: seconds(30)}
+	return recovery.Finding{Ref: "ref_synthetic_1", Answer: recovery.AbsentAuthoritative, AsOf: dispatched.Add(time.Minute), LastDispatchAt: dispatched, InFlightHorizonSeconds: seconds(30), Capability: "src.cap.reverse"}
 }
 
 type read struct {
@@ -62,7 +62,7 @@ func refused(t interface{ Fatalf(string, ...any) }, name string, res recovery.Re
 // REQ-VER-008: with a recorded authoritative absence and Trust's ALLOW, a retry is authorised; the read is about this request.
 func TestAnAuthoritativeAbsenceAndAnAllowAuthoriseARetry(t *testing.T) {
 	fs, al := always(absence()), &alerts{}
-	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: fs}).Handle(ctx(t), req())
+	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: fs, RetrySafety: allowsRetry()}).Handle(ctx(t), req())
 	if err != nil || res.Action != recovery.RetryAuthorised || res.DecisionID != "dec_9" || len(al.got) != 0 {
 		t.Fatalf("result = %+v, err = %v, alerts = %+v", res, err, al.got)
 	}
@@ -177,8 +177,9 @@ func TestAFindingThatChangesWhileTrustDecidesIsRefused(t *testing.T) {
 func TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 	genRead := rapid.Custom(func(t *rapid.T) read {
 		r := read{f: recovery.Finding{
-			Ref:    rapid.SampledFrom([]string{"ref_a", "ref_a", "ref_b", ""}).Draw(t, "ref"),
-			Answer: rapid.SampledFrom([]string{"ABSENT_AUTHORITATIVE", "ABSENT_AUTHORITATIVE", "FOUND", "NOT_YET_KNOWN", "", "ABSENT"}).Draw(t, "answer"),
+			Ref:        rapid.SampledFrom([]string{"ref_a", "ref_a", "ref_b", ""}).Draw(t, "ref"),
+			Capability: "src.cap.reverse",
+			Answer:     rapid.SampledFrom([]string{"ABSENT_AUTHORITATIVE", "ABSENT_AUTHORITATIVE", "FOUND", "NOT_YET_KNOWN", "", "ABSENT"}).Draw(t, "answer"),
 		}}
 		if rapid.IntRange(0, 4).Draw(t, "dispatched") > 0 {
 			r.f.LastDispatchAt = dispatched
@@ -210,7 +211,7 @@ func TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 		}
 		out := rapid.SampledFrom([]string{"ALLOW", "ALLOW", "CONFIRM", "CLARIFY", "WAIT", "REJECT", "ESCALATE", "UNKNOWN", "MAYBE"}).Draw(rt, "outcome")
 		res, err := (recovery.Handler{Trust: &trust{dec: recovery.Decision{DecisionID: "dec_9", Outcome: out}}, Alerts: &alerts{},
-			Findings: &findings{reads: []read{a, b}}}).Handle(ctx(t), req())
+			Findings: &findings{reads: []read{a, b}}, RetrySafety: allowsRetry()}).Handle(ctx(t), req())
 		if err != nil {
 			rt.Fatalf("err = %v", err)
 		}
@@ -239,7 +240,7 @@ func TestAReadInsideTheInFlightHorizonEscalates(t *testing.T) {
 		res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(f)}).Handle(ctx(t), req())
 		refused(t, name, res, err, al)
 	}
-	res, err := (recovery.Handler{Trust: allow(), Alerts: &alerts{}, Findings: always(at(31*time.Second, seconds(30)))}).Handle(ctx(t), req())
+	res, err := (recovery.Handler{Trust: allow(), Alerts: &alerts{}, Findings: always(at(31*time.Second, seconds(30))), RetrySafety: allowsRetry()}).Handle(ctx(t), req())
 	if err != nil || res.Action != recovery.RetryAuthorised {
 		t.Fatalf("a read after the horizon: %+v %v", res, err)
 	}

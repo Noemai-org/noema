@@ -249,8 +249,27 @@ func TestAnUnknownStateEscalatesAndReservesNothing(t *testing.T) {
 func TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 	states := lattice.States()
 	kinds := []lattice.FinalityKind{lattice.Irrevocable, lattice.RevocableWithin, lattice.Undeclared}
+	// Elapsed time alone is never final absence (A912): with no envelope declared, a revocable absence whose read is not dated after the window closed (inside it, at its close, before the effect, or
+	// undated, or the effect itself undated) is never eligible. These are fixed, so the property cannot pass by a draw that never reaches them (the m32-elapsed fault survived 1 run in 4 at 100 checks, TST-03).
+	const exampleWindow = 3600
+	for name, at := range map[string][2]time.Time{
+		"read inside the window": {t0, t0.Add(time.Duration(exampleWindow-1) * time.Second)},
+		"read at the close":      {t0, t0.Add(time.Duration(exampleWindow) * time.Second)},
+		"read before the effect": {t0, t0.Add(-time.Hour)},
+		"undated read":           {t0, {}},
+		"undated effect":         {{}, t0.Add(48 * time.Hour)},
+	} {
+		x := in(revocable(lattice.EffectAbsentConfirmed, exampleWindow))
+		x.EffectAt, x.ReadAt, x.Meter = at[0], at[1], noEnvelope()
+		if r := finality.Decide(x); r.Disposition == finality.Eligible {
+			t.Fatalf("%s: a revocable absence with no envelope was eligible without a read dated after the window closed: %+v", name, r)
+		}
+	}
 	rapid.Check(t, func(rt *rapid.T) {
 		s := states[rapid.IntRange(0, len(states)-1).Draw(rt, "state")]
+		if rapid.IntRange(0, 1).Draw(rt, "focus") == 0 {
+			s = lattice.EffectAbsentConfirmed // half the draws are the one state that can be eligible
+		}
 		k := kinds[rapid.IntRange(0, 2).Draw(rt, "kind")]
 		window := rapid.Int64Range(1, 100000).Draw(rt, "window")
 		x := finality.Input{

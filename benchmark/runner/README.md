@@ -162,3 +162,7 @@ The event spells the document `fin.pol.v3.2`, because an event cannot hold the `
 - Read: the earlier `benchmark/runner/README.md`, `benchmark/runner/test_event_drivers.py`, `Makefile` targets `bench-test` and `bench`, `.github/workflows/benchmark.yml`, `bench-suites.yml` and `bench-g1-stack.yml` (headers), tasks.csv rows BEN-03, BEN-05, BEN-12, BEN-18, BEN-29, BEN-30.
 - `test_event_drivers.py` (`test_the_readme_states_the_runnable_count_the_report_computes`) reads this README, finds the one phrase of the form "N of M can run" in bold and compares it with the count the support report computes. The phrase appears once.
 - Not recorded: whether the earlier README's October 2026 gap statements are still true. The earlier "Updated: 2026-10-21" line is dropped because this README carries the new date; "Owning track: T4" is not carried over.
+
+## The custodian's folder (A2300, BEN-29)
+
+`--cases-dir DIR` runs a folder of HELD_OUT cases the custodian holds outside this repository; `--suite` is unchanged (generated layer only). The command and what it refuses are in `HELDOUT-COMMAND.md`. Its output is ids and counts only. This repository holds none of the folder's contents (INV-22, REQ-AGT-004).

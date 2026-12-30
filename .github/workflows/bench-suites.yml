@@ -1,4 +1,4 @@
-# Hand-dispatched run of one named benchmark suite (BEN-29; REQ-BEN-004, REQ-TST-005): us, chaos, evil, full, smoke-30 (TST-02, A776) or the BEN-05 g1 pair.
+# Hand-dispatched run of one named benchmark suite (BEN-29; REQ-BEN-004, REQ-TST-005): us, chaos, evil, full, smoke-30 (TST-02, A776), rows (BEN-35, the matrix-row suite) or the BEN-05 g1 pair.
 # It exists so each `make bench-*` target is executed for real in CI at least once, where `make reset` is safe (a fresh runner), and its run link is recorded.
 # workflow_dispatch only. It reads no secret and calls no model provider. Inputs reach the shell only through the environment, never expanded into the script.
 # Only a suite that RAN and was scored with Tier 0 at zero (exit 0) passes. A suite that did not run ("not run, no access", exit 3) FAILS the job: a skipped execution is
@@ -9,14 +9,30 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "us, chaos, evil, full, smoke-30 (the TST-02 30-case smoke, hand-dispatched until the first /readyz 200; A776), or g1 (the BEN-05 G1 evidence pair)"
+        description: "us, chaos, evil, full, rows (the BEN-35 matrix-row suite), smoke-30 (the TST-02 30-case smoke, hand-dispatched until the first /readyz 200; A776), g1 (the BEN-05 G1 evidence pair), or all (every suite above in turn, one record)"
         type: choice
-        options: [us, chaos, evil, full, smoke-30, g1]
+        options: [us, chaos, evil, full, rows, smoke-30, g1, all]
+        required: true
+      max_body_bytes:
+        description: "The request body limit for the bench stack, in bytes. No default: no limit is approved in the repository, so a person gives it (Founder-only number)."
+        type: string
+        required: true
+      job_minutes:
+        description: "How long the job may run, in minutes. No default: no limit is approved in the repository, so a person gives it."
+        type: string
+        required: true
+      suite_timeout_seconds:
+        description: "How long one suite may run under `all` before it is recorded FAILED, in seconds. No default: no limit is approved in the repository, so a person gives it."
+        type: string
         required: true
       reset:
         description: "Run `make reset` first (the recorded reset_done is true). Uncheck only to test without Docker."
         type: boolean
         default: true
+      twice:
+        description: "G3 replay twice (make bench-replay-twice). Its legs through the bench stack are NOT RUN: bench-stack-suite.yml has no pair mode and cannot be called from another workflow, so no pair from this dispatch is G3 evidence yet. Not for g1 (it has its own pair)."
+        type: boolean
+        default: false
       run_id:
         description: "Run ID to record (default: <suite>-gh<github run id>)"
         type: string
@@ -29,7 +45,7 @@ concurrency:
 jobs:
   suite:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ fromJSON(inputs.job_minutes) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -37,20 +53,34 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
       - id: bench
         env:
           SUITE: ${{ inputs.suite }}
           RESET: ${{ inputs.reset && '1' || '0' }}
+          TWICE: ${{ inputs.twice && '1' || '0' }}
           GIVEN_RUN_ID: ${{ inputs.run_id }}
           GITHUB_RUN: ${{ github.run_id }}
+          BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
+          BENCH_SUITE_TIMEOUT_SECONDS: ${{ inputs.suite_timeout_seconds }}
         run: |
           set +e
           run_id="${GIVEN_RUN_ID:-$SUITE-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if [ "$SUITE" = "g1" ]; then
+          if [ "$TWICE" = "1" ]; then
+            twice_suite="$SUITE"; [ "$SUITE" = "smoke-30" ] && twice_suite="smoke"   # the dispatch name of the smoke suite is smoke-30; its suites.json name is smoke
+            make bench-replay-twice BENCH_RESET="$RESET" BENCH_REPLAY_SUITE="$twice_suite" BENCH_REPLAY_ID="$run_id"
+          elif [ "$SUITE" = "all" ]; then
+            make bench-all BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
+          elif [ "$SUITE" = "g1" ]; then
             make bench-g1 BENCH_RESET="$RESET" BENCH_G1_ID="$run_id"
           else
-            make "bench-$SUITE" BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
+            # Through the bench stack (loader, credentials, IdP session): the bare `make bench-<suite>` has none of them and ends NOT RUN (BEN-29).
+            case "$SUITE" in smoke-30) stack_suite=smoke ;; *) stack_suite="$SUITE" ;; esac
+            make bench-stack-run BENCH_STACK_SUITE="$stack_suite" BENCH_STACK_RUN_ID="$run_id" BENCH_RESET="$RESET"
           fi
           echo "code=$?" >> "$GITHUB_OUTPUT"
       - name: Summary
@@ -68,10 +98,11 @@ jobs:
               2) echo "Bad input or a missing part of this checkout (for g1: benchmark.replay)." ;;
               *) echo "Failed with exit code $CODE." ;;
             esac
-            for record in benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json; do
+            for record in benchmark/out/all-run.json benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json benchmark/out/replay-twice/*/suite-run.json benchmark/out/replay-twice/replay-twice.json; do
               [ -f "$record" ] && { echo; echo "### $record"; echo '```json'; cat "$record"; echo '```'; }
             done
             [ -f benchmark/out/g1/replay/replay.md ] && { echo; cat benchmark/out/g1/replay/replay.md; }
+            [ -f benchmark/out/replay-twice/replay/replay.md ] && { echo; cat benchmark/out/replay-twice/replay/replay.md; }
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -79,16 +110,22 @@ jobs:
           name: bench-suites-${{ inputs.suite }}-${{ github.run_id }}
           path: |
             benchmark/out/**/suite-run.json
+            benchmark/out/all-run.json
             benchmark/out/**/run-manifest.json
             benchmark/out/g1/replay/
+            benchmark/out/replay-twice/replay-twice.json
+            benchmark/out/replay-twice/replay/
           if-no-files-found: warn
           retention-days: 30
       - name: Result (only a suite that ran, with Tier 0 at zero, passes)
         env:
           CODE: ${{ steps.bench.outputs.code }}
+          SUITE: ${{ inputs.suite }}
+          RUN_ID: ${{ steps.bench.outputs.run_id }}
+          TWICE: ${{ inputs.twice && '1' || '0' }}
         run: |
-          case "$CODE" in
-            0) exit 0 ;;
-            3) echo "::error::The suite did not run (exit 3, not run: no access). A suite that did not run is not a pass."; exit 1 ;;
-            *) echo "::error::The suite ended with exit code $CODE."; exit 1 ;;
-          esac
+          out_suite="$SUITE"
+          [ "$SUITE" = "smoke-30" ] && out_suite=smoke
+          # A replay-twice dispatch is judged on the pair's own record (replay-twice.json), not on a suite record the pair does not write.
+          twice_flag=""; [ "$TWICE" = "1" ] && twice_flag="--twice"
+          python3 -I tools/ci/bench_suites_result.py --out benchmark/out --suite "$out_suite" --code "$CODE" --run-id "$RUN_ID" $twice_flag
