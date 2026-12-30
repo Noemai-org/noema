@@ -15,7 +15,7 @@ import (
 func TestTheRequestIsServedByIdentifiersOnlyAndCarriesNoOtherPrincipalsData(t *testing.T) {
 	received := m2Received()
 	hostile := map[string]string{
-		"principal_id": "usr_OTHERPRINCIPAL99", "customer_name": "Synthetic Other Person", "params": "SYNTHETIC-PARAMS-IN-CLEAR", "bearer": "SYNTHETIC-BEARER-VALUE",
+		"principal_id": "usr_OTHERPRINCIPAL99", "holder_name": "Synthetic Other Person", "params": "SYNTHETIC-PARAMS-IN-CLEAR", "bearer": "SYNTHETIC-BEARER-VALUE",
 		"account_number": "SYNTHETIC4111111111111111",
 	}
 	for k, v := range hostile {
