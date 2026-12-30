@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -101,6 +102,12 @@ type Config struct {
 	// with no definition to link to is never shown. Without them the four routes are the one 404.
 	Analytics   read.FactsSource
 	Definitions *definitions.Set
+
+	// The control on a held action (UI-08, O9 of docs#485; A2381). Held, HeldDecider and HeldReasonMax are given together, with the actions screen, or none: without them the two routes are the one 404 (AGENT-16:
+	// nothing is guessed). HeldReasonMax is the most characters of the operator's reason: the enterprise's value, with no default in code.
+	Held          HeldSource
+	HeldDecider   HeldDecider
+	HeldReasonMax int
 }
 
 const (
@@ -122,6 +129,10 @@ type handler struct {
 	assets map[string]asset
 	pages  map[string]bool
 	cookie cookieAttrs
+
+	heldMu   sync.Mutex
+	heldBusy map[string]bool // decisions on a held action in flight
+	heldDone map[string]bool // decisions the core recorded, until the hold changes
 }
 
 type asset struct {
@@ -145,6 +156,9 @@ func New(c Config) (http.Handler, error) {
 	}
 	if wired := []bool{c.Actions != nil, c.Ops != nil, c.Settings != nil, c.HistoryPerCapability > 0}; slices.Contains(wired, true) && slices.Contains(wired, false) {
 		return nil, errors.New("web: the actions, the ops client, the settings source and the history bound are all given or none")
+	}
+	if err := heldConfigOK(c); err != nil {
+		return nil, err
 	}
 	if (c.Analytics == nil) != (c.Definitions == nil) {
 		return nil, errors.New("web: the analytics source and the definitions are both given or none")
@@ -207,6 +221,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.packet(w, r, packetPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.actionItemsOn() && r.URL.Path == "/console/v1/actions":
 		h.actionItemList(w, r)
+	case r.Method == http.MethodGet && h.heldOn() && holdPathRe.MatchString(r.URL.Path):
+		h.heldOne(w, r, holdPathRe.FindStringSubmatch(r.URL.Path)[1])
+	case r.Method == http.MethodPost && h.heldOn() && holdPathRe.MatchString(r.URL.Path):
+		h.heldDecide(w, r, holdPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.actionItemsOn() && actionPathRe.MatchString(r.URL.Path):
 		h.actionItemOne(w, r, actionPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.analyticsSide() && r.URL.Path == "/console/v1/dashboard":
