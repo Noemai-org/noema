@@ -88,9 +88,14 @@ test("the popup shows the exact action, target, hold reason and evidence, and a 
   await held.getByRole("button", { name: "Override" }).click();
   const dialog = page.getByRole("dialog", { name: "Override" });
   await expect(dialog).toBeVisible();
-  for (const text of ["Move a bounded amount between two of the enterprise's own accounts", "••••1234", "The balance read is older than the freshness limit, so Noema cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) {
+  for (const text of ["Move a bounded amount between two of the enterprise's own accounts", "The balance read is older than the freshness limit, so Noema cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) {
     await expect(dialog.getByText(text, { exact: true })).toBeVisible();
   }
+  // the fixture's target and its first evidence value are both the masked ••••1234, so the text is on the popup twice: once as the target and once as the evidence, each under its own label
+  const termValue = (label) => dialog.locator("dt", { hasText: new RegExp(`^${label}$`, "u") }).locator("xpath=following-sibling::dd[1]");
+  await expect(termValue("Target")).toHaveText("••••1234");
+  await expect(termValue("Latest balance read")).toHaveText("••••1234");
+  await expect(dialog.getByText("••••1234", { exact: true })).toHaveCount(2);
   await expect(dialog.getByLabel("Your reason")).toBeFocused();
   await assertAccessible(page);
   await dialog.getByRole("button", { name: "Override" }).click(); // no reason: the page does not send, and says why
