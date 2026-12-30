@@ -16,7 +16,7 @@ Overlap (3b): the open pull requests were listed with the GitHub API and each fi
 - What changed: `investigation.go` runs `payloadguard.Check` (the one record guard, every string member at any depth, typed IDs and money strings handled as the Record does) over the encoded body before any byte is written. A violation is the safe 500 `INTERNAL_SAFETY_BLOCK` envelope with the correlation ID and `Cache-Control: no-store`; the guard's error is dropped unread and nothing is logged.
 - Why: a recorded answer is model-composed text from the Record; the route trusted it. REQ-SEC-003, AGENT-13.
 - Risks, and how they are contained: a legitimate answer with a long number now becomes a 500 and the person sees no answer. That is the safe direction; the explainer already masks, so this is a second line. The handler closure was over 60 lines before this change and grew by two lines; a split is a separate refactor PR.
-- Tests added (REQ-API-001, REQ-SEC-003, INV-12): `TestTheInvestigationRouteRefusesAnAnswerWithADigitRun` (ten answers: each of the eight string members, a spaced run, five digits), `TestTheInvestigationRouteLeavesACleanAnswerUnchanged` (byte for byte; four digits pass), `TestTheRefusalOfAnAnswerLogsNoValue`.
+- Tests added (REQ-API-001, REQ-SEC-003, INV-12): `TestTheExplanationRouteRefusesAnExplanationWithADigitRun` (ten answers: each of the eight string members, a spaced run, five digits), `TestTheExplanationRouteLeavesACleanExplanationUnchanged` (byte for byte; four digits pass), `TestTheRefusalOfAnAnswerLogsNoValue`.
 - Red first: commit `0f868c7d7` (test only). First failing assertion: `not_known.why: 200 {...}; want the safe 500 shape and nothing of the answer`, and `status 200, log ""; want a refusal`.
 - Regression cases added: the three tests above.
 - Debt entries: none. Conflicts raised: none.
@@ -37,3 +37,7 @@ Full `go test ./cmd/core/...` passes at the green head.
 - Open questions (EL): whether the core should write `case_ref_masked` (a separate task).
 - Files to read first: `services/core/cmd/core/investigation.go`, `services/core/record/payloadguard/guard.go`.
 - Do not touch: `services/core/edge/edge.go`.
+
+# Session 2026-12-30 · CON-07 · taken over from EL: wording
+
+- Taken over by HO on the Architect's order of 30 Dec 2026. The added wording says "explanation" where it said "investigation answer"; the two new test names follow. The route path, the contract name `investigation-response.v1` and the generated type keep their names: a rename of a shipped contract is a new major and its own change (A2382, A2224). The digit-run refusal is untouched; no assertion was edited.

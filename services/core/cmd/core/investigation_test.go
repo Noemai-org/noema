@@ -265,7 +265,7 @@ func TestEveryAnswerOfTheRouteIsNoStore(t *testing.T) {
 	}
 }
 
-// CON-07 (REQ-API-001, REQ-SEC-003, INV-12, AGENT-13): the response of the investigation route is checked by the one payload guard before it leaves, whatever member holds the text. A
+// CON-07 (REQ-API-001, REQ-SEC-003, INV-12, AGENT-13): the response of the explanation route (GET /v1/investigations/{id}; the path and the contract name investigation-response.v1 are kept, a rename is its own change) is checked by the one payload guard before it leaves, whatever member holds the text. A
 // recorded answer with a run of more than four digits in any string is not sent: the person gets the safe error shape and nothing of the body. Fakes below are SYNTHETIC.
 
 // answeringFake is a reader that also holds a recorded answer, the optional second face of the route (A1957).
@@ -294,7 +294,7 @@ func cleanAnswer() *explanation.Answer {
 	return &a
 }
 
-// getAnswered reads an investigation that holds the given answer, as the end user.
+// getAnswered reads the explanation route when it holds the given explanation, as the principal.
 func getAnswered(t *testing.T, a *explanation.Answer) *httptest.ResponseRecorder {
 	t.Helper()
 	iss := edgetest.NewIssuer(t)
@@ -303,7 +303,7 @@ func getAnswered(t *testing.T, a *explanation.Answer) *httptest.ResponseRecorder
 }
 
 // A digit run longer than four, in any string member of the answer, is refused: the safe error shape, no-store, and none of the body (the run, the words around it).
-func TestTheInvestigationRouteRefusesAnAnswerWithADigitRun(t *testing.T) {
+func TestTheExplanationRouteRefusesAnExplanationWithADigitRun(t *testing.T) {
 	const run = "4111111111111111"
 	members := map[string]func(*explanation.Answer){
 		"found":          func(a *explanation.Answer) { a.Found[0] = "The account " + run + " is recorded." },
@@ -330,7 +330,7 @@ func TestTheInvestigationRouteRefusesAnAnswerWithADigitRun(t *testing.T) {
 }
 
 // A masked value (at most four digits in a run) passes, and a clean response is sent byte for byte as the canonical form of the contract's own value.
-func TestTheInvestigationRouteLeavesACleanAnswerUnchanged(t *testing.T) {
+func TestTheExplanationRouteLeavesACleanExplanationUnchanged(t *testing.T) {
 	a := cleanAnswer()
 	rec := getAnswered(t, a)
 	want, err := crypto.CanonicalJSON(contracts.InvestigationResponseV1{SchemaVersion: "1.0", State: "answered", LastAnswer: a})
