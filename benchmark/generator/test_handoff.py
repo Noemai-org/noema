@@ -7,13 +7,15 @@ from functools import lru_cache
 from benchmark.generator.generate import plan
 from benchmark.generator.groups import HANDOFF, HANDOFF_ARCHETYPES, HOLD, REFUSE, group_of
 from benchmark.generator.lib_handoff import HANDOFF_ARCS
+from benchmark.generator.generate import Planned
+from benchmark.generator.scaling import Shortfall
 from benchmark.generator.scaling import place_all, plan_scaled
 
 SEED = 20261020
 
 
 @lru_cache(maxsize=None)
-def scaled():
+def scaled() -> tuple[list[Planned], list[Shortfall]]:
     return plan_scaled(SEED, 300, 15)
 
 

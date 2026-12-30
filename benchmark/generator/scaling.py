@@ -7,6 +7,7 @@ The plan is deterministic (no randomness, sorted keys). A family with no archety
 """
 from collections import Counter
 from dataclasses import dataclass
+from typing import Any
 
 from .archetype import Arc, instantiate
 from .generate import Planned, plan
@@ -98,7 +99,7 @@ def plan_scaled(seed: int, min_per_group: int, min_per_family: int = DEFAULT_MIN
     return planned, shortfalls
 
 
-def groups_document(planned: list[Planned], seed: int, scale: tuple[int, int] | None) -> dict:
+def groups_document(planned: list[Planned], seed: int, scale: tuple[int, int] | None) -> dict[str, Any]:
     """What `groups.json` holds: every scenario's family and group, and the n per group and per family, the four outcomes kept apart. SYNTHETIC."""
     from .groups import counts
 
