@@ -336,3 +336,102 @@ func (c *Client) OpenHandoff(ctx context.Context, operatorToken, handoffRef stri
 	}
 	return HandoffAnswer{RefusedCode: code}, nil
 }
+
+// HeldRequest is one decision on a held action: the action, the version of the hold the person was shown, the decision (OVERRIDE, REFUSE, RECHECK or RECORD_OUTCOME), the person's own words (none for a re-check)
+// and, for a recorded outcome only, what they say they saw (HAPPENED or DID_NOT_HAPPEN).
+type HeldRequest struct {
+	Ref, Version, Decision, Reason, Observed string
+}
+
+// HeldAnswer is the ops process's answer to one decision. FreshDecision is true for an override: the hold was released to Trust, which decides afresh, and nothing was sent.
+type HeldAnswer struct {
+	Decided       bool
+	Decision      string
+	DecidedAt     time.Time
+	FreshDecision bool
+	RefusedCode   string // a code of the closed set when not decided
+}
+
+var (
+	heldRefRe     = regexp.MustCompile(`\Ainv_[0-9A-Za-z]{2,32}\z`)
+	heldVersionRe = regexp.MustCompile(`\Ah[a-z]{64}\z`)
+	eventRe       = regexp.MustCompile(`\A[a-z]{2,8}_[0-9A-Za-z]{2,40}\z`)
+)
+
+// heldRefusalCodes are the codes the hold route may refuse with, beside the common ones of the closed set above.
+var heldRefusalCodes = map[string]bool{"STATE_CHANGED": true, "HOLD_EXPIRED": true, "ALREADY_DECIDED": true, "NOT_ALLOWED": true, "REASON_REFUSED": true}
+
+func (r HeldRequest) valid() bool {
+	if !heldRefRe.MatchString(r.Ref) || !heldVersionRe.MatchString(r.Version) {
+		return false
+	}
+	switch r.Decision {
+	case "OVERRIDE", "REFUSE", "RECHECK", "RECORD_OUTCOME":
+	default:
+		return false
+	}
+	return (r.Decision == "RECHECK") == (r.Reason == "") && (r.Decision == "RECORD_OUTCOME") == (r.Observed != "") && (r.Observed == "" || r.Observed == "HAPPENED" || r.Observed == "DID_NOT_HAPPEN")
+}
+
+// HeldDecide sends one decision on a held action with the operator token the identity provider signed for this tenant and this exact decision (trust/operator.HeldActionHash). The ops process verifies it,
+// spends its once-only ID in the transaction that records the decision, and records it once. The body names no tenant, person or flag: the tenant is the path's and the person is the token's. It never retries.
+func (c *Client) HeldDecide(ctx context.Context, operatorToken string, r HeldRequest) (HeldAnswer, error) {
+	if !tokenRe.MatchString(operatorToken) || !r.valid() {
+		return HeldAnswer{}, ErrUnavailable
+	}
+	body := struct {
+		Version  string  `json:"hold_version"`
+		Decision string  `json:"decision"`
+		Reason   *string `json:"reason"`
+		Observed *string `json:"observed"`
+	}{Version: r.Version, Decision: r.Decision}
+	if r.Reason != "" {
+		body.Reason = &r.Reason
+	}
+	if r.Observed != "" {
+		body.Observed = &r.Observed
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return HeldAnswer{}, ErrUnavailable
+	}
+	status, b, err := c.post(ctx, "/actions/"+r.Ref+"/hold-decision", raw, operatorToken)
+	if err != nil {
+		return HeldAnswer{}, err
+	}
+	switch status {
+	case http.StatusOK:
+		var a struct {
+			Held          string `json:"held"`
+			HoldRef       string `json:"hold_ref"`
+			Decision      string `json:"decision"`
+			EventID       string `json:"event_id"`
+			DecidedAt     string `json:"decided_at"`
+			FreshDecision *bool  `json:"fresh_decision"`
+		}
+		if decodeStrict(b, &a) != nil || a.Held != "decided" || a.HoldRef != r.Ref || a.Decision != r.Decision || !eventRe.MatchString(a.EventID) || a.FreshDecision == nil {
+			return HeldAnswer{}, ErrUnavailable
+		}
+		at, err := time.Parse(time.RFC3339Nano, a.DecidedAt)
+		if err != nil {
+			return HeldAnswer{}, ErrUnavailable
+		}
+		return HeldAnswer{Decided: true, Decision: a.Decision, DecidedAt: at.UTC(), FreshDecision: *a.FreshDecision}, nil
+	case http.StatusNotFound:
+		var a opsview.Answer
+		if decodeStrict(b, &a) != nil || a.Error != "not_found" {
+			return HeldAnswer{}, ErrUnavailable
+		}
+		return HeldAnswer{RefusedCode: "NOT_HELD"}, nil
+	case http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity:
+		var a opsview.Answer
+		if decodeStrict(b, &a) == nil && a.Error == "refused" && heldRefusalCodes[a.Code] && status != http.StatusForbidden {
+			return HeldAnswer{RefusedCode: a.Code}, nil
+		}
+	}
+	code, ok := refusalOf(status, b)
+	if !ok {
+		return HeldAnswer{}, ErrUnavailable
+	}
+	return HeldAnswer{RefusedCode: code}, nil
+}
