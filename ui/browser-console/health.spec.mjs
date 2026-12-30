@@ -37,10 +37,18 @@ test("before anything is stored the screen says No data, and what has no source 
   await expect(ai.getByText("No failover has been recorded.")).toBeVisible();
   await expect(ai.getByText("No source", { exact: true })).toBeVisible();
   for (const [title, words] of [["Voice providers", "Voice is lab-only and nothing stores its health."], ["Delivery channels", "There is no delivery record yet, so nothing can be shown."],
-    ["Record verification", "No verification result is stored yet."], ["Record anchoring", "Nothing runs the anchoring yet, so there is no anchor to show."], ["Alerts", "No alert is stored yet, so none can be shown."]]) {
+    ["Alerts", "No alert is stored yet, so none can be shown."]]) {
     const s = section(page, title);
     await expect(s.getByText("No source", { exact: true })).toBeVisible();
     await expect(s.getByText(words)).toBeVisible();
+    await expect(s.getByRole("table")).toHaveCount(0);
+  }
+  // the Record's two sections read the verifier's stored result: with none stored they say No data, never a zero result
+  for (const [title, words] of [["Record verification", "No verification result is stored for this tenant yet."], ["Record anchoring", "No anchor check is stored for this tenant yet."]]) {
+    const s = section(page, title);
+    await expect(s.getByText("No data", { exact: true })).toBeVisible();
+    await expect(s.getByText(words)).toBeVisible();
+    await expect(s.getByText("No source", { exact: true })).toHaveCount(0);
     await expect(s.getByRole("table")).toHaveCount(0);
   }
   const body = await page.locator("main").innerText();
@@ -104,6 +112,35 @@ test("an acknowledged write shows its time and is never called verified", async 
   await expect(connectors.getByText("An acknowledgement is not the same as verified.")).toBeVisible();
   const text = (await page.locator("main").innerText()).toLowerCase();
   for (const bad of ["verified outcome", "succeeded", "success", "resolved"]) expect(text).not.toContain(bad);
+});
+
+test("the Record's newest stored verification result is said in words with its age, as what the check saw then and never as the Record being current", async ({ page }) => {
+  await ctl("/health-seed?what=verification&state=clean");
+  await openHealth(page);
+  const v = section(page, "Record verification");
+  await expect(v.getByText("The chain was checked and no break was found.")).toBeVisible();
+  await expect(v.getByText("No break found", { exact: true })).toBeVisible();
+  await expect(v.getByText(/^Last checked [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} UTC, .+ ago, over 42 events\. This is what the check saw then, not a statement that the Record is up to date\.$/u)).toBeVisible();
+  const a = section(page, "Record anchoring");
+  await expect(a.getByText("Every stored anchor matches the chain.")).toBeVisible();
+  await expect(a.getByText("Matches", { exact: true })).toBeVisible();
+  await expect(a.getByText(/^Anchors read: 2\. Findings: None\. Newest anchor that matched: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} UTC\.$/u)).toBeVisible();
+  const html = await page.content();
+  for (const leak of ["record_verification_result", "chain_outcome", "ten_aa"]) expect(html).not.toContain(leak);
+  await assertAccessible(page);
+});
+
+test("a newer stored result with a break is shown as a break, in words as well as colour, and wins over the older clean one", async ({ page }) => {
+  await ctl("/health-seed?what=verification&state=break");
+  await openHealth(page);
+  const v = section(page, "Record verification");
+  await expect(v.getByText("The chain was checked and a break was found.")).toBeVisible();
+  await expect(v.getByText("Break found", { exact: true })).toBeVisible();
+  const a = section(page, "Record anchoring");
+  await expect(a.getByText("At least one stored anchor does not match the chain.")).toBeVisible();
+  await expect(a.getByText("Does not match", { exact: true })).toBeVisible();
+  await expect(a.getByText(/^Anchors read: 1\. Findings: 1\. No anchor matched\.$/u)).toBeVisible();
+  await assertAccessible(page);
 });
 
 test("each section says how it is worked out, and the definition opens by keyboard", async ({ page }) => {
