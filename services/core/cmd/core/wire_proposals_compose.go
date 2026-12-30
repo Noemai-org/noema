@@ -55,11 +55,11 @@ type proposalPartsIn struct {
 }
 
 // errProposalPartsMissing is a composition with a part missing: Mode 2 is then not composed (A1679, fail closed).
-var errProposalPartsMissing = errors.New("cmd/core: Mode 2's admission and run need the packs, the orchestrator's Recorder, the Record reader, the investigation workers, the write runner, the run hold and the clock")
+var errProposalPartsMissing = errors.New("cmd/core: Mode 2's admission and run need the packs, the orchestrator's Recorder, the Record reader, the investigation workers, the write runner, the run hold, the node's own capability and the clock")
 
 // composeProposalParts composes the gateway's Admitter and Runner. Every part and both settings are required; nothing is defaulted (AGENT-16).
 func composeProposalParts(in proposalPartsIn) (proposalgateway.Admitter, proposalgateway.Runner, error) {
-	if in.Packs == nil || in.Rec == nil || in.Records == nil || in.Starter == nil || in.Runner == nil || in.Hold == nil || in.Clock == nil || in.Env.Getenv == nil {
+	if in.Packs == nil || in.Rec == nil || in.Records == nil || in.Starter == nil || in.Runner == nil || in.Hold == nil || in.Own == nil || in.Clock == nil || in.Env.Getenv == nil {
 		return nil, nil, errProposalPartsMissing
 	}
 	storeTimeout, err := wholeMillis(in.Env, EnvStoreTimeoutMS)

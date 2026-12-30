@@ -1626,3 +1626,54 @@ Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every wr
 - **What:** the Founder's order folds the stack bottom-up with merge commits (no rebase, no squash; A941: every base PR was still open). The branches of #1589, #1590, #1591, #1592, #1595, #1596 and #1597 are merged into `claude/ben-39-p6-routes`; each head is an ancestor of this branch (`git merge-base --is-ancestor`). Only `status/BEN-39.md` conflicted (both sides kept).
 - **Attack pass (what I tried):** every folded head contained in HEAD; `go vet ./...`, `gofmt`, lint, the neutrality guard and INV-14 hard-code guard, and the netcheck profiles (0 FAIL) on the folded tree; the two OBS-06 guards pass. Not run here: the database tests (no pgsodium), the benchmark stack, the hostile run. CI at the head is their evidence.
 - **Known open, named:** #1592 needs a run with the Founder's limits mounted, after the limits record; the six values are the Founder's (#1955 proposes SYNTHETIC ones).
+
+
+# Session 2026-12-27 · BEN-39 · reconstruction.v5 as its own contracts change (Founder wave, BO2 part 0 item 4)
+
+## Session summary
+- What changed: `reconstruction.v5` (schema, fixtures, inventory and legacy notes, generated Go and Python types, shape-refusals list) leaves #1594 and ships alone, so it can merge first as a contracts change. #1594 keeps the view that writes the bodies and the golden-body tests (`tools/contracts/test_ben39_p11_goldens.py`).
+- Why the move was needed: main's `reconstruction.v4` gained record events since v5 was cut (CAP-01's `CIRCUIT_STATE_CHANGED`, the 4.6 to 4.13 minors), so v5 no longer equalled v4 plus the Mode 2 changes and #1594's `contracts` check failed (`test_v5_is_v4_with_only_the_mode2_changes`, `test_v4_is_not_edited`). v5 is regenerated from main's current v4 by the same transform the test applies. No pinned contract is edited: `reconstruction.v4.json` is untouched; the test's pinned hash now names the bytes on main.
+- Tests: `tools/contracts/test_ben39_p11.py` (v4 not edited; v5 is v4 with only the Mode 2 changes; the legacy references). 1009 `tools/contracts` tests pass; codegen-check and lint pass; the neutrality guard passes.
+- Not done: the golden-body tests need the Go view (#1594).
+
+## Pre-work for the next agent
+- Exact next step: #1594 merges this branch, takes the goldens test file from its own branch, and regenerates the UI types.
+- Do not touch: `contracts/schemas/reconstruction.v4.json` (pinned).
+
+## Merge of main (G2-core, noema#1830), 28 Dec 2026 (BO2, A2199 standing authority)
+- Main edited `reconstruction.v4.json` (REC-19: the TRUST_REFUSED and EXPLANATION_RENDERED payloads are served as a choice; TransactionClassification takes enums.v3 as well). v5 is v4 with only the Mode 2 changes, so it takes the same two changes: made by a three-way merge of the old v4 (moved to v5's references), this PR's v5 and the new v4 (moved), no conflict; `test_v5_is_v4_with_only_the_mode2_changes` passes unchanged. The v4 pin in `test_v4_is_not_edited` names the bytes main now holds (this PR does not edit v4).
+- CI on `c89eb10eb` failed `contracts` (fixtures): the three `text_fact_with_*` invalid fixtures are now rejected by `pattern` at `sections/11/items/0/facts/text` and not by a `oneOf` branch, because v4's change put the pattern on the property. They are still rejected, for a more specific reason; their expectation moves from `oneOf` to `pattern`. Checked by running the validator on each file (keyword `pattern`, path `.../facts/text`).
+
+## SR's conditions on #1952 and the ruling on the UI root (28 Dec 2026, BO2)
+- **The ruling (the Founder, 27 Dec 2026, option (b) of the CONFLICT block on noema#1594):** `reconstruction.v5` carries the events that hold no core reason code: the timeline and the payload entries name every type of record-event.v6 except `POLICY_EVALUATED`, whose payload holds core reason codes that the client bundle must never reach (REQ-UI-001, INV-02). Red `b4d371ccd` (`test_v5_refuses_a_policy_evaluated_entry_and_names_none`, and the pin test of AGENT-15 which now takes that one change into account) failed on the old schema at `a POLICY_EVALUATED entry must not validate under v5`; the green removes the type from both enums and its payload mapping (20 lines deleted, nothing else changed in the schema). The Go view that refuses to build such a body, and the UI-facing view of v5, are other pull requests (noema#1594 and its follow-up).
+- **SR condition 2:** the migration note, `LEGACY.md`, `legacy-versions.json` and the schema's description no longer say the core serves major 5 or that the panel reads it. They say this PR adds the contract beside v4, nothing serves it yet, and which pull request moves each reader. The Tests line names only this PR's test.
+- **SR condition 3:** A1681 is on docs `main` (`docs/decisions/DEC-2026-12-21-rulings-a1674-a1688.md`, section 9).
+- Checks: `make codegen-check`, 1048 contract tests, `tools/contracts/validate.py`, lint and the neutrality guard pass.
+
+# Session 2026-12-28 · BEN-39 · review sweep on noema#1952 (IO sub-agent)
+
+| finding | reviewer, head | state | resolution |
+|---|---|---|---|
+| The migration note, `LEGACY.md` and the `legacy-versions.json` reason say the core serves major 5 and the panel reads v5, and name tests this change does not carry (AGENT-15: the note must be true at merge) | SR, `f7203bcee`, condition 2 | fixed | red `18ce73c33` (`TheMigrationTextsDescribeThisChange`: 2 failures, first `README migration note says 'serves major 5' but build.go still serves major 1`), then the texts say what this PR is: a contract beside v4, nothing serves it until noema#1594 |
+| Confirm A1681 is on docs `main` | SR, item 3 | confirmed | `docs/decisions/DEC-2026-12-21-rulings-a1674-a1688.md` on docs `main` |
+| Fixtures sampled by name; no test that the v5 shape is what the core serves | SR, items 4 and 5 | OPEN | the view and its golden tests stay in noema#1594 (owner BO2) |
+| The new text test lifts itself when `build.go` serves major 5 (`SchemaVersion` starts with 5), so #1594 must restate the note when it moves the view | note | OPEN | owner BO2 |
+- Main moved again (CON-10 minor 4.15 edits `reconstruction.v4.json`: the TRUST_REFUSED and EXPLANATION_RENDERED payloads are the `*ServedPayload` forms). v5 takes the same two changes by a three-way merge (base: v4 at `bc0c57e76`, theirs: main's v4, ours: v5), reading the definitions from record-event.v6 as before; the v4 pin in `test_ben39_p11.py` moves to main's bytes. 1067 `tools/contracts` tests pass; codegen check OK.
+
+## #1952 attack pass: the timeline entry alone (28 Dec 2026, BO2)
+- **The Founder's probe:** changing only a timeline entry's `event_type` to POLICY_EVALUATED validated with 0 errors, because `TimelineEntry.event_type` referenced every record-event.v6 type. Red `test_a_timeline_entry_alone_of_policy_evaluated_is_refused` failed with `a POLICY_EVALUATED timeline entry validated with 0 errors`; green: `TimelineEntry.event_type` is `allOf [RecordEventType, not const POLICY_EVALUATED]`, and the payload entry's enum already lacks it.
+- **What I tried against it:** timeline alone; payload entry alone; both with a real PolicyEvaluated payload; the v6 payload definition no longer reachable (`PolicyEvaluatedPayload` absent from the schema text); the pin test still proves v5 differs from v4 in nothing else. `tools/codegen/shape_refusals.json` regenerated (one fixture is now refused by the schema instead).
+- Checks: `make codegen-check`, 1069 contract tests, `validate.py`, lint, neutrality guard.
+
+## #1588 CI repair and the A2399 limits wiring (29 Dec 2026, BO2)
+- **Red on #1588 (SR and SR2):** (a) `TestEveryPlaceThatBuildsARejectHasACase` failed because `t13AgentIneligible` (`gates_t13_t15.go`) had no map entry; it now has one, and its two own tests (`t13_agent_test.go`) are named in the guard's comment (a case in the external table needs the confirmation fixtures of the internal package; I tried it, it ended UNKNOWN, and I reverted it rather than fake one). (b) Four `cmd/core` tests asserted the old wiring: the store type (`kindStores` wraps `confirmationStores`), the AGENT step-up terms (the shipped pack has no CONFIRM rule since A2309: the test now uses the work-items fixture pack), and `composeModeTwoEnv` (it now mounts a SYNTHETIC limits file). `ownCapability`'s readiness name: no test of it fails here.
+- **Also:** merged main (one conflict in `confirmations_route.go`: `ResolveFor` with `confirm.RequirementSelf`, both sides kept).
+- **Compared with main under the same environment** (no `pgsodium` here): `cmd/core` fails 84 tests on this branch and 84 on main; the sets are identical, all from the missing extension. CI is the evidence for those.
+- **A2399:** `deploy/compose/agent-ingress/edge-limits.bench.json` holds 12/60 s, 8/60 s, 6/60 s (SYNTHETIC, bench only; the loader refuses a file with a label, so the label is the file's name and the overlay's comment); the overlay mounts it into the core only; the binding example has `flood_requests` 24, 9 rate targets per target and `time_slice_s` 5. Red tests first: `limits_bench_file_test.go` (value minus one, the value, value plus one for each of the three limits; the 60 s windows; a missing, zero, null or string value is refused) and `test_overlay.py` (six failed before). `denial_windows.py` counts refused proposals per principal per target in sliding 60 s windows and exits 3 above 5.
+- **Attack pass:** each of the six keys removed or set to 0, -1, null, "60" is refused; a window of exactly 60 s back counts out; the runner does not mount the limits file; no label in the file (the loader refuses unknown keys). Not run: the stack, the first run itself, the Record export for the counter.
+
+## #1588: composeProposalParts refuses a nil Own (29 Dec 2026, BO2; the Architect's correction)
+- At `29a5725bb` `composeProposalParts` did not refuse a nil `Own`, and `TestModeTwoWithAPartMissingComposesNothing` had no row for it: /readyz and Mode 2 would both stay up with `ownCapability` unbuilt. The earlier option (exempt `ownCapability` from the readiness test on its own) is dropped.
+- Order: the "no own capability" row and `Own` in `composeIn` (red commit `ad42e0e84`, pushed alone, the row failed); then the refusal (`in.Own == nil` gives `errProposalPartsMissing`, green); then `ownCapability` in the not-a-component list of `TestEveryComponentFieldHasAReadinessName`, with a comment naming the row. The readiness test is not weakened: every other field still needs a name.
+- Hand mutant: removing the nil check fails the "no own capability" row (seen).
+- CI at the new head is read in the PR thread, not here.
