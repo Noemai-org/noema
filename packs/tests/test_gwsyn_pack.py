@@ -123,8 +123,11 @@ CONNECTOR_DIR = "services/core/adapters/gwsyn/"
 LOADER_TEST = "services/core/cmd/core/compose_packset_wire_test.go"
 
 
+TIER_GATE_TEST = "services/core/adapters/outcome_e2e/gwsyn_tier_gate_test.go"  # BEN-36: runs the real tier gate against the shipped pack; Founder's approval, 30 Dec 2026
+
+
 def may_name(path: str) -> bool:
-    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST
+    return path.startswith(CONNECTOR_DIR) or path in (LOADER_TEST, TIER_GATE_TEST)
 
 
 class InNoTenantsPackSet(unittest.TestCase):

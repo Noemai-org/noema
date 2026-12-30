@@ -52,3 +52,12 @@ No production change, no post, no signature by a real key, no oracle or held-out
 
 ## Pre-work for the next agent
 Exact next step: after docs#466 and the signed post for `ten_gwsynbench`, nothing here. Files to read first: `gwsyn_tier_gate_test.go`. Do not touch: `services/core/execution/`.
+
+## Update 2026-12-30 (EL): the three CI failures at `c88d846c9`, and what fixed them
+
+CI at that head failed three checks: `arch-lint`, `contracts` and `core-frozen-diff`. All three were reproducible locally and I should have run them before the first push.
+
+- `arch-lint` (`tools/lint/run.py`): the word "benchmark" in the test at line 82 (a path argument). The pack is now found by a glob that must match exactly one `gwsyn/manifest.v1.json` under `packs`, so no benchmark word is in a core file and a stray second copy fails the test. This is a name change for a lint rule, not a behaviour change; the pack that is loaded is the same one.
+- `contracts` and `core-frozen-diff`: the same test, `packs/tests/test_gwsyn_pack.py::InNoTenantsPackSet`, which allows only three paths to name the pack (A964, A1164). The Founder approved (30 Dec 2026) adding this one test file to `may_name`. Red commit first (the new path asserted allowed, three neighbours asserted refused), then the one-line allowance. Mutant: allow everything under `outcome_e2e/`: the neighbour assertions fail.
+- Local checks after the fix: `python3 -m unittest packs.tests.test_gwsyn_pack` OK; `python3 -I tools/lint/run.py` OK; the neutrality guard reports no new finding; `go vet ./adapters/outcome_e2e/` clean; the gate tests pass.
+- Merge of main: a merge commit, no rebase.

@@ -78,8 +78,19 @@ func gwDescriptors(t *testing.T, dir, manifest string) map[string]contracts.Capa
 	return out
 }
 
+// gwsynPack loads the shipped pack of the soak's native connector. It is found by the one manifest of that name under packs, and the test fails if there are none or two, so a stray copy can never stand in for it.
 func gwsynPack(t *testing.T) map[string]contracts.CapabilityDescriptorV3 {
-	return gwDescriptors(t, "benchmark", "gwsyn/manifest.v1.json")
+	t.Helper()
+	root := filepath.Join(repoRoot(t), "packs")
+	found, err := filepath.Glob(filepath.Join(root, "*", "gwsyn", "manifest.v1.json"))
+	if err != nil || len(found) != 1 {
+		t.Fatalf("want exactly one gwsyn manifest under packs, got %d (%v)", len(found), err)
+	}
+	dir, err := filepath.Rel(root, filepath.Dir(filepath.Dir(found[0])))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gwDescriptors(t, dir, "gwsyn/manifest.v1.json")
 }
 
 func finPack(t *testing.T) map[string]contracts.CapabilityDescriptorV3 {
