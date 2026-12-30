@@ -73,6 +73,9 @@ var (
 	ErrMakerChecker       = errors.New("held: the person who asked for the action does not decide on it, and only an operator decides")
 	ErrReason             = errors.New("held: the operator's words or attestation are not valid")
 	ErrHold               = errors.New("held: the hold is not valid")
+	ErrNotReleasable      = errors.New("held: the hold is not released by this decision")
+	ErrStillRefused       = errors.New("held: the fresh evaluation still refuses: an override never bypasses a prohibition or contradictory evidence")
+	ErrIntentChanged      = errors.New("held: the intent is not the one that was held")
 )
 
 // Stored is what Admit reads of a stored hold: nothing the operator supplies.
@@ -81,6 +84,7 @@ type Stored struct {
 	Version          string
 	State            State
 	RequestedBy      string // the principal who asked for the action
+	IntentHash       string // the hash of the intent a fresh decision is bound to (O4); read by Release
 	NotAfter         time.Time
 	OverrideDisabled bool
 	Terminal         Kind // an override, refusal or recorded outcome already taken; empty when none

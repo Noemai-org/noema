@@ -14,8 +14,8 @@ import (
 
 var hashA = "sha256:" + strings.Repeat("ab", 32)
 
-func override() held.Override {
-	return held.Override{HoldRef: "hld_one", Version: "hone", EventID: "evt_one", DecidedBy: "operator:op_one", DecidedAt: t0.Add(time.Hour)}
+func override() held.OverrideRecord {
+	return held.OverrideRecord{HoldRef: "hld_one", Version: "hone", EventID: "evt_one", DecidedBy: "operator:op_one", DecidedAt: t0.Add(time.Hour)}
 }
 
 func releasable() (held.Stored, held.Fresh) {
@@ -60,17 +60,17 @@ func TestAnOverrideNeverBypassesAProhibitionOrContradictoryEvidence(t *testing.T
 
 func TestOnlyAnOverrideOfThisHoldAtThisVersionReleasesIt(t *testing.T) { // INV-07: an unknown result is never released; a refusal, a re-check and an outcome release nothing
 	s, f := releasable()
-	for name, mutate := range map[string]func(*held.Stored, *held.Override){
-		"a refusal":              func(s *held.Stored, _ *held.Override) { s.Terminal = held.Refuse },
-		"a recorded outcome":     func(s *held.Stored, _ *held.Override) { s.Terminal = held.RecordOutcome },
-		"no decision":            func(s *held.Stored, _ *held.Override) { s.Terminal = "" },
-		"an unknown result":      func(s *held.Stored, _ *held.Override) { s.State = held.SentResultUnknown },
-		"another hold":           func(_ *held.Stored, o *held.Override) { o.HoldRef = "hld_other" },
-		"another version":        func(_ *held.Stored, o *held.Override) { o.Version = "hother" },
-		"no event":               func(_ *held.Stored, o *held.Override) { o.EventID = "" },
-		"not an operator":        func(_ *held.Stored, o *held.Override) { o.DecidedBy = "usr_requester" },
-		"after the expiry":       func(_ *held.Stored, o *held.Override) { o.DecidedAt = expiry.Add(time.Second) },
-		"the requester's own":    func(_ *held.Stored, o *held.Override) { o.DecidedBy = "operator:usr_requester" },
+	for name, mutate := range map[string]func(*held.Stored, *held.OverrideRecord){
+		"a refusal":           func(s *held.Stored, _ *held.OverrideRecord) { s.Terminal = held.Refuse },
+		"a recorded outcome":  func(s *held.Stored, _ *held.OverrideRecord) { s.Terminal = held.RecordOutcome },
+		"no decision":         func(s *held.Stored, _ *held.OverrideRecord) { s.Terminal = "" },
+		"an unknown result":   func(s *held.Stored, _ *held.OverrideRecord) { s.State = held.SentResultUnknown },
+		"another hold":        func(_ *held.Stored, o *held.OverrideRecord) { o.HoldRef = "hld_other" },
+		"another version":     func(_ *held.Stored, o *held.OverrideRecord) { o.Version = "hother" },
+		"no event":            func(_ *held.Stored, o *held.OverrideRecord) { o.EventID = "" },
+		"not an operator":     func(_ *held.Stored, o *held.OverrideRecord) { o.DecidedBy = "usr_requester" },
+		"after the expiry":    func(_ *held.Stored, o *held.OverrideRecord) { o.DecidedAt = expiry.Add(time.Second) },
+		"the requester's own": func(_ *held.Stored, o *held.OverrideRecord) { o.DecidedBy = "operator:usr_requester" },
 	} {
 		s2, o := s, override()
 		mutate(&s2, &o)

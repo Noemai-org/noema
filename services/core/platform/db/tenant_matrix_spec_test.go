@@ -57,6 +57,7 @@ var reviewedGrants = map[string]map[string]string{
 	"grant_mode_binding":         {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"grant_spend":                {"trust_rw": "S", "execution_rw": "SI", "outcome_rw": "S", "noema_migrator": "S"},
 	"held_action":                {"trust_rw": "SI", "record_append": "S"}, // 0243: Trust writes a hold; the owner of the functions reads it for the console and the decision
+	"held_release":               {"trust_rw": "SI"},                       // 0244: Trust writes it when it makes the fresh decision an override asked for; once for an override
 	"held_decision":              {"trust_rw": "S", "record_append": "SI"}, // 0243: the admin emitter's two functions write it (Record first); Trust reads it to make a fresh decision
 	"handoff_opened":             {"outcome_rw": "S", "record_append": "SI"},
 	"handoff_setting":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "SI"},

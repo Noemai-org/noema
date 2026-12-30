@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -112,4 +113,48 @@ func (*Store) Latest(ctx context.Context, tx pgx.Tx, tenantID, investigationID s
 		r.Terminal = held.Kind(*terminal)
 	}
 	return r, true, nil
+}
+
+// Errors of a release.
+var (
+	// ErrNotReleasable is a release of a hold that has no override of that event, or whose fresh decision is the held one, or that is another tenant's.
+	ErrNotReleasable = errors.New("heldstore: the hold has no such override to release it")
+	// ErrReleased is a second fresh decision on one override.
+	ErrReleased = errors.New("heldstore: the override was already released to a fresh decision")
+)
+
+// OverrideOf reads the override recorded on a hold of the tenant, as Trust reads it. found is false when no override stands on it (a refusal, a recorded outcome and a re-check are not one).
+func (*Store) OverrideOf(ctx context.Context, tx pgx.Tx, tenantID, holdRef string) (held.OverrideRecord, bool, error) {
+	var o held.OverrideRecord
+	err := tx.QueryRow(ctx, `SELECT hold_ref, hold_version, event_id, decided_by, decided_at FROM held_decision WHERE tenant_id = $1 AND hold_ref = $2 AND decision = 'OVERRIDE'`, tenantID, holdRef).
+		Scan(&o.HoldRef, &o.Version, &o.EventID, &o.DecidedBy, &o.DecidedAt)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return held.OverrideRecord{}, false, nil
+	case err != nil:
+		return held.OverrideRecord{}, false, fmt.Errorf("heldstore: the override could not be read: %w", err)
+	}
+	o.DecidedAt = o.DecidedAt.UTC()
+	return o, true, nil
+}
+
+// Release records that Trust made the fresh decision freshDecisionID for the override of the hold, at at (the caller's clock). It is once for an override, and never for any decision but a new one. It issues
+// no grant and dispatches nothing.
+func (*Store) Release(ctx context.Context, tx pgx.Tx, tenantID, holdRef, overrideEventID, freshDecisionID string, at time.Time) error {
+	if at.IsZero() {
+		return fmt.Errorf("%w: the time of the release is given, and has no default", held.ErrHold)
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO held_release (tenant_id, hold_ref, override_event_id, decision_id, released_at) VALUES ($1, $2, $3, $4, $5)`, tenantID, holdRef, overrideEventID, freshDecisionID, at.UTC())
+	var pg *pgconn.PgError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &pg) && (pg.Code == "23503" || pg.Code == "23000" || pg.Code == "42501" || pg.Code == "23514"):
+		return ErrNotReleasable
+	case errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "held_release_pkey":
+		return ErrReleased
+	case errors.As(err, &pg) && pg.Code == "23505":
+		return ErrNotReleasable
+	}
+	return fmt.Errorf("heldstore: the release could not be stored: %w", err)
 }
