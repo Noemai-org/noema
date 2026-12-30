@@ -139,9 +139,11 @@ class InNoTenantsPackSet(unittest.TestCase):
         self.assertEqual([p for p in named if not may_name(p)], [])
 
     def test_only_the_connector_and_the_loader_wiring_test_may_name_it(self) -> None:  # A1164
-        for path in ("services/core/adapters/gwsyn/gwsyn.go", "services/core/adapters/gwsyn/binding.json", "services/core/cmd/core/compose_packset_wire_test.go"):
+        for path in ("services/core/adapters/gwsyn/gwsyn.go", "services/core/adapters/gwsyn/binding.json", "services/core/cmd/core/compose_packset_wire_test.go",
+                     "services/core/adapters/outcome_e2e/gwsyn_tier_gate_test.go"):  # BEN-36: the one test that runs the real tier gate against the shipped pack (Founder's approval, 30 Dec 2026)
             self.assertTrue(may_name(path), path)
-        for path in ("services/core/adapters/gwsyn_x/a.go", "services/core/adapters/gwsyn.go", "services/core/adapters/fin/a.go", "services/core/cmd/core/main.go",
+        for path in ("services/core/adapters/outcome_e2e/stack_test.go", "services/core/adapters/outcome_e2e/gwsyn_tier_gate.go", "services/core/adapters/outcome_e2e/gwsyn_other_test.go",
+                     "services/core/adapters/gwsyn_x/a.go", "services/core/adapters/gwsyn.go", "services/core/adapters/fin/a.go", "services/core/cmd/core/main.go",
                      "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "packs/fintech/manifest.v3.json"):
             self.assertFalse(may_name(path), path)
 
