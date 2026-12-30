@@ -78,6 +78,10 @@ const (
 	EnvCoreCAFile    = "NOEMA_CONSOLE_CORE_CA_FILE"
 	EnvCoreTimeoutMS = "NOEMA_CONSOLE_CORE_TIMEOUT_MS"
 	// UI-08 slice 3: the pack the page's reason words come from.
+	// EnvHeldReasonMax is the most characters of the operator's words on a decision on a held action (UI-08, O9 of docs#485): the enterprise's value, with no default (AGENT-16). It is optional as a whole, as
+	// the ops process's own bound is: without it the console serves no hold route; with a value that is not a whole positive number it does not start.
+	EnvHeldReasonMax = "NOEMA_CONSOLE_HELD_REASON_MAX"
+
 	EnvPackDir              = "NOEMA_CONSOLE_PACK_DIR"
 	EnvPackManifest         = "NOEMA_CONSOLE_PACK_MANIFEST"
 	EnvPackMaxBytes         = "NOEMA_CONSOLE_PACK_MAX_BYTES"
@@ -147,6 +151,7 @@ type Settings struct {
 	CoreURL, CoreCAFile                                    string // empty when answering from the console is off
 	CoreTimeout                                            time.Duration
 	FreshAllowedAMR, FreshPossessionAMR                    []string
+	HeldReasonMax                                          int // 0 when the control on a held action is off
 }
 
 var (
@@ -283,6 +288,9 @@ func Load(get func(string) string) (Settings, error) {
 	s.OpsURL, s.OpsCAFile, s.OpsClientCertFile, s.OpsClientKeyFile = l.opsURL(EnvOpsURL), get(EnvOpsCAFile), get(EnvOpsClientCertFile), get(EnvOpsClientKeyFile)
 	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
 	l.core(&s)
+	if l.get(EnvHeldReasonMax) != "" {
+		s.HeldReasonMax = l.whole(EnvHeldReasonMax, 999999)
+	}
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 
 	s.Pack = Pack{Dir: get(EnvPackDir), Manifest: get(EnvPackManifest), MaxBytes: int64(l.whole(EnvPackMaxBytes, 1<<30))}
