@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: g3-kms-drill
+  group: g3-kms-drill-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   kms-drill:
