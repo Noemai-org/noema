@@ -107,6 +107,10 @@ type Config struct {
 	Views ModeViews
 	// BrakeClears verifies an operator's token and clears the tenant's switch or one scope of the brake (A2165, A2268). OPTIONAL, as Modes is and for the same reason: without the operator settings every clear is refused.
 	BrakeClears BrakeClearer
+	// Held verifies an operator's token and takes the operator's decision on a held action (UI-08, O9). OPTIONAL, as Modes is and for the same reason. With it HeldReasonMax is required: the most characters of
+	// the operator's words, the enterprise's value, with no default (AGENT-16); it bounds what the route reads.
+	Held          HeldDecider
+	HeldReasonMax int
 }
 
 var (
@@ -133,7 +137,7 @@ func New(cfg Config) (*Listener, error) {
 		{"ReadFile", cfg.ReadFile != nil}, {"ReadSecret", cfg.ReadSecret != nil}, {"Clock", cfg.Clock != nil}, {"Switch", cfg.Switch != nil},
 		{"CorrelationIDs", cfg.CorrelationIDs != nil}, {"HeaderTimeout", cfg.HeaderTimeout > 0},
 		{"ReadTimeout", cfg.ReadTimeout > 0}, {"IdleTimeout", cfg.IdleTimeout > 0}, {"MaxHeaderBytes", cfg.MaxHeaderBytes > 0},
-		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil}, {"Brakes", cfg.Brakes != nil}, {"Qualifications", cfg.Qualifications != nil},
+		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil}, {"Brakes", cfg.Brakes != nil}, {"HeldReasonMax", cfg.Held == nil || cfg.HeldReasonMax > 0}, {"Qualifications", cfg.Qualifications != nil},
 	} {
 		if !s.ok {
 			return nil, fmt.Errorf("opslistener: %s is required and has no default", s.name)
@@ -184,6 +188,9 @@ func (l *Listener) Handler() http.Handler {
 	}
 	if l.cfg.Handoffs != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
+	}
+	if l.cfg.Held != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/actions/{ref}/hold-decision", l.decideHeld)
 	}
 	return mux
 }

@@ -58,7 +58,7 @@ func TestAnOperatorDecidesOnAHoldWithTheirToken(t *testing.T) {
 }
 
 func TestTheHeldRouteCallsNothingForARequestItRefuses(t *testing.T) {
-	big := `{"hold_version":"` + heldVersion + `","decision":"REFUSE","reason":"` + strings.Repeat("a", heldReasonN*4+600) + `","observed":null}`
+	big := `{"hold_version":"` + heldVersion + `","decision":"REFUSE","reason":"` + strings.Repeat("a", heldReasonN*6+2048) + `","observed":null}`
 	for name, c := range map[string]struct {
 		path, body string
 		h          http.Header
@@ -126,21 +126,21 @@ func TestTheHeldRouteAnswersAClosedSet(t *testing.T) {
 		want int
 		body string
 	}{
-		"an unusable token":         {opertoken.ErrInvalid, http.StatusUnauthorized, `{"error":"not_authenticated"}`},
-		"a token for another":       {opertoken.ErrNotForThisRequest, http.StatusForbidden, `"code":"TOKEN_NOT_FOR_REQUEST"`},
-		"no permission":             {&modes.Refusal{Code: modes.CodeNotPermitted, Reason: "synthetic"}, http.StatusForbidden, `"code":"NOT_PERMITTED"`},
-		"a sign-in that is not new": {&modes.Refusal{Code: modes.CodeStepUpRequired, Reason: "synthetic"}, http.StatusForbidden, `"code":"STEP_UP_REQUIRED"`},
-		"a used token":              {&modes.Refusal{Code: modes.CodeTokenReplayed, Reason: "synthetic"}, http.StatusConflict, `"code":"TOKEN_REPLAYED"`},
-		"no such hold":              {opslistener.ErrHeldNotFound, http.StatusNotFound, `{"error":"not_found"}`},
-		"a stale version":           {held.ErrStale, http.StatusConflict, `"code":"STATE_CHANGED"`},
-		"an expired hold":           {held.ErrExpired, http.StatusConflict, `"code":"HOLD_EXPIRED"`},
-		"already decided":           {held.ErrDecided, http.StatusConflict, `"code":"ALREADY_DECIDED"`},
+		"an unusable token":           {opertoken.ErrInvalid, http.StatusUnauthorized, `{"error":"not_authenticated"}`},
+		"a token for another":         {opertoken.ErrNotForThisRequest, http.StatusForbidden, `"code":"TOKEN_NOT_FOR_REQUEST"`},
+		"no permission":               {&modes.Refusal{Code: modes.CodeNotPermitted, Reason: "synthetic"}, http.StatusForbidden, `"code":"NOT_PERMITTED"`},
+		"a sign-in that is not new":   {&modes.Refusal{Code: modes.CodeStepUpRequired, Reason: "synthetic"}, http.StatusForbidden, `"code":"STEP_UP_REQUIRED"`},
+		"a used token":                {&modes.Refusal{Code: modes.CodeTokenReplayed, Reason: "synthetic"}, http.StatusConflict, `"code":"TOKEN_REPLAYED"`},
+		"no such hold":                {opslistener.ErrHeldNotFound, http.StatusNotFound, `{"error":"not_found"}`},
+		"a stale version":             {held.ErrStale, http.StatusConflict, `"code":"STATE_CHANGED"`},
+		"an expired hold":             {held.ErrExpired, http.StatusConflict, `"code":"HOLD_EXPIRED"`},
+		"already decided":             {held.ErrDecided, http.StatusConflict, `"code":"ALREADY_DECIDED"`},
 		"a decision of another state": {held.ErrNotAllowed, http.StatusConflict, `"code":"NOT_ALLOWED"`},
-		"an override not offered":   {held.ErrOverrideNotOffered, http.StatusConflict, `"code":"NOT_ALLOWED"`},
-		"the requester":             {held.ErrMakerChecker, http.StatusForbidden, `"code":"NOT_PERMITTED"`},
-		"the words":                 {held.ErrReason, http.StatusUnprocessableEntity, `"code":"REASON_REFUSED"`},
-		"a refusal of another kind": {&modes.Refusal{Code: modes.CodeStaleVersion, Reason: "synthetic"}, http.StatusInternalServerError, `{"error":"internal"}`},
-		"a fault":                   {errors.New("synthetic detail"), http.StatusInternalServerError, `{"error":"internal"}`},
+		"an override not offered":     {held.ErrOverrideNotOffered, http.StatusConflict, `"code":"NOT_ALLOWED"`},
+		"the requester":               {held.ErrMakerChecker, http.StatusForbidden, `"code":"NOT_PERMITTED"`},
+		"the words":                   {held.ErrReason, http.StatusUnprocessableEntity, `"code":"REASON_REFUSED"`},
+		"a refusal of another kind":   {&modes.Refusal{Code: modes.CodeStaleVersion, Reason: "synthetic"}, http.StatusInternalServerError, `{"error":"internal"}`},
+		"a fault":                     {errors.New("synthetic detail"), http.StatusInternalServerError, `{"error":"internal"}`},
 	} {
 		w := newWorld(t)
 		w.startDecider().err = c.err

@@ -19,6 +19,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/held/decidestore"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/held"
 	"github.com/Noemai-org/noema/services/core/trust/held/heldstore"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
@@ -33,9 +35,14 @@ type heldWorld struct {
 	decider *heldDecider
 }
 
-func newHeldWorld(t *testing.T) *heldWorld {
+func newHeldWorld(t *testing.T) *heldWorld { return newHeldWorldWith(t, mPolicy) }
+
+// newHeldWorldWith is the world of the open route (newOpenWorld) with the given step-up policy.
+func newHeldWorldWith(t *testing.T, pol operator.Policy) *heldWorld {
 	t.Helper()
-	o := newOpenWorld(t)
+	m := newModeWorld(t, pol)
+	o := &openWorld{mWorld: m, trust: map[string]*pgxpool.Pool{}, ids: &failIDs{IDSource: ids.New(m.clk, nil)}}
+	o.app = &chain.Appender{Clock: m.clk, IDs: o.ids, Signers: m.changer.store.Appender.Signers}
 	w := &heldWorld{openWorld: o, trustRW: map[string]*pgxpool.Pool{}}
 	dsn := o.admin.Config().ConnString()
 	for _, id := range []string{mTenantA, mTenantB} {
@@ -146,7 +153,7 @@ func TestATokenDecidesOnlyWhatItWasMintedFor(t *testing.T) { // INV-12; the exac
 	tok := w.token(mTenantA, a, nil)
 	for name, f := range map[string]func() error{
 		"another tenant's route": func() error { _, err := w.decide(mTenantB, tok, a, heldWords); return err },
-		"other words": func() error { _, err := w.decide(mTenantA, tok, a, "Other words entirely."); return err },
+		"other words":            func() error { _, err := w.decide(mTenantA, tok, a, "Other words entirely."); return err },
 		"another decision": func() error {
 			b := a
 			b.Decision = "REFUSE"
@@ -190,13 +197,8 @@ func TestAnOverrideNeedsItsOwnPermissionAndAStepUpSignIn(t *testing.T) { // O9: 
 }
 
 func TestWithNoStepUpPolicyNoLoginIsStepUpSoNoWriteDecisionIsTaken(t *testing.T) { // A2305 values are the Founder's: unset refuses
-	w := newHeldWorld(t)
+	w := newHeldWorldWith(t, operator.Policy{})
 	v := w.hold(mTenantA, "one", held.NotSent, nil)
-	pol, err := operator.NewVerifier(operator.Config{Keys: w.changer.verifierKeys(), Issuer: mIssuer, MaxLifetime: time.Hour, Clock: w.clk})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.decider.verifier = pol
 	a := action("one", v, "REFUSE", heldWords, "")
 	var ref *modes.Refusal
 	if _, err := w.decide(mTenantA, w.token(mTenantA, a, nil), a, heldWords); !errors.As(err, &ref) || ref.Code != modes.CodeStepUpRequired {
@@ -253,7 +255,9 @@ func TestAStaleExpiredOwnOrProhibitedDecisionIsRefusedAndBurnsNoToken(t *testing
 		t.Errorf("a prohibition: %v", err)
 	}
 	w.clk.Advance(24*time.Hour + time.Second)
-	if _, err := w.decide(mTenantA, w.token(mTenantA, a, func(c map[string]any) { c["iat"], c["exp"], c["auth_time"] = w.clk.Now().Unix(), w.clk.Now().Add(5*time.Minute).Unix(), w.clk.Now().Add(-time.Minute).Unix() }), a, heldWords); !errors.Is(err, held.ErrExpired) {
+	if _, err := w.decide(mTenantA, w.token(mTenantA, a, func(c map[string]any) {
+		c["iat"], c["exp"], c["auth_time"] = w.clk.Now().Unix(), w.clk.Now().Add(5*time.Minute).Unix(), w.clk.Now().Add(-time.Minute).Unix()
+	}), a, heldWords); !errors.Is(err, held.ErrExpired) {
 		t.Errorf("expired: %v", err)
 	}
 	w.wantHeldRows("after the refusals", 0, 0)
@@ -279,7 +283,28 @@ func TestAnotherTenantsHoldIsNotFoundAndTheRecordComesFirst(t *testing.T) { // R
 }
 
 func TestTheHeldRouteIsOnlyThereWithTheOperatorSettingsAndTheBound(t *testing.T) { // AGENT-16
-	if r, err := heldRouteOf(Env{Getenv: func(string) string { return "" }}, nil, settings{}, nil, nil); r != nil || err != nil {
-		t.Errorf("no operator settings: %v %v", r, err)
+	none := Env{Getenv: func(string) string { return "" }}
+	if r, n, err := heldRouteOf(none, nil, settings{}, nil, nil); r != nil || n != 0 || err != nil {
+		t.Errorf("no operator settings and no bound: %v %d %v", r, n, err)
+	}
+	withBound := Env{Getenv: func(k string) string {
+		if k == EnvHeldReasonMax {
+			return "200"
+		}
+		return ""
+	}}
+	if r, n, err := heldRouteOf(withBound, nil, settings{}, nil, nil); r != nil || n != 0 || err != nil {
+		t.Errorf("a bound and no operator settings: %v %d %v", r, n, err)
+	}
+	for _, bad := range []string{"0", "-1", "abc", "07", "1000000", "2.5", " 5"} {
+		env := Env{Getenv: func(k string) string {
+			if k == EnvHeldReasonMax {
+				return bad
+			}
+			return ""
+		}}
+		if _, _, err := heldRouteOf(env, nil, settings{}, nil, nil); err == nil {
+			t.Errorf("the bound %q was accepted", bad)
+		}
 	}
 }
