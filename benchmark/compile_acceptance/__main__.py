@@ -122,7 +122,7 @@ def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = 
     write_run_record(args.out, args.run_id, result, {"hard_stop_micros": limit, "prior_spent_micros": args.prior_spent_micros})
     write_summary(args.out, result)
     lines = [LABEL, *(line for c in result.cases for line in (f"{c.case_id} {c.status}" + (f": {'; '.join(c.problems)}" if c.problems else ""), *c.evidence)),
-             *record_only_lines(result), f"exit code {result.exit_code}; provider calls {result.calls}; stopped {result.stopped}", f"spent_micros_total={result.spent_micros}"]
+             *record_only_lines(result), *recorder.call_lines(), f"exit code {result.exit_code}; provider calls {result.calls}; stopped {result.stopped}", f"spent_micros_total={result.spent_micros}"]
     sys.stdout.write("\n".join(lines) + "\n")
     return result.exit_code
 
