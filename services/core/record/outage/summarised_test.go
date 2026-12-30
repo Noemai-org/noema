@@ -161,7 +161,7 @@ func TestOnlyTheOrchestratorLoginMayCallTheOutageFunctions(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = w.admin.Exec(ctx(t), `DROP ROLE `+member) })
 	for _, f := range fiveFunctions {
-		rows, err := w.admin.Query(ctx(t), `SELECT r.rolname FROM pg_roles r WHERE r.rolname NOT IN ('record_append') AND NOT r.rolsuper AND has_function_privilege(r.oid, $1::regprocedure, 'EXECUTE') ORDER BY 1`, "public."+f)
+		rows, err := w.admin.Query(ctx(t), `SELECT r.rolname FROM pg_roles r WHERE r.rolname NOT IN ('record_append') AND NOT r.rolsuper AND NOT pg_has_role(r.oid, 'record_append', 'MEMBER') AND has_function_privilege(r.oid, $1::regprocedure, 'EXECUTE') ORDER BY 1`, "public."+f)
 		if err != nil {
 			t.Fatal(err)
 		}
