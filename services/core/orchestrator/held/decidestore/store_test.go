@@ -414,3 +414,71 @@ func TestTheDatabaseHoldsEveryRuleItselfWhateverTheWriter(t *testing.T) {
 		t.Error("after the expiry: the database stored it")
 	}
 }
+
+// UI-08 (O4, O9; INV-03, INV-07, INV-17; AGENT-08): the once-only release of an overridden hold to a fresh decision of Trust. The row is Trust's, written with its fresh decision, and only for an override of that
+// hold: it names the override's event and the NEW decision, never the one that was held. A hold is released once. Nothing here issues a grant or dispatches: that is Trust's own path.
+func TestAnOverriddenHoldIsReleasedOnceToANewDecisionOfTrust(t *testing.T) {
+	w := newWorld(t)
+	v := w.hold(tenantA, "one", held.NotSent, nil)
+	release := func(tenant, hold, event, fresh string) error {
+		return w.tx(w.trustRW[tenant], func(tx pgx.Tx) error {
+			return (&heldstore.Store{}).Release(ctx(t), tx, tenant, hold, event, fresh, w.clk.Now())
+		})
+	}
+	if err := release(tenantA, "hld_one", "evt_none", "dec_two"); !errors.Is(err, heldstore.ErrNotReleasable) {
+		t.Errorf("a release with no override: %v", err)
+	}
+	res, err := w.decide(tenantA, opOne, "one", req(held.Override, v))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec held.OverrideRecord
+	var found bool
+	if err := w.tx(w.trustRW[tenantA], func(tx pgx.Tx) (err error) {
+		rec, found, err = (&heldstore.Store{}).OverrideOf(ctx(t), tx, tenantA, "hld_one")
+		return err
+	}); err != nil || !found || rec.EventID != res.EventID || rec.DecidedBy != opOne || rec.Version != v || rec.HoldRef != "hld_one" {
+		t.Fatalf("Trust reads the override as %+v %v %v", rec, found, err)
+	}
+	if err := release(tenantB, "hld_one", res.EventID, "dec_two"); !errors.Is(err, heldstore.ErrNotReleasable) {
+		t.Errorf("tenant B's Trust login: %v", err)
+	}
+	if err := release(tenantA, "hld_one", res.EventID, "dec_one"); !errors.Is(err, heldstore.ErrNotReleasable) {
+		t.Errorf("the held decision stood for the fresh one: %v", err)
+	}
+	if err := release(tenantA, "hld_one", "evt_forged", "dec_two"); !errors.Is(err, heldstore.ErrNotReleasable) {
+		t.Errorf("an event that is not the override's: %v", err)
+	}
+	if err := release(tenantA, "hld_one", res.EventID, "dec_two"); err != nil {
+		t.Fatalf("the release: %v", err)
+	}
+	if err := release(tenantA, "hld_one", res.EventID, "dec_three"); !errors.Is(err, heldstore.ErrReleased) {
+		t.Errorf("a second release of one override: %v", err)
+	}
+	var n int
+	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM decision_grant`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("a release issued %d grants: only Trust's own decision does (INV-03)", n)
+	}
+}
+
+func TestOnlyAnOverrideIsReleasedNeverARefusalAnOutcomeOrAnUnknownResult(t *testing.T) { // INV-07, INV-04
+	w := newWorld(t)
+	v := w.hold(tenantA, "one", held.NotSent, nil)
+	u := w.hold(tenantA, "two", held.SentResultUnknown, nil)
+	refused, err := w.decide(tenantA, opOne, "one", req(held.Refuse, v))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := w.decide(tenantA, opOne, "two", req(held.RecordOutcome, u))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string][2]string{"a refusal": {"hld_one", refused.EventID}, "a recorded outcome": {"hld_two", outcome.EventID}} {
+		err := w.tx(w.trustRW[tenantA], func(tx pgx.Tx) error {
+			return (&heldstore.Store{}).Release(ctx(t), tx, tenantA, c[0], c[1], "dec_fresh", w.clk.Now())
+		})
+		if !errors.Is(err, heldstore.ErrNotReleasable) {
+			t.Errorf("%s released the hold: %v", name, err)
+		}
+	}
+}
