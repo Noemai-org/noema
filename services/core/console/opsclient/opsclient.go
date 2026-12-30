@@ -355,6 +355,7 @@ type HeldAnswer struct {
 var (
 	heldRefRe     = regexp.MustCompile(`\Ainv_[0-9A-Za-z]{2,32}\z`)
 	heldVersionRe = regexp.MustCompile(`\Ah[a-z]{64}\z`)
+	holdRefRe     = regexp.MustCompile(`\Ahld_[0-9A-Za-z]{2,32}\z`) // the answer names the hold the decision was recorded on, not the action
 	eventRe       = regexp.MustCompile(`\A[a-z]{2,8}_[0-9A-Za-z]{2,40}\z`)
 )
 
@@ -409,7 +410,7 @@ func (c *Client) HeldDecide(ctx context.Context, operatorToken string, r HeldReq
 			DecidedAt     string `json:"decided_at"`
 			FreshDecision *bool  `json:"fresh_decision"`
 		}
-		if decodeStrict(b, &a) != nil || a.Held != "decided" || a.HoldRef != r.Ref || a.Decision != r.Decision || !eventRe.MatchString(a.EventID) || a.FreshDecision == nil {
+		if decodeStrict(b, &a) != nil || a.Held != "decided" || !holdRefRe.MatchString(a.HoldRef) || a.Decision != r.Decision || !eventRe.MatchString(a.EventID) || a.FreshDecision == nil {
 			return HeldAnswer{}, ErrUnavailable
 		}
 		at, err := time.Parse(time.RFC3339Nano, a.DecidedAt)
