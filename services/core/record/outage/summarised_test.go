@@ -151,7 +151,15 @@ func TestOnlyTheOrchestratorLoginMayCallTheOutageFunctions(t *testing.T) {
 			}
 		}
 	}
-	// the catalogue: the only grantees of the five functions are the orchestrator group and the owner; nobody holds it through PUBLIC.
+	// the catalogue: the only grantees of the five functions are the orchestrator group and the owner; nobody holds it through PUBLIC. A role that is a member of the owner (record_append) holds the owner's
+	// rights by membership: the migrating roles of this cluster, noema_migrator and the per-database migration logins the platform/db tests create while other packages run, are such members and are the
+	// owner's side, not a grantee. The query is over the whole cluster, so without this the result would depend on which other packages run at the same time.
+	// A migration login of another package's test lives in the same cluster and is a member of the owner (what the platform/db tests make): it must not decide this test either way.
+	member := "zz_outage_owner_member_" + strings.ToLower(strings.ReplaceAll(t.Name(), "/", "_"))
+	if _, err := w.admin.Exec(ctx(t), `CREATE ROLE `+member+` NOLOGIN IN ROLE record_append`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = w.admin.Exec(ctx(t), `DROP ROLE `+member) })
 	for _, f := range fiveFunctions {
 		rows, err := w.admin.Query(ctx(t), `SELECT r.rolname FROM pg_roles r WHERE r.rolname NOT IN ('record_append') AND NOT r.rolsuper AND has_function_privilege(r.oid, $1::regprocedure, 'EXECUTE') ORDER BY 1`, "public."+f)
 		if err != nil {
