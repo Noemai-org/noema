@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import Any
 
 from benchmark.runner.__main__ import main
 from benchmark.runner.record_anchor import RunBoundaryAnchors
@@ -122,8 +123,9 @@ class WiredIntoTheRunner(unittest.TestCase):
             code = main(["--suite", str(suite_dir()), "--out", str(self.out), "--tokens-dir", str(self.d), "--run-id", "run-7", *extra])
         return code, buf.getvalue()
 
-    def doc(self) -> dict:
-        return json.loads((self.out / "record-anchors.json").read_text())
+    def doc(self) -> dict[str, Any]:
+        doc: dict[str, Any] = json.loads((self.out / "record-anchors.json").read_text())
+        return doc
 
     def test_without_the_flags_no_anchor_is_made_and_the_file_says_not_configured(self) -> None:
         code, _ = self.go()
