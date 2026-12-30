@@ -35,7 +35,27 @@ type fakeOps struct {
 	brake    opsclient.BrakeAnswer
 	handoff  opsclient.HandoffAnswer
 	openCall []fbrakeCall
+	held     opsclient.HeldAnswer
+	heldCall []fheldCall
 	err      error
+}
+
+type fheldCall struct {
+	token string
+	req   opsclient.HeldRequest
+}
+
+func (f *fakeOps) HeldDecide(_ context.Context, tok string, r opsclient.HeldRequest) (opsclient.HeldAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.heldCall = append(f.heldCall, fheldCall{tok, r})
+	return f.held, f.err
+}
+
+func (f *fakeOps) heldCalls() []fheldCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fheldCall(nil), f.heldCall...)
 }
 
 type fmodeCall struct {
@@ -75,7 +95,7 @@ func (f *fakeOps) OpenHandoff(_ context.Context, tok, ref string) (opsclient.Han
 func (f *fakeOps) sends() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.modeCall) + len(f.brakeCal) + len(f.openCall)
+	return len(f.modeCall) + len(f.brakeCal) + len(f.openCall) + len(f.heldCall)
 }
 
 type fakeReads struct {
