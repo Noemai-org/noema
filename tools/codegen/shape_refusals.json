@@ -285,6 +285,7 @@
  "console-handoff-list/state_channel_status.json": "enum",
  "console-handoff-list/state_not_in_list.json": "enum",
  "console-handoff-list/unknown_filter.json": "enum",
+ "console-health/anchoring_source_none.json": "const",
  "console-health/assigned_to.json": "additionalProperties",
  "console-health/availability_shown.json": "const",
  "console-health/circuit_shown.json": "const",
