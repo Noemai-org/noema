@@ -129,7 +129,7 @@ test("the popup is an accessible dialog that shows the exact action, target, hol
   assert.match(m, /aria-modal="true"/u);
   assert.match(m, /aria-labelledby="held-title"/u);
   assert.match(m, /id="held-title"[^>]*>Override</u);
-  for (const text of ["Move a bounded amount between two of the enterprise&#x27;s own accounts", "••••1234", "The balance read is older than the freshness limit.", "Latest balance read", "Read taken", "Two minutes ago"]) assert.ok(m.includes(text), text);
+  for (const text of ["Move a bounded amount between two of the enterprise&#x27;s own accounts", "••••1234", "The balance read is older than the freshness limit, so Noema cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) assert.ok(m.includes(text), text);
   assert.match(m, /<textarea[^>]*required=""/u);
   assert.match(m, /<label[^>]*for="held-reason"[^>]*>Your reason/u);
   assert.match(m, /<button[^>]*>Cancel<\/button>/u);
@@ -213,5 +213,6 @@ test("the hold is read with the session cookie only and an address that holds on
   assert.equal(calls[0][0], "/console/v1/actions/inv_a1b2c3/hold");
   assert.equal(calls[0][1].credentials, "same-origin");
   assert.equal((await loadHeld(async () => reply(404, ""), "inv_a1b2c3")).status, "gone");
+  assert.equal((await loadHeld(async () => reply(200, valid("console-held-action", "overridable")), "inv_other99")).status, "failed", "an answer about another action is no answer");
   assert.equal((await loadHeld(async () => reply(503, ""), "inv_a1b2c3")).status, "failed");
 });
