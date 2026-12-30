@@ -4,11 +4,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CONTROL_WORDS, EXECUTION_STATE_HELP, EXECUTION_STATE_WORDS } from "../build/console/labels.js";
-import { CONTROL_KINDS, EXECUTION_STATES, decisionBody, loadHeld, nextFocus, parseHeldAction, parseHeldResult, reasonProblem, sendHeld } from "../build/console/held.js";
+import { CONTROL_KINDS, EXECUTION_STATES, beginDecision, decisionBody, loadHeld, nextFocus, parseHeldAction, parseHeldResult, parseHeldStart, reasonProblem, startHeld } from "../build/console/held.js";
 import { HeldDialog, HeldSummary } from "../build/console/held-view.js";
+import { parseResult } from "../build/console/capabilities.js";
+import { resultText } from "../build/console/actions.js";
 
 // UI-08, the control on a held action (REQ-UI-003, REQ-TRU-017; INV-04, INV-07, INV-12, AGENT-13, AGENT-15; WCAG 2.2 AA; the Steward's O9 of docs#485; A2381): the page's view of console-held-action.v1,
-// console-held-decision.v1 and console-held-result.v1. The page shows what the backend returned and sends the operator's decision; it computes nothing: no permission, no allowed or not allowed, no state
+// console-held-decision.v1, console-held-start.v1 and console-held-result.v2 (A2305: a decision is taken after a sign-in for that exact decision). The page shows what the backend returned and sends the operator's decision; it computes nothing: no permission, no allowed or not allowed, no state
 // machine. The hand written parsers are held to the contracts by their own fixtures. SYNTHETIC values.
 
 const fixtures = (kind, name) => {
@@ -19,7 +21,7 @@ const valid = (name, f) => JSON.parse(readFileSync(new URL(`../../contracts/fixt
 const schema = (name) => JSON.parse(readFileSync(new URL(`../../contracts/schemas/${name}.v1.json`, import.meta.url), "utf8"));
 const held = (f) => parseHeldAction(valid("console-held-action", f));
 
-for (const [name, parse] of [["console-held-action", parseHeldAction], ["console-held-result", parseHeldResult]]) {
+for (const [name, parse] of [["console-held-action", parseHeldAction], ["console-held-result.v2", parseHeldResult], ["console-held-start", parseHeldStart]]) {
   test(`every valid ${name} fixture is read, and every invalid one is no answer`, () => {
     const ok = fixtures("valid", name);
     assert.ok(ok.length >= 2);
@@ -179,31 +181,91 @@ test("the focus stays inside the popup: Tab on the last control goes to the firs
 
 const reply = (status, body) => ({ status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
 
-test("a decision is sent once, with the CSRF value and no token, and the answer is read in the backend's words", async () => {
+const HV = "hv_0123456789abcdefABCDEF";
+
+test("a decision is started once, with the CSRF value and no token, and the answer says where to go", async () => {
   const calls = [];
-  const f = async (path, init) => { calls.push([path, init]); return reply(200, valid("console-held-result", "recorded")); };
-  const body = decisionBody("OVERRIDE", "hv_0123456789abcdefABCDEF", "Checked.", null);
-  const r = await sendHeld(f, "csrf-value", "inv_a1b2c3", body);
+  const f = async (path, init) => { calls.push([path, init]); return reply(200, valid("console-held-start", "redirect_fresh")); };
+  const body = decisionBody("OVERRIDE", HV, "Checked.", null);
+  const r = await startHeld(f, "csrf-value", "inv_a1b2c3", body);
   assert.equal(r.status, "ok");
-  assert.equal(r.value.result, "RECORDED");
-  assert.match(r.value.text, /Your override is recorded/u);
+  assert.match(r.value.redirect, /^https:\/\/idp\.example\.invalid\//u);
+  assert.equal(r.value.fresh, true);
+  assert.equal(r.value.refused, null);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], "/console/v1/actions/inv_a1b2c3/hold");
+  assert.equal(calls[0][0], "/console/v1/actions/inv_a1b2c3/hold/start");
   assert.equal(calls[0][1].method, "POST");
   assert.equal(calls[0][1].headers["X-Noema-CSRF"], "csrf-value");
   assert.deepEqual(JSON.parse(calls[0][1].body), body);
   assert.doesNotMatch(JSON.stringify(calls[0][1]), /token|tenant|allowed|usr_/iu);
 });
 
-test("a decision whose answer is not clear is never sent again: a server error, a bad body and a lost connection each say unknown", async () => {
-  for (const make of [() => reply(503, { error: {} }), () => reply(200, "not json"), () => reply(200, { schema_version: "1.0", result: "RECORDED", code: "NOT_HELD", text: "x" }), () => { throw new Error("lost"); }]) {
-    let n = 0;
-    const r = await sendHeld(async () => { n += 1; return make(); }, "c", "inv_a1b2c3", decisionBody("REFUSE", "hv_0123456789abcdefABCDEF", "No.", null));
+test("a start whose answer is not clear is unavailable (nothing was decided, so it may be tried again), and a session that ended or an action that is gone say so", async () => {
+  for (const make of [() => reply(503, { error: {} }), () => reply(200, "not json"), () => reply(200, { schema_version: "1.0", result: "REDIRECT", redirect_to: "javascript:alert(1)", fresh_login: true, refused: null }), () => { throw new Error("lost"); }]) {
+    const r = await startHeld(async () => make(), "c", "inv_a1b2c3", decisionBody("REFUSE", HV, "No.", null));
     assert.equal(r.status, "unavailable");
-    assert.equal(n, 1);
   }
-  assert.equal((await sendHeld(async () => reply(401, ""), "c", "inv_a1b2c3", {})).status, "signedOut");
-  assert.equal((await sendHeld(async () => reply(404, ""), "c", "inv_a1b2c3", {})).status, "gone");
+  assert.equal((await startHeld(async () => reply(401, ""), "c", "inv_a1b2c3", {})).status, "signedOut");
+  assert.equal((await startHeld(async () => reply(404, ""), "c", "inv_a1b2c3", {})).status, "gone");
+});
+
+test("beginning a decision sends the browser to the provider exactly where the backend said, once, and never anywhere else", async () => {
+  const went = [];
+  const f = async () => reply(200, valid("console-held-start", "redirect_fresh"));
+  const r = await beginDecision(f, "c", "inv_a1b2c3", decisionBody("OVERRIDE", HV, "Checked.", null), (u) => went.push(u));
+  assert.deepEqual(r, { kind: "going" });
+  assert.deepEqual(went, [valid("console-held-start", "redirect_fresh").redirect_to]);
+  const refused = await beginDecision(async () => reply(200, valid("console-held-start", "refused_state_changed")), "c", "inv_a1b2c3", decisionBody("OVERRIDE", HV, "Checked.", null), (u) => went.push(u));
+  assert.equal(refused.kind, "refused");
+  assert.match(refused.text, /changed after you opened it/u);
+  assert.equal(went.length, 1, "a refusal goes nowhere");
+  for (const make of [() => reply(503, ""), () => { throw new Error("lost"); }]) {
+    const again = await beginDecision(async () => make(), "c", "inv_a1b2c3", decisionBody("REFUSE", HV, "No.", null), (u) => went.push(u));
+    assert.equal(again.kind, "again");
+  }
+  assert.equal((await beginDecision(async () => reply(401, ""), "c", "inv_a1b2c3", {}, () => {})).kind, "signedOut");
+  assert.equal((await beginDecision(async () => reply(404, ""), "c", "inv_a1b2c3", {}, () => {})).kind, "gone");
+  assert.equal(went.length, 1);
+});
+
+test("a blank reason never reaches the backend: nothing is sent and the browser stays", async () => {
+  let n = 0;
+  const went = [];
+  const r = await beginDecision(async () => { n += 1; return reply(200, valid("console-held-start", "redirect_fresh")); }, "c", "inv_a1b2c3", decisionBody("REFUSE", HV, "   ", null), (u) => went.push(u));
+  assert.equal(r.kind, "problem");
+  assert.match(r.text, /Say why/u);
+  assert.equal(n, 0);
+  assert.deepEqual(went, []);
+});
+
+test("the popup says the person will be asked to sign in for this decision, and that a re-check only reads", () => {
+  assert.match(dialog("overridable", "OVERRIDE"), /sign in again for this decision/u);
+  assert.match(dialog("overridable", "REFUSE"), /sign in again for this decision/u);
+  assert.match(dialog("sent_result_unknown", "RECORD_OUTCOME"), /sign in again for this decision/u);
+  const re = dialog("sent_result_unknown", "RECHECK");
+  assert.match(re, /asked to sign in/u);
+  assert.doesNotMatch(re, /sign in again/u);
+  noCodes(dialog("overridable", "OVERRIDE"));
+});
+
+test("while the browser goes to the provider the popup says so and offers no second submit", () => {
+  const m = dialog("overridable", "OVERRIDE", { result: { kind: "going" } });
+  assert.match(m, /role="status"[^>]*>Going to your sign-in/u);
+  assert.doesNotMatch(m, /<button[^>]*type="submit"/u);
+});
+
+test("the answer after the return is read as console-held-result.v2 and shown in the backend's words, refused ones as not done", () => {
+  const rec = parseResult(valid("console-held-result.v2", "recorded_override"));
+  assert.equal(rec.kind, "held");
+  assert.deepEqual(resultText(rec), { text: valid("console-held-result.v2", "recorded_override").text, refused: false });
+  for (const f of ["refused_step_up", "refused_token_replayed", "refused_token_for_another_decision", "refused_state_changed"]) {
+    const r = parseResult(valid("console-held-result.v2", f));
+    assert.equal(r.kind, f && "held");
+    assert.equal(resultText(r).refused, true, f);
+    assert.equal(resultText(r).text, valid("console-held-result.v2", f).text);
+  }
+  assert.equal(parseResult({ schema_version: "1.0", result: "REFUSED", code: "SOMETHING", text: "x" }), undefined);
+  assert.equal(parseResult({ schema_version: "1.0", result: "RECORDED", code: "STEP_UP_REQUIRED", text: "x" }), undefined);
 });
 
 test("the hold is read with the session cookie only and an address that holds only the action's reference", async () => {
