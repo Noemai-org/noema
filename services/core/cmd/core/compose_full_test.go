@@ -307,13 +307,16 @@ func TestAnExecutionSideThatCannotBeBuiltStillGivesACloser(t *testing.T) {
 	closer()
 }
 
-// loginOf is the database user a power's login has for the served tenant: the two powers that check it (Execution and Outcome) name it `<power>_rw__<tenant>`.
+// loginOf is the database user a power's login has for the served tenant: the powers that check it name it `<power>_rw__<tenant>`: Execution and Outcome, and the signing-outage tracker, whose login is the
+// tenant's own orchestrator login (A2401, INV-29; the bench core sets that directory since SEC-24 deploy).
 func loginOf(setting string) string {
 	switch setting {
 	case EnvExecutionDSNDir:
 		return "execution_rw__" + fullTenant
 	case EnvOutcomeDSNDir:
 		return "outcome_rw__" + fullTenant
+	case EnvSigningOutageDSNDir:
+		return outageLoginGroup + "__" + fullTenant
 	}
 	return strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(setting, "NOEMA_"), "_DSN_DIR"))
 }
