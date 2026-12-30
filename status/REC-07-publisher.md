@@ -29,3 +29,23 @@ CONFLICT DETECTED (PERD 65.1 against REQ-AUD-007 "anchored on a schedule"): affe
 ## Pre-work for the next agent
 - Exact next step: the Architect picks an option for gap 2; if option 1, a `.github` workflow whose first step runs `record-anchor publish-once` and whose second runs `record-anchor verify`, test first.
 - Do not touch: `deploy/compose/netcheck/profiles.py` without the decision.
+
+# Session 2026-12-30 · C2 · hand-over to BO2 (standing orders of 30 Dec: C2 is not building)
+
+## Session summary
+- What changed: nothing built. This section is the hand-over. The owner of https://github.com/Noemai-org/noema/pull/2005 stays C2 for this one edit (A771); BO2 is named co-author in the PR body and takes over the anchor publisher and SEC-16 (order F of 30 Dec).
+- State of https://github.com/Noemai-org/noema/pull/2005 at head `9d4f63da3` (read 30 Dec): 46 checks success, 1 skipped, `core` queued (unread), `pr-base-guard` failure (expected: stacked on https://github.com/Noemai-org/noema/pull/1975, red until the retarget to `main`). Not green: `core` is unread.
+- https://github.com/Noemai-org/noema/pull/1993 (proof wiring) is superseded by the bundle (https://github.com/Noemai-org/noema/pull/1975, commit `148c91f82`); it still reads open on GitHub at head `90f5b357c`. The order says it stays closed; I did not close it. Its red checks were not mine to fix.
+- Tests added (REQ-AUD-007): `benchmark/runner/test_record_anchor.py` (13), `record/anchor/publisher_test.go` (6 Boundary tests), `cmd/record-anchor/job_test.go` (5). Hand mutants caught: 8 (4 Go, 4 runner).
+
+## Open decisions, stated
+1. **The publisher's place (resolved by the order of 30 Dec, F):** a scheduled job in the `anchor-store` Environment, one `.github` workflow (Tier 1, SR), no new network path from `deploy/`. My earlier option 1 in this file. Nothing about `deploy/compose/netcheck/profiles.py` changes. The earlier CONFLICT block above is closed by that order, once it is committed (AGENTS section 2.3).
+2. **SEC-16 needs the Founder:** a Founder restores the six `ANCHOR_*` values in the `anchor-store` Environment; then the weekly `anchor-aws` check on the real bucket is read green at a named run ID. Until then the real store is UNKNOWN, not pass. Build against fields and test with injected values; never invent a value.
+
+## Pre-work for BO2
+- Exact next step: a `.github` workflow whose first step runs `record-anchor publish-once` and whose second runs `record-anchor verify`, with the six `ANCHOR_*` values read from the Environment and the run's settings (DSN file, writer file, limits file `packs/fintech/limits/anchor_limits.json`, pack id, run timeout) given with no defaults. Test first.
+- The run-boundary slice (`publish-boundary <run-id>` and the runner flags `--record-anchor-command`, `--record-anchor-timeout-s`) is in https://github.com/Noemai-org/noema/pull/2005; the publisher job can call the same command.
+- Decisions of mine that the Architect has not confirmed: a start anchor that is not stored stops the run (exit 3); an end anchor that is not stored turns exit 0 into exit 1; no command given = `NOT_CONFIGURED`, never ANCHORED.
+- Files to read first: `services/core/cmd/record-anchor/README.md`, `record/anchor/publisher.go`, `benchmark/runner/record_anchor.py`, `status/REC-07-run-boundary.md`.
+- Do not touch: `deploy/compose/netcheck/profiles.py`; the bundle's files outside this PR's list.
+- Known not mine: `benchmark/suites/test_body_limit.py` mypy errors (BEN-40, bundle).
