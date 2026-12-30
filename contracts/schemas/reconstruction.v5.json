@@ -779,9 +779,7 @@
             "SLA_EVALUATED",
             "PLAN_CREATED",
             "CONFIRMATION_RECEIVED",
-            "EXPLANATION_RENDERED",
-            "DECISION_MADE",
-            "SIGNING_OUTAGE_RECOVERED"
+            "EXPLANATION_RENDERED"
           ]
         },
         "payload": {
@@ -1379,44 +1377,6 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/PolicyNoRuleMatchedPayload"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "event_type": {
-                "const": "DECISION_MADE"
-              }
-            },
-            "required": [
-              "event_type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/DecisionMadePayload"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "event_type": {
-                "const": "SIGNING_OUTAGE_RECOVERED"
-              }
-            },
-            "required": [
-              "event_type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/SigningOutageRecoveredPayload"
               }
             }
           }

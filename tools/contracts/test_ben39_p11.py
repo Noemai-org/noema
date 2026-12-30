@@ -46,25 +46,6 @@ def drop_policy_evaluated(node):
             drop_policy_evaluated(v)
 
 
-def add_decision_events(node):
-    """The record-event.v6 minors that came after v4's bytes were pinned (4.17 SIGNING_OUTAGE_RECOVERED, 4.18 DECISION_MADE; TRU-RELEASE-2b, SEC-24): they are added to v5 and never to v4 (AGENT-15).
-    Applied to v4's moved text so the pin test still proves that nothing else differs. Each event's payload is the definition record-event.v6 holds for it."""
-    if isinstance(node, dict):
-        names = node.get("enum")
-        if isinstance(names, list) and names and names[-1] == "EXPLANATION_RENDERED":
-            names.extend(["DECISION_MADE", "SIGNING_OUTAGE_RECOVERED"])
-        rules = node.get("allOf")
-        if isinstance(rules, list) and any(isinstance(x, dict) and x.get("if", {}).get("properties", {}).get("event_type", {}).get("const") == "EXPLANATION_RENDERED" for x in rules):
-            for event, definition in (("DECISION_MADE", "DecisionMadePayload"), ("SIGNING_OUTAGE_RECOVERED", "SigningOutageRecoveredPayload")):
-                rules.append({"if": {"properties": {"event_type": {"const": event}}, "required": ["event_type"]},
-                              "then": {"properties": {"payload": {"$ref": PREFIX + "record-event.v6.json#/$defs/" + definition}}}})
-        for v in node.values():
-            add_decision_events(v)
-    elif isinstance(node, list):
-        for v in node:
-            add_decision_events(v)
-
-
 def errors(body):
     s, reg = schemas()
     return [e.message for e in StrictValidator(s["reconstruction.v5.json"], registry=reg).iter_errors(body)]
@@ -85,7 +66,6 @@ class Ben39P11(unittest.TestCase):
         moved = json.dumps(v4).replace("common.v1.json#", "common.v3.json#").replace("enums.v1.json#", "enums.v4.json#").replace("record-event.v4.json#/$defs/", "record-event.v6.json#/$defs/")
         moved = json.loads(moved)
         drop_policy_evaluated(moved)
-        add_decision_events(moved)
         for doc in (moved, v5):
             for k in ("$id", "title", "description"):
                 doc.pop(k)
