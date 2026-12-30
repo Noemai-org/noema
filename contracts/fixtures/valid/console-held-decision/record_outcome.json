@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "decision": "RECORD_OUTCOME",
+  "reason": "The target's own statement shows the change.",
+  "observed": "HAPPENED"
+}

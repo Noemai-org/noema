@@ -1,0 +1,11 @@
+{
+  "carries_allowed.json": "additionalProperties",
+  "carries_tenant.json": "additionalProperties",
+  "decision_unknown.json": "enum",
+  "override_with_observed.json": "type",
+  "override_without_reason.json": "type",
+  "reason_with_digit_run.json": "oneOf",
+  "recheck_with_reason.json": "type",
+  "record_without_observed.json": "type",
+  "refuse_empty_reason.json": "oneOf"
+}

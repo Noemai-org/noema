@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-30T09:00:00Z",
+  "action_ref": "inv_a1b2c3",
+  "execution_state": "SENT_RESULT_UNKNOWN",
+  "action_text": "Move a bounded amount between two of the enterprise's own accounts",
+  "target_masked": "••••1234",
+  "hold_reason": "The write may have reached the target and the answer was not read.",
+  "advice": "Do not send this action again until its result is known.",
+  "evidence": [
+    {
+      "label": "Latest balance read",
+      "value_masked": "••••1234"
+    },
+    {
+      "label": "Read taken",
+      "value_masked": "Two minutes ago"
+    }
+  ],
+  "controls": [
+    {
+      "kind": "RECHECK",
+      "enabled": true,
+      "disabled_reason": null
+    },
+    {
+      "kind": "RECORD_OUTCOME",
+      "enabled": true,
+      "disabled_reason": null
+    }
+  ]
+}

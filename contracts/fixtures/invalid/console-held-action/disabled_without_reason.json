@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-30T09:00:00Z",
+  "action_ref": "inv_a1b2c3",
+  "execution_state": "NOT_SENT",
+  "action_text": "Move a bounded amount between two of the enterprise's own accounts",
+  "target_masked": "••••1234",
+  "hold_reason": "The balance read is older than the freshness limit, so Noema cannot act on it.",
+  "advice": null,
+  "evidence": [
+    {
+      "label": "Latest balance read",
+      "value_masked": "••••1234"
+    },
+    {
+      "label": "Read taken",
+      "value_masked": "Two minutes ago"
+    }
+  ],
+  "controls": [
+    {
+      "kind": "OVERRIDE",
+      "enabled": false,
+      "disabled_reason": null
+    }
+  ]
+}

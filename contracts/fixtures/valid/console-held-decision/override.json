@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "decision": "OVERRIDE",
+  "reason": "The balance was checked by hand and is current.",
+  "observed": null
+}
