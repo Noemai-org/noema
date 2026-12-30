@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -54,18 +55,17 @@ func Verify(text, storedHash, tenant string) (Verified, error) {
 		return Verified{}, ErrPacketHash
 	}
 	var (
-		major     int
 		packetFor string
 		canonical string
 		err       error
 	)
 	switch m[1] {
 	case "2":
-		major, packetFor, canonical, err = decodeAs(text, 2, func(p contracts.ApprovalPacketV2) string { return string(p.TenantId) }, nil)
+		packetFor, canonical, err = decodeAs(text, m[1], func(p contracts.ApprovalPacketV2) string { return string(p.TenantId) }, nil)
 	case "3":
-		major, packetFor, canonical, err = decodeAs(text, 3, func(p contracts.ApprovalPacketV3) string { return string(p.TenantId) }, nil)
+		packetFor, canonical, err = decodeAs(text, m[1], func(p contracts.ApprovalPacketV3) string { return string(p.TenantId) }, nil)
 	case "4":
-		major, packetFor, canonical, err = decodeAs(text, 4, func(p contracts.ApprovalPacketV4) string { return string(p.TenantId) }, v4Text)
+		packetFor, canonical, err = decodeAs(text, m[1], func(p contracts.ApprovalPacketV4) string { return string(p.TenantId) }, v4Text)
 	default:
 		return Verified{}, fmt.Errorf("%w: major %s", ErrPacketMajor, m[1])
 	}
@@ -78,25 +78,29 @@ func Verify(text, storedHash, tenant string) (Verified, error) {
 	if canonical != text {
 		return Verified{}, fmt.Errorf("%w: not the canonical form", ErrPacketHash)
 	}
+	major, err := strconv.Atoi(m[1])
+	if err != nil {
+		return Verified{}, fmt.Errorf("%w: major %s", ErrPacketMajor, m[1])
+	}
 	return Verified{Major: major, Hash: storedHash}, nil
 }
 
 // decodeAs decodes the text under one major's own generated shape (unknown members and the shape's patterns refuse), and gives the tenant it names and its canonical re-encoding.
-func decodeAs[P contracts.ApprovalPacketV2 | contracts.ApprovalPacketV3 | contracts.ApprovalPacketV4](text string, major int, tenantOf func(P) string, extra func(P) error) (int, string, string, error) {
+func decodeAs[P contracts.ApprovalPacketV2 | contracts.ApprovalPacketV3 | contracts.ApprovalPacketV4](text, major string, tenantOf func(P) string, extra func(P) error) (string, string, error) {
 	var p P
 	if err := json.Unmarshal([]byte(text), &p); err != nil {
-		return 0, "", "", fmt.Errorf("%w: major %d: %v", ErrPacketHash, major, err)
+		return "", "", fmt.Errorf("%w: major %s: %v", ErrPacketHash, major, err)
 	}
 	if extra != nil {
 		if err := extra(p); err != nil {
-			return 0, "", "", err
+			return "", "", err
 		}
 	}
 	canon, err := canonicalText(p)
 	if err != nil {
-		return 0, "", "", err
+		return "", "", err
 	}
-	return major, tenantOf(p), canon, nil
+	return tenantOf(p), canon, nil
 }
 
 func canonicalText(p any) (string, error) {
