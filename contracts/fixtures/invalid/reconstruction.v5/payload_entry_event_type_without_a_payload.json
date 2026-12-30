@@ -236,7 +236,7 @@
   "payloads": [
     {
       "record_event_id": "recev_1004",
-      "event_type": "DECISION_MADE",
+      "event_type": "INTENT_ADMITTED",
       "payload": {
         "receipt_id": "rcp_synth0001",
         "grant_id": "grt_synth0001",

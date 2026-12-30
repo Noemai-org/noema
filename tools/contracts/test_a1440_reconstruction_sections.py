@@ -13,6 +13,7 @@ from validate import ROOT, load_schemas, make_registry, StrictValidator  # noqa:
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "governed_body.v4.json"
+V5_ONLY = {"DECISION_MADE", "SIGNING_OUTAGE_RECOVERED"}
 SLOT_TYPES = {"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED", "WORK_ORDER_ISSUED"}
 
 
@@ -29,7 +30,10 @@ class GovernedBody(unittest.TestCase):
         self.body = json.loads(GOLDEN.read_text())
 
     def test_the_body_validates_against_reconstruction_v4(self):
-        self.assertEqual([e.message for e in errors("reconstruction.v4.json", self.body)], [])
+        # v4's bytes are pinned (test_ben39_p11, AGENT-15): the payloads of the events that record-event minors 4.16 and 4.18 added are bound by reconstruction.v5 only, so v4 reads the body without them.
+        body = {**self.body, "payloads": [p for p in self.body["payloads"] if p["event_type"] not in V5_ONLY]}
+        self.assertEqual([e.message for e in errors("reconstruction.v4.json", body)], [])
+
 
     def test_the_sections_validate_against_reconstruction_v3(self):
         body = {k: v for k, v in self.body.items() if k != "payloads"}  # payloads are v4 only

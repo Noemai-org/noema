@@ -129,3 +129,10 @@ Also tried: a login of tenant B naming A's outage with B's genuine event (refuse
 ## Pre-work for the next agent
 - Exact next step: [#1797](https://github.com/Noemai-org/noema/pull/1797) carries the SQL; SEC-24's composition (feat/SEC-24-tracker-compose) uses an orchestrator login per tenant.
 - Do not touch: the other `signing_outage` SQL that is unchanged.
+
+# Session 2026-12-30 · TRU-RELEASE-2b (IO, red cleared: contracts check)
+
+- Red at head `0b8099a50`: `contracts` job, `test_ben39_p11.Ben39P11.test_v4_is_not_edited` and `test_v5_is_v4_with_only_the_mode2_changes` (main pins the bytes of `reconstruction.v4.json` since BEN-39 P11; this branch had edited them for DECISION_MADE and SIGNING_OUTAGE_RECOVERED).
+- Fix (AGENT-15, v4 not edited): `reconstruction.v4.json` is back to main's bytes; the same two payload bindings are in `reconstruction.v5.json` (record-event.v6 definitions); the generated Go and Python types of v4 and v5 are regenerated; the v1 public-surface pin records the additive differences that reach v4 through its record-event.v4 reference (`v1_compat.py --write`).
+- Tests: `test_ben39_p11.add_decision_events` states the two additions v5 has beyond v4's moved text; `test_rec19_reconstruction_v4` keeps v4's bound set at main's and validates the two golden payloads under v5 (and shows v4 refuses them); `test_a1440_reconstruction_sections` reads the governed body under v4 without those two payloads. The invalid v5 fixture `payload_entry_event_type_without_a_payload` names INTENT_ADMITTED (as the v4 one does): DECISION_MADE is now a bound type.
+- For the reader (Tier 1, contracts): the alternative is to re-pin `V4_SHA256`; that was not done because it weakens the freeze.
