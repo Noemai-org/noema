@@ -26,7 +26,7 @@ func TestALongRunInsideAReferenceOrBetweenWordsIsMaskedWhereItStands(t *testing.
 	long := strings.Repeat("9", 70)
 	cases := map[string]string{
 		"a reference of 70 digits":        "test.transaction:TX" + long + "8213",
-		"between words":                   "account " + long + "8213 was debited",
+		"between words":                   "account " + long + "8213 was closed",
 		"two long runs":                   long + "1111 and " + long + "2222",
 		"a run split by a thin space":     strings.Repeat("5", 40) + "\u2009" + strings.Repeat("6", 40),
 		"a run of full-width digits":      strings.Repeat("\uff17", 80),
