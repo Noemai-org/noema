@@ -205,16 +205,19 @@ func (h Hold) Validate() error {
 	return nil
 }
 
-// NewRef reads 130 bits from r and returns a hold reference: `hld_` and 26 lower-case letters, and no digit, so that no run of digits is in the Record (AGENT-13). A short read gives no reference.
+// refLetters are the characters of a hold reference's body: letters only, so that no run of digits is in the Record (AGENT-13).
+const refLetters = "abcdefghijklmnopqrstuvwxyz"
+
+// NewRef reads one random byte for each character of the body from r and returns a hold reference: `hld_` and one lower-case letter for each letter of the alphabet (26), and no digit. A short read gives no
+// reference. The body is far past what the contract's 2 to 32 characters need to be unguessable and unique.
 func NewRef(r io.Reader) (string, error) {
-	const body = 26
-	b := make([]byte, body)
+	b := make([]byte, len(refLetters))
 	if _, err := io.ReadFull(r, b); err != nil {
 		return "", errors.New("held: no randomness")
 	}
-	out := make([]byte, body)
+	out := make([]byte, len(b))
 	for i, x := range b {
-		out[i] = 'a' + x%26
+		out[i] = refLetters[int(x)%len(refLetters)]
 	}
 	return "hld_" + string(out), nil
 }
