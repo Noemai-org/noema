@@ -15,7 +15,7 @@ import (
 
 func unboundedReader(t *testing.T, s finread.Transactions, unbounded bool) candidates_api.Reader {
 	t.Helper()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: &tokenMatcher{}, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table(), Unbounded: unbounded})
+	r, err := candidates_api.New(candidates_api.Config{Source: via(s), SourceID: tSource, Matcher: &tokenMatcher{}, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table(), Unbounded: unbounded})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
