@@ -59,3 +59,7 @@ Tried and refused: relabelled major, spaced (non-canonical) text under its own S
 ## Pre-work for the next agent
 - Exact next step: a view version that can show a packet with no value (needs a ruling and an AGENT-15 bump); until then the route refuses it.
 - Do not touch: `contracts/schemas/approval-packet.v3.json`.
+
+# Session 2026-12-30 · CON-03 (IO, red cleared)
+
+arch-lint was red at head ec17db973, same root cause as the digit-guard branch: digitguard.go literals and verify.go majors. Same fix, same bytes (payloadguard.SharedRun and Verify reading the major from the text).
