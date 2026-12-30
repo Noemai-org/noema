@@ -405,3 +405,40 @@ func TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld(t *testing.T) {
 		t.Fatalf("the slot moved: %+v", got)
 	}
 }
+
+// EL finding 2 on noema#1588 (A2283; BEN-39 P4, S4, INV-03): the spend reads the agent key list once, whatever the grant: a governed agent write that commits reads it
+// once, as the last read before the commit, and one whose slot is held reads it once and is answered as revoked when it is (TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld).
+func TestTheSpendReadsTheKeyListOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		authorized, held bool
+		spent, revoked   bool
+	}{
+		"a governed agent write that commits": {authorized: true, spent: true},
+		"a revoked agent, its slot free":      {revoked: true},
+		"a revoked agent, its slot held":      {held: true, revoked: true},
+		"an authorised agent, its slot held":  {authorized: true, held: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			if tc.held {
+				first := slotGrant(w, t, 1, "orig:TX1") // a human grant holds the slot: it never reads the list
+				if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+					t.Fatalf("the first holder: %+v, %v", res, err)
+				}
+			}
+			keys := &agentKeys{listValid: true, authorized: tc.authorized}
+			w.led.AgentKeys = keys
+			g := w.issue(t, 2, func(g *controller.Grant) {
+				g.SchemaVersion, g.SlotKey, g.SlotEpoch, g.TargetRef = "2.0", "orig:TX1", 1, "TX2"
+				agentGrant(g)
+			})
+			res, err := w.led.Spend(ctx(t), governedSpend(g, "SYNTH_AGENT_ACTION"))
+			if err != nil || res.Spent != tc.spent || res.AgentCredentialRevoked != tc.revoked || (tc.held && !tc.revoked && res.SlotAnswer == "") {
+				t.Fatalf("result %+v, %v", res, err)
+			}
+			if len(keys.calls) != 1 {
+				t.Fatalf("the spend read the key list %d times (%v), want once", len(keys.calls), keys.calls)
+			}
+		})
+	}
+}

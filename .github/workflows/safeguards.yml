@@ -68,6 +68,17 @@ jobs:
           RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
           RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
         run: python3 -I tools/ci/check_added_file_size.py "$RANGE_BASE" "$RANGE_HEAD"
+      # A2237: a new migration takes a number above every migration on its base. A pull request is read against the live tip of its base (fetched by the checkout, not the sha of when it was opened),
+      # a merge group against its base commit (it holds the pull requests queued ahead, so this is the real merge result), a push against the commit before it.
+      - name: A new migration sorts after every migration on its base (A2237)
+        if: github.event.action != 'edited'
+        env:
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.base_ref) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
+        run: python3 -I tools/ci/check_migration_order.py "$RANGE_BASE" "$RANGE_HEAD"
+      - name: Migration order check tests (A2237)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_check_migration_order.py
       - name: Added-file size check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_added_file_size.py
@@ -139,7 +150,7 @@ jobs:
       - name: Regression-link check and its workflow guard (MEM-02)
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
-        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow
+        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow tools.ci.test_ui_console_workflow
       - name: The database image is built with nothing fetched from github.com (A1036)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pgsodium_dockerfile.py
