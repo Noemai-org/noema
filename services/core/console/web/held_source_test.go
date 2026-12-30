@@ -19,7 +19,9 @@ type fakeHolds struct {
 	err   error
 }
 
-func (f fakeHolds) HoldOf(context.Context, string) (read.Hold, bool, error) { return f.row, f.found, f.err }
+func (f fakeHolds) HoldOf(context.Context, string) (read.Hold, bool, error) {
+	return f.row, f.found, f.err
+}
 
 var now = time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
 
