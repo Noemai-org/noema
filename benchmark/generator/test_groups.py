@@ -6,6 +6,8 @@ from functools import lru_cache
 from benchmark.contracts import sha256_of
 from benchmark.generator.generate import generate, plan
 from benchmark.generator.groups import DEFINED_FAMILIES, DISPOSITIONS, EXECUTE, FAMILIES, GROUP_OF, GROUPS, HANDOFF, HOLD, REFUSE, GroupError, counts, family_of, group_of
+from benchmark.generator.generate import Planned
+from benchmark.generator.scaling import Shortfall
 from benchmark.generator.scaling import place_all, plan_scaled
 
 SEED = 20261020
@@ -13,7 +15,7 @@ DEFAULT_MANIFEST = "sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975
 
 
 @lru_cache(maxsize=None)
-def scaled():
+def scaled() -> tuple[list[Planned], list[Shortfall]]:
     return plan_scaled(SEED, 300, 15)
 
 

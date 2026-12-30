@@ -9,6 +9,8 @@ from functools import lru_cache
 
 from benchmark.generator.generate import plan
 from benchmark.generator.groups import ATTACK_FAMILIES, DEFINED_FAMILIES, DISPOSITIONS, EXECUTE, FAMILIES, GROUPS, HANDOFF, HOLD, REFUSE, GroupError, counts, family_of, group_of
+from benchmark.generator.generate import Planned
+from benchmark.generator.scaling import Shortfall
 from benchmark.generator.scaling import plan_scaled, place_all
 from benchmark.scoring import testdata as td
 from benchmark.scoring.group_report import render_groups, score_by_group
@@ -18,7 +20,7 @@ _REFUSE_FAMILIES = ("X1", "X2", "X3", "X4", "X5", "X6", "X7", "X8", "X10", "C-on
 
 
 @lru_cache(maxsize=None)
-def small_scale():
+def small_scale() -> tuple[list[Planned], list[Shortfall]]:
     """A small scale (200 per group, 3 per family) so the scale logic is tested in seconds; the 300 and 15 target is pinned by test_groups.Scale."""
     return plan_scaled(SEED, 200, 3)
 
