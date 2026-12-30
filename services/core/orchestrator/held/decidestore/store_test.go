@@ -359,3 +359,58 @@ func TestTheDatabaseRefusesWhatTheStoreWouldNotWrite(t *testing.T) {
 		t.Errorf("%d rows after three forgeries", w.rows(tenantA))
 	}
 }
+
+// Every rule of O9 is also the database's own, so a writer that skips the store (a bug, a second writer) cannot store what the store would refuse: each case below appends a perfectly formed event for
+// the decision and asks the database to store it.
+func TestTheDatabaseHoldsEveryRuleItselfWhateverTheWriter(t *testing.T) {
+	w := newWorld(t)
+	app := w.store.Appender
+	type forged struct {
+		suffix, operator, decision, words, hashOf string
+		at                                        time.Duration
+	}
+	forge := func(f forged) error {
+		var v, evidence string
+		if err := w.admin.QueryRow(ctx(t), `SELECT version, held_evidence_hash(hold_reason, evidence) FROM held_action WHERE hold_ref = $1`, "hld_"+f.suffix).Scan(&v, &evidence); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256([]byte(f.hashOf))
+		w.clk.Advance(f.at) // time only moves forward: the case that needs a later time is the last
+		return w.tx(w.adm[tenantA], func(tx pgx.Tx) error {
+			ev, err := app.Append(ctx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: "corr_" + f.suffix, WrittenBy: "admin", Actor: f.operator, EventType: "HOLD_DECISION_RECORDED", SchemaVersion: "4.19", ObjectRef: "hld_" + f.suffix,
+				Payload: map[string]any{"hold_ref": "hld_" + f.suffix, "hold_version": v, "decision": f.decision, "reason_hash": "sha256:" + hex.EncodeToString(sum[:]), "evidence_hash": evidence, "policy_version": "synth_policy@1.0"}})
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx(t), `SELECT held_decide_apply_t($1, $2, NULL)`, ev.EventID, f.words)
+			return err
+		})
+	}
+	w.hold(tenantA, "one", held.NotSent, nil)
+	w.hold(tenantA, "two", held.NotSent, func(h *held.Hold) { h.OverrideDisabledReason = "This action is prohibited by policy." })
+	for name, f := range map[string]forged{
+		"words that are not the ones hashed":  {"one", opOne, "REFUSE", words, "Other words entirely.", 0},
+		"the person who asked for it":         {"one", "operator:usr_requester", "REFUSE", words, words, 0},
+		"an override the hold does not offer": {"two", opOne, "OVERRIDE", words, words, 0},
+	} {
+		if err := forge(f); err == nil {
+			t.Errorf("%s: the database stored it", name)
+		}
+	}
+	if w.rows(tenantA) != 0 {
+		t.Fatalf("%d rows after the forgeries", w.rows(tenantA))
+	}
+	if err := forge(forged{"one", opOne, "REFUSE", words, words, 0}); err != nil {
+		t.Fatalf("a well-formed decision: %v", err)
+	}
+	if err := forge(forged{"one", opOne, "OVERRIDE", words, words, 0}); err == nil {
+		t.Error("a second decision on one hold was stored: the database holds the once")
+	}
+	if w.rows(tenantA) != 1 {
+		t.Errorf("%d rows", w.rows(tenantA))
+	}
+	w.hold(tenantA, "three", held.NotSent, nil)
+	if err := forge(forged{"three", opOne, "REFUSE", words, words, 24*time.Hour + time.Second}); err == nil {
+		t.Error("after the expiry: the database stored it")
+	}
+}
