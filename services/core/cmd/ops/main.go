@@ -240,13 +240,17 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		closePools()
 		return nil, nil, err
 	}
+	var views opslistener.ModeViews // UI-08: the read-only preview and facts, served only when the mode route is
+	if mc, ok := modeRoute.(*modeChanger); ok {
+		views = mc
+	}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
-		Modes: modeRoute, Handoffs: handoffRoute, BrakeClears: brakeClears,
+		Modes: modeRoute, Handoffs: handoffRoute, BrakeClears: brakeClears, Views: views,
 	})
 	if err != nil {
 		closePools()
