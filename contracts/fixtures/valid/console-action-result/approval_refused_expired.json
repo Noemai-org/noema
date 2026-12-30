@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "kind": "approval.answer",
+  "result": "REFUSED",
+  "text": "Not recorded.",
+  "refused": {
+    "code": "REQUEST_EXPIRED",
+    "text": "This request expired before it was answered. Nothing was changed."
+  }
+}

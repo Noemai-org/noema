@@ -45,6 +45,8 @@ var declaredWriters = map[string]declared{
 		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
 	"trust/recorder/state_events.go:AppendCandidatesResolved": {types: []string{"CANDIDATES_RESOLVED"},
 		reason: "the event type is the constant candidaterank.EventType (platform/candidaterank/share.go), which the walk does not resolve across packages; the writer names no SchemaVersion, so the chain default applies and the test holds it to the table (A1290)"},
+	"internal/testpg/consoleseed/consoleseed.go:Seed": {types: []string{"INPUT_RECEIVED", "DECISION_MADE"},
+		reason: "SYNTHETIC test seed of the console screens: appends the Record events of a set of requests through the real appender; the type is a field of its fixture rows, and the version is the chain default or contracts.EventMinor of the type"},
 	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
 		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
