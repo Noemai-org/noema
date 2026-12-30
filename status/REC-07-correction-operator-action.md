@@ -76,3 +76,7 @@ Overlap check: paths are new files except `opslistener/listener.go` (optional fi
 
 ## Pre-work for the next agent
 - Exact next step: SR read of `deploy/` and the one CI line above.
+
+# Session 2026-12-30 · REC-07 (IO, red cleared)
+
+checks was red at head 1139016c3: tools/ci/test_gw1_suite.py found operator values in deploy/compose/netcheck/corrections.py (A2186: no file that is not a test gives an operator a value). The SYNTHETIC test values moved to the test-named module test_corrections_env.py; corrections.TEST_ENV is unchanged in content.
