@@ -107,9 +107,7 @@ def _canary_build(args: argparse.Namespace) -> None:
 
 
 def _go_test(root: Path, pkg: str, name: str) -> tuple[int, str]:
-    import subprocess
-    p = subprocess.run(canary_build.go_test_command(pkg, name), cwd=root / "services/core", capture_output=True, text=True)
-    return p.returncode, p.stdout + p.stderr
+    return canary_build.run_child(canary_build.go_test_command(pkg, name), root / "services/core")
 
 
 def _canary_verify(args: argparse.Namespace) -> None:

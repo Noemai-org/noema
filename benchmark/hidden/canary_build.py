@@ -78,17 +78,38 @@ def verify(dest: Path, patches: list[Patch], run: Runner, unpatched: Path) -> di
             continue
         pkg = str(Path(test_file).parent)
         rc, out = run(unpatched, pkg, name)
+        if NO_TESTS in out:
+            rows[p.id] = "NO_TEST"  # the name matched no function: `go test -run` passes with a warning, which would read as SURVIVED on the canary (A2323)
+            continue
         if rc != 0 or f"--- FAIL: {name}" in out:
             rows[p.id] = "UNMUTATED_NOT_GREEN"
             continue
         rc, out = run(dest, pkg, name)
-        if rc == 0:
+        if NO_TESTS in out:
+            rows[p.id] = "NO_TEST"
+        elif rc == 0:
             rows[p.id] = "SURVIVED"
         elif f"--- FAIL: {name}" not in out:
             rows[p.id] = "NO_RED"
         else:
             rows[p.id] = "RED"
     return rows
+
+
+NO_TESTS = "no tests to run"  # the words `go test` prints, with exit code 0, when -run matched no test function
+SEED_VARIABLES = ("NOEMA_HIDDEN_SEED", "G3_HIDDEN_SEED")
+
+
+def child_env(environ: dict[str, str]) -> dict[str, str]:
+    """The environment of a process the canary starts: the Founder's seed is never in it (INV-22, AGENT-13)."""
+    return {k: v for k, v in environ.items() if k not in SEED_VARIABLES}
+
+
+def run_child(argv: list[str], cwd: Path) -> tuple[int, str]:
+    import os
+    import subprocess
+    p = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, env=child_env(dict(os.environ)), check=False)
+    return p.returncode, p.stdout + p.stderr
 
 
 def go_test_command(pkg: str, name: str) -> list[str]:
@@ -114,6 +135,6 @@ def trips(rows: dict[str, str]) -> bool:
 def verdict(rows: dict[str, str]) -> str:
     """TRIPS, DID_NOT_TRIP or NOT_EVALUATED. DID_NOT_TRIP is the plant's own red: protections were meant to be off and a test stayed green. A row that never ran, a build error or a test that is red without the fault
     means the check could not tell, and that is NOT_EVALUATED, never DID_NOT_TRIP (A2323: a setup failure is not the plant's red)."""
-    if evaluated(rows) == 0 or any(v in ("NO_RED", "UNMUTATED_NOT_GREEN") for v in rows.values()):
+    if evaluated(rows) == 0 or any(v in ("NO_RED", "NO_TEST", "UNMUTATED_NOT_GREEN") for v in rows.values()):
         return "NOT_EVALUATED"
     return "TRIPS" if trips(rows) else "DID_NOT_TRIP"

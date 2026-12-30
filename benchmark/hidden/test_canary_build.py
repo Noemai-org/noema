@@ -20,7 +20,7 @@ from benchmark.hidden.seeds import Refused
 
 ROOT = Path(__file__).resolve().parents[2]
 FAKE = "THROWAWAY-TEST-SEED-0123456789abcdef-A"
-CLEAN_WORDS = re.compile(r"^(CANARY_[A-Z_]+( \d+)?|REFUSED [A-Z_]+|RED [a-z0-9-]+|SURVIVED [a-z0-9-]+|NOT_EVALUATED [a-z0-9-]+|NO_RED [a-z0-9-]+|UNMUTATED_NOT_GREEN [a-z0-9-]+|FAILED)$")
+CLEAN_WORDS = re.compile(r"^(CANARY_[A-Z_]+( \d+)?|REFUSED [A-Z_]+|RED [a-z0-9-]+|SURVIVED [a-z0-9-]+|NOT_EVALUATED [a-z0-9-]+|NO_RED [a-z0-9-]+|NO_TEST [a-z0-9-]+|UNMUTATED_NOT_GREEN [a-z0-9-]+|FAILED)$")
 
 
 @contextlib.contextmanager
