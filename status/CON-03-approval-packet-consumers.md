@@ -36,3 +36,7 @@ Local: `go vet`, `gofmt -l`, `go test ./trust/recorder ./trust/approvalpacket ./
 ## Pre-work for the next agent
 - Exact next step: `cmd/core/approval_packet_route.go` calls `approvalpacket.Verify` and projects by major (it decodes version 2 only today). Owner: whoever has that file ([#2042](https://github.com/Noemai-org/noema/pull/2042) touches the approval route).
 - Do not touch: `contracts/schemas/approval-packet.v3.json`.
+
+# Session 2026-12-30 · CON-03 (IO, red cleared)
+
+arch-lint was red at head 93e6e3e2c: [threshold-literal] digitguard.go held a second Go copy of the shared digit guard with numeric literals, and verify.go passed the majors 2, 3 and 4 as literals (REQ-OPS-003). Now: one copy (payloadguard.SharedRun, byte-identical to the file on the clarification producer branch, so it merges without a conflict) and Verify reads the major from the schema_version text. Attacks tried: the verify and approvalpacket tests unchanged and green; the shared-run vectors (1221 lines) pass.
