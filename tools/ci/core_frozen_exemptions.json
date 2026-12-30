@@ -46,5 +46,13 @@
   "1945": {
     "ruling": "A2309",
     "reason": "EXE-16 retires mock-case; the pull request edits test files and test data under the core (adapters, cmd/core, execution, orchestrator, outcome, platform, trust) that held case-system fixtures, and adapters/ is counted as a connector (A1169); this pull request only, not a precedent"
+  },
+  "2013": {
+    "ruling": "A2384",
+    "reason": "PCK-07 B2 adds the generic ports package under the core and moves the banking read model from the core's adapters directory to adapters/finread; the connector files and the ports they implement depend on each other, and the check counts services/core/adapters as a connector (A1169); this pull request only, not a precedent"
+  },
+  "2022": {
+    "ruling": "A2384",
+    "reason": "PCK-07 B3 moves the candidates reader onto the role-keyed sourceread.Searcher port; the reader, its tests under evidence and the connector bridge in services/core/adapters depend on each other, and the check counts services/core/adapters as a connector (A1169); this pull request only, not a precedent"
   }
 }

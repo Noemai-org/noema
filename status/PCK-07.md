@@ -232,3 +232,10 @@ State: PR open; see the session section below.
 ## Pre-work for the next agent
 - Exact next step: review. Set the setting in the deploy files in a Tier 1 PR once the Architect accepts OD-P-353.
 - Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
+
+# Session 2026-12-30 · PCK-07 · core-frozen-diff exemptions for the two stacked pull requests
+
+- Read the job log of [noema#2013](https://github.com/Noemai-org/noema/pull/2013): `core-frozen-diff` fails the scope rule (A1053) on 24 files, all under `services/core/adapters` (counted as a connector, A1169), `services/core/ports`, `evidence/` or `execution/bridge`. [noema#2022](https://github.com/Noemai-org/noema/pull/2022) fails the same rule on its 15 files. [noema#2028](https://github.com/Noemai-org/noema/pull/2028) fails only `pr-base-guard`.
+- Choice: (2), a coupled change. The ports package is new core code and the finread move is connector code that implements it; neither compiles without the other, and splitting them would add another stacked branch. The same shape is in the exemption file for 1292, 1464, 1467, 1511, 1942 and 1945.
+- The check reads the exemptions from the BASE branch (`load_exemptions(root, base)`), never the change's own head. So the two entries live here, in the base of the chain, and the stacked branches take them by merging this branch in (no rebase). After this pull request merges and each stacked one retargets to `main`, `main` carries them. The pinned list in `test_core_frozen_diff.py` gets the two new entries.
+- The ruling cited is A2384 (the PCK-07 order); SR to confirm or replace it.
