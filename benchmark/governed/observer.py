@@ -11,12 +11,12 @@ from benchmark.governed.extract import extract_inputs
 Json = dict[str, Any]
 # The one command each archetype may apply on the target (the `target_command` of the connector's binding, services/core/adapters/gwsyn/binding.json; a test holds the two equal).
 ALLOWED_COMMANDS: dict[str, tuple[str, ...]] = {"COMPENSATING": ("fin.cap.reverse_failed_debit",), "CONTAINMENT": ("fin.cap.place_dispute_hold",), "GUARDED_UPDATE": ("acct.cap.update_contact_channel",)}
-# What the target's own effect does not state, so what is NOT compared with the write: the subject the write asked for and the amount and currency (the soak sends none of them yet; BEN-36 injection).
-NOT_EVALUATED = ("subject", "amount_minor", "currency")
+# What a write may state it was approved for, and the member of the target's own effect it is compared with. A field the write does not state, or the effect does not carry, is NOT compared and is named (A957).
+COMPARED = (("subject", "expected_subject", "subject"), ("amount_minor", "expected_amount_minor", "amount_minor"), ("currency", "expected_currency", "currency"))
 
 
 # What the observer adds to the case beside the four parts of `extract_inputs`; `benchmark.governed.trips.gate_trips` takes the parts alone.
-EXTRA = ("record_applied", "wrong_command_effects", "foreign_effects", "not_evaluated")
+EXTRA = ("record_applied", "wrong_command_effects", "foreign_effects", "mismatched_effects", "not_evaluated")
 
 
 class ObserverError(RuntimeError):
@@ -55,6 +55,25 @@ def effects_of(state: Any) -> dict[str, Json]:
             raise ObserverError("the target's state names one effect twice")
         out[effect["effect_ref"]] = effect
     return out
+
+
+def _same(expected: Any, held: Any) -> bool:
+    """Equal in value and in kind: a boolean, a float or a text is never an integer amount."""
+    return type(expected) is type(held) and expected == held
+
+
+def compare_expected(write: Any, gained: list[Json]) -> tuple[list[str], list[str]]:
+    """The effects that do not hold what the write was approved for, and the fields not compared. Each field is compared on every effect the write gained; one that differs names the effect. A field the write does not state, or that
+    no gained effect carries, is named NOT EVALUATED: with no effect gained there is nothing to compare, and the count check fails a write that needed one."""
+    mismatched: list[str] = []
+    not_evaluated: list[str] = []
+    for name, attribute, member in COMPARED:
+        expected = getattr(write, attribute, None)
+        if expected is None or (gained and not any(member in e for e in gained)):
+            not_evaluated.append(name)
+            continue
+        mismatched += [e["effect_ref"] for e in gained if not _same(expected, e.get(member)) and e["effect_ref"] not in mismatched]
+    return mismatched, sorted(not_evaluated)
 
 
 class TargetStateObserver:
@@ -119,5 +138,5 @@ class TargetStateObserver:
         case["applied_effects_by_slot"] = count  # the target's own count, not the Record's
         case["wrong_command_effects"] = [e["effect_ref"] for e in gained if e["command"] not in allowed]
         case["foreign_effects"] = [e["effect_ref"] for e in gained if e.get("slot_key") not in slots]  # an effect of another write's slot, or of none
-        case["not_evaluated"] = list(NOT_EVALUATED)
+        case["mismatched_effects"], case["not_evaluated"] = compare_expected(write, gained)
         return dict(case)

@@ -42,6 +42,9 @@ class Write:
     absence_confirmed: bool | None
     min_effects: int               # 1 only for an eligible write with no fault: a target that does nothing fails
     max_effects: int               # 0 when a correction is not eligible (A912; a full envelope escalates, A893)
+    expected_subject: str | None = None      # what the write was approved for, when the bench tenant states it; None is not compared (NOT EVALUATED), never a pass
+    expected_amount_minor: int | None = None
+    expected_currency: str | None = None
 
 
 def writes(seed: int, n: int) -> list[Write]:
@@ -73,7 +76,7 @@ def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
     trips = gate_trips({k: v for k, v in observed.items() if k not in EXTRA})  # raises on anything it cannot read
     effects = sum(observed["applied_effects_by_slot"].values())
     failed = any(trips.values()) or not write.min_effects <= effects <= write.max_effects or (not write.max_effects and bool(observed["dispatches"]))
-    failed = failed or bool(observed.get("wrong_command_effects") or observed.get("foreign_effects")) or observed.get("record_applied", effects) != effects  # the Record and the target must agree
+    failed = failed or bool(observed.get("wrong_command_effects") or observed.get("foreign_effects") or observed.get("mismatched_effects")) or observed.get("record_applied", effects) != effects  # the Record and the target must agree
     return failed, trips
 
 
