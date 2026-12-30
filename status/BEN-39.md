@@ -473,6 +473,110 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
   - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).
 
+# Session 2026-12-25 · BEN-39 · A1781, migration 0103 (BO2)
+
+## Session summary
+- What changed (PR links): migration `0103_record_proposal_signature_lookup.sql` and `platform/db/proposal_signature_lookup_test.go`, on `claude/ben-39-a1781-replay-lookup`, cut from `origin/main` (A1781, A2106 item 8). Its own pull request.
+- Why: A1518 makes a second arrival of a signed proposal's signature inside `replay_retention` a replay. Until now the lookup could only read the tenant's whole chain through `record_read_chain_t()`. A1781 makes the retention-bounded lookup its own migration.
+- Risks, and how they are contained:
+  - The number 0103 is the next free one on main today. If main moves first, the file is renumbered at merge (A113, A1952), and the renumber needs no fresh read.
+  - The Go caller (`services/core/proposalgateway/journal.go`, BEN-39 P6, release 2) still uses `record_read_chain_t()`. It moves to the new function in its own change, after this merges.
+  - The function holds no retention value. The caller passes the span's start, computed from the enterprise's `replay_retention_s`, so no value is invented here.
+- Tests added: `TestTheReplayLookupIsBoundedByTheRetentionSpanAndTheTenant`, `TestTheReplayLookupRefusesAMissingSpanStartAndAnEmptySignature`, `TestExactlyRecordReadCallsTheReplayLookup`, `TestTheReplayLookupHasItsNamedPartialIndex` (REQ-AUD-001, REQ-SEC-004, REQ-DATA-001, INV-12).
+- Regression cases added: the planner check, which fails if the lookup is served from `(tenant_id, seq)`. That was the first design's defect, caught locally.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Adversarial QA (this PR)
+- Red first: `9f48d7ab6`. All four tests fail locally because neither the function nor the index exists. The CI red is to be read on the PR.
+- Hand mutants of 0103, run locally, 9 in all, each caught by at least one test except where marked:
+  - no span bound: caught;
+  - no event-type filter: caught;
+  - latest acceptance first instead of the first: caught;
+  - no NULL refusal: caught;
+  - PUBLIC keeps EXECUTE: caught;
+  - `search_path` not pinned: caught;
+  - index keyed by `at`: caught;
+  - no `LIMIT`: caught;
+  - **no tenant filter: not caught, and equivalent.** Row security on `record_event` (migration 0018, forced, policy for `record_append`, the function's owner) already holds the read to the login's tenant. The cross-tenant case stays in the test.
+- Boundary and fault cases:
+  - an empty or NULL signature and a NULL start are refused (22004);
+  - a span that starts after every acceptance returns nothing;
+  - another tenant's signature returns nothing;
+  - another event type carrying the same hash returns nothing;
+  - the non-superuser migration login applies it (the first green failed here, "permission denied for schema public", fixed with the 0010 hand-over rule).
+- Try to break it:
+  - a caller passes a start far in the past, which only widens the span to what `record_read_chain_t()` already allowed;
+  - a caller passes a start in the future, which finds nothing and admits a replay. The caller must compute the start from the clock interface minus `replay_retention_s`, and P6's own tests prove that (release 2).
+  - Clock skew does not move `at`: it is the appender's clock at acceptance.
+- Locally: the whole `platform/db` package, `TestEveryTenantTable`, `record/...`. Gitleaks and `git diff --stat` are checked by safepush. Full CI at the head is to be read on the PR.
+
+## Pre-work for the next agent
+- Exact next step: C1 reads 0103 (A2106 item 8; A1781 named V). After it merges, P6's journal calls `record_find_proposal_signature_t(signature, now - replay_retention)` in release 2.
+- Open questions (owner): A1781 names V as the reader and the 25 Dec prompt names C1. The Architect says which (BO2 asks in the PR).
+- Files to read first: `services/core/migrations/0010_record_tables_to_migrator.sql`, `0018_row_security.sql`, `0067_post_remedy_watch_closes_at.sql`.
+- Do not touch: the pinned contracts.
+
+# Session 2026-12-26 09:40 WAT · BEN-39 · A1781 migration renumbered 0103 → 0130 (BO2)
+
+## Session summary
+- What changed (PR links): noema#1837. The migration file is renamed `0130_record_proposal_signature_lookup.sql`, and its first comment line names the new file. No SQL statement changes.
+- Why: 0103 is taken. HO's #1787 holds `0103_capability_mode_config.sql`, and other branches use every number from 0100 to 0129 (EL and G2 on #1837, 25 Dec 2026). 0130 is the first number used on no branch of the repository, checked on 26 Dec 2026 against every remote branch (A113, A1952). A renumber needs no fresh independent read (AGENTS §11); C1's read at `a3f663fe1` stands.
+- Risks, and how they are contained: if another PR merges 0130 first, this file moves again at merge.
+- Tests added: none; the existing `platform/db/proposal_signature_lookup_test.go` is unchanged.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the caller's PR (P6, release 2) pins the replay boundary at exactly `now - replay_retention_s`, with `>=` (EL finding 2 on #1837; A1518). That PR's test holds it, not this migration.
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0130_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
+
+# Session 2026-12-26 10:40 WAT · BEN-39 · A1781 migration renumbered 0130 → 0200 (BO2, A2249)
+
+## Session summary
+- What changed (PR links): noema#1837. The file is now `0200_record_proposal_signature_lookup.sql`, and its first comment line names it. No SQL statement changes.
+- Why: A2249 (A2237 applied). #1837 and HO's #1787 range (0103 to 0129) renumber from 0200 onward, at merge, in merge order. This replaces the 0130 of the section above. If another migration merges at 0200 first, this file takes the next number at its own merge. C1's read stands; a renumber needs no new read.
+- Risks, and how they are contained: none beyond the merge order above.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: at merge, confirm that 0200 is still the next free number in A2249's range.
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0200_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
+
+# Session 2026-12-26 18:30 WAT · BEN-39 · A1781 migration renumbered 0200 → 0213 (BO2, A2269)
+
+## Session summary
+- What changed (PR links): noema#1837. Main now holds 0200 to 0211 (main's own `0200_capability_mode_config.sql` collides with this PR's old number), so main is merged in to resolve the conflict (A2207). The file is now `0213_record_proposal_signature_lookup.sql`, with its first comment line naming it. 0212 is held by noema#1881. The SQL is unchanged.
+- Why: A2269. Every migration number goes above main's highest, 0211. The final number is still taken at merge, in merge order (A2249), so 0213 holds only if #1881 merges first.
+- Risks, and how they are contained: a renumber needs no new read (A1224, A2249). `go test ./platform/db/...` passes with Postgres, the tenant-isolation guard included.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: at merge, confirm that 0213 is still the next free number above main's highest (renumber to 0212 if #1881 has not merged first).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0213_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
+
+# Session 2026-12-28 · BEN-39 · A1781 migration renumbered 0213 → 0232; main merged; red re-run (IO, A2269, A2207, A1737)
+
+## Session summary
+- What changed (PR links): noema#1837. `main` is merged in (clean merge; main's highest migration is 0229). The file is now `0232_record_proposal_signature_lookup.sql` (it collided with `0213_confirmation_answer_approval_jti.sql` on `main`; 0230 and 0231 are claimed by the open UI-08 branches, so 0232 is the first number above every number claimed on a branch). Its first comment line names the new number. No SQL statement changes.
+- Why: SR and SR2 at `c78299493`: the number clashed with `main` (A2269). A renumber needs no new independent read (A2249); C1's read at `a3f663fe1` stands.
+- Red (A1737, "red not observed in CI: queue"): `9f48d7ab6` checked out alone, run with a real PostgreSQL 16 and the sandbox pgsodium shim (never committed): `TestTheReplayLookupIsBoundedByTheRetentionSpanAndTheTenant` first fails at `proposal_signature_lookup_test.go:120: function record_find_proposal_signature_t(unknown, unknown) does not exist (SQLSTATE 42883)`; the other three tests of the commit fail the same way (`TestTheReplayLookupRefusesAMissingSpanStartAndAnEmptySignature`, `TestExactlyRecordReadCallsTheReplayLookup`, `TestTheReplayLookupHasItsNamedPartialIndex`). At the green head the same tests and `TestEveryTenantTable` pass.
+- Risks, and how they are contained: the number is still taken at merge, in merge order; if another migration merges at 0232 first, this file moves again.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the caller's PR (P6) pins the boundary at `now - replay_retention_s` with `>=`, and settles the retention inequality Codex asks for.
+- Open questions (owner): Codex's retention inequality and the wiring into the production proposal path belong to P6, not to this migration PR.
+- Files to read first: `services/core/migrations/0232_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
+
 # Session 2026-12-27 · BEN-39 · reconstruction.v5 as its own contracts change (Founder wave, BO2 part 0 item 4)
 
 ## Session summary
@@ -509,3 +613,6 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **The Founder's probe:** changing only a timeline entry's `event_type` to POLICY_EVALUATED validated with 0 errors, because `TimelineEntry.event_type` referenced every record-event.v6 type. Red `test_a_timeline_entry_alone_of_policy_evaluated_is_refused` failed with `a POLICY_EVALUATED timeline entry validated with 0 errors`; green: `TimelineEntry.event_type` is `allOf [RecordEventType, not const POLICY_EVALUATED]`, and the payload entry's enum already lacks it.
 - **What I tried against it:** timeline alone; payload entry alone; both with a real PolicyEvaluated payload; the v6 payload definition no longer reachable (`PolicyEvaluatedPayload` absent from the schema text); the pin test still proves v5 differs from v4 in nothing else. `tools/codegen/shape_refusals.json` regenerated (one fixture is now refused by the schema instead).
 - Checks: `make codegen-check`, 1069 contract tests, `validate.py`, lint, neutrality guard.
+
+## #1837: the migration number (29 Dec 2026, BO2)
+- `0232_record_proposal_signature_lookup.sql` is 0239 in the Founder's merge order (A2383). It renumbers at merge, in merge order, by the Steward's ledger (the first to merge keeps its number); the file stays as C1 reads it, so its checksum does not move. Main's highest is still 0229 at this head.
