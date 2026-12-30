@@ -90,6 +90,8 @@ type fakeOps struct {
 	brake    opsclient.BrakeAnswer
 	handoff  opsclient.HandoffAnswer
 	openCall []openCall
+	heldCall []heldCall
+	held     opsclient.HeldAnswer
 	err      error
 	slow     chan struct{}
 }
@@ -99,6 +101,10 @@ type modeCall struct {
 	req   contracts.ModeChangeRequestV1
 }
 type openCall struct{ token, ref string }
+type heldCall struct {
+	token string
+	req   opsclient.HeldRequest
+}
 
 type brakeCall struct {
 	token, kind, scope, key string
@@ -133,6 +139,13 @@ func (f *fakeOps) OpenHandoff(_ context.Context, tok, ref string) (opsclient.Han
 	defer f.mu.Unlock()
 	f.openCall = append(f.openCall, openCall{tok, ref})
 	return f.handoff, f.err
+}
+
+func (f *fakeOps) HeldDecide(_ context.Context, tok string, r opsclient.HeldRequest) (opsclient.HeldAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.heldCall = append(f.heldCall, heldCall{tok, r})
+	return f.held, f.err
 }
 
 type world struct {
