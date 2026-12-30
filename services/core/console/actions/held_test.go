@@ -45,7 +45,7 @@ func TestTheSignInIsBoundToTheHashOfThisExactDecisionAndAsksForAFreshLoginForEve
 		in    actions.Start
 		fresh bool
 	}{
-		"override": {heldStart("OVERRIDE", "the customer is verified", ""), true},
+		"override": {heldStart("OVERRIDE", "the person is verified", ""), true},
 		"refuse":   {heldStart("REFUSE", "not for us to send", ""), true},
 		"record":   {heldStart("RECORD_OUTCOME", "the statement shows it", "HAPPENED"), true},
 		"recheck":  {heldStart("RECHECK", "", ""), false},
@@ -119,7 +119,7 @@ func TestADecisionThatIsNotOneIsNotStartedAndNoSignInIsAsked(t *testing.T) {
 
 func TestAReplayedCallbackAnotherSessionAndAnotherPersonGetNothingAndNothingIsSent(t *testing.T) { // INV-12, A2021 replay
 	w := heldWorld(t)
-	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", heldStart("OVERRIDE", "the customer is verified", ""))
+	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", heldStart("OVERRIDE", "the person is verified", ""))
 	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
 		t.Fatal(err)
 	}

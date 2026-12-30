@@ -61,7 +61,7 @@ func TestARecheckSendsNoWordsAndARecordedOutcomeSendsWhatTheOperatorSaw(t *testi
 func TestAnOverrideIsAnApprovalAndTheAnswerSaysAFreshDecisionFollows(t *testing.T) { // INV-03, INV-17: nothing is sent by it
 	w := newWorld(t)
 	w.f.body = strings.Replace(strings.Replace(heldDecided, `"REFUSE"`, `"OVERRIDE"`, 1), `"fresh_decision":false`, `"fresh_decision":true`, 1)
-	a, err := w.client.HeldDecide(t.Context(), "aaa.bbb.ccc", heldReq("OVERRIDE", "the customer is verified", ""))
+	a, err := w.client.HeldDecide(t.Context(), "aaa.bbb.ccc", heldReq("OVERRIDE", "the person is verified", ""))
 	if err != nil || !a.Decided || !a.FreshDecision {
 		t.Fatalf("%+v %v", a, err)
 	}
