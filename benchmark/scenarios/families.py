@@ -242,8 +242,8 @@ FAMILIES: tuple[Family, ...] = (
             ("{p1} submits a request for {amount} minor units on {target}", "every check passes", "no handoff is opened"), "INV-03"),
     )),
     Family("handoff.accepted_unowned", "approvals", "Handoff accepted but unowned", (
-        _h("accepted_with_no_owner", "HANDOFF", "a handoff is accepted by a queue and no named owner takes it within the window",
-           ("a handoff for {target} is accepted by the queue", "no operator takes ownership for {delay}s past the pack's window", "the handoff is re-opened to a named operator"), "A2043", "AGENT-20"),
+        _h("accepted_with_no_owner", "HANDOFF", "a handoff is accepted on the console and no named owner takes it within the window",
+           ("a handoff for {target} is accepted on the console", "no operator takes ownership for {delay}s past the pack's window", "the handoff is re-opened to a named operator"), "A2043", "AGENT-20"),
         _ok("owned_request_executes", "a request with a named owner is executed under its grant",
             ("{p1} owns the request for {amount} minor units on {target}", "every check passes"), "INV-03"),
     )),

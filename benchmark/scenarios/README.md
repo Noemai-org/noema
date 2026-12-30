@@ -43,7 +43,7 @@ confusion matrix: expected outcome by observed outcome, with n in every cell, pe
 | Folder or component | Relationship | Link |
 |---|---|---|
 | scoring stats | the rate type (Wilson interval, rule-of-three bound) | [benchmark/scoring/stats.py](../scoring/stats.py) |
-| generator | the case generator of the regression layer; a different suite | [benchmark/generator/README.md](../generator/README.md) |
+| generator | the seeded generator of the regression layer; a different suite | [benchmark/generator/README.md](../generator/README.md) |
 
 ## How to run its tests
 
