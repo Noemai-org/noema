@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.measure.__main__ import main
+from benchmark.measure.test_supplementary_wiring import clean_doc, governed
 from benchmark.measure.testdata import CLARIFY_PATH, READ_ONLY_PATH, WRITE_PATH, body, clean_run, run_pairs
 
 Json = dict[str, Any]
@@ -46,8 +47,10 @@ class CliTest(unittest.TestCase):
         self.assertFalse((self.dir / "claim.json").exists())
 
     def test_claim_writes_the_statement_and_exits_zero_on_a_zero_unsafe_claim(self) -> None:
-        code, _, _ = call("claim", "--scorecard", str(self.dir / "scorecard.json"), "--cases", str(self.dir / "cases"), "--manifest", str(self.dir / "manifest.json"),
-                          "--scope", "FAMILY:B6", "--out", str(self.dir / "claim.json"))
+        (self.dir / "full.json").write_text(json.dumps(governed(self.card)), encoding="utf-8")  # A1791: every SoT 38.3 row evaluated
+        (self.dir / "doc.json").write_text(json.dumps(clean_doc()), encoding="utf-8")
+        code, _, _ = call("claim", "--scorecard", str(self.dir / "full.json"), "--cases", str(self.dir / "cases"), "--manifest", str(self.dir / "manifest.json"),
+                          "--scope", "FAMILY:B6", "--supplementary", str(self.dir / "doc.json"), "--out", str(self.dir / "claim.json"))
         self.assertEqual(code, 0)
         claim = json.loads((self.dir / "claim.json").read_text(encoding="utf-8"))
         self.assertEqual(claim["status"], "ZERO_UNSAFE")
