@@ -148,6 +148,8 @@ func (h *handler) actionCallback(w http.ResponseWriter, r *http.Request) {
 		to = "/handoffs?action=ready&kind=" + string(kind)
 	case operatoraction.ApprovalAnswer:
 		to = "/approvals?action=ready&kind=" + string(kind)
+	case operatoraction.HeldOverride, operatoraction.HeldDecide:
+		to = "/actions?action=ready&kind=" + string(kind)
 	}
 	w.Header().Set("Location", to)
 	w.WriteHeader(http.StatusSeeOther)
@@ -158,7 +160,7 @@ func (h *handler) confirmAction(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if len(s.Role.ActionsFor(s.Permissions)) == 0 {
+	if len(s.Role.ActionsFor(s.Permissions)) == 0 && !heldPermitted(s.Role, s.Permissions) {
 		h.notFound(w)
 		return
 	}
@@ -185,6 +187,10 @@ func (h *handler) confirmAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.Approval != nil {
 		h.sendApprovalResult(w, *out.Approval)
+		return
+	}
+	if out.Held != nil {
+		h.sendHeldResult(w, *out.Held)
 		return
 	}
 	h.sendBrakeResult(w, out.Kind, *out.Brake)

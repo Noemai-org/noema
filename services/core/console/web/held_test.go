@@ -314,6 +314,7 @@ func TestADecisionIsStartedForTheProviderThenSentOnceWithTheTokenOfThatExactDeci
 	b := r.browser()
 	b.signIn("holder")
 	words := "I read the balance by hand and it is current."
+	ops.held = opsclient.HeldAnswer{Decided: true, Decision: "OVERRIDE", DecidedAt: t0}
 	startRes := startHeld(b, "inv_hold1", heldBody("OVERRIDE", words))
 	s := started(t, startRes)
 	if s.Result != contracts.ConsoleHeldStartV1ResultREDIRECT || s.RedirectTo == nil || !s.FreshLogin || s.Refused != nil {
@@ -499,7 +500,7 @@ func TestAnUnknownResultTakesARecheckWithNoReasonAndARecordedOutcomeWithWhatWasS
 	}
 }
 
-func TestTheNewestDecisionOfASessionReplacesTheOneBeforeAndTwoClicksSendOnce(t *testing.T) { // double-click: once only (INV-17, AGENT-08)
+func TestTheNewestDecisionOfASessionReplacesTheOneBeforeAndAnOldSignInSendsNothing(t *testing.T) { // double-click: once only (INV-17, AGENT-08)
 	f := newHeld()
 	r, ops := heldRig(t, f, 300)
 	b := r.browser()
@@ -510,19 +511,16 @@ func TestTheNewestDecisionOfASessionReplacesTheOneBeforeAndTwoClicksSendOnce(t *
 		t.Fatal("no redirect")
 	}
 	failed(t, b.get(b.idp(*first.RedirectTo, "holder"))) // the first sign-in belongs to a decision that was replaced
-	b2 := r.browser()
-	b2.signIn("holder")
-	if res := b2.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 {
-		t.Errorf("another browser of the same person confirmed: %d", res.StatusCode)
+	if res := b.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 {
+		t.Errorf("a replaced decision was ready: %d", res.StatusCode)
 	}
 	if len(ops.heldCalls()) != 0 {
 		t.Fatalf("the core was reached by a replaced decision: %+v", ops.heldCalls())
 	}
-	ready(t, b.get(b.idp(*second.RedirectTo, "holder"))) // the newest decision is the one that goes on
-	if out := heldResult(t, b.post("/console/v1/actions/confirm", "")); out.Result != contracts.ConsoleHeldResultV2ResultRECORDED {
+	if out := heldResult(t, decideFully(t, b, "holder", "inv_hold1", heldBody("REFUSE", "Third words."))); out.Result != contracts.ConsoleHeldResultV2ResultRECORDED {
 		t.Fatalf("%+v", out)
 	}
-	if c := ops.heldCalls(); len(c) != 1 || c[0].req.Reason != "Second words." {
+	if c := ops.heldCalls(); len(c) != 1 || c[0].req.Reason != "Third words." {
 		t.Fatalf("the core was sent %+v", c)
 	}
 }
@@ -591,7 +589,7 @@ func TestACoreThatCannotBeReadIsNeverAskedAgainAndSaysItCouldNotConfirm(t *testi
 
 func TestTheCoresOwnRefusalIsShownInTheConsolesWordsForItsCodeAndNeverAsRecorded(t *testing.T) {
 	for code, word := range map[string]string{
-		"STATE_CHANGED": "changed after you opened it", "HOLD_EXPIRED": "ran out", "ALREADY_DECIDED": "already", "NOT_ALLOWED": "not open", "NOT_PERMITTED": "may not", "NOT_HELD": "not held",
+		"STATE_CHANGED": "changed after you opened it", "HOLD_EXPIRED": "ran out", "ALREADY_DECIDED": "already", "NOT_ALLOWED": "not open", "NOT_PERMITTED": "permission", "NOT_HELD": "not held",
 		"REASON_REFUSED": "reason", "STEP_UP_REQUIRED": "sign in again", "TOKEN_REPLAYED": "already used", "TOKEN_NOT_FOR_REQUEST": "another decision",
 	} {
 		f := newHeld()

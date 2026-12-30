@@ -3,14 +3,17 @@ package web
 // UI-08, the control on a held action (REQ-UI-003, REQ-TRU-017, REQ-TRU-007; INV-03, INV-04, INV-07, INV-12, INV-17, AGENT-08, AGENT-13, AGENT-16; the Steward's O9 of docs#485; A2381).
 //
 //	GET  /console/v1/actions/{ref}/hold  ops: the core's account of one held action and the controls it offers -> console-held-action.v1
-//	POST /console/v1/actions/{ref}/hold  ops (session, CSRF): the operator's one decision on it -> console-held-result.v1
+//	POST /console/v1/actions/{ref}/hold/start  ops (session, CSRF): the operator's one decision on it, started -> console-held-start.v1 (where to send the browser for a sign-in bound to THAT decision)
+//	POST /console/v1/actions/confirm           (the generic confirmation, once the browser is back from the provider) -> console-held-result.v2
 //
 // The console decides nothing about the action. The core says what is held, why, on what evidence and what may be done; this file turns that into the contract and adds only what the console itself knows:
 // the permission of the signed-in person (the enterprise's groups, A2022), and two refusals that hold whatever the core says: a hold whose result is unknown is never overridden or refused (INV-07: nothing
 // may be sent while the result is unknown; only a read-only re-check and the operator's own statement of what they saw exist), and no other hold takes a re-check or a recorded outcome. The decision
-// carries the version of the hold the person was shown (exact-bound; a changed hold is void, O4) and the person only from the session (INV-12). It is sent to the core once: an override is a request for an
-// exact-bound approval followed by a fresh Trust decision and a fresh grant, never a bypass (O9, INV-03, INV-17); a decision whose answer was not clear is never sent again (AGENT-08). The
-// operator's note is evidence, never a verdict (INV-04). The bound on the length of the reason is the enterprise's value and has no default here (AGENT-16).
+// carries the version of the hold the person was shown (exact-bound; a changed hold is void, O4) and the person only from the session (INV-12). The decision is taken after a step-up for THAT decision
+// (A2305): the console sends the person to the enterprise's identity provider, whose token is bound to the hash of the hold, the version, the decision and the person's words; the token comes back with the
+// browser and the generic confirmation sends the decision to the ops process once. An override is a request for an exact-bound approval followed by a fresh Trust decision and a fresh grant, never a bypass
+// (O9, INV-03, INV-17); a decision whose answer was not clear is never sent again (AGENT-08). The operator's note is evidence, never a verdict (INV-04). The bound on the length of the reason is the
+// enterprise's value and has no default here (AGENT-16).
 
 import (
 	"bytes"
@@ -27,7 +30,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/console/access"
+	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 )
 
 // The two permissions of the control on a held action: the enterprise's groups carry them (access.Map). Only the ops role holds one.
@@ -64,30 +70,9 @@ type HeldSource interface {
 	Held(ctx context.Context, ref string) (HeldFacts, time.Time, bool, error)
 }
 
-// HeldDecision is what the console sends the core: the person from the verified session, the action, the version shown, the kind and the person's own words.
-type HeldDecision struct {
-	Subject  string
-	Ref      string
-	Version  string
-	Kind     string
-	Reason   string // empty for a re-check
-	Observed string // HAPPENED or DID_NOT_HAPPEN, for a recorded outcome only
-}
-
-// HeldAnswer is the core's clear answer to a decision. Recorded is true only when the core recorded it.
-type HeldAnswer struct {
-	Recorded bool
-	Code     string
-	Text     string
-}
-
-// HeldDecider sends one decision to the core, once. An error means the answer was not clear; the console never sends the decision again.
-type HeldDecider interface {
-	Decide(ctx context.Context, d HeldDecision) (HeldAnswer, error)
-}
-
 var (
 	holdPathRe    = regexp.MustCompile(`\A/console/v1/actions/(inv_[0-9A-Za-z]{2,32})/hold\z`)
+	holdStartRe   = regexp.MustCompile(`\A/console/v1/actions/(inv_[0-9A-Za-z]{2,32})/hold/start\z`)
 	holdVersionRe = regexp.MustCompile(`\A[A-Za-z0-9_-]{16,128}\z`)
 	heldStates    = []string{"NOT_COMMITTED", "NOT_SENT", "SENT_RESULT_UNKNOWN", "VERIFIED_HAPPENED", "VERIFIED_DID_NOT_HAPPEN"}
 	heldRefusals  = []string{"NOT_PERMITTED", "NOT_HELD", "STATE_CHANGED", "HOLD_EXPIRED", "NOT_ALLOWED", "ALREADY_DECIDED", "REASON_REFUSED", "UNAVAILABLE"}
@@ -97,7 +82,7 @@ const (
 	noPermissionText  = "Your account does not hold the permission this control needs."
 	notOfferedText    = "This control is not available for this action."
 	unavailableText   = "Noema could not take this decision. Nothing was changed."
-	reasonRefusedText = "Say why in your own words, in plain text without a long run of digits and within the length the enterprise allows."
+	reasonRefusedText = "The reason was not accepted. Say why in your own words, in plain text without a long run of digits and within the length the enterprise allows. Nothing was changed."
 	maxDecided        = 4096
 )
 
@@ -251,16 +236,61 @@ func (h *handler) reasonOK(s string) bool {
 	return !strings.ContainsFunc(s, unicode.IsControl)
 }
 
-func (h *handler) heldResult(w http.ResponseWriter, recorded bool, code, text string) {
-	res := map[string]any{"schema_version": "1.0", "result": "REFUSED", "code": code, "text": text}
-	if recorded {
-		res["result"], res["code"] = "RECORDED", nil
-	}
-	h.send(w, http.StatusOK, res, &contracts.ConsoleHeldResultV1{})
+// heldRefusalText is the console's own words for each way a decision can be refused, by code. The core's reasons are never shown: only a code of the closed set and these words.
+var heldRefusalText = map[string]string{
+	"NOT_PERMITTED":         noPermissionText,
+	"NOT_HELD":              "This action is not held now. Nothing was changed.",
+	"STATE_CHANGED":         "The hold changed after you opened it, so the decision was not accepted. Open it again to see the current state.",
+	"HOLD_EXPIRED":          "The hold ran out before your decision arrived. Nothing was changed.",
+	"NOT_ALLOWED":           "This decision is not open on this action. Nothing was changed.",
+	"ALREADY_DECIDED":       "A decision on this action was already recorded. Nothing was changed.",
+	"REASON_REFUSED":        reasonRefusedText,
+	"STEP_UP_REQUIRED":      "Your sign-in was not strong enough for this decision. Sign in again, then try again. Nothing was changed.",
+	"TOKEN_REPLAYED":        "That sign-in was already used. Nothing was changed. Try again.",
+	"TOKEN_NOT_FOR_REQUEST": "That sign-in is for another decision. Nothing was changed. Try again.",
+	"UNAVAILABLE":           unavailableText,
 }
 
-func (h *handler) heldDecide(w http.ResponseWriter, r *http.Request, ref string) {
-	s, _, ok := h.current(w, r)
+// heldRecordedText is what a recorded decision says. It claims only what the core did: it recorded the decision. An override sent nothing and a fresh Trust decision must follow (INV-03, INV-17); a recorded
+// outcome is the operator's own statement, never Noema's proof (INV-04).
+var heldRecordedText = map[string]string{
+	"OVERRIDE":       "Your override is recorded. Noema must decide again before anything is sent; this sent nothing.",
+	"REFUSE":         "Your refusal is recorded. Nothing was sent by this.",
+	"RECHECK":        "Your re-check is recorded. Nothing was sent by this.",
+	"RECORD_OUTCOME": "Your note is recorded as what you saw. It is your statement, not Noema's proof.",
+}
+
+// sendHeldResult answers the confirmation of a decision with console-held-result.v2: recorded, or refused with a code of the closed set and the console's words for it.
+func (h *handler) sendHeldResult(w http.ResponseWriter, a opsclient.HeldAnswer) {
+	res := map[string]any{"schema_version": "1.0", "result": "REFUSED", "code": nil, "text": ""}
+	if a.Decided {
+		text, known := heldRecordedText[a.Decision]
+		if !known {
+			text = "Your decision is recorded."
+		}
+		res["result"], res["text"] = "RECORDED", text
+	} else {
+		code := a.RefusedCode
+		text, known := heldRefusalText[code]
+		if !known || code == "" {
+			code, text = "UNAVAILABLE", unavailableText
+		}
+		res["code"], res["text"] = code, text
+	}
+	h.send(w, http.StatusOK, res, &contracts.ConsoleHeldResultV2{})
+}
+
+// heldStartResult answers the start of a decision with console-held-start.v1: where to send the browser, or a refusal in the console's words before any sign-in is asked for.
+func (h *handler) heldStartResult(w http.ResponseWriter, redirect string, fresh bool, code string) {
+	res := map[string]any{"schema_version": "1.0", "result": "REDIRECT", "redirect_to": redirect, "fresh_login": fresh, "refused": nil}
+	if code != "" {
+		res = map[string]any{"schema_version": "1.0", "result": "REFUSED", "redirect_to": nil, "fresh_login": false, "refused": map[string]any{"code": code, "text": heldRefusalText[code]}}
+	}
+	h.send(w, http.StatusOK, res, &contracts.ConsoleHeldStartV1{})
+}
+
+func (h *handler) heldStart(w http.ResponseWriter, r *http.Request, ref string) {
+	s, token, ok := h.current(w, r)
 	if !ok {
 		return
 	}
@@ -277,18 +307,18 @@ func (h *handler) heldDecide(w http.ResponseWriter, r *http.Request, ref string)
 		h.notFound(w)
 		return
 	}
-	need := PermissionHeldDecide
+	need, kind := PermissionHeldDecide, operatoraction.HeldDecide
 	if in.Decision == "OVERRIDE" {
-		need = PermissionHeldOverride
+		need, kind = PermissionHeldOverride, operatoraction.HeldOverride
 	}
 	if !slices.Contains(s.Permissions, need) {
-		h.heldResult(w, false, "NOT_PERMITTED", noPermissionText)
+		h.heldStartResult(w, "", false, "NOT_PERMITTED")
 		return
 	}
 	reason := ""
 	if in.Reason != nil {
 		if !h.reasonOK(*in.Reason) {
-			h.heldResult(w, false, "REASON_REFUSED", reasonRefusedText)
+			h.heldStartResult(w, "", false, "REASON_REFUSED")
 			return
 		}
 		reason = *in.Reason
@@ -299,89 +329,45 @@ func (h *handler) heldDecide(w http.ResponseWriter, r *http.Request, ref string)
 		return
 	}
 	if !found || f.Ref != ref || f.HoldReason == "" {
-		h.heldResult(w, false, "NOT_HELD", "This action is not held now.")
+		h.heldStartResult(w, "", false, "NOT_HELD")
 		return
 	}
 	if f.Version != in.HoldVersion {
-		h.heldResult(w, false, "STATE_CHANGED", "The hold changed after you opened it, so the decision was not accepted. Open it again to see the current state.")
+		h.heldStartResult(w, "", false, "STATE_CHANGED")
 		return
 	}
-	var offered *contracts.ConsoleHeldActionV1ControlsItem
+	offered := false
 	for _, c := range heldControls(s.Permissions, f) {
-		if string(c.Kind) == in.Decision {
-			offered = &c
-			break
-		}
+		offered = offered || (string(c.Kind) == in.Decision && c.Enabled)
 	}
-	if offered == nil || !offered.Enabled {
-		text := notOfferedText
-		if offered != nil && offered.DisabledReason != nil {
-			text = string(*offered.DisabledReason)
-		}
-		h.heldResult(w, false, "NOT_ALLOWED", text)
-		return
-	}
-	key := ref + "/" + in.HoldVersion
-	if !h.heldClaim(key + "/" + in.Decision) {
-		h.heldResult(w, false, "ALREADY_DECIDED", "A decision on this action is already being taken or was taken.")
+	if !offered {
+		h.heldStartResult(w, "", false, "NOT_ALLOWED")
 		return
 	}
 	observed := ""
 	if in.Observed != nil {
 		observed = *in.Observed
 	}
-	ans, err := h.c.HeldDecider.Decide(r.Context(), HeldDecision{Subject: s.Subject, Ref: ref, Version: in.HoldVersion, Kind: in.Decision, Reason: reason, Observed: observed})
-	if err != nil {
-		h.heldRelease(key+"/"+in.Decision, false)
-		h.c.Log.Warn("a held-action decision had no clear answer", "decision", in.Decision)
-		h.problem(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "We could not confirm the result. Look at the current state before you try again.", false)
+	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, actions.Start{Kind: kind, Held: &actions.HeldDecision{Ref: ref, Version: in.HoldVersion, Decision: in.Decision, Reason: reason, Observed: observed}})
+	if err != nil || st.RefusedCode != "" || st.RedirectTo == "" {
+		h.c.Log.Info("a held-action decision could not be started")
+		h.heldStartResult(w, "", false, "UNAVAILABLE")
 		return
 	}
-	h.heldRelease(key+"/"+in.Decision, ans.Recorded)
-	code, text := ans.Code, ans.Text
-	if !ans.Recorded && (!slices.Contains(heldRefusals, code) || code == "") {
-		code, text = "UNAVAILABLE", unavailableText
-	}
-	if !plainText(text) {
-		text = unavailableText
-	}
-	h.heldResult(w, ans.Recorded, code, text)
+	http.SetCookie(w, &http.Cookie{Name: actionCookieName, Value: st.CookieValue, Path: "/", MaxAge: h.cookie.loginMaxAge, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	h.heldStartResult(w, st.RedirectTo, st.Fresh, "")
 }
 
-// heldClaim takes the one place for a decision on one hold; it is refused when the same decision is in flight or was recorded. The core enforces the same once-only on its own exact-bound approval.
-func (h *handler) heldClaim(key string) bool {
-	h.heldMu.Lock()
-	defer h.heldMu.Unlock()
-	if h.heldBusy == nil {
-		h.heldBusy, h.heldDone = map[string]bool{}, map[string]bool{}
-	}
-	if h.heldBusy[key] || h.heldDone[key] {
-		return false
-	}
-	h.heldBusy[key] = true
-	return true
+// heldPermitted is true for an operator who holds a permission of the control on a held action: such a person may finish a decision they started even if they hold no other action.
+func heldPermitted(role access.Role, permissions []string) bool {
+	return role == access.Ops && (slices.Contains(permissions, PermissionHeldOverride) || slices.Contains(permissions, PermissionHeldDecide))
 }
 
-func (h *handler) heldRelease(key string, recorded bool) {
-	h.heldMu.Lock()
-	defer h.heldMu.Unlock()
-	delete(h.heldBusy, key)
-	if recorded {
-		if len(h.heldDone) >= maxDecided {
-			h.heldDone = map[string]bool{}
-		}
-		h.heldDone[key] = true
-	}
-}
-
-var errHeldConfig = errors.New("web: the held source, its decider, the held-reason bound and the actions screen are all given or none (the bound has no default)")
+var errHeldConfig = errors.New("web: the held source, the held-reason bound, the actions and the actions screen are all given or none (the bound has no default)")
 
 func heldConfigOK(c Config) error {
-	wired := []bool{c.Held != nil, c.HeldDecider != nil, c.HeldReasonMax > 0}
-	if slices.Contains(wired, true) && (slices.Contains(wired, false) || c.ActionItems == nil) {
-		return errHeldConfig
-	}
-	if c.HeldReasonMax < 0 {
+	wired := []bool{c.Held != nil, c.HeldReasonMax > 0}
+	if c.HeldReasonMax < 0 || (slices.Contains(wired, true) && (slices.Contains(wired, false) || c.ActionItems == nil || c.Actions == nil)) {
 		return errHeldConfig
 	}
 	return nil

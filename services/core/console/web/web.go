@@ -28,7 +28,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -103,10 +102,9 @@ type Config struct {
 	Analytics   read.FactsSource
 	Definitions *definitions.Set
 
-	// The control on a held action (UI-08, O9 of docs#485; A2381). Held, HeldDecider and HeldReasonMax are given together, with the actions screen, or none: without them the two routes are the one 404 (AGENT-16:
-	// nothing is guessed). HeldReasonMax is the most characters of the operator's reason: the enterprise's value, with no default in code.
+	// The control on a held action (UI-08, O9 of docs#485; A2305, A2381). Held and HeldReasonMax are given together, with the actions screen and the actions (the decision is taken after a step-up for it), or
+	// none: without them the routes are the one 404 (AGENT-16: nothing is guessed). HeldReasonMax is the most characters of the operator's reason: the enterprise's value, with no default in code.
 	Held          HeldSource
-	HeldDecider   HeldDecider
 	HeldReasonMax int
 }
 
@@ -129,10 +127,6 @@ type handler struct {
 	assets map[string]asset
 	pages  map[string]bool
 	cookie cookieAttrs
-
-	heldMu   sync.Mutex
-	heldBusy map[string]bool // decisions on a held action in flight
-	heldDone map[string]bool // decisions the core recorded, until the hold changes
 }
 
 type asset struct {
@@ -223,8 +217,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.actionItemList(w, r)
 	case r.Method == http.MethodGet && h.heldOn() && holdPathRe.MatchString(r.URL.Path):
 		h.heldOne(w, r, holdPathRe.FindStringSubmatch(r.URL.Path)[1])
-	case r.Method == http.MethodPost && h.heldOn() && holdPathRe.MatchString(r.URL.Path):
-		h.heldDecide(w, r, holdPathRe.FindStringSubmatch(r.URL.Path)[1])
+	case r.Method == http.MethodPost && h.heldOn() && holdStartRe.MatchString(r.URL.Path):
+		h.heldStart(w, r, holdStartRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.actionItemsOn() && actionPathRe.MatchString(r.URL.Path):
 		h.actionItemOne(w, r, actionPathRe.FindStringSubmatch(r.URL.Path)[1])
 	case r.Method == http.MethodGet && h.analyticsSide() && r.URL.Path == "/console/v1/dashboard":
