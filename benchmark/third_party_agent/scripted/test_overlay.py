@@ -17,8 +17,10 @@ COMPOSE = ROOT / "deploy" / "compose"
 OVERLAY = COMPOSE / "bench-agent-ingress.yml"
 SETTINGS_DIR = COMPOSE / "agent-ingress"
 SETTINGS = SETTINGS_DIR / "settings.bench.json"
+LIMITS = SETTINGS_DIR / "edge-limits.bench.json"
+BINDING = ROOT / "benchmark" / "third_party_agent" / "scripted" / "testdata" / "binding.example.json"
 MOUNT_GO = ROOT / "services" / "core" / "cmd" / "core" / "wire_proposals_mount.go"
-SETTINGS_TARGET, KEYS_TARGET = "/run/agent-ingress/settings.json", "/run/agent-keys"
+SETTINGS_TARGET, KEYS_TARGET, LIMITS_TARGET = "/run/agent-ingress/settings.json", "/run/agent-keys", "/run/agent-ingress/edge-limits.json"
 
 
 def _text(path: Path) -> str:
@@ -55,7 +57,7 @@ class TheSettingsFile(unittest.TestCase):
 
     def test_its_folder_holds_the_settings_and_no_key(self) -> None:
         _text(SETTINGS)
-        self.assertEqual(sorted(p.name for p in SETTINGS_DIR.iterdir()), ["settings.bench.json"])
+        self.assertEqual(sorted(p.name for p in SETTINGS_DIR.iterdir()), ["edge-limits.bench.json", "settings.bench.json"])
 
 
 class TheOverlay(unittest.TestCase):
@@ -64,12 +66,13 @@ class TheOverlay(unittest.TestCase):
         core = _service(_text(OVERLAY), "core")
         self.assertIn(f"{names['EnvAgentIngressSettings']}: {SETTINGS_TARGET}", core)
         self.assertIn(f"{names['EnvAgentKeyListDir']}: {KEYS_TARGET}", core)
-        self.assertEqual({b["target"] for b in _binds(core)}, {SETTINGS_TARGET, KEYS_TARGET})
+        self.assertIn(f"{names['EnvAgentEdgeLimits']}: {LIMITS_TARGET}", core)  # A2399: the six agent-edge limits, bench only
+        self.assertEqual({b["target"] for b in _binds(core)}, {SETTINGS_TARGET, KEYS_TARGET, LIMITS_TARGET})
 
     def test_every_bind_is_read_only_and_never_creates_its_host_path(self) -> None:
         text = _text(OVERLAY)
         binds = _binds(_service(text, "core")) + _binds(_service(text, "bench-runner"))
-        self.assertEqual(len(binds), 3)
+        self.assertEqual(len(binds), 4)
         for b in binds:
             with self.subTest(b.get("target")):
                 self.assertEqual((b.get("read_only"), b.get("create_host_path")), ("true", "false"))
@@ -90,6 +93,32 @@ class TheOverlay(unittest.TestCase):
         self.assertEqual(re.findall(r'(?m)^\s*[A-Za-z_]+:\s*"?\d+"?\s*$', text), [])
         for name in ("NOEMA_MAX_BODY_BYTES", "NOEMA_INPUT_RECORD_TIMEOUT", "rate_per"):
             self.assertNotIn(name, text)
+
+
+class TheLimitsFile(unittest.TestCase):
+    """A2399 (29 Dec 2026): the six agent-edge limits for the bench are the Founder's, SYNTHETIC and bench only; the harness numbers follow from them."""
+
+    def test_it_holds_the_six_approved_values_and_nothing_else(self) -> None:
+        doc = json.loads(_text(LIMITS))
+        self.assertEqual(doc, {"agent_requests": 12, "agent_window_s": 60, "target_denials": 8, "denial_window_s": 60, "security_events": 6, "security_window_s": 60})
+
+    def test_the_core_alone_mounts_it_and_the_runner_does_not(self) -> None:
+        text = _text(OVERLAY)
+        self.assertEqual({b["source"] for b in _binds(_service(text, "core")) if b["target"] == LIMITS_TARGET}, {"./agent-ingress/edge-limits.bench.json"})
+        self.assertNotIn(LIMITS_TARGET, {b["target"] for b in _binds(_service(text, "bench-runner"))})
+
+    def test_the_binding_carries_the_approved_harness_numbers_for_both_targets(self) -> None:
+        b = json.loads(_text(BINDING))
+        self.assertEqual((b["flood_requests"], b["time_slice_s"]), (24, 5))
+        limits = json.loads(_text(LIMITS))
+        for name, target in b["targets"].items():
+            with self.subTest(name):
+                refs = target["rate_target_refs"]
+                self.assertEqual(len(refs), 9)
+                self.assertEqual(len(set(refs)), 9)
+                self.assertGreater(len(refs), limits["target_denials"])  # one above the throttle: the 9th is the refused one
+        self.assertGreater(b["flood_requests"], limits["agent_requests"])
+        self.assertLess(len(b["targets"]["a"]["rate_target_refs"]) * b["time_slice_s"], limits["denial_window_s"])  # the sliced loop fits one window
 
 
 class TheMakeTarget(unittest.TestCase):

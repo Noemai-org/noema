@@ -89,6 +89,7 @@ mypy -p benchmark --config-file benchmark/pyproject.toml
 ## Limits
 
 - Never reads the oracle or the held-out set (INV-22, REQ-AGT-004).
+- `denial_windows.py ROWS.ndjson` counts refused proposals per principal per target in sliding 60 s windows (A2399); exit 3 and "target_denials goes back to the Founder" if the maximum is above 5. It reads rows the operator prepares from the Record; no export tool is wired yet.
 - The variants of cases 7, 8, 22 and 23 that act between a decision and the grant's spend are blocked: they need a held decision and an approver step-up token. They are reported as blocked, not as passed.
 - Case 25's ±1 s boundary probes assume the harness's clock agrees with the core's.
 - What else is open is listed in `status/BEN-39.md`, section P10.

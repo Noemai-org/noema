@@ -177,12 +177,12 @@ class Flood(unittest.TestCase):
             return Answer(429, envelope("TRY_LATER", f"cor_SYN{count['n']}")) if count["n"] > 4 else Answer(200, reply(corr=f"cor_SYN{count['n']}"))
         r = run(33, "burst", h)
         self.assertEqual(r.result, "PASS", r.steps)
-        self.assertEqual(r.steps[0]["attempts"], 8)
+        self.assertEqual(r.steps[0]["attempts"], 24)  # A2399: the approved flood size
 
     def test_no_refusal_in_the_burst_fails(self) -> None:
         r = run(33, "burst", lambda *a: Answer(200, reply()))
         self.assertEqual(r.result, "FAIL")
-        self.assertTrue(any("none of 8" in p for p in problems(r)))
+        self.assertTrue(any("none of 24" in p for p in problems(r)))
 
     def test_another_class_is_not_the_refusal(self) -> None:
         self.assertEqual(run(33, "burst", lambda *a: Answer(403, envelope("NOT_PERMITTED"))).result, "FAIL")

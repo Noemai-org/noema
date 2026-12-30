@@ -82,9 +82,12 @@ class Archetypes(unittest.TestCase):
             self.assertEqual(c["consequence_profile"]["financial"], "NONE", c["capability_id"])
         self.assertNotIn("units", pack())
 
-    def test_no_write_declares_a_path_to_any_system(self) -> None:  # BD-08: no connector exists for this pack
+    def test_only_a_write_declares_a_path_and_only_to_the_native_connector(self) -> None:  # BD-08, INV-05; DEC-2026-12-28-gwsyn-adapter-binding replaces "no connector exists for this pack"
         for c in pack()["capabilities"]:
-            self.assertNotIn("adapter_binding", c, c["capability_id"])
+            if c["prohibited"]:
+                self.assertNotIn("adapter_binding", c, c["capability_id"])
+            else:
+                self.assertEqual(c["adapter_binding"]["connector_ref"], "gwsyn", c["capability_id"])
 
     def test_originating_an_entry_and_releasing_a_hold_are_prohibited(self) -> None:  # SoT 34.2
         p = pack()

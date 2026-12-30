@@ -90,7 +90,7 @@ func NewConfirmationPath(d ConfirmationDeps) (ConfirmationPath, error) {
 
 func validRequirement(r string) bool {
 	switch {
-	case r == "SELF", r == "MAKER_CHECKER":
+	case r == confirm.RequirementSelf, r == "MAKER_CHECKER":
 		return true
 	case strings.HasPrefix(r, "ROLE:"):
 		return len(r) > len("ROLE:")

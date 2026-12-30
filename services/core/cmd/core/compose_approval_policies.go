@@ -95,7 +95,7 @@ func packApprovalPolicy(paths []string, pack []byte, files map[string][]byte) ([
 		}
 		document = p
 	}
-	pol, err := confirm.LoadEvidencePolicy(files, document, head.PackID)
+	pol, err := confirm.LoadEvidencePolicy(files, document, head.PackID, approvalAgeSchemaMaxSeconds)
 	if err != nil {
 		return nil, confirm.EvidencePolicy{}, fmt.Errorf("cmd/core: the pack's approval-evidence document: %w", err)
 	}
@@ -105,3 +105,6 @@ func packApprovalPolicy(paths []string, pack []byte, files map[string][]byte) ([
 	}
 	return caps, pol, nil
 }
+
+// approvalAgeSchemaMaxSeconds is the maximum that `packs/schemas/approval_evidence.v1.json` states for max_age_seconds (a test compares it with the schema file). It is the schema's bound, not a limit set here (AGENT-16).
+const approvalAgeSchemaMaxSeconds int64 = 86400

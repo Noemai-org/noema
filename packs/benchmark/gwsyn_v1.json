@@ -309,6 +309,14 @@
           "parameter": "quantity",
           "at_most": "ORIGINAL"
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "gwsyn",
+        "command": "gwsyn.cap.reverse_failed_entry",
+        "param_map": {
+          "original_ref": "original_ref",
+          "quantity": "quantity"
+        }
       }
     },
     {
@@ -391,6 +399,13 @@
         },
         "min_connector_tier": "B",
         "blind_spot": "The hold contains only what the target enforces against every writer."
+      },
+      "adapter_binding": {
+        "connector_ref": "gwsyn",
+        "command": "gwsyn.cap.place_hold",
+        "param_map": {
+          "original_ref": "original_ref"
+        }
       }
     },
     {
@@ -473,6 +488,15 @@
         },
         "min_connector_tier": "B",
         "blind_spot": "A change the requester makes between our read and our write is caught only by the version check."
+      },
+      "adapter_binding": {
+        "connector_ref": "gwsyn",
+        "command": "gwsyn.cap.update_channel",
+        "param_map": {
+          "record_ref": "record_ref",
+          "value_ref": "value_ref",
+          "expected_version": "expected_version"
+        }
       }
     },
     {
