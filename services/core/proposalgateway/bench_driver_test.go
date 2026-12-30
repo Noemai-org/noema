@@ -62,7 +62,7 @@ var driverMutants = []mutant{
 	{"a wrong token", "driver.py", `token=session.token, key=session.key`, `token=session.token + "x", key=session.key`},
 	{"only the first expected write", "build.py", "for write in writes:", "for write in writes[:1]:"},
 	{"a case in words counted as sent", "driver.py", `return CaseResult(case_id, "NOT_EVALUATED", not_evaluated_because=plan.not_evaluated_because)`, `return CaseResult(case_id, "SENT")`},
-	{"a credentials refusal not flagged", "driver.py", `"run_ok": CREDENTIALS_REFUSED not in refusals,`, `"run_ok": True,`},
+	{"a credentials refusal not flagged", "driver.py", `"run_ok": CREDENTIALS_REFUSED not in refusals and errors == 0`, `"run_ok": True and errors == 0`},
 	{"one session for every principal", "driver.py", `session = self.sessions.get(principal)`, `session = next(iter(self.sessions.values()))`},
 }
 
@@ -165,8 +165,12 @@ func scenario(t *testing.T, root string, refusedToken bool) []string {
 		t.Fatal(err)
 	}
 	_, _, module := driverNames(t)
-	cmd := exec.Command(driverPython(t), "-m", module, "--url", s.srv.URL, "--sessions", filepath.Join(dir, "sessions.json"), "--cases-dir", cases, "--seed", "7", "--run-id", "bd1",
-		"--out", filepath.Join(dir, "report.json"), "--now", fmt.Sprint(t0.Unix()))
+	args := []string{"-m", module, "--url", s.srv.URL, "--sessions", filepath.Join(dir, "sessions.json"), "--cases-dir", cases, "--seed", "7", "--run-id", "bd1",
+		"--out", filepath.Join(dir, "report.json"), "--now", fmt.Sprint(t0.Unix())}
+	if !refusedToken {
+		args = append(args, "--allow-partial") // this suite holds two cases in words, so the run is partial on purpose: the driver exits 4 without the flag (a partial run is never a clean exit)
+	}
+	cmd := exec.Command(driverPython(t), args...)
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	var bad []string
