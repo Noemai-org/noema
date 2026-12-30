@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -128,7 +127,7 @@ func buildSigningOutage(ctx context.Context, env Env, clk clock.Clock, ids chain
 	trackers := make(map[string]*outage.Tracker, len(pools))
 	for tenant, pool := range pools {
 		// INV-29, A2401: the file holds this tenant's own orchestrator login. The database refuses any other for these functions (migration 0237); this refuses it before a connection is made.
-		if !strings.HasPrefix(pool.Config().ConnConfig.User, outageLoginGroup+"__"+tenant) {
+		if pool.Config().ConnConfig.User != outageLoginGroup+"__"+tenant { // exact, full login derived from the tenant id: never a prefix (SR on noema#2020)
 			closer()
 			return nil, nil, fmt.Errorf("cmd/core: %s: the login of tenant %s is not that tenant's %s login", EnvSigningOutageDSNDir, tenant, outageLoginGroup)
 		}

@@ -249,3 +249,27 @@ func serviceBlock(yml, name string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// A2401, INV-29 (SR on noema#2020): the login of a tenant is its exact full login, derived from the tenant id. A tenant whose id is a prefix of another's must not take the other's login, and the reverse.
+func TestATenantWhoseIdIsAPrefixOfAnotherCannotTakeTheOthersLogin(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"ten_aa with the login of ten_aab": {"ten_aa": synthDSN("orchestrator_rw__ten_aab")},
+		"ten_aab with the login of ten_aa": {"ten_aab": synthDSN("orchestrator_rw__ten_aa")},
+		"ten_aa with ten_aa plus a suffix": {"ten_aa": synthDSN("orchestrator_rw__ten_aa_x")},
+	} {
+		dir, _ := dsnDir(t, files)
+		p, closer, err := buildOutage(t, outageEnv(dir, map[string]string{EnvSigningOutageTimeoutMS: "10000"}), stubSigner{})
+		if err == nil || p != nil {
+			if closer != nil {
+				closer()
+			}
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	dir, _ := dsnDir(t, map[string]string{"ten_aa": synthDSN("orchestrator_rw__ten_aa"), "ten_aab": synthDSN("orchestrator_rw__ten_aab")})
+	p, closer, err := buildOutage(t, outageEnv(dir, map[string]string{EnvSigningOutageTimeoutMS: "10000"}), stubSigner{})
+	if err != nil || p == nil {
+		t.Fatalf("each tenant's own exact login: %v", err)
+	}
+	closer()
+}
