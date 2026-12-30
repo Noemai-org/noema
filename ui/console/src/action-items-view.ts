@@ -4,17 +4,19 @@
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { EMPTY_QUERY, loadActionItem, loadActionItems, STATUSES, statusText, type ActionItemDetail, type ActionItem, type ActionItemList, type ActionItemQuery, type Stage } from "./action-items.js";
 import { clockTime } from "./session.js";
+import { HeldPanel } from "./held-view.js";
 
-type Props = { f: typeof fetch; refreshSeconds: number; refreshKey: number };
+type Props = { f: typeof fetch; csrf: string; refreshSeconds: number; refreshKey: number };
 
 const STAGE_WORDS: Record<Stage["kind"], string> = { REQUEST: "Request", UNDERSTANDING: "Understanding", EVIDENCE: "Evidence", DECISION: "Decision", APPROVAL: "Approval", GRANT: "Permission to act", ACTION: "Action", OUTCOME: "Outcome", PROOF: "Proof" };
 const STATE_WORDS: Record<Stage["state"], string> = { DONE: "Done", NOT_REACHED: "Not reached", NOT_APPLICABLE: "Not needed", UNKNOWN: "Not known", FAILED: "Did not succeed" };
 const STATE_MARK: Record<Stage["state"], string> = { DONE: "✓", NOT_REACHED: "–", NOT_APPLICABLE: "–", UNKNOWN: "?", FAILED: "✕" };
 
-function Timeline({ c, onClose }: { c: ActionItemDetail; onClose: () => void }) {
+function Timeline({ c, f, csrf, onClose, onDone }: { c: ActionItemDetail; f: typeof fetch; csrf: string; onClose: () => void; onDone: () => void }) {
   return h("section", { className: "console-capability", "aria-labelledby": "action-title" },
     h("h2", { id: "action-title" }, "One action"),
     h("p", null, h("span", { className: `console-state console-state-${c.status === "OUTCOME_UNKNOWN" ? "unknown" : "other"}` }, c.statusText)),
+    h(HeldPanel, { f, csrf, actionRef: c.ref, onDone }),
     h("ol", { className: "console-stages" }, c.stages.map((s) => h("li", { key: s.kind, className: `console-stage console-stage-${s.state.toLowerCase()}` },
       h("p", null, h("span", { "aria-hidden": "true" }, `${STATE_MARK[s.state]} `), h("strong", null, STAGE_WORDS[s.kind]), `: ${STATE_WORDS[s.state]}`, s.at ? `, ${clockTime(s.at)}` : ""),
       h("p", { className: "console-sub" }, s.text),
@@ -24,7 +26,7 @@ function Timeline({ c, onClose }: { c: ActionItemDetail; onClose: () => void }) 
     h("button", { type: "button", onClick: onClose }, "Close"));
 }
 
-export function ActionItems({ f, refreshSeconds, refreshKey }: Props) {
+export function ActionItems({ f, csrf, refreshSeconds, refreshKey }: Props) {
   const [q, setQ] = useState<ActionItemQuery>(EMPTY_QUERY);
   const [applied, setApplied] = useState<ActionItemQuery>(EMPTY_QUERY);
   const [list, setList] = useState<ActionItemList | undefined>();
@@ -104,5 +106,5 @@ export function ActionItems({ f, refreshSeconds, refreshKey }: Props) {
     form, body,
     one ? (one.status === "loading" ? h("p", null, "Loading the action")
       : one.status === "failed" ? h("section", { className: "console-empty" }, h("p", { role: "alert" }, "The action could not be shown."), h("button", { type: "button", onClick: () => setOne(undefined) }, "Close"))
-        : h(Timeline, { c: one.c, onClose: () => setOne(undefined) })) : null);
+        : h(Timeline, { c: one.c, f, csrf, onClose: () => setOne(undefined), onDone: () => { open(one.c.ref); void load(false); } })) : null);
 }

@@ -80,7 +80,7 @@ function Body({ s, path, f, csrf, refreshKey }: { s: Session; path: string; f: t
   if (screen === "handoffs") return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), refreshKey });
   if (screen === "health") return h(HealthScreen, { f, refreshSeconds: s.refreshSeconds, refreshKey });
   if (screen === "approvals") return h(Approvals, { f, csrf, refreshSeconds: s.refreshSeconds, canAnswer: s.actions.includes("approval.answer"), refreshKey });
-  if (screen === "actions") return h(ActionItems, { f, refreshSeconds: s.refreshSeconds, refreshKey });
+  if (screen === "actions") return h(ActionItems, { f, csrf, refreshSeconds: s.refreshSeconds, refreshKey });
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
 }
