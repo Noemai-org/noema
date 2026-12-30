@@ -229,6 +229,16 @@ The model service's compile answer, `{intent_object, canonical_input}`, has no s
 - **Migration note.** Nothing that validated before stops validating: no schema or fixture uses the three words, and the Decision Record's `reason_codes` is an array of core or pack codes, so an old record is still valid. A consumer with its own copy of the closed list (a switch on `CoreReasonCode`) must add the three; the core's is `decide.coreCodes`. Packs may not reuse a core code (`packcheck`): no shipped pack holds the three. Regenerated: the Go, Pydantic and TypeScript models.
 - **Tests.** The Go test above; a valid fixture for each of the three (`contracts/fixtures/valid/enums/`).
 
+## enums.v6, one core reason code added: EVALUATION_FAILED (OUT-04; A2315, OD-P-326; REQ-TRU-010, REQ-STM-001; AGENT-15)
+
+Date: 2026-12-27.
+
+- **What changed.** A new `enums.v6.json` is `enums.v5.json` with `EVALUATION_FAILED` added at the end of `CoreReasonCode` (24 codes become 25 with v5's one). It is the one reason of the ESCALATE that Trust records for an action whose evaluation kept failing. `enums.v1` to `enums.v5` are not edited (AGENT-15; a first version of this change edited v1 to v4 in place and was withdrawn).
+- **Who reads it.** A new `decision-record.v4` (v3 with major 4) reads the list of v6; `decision-record.v2` and `v3` are not edited and still read v5 (ruling of 28 Dec 2026, AGENT-15; the first form of this change edited them in place). No Record event payload does: no rule is applied to a failed evaluation, so no POLICY_EVALUATED is written for it.
+- **Migration note.** See the note in `INVENTORY.md`. Nothing that validated before stops validating, and no database migration is needed. A reader built before this change refuses a decision that carries the code.
+- **Pack text.** None is needed: a pack says nothing about a core code. A person's sentence for the new reason is the pack owner's to add, in a pull request of its own.
+- **Tests.** `tools/contracts/test_a2315_enums_v6.py`; `TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList` (25 codes); the pin tests of v1 to v5 keep their digests with no exception.
+
 ## enums.v1, one core reason code added: ROUNDS_EXHAUSTED; common.v1, SlotName has a maximum length (ruling A814 items 2 and 4, interim, relayed; both Founders)
 
 - **What changed.** `CoreReasonCode` gains `ROUNDS_EXHAUSTED` (additive, so the file stays `enums.v1.json`; the list goes from 22 to 23). It is the reason of the ESCALATE that Trust reaches when a slot has been asked about the most times it may be (`MaxClarificationRounds`, PERD 18: "Maximum 2 rounds per slot reached: ESCALATE (handoff)"); the PERD names the outcome and no code, so the code is new (A814 item 2). `common.v1.json#/$defs/SlotName` gains `maxLength: 64` (A814 item 4). This is a deliberate in-place edit of an earlier-version file, like noema#543 (A203): the pin of `common.v1.json` in `tools/contracts/test_intent_object_v3.py` (the test that earlier versions were not edited) moves to the new hash in the same PR, with a comment naming both edits. No other pin changes.
