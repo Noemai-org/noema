@@ -6,6 +6,7 @@ package outcomee2e_test
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -423,6 +424,10 @@ func provision(t testing.TB, operator, exec *pgxpool.Pool, step controller.PlanS
 	defer cancel()
 	dir := t.TempDir()
 	qring := sigtest.NewRing(t, "outcome-e2e-qualification", "qualification.ed25519.1") // SYNTHETIC Ed25519 key of the identity `qualification` (A2010); the HMAC ring it replaces is gone
+	// The crash matrix's child process loads the verifying key from this directory (qualsig.Load): the public key of the ring, as the keydir format names it (`qualification.ed25519.<N>.pub`, 64 hex).
+	if err := os.WriteFile(filepath.Join(dir, "qualification.ed25519.1.pub"), []byte(hex.EncodeToString(qring.Public("qualification.ed25519.1"))+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	signer, err := sign.New(qring, qring.Public("qualification.ed25519.1"))
 	if err != nil {
 		t.Fatal(err)
