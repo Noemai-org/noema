@@ -23,6 +23,8 @@ This file describes what was built. It never defines architecture, requirements 
 | `outcome/predicate` | Loads a pack's descriptors, variables and outcome definitions and type-checks every success predicate (`internal/predicate`) | REQ-VER-002 | PERD §29.2 |
 | `outcome/store` | Postgres `verifier.Store` as `outcome_rw`: loads the receipt, stores verdict, RecoveryRequest, watch, Record events and outbox event in one transaction | REQ-VER-001, REQ-VER-003, REQ-VER-004, REQ-AUD-001 | PERD §29, §32.4 |
 | `adapters/outcome_e2e` | US-06, US-16 and EC-E03 end to end against the real mock-ledger, with the test-only control client | REQ-VER-001, REQ-RCV-002 | DEC-2026-10-26 Amendment 1 |
+| `trust/held`, `trust/held/heldstore` | The stored hold of an action and what an operator's one decision on it may be (UI-08, O9 of docs#485): a hold whose result is unknown takes only a re-check and a recorded outcome, never an override or a refusal; every other hold takes only an override or a refusal; void on another version or after the expiry; once; maker-checker; the bound of the operator's words has no default. Pure (`held`) and Trust's own insert-only store (`heldstore`, migration 0243). An override is never a bypass: Trust decides afresh | REQ-TRU-017, REQ-TRU-007, REQ-SEC-004; INV-03, INV-07, INV-12, INV-17; AGENT-16 | O9 of docs#485; status/UI-08.md |
+| `console/read` (`HoldOf`), `console/web` (`NewHeldSource`) | The console's read of one action's hold through `console_held_t` (the console holds no table privilege) and the controls the page may draw from the stored state, the expiry and the decision already taken | REQ-UI-003, REQ-SEC-004; INV-07, INV-12 | O9 of docs#485; status/UI-08.md |
 
 ## How a verdict is made (OUT-01)
 
