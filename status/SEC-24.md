@@ -200,3 +200,7 @@ A lapsed custody; a key at exactly the ceiling and one second past it, through t
 ## Pre-work for the next agent
 - Exact next step: read CI at this head and fix any red at its root; then compose the start-up reader for the key-service settings document.
 - Do not touch: the branches of [#2018](https://github.com/Noemai-org/noema/pull/2018) and [#2019](https://github.com/Noemai-org/noema/pull/2019).
+
+# Session 2026-12-30 · SEC-24 (IO, red cleared)
+
+arch-lint was red at head 5e0f93f77: [clock] two custody tests called time.Now outside platform/clock (INV-21). Both now read the time through clock.System. Nothing else changed. Merged the base branch (one commit) into this branch.
