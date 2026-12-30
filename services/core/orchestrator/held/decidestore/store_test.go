@@ -329,7 +329,7 @@ func TestTheRecordComesFirst(t *testing.T) { // EC-E16: if the append fails noth
 func TestTheDatabaseRefusesWhatTheStoreWouldNotWrite(t *testing.T) {
 	w := newWorld(t)
 	v := w.hold(tenantA, "one", held.SentResultUnknown, nil)
-	app := &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil), Signers: recordsig.All(t, w.admin, "decidestore-forge", nil)}
+	app := w.store.Appender
 	sum := sha256.Sum256([]byte(words))
 	var evidence string
 	if err := w.admin.QueryRow(ctx(t), `SELECT held_evidence_hash(hold_reason, evidence) FROM held_action WHERE hold_ref = 'hld_one'`).Scan(&evidence); err != nil {

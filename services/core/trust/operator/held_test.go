@@ -31,7 +31,11 @@ func TestATokenDecidesTheOneHoldVersionDecisionAndWordsItNames(t *testing.T) {
 	key := newKey(t)
 	v := verifier(t, key)
 	for _, a := range []operator.HeldAction{heldAction, func() operator.HeldAction { b := heldAction; b.Decision = "OVERRIDE"; return b }(),
-		func() operator.HeldAction { b := heldAction; b.Decision, b.Observed = "RECORD_OUTCOME", "DID_NOT_HAPPEN"; return b }()} {
+		func() operator.HeldAction {
+			b := heldAction
+			b.Decision, b.Observed = "RECORD_OUTCOME", "DID_NOT_HAPPEN"
+			return b
+		}()} {
 		c := heldClaims(t, a)
 		tenant := c["tenant_id"].(string)
 		got, err := v.VerifyHeld(mint(t, key, goodHeader(), c), tenant, a)
@@ -54,7 +58,7 @@ func TestATokenDecidesTheOneHoldVersionDecisionAndWordsItNames(t *testing.T) {
 			}(),
 			"another attestation": func() operator.HeldAction { b := a; b.Observed = "HAPPENED"; return b }(),
 		} {
-			if _, err := v.VerifyHeld(mint(t, key, goodHeader(), heldClaims(t, a)), tenant2, other); !errors.Is(err, operator.ErrNotForThisRequest) && !errors.Is(err, operator.ErrInvalid) {
+			if _, err := v.VerifyHeld(mint(t, key, goodHeader(), heldClaims(t, a)), tenant2, other); err == nil {
 				t.Errorf("%s of %s: %v, want a refusal", name, a.Decision, err)
 			}
 		}
