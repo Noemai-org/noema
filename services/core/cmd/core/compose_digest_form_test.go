@@ -12,9 +12,8 @@ import (
 
 func TestEverySiteThatBuildsAControllerOrAVerifierSetsTheFormFromItsSigner(t *testing.T) {
 	for file, want := range map[string]string{
-		"execution_side.go":    "ReceiptDigestForm: signer.HasManagedBackend(parts.Receipts)",
-		"wire_worker_ports.go": "ReceiptDigestForm: signer.HasManagedBackend(d.Receipts)",
-		"compose_verifier.go":  "VerdictDigestForm: signer.HasManagedBackend(ring)",
+		"execution_side.go":   "ReceiptDigestForm: signer.HasManagedBackend(parts.Receipts)",
+		"compose_verifier.go": "VerdictDigestForm: signer.HasManagedBackend(ring)",
 	} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
@@ -22,6 +21,27 @@ func TestEverySiteThatBuildsAControllerOrAVerifierSetsTheFormFromItsSigner(t *te
 		}
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s does not set the digest form from the composed signer (%q)", file, want)
+		}
+	}
+	// A site that builds a Controller or a Verifier in any other non-test file of the composition must also set the form: wire_worker_ports.go was retired with the case system (EXE-16, A2309), so the guard
+	// follows the code and no longer names a file that is gone.
+	files, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(raw)
+		if (strings.Contains(src, "controller.Controller{") && !strings.Contains(src, "ReceiptDigestForm:")) ||
+			(strings.Contains(src, "outcomeverifier.Config{") && !strings.Contains(src, "VerdictDigestForm:")) {
+			t.Errorf("%s builds a Controller or a Verifier without setting the digest form", name)
 		}
 	}
 }
