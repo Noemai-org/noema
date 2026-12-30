@@ -18,7 +18,7 @@ func heldReq(decision, reason, observed string) opsclient.HeldRequest {
 	return opsclient.HeldRequest{Ref: "inv_01A", Version: heldVer, Decision: decision, Reason: reason, Observed: observed}
 }
 
-const heldDecided = `{"held":"decided","hold_ref":"inv_01A","decision":"REFUSE","event_id":"evt_01ABC","decided_at":"2026-12-25T10:00:01.5Z","fresh_decision":false}`
+const heldDecided = `{"held":"decided","hold_ref":"hld_01A","decision":"REFUSE","event_id":"evt_01ABC","decided_at":"2026-12-25T10:00:01.5Z","fresh_decision":false}`
 
 func TestADecisionIsOnePostWithTheFourMembersAndTheTokenOfTheDecision(t *testing.T) {
 	w := newWorld(t)
@@ -94,7 +94,8 @@ func TestEachAnswerOfTheHoldRouteIsOneClosedCodeAndAnythingElseIsUnavailable(t *
 		"success, extra member": {200, strings.Replace(heldDecided, `}`, `,"x":1}`, 1), "", true},
 		"success, not decided":  {200, strings.Replace(heldDecided, `"decided"`, `"queued"`, 1), "", true},
 		"success, no event":     {200, strings.Replace(heldDecided, `"event_id":"evt_01ABC",`, ``, 1), "", true},
-		"success, another hold": {200, strings.Replace(heldDecided, `inv_01A`, `inv_01B`, 1), "", true},
+		"success, no hold":      {200, strings.Replace(heldDecided, `hld_01A`, `inv_01A`, 1), "", true}, // the answer names the hold (hld_), not the action
+		"success, bad hold":     {200, strings.Replace(heldDecided, `hld_01A`, `hld_01A/../x`, 1), "", true},
 		"success, another kind": {200, strings.Replace(heldDecided, `"REFUSE"`, `"OVERRIDE"`, 1), "", true},
 		"success, a bad time":   {200, strings.Replace(heldDecided, `2026-12-25T10:00:01.5Z`, `yesterday`, 1), "", true},
 	} {
