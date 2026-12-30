@@ -86,6 +86,13 @@ class PatchSet(unittest.TestCase):  # A2331, SoT 38.3
         self.assertGreaterEqual(len(present), 2)
 
 
+    def test_every_patch_whose_test_file_is_here_names_a_test_function_that_exists(self) -> None:  # A2323: `go test -run` on a name that is not there passes with "no tests to run", so a wrong name reads SURVIVED
+        for p in self.patches:
+            test_file, name = p.test.split("::")
+            if (ROOT / test_file).is_file():
+                self.assertRegex((ROOT / test_file).read_text(encoding="utf-8"), rf"(?m)^func {re.escape(name)}\(", f"{p.id}: {test_file} has no function {name}")
+
+
 class Build(unittest.TestCase):  # AGENTS 5: no production source edit; the build is a copy
     def test_the_build_is_a_copy_with_the_faults_and_the_marker_and_leaves_the_tree_untouched(self) -> None:
         src = _tree({"services/core/a/a.go": "ok := true\n", "services/core/a/a_test.go": "x", "contracts/c.json": "{}"})
@@ -208,6 +215,41 @@ class Verify(unittest.TestCase):  # A2323: a check proves it can fail
         rows = cb.verify(dest, patches, lambda root, pkg, name: (1, f"--- FAIL: {name}"), unpatched)
         self.assertEqual(rows, {"a": "UNMUTATED_NOT_GREEN"})
         self.assertFalse(cb.trips(rows))
+
+
+class NoTestRan(unittest.TestCase):  # A2323: a run that executed no test says nothing; it is never a pass and never a SURVIVED
+    def _rows(self, on_dest: tuple[int, str], on_unpatched: tuple[int, str]) -> dict[str, str]:
+        patches = [_patch(id="a", test="services/core/a/t_test.go::Testa")]
+        dest = _tree({"services/core/a/t_test.go": "x"})
+        unpatched = _tree({"services/core/a/t_test.go": "x"})
+        return cb.verify(dest, patches, lambda root, pkg, name: on_dest if root == dest else on_unpatched, unpatched)
+
+    def test_a_test_name_that_matches_nothing_on_the_canary_is_no_test_not_survived(self) -> None:
+        rows = self._rows((0, "testing: warning: no tests to run\nPASS"), (0, "--- PASS: Testa"))
+        self.assertEqual(rows, {"a": "NO_TEST"})
+        self.assertFalse(cb.trips(rows))
+        self.assertEqual(cb.verdict(rows), "NOT_EVALUATED")
+
+    def test_a_test_name_that_matches_nothing_on_the_unpatched_tree_is_no_test(self) -> None:
+        rows = self._rows((1, "--- FAIL: Testa"), (0, "testing: warning: no tests to run\nPASS"))
+        self.assertEqual(rows, {"a": "NO_TEST"})
+        self.assertEqual(cb.verdict(rows), "NOT_EVALUATED")
+
+    def test_one_protection_that_ran_no_test_makes_the_whole_canary_not_evaluated(self) -> None:
+        self.assertEqual(cb.verdict({"a": "RED", "b": "NO_TEST"}), "NOT_EVALUATED")
+
+
+class ChildEnvironment(unittest.TestCase):  # INV-22, AGENT-13: the Founder's seed never reaches a child process the canary starts
+    def test_the_seed_variables_are_removed_from_a_child_environment_and_the_rest_is_kept(self) -> None:
+        kept = cb.child_env({"NOEMA_HIDDEN_SEED": FAKE, "G3_HIDDEN_SEED": FAKE, "PATH": "/bin", "HOME": "/h"})
+        self.assertEqual(kept, {"PATH": "/bin", "HOME": "/h"})
+
+    def test_a_real_child_process_does_not_see_the_seed(self) -> None:
+        import sys
+        with env({"NOEMA_HIDDEN_SEED": FAKE, "G3_HIDDEN_SEED": FAKE}):
+            rc, out = cb.run_child([sys.executable, "-c", "import os;print(sorted(k for k in os.environ if k.endswith('HIDDEN_SEED')))"], Path("."))
+        self.assertEqual((rc, out.strip()), (0, "[]"))
+        self.assertNotIn(FAKE, out)
 
 
 class Verdict(unittest.TestCase):  # A2323: a setup failure or a broken check is never the plant's red, and the plant's own red says so in words
