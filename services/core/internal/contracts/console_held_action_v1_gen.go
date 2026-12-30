@@ -105,6 +105,7 @@ type ConsoleHeldActionV1 struct {
 	SchemaVersion  ConsoleHeldActionV1SchemaVersion  `json:"schema_version"`
 	AsOf           CommonV2Timestamp                 `json:"as_of"`
 	ActionRef      CommonV2InvestigationId           `json:"action_ref"`
+	HoldVersion    string                            `json:"hold_version"`
 	ExecutionState ConsoleHeldActionV1ExecutionState `json:"execution_state"`
 	ActionText     ConsoleCommonV1PlainText          `json:"action_text"`
 	TargetMasked   *ConsoleCommonV1MaskedReference   `json:"target_masked"`
@@ -114,7 +115,7 @@ type ConsoleHeldActionV1 struct {
 	Controls       []ConsoleHeldActionV1ControlsItem `json:"controls"`
 }
 
-var ConsoleHeldActionV1Shape = objectShape{name: "ConsoleHeldActionV1", props: map[string]bool{"schema_version": true, "as_of": true, "action_ref": true, "execution_state": true, "action_text": true, "target_masked": true, "hold_reason": true, "advice": true, "evidence": true, "controls": true}, required: []string{"schema_version", "as_of", "action_ref", "execution_state", "action_text", "target_masked", "hold_reason", "advice", "evidence", "controls"}, nonNull: map[string]bool{"schema_version": true, "as_of": true, "action_ref": true, "execution_state": true, "action_text": true, "evidence": true, "controls": true}, closed: true}
+var ConsoleHeldActionV1Shape = objectShape{name: "ConsoleHeldActionV1", props: map[string]bool{"schema_version": true, "as_of": true, "action_ref": true, "hold_version": true, "execution_state": true, "action_text": true, "target_masked": true, "hold_reason": true, "advice": true, "evidence": true, "controls": true}, required: []string{"schema_version", "as_of", "action_ref", "hold_version", "execution_state", "action_text", "target_masked", "hold_reason", "advice", "evidence", "controls"}, nonNull: map[string]bool{"schema_version": true, "as_of": true, "action_ref": true, "hold_version": true, "execution_state": true, "action_text": true, "evidence": true, "controls": true}, closed: true}
 
 func (t *ConsoleHeldActionV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHeldActionV1Shape.check(b)

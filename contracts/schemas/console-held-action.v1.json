@@ -17,6 +17,11 @@
     "action_ref": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
     },
+    "hold_version": {
+      "description": "An opaque version of the hold as the core holds it now (a digest of the action, the hold reason, the evidence and the policy version). It is bound into the decision: the core accepts a decision only for the version the operator was shown, so a hold that changed or expired in between is void (O4, O9).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
     "execution_state": {
       "description": "The five states of the action's execution (O1, O9). The page has its own plain words for each and never shows the code.",
       "type": "string",
@@ -143,6 +148,7 @@
     "schema_version",
     "as_of",
     "action_ref",
+    "hold_version",
     "execution_state",
     "action_text",
     "target_masked",

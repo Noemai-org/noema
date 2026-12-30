@@ -75,12 +75,13 @@ func (e *ConsoleHeldDecisionV1SchemaVersion) UnmarshalJSON(b []byte) error {
 // UI-08 console, the control on a held action (REQ-UI-003, REQ-TRU-017, REQ-TRU-007; SoT v1.18 §39, INV-03, INV-07, INV-12, INV-17; AGENTS section 7; the Steward's record of the rulings O1 to O9, docs#485, ruling O9; A2...
 type ConsoleHeldDecisionV1 struct {
 	SchemaVersion ConsoleHeldDecisionV1SchemaVersion `json:"schema_version"`
+	HoldVersion   string                             `json:"hold_version"`
 	Decision      ConsoleHeldDecisionV1Decision      `json:"decision"`
 	Reason        *string                            `json:"reason"`
 	Observed      *ConsoleHeldDecisionV1Observed     `json:"observed"`
 }
 
-var ConsoleHeldDecisionV1Shape = objectShape{name: "ConsoleHeldDecisionV1", props: map[string]bool{"schema_version": true, "decision": true, "reason": true, "observed": true}, required: []string{"schema_version", "decision", "reason", "observed"}, nonNull: map[string]bool{"schema_version": true, "decision": true}, closed: true}
+var ConsoleHeldDecisionV1Shape = objectShape{name: "ConsoleHeldDecisionV1", props: map[string]bool{"schema_version": true, "hold_version": true, "decision": true, "reason": true, "observed": true}, required: []string{"schema_version", "hold_version", "decision", "reason", "observed"}, nonNull: map[string]bool{"schema_version": true, "hold_version": true, "decision": true}, closed: true}
 
 func (t *ConsoleHeldDecisionV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHeldDecisionV1Shape.check(b)

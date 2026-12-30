@@ -2,6 +2,8 @@
   "carries_allowed.json": "additionalProperties",
   "carries_tenant.json": "additionalProperties",
   "decision_unknown.json": "enum",
+  "hold_version_bad.json": "pattern",
+  "no_hold_version.json": "required",
   "override_with_observed.json": "type",
   "override_without_reason.json": "type",
   "reason_with_digit_run.json": "oneOf",

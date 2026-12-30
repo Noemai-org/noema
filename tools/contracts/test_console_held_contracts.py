@@ -94,7 +94,7 @@ class HeldDecision(unittest.TestCase):
 
     def test_no_member_claims_identity_or_permission(self):
         props = set(SCHEMAS["console-held-decision.v1.json"]["properties"])
-        self.assertEqual(props, {"schema_version", "decision", "reason", "observed"})
+        self.assertEqual(props, {"schema_version", "hold_version", "decision", "reason", "observed"})
         self.assertIs(SCHEMAS["console-held-decision.v1.json"]["additionalProperties"], False)
 
     def test_a_reason_with_a_digit_run_is_refused_however_it_is_grouped(self):

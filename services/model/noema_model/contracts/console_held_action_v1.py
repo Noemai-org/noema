@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from pydantic import ConfigDict
+from typing import Annotated
+from pydantic import ConfigDict, StringConstraints
 from ._base import ContractModel
 from .common_v2 import CommonV2InvestigationId, CommonV2Timestamp
 from .console_common_v1 import ConsoleCommonV1Fact, ConsoleCommonV1MaskedReference, ConsoleCommonV1PlainText
@@ -50,6 +51,7 @@ class ConsoleHeldActionV1(ContractModel):
     schema_version: ConsoleHeldActionV1SchemaVersion
     as_of: CommonV2Timestamp
     action_ref: CommonV2InvestigationId
+    hold_version: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_-]{16,128}\\Z')]
     execution_state: ConsoleHeldActionV1ExecutionState
     action_text: ConsoleCommonV1PlainText
     target_masked: ConsoleCommonV1MaskedReference | None
