@@ -4,7 +4,7 @@ Date: 2026-12-30 · Owner: C1 (keeps the order) · Status: current as of `origin
 
 ## The rule (A2237, standing order 16 of 30 Dec 2026)
 - A merged migration is never edited. A migration's number is taken at merge, strictly above the highest on `main` at that moment. The pull request that merges later renumbers; a renumber needs no re-read (A2220) and only the SQL needs one (A685).
-- The check that enforces it is [noema#1977](https://github.com/Noemai-org/noema/pull/1977) (`tools/ci/check_migration_order.py`, on pull requests and on the merge queue). Until it merges, nothing enforces it.
+- The check that enforces it is `tools/ci/check_migration_order.py`, on pull requests and on the merge queue: [noema#1977](https://github.com/Noemai-org/noema/pull/1977) merged on 2026-12-30 (merge commit `ed13aa500`). It reads the live base, so a pull request that adds a number at or below main's highest is red until it renumbers.
 - Main's highest migration is **0229** (`0229_confirmation_request_signature.sql`). `Migrate` accepts gaps, so a number that nobody holds is not a hole to fill: a number at or below main's highest fails the check of [noema#1977](https://github.com/Noemai-org/noema/pull/1977).
 
 ## Who holds which number, in merge order
@@ -33,7 +33,7 @@ One migration is carried by more than one branch, and that is not a collision: `
 - 0240: [noema#2032](https://github.com/Noemai-org/noema/pull/2032) (`console_health_verification`) against the Founder's slot for [noema#1908](https://github.com/Noemai-org/noema/pull/1908). Resolved by order: #1908 takes 0240, #2032 renumbers.
 - 0241 and 0242: [noema#2040](https://github.com/Noemai-org/noema/pull/2040) against [noema#1835](https://github.com/Noemai-org/noema/pull/1835) (0241 "next") and [noema#2011](https://github.com/Noemai-org/noema/pull/2011) (0242). Resolved by order.
 - 0243 and 0244 on [noema#2058](https://github.com/Noemai-org/noema/pull/2058) and [noema#2060](https://github.com/Noemai-org/noema/pull/2060) collide with rows 7 and 8 above, the same way.
-- Not a collision but a trap: [noema#1908](https://github.com/Noemai-org/noema/pull/1908) and [noema#1837](https://github.com/Noemai-org/noema/pull/1837) file numbers (0219, 0232) below main's highest. The check of [noema#1977](https://github.com/Noemai-org/noema/pull/1977) fails them until they renumber, which is the intended behaviour.
+- Not a collision but a trap: [noema#1908](https://github.com/Noemai-org/noema/pull/1908) and [noema#1837](https://github.com/Noemai-org/noema/pull/1837) file numbers (0219, 0232) below main's highest. The check of [noema#1977](https://github.com/Noemai-org/noema/pull/1977) fails them until they renumber, which is the intended behaviour (the check is on `main` now).
 
 ## Answer to BO1 about [noema#1987](https://github.com/Noemai-org/noema/pull/1987)
 - The ledger has no row for it: [noema#1987](https://github.com/Noemai-org/noema/pull/1987) adds no migration (its five files are `benchmark/release/*` and `status/REL-03.md`), and its base is `main` at `0a18483b6` with the highest migration 0229. No role migration is missing from its base: every role a migration on `main` creates is on `main`. The roles that exist only on open branches (`console_read` from row 1, the `orchestrator_rw`-only function grants of row 2, the memory writer login of row 3) are not used by anything in that pull request.
