@@ -6,15 +6,17 @@ require a finding. SYNTHETIC values only."""
 from collections.abc import Callable
 from typing import Any
 
+import test_corrections_env
+
 Json = dict[str, Any]
 OVERLAY = "bench-ops-corrections.yml"
 KEYS_INIT, ANCHOR_INIT = "ops-record-keys-init", "ops-anchor-init"
 SERVICES = {KEYS_INIT, ANCHOR_INIT}
 KEYS_VOLUME, STORE_VOLUME, EGRESS = "ops_record_keys", "ops_anchor_store", "anchor_egress"
 DONE = "service_completed_successfully"
-# The values the overlay refuses to default (AGENT-16, OD-P-321). These are the TEST's own, so that Compose can resolve the overlay offline; a deployment gives its own.
-TEST_ENV = {"NOEMA_OPS_RECORD_KEY_MAX_ACTIVE": "2", "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "71", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "7", "NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS": "72",
-            "NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR": "x-factor", "NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR": "x-factor"}
+# The values the overlay refuses to default (AGENT-16, OD-P-321). The operator's own are the TEST's, so that Compose can resolve the overlay offline; they are held in test_corrections_env.py,
+# because no file that is not a test gives an operator a value (tools/ci/test_gw1_suite.py, A2186); a deployment gives its own.
+TEST_ENV = {"NOEMA_OPS_RECORD_KEY_MAX_ACTIVE": "2", **test_corrections_env.OPERATOR}
 # What the overlay sets on ops that is not a value of the deployment's.
 FIXED_ENV = {"NOEMA_OPS_RECORD_KEY_DIR": "/run/ops-record-keys", "NOEMA_ANCHOR_WRITER_FILE": "/run/ops-anchor/writer.json", "NOEMA_ANCHOR_VERIFIER_FILE": "/run/ops-anchor/verifier.json",
              "NOEMA_PROFILE": "bench", "NOEMA_OPS_OPERATOR_KEY_DIR": "/run/operator-keys", "NOEMA_OPS_OPERATOR_ISSUER": "bench-operator-idp", "NOEMA_OPS_MODE_EVIDENCE_DIR": "/run/mode-evidence",
