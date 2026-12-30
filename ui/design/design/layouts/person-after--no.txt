@@ -1,0 +1,29 @@
+# Person’s page, After you answer, You said no
+# person-after--no · 1440×900
+
+col "After you answer" · 1440×900 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 488.7×70 · gap 30 · align centre  @539.6,1
+      col → person-home · 67×70 · pad 24 0 22 0  @539.6,1
+        text read faded "Your page"
+      col → person-activity · 125.8×70 · pad 24 0 22 0  @636.6,1
+        text read faded "Done in your name"
+      col → person-agents · 79.3×70 · pad 24 0 22 0  @792.4,1
+        text read faded "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @901.6,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
+      text ui ink "Tomas Lindqvist"
+      <Initials> "Tomas Lindqvist" size=30  @1362,21
+  col "Page" · 1000×299.3 · gap 24 · pad 52 0 72 0  @220,72
+    text display-s ink "You said no"
+    text web-lead ink "Nothing was ordered. The agent knows you said no, and that’s all it’s told." w=820
+    row · 420.1×52.4 · gap 12 · align centre  @220,246.9
+      <Button> "Back to your page" kind=primary big → person-home--quiet  @220,246.9
+      <Button> "I didn’t ask for this at all" kind=secondary big → person-report  @415.6,246.9

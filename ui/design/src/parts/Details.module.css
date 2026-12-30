@@ -1,0 +1,5 @@
+.list { display: block; }
+.row { display: flex; gap: 12px; align-items: flex-start; }
+.row + .row { border-top: 1px solid var(--hair); }
+.key { flex: none; color: var(--faded); }
+.value { min-width: 0; flex: 1; }

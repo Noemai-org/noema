@@ -1,0 +1,81 @@
+# ui/design
+
+**The repository's own rules come first.** `AGENTS.md` at the root, the documents it names and the contracts win over every line in this folder. If they and this design disagree, stop, write it down as they ask, and don't pick a side yourself. Nothing here is a founder decision, a requirement or a task card.
+
+This folder is the design of the operator console, the person's page, the sandbox and the developer portal. They are designed already. Your job is to build them as designed, with what the backend really says. Buyers are heads of security, risk and engineering at large companies.
+
+**This is a first version.** Most of the words and many of the screens will still be reworked. So check for a newer one before you build, every time, and never treat a sentence on a screen as final.
+
+These rules hold for work that uses this design. They change nothing for the rest of the repository.
+
+## Before any work
+
+0. Check that this is the newest version: the last commit to `ui/design` on `main`, and any open pull request that touches it. If a newer one exists, use that. If you can't tell, stop and ask.
+1. Have a task ID and a task card. No task covers the sandbox, the developer portal or the person's page yet. If yours doesn't name the screen, stop and ask.
+2. Read `docs/09-beside-the-system.md`: what must be settled before a line is written, and where the design and the contracts disagree.
+3. Read `docs/04-build-order.md` and find the piece you were asked for. Do that piece and no other.
+4. For each screen, look at `design/pictures/<state>`, then read `design/layouts/<state>.txt`. `design/routes.json` lists every state, its address and its parts.
+5. Read `docs/03-reading-a-layout.md` once in each session, and `docs/02-parts.md` before you write a new part.
+
+## Rules for the design
+
+1. **Match the design.** Sizes, colours, type and spacing come from the layout file, never from judging a picture by eye. Don't improve, simplify or modernise anything.
+2. **Never invent words.** Every word on a screen is in `design/words/<state>.json`. Don't add a heading, tooltip, helper text or placeholder. The one exception is a label only a screen reader hears, which goes in `aria-label` or `.visually-hidden`.
+3. **Never invent facts.** No customers, numbers, certifications, results, names or promises. Where the design shows a rust outline that says what goes there, keep the outline.
+4. **Two names, kept apart.** The screens say Decurrent, as drawn. The code, folders, contracts, metrics, commits, branches and pull requests of this repository keep the name they have. Don't rename anything here, and don't use the new name outside this folder until a committed decision says so.
+5. **It is not a payment or fintech product.** Banking is one industry it serves. Don't bring the word "payment" into a screen that doesn't have it.
+6. **Show only what is known.** A result nobody has verified is "Sent, result unknown", never "done" and never "failed". Nothing on a screen changes to a good state because a request returned OK.
+7. **Real pages, not pictures.** Never put a file from `design/screens` or `design/pictures` on a page. Words are HTML text, tables are tables, buttons are buttons. Drawings are SVG with real text in them.
+
+## Where code goes
+
+- **What ships** goes where the task card says, built the way `ui/` already builds. It doesn't import from this folder: copy a value or a part over, and adapt it.
+- **This folder** stays a reference that runs by itself. Its packages (`react-router`, `vite`, `@vitejs/plugin-react`, `pixelmatch`, `pngjs`) are not approved for the product. Don't add one of them to `ui/package.json`, and don't add a package here either.
+- Don't edit a file in `design/`, except `built.json`.
+
+## How to build a screen
+
+- Use the part a layout names. `<Button>` in a layout is `Button` in `src/parts`. If a part can't do what the layout says, extend the part and add the new case to `/parts` (`src/dev/PartsBook.tsx`). Never copy a part into a screen.
+- Colours, type and shape come from `src/styles`. No raw hex values, font sizes or letter-spacing in a screen. A distance from the layout file may be written as a plain px value in the screen's CSS.
+- On made-up data, everything comes from `src/data`. A screen's own sentences are copied whole from the words file. A name, number or time that stands alone is imported from `halden.ts`, never typed twice. The valves order (`VALVES_ORDER`) appears in five areas and must be identical in each.
+- On real data, the backend chooses the words for a state and masks what must be masked. The page maps no code and computes no rate. If the design has a sentence the contract can't give, list it. Don't write it into the page.
+- Links use `url("screen-id")` from `src/routes.ts`. Never type an address.
+- Every state in `design/routes.json` must be reachable at its `url`. An address that names something unknown shows the nearest designed answer: `console-noaccess` in the console, `person-confirm--notyours` on the person's page. `?show=` picks a state while there is no backend, and never ships.
+- Text after `says` in a layout describes what a press does. It is never copy for the page. Until the behaviour is built, call `explain()` with it.
+- Plain HTML first: `<dialog>`, `<details>`, `<table>`, real form fields. Every control works from the keyboard and shows the focus ring from `base.css`.
+- No animation beyond what the design states. None is drawn, so add none.
+
+## What counts as done, for the design
+
+The repository's definition of done comes first. On top of it, for every state of the screen:
+
+1. `npm run types` passes.
+2. `npm run words -- <screen>` says ok. No word is missing, changed or added.
+3. `npm run compare -- <screen>` says ok, and you have opened `compare/<state>.png` and looked at it.
+4. It works with only a keyboard, and at 200% zoom nothing is cut off.
+5. The screen's name is added to `design/built.json`, and `npm run check` still passes for everything in there.
+
+These commands check a screen built in this folder. A screen built in `ui/console` needs the same checks in its own tests.
+
+If no browser can run where you are, stop at 3, say so, and leave the screen out of `built.json`. If a check can't pass, say which, by how much and why. Never loosen a check or change a word to make one pass.
+
+## When the design is silent
+
+1. Look for the same situation on another screen: `grep` in `design/layouts`. The console has an empty, loading, refused and failed example of most things.
+2. If you find one, follow it and say so in your summary.
+3. If you don't, check `docs/06-not-designed.md`. It lists what is known to be missing, with proposals for phones.
+4. If it isn't there either, build the plainest version from existing parts with no new words, and list it under "Not in the design" in your summary. If it needs words or a fact, stop and ask.
+
+When two files here disagree, the order is: the words file for words, the layout file for sizes, then the picture. Say what you found.
+
+## Commands, from this folder
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs it. `/parts` shows every shared part |
+| `npm run types` | Checks the types |
+| `npm run words -- console-action` | Checks every word. Needs no browser |
+| `npm run compare -- console-action--unknown` | Opens the page in a real browser beside the design |
+| `npm run check` | All three, for every screen in `design/built.json` |
+
+Both checks take `built`, a screen, a single state, or `piece-3`.

@@ -1,0 +1,91 @@
+# Console, One agent
+# console-agent · 1440×985
+
+row "One agent" · 1440×985 · align start  @0,0
+  <Sidebar> place=agents page="Agents"  @0,0
+  col "Work area" · 1216×985  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×920.6 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Procurement agent" text="Made by Tallow Works, version 4.2. Raises orders and fixes supplier details for 6 buyers." crumbs=Agents → console-agents / Procurement agent  @260,92
+        <Button> "Suspend" kind=danger-line → console-agent--suspended
+        beside the title:
+          <Mode> ASSISTED
+      <Tabs> on="Overview" Overview → console-agent | What it can really do → console-agent--power | Can it act alone? → console-agent--alone | Stop or change it → console-agent--manage  @260,197.9
+      row "At a glance" · 1144×93.3 · align start · border-top 2 ink  @260,254
+        col "Can it act now?" · 286×93.3 · gap 3 · pad 14 20 14 0
+          text small faded "Can it act now?"
+          text title ink "Yes, with a person’s yes"
+          text small faded "Every change is asked about" w=240
+        col "Can it act alone?" · 286×93.3 · gap 3 · pad 14 20 14 20 · border-left 1 line
+          text small faded "Can it act alone?"
+          text title ink "No"
+          text small faded "3 things are missing" w=240
+        col "Not settled" · 286×93.3 · gap 3 · pad 14 20 14 20 · border-left 1 line
+          text small faded "Not settled"
+          text title amber "1 order"
+          text small faded "Sent 13:51:46, not known yet" w=240
+        col "Who answers for it" · 286×93.3 · gap 3 · pad 14 20 14 20 · border-left 1 line
+          text small faded "Who answers for it"
+          text title red "Kofi Mensah"
+          text small faded "Until Friday" w=240
+      row · 1144×241.2 · justify between · align start  @260,373.3
+        <Section> "Handing it over" w=760 gap=8
+          <Table> columns Step 420 | When 188 | (none) 152 right pad=11
+            row
+              text ui ink "Kofi Mensah’s access ends" w=402
+              text ui ink "Friday 1 January" w=170
+              text ui ink ""
+            row
+              text ui ink "Ines Duarte was told" w=402
+              text ui ink "Monday, 16:20" w=170
+              text small-strong green "Done"
+            row
+              text ui ink "Ines accepts, with a fresh sign-in" w=402
+              text ui ink "Not yet" w=170
+              <Button> "Remind Ines" kind=secondary says "Sends Ines one reminder through Halden’s own messages."
+            row
+              text ui ink "If nobody accepts" w=402
+              text ui ink "Friday, 00:00" w=170
+              text small-strong red "Stops acting"
+        col · 316×170.1 · gap 6
+          text ui-strong ink "About it"
+          <Details> w=316 label=104 pad=8
+            "Maker":
+              <TextLink> "Tallow Works" style=ui → console-makers
+            "Works for": "6 named buyers"
+            "Its key": "In use since 3 December"
+            "Registered": "3 December, by Marta Wilk"
+      <Section> "Its last actions" w=1144 gap=10  @260,640.5
+        <Table> columns Time 100 | What was asked for 330 | For 190 | How far it got 244 | State 280 right pad=9
+          row → console-action--unknown
+            text mono faded "13:51:46"
+            col "Raise a purchase order" · 312×39.2 · gap 1
+              text ui-strong ink "Raise a purchase order" w=312
+              text small faded "1,200 valves for Plant 2" w=312
+            text ui ink "Tomas Lindqvist" w=172
+            <Reach> unknown w=172 h=26
+            <State> unknown
+          row says "This one is finished."
+            text mono faded "13:31:59"
+            col "Correct a supplier’s postcode" · 312×39.2 · gap 1
+              text ui-strong ink "Correct a supplier’s postcode" w=312
+              text small faded "Supplier •• 1186" w=312
+            text ui ink "Tomas Lindqvist" w=172
+            <Reach> happened w=172 h=26
+            <State> happened
+          row says "This one is finished."
+            text mono faded "13:19:03"
+            col "Raise a purchase order" · 312×39.2 · gap 1
+              text ui-strong ink "Raise a purchase order" w=312
+              text small faded "40 filter housings for Plant 1" w=312
+            text ui ink "Tomas Lindqvist" w=172
+            <Reach> happened w=172 h=26
+            <State> happened
+          row → console-actions--refused
+            text mono faded "11:32:18"
+            col "Change a supplier’s contact number" · 312×39.2 · gap 1
+              text ui-strong ink "Change a supplier’s contact number" w=312
+              text small faded "Supplier •• 2210" w=312
+            text ui ink "Tomas Lindqvist" w=172
+            <Reach> refused w=172 h=26
+            <State> refused

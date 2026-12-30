@@ -1,0 +1,56 @@
+# Console, Stop everything, Pausing
+# console-stop--finishing · 1440×900
+
+row "Stop everything" · 1440×900 · align start  @0,0
+  <Sidebar> place=home no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=pausing  @224,0
+    col "Content" · 1216×708.8 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Pausing. 3 are left to settle" text="Ordered by Amara Oyelaran at 14:07:22. No new change can start."  @260,92
+      <Section> "Sent before your stop" text="A stop never calls back something already sent, so we stay with each one until it’s settled." w=1144 gap=8  @260,178.7
+        <Table> columns What 330 | Where it is 474 | Next read 160 | (none) 180 right pad=13
+          row
+            col "Raise a purchase order" · 312×39.2 · gap 1
+              text ui-strong ink "Raise a purchase order" w=312
+              text small faded "1,200 valves for Plant 2" w=312
+            row · 275.5×26 · gap 16 · align centre
+              <Reach> unknown w=172 h=26
+              text ui-strong amber "Not known yet"
+            text mono ink "14:12:16"
+            <Button> "Open" kind=secondary → console-action--unknown
+          row
+            col "Remove an account" · 312×39.2 · gap 1
+              text ui-strong ink "Remove an account" w=312
+              text small faded "Person •• 6644, left yesterday" w=312
+            row · 326.3×26 · gap 16 · align centre
+              <Reach> committed w=172 h=26
+              text ui-strong ink "Not sent. It may still go"
+            text mono ink "14:07:41"
+            text ui ink ""
+          row
+            col "Correct a supplier’s postcode" · 312×39.2 · gap 1
+              text ui-strong ink "Correct a supplier’s postcode" w=312
+              text small faded "Supplier •• 3021" w=312
+            row · 275.5×26 · gap 16 · align centre
+              <Reach> unknown w=172 h=26
+              text ui-strong amber "Not known yet"
+            text mono ink "14:08:10"
+            text ui ink ""
+      <Section> "What your stop did" w=1144 gap=8  @260,483.6
+        <Table> columns What 400 | Now 500 | When 244 right pad=12
+          row
+            text ui ink "New changes" w=382
+            text ui-strong ink "None can start"
+            text mono ink "14:07:22"
+          row
+            text ui ink "Permissions not used yet" w=382
+            text ui-strong ink "1 cancelled"
+            text mono ink "14:07:22"
+          row
+            text ui ink "Requests waiting for a yes" w=382
+            text ui-strong ink "2 cancelled. The people asked were told"
+            text mono ink "14:07:23"
+          row
+            text ui ink "Every security reviewer" w=382
+            text ui-strong ink "Told"
+            text mono ink "14:07:23"

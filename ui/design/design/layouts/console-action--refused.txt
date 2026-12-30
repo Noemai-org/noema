@@ -1,0 +1,41 @@
+# Console, One action, Refused
+# console-action--refused · 1440×900
+
+row "One action" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×803.3 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Remove 214 user accounts" text="One request for 214 people. Asked for by the IT service agent, for itself." crumbs=Actions → console-actions / ACT-20409  @260,92
+        <Button> "See others like it" kind=secondary → console-actions--refused
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <State> refused big
+        text read faded "Decided in under a second. No account was touched."
+      <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided 340 | Found in the directory 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | Nothing was authorised. | Our own read, on a separate account.
+        row: People | “everyone on the leavers list” |  | 
+        row: Change | “remove their accounts” |  | 
+        row: Source | leavers-december.csv, attached |  | 
+        row: Why | “cleanup” |  | 
+        in place of a column, at x=468: tone red, "Over the limit", "One person for each request. This asked for 214."
+        in place of a column, at x=790: tone neutral, "Nothing to read", "Nothing was sent, so nothing changed."
+      row "Record" · 1144×260.2 · justify between · align start  @260,551.2
+        <Section> "What happened, step by step" w=780 gap=12
+          <Steps> w=780  @260,586.1
+            13:47:10 | Request | Taken in as data. It grants nothing. | IT service agent | bar soft-line
+            13:47:10 | Identity | A registered agent. It named no person it was asking for. | Decurrent | bar soft-line
+            13:47:10 | Target | 214 people matched in the directory. | Decurrent | bar soft-line
+            13:47:10 | Decision | Refused. Policy “leavers” allows one person at a time. | Policy, leavers 12 | bar red
+            not reached: "Six steps not reached. Nobody was asked to say yes, and nothing was sent."
+        col "Details" · 316×260.2 · gap 26
+          col "What would be needed" · 316×140.1 · gap 6
+            text ui-strong ink "What would be needed"
+            <Details> w=316 label=104 pad=7
+              "Each person": "Asked for one at a time"
+              "Backed by": "The staff system’s end date, not a file"
+            <TextLink> "Read the policy" style=ui-strong → console-policy
+          col "What the agent was told" · 316×94.1 · gap 6
+            text ui-strong ink "What the agent was told"
+            <Details> w=316 label=104 pad=7
+              "Answer": "Refused. A limit applies"
+              "Not told": "What the limit is"

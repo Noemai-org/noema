@@ -1,0 +1,47 @@
+# Sandbox, Keys, Just made
+# sandbox-keys--made · 1440×900
+
+col "Keys" · 1440×900 · bg white  @0,0
+  row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
+    row · 325×22 · gap 18 · align centre  @48,21
+      <Logo> h=20 ink → web-home  @48,22
+      rect 1×22 line
+      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+        text ui-strong ink "Halden Group"
+        text small rust "made up"
+        <LineIcon> updown 15 stroke=1.4 faded
+    row · 374.3×64 · gap 28 · align centre  @617.7,-0
+      col → sandbox-home · 51.7×64 · pad 23 0 21 0  @617.7,-0
+        text ui faded "Sandbox"
+      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @697.4,-0
+        text ui faded "Run an action"
+      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @806.5,-0
+        text ui faded "Break it"
+      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @879.7,-0
+        text ui faded "Requests"
+      col → sandbox-keys · 28.9×64 · pad 23 0 21 0 · border-bottom 2 rust  @963,-0
+        text ui-strong ink "Keys"
+    row · 155.5×30 · gap 22 · align centre  @1236.5,17
+      <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22
+      <TextLink> "Console" style=ui-strong → console-home  @1289.8,22
+      <Initials> "Bisi Adekunle" size=30  @1362,17
+  col "Page" · 1440×436.6 · gap 28 · pad 44 48 72 48  @0,64
+    row · 1344×75.2 · justify between · align end  @48,108
+      col · 820×75.2 · gap 8  @48,108
+        text display-s ink "Your new key is ready"
+        text read faded "The private half was made on your machine and stays there. We only have the public half, so we can’t show it to you again." w=820
+      row · 0×0  @1392,183.2
+    col "What just ran" · 1344×137 · bg mist · radius 8 · clip  @48,211.2
+      row · 1344×36.2 · justify between · align centre · pad 9 20 9 20 · border-bottom 1 line  @48,211.2
+        text small faded "What just ran"
+        row · 29.9×18.2 · gap 16 · align centre
+          <TextLink> "Copy" style=small-strong says "Copies it."
+      col "Code" · 1344×100.8 · pad 16 20 18 20  @48,247.4
+        row · 321×22.3 · align start
+          text code faded "$ "
+          text code ink "decurrent keys make --name build-server"
+        row · 399.3×22.3 · align start
+          text code faded "private  ~/.decurrent/build-server.key   stays here"
+        row · 227.1×22.3 · align start
+          text code faded "public   sent to your sandbox"
+    <Button> "Done" kind=primary big → sandbox-keys  @48,376.2

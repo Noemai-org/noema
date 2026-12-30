@@ -1,0 +1,19 @@
+# Console, Support access, Someone is looking
+# console-access--live · 1440×900
+
+row "Support access" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="Support access"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×438 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Support access" text="Nobody at Decurrent can see this console unless you let them in."  @260,92
+      <Notice> kind=amber "Someone from Decurrent is looking now" text="A named engineer, health only. It ends by itself at 09:45, or when you say so."  @260,178.7
+        <Button> "End it now" kind=danger-line → console-access
+      <Section> "What they’ve opened" text="This list grows as they look." w=1144 gap=8  @260,278.8
+        <Table> columns Time 200 | What 944 pad=12
+          row
+            text mono faded "09:16:40"
+            text ui ink "The connector to the ERP" w=926
+          row
+            text mono faded "09:15:02"
+            text ui ink "Health" w=926

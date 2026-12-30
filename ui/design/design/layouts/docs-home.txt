@@ -1,0 +1,131 @@
+# Developer portal, Docs home
+# docs-home · 1440×1200
+
+col "Docs home" · 1440×1200  @0,0
+  row "Top" · 1440×68 · justify between · align centre · pad 0 40 0 40 · bg white · border-bottom 1 line  @0,0
+    row · 211.6×22.9 · gap 18 · align centre  @40,22.5
+      <Logo> h=22 ink → web-home  @40,23
+      rect 1×22 line
+      text title ink "Docs" → docs-home
+    row "Search" → docs-search · 520×38 · gap 9 · justify between · align centre · pad 0 12 0 12 · bg wash · radius 5 · border 1 line  @439.1,15
+      <Icon> search 17 faded
+      text ui stone "What are you trying to do?" w=420
+      text mono-small stone "/"
+    row · 253.4×36 · gap 22 · align centre  @1146.6,16
+      <TextLink> "API" style=ui-strong → docs-api  @1146.6,24
+      <TextLink> "Support" style=ui-strong → support-home  @1190.5,24
+      <Button> "Open my sandbox" kind=primary → sandbox-home  @1263.2,16
+  row "Body" · 1440×1131.4 · align start  @0,68
+    col · 300×1131.4 · pad 0 0 0 10 · bg white  @0,68
+      col "Contents" · 260×658.3 · gap 26 · pad 40 0 40 30  @10,68
+        col "Start" · 212×90.1 · gap 3
+          text ui-strong ink "Start"
+          row "Your first order" → docs-quickstart · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your first order"
+          row "Your sandbox" → sandbox-home · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your sandbox"
+        col "Understand" · 212×125.1 · gap 3
+          text ui-strong ink "Understand"
+          row "One action, end to end" → docs-concept · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "One action, end to end"
+          row "When nobody answers" → docs-unknown · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "When nobody answers"
+          row "Check a receipt offline" → docs-verify · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Check a receipt offline"
+        col "Build" · 212×125.1 · gap 3
+          text ui-strong ink "Build"
+          row "Handle every ending" → docs-recipe · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Handle every ending"
+          row "Write a connector" → docs-connector · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Write a connector"
+          row "Break your agent" → sandbox-break · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Break your agent"
+        col "Reference" · 212×160.1 · gap 3
+          text ui-strong ink "Reference"
+          row "Five calls" → docs-api · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Five calls"
+          row "Answers and reasons" → docs-reasons · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Answers and reasons"
+          row "MCP" → docs-mcp · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "MCP"
+          row "Changelog" → docs-changelog · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Changelog"
+    rect 1×1131.39 line
+    row · 1139×1131.4 · justify between · align start · pad 0 0 0 56  @301,68
+      col "Page" · 780×1131.4 · gap 22 · pad 44 0 80 0  @357,68
+        col · 760×118.7 · gap 12
+          text display-s ink "Send one change. Follow it until you know." w=760
+          text web-lead faded "Everything here runs in the sandbox. If an example doesn’t, that’s our bug, and we’d like to hear about it." w=740
+        row · 779×158 · gap 16 · align start
+          col "Your first order" → docs-quickstart · 249×158 · gap 16 · pad 20 20 20 20 · bg mist · radius 8
+            <Icon> request 24 ink
+            col · 205×67 · gap 3
+              text read-strong ink "Your first order"
+              text ui faded "Five calls, from the request to the receipt" w=205
+          col "When nobody answers" → docs-unknown · 249×158 · gap 16 · pad 20 20 20 20 · bg mist · radius 8
+            <Icon> result-unknown 24 ink
+            col · 205×47 · gap 3
+              text read-strong ink "When nobody answers"
+              text ui faded "The part most agents get wrong" w=205
+          col "Five calls" → docs-api · 249×158 · gap 16 · pad 20 20 20 20 · bg mist · radius 8
+            <Icon> code 24 ink
+            col · 205×47 · gap 3
+              text read-strong ink "Five calls"
+              text ui faded "The whole interface, on one page" w=205
+        col "What it looks like" · 780×292.7 · bg black · radius 8 · clip
+          row · 780×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+            text small on-dark "What it looks like"
+            row · 151.7×18.2 · gap 16 · align centre
+              <TextLink> "Run in my sandbox" style=small-strong white → sandbox-run
+              <TextLink> "Copy" style=small-strong white says "Copies it."
+          col "Code" · 780×256.5 · pad 16 22 18 22
+            row · 234.9×22.3 · align start
+              text code on-dark "$ "
+              text code white "decurrent propose order.json"
+            row · 172.3×22.3 · align start
+              text code on-dark "proposal_id  prop_7K2M"
+            row · 133.1×22.3 · align start
+              text code amber-bright "decision     HOLD"
+            row · 180.1×22.3 · align start
+              text code on-dark "next         ask_person"
+            space 1×11
+            row · 258.4×22.3 · align start
+              text code on-dark-quiet "# Tomas says yes, on his own page"
+            space 1×11
+            row · 219.2×22.3 · align start
+              text code on-dark "$ "
+              text code white "decurrent follow prop_7K2M"
+            row · 148.8×22.3 · align start
+              text code on-dark "13:51:46  sent once"
+            row · 234.9×22.3 · align start
+              text code amber-bright "13:52:16  sent, result unknown"
+            row · 219.2×22.3 · align start
+              text code green-bright "14:02:16  verified: happened"
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "By the job you’re doing" w=720
+        <Table> columns I want to 330 | Read 320 | (none) 130 right pad=13
+          row → docs-quickstart
+            text ui ink "Connect an agent we built" w=312
+            text ui ink "Your first order" w=302
+            text small faded "5 calls"
+          row → docs-reasons
+            text ui ink "Tell a user what’s going on" w=312
+            text ui ink "Answers and reasons" w=302
+            text small faded "5 states"
+          row → docs-connector
+            text ui ink "Reach a system you don’t support" w=312
+            text ui ink "Write a connector" w=302
+            text small faded "2 functions"
+          row → docs-verify
+            text ui ink "Prove to an auditor what happened" w=312
+            text ui ink "Check a receipt offline" w=302
+            text small faded "1 command"
+          row
+            text ui ink "See what isn’t proven yet" w=312
+            <TextLink> "On the website" style=ui → web-trust
+            text ui ink ""
+          row
+            text ui ink "Give all this to a coding agent" w=312
+            <TextLink> "One plain file" style=ui says "Copies one file with the calls, the states and the mistakes to avoid."
+            text ui ink ""
+      col "On this page" · 250×88 · pad 48 20 40 10  @1190,68

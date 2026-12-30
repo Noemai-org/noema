@@ -1,0 +1,48 @@
+# Console, Measures
+# console-measures · 1440×900
+
+row "Measures" · 1440×900 · align start  @0,0
+  <Sidebar> place=measures  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×811 · gap 32 · pad 28 36 56 36  @224,64
+      <PageHead> "Is it safe, and is it useful?" text="The last 30 days. Every safety number sits beside what it costs people."  @260,92
+        <Button> "Compare two periods" kind=secondary says "Puts the 30 days before beside each number."
+        <Button> "Export" kind=secondary → console-export
+      row · 1144×240.9 · justify between · align start  @260,180.7
+        col · 620×240.9 · gap 18
+          text title ink "430 actions, and how each one went"
+          drawing drawings/430-actions-1ab6.svg 620×200
+        col · 420×237.4 · gap 10
+          text title ink "What it cost people"
+          <Details> w=420 label=230 pad=11
+            "Questions for each task": "1.3"
+            "Typical wait for a yes": "6 minutes"
+            "Refused, but should have been allowed":
+              col · 185×56.4
+                text ui ink "2 of 38"
+                text small faded "Our estimate, from what people asked for next" w=185
+            "Longest time not knowing": "31 minutes"
+      <Section> "Why people were asked" text="231 times. We don’t set a target, and we never suggest removing a question." w=1144 gap=8  @260,453.7
+        <Table> columns Reason 420 | Times 140 | What would change it 584 pad=12
+          row
+            text ui ink "Your policy says so" w=402
+            text ui ink "121" w=122
+            text ui ink "Ines Duarte owns the policy" w=566
+          row
+            text ui ink "The mode is ASSISTED" w=402
+            text ui ink "74" w=122
+            <TextLink> "Two actions are close to ready" style=ui → console-readiness
+          row
+            text ui ink "Someone else can still write to the system" w=402
+            text ui ink "27" w=122
+            <TextLink> "Close “night-batch” in the ERP" style=ui → console-system
+          row
+            text ui ink "The agent’s owner was leaving" w=402
+            text ui ink "9" w=122
+            <TextLink> "Hand over the procurement agent" style=ui → console-agent
+      row · 1144×78 · justify between · align centre · pad 18 20 18 20 · bg mist · radius 8  @260,740.9
+        col · 760×42 · gap 2
+          text ui-strong ink "3 people were refused, then did it by hand"
+          text ui faded "It may be a limit that doesn’t fit the work. It’s also what going around looks like." w=760
+        <Button> "Look at the three" kind=secondary → console-actions--refused

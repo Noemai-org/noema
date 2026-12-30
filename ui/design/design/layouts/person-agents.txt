@@ -1,0 +1,62 @@
+# Person’s page, Your agents
+# person-agents · 1440×1091
+
+col "Your agents" · 1440×1091 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 491.8×70 · gap 30 · align centre  @538,1
+      col → person-home · 67×70 · pad 24 0 22 0  @538,1
+        text read faded "Your page"
+      col → person-activity · 125.8×70 · pad 24 0 22 0  @635.1,1
+        text read faded "Done in your name"
+      col → person-agents · 82.4×70 · pad 24 0 22 0 · border-bottom 2 ink  @790.8,1
+        text read-strong ink "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @903.2,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
+      text ui ink "Tomas Lindqvist"
+      <Initials> "Tomas Lindqvist" size=30  @1362,21
+  col "Page" · 1000×1018.8 · gap 20 · pad 52 0 72 0  @220,72
+    row · 1000×52.4 · justify between · align centre  @220,124
+      text display-s ink "Agents that can act for you"
+      <Button> "Connect another" kind=primary big → person-connect  @1043,124
+    col "Procurement agent" · 1000×420.2 · gap 18 · pad 30 32 32 32 · bg white · radius 10  @220,196.4
+      row · 936×56.2 · justify between · align centre  @252,226.4
+        row · 342×56.2 · gap 16 · align centre
+          <Mark> icon=agent size=48
+          col · 278×56.2 · gap 2
+            text web-h3 ink "Procurement agent"
+            text ui faded "Made by Tallow Works. Halden gave it to buyers"
+        row · 0×0
+      <Details> w=936 label=190 pad=12 style=read  @252,300.6
+        "It may look at": "Your orders and suppliers"
+        "It may change": "Orders and supplier details, and it asks you every time"
+        "Working for you since": "3 December"
+        "Last used": "Today, 13:51"
+      row · 377.5×36 · gap 10 · align centre  @252,510.6
+        <Button> "Pause it" kind=secondary → person-agents--paused
+        <Button> "Change what it can do" kind=secondary → person-connect
+        <Button> "Always ask me" kind=secondary says "Turned on now. It means every change to your record is asked about, whatever anyone set before."
+      text ui faded "This one belongs to Halden, so you can’t disconnect it for everyone. Pausing stops it for you." w=900
+    col "Pocket Assistant" · 1000×382.2 · gap 18 · pad 30 32 32 32 · bg white · radius 10  @220,636.6
+      row · 936×56.2 · justify between · align centre  @252,666.6
+        row · 282.2×56.2 · gap 16 · align centre
+          <Mark> icon=agent size=48
+          col · 218.2×56.2 · gap 2
+            text web-h3 ink "Pocket Assistant"
+            text ui faded "Made by Fenn Labs. You connected it"
+        row · 0×0
+      <Details> w=936 label=190 pad=12 style=read  @252,740.8
+        "It may look at": "Your staff record"
+        "It may change": "Your office number and desk, and it asks you every time"
+        "Connected by you": "4 December"
+        "Last used": "4 December"
+      row · 370×36 · gap 10 · align centre  @252,950.8
+        <Button> "Pause it" kind=secondary → person-agents--paused
+        <Button> "Change what it can do" kind=secondary → person-connect
+        <Button> "Disconnect it" kind=danger-line says "It loses everything at once. Anything already sent is still followed to its end."

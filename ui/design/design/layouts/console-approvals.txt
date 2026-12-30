@@ -1,0 +1,36 @@
+# Console, Waiting for a yes
+# console-approvals · 1440×900
+
+row "Waiting for a yes" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Waiting for a yes"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×507.5 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Waiting for a yes" text="2 actions can’t go further until a person answers. One of them is yours."  @260,92
+      <Section> "Yours to answer" w=1144 gap=12  @260,178.7
+        <Table> columns What 330 | Asked by 230 | Why you 330 | Waiting 104 | (none) 150 right pad=14
+          row → console-approval
+            col "Check Press 4 every 90 days" · 312×39.2 · gap 1
+              text ui-strong ink "Check Press 4 every 90 days" w=312
+              text small faded "Now every 30 days" w=312
+            col "Sade Bakare" · 212×39.2 · gap 1
+              text ui-strong ink "Sade Bakare" w=212
+              text small faded "Through the planning agent" w=212
+            text ui ink "You’re the named approver, and you share no team" w=310
+            text ui ink "21 min"
+            <Button> "Decide" kind=primary → console-approval
+      <Section> "Someone else’s" w=1144 gap=12  @260,337.1
+        <Table> columns What 330 | Asked by 230 | Who has to answer 330 | Waiting 104 | (none) 150 right pad=14
+          row → console-action--waiting
+            col "Give Priya Raman read access" · 312×39.2 · gap 1
+              text ui-strong ink "Give Priya Raman read access" w=312
+              text small faded "Claims Archive, until 12 January" w=312
+            col "Daniel Osei" · 212×39.2 · gap 1
+              text ui-strong ink "Daniel Osei" w=212
+              text small faded "Through the IT service agent" w=212
+            col "Ruth Adeyemi" · 312×39.2 · gap 1
+              text ui-strong ink "Ruth Adeyemi" w=312
+              text small faded "Owns the Claims Archive" w=312
+            text ui ink "30 sec"
+            <Button> "Open" kind=secondary → console-action--waiting
+      text ui faded "Each one is answered on its own. There’s no way to approve several at once. If nobody answers, nothing changes."

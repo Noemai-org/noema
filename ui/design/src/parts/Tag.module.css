@@ -1,0 +1,8 @@
+.tag { display: inline-flex; align-items: center; flex: none; border: var(--edge) solid transparent; border-radius: var(--radius-label); padding: calc(3px - var(--edge)) calc(8px - var(--edge)); white-space: nowrap; }
+.neutral { background: var(--ink-tint); color: var(--ink); }
+.green { background: var(--green-tint); color: var(--green); }
+.amber { background: var(--amber-tint); color: var(--amber); }
+.red { background: var(--red-tint); color: var(--red); }
+.outline { background: var(--white); color: var(--ink); border-color: var(--control-line); }
+.rust { background: var(--rust-tint); color: var(--rust-dark); }
+.dark { background: var(--panel); color: var(--white); }

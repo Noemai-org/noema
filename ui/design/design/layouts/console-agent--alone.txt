@@ -1,0 +1,53 @@
+# Console, One agent, Can it act alone?
+# console-agent--alone · 1440×900
+
+row "One agent" · 1440×900 · align start  @0,0
+  <Sidebar> place=agents page="Agents"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×732.2 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Procurement agent" text="Made by Tallow Works, version 4.2. Raises orders and fixes supplier details for 6 buyers." crumbs=Agents → console-agents / Procurement agent  @260,92
+        <Button> "Suspend" kind=danger-line → console-agent--suspended
+        beside the title:
+          <Mode> ASSISTED
+      <Tabs> on="Can it act alone?" Overview → console-agent | What it can really do → console-agent--power | Can it act alone? → console-agent--alone | Stop or change it → console-agent--manage  @260,197.9
+      <Section> "Raise a purchase order, in the ERP" text="No. Three things are missing. Even with all three in place, nothing switches on by itself." w=1144 gap=10  @260,254
+        col · 1144×240.1
+          row "Someone else can still write to the ERP" · 1144×80 · justify between · align centre · pad 17 0 17 0 · border-bottom 1 hair
+            row · 682×46 · gap 16 · align centre
+              row · 26×26 · justify centre · align centre · bg red-tint · radius 13
+                <LineIcon> cross 14 stroke=2 red
+              col · 640×46 · gap 2
+                text read-strong ink "Someone else can still write to the ERP"
+                text ui faded "An old batch account called “night-batch”. Marta Wilk can close it." w=640
+            <Button> "See the system" kind=secondary → console-system
+          row "It’s set to ask every time" · 1144×80 · justify between · align centre · pad 17 0 17 0 · border-bottom 1 hair
+            row · 682×46 · gap 16 · align centre
+              row · 26×26 · justify centre · align centre · bg red-tint · radius 13
+                <LineIcon> cross 14 stroke=2 red
+              col · 640×46 · gap 2
+                text read-strong ink "It’s set to ask every time"
+                text ui faded "The mode is ASSISTED. Changing it is a decision for the risk owner." w=640
+            <Button> "See readiness" kind=secondary → console-readiness
+          row "It’s about to lose its owner" · 1144×80 · justify between · align centre · pad 17 0 17 0 · border-bottom 1 hair
+            row · 682×46 · gap 16 · align centre
+              row · 26×26 · justify centre · align centre · bg red-tint · radius 13
+                <LineIcon> cross 14 stroke=2 red
+              col · 640×46 · gap 2
+                text read-strong ink "It’s about to lose its owner"
+                text ui faded "Ines Duarte has to accept before Friday." w=640
+            <Button> "Hand it over" kind=secondary → console-agent
+      <Section> "Its record so far" text="For information. A good record never unlocks anything." w=1144 gap=10  @260,575
+        <Table> columns What 360 | Read back and happened 200 | Did not happen 180 | Never settled 180 | Since 224 pad=11
+          row
+            text ui ink "Raise a purchase order" w=342
+            text ui ink "164" w=182
+            text ui ink "3" w=162
+            text ui ink "0" w=162
+            text ui ink "3 December" w=206
+          row
+            text ui ink "Correct a supplier’s postcode" w=342
+            text ui ink "96" w=182
+            text ui ink "0" w=162
+            text ui ink "0" w=162
+            text ui ink "3 December" w=206

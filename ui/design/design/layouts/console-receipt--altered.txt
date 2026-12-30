@@ -1,0 +1,63 @@
+# Console, One receipt, Someone changed it
+# console-receipt--altered · 1440×900
+
+row "One receipt" · 1440×900 · align start  @0,0
+  <Sidebar> place=evidence page="Receipts"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×675.4 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "Receipt 7F2C 0941" crumbs=Receipts → console-receipts / 7F2C 0941  @260,92
+        <Button> "Download it" kind=secondary says "Saves the signed file. It holds no personal details."
+        <Button> "Open the action" kind=secondary → console-action--unknown
+      <Notice> kind=red "This receipt was changed after it was signed" text="Don’t rely on any of it. Ask Halden for the original."  @260,174.9
+      row · 1144×410.4 · justify between · align start  @260,273
+        col · 644×410.4 · gap 20
+          <Table> columns We checked 232 | What we found 412 pad=15
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:refused red
+                text ui-strong ink "Someone has changed it" w=190
+              text ui ink "The signature doesn’t match. The quantity is one of the words that moved" w=380
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:unknown amber
+                text ui-strong ink "Not checked: who signed it" w=190
+              text ui ink "There’s no point, once the words have moved" w=380
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:unknown amber
+                text ui-strong ink "Not checked: the decision" w=190
+              text ui ink "Same reason" w=380
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:unknown amber
+                text ui-strong ink "Not checked: the change" w=190
+              text ui ink "Same reason" w=380
+          col · 620×64.1 · gap 4
+            text ui-strong ink "What this can’t tell you"
+            text ui faded "Whether the ERP was right about itself. And if the keys came in the same file as the receipt, you’re trusting whoever sent you both. Get them another way." w=620
+          text ui faded "You can run the same four checks on your own machine, with no network."
+          <TextLink> "How to check one offline" style=ui-strong → docs-verify
+        col "The receipt" · 432×369.2 · bg white · border 1 line · shadow 0 10 30 0.1
+          row · 432×72 · justify between · align centre · pad 26 28 20 28
+            <LogoMark> h=26 ink
+            text mono ink "Receipt 7F2C 0941"
+          col · 223.8×37 · pad 0 28 14 28
+            text title ink "Raise a purchase order"
+          row "What" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "What" w=104
+            text ui-strong red "12,000 of part 88-204, for Plant 0002" w=260
+          row "Supplier" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Supplier" w=104
+            text ui ink "Norde Valve, •• 2210" w=260
+          row "Agreed by" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Agreed by" w=104
+            text ui ink "Tomas Lindqvist, 13:51:44" w=260
+          row "Sent" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Sent" w=104
+            text ui ink "Once, 13:51:46" w=260
+          row "Read back" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Read back" w=104
+            text ui ink "14:02:16, order 4500 8842" w=260
+          col · 432×70.2 · pad 18 28 28 28 · border-top 1 hair
+            <Tag> "Changed after it was signed" kind=red

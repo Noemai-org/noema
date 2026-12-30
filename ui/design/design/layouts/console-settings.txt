@@ -1,0 +1,55 @@
+# Console, People and roles
+# console-settings · 1440×900
+
+row "People and roles" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="People and roles"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×724.5 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "People and roles" text="Roles follow the groups in Halden’s own sign-in, read each time someone signs in."  @260,92
+        <Button> "Give a group a role" kind=secondary → console-reauth
+      <Table> columns Role 220 | What they can do 470 | Your group 274 | People 180 right pad=13  @260,178.7
+        row
+          text ui-strong ink "Administrator"
+          text ui ink "Registers agents, runs setup, gives groups their roles"
+          text ui ink "IT platform"
+          text ui ink "3"
+        row
+          text ui-strong ink "Security reviewer"
+          text ui ink "Reads everything, stops anything"
+          text ui ink "Security"
+          text ui ink "4"
+        row
+          text ui-strong ink "Risk owner"
+          text ui ink "Publishes policy, sets limits"
+          text ui ink "Risk"
+          text ui ink "2"
+        row
+          text ui-strong ink "Operator"
+          text ui ink "Settles what’s unresolved, stops and suspends"
+          text ui ink "Operations leads"
+          text ui ink "6"
+        row
+          text ui-strong ink "Approver"
+          text ui ink "Answers what’s named for them"
+          text ui ink "Plant and system owners"
+          text ui ink "9"
+        row
+          text ui-strong ink "Auditor"
+          text ui ink "Reads, checks and exports"
+          text ui ink "Audit"
+          text ui ink "2"
+      <Section> "Held by name, not by group" text="These are few on purpose. Nobody can give one to themselves." w=1144 gap=8  @260,511.1
+        <Table> columns Permission 470 | Who has it 494 | (none) 180 right pad=13
+          row
+            text ui ink "Start again after a stop" w=452
+            text ui ink "Marta Wilk, Henrik Vale" w=476
+            <TextLink> "Change" style=ui-strong → console-reauth
+          row
+            text ui ink "Start again after a security stop" w=452
+            text ui ink "Ines Duarte" w=476
+            <Tag> "Only one person" kind=amber
+          row
+            text ui ink "Move an action to a wider mode" w=452
+            text ui ink "Ines Duarte" w=476
+            <TextLink> "Change" style=ui-strong → console-reauth

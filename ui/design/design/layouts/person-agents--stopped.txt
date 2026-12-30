@@ -1,0 +1,38 @@
+# Person’s page, Your agents, Stopped by Halden
+# person-agents--stopped · 1440×900
+
+col "Your agents" · 1440×900 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 491.8×70 · gap 30 · align centre  @538,1
+      col → person-home · 67×70 · pad 24 0 22 0  @538,1
+        text read faded "Your page"
+      col → person-activity · 125.8×70 · pad 24 0 22 0  @635.1,1
+        text read faded "Done in your name"
+      col → person-agents · 82.4×70 · pad 24 0 22 0 · border-bottom 2 ink  @790.8,1
+        text read-strong ink "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @903.2,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
+      text ui ink "Tomas Lindqvist"
+      <Initials> "Tomas Lindqvist" size=30  @1362,21
+  col "Page" · 1000×473.4 · gap 20 · pad 52 0 72 0  @220,72
+    text display-s ink "Agents that can act for you"
+    col "Pocket Assistant" · 1000×286.2 · gap 18 · pad 30 32 32 32 · bg white · radius 10  @220,187.2
+      row · 936×56.2 · justify between · align centre  @252,217.2
+        row · 282.2×56.2 · gap 16 · align centre
+          <Mark> icon=agent size=48
+          col · 218.2×56.2 · gap 2
+            text web-h3 ink "Pocket Assistant"
+            text ui faded "Made by Fenn Labs. You connected it"
+        <Tag> "Stopped by Halden" kind=red
+      <Details> w=936 label=190 pad=12 style=read  @252,291.4
+        "Stopped by Halden": "Today, 14:07. You can’t start it again from here"
+        "Your settings": "Kept as they were"
+      row · 124.9×36 · gap 10 · align centre  @252,405.4
+        <Button> "Ask Halden why" kind=secondary says "Opens Halden’s own help page."

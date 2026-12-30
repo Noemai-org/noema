@@ -1,0 +1,27 @@
+# Console, Export
+# console-export · 1440×900
+
+row "Export" · 1440×900 · align start  @0,0
+  <Sidebar> place=evidence page="Export"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×620.2 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Take the record with you" text="A signed copy that anyone can check. It never holds more than you can see on screen."  @260,92
+      row · 1144×449.5 · justify between · align start  @260,178.7
+        col · 760×449.5 · gap 26
+          row · 760×73 · gap 17 · align centre
+            <Field> "From" value="22 December 2026" w=242
+            <Field> "To" value="29 December 2026" w=242
+            <Field> "Agent" value="All" w=242 select
+          col · 760×272.1 · gap 10
+            text ui-strong ink "What do you need it for?"
+            <Choice> "An audit" text="A signed bundle. The offline checker can confirm that nothing was changed or left out." on w=760 type=radio
+            <Choice> "A spreadsheet" text="A plain table. It isn’t signed, so it proves nothing by itself." w=760 type=radio
+            <Choice> "A security review" text="Adds the limits, the checks on each system, and what we haven’t tested." w=760 type=radio
+          <Button> "Sign in again to export" kind=primary big → console-reauth--export
+        col · 316×198.1 · gap 9 · pad 20 22 22 22 · bg mist · radius 8
+          text ui-strong ink "What’s never in it"
+          text ui faded "Anything your role can’t open" w=260
+          text ui faded "Keys or passwords" w=260
+          text ui faded "Full names, unless your role shows them" w=260
+          text ui faded "The limits you’ve set, unless you choose the security review" w=260

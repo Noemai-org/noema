@@ -1,0 +1,27 @@
+# Console, Home, First day
+# console-home--first · 1440×900
+
+row "Home" · 1440×900 · align start  @0,0
+  <Sidebar> place=home no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×702 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Home" text="Tuesday 29 December, 14:01 in Lagos"  @260,92
+      col · 1144×320  @260,174.7
+        <Empty> "Nothing can act yet" text="Halden Group is new here. Six steps are left before an agent can ask for its first change, and each turns green only when we’ve checked it ourselves." w=1144 words-w=None art="how-it-works/01-propose-light.svg" 480×320
+          col · 196.2×62.4 · pad 10 0 0 0
+            <Button> "Carry on with setup" kind=primary big → console-setup
+      <Section> "What’s done so far" w=1144 gap=14  @260,520.7
+        <Table> columns Step 520 | Checked 300 | By 324 pad=11
+          row
+            text ui ink "Your sign-in is linked, and your groups have roles" w=502
+            text ui ink "Today, 09:12" w=282
+            text ui ink "Marta Wilk" w=306
+          row
+            text ui ink "We can see who has left the company" w=502
+            text ui ink "Today, 09:40" w=282
+            text ui ink "Marta Wilk" w=306
+          row
+            text ui ink "The ERP answers, for reading only" w=502
+            text ui ink "Today, 11:26" w=282
+            text ui ink "Marta Wilk" w=306

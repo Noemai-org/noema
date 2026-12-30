@@ -1,0 +1,44 @@
+# Person’s page, After you answer, Taking longer
+# person-after--slow · 1440×900
+
+col "After you answer" · 1440×900 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 488.7×70 · gap 30 · align centre  @539.6,1
+      col → person-home · 67×70 · pad 24 0 22 0  @539.6,1
+        text read faded "Your page"
+      col → person-activity · 125.8×70 · pad 24 0 22 0  @636.6,1
+        text read faded "Done in your name"
+      col → person-agents · 79.3×70 · pad 24 0 22 0  @792.4,1
+        text read faded "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @901.6,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
+      text ui ink "Tomas Lindqvist"
+      <Initials> "Tomas Lindqvist" size=30  @1362,21
+  col "Page" · 1000×642.6 · gap 24 · pad 52 0 72 0  @220,72
+    text display-s ink "We can’t see it yet" w=900
+    text web-lead ink "Please don’t order them again, and don’t ask the agent to. The order was sent once, and it may still arrive. A second one could buy 2,400." w=820
+    col · 1000×239.5 · gap 20 · pad 30 32 32 32 · bg white · radius 10  @220,278.7
+      col · 936×177.5 · gap 18  @252,308.7
+        drawing drawings/the-three-things-on-one-line-44d6.svg 936×90
+        row "Words" · 936×69.5 · align start
+          col · 374.4×69.5 · gap 4
+            text read-strong ink "You said yes" w=360.4
+            text ui faded "To this order only" w=290
+            text mono-small faded "13:51:44"
+          col · 337×69.5 · gap 4
+            text read-strong ink "Decurrent sent it" w=323
+            text ui faded "Once, after checking it again" w=290
+            text mono-small faded "13:51:46"
+          col · 224.6×68 · gap 4
+            text read-strong ink "The ERP hasn’t shown it" w=210.6
+            text ui faded "We looked at 13:57 and we’ll look again at 14:02" w=204.6
+    text read faded "You can close this. Someone at Halden is watching it too, and the answer will be on your page." w=820
+    row · 167.9×52.4 · gap 12 · align centre  @220,590.2
+      <Button> "Go to your page" kind=primary big → person-home  @220,590.2

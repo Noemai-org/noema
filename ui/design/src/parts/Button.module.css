@@ -1,0 +1,23 @@
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+  border: var(--edge) solid transparent; border-radius: var(--radius-control);
+  padding: calc(8px - var(--edge)) calc(14px - var(--edge));
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.withIcon { padding-left: calc(11px - var(--edge)); }
+.big { border-radius: var(--radius-field); padding: calc(16px - var(--edge)) calc(26px - var(--edge)); }
+
+.primary { background: var(--ink); color: var(--white); }
+.secondary { background: var(--white); color: var(--ink); border-color: var(--control-line); }
+.danger { background: var(--red); color: var(--white); }
+.danger-line { background: var(--white); color: var(--red); border-color: var(--red); }
+.quiet { background: none; color: var(--ink); }
+.white { background: var(--white); color: var(--ink); }
+.dark { background: var(--panel); color: var(--white); border-color: var(--stone); }
+.rust { background: var(--rust); color: var(--white); }
+
+.primary:hover { background: var(--panel-line); }
+.secondary:hover, .quiet:hover { border-color: var(--ink); }
+.danger:hover { background: #971D13; }
+.danger-line:hover { background: var(--red-tint); }
+.button:disabled, .button:disabled:hover { background: var(--ink-tint); color: var(--stone); border-color: transparent; cursor: not-allowed; }

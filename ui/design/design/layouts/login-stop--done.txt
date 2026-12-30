@@ -1,0 +1,23 @@
+# Login, Emergency stop, Stopped
+# login-stop--done · 1440×900
+
+row "Emergency stop" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×428.9 · gap 22  @56,237.5
+      col · 432×122.4 · gap 12  @56,237.5
+        text display-s ink "Halden’s agents are pausing" w=432
+        text read faded "Your stop arrived at 14:07:22. No new change can start." w=432
+      <Details> w=432 label=150 pad=11  @56,381.9
+        "Still being settled": "3, all sent before your stop"
+        "Waiting for a yes": "2 cancelled"
+        "Ordered by": "Amara Oyelaran, with a security key"
+        "Told": "4 security reviewers"
+        "Reference": "STP-0419"
+      <Button> "Sign in to follow them" kind=secondary big w=432 → login  @56,614
+    row · 500×20 · align centre  @56,840
+      text ui faded "This page can only stop. It can’t start anything, or show you anything." w=500
+  col · 800×900 · bg black  @640,0
+    placed at 0,0:
+      <Art> file="how-it-works/09-stop-dark.svg" 800×900 focus 0.5 0.5

@@ -1,0 +1,43 @@
+# Person’s page, A request for your yes, As a system’s owner
+# person-confirm--access · 1440×900
+
+col "A request for your yes" · 1440×900 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 488.7×70 · gap 30 · align centre  @546.1,1
+      col → person-home · 67×70 · pad 24 0 22 0  @546.1,1
+        text read faded "Your page"
+      col → person-activity · 125.8×70 · pad 24 0 22 0  @643.1,1
+        text read faded "Done in your name"
+      col → person-agents · 79.3×70 · pad 24 0 22 0  @798.9,1
+        text read faded "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @908.1,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 122.9×30 · gap 10 · align centre  @1269.1,21
+      text ui ink "Ruth Adeyemi"
+      <Initials> "Ruth Adeyemi" size=30  @1362,21
+  col "Page" · 640×706.6 · gap 28 · pad 52 0 72 0  @400,72
+    col "One request" · 640×582.6 · gap 26 · pad 38 40 40 40 · bg white · radius 10  @400,124
+      row · 163.7×45 · gap 13 · align centre  @440,162
+        <Mark> icon=agent size=40
+        col · 110.7×45 · gap 1
+          text read-strong ink "IT service agent"
+          text ui faded "Built by Halden IT."
+      text display-s ink "Give Priya Raman read access?" w=560
+      col · 560×250  @440,302.2
+        <Details> w=560 label=170 pad=13 style=read values=read-strong
+          "To": "Claims Archive, which you own"
+          "Now": "No access"
+          "After": "Read only, until 12 January 2027"
+          "Asked by": "Daniel Osei, at 14:01"
+          "Can it be undone?": "Yes, at once"
+      col · 560×88.4 · gap 16  @440,578.2
+        row · 560×52.4 · gap 12 · align centre
+          <Button> "No" kind=secondary big w=274 → person-after--no
+          <Button> "Yes, give access" kind=secondary big w=274 → person-home--quiet
+        text ui faded "Your yes covers Priya, this system and that date. It ends by itself." w=560

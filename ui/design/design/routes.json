@@ -1,0 +1,5832 @@
+{
+ "note": "Every screen and state in the design. id is the file name used in layouts, words, pictures and screens. url is where the built page must show it. The other half of the design is in its own pack.",
+ "screens": [
+  {
+   "screen": "login-stop",
+   "name": "Emergency stop",
+   "area": "Login",
+   "path": "/emergency-stop",
+   "piece": 4,
+   "states": [
+    {
+     "id": "login-stop",
+     "name": "Normal",
+     "url": "/emergency-stop",
+     "parts": [
+      "Art",
+      "Button",
+      "Field",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [
+      "how-it-works/09-stop-dark.svg"
+     ],
+     "images": [],
+     "goes": [
+      "web-home",
+      "login-stop--done"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 8
+    },
+    {
+     "id": "login-stop--done",
+     "name": "Stopped",
+     "url": "/emergency-stop?show=done",
+     "parts": [
+      "Art",
+      "Button",
+      "Details",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [
+      "how-it-works/09-stop-dark.svg"
+     ],
+     "images": [],
+     "goes": [
+      "web-home",
+      "login"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 14
+    },
+    {
+     "id": "login-stop--notdelivered",
+     "name": "It hasn’t arrived",
+     "url": "/emergency-stop?show=notdelivered",
+     "parts": [
+      "Art",
+      "Button",
+      "Details",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [
+      "how-it-works/09-stop-dark.svg"
+     ],
+     "images": [],
+     "goes": [
+      "web-home",
+      "login-stop--done"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 13
+    }
+   ]
+  },
+  {
+   "screen": "console-home",
+   "name": "Home",
+   "area": "Console",
+   "path": "/console",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-home",
+     "name": "Normal",
+     "url": "/console",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 53
+    },
+    {
+     "id": "console-home--first",
+     "name": "First day",
+     "url": "/console?show=first",
+     "parts": [
+      "Button",
+      "Empty",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-setup"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 32
+    },
+    {
+     "id": "console-home--quiet",
+     "name": "Nothing waiting",
+     "url": "/console?show=quiet",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 34
+    },
+    {
+     "id": "console-home--partial",
+     "name": "Part of it is unavailable",
+     "url": "/console?show=partial",
+     "parts": [
+      "Button",
+      "Icon",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-health--dropped",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 38
+    }
+   ]
+  },
+  {
+   "screen": "console-actions",
+   "name": "All actions",
+   "area": "Console",
+   "path": "/console/actions",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-actions",
+     "name": "Normal",
+     "url": "/console/actions",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Reach",
+      "Sidebar",
+      "State",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-actions--refused",
+      "console-export",
+      "console-action--waiting",
+      "console-action--didnot",
+      "console-action--unknown",
+      "console-action--refused",
+      "console-approval",
+      "console-action--shadow"
+     ],
+     "w": 1440,
+     "h": 964,
+     "words": 90
+    },
+    {
+     "id": "console-actions--refused",
+     "name": "Refused only",
+     "url": "/console/actions?show=refused",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Reach",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-actions--refused",
+      "console-export",
+      "console-action--refused"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 58
+    },
+    {
+     "id": "console-actions--loading",
+     "name": "Loading",
+     "url": "/console/actions?show=loading",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Sidebar",
+      "Skeleton",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-actions--refused",
+      "console-export"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 36
+    },
+    {
+     "id": "console-actions--empty",
+     "name": "Nothing yet",
+     "url": "/console/actions?show=empty",
+     "parts": [
+      "Button",
+      "Empty",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-actions--refused",
+      "console-export",
+      "sandbox-run",
+      "console-register"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 33
+    }
+   ]
+  },
+  {
+   "screen": "console-action",
+   "name": "One action",
+   "area": "Console",
+   "path": "/console/actions/:actionId",
+   "piece": 2,
+   "states": [
+    {
+     "id": "console-action--didnot",
+     "name": "Verified: did not happen",
+     "url": "/console/actions/ACT-20427",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "State",
+      "Steps",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-receipt--not"
+     ],
+     "w": 1440,
+     "h": 1083,
+     "words": 91
+    },
+    {
+     "id": "console-action--shadow",
+     "name": "Watched only",
+     "url": "/console/actions/ACT-20402",
+     "parts": [
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "State",
+      "Steps",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-readiness"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 63
+    },
+    {
+     "id": "console-action--verified",
+     "name": "Verified: happened",
+     "url": "/console/actions/ACT-20418?show=verified",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "State",
+      "Steps",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [
+      "the-same-action-to-scale-876d.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-receipt",
+      "person-confirm",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 1416,
+     "words": 122
+    },
+    {
+     "id": "console-action--unknown",
+     "name": "Sent, result unknown",
+     "url": "/console/actions/ACT-20418",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "State",
+      "Steps",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [
+      "the-same-action-to-scale-219c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-settle",
+      "person-confirm",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 1420,
+     "words": 117
+    },
+    {
+     "id": "console-action--refused",
+     "name": "Refused",
+     "url": "/console/actions/ACT-20409",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "State",
+      "Steps",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-actions--refused"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 71
+    },
+    {
+     "id": "console-action--waiting",
+     "name": "Waiting for a person",
+     "url": "/console/actions/ACT-20431",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "State",
+      "Steps",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "person-confirm--access"
+     ],
+     "w": 1440,
+     "h": 911,
+     "words": 75
+    }
+   ]
+  },
+  {
+   "screen": "console-approvals",
+   "name": "Waiting for a yes",
+   "area": "Console",
+   "path": "/console/approvals",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-approvals",
+     "name": "Normal",
+     "url": "/console/approvals",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval",
+      "console-action--waiting"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 45
+    },
+    {
+     "id": "console-approvals--empty",
+     "name": "Nothing waiting",
+     "url": "/console/approvals?show=empty",
+     "parts": [
+      "Empty",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 23
+    }
+   ]
+  },
+  {
+   "screen": "console-approval",
+   "name": "One request for a yes",
+   "area": "Console",
+   "path": "/console/approvals/:actionId",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-approval",
+     "name": "Normal",
+     "url": "/console/approvals/ACT-20413",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Sidebar",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval--note",
+      "console-approval--no",
+      "console-reauth--approve"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 58
+    },
+    {
+     "id": "console-approval--note",
+     "name": "Agent’s note opened",
+     "url": "/console/approvals/ACT-20413?show=note",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Sidebar",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval--no",
+      "console-reauth--approve"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 59
+    },
+    {
+     "id": "console-approval--changed",
+     "name": "It changed while you read",
+     "url": "/console/approvals/ACT-20413?show=changed",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval--note"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 61
+    },
+    {
+     "id": "console-approval--own",
+     "name": "You’re too close to it",
+     "url": "/console/approvals/ACT-20413?show=own",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval--note"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 60
+    },
+    {
+     "id": "console-approval--yes",
+     "name": "You said yes",
+     "url": "/console/approvals/ACT-20413?show=yes",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Sidebar",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval--note"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 64
+    },
+    {
+     "id": "console-approval--no",
+     "name": "You said no",
+     "url": "/console/approvals/ACT-20413?show=no",
+     "parts": [
+      "Button",
+      "Comparison",
+      "Details",
+      "PageHead",
+      "Sidebar",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-approval--note"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 58
+    }
+   ]
+  },
+  {
+   "screen": "console-unresolved",
+   "name": "Unresolved",
+   "area": "Console",
+   "path": "/console/unresolved",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-unresolved",
+     "name": "Normal",
+     "url": "/console/unresolved",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-handoff"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 46
+    },
+    {
+     "id": "console-unresolved--empty",
+     "name": "All settled",
+     "url": "/console/unresolved?show=empty",
+     "parts": [
+      "Button",
+      "Empty",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--verified"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 24
+    }
+   ]
+  },
+  {
+   "screen": "console-settle",
+   "name": "Settle it by hand",
+   "area": "Console",
+   "path": "/console/unresolved/:actionId/settle",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-settle",
+     "name": "Normal",
+     "url": "/console/unresolved/ACT-20418/settle",
+     "parts": [
+      "Button",
+      "Choice",
+      "Details",
+      "Field",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-action--verified"
+     ],
+     "w": 1440,
+     "h": 1014,
+     "words": 62
+    }
+   ]
+  },
+  {
+   "screen": "console-handoff",
+   "name": "Choose the right one",
+   "area": "Console",
+   "path": "/console/unresolved/:actionId/choose",
+   "piece": 3,
+   "states": [
+    {
+     "id": "console-handoff",
+     "name": "Normal",
+     "url": "/console/unresolved/ACT-20399/choose",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-approvals",
+      "console-unresolved",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 51
+    }
+   ]
+  },
+  {
+   "screen": "console-agents",
+   "name": "Agents",
+   "area": "Console",
+   "path": "/console/agents",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-agents",
+     "name": "Normal",
+     "url": "/console/agents",
+     "parts": [
+      "Button",
+      "Mark",
+      "Mode",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-register",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 77
+    },
+    {
+     "id": "console-agents--empty",
+     "name": "None yet",
+     "url": "/console/agents?show=empty",
+     "parts": [
+      "Button",
+      "Empty",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-register"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 22
+    }
+   ]
+  },
+  {
+   "screen": "console-agent",
+   "name": "One agent",
+   "area": "Console",
+   "path": "/console/agents/:agentId",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-agent",
+     "name": "Normal",
+     "url": "/console/agents/procurement-agent",
+     "parts": [
+      "Button",
+      "Details",
+      "Mode",
+      "PageHead",
+      "Reach",
+      "Section",
+      "Sidebar",
+      "State",
+      "Table",
+      "Tabs",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-agent--suspended",
+      "console-agent",
+      "console-agent--power",
+      "console-agent--alone",
+      "console-agent--manage",
+      "console-action--unknown",
+      "console-actions--refused"
+     ],
+     "w": 1440,
+     "h": 985,
+     "words": 83
+    },
+    {
+     "id": "console-agent--power",
+     "name": "What it can really do",
+     "url": "/console/agents/procurement-agent?show=power",
+     "parts": [
+      "Button",
+      "Mode",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "Tabs",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-agent--suspended",
+      "console-agent",
+      "console-agent--power",
+      "console-agent--alone",
+      "console-agent--manage"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 56
+    },
+    {
+     "id": "console-agent--alone",
+     "name": "Can it act alone?",
+     "url": "/console/agents/procurement-agent?show=alone",
+     "parts": [
+      "Button",
+      "LineIcon",
+      "Mode",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "Tabs",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-agent--suspended",
+      "console-agent",
+      "console-agent--power",
+      "console-agent--alone",
+      "console-agent--manage",
+      "console-system",
+      "console-readiness"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 53
+    },
+    {
+     "id": "console-agent--manage",
+     "name": "Stop or change it",
+     "url": "/console/agents/procurement-agent?show=manage",
+     "parts": [
+      "Button",
+      "Mode",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Tabs",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-agent--suspended",
+      "console-agent",
+      "console-agent--power",
+      "console-agent--alone",
+      "console-agent--manage",
+      "console-limits",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 46
+    },
+    {
+     "id": "console-agent--suspended",
+     "name": "Suspended",
+     "url": "/console/agents/procurement-agent?show=suspended",
+     "parts": [
+      "Button",
+      "Mode",
+      "Notice",
+      "PageHead",
+      "Reach",
+      "Section",
+      "Sidebar",
+      "State",
+      "Table",
+      "Tabs",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-lift",
+      "console-action--unknown",
+      "console-agent",
+      "console-agent--power",
+      "console-agent--alone",
+      "console-agent--manage",
+      "console-actions--refused"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 60
+    }
+   ]
+  },
+  {
+   "screen": "console-register",
+   "name": "Register an agent",
+   "area": "Console",
+   "path": "/console/agents/register",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-register",
+     "name": "Normal",
+     "url": "/console/agents/register",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-limits--incomplete"
+     ],
+     "w": 1440,
+     "h": 993,
+     "words": 55
+    }
+   ]
+  },
+  {
+   "screen": "console-makers",
+   "name": "Makers",
+   "area": "Console",
+   "path": "/console/makers",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-makers",
+     "name": "Normal",
+     "url": "/console/makers",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-makers",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 52
+    }
+   ]
+  },
+  {
+   "screen": "console-policy",
+   "name": "Policy",
+   "area": "Console",
+   "path": "/console/policy",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-policy",
+     "name": "Normal",
+     "url": "/console/policy",
+     "parts": [
+      "Button",
+      "LineIcon",
+      "Mode",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-draft"
+     ],
+     "w": 1440,
+     "h": 994,
+     "words": 77
+    },
+    {
+     "id": "console-policy--empty",
+     "name": "None yet",
+     "url": "/console/policy?show=empty",
+     "parts": [
+      "Button",
+      "Empty",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-setup"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 24
+    }
+   ]
+  },
+  {
+   "screen": "console-draft",
+   "name": "Try a change first",
+   "area": "Console",
+   "path": "/console/policy/draft",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-draft",
+     "name": "Normal",
+     "url": "/console/policy/draft",
+     "parts": [
+      "Button",
+      "Field",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [
+      "before-and-after-7dc6.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 999,
+     "words": 60
+    }
+   ]
+  },
+  {
+   "screen": "console-limits",
+   "name": "Limits",
+   "area": "Console",
+   "path": "/console/limits",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-limits",
+     "name": "Normal",
+     "url": "/console/limits",
+     "parts": [
+      "Button",
+      "Field",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 58
+    },
+    {
+     "id": "console-limits--incomplete",
+     "name": "Two are missing",
+     "url": "/console/limits?show=incomplete",
+     "parts": [
+      "Button",
+      "Field",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 926,
+     "words": 60
+    }
+   ]
+  },
+  {
+   "screen": "console-readiness",
+   "name": "Readiness",
+   "area": "Console",
+   "path": "/console/readiness",
+   "piece": 5,
+   "states": [
+    {
+     "id": "console-readiness",
+     "name": "Normal",
+     "url": "/console/readiness",
+     "parts": [
+      "Button",
+      "LineIcon",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "modes-from-least-to-most-8869.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-system",
+      "sandbox-break--results"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 49
+    }
+   ]
+  },
+  {
+   "screen": "console-systems",
+   "name": "Systems",
+   "area": "Console",
+   "path": "/console/systems",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-systems",
+     "name": "Normal",
+     "url": "/console/systems",
+     "parts": [
+      "Button",
+      "Mark",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-health",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-setup",
+      "console-system"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 46
+    }
+   ]
+  },
+  {
+   "screen": "console-system",
+   "name": "One system",
+   "area": "Console",
+   "path": "/console/systems/:systemId",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-system",
+     "name": "Normal",
+     "url": "/console/systems/erp",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-health",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 57
+    },
+    {
+     "id": "console-system--around",
+     "name": "Someone went around us",
+     "url": "/console/systems/erp?show=around",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-health",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-stop--one"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 46
+    }
+   ]
+  },
+  {
+   "screen": "console-health",
+   "name": "Health",
+   "area": "Console",
+   "path": "/console/health",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-health",
+     "name": "Normal",
+     "url": "/console/health",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-health",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 923,
+     "words": 56
+    },
+    {
+     "id": "console-health--dropped",
+     "name": "Asking about everything",
+     "url": "/console/health?show=dropped",
+     "parts": [
+      "Button",
+      "LineIcon",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-health",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-unresolved"
+     ],
+     "w": 1440,
+     "h": 951,
+     "words": 53
+    }
+   ]
+  },
+  {
+   "screen": "console-receipts",
+   "name": "Receipts",
+   "area": "Console",
+   "path": "/console/receipts",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-receipts",
+     "name": "Normal",
+     "url": "/console/receipts",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Sidebar",
+      "State",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-receipt",
+      "console-receipt--not"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 52
+    }
+   ]
+  },
+  {
+   "screen": "console-receipt",
+   "name": "One receipt",
+   "area": "Console",
+   "path": "/console/receipts/:receiptId",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-receipt",
+     "name": "Normal",
+     "url": "/console/receipts/7F2C-0941",
+     "parts": [
+      "Button",
+      "LogoMark",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "State",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--verified",
+      "docs-verify"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 57
+    },
+    {
+     "id": "console-receipt--not",
+     "name": "It did not happen",
+     "url": "/console/receipts/7F2C-0940",
+     "parts": [
+      "Button",
+      "LogoMark",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "State",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--didnot",
+      "docs-verify"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 55
+    },
+    {
+     "id": "console-receipt--noproof",
+     "name": "Proves nothing happened yet",
+     "url": "/console/receipts/7F2C-0941?show=noproof",
+     "parts": [
+      "Button",
+      "LogoMark",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "State",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "docs-verify"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 57
+    },
+    {
+     "id": "console-receipt--altered",
+     "name": "Someone changed it",
+     "url": "/console/receipts/7F2C-0941?show=altered",
+     "parts": [
+      "Button",
+      "LogoMark",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "docs-verify"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 52
+    }
+   ]
+  },
+  {
+   "screen": "console-export",
+   "name": "Export",
+   "area": "Console",
+   "path": "/console/export",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-export",
+     "name": "Normal",
+     "url": "/console/export",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth--export"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 41
+    },
+    {
+     "id": "console-export--ready",
+     "name": "Ready to download",
+     "url": "/console/export?show=ready",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-export",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "docs-verify",
+      "console-reauth--export"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 45
+    }
+   ]
+  },
+  {
+   "screen": "console-measures",
+   "name": "Measures",
+   "area": "Console",
+   "path": "/console/measures",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-measures",
+     "name": "Normal",
+     "url": "/console/measures",
+     "parts": [
+      "Button",
+      "Details",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [
+      "430-actions-1ab6.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-export",
+      "console-readiness",
+      "console-system",
+      "console-agent",
+      "console-actions--refused"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 61
+    }
+   ]
+  },
+  {
+   "screen": "console-settings",
+   "name": "People and roles",
+   "area": "Console",
+   "path": "/console/settings/people",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-settings",
+     "name": "Normal",
+     "url": "/console/settings/people",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "Tag",
+      "TextLink",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 62
+    }
+   ]
+  },
+  {
+   "screen": "console-setup",
+   "name": "Setup",
+   "area": "Console",
+   "path": "/console/settings/setup",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-setup",
+     "name": "Normal",
+     "url": "/console/settings/setup",
+     "parts": [
+      "Button",
+      "Field",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-setup--failed"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 47
+    },
+    {
+     "id": "console-setup--failed",
+     "name": "A check failed",
+     "url": "/console/settings/setup?show=failed",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-setup--done"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 55
+    },
+    {
+     "id": "console-setup--done",
+     "name": "All nine done",
+     "url": "/console/settings/setup?show=done",
+     "parts": [
+      "Art",
+      "Button",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [
+      "how-it-works/07-verify-light.svg"
+     ],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--verified"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 36
+    }
+   ]
+  },
+  {
+   "screen": "console-retention",
+   "name": "Retention and time",
+   "area": "Console",
+   "path": "/console/settings/retention",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-retention",
+     "name": "Normal",
+     "url": "/console/settings/retention",
+     "parts": [
+      "Button",
+      "Field",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 47
+    }
+   ]
+  },
+  {
+   "screen": "console-log",
+   "name": "Who looked",
+   "area": "Console",
+   "path": "/console/settings/who-looked",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-log",
+     "name": "Normal",
+     "url": "/console/settings/who-looked",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-export"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 51
+    }
+   ]
+  },
+  {
+   "screen": "console-access",
+   "name": "Support access",
+   "area": "Console",
+   "path": "/console/settings/support-access",
+   "piece": 6,
+   "states": [
+    {
+     "id": "console-access",
+     "name": "Normal",
+     "url": "/console/settings/support-access",
+     "parts": [
+      "Button",
+      "Empty",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-access--grant"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 36
+    },
+    {
+     "id": "console-access--grant",
+     "name": "Letting someone in",
+     "url": "/console/settings/support-access?show=grant",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "PageHead",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-reauth--support"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 45
+    },
+    {
+     "id": "console-access--live",
+     "name": "Someone is looking",
+     "url": "/console/settings/support-access?show=live",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "console-setup",
+      "console-retention",
+      "console-log",
+      "console-access",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 35
+    }
+   ]
+  },
+  {
+   "screen": "console-stop",
+   "name": "Stop everything",
+   "area": "Console",
+   "path": "/console/stop",
+   "piece": 4,
+   "states": [
+    {
+     "id": "console-stop",
+     "name": "Normal",
+     "url": "/console/stop",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-stop--finishing",
+      "console-stop--one"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 63
+    },
+    {
+     "id": "console-stop--count",
+     "name": "Numbers not in yet",
+     "url": "/console/stop?show=count",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-stop--finishing"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 61
+    },
+    {
+     "id": "console-stop--one",
+     "name": "Stop one thing",
+     "url": "/console/stop?show=one",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-agent--manage",
+      "console-makers",
+      "console-stop--finishing"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 66
+    },
+    {
+     "id": "console-stop--finishing",
+     "name": "Pausing",
+     "url": "/console/stop?show=finishing",
+     "parts": [
+      "Button",
+      "PageHead",
+      "Reach",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop--finishing",
+      "console-you",
+      "console-action--unknown"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 49
+    },
+    {
+     "id": "console-stop--settled",
+     "name": "Paused, one not known",
+     "url": "/console/stop?show=settled",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Reach",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-lift",
+      "console-you",
+      "console-action--unknown"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 45
+    },
+    {
+     "id": "console-stop--paused",
+     "name": "Paused",
+     "url": "/console/stop?show=paused",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-lift",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 36
+    },
+    {
+     "id": "console-stop--notdelivered",
+     "name": "It hasn’t arrived everywhere",
+     "url": "/console/stop?show=notdelivered",
+     "parts": [
+      "Button",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "Table",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop--finishing",
+      "console-you",
+      "login-stop"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 38
+    },
+    {
+     "id": "console-stop--unread",
+     "name": "We can’t read it",
+     "url": "/console/stop?show=unread",
+     "parts": [
+      "Button",
+      "Icon",
+      "Notice",
+      "PageHead",
+      "Section",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 33
+    }
+   ]
+  },
+  {
+   "screen": "console-lift",
+   "name": "Start again",
+   "area": "Console",
+   "path": "/console/stop/lift",
+   "piece": 4,
+   "states": [
+    {
+     "id": "console-lift",
+     "name": "Normal",
+     "url": "/console/stop/lift",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-lift",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-reauth--lift",
+      "console-stop--paused"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 65
+    },
+    {
+     "id": "console-lift--norole",
+     "name": "You can’t start them",
+     "url": "/console/stop/lift?show=norole",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-lift",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-stop--paused"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 57
+    }
+   ]
+  },
+  {
+   "screen": "console-reauth",
+   "name": "Sign in again",
+   "area": "Console",
+   "path": "/console/sign-in-again",
+   "piece": 4,
+   "states": [
+    {
+     "id": "console-reauth",
+     "name": "Normal",
+     "url": "/console/sign-in-again",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-reauth--done",
+      "console-draft"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 59
+    },
+    {
+     "id": "console-reauth--approve",
+     "name": "For a yes",
+     "url": "/console/sign-in-again?show=approve",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-approval--yes"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 59
+    },
+    {
+     "id": "console-reauth--export",
+     "name": "For an export",
+     "url": "/console/sign-in-again?show=export",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-export--ready",
+      "console-export"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 59
+    },
+    {
+     "id": "console-reauth--support",
+     "name": "To let support in",
+     "url": "/console/sign-in-again?show=support",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-access--live",
+      "console-access"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 59
+    },
+    {
+     "id": "console-reauth--lift",
+     "name": "To start again",
+     "url": "/console/sign-in-again?show=lift",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-lift"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 59
+    },
+    {
+     "id": "console-reauth--done",
+     "name": "Done",
+     "url": "/console/sign-in-again?show=done",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 56
+    },
+    {
+     "id": "console-reauth--failed",
+     "name": "It didn’t work",
+     "url": "/console/sign-in-again?show=failed",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-reauth",
+      "console-draft"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 57
+    }
+   ]
+  },
+  {
+   "screen": "console-search",
+   "name": "Search",
+   "area": "Console",
+   "path": "/console/search",
+   "piece": 4,
+   "states": [
+    {
+     "id": "console-search",
+     "name": "Normal",
+     "url": "/console/search",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-receipt"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 65
+    },
+    {
+     "id": "console-search--none",
+     "name": "Nothing found",
+     "url": "/console/search?show=none",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 56
+    },
+    {
+     "id": "console-search--keys",
+     "name": "Shortcuts",
+     "url": "/console/search?show=keys",
+     "parts": [
+      "Button",
+      "Icon",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "Tag",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 68
+    }
+   ]
+  },
+  {
+   "screen": "console-you",
+   "name": "You",
+   "area": "Console",
+   "path": "/console/you",
+   "piece": 4,
+   "states": [
+    {
+     "id": "console-you",
+     "name": "Normal",
+     "url": "/console/you",
+     "parts": [
+      "Button",
+      "Details",
+      "Icon",
+      "Initials",
+      "PageHead",
+      "Section",
+      "Shade",
+      "Sidebar",
+      "Tick",
+      "TopBar"
+     ],
+     "drawings": [
+      "last-7-days-one-line-for-each-action-d98c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you",
+      "console-action--unknown",
+      "console-approval",
+      "console-handoff",
+      "console-agent",
+      "console-search--keys",
+      "login",
+      "person-home"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 65
+    }
+   ]
+  },
+  {
+   "screen": "console-noaccess",
+   "name": "Not for your role",
+   "area": "Console",
+   "path": "/console/not-for-your-role",
+   "piece": 4,
+   "states": [
+    {
+     "id": "console-noaccess",
+     "name": "Normal",
+     "url": "/console/not-for-your-role",
+     "parts": [
+      "Button",
+      "Empty",
+      "Sidebar",
+      "TopBar"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "console-home",
+      "console-actions",
+      "console-agents",
+      "console-policy",
+      "console-limits",
+      "console-readiness",
+      "console-systems",
+      "console-receipts",
+      "console-measures",
+      "console-settings",
+      "docs-home",
+      "support-home",
+      "console-search",
+      "console-stop",
+      "console-you"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 25
+    }
+   ]
+  },
+  {
+   "screen": "person-home",
+   "name": "Your page",
+   "area": "Person’s page",
+   "path": "/me",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-home",
+     "name": "Normal",
+     "url": "/me",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Reach",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-confirm",
+      "person-receipt",
+      "person-receipt--refused",
+      "person-connect",
+      "person-agents--paused"
+     ],
+     "w": 1440,
+     "h": 986,
+     "words": 33
+    },
+    {
+     "id": "person-home--quiet",
+     "name": "Nothing waiting",
+     "url": "/me?show=quiet",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Reach",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-receipt",
+      "person-receipt--refused",
+      "person-connect",
+      "person-agents--paused"
+     ],
+     "w": 1440,
+     "h": 911,
+     "words": 33
+    },
+    {
+     "id": "person-home--down",
+     "name": "Unavailable",
+     "url": "/me?show=down",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 11
+    }
+   ]
+  },
+  {
+   "screen": "person-confirm",
+   "name": "A request for your yes",
+   "area": "Person’s page",
+   "path": "/me/requests/:requestId",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-confirm",
+     "name": "Normal",
+     "url": "/me/requests/prop_7K2M",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-after--no",
+      "person-after"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 22
+    },
+    {
+     "id": "person-confirm--twice",
+     "name": "A bigger order than usual",
+     "url": "/me/requests/prop_7K2M?show=twice",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Notice"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-after--no",
+      "person-after"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 24
+    },
+    {
+     "id": "person-confirm--strong",
+     "name": "Sign in again first",
+     "url": "/me/requests/prop_7K2M?show=strong",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-confirm"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 14
+    },
+    {
+     "id": "person-confirm--changed",
+     "name": "It changed",
+     "url": "/me/requests/prop_7K2M?show=changed",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 13
+    },
+    {
+     "id": "person-confirm--old",
+     "name": "Out of date",
+     "url": "/me/requests/prop_7K2M?show=old",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 13
+    },
+    {
+     "id": "person-confirm--answered",
+     "name": "Already answered",
+     "url": "/me/requests/prop_7K2M?show=answered",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-receipt"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 13
+    },
+    {
+     "id": "person-confirm--notyours",
+     "name": "Not yours",
+     "url": "/me/requests/prop_7K2M?show=notyours",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 13
+    },
+    {
+     "id": "person-confirm--access",
+     "name": "As a system’s owner",
+     "url": "/me/requests/ACT-20431?show=access",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-after--no",
+      "person-home--quiet"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 24
+    }
+   ]
+  },
+  {
+   "screen": "person-after",
+   "name": "After you answer",
+   "area": "Person’s page",
+   "path": "/me/requests/:requestId/after",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-after",
+     "name": "Normal",
+     "url": "/me/requests/prop_7K2M/after",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-8692.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-after--done"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 20
+    },
+    {
+     "id": "person-after--slow",
+     "name": "Taking longer",
+     "url": "/me/requests/prop_7K2M/after?show=slow",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-44d6.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 20
+    },
+    {
+     "id": "person-after--done",
+     "name": "Done",
+     "url": "/me/requests/prop_7K2M/after?show=done",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-0c12.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-receipt",
+      "person-home--quiet"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 21
+    },
+    {
+     "id": "person-after--notdone",
+     "name": "It didn’t happen",
+     "url": "/me/requests/prop_7K2M/after?show=notdone",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-3a8c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-receipt--not",
+      "person-home--quiet"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 21
+    },
+    {
+     "id": "person-after--notsent",
+     "name": "Not sent",
+     "url": "/me/requests/prop_7K2M/after?show=notsent",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-f782.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-home--quiet"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 18
+    },
+    {
+     "id": "person-after--no",
+     "name": "You said no",
+     "url": "/me/requests/prop_7K2M/after?show=no",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-home--quiet"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 12
+    }
+   ]
+  },
+  {
+   "screen": "person-activity",
+   "name": "Done in your name",
+   "area": "Person’s page",
+   "path": "/me/activity",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-activity",
+     "name": "Normal",
+     "url": "/me/activity",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Reach",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-receipt",
+      "person-receipt--refused"
+     ],
+     "w": 1440,
+     "h": 960,
+     "words": 32
+    },
+    {
+     "id": "person-activity--empty",
+     "name": "Nothing yet",
+     "url": "/me/activity?show=empty",
+     "parts": [
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 10
+    }
+   ]
+  },
+  {
+   "screen": "person-receipt",
+   "name": "A receipt",
+   "area": "Person’s page",
+   "path": "/me/receipts/:receiptId",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-receipt",
+     "name": "Normal",
+     "url": "/me/receipts/7F2C-0941",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-0c12.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 33
+    },
+    {
+     "id": "person-receipt--not",
+     "name": "It didn’t happen",
+     "url": "/me/receipts/7F2C-0941?show=not",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-3a8c.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 29
+    },
+    {
+     "id": "person-receipt--refused",
+     "name": "Refused",
+     "url": "/me/receipts/7F2C-0941?show=refused",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-three-things-on-one-line-f782.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 26
+    }
+   ]
+  },
+  {
+   "screen": "person-agents",
+   "name": "Your agents",
+   "area": "Person’s page",
+   "path": "/me/agents",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-agents",
+     "name": "Normal",
+     "url": "/me/agents",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-connect",
+      "person-agents--paused"
+     ],
+     "w": 1440,
+     "h": 1091,
+     "words": 31
+    },
+    {
+     "id": "person-agents--paused",
+     "name": "One paused",
+     "url": "/me/agents?show=paused",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Tag"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-connect",
+      "person-agents--paused"
+     ],
+     "w": 1440,
+     "h": 1043,
+     "words": 32
+    },
+    {
+     "id": "person-agents--stopped",
+     "name": "Stopped by Halden",
+     "url": "/me/agents?show=stopped",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Tag"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 16
+    }
+   ]
+  },
+  {
+   "screen": "person-connect",
+   "name": "Connect an agent",
+   "area": "Person’s page",
+   "path": "/me/agents/connect",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-connect",
+     "name": "Normal",
+     "url": "/me/agents/connect",
+     "parts": [
+      "Button",
+      "Choice",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-connect--done"
+     ],
+     "w": 1440,
+     "h": 974,
+     "words": 24
+    },
+    {
+     "id": "person-connect--done",
+     "name": "Connected",
+     "url": "/me/agents/connect?show=done",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 13
+    },
+    {
+     "id": "person-connect--unreviewed",
+     "name": "Maker not reviewed",
+     "url": "/me/agents/connect?show=unreviewed",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Mark"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 14
+    }
+   ]
+  },
+  {
+   "screen": "person-alone",
+   "name": "Act without asking?",
+   "area": "Person’s page",
+   "path": "/me/agents/act-without-asking",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-alone",
+     "name": "Normal",
+     "url": "/me/agents/act-without-asking",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 21
+    }
+   ]
+  },
+  {
+   "screen": "person-report",
+   "name": "Something wrong?",
+   "area": "Person’s page",
+   "path": "/me/report",
+   "piece": 7,
+   "states": [
+    {
+     "id": "person-report",
+     "name": "Normal",
+     "url": "/me/report",
+     "parts": [
+      "Button",
+      "Choice",
+      "Field",
+      "Initials",
+      "Logo"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-report--sent"
+     ],
+     "w": 1440,
+     "h": 1078,
+     "words": 27
+    },
+    {
+     "id": "person-report--sent",
+     "name": "Reported",
+     "url": "/me/report?show=sent",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Reach"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-activity",
+      "person-agents",
+      "person-report",
+      "person-after--slow",
+      "person-home--quiet"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 23
+    }
+   ]
+  },
+  {
+   "screen": "sandbox-home",
+   "name": "Your sandbox",
+   "area": "Sandbox",
+   "path": "/sandbox",
+   "piece": 8,
+   "states": [
+    {
+     "id": "sandbox-home",
+     "name": "Normal",
+     "url": "/sandbox",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-home--reset",
+      "docs-quickstart",
+      "person-home",
+      "person-confirm--access"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 63
+    },
+    {
+     "id": "sandbox-home--done",
+     "name": "First order done",
+     "url": "/sandbox?show=done",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-home--reset",
+      "console-receipt",
+      "person-home",
+      "person-confirm--access"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 60
+    },
+    {
+     "id": "sandbox-home--reset",
+     "name": "Starting over",
+     "url": "/sandbox?show=reset",
+     "parts": [
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 19
+    },
+    {
+     "id": "sandbox-home--down",
+     "name": "Unavailable",
+     "url": "/sandbox?show=down",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 18
+    }
+   ]
+  },
+  {
+   "screen": "sandbox-run",
+   "name": "Run an action",
+   "area": "Sandbox",
+   "path": "/sandbox/run",
+   "piece": 8,
+   "states": [
+    {
+     "id": "sandbox-run",
+     "name": "Normal",
+     "url": "/sandbox/run",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-request-on-its-way-43e7.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-run--unknown",
+      "sandbox-run--hold"
+     ],
+     "w": 1440,
+     "h": 949,
+     "words": 50
+    },
+    {
+     "id": "sandbox-run--hold",
+     "name": "Waiting for a yes",
+     "url": "/sandbox/run?show=hold",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-request-on-its-way-dc61.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-run--unknown",
+      "person-confirm",
+      "sandbox-run--done"
+     ],
+     "w": 1440,
+     "h": 1060,
+     "words": 58
+    },
+    {
+     "id": "sandbox-run--unknown",
+     "name": "The answer is lost",
+     "url": "/sandbox/run?show=unknown",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-request-on-its-way-b1ca.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-run--unknown",
+      "sandbox-run--done",
+      "console-action--unknown"
+     ],
+     "w": 1440,
+     "h": 1038,
+     "words": 57
+    },
+    {
+     "id": "sandbox-run--done",
+     "name": "It happened",
+     "url": "/sandbox/run?show=done",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-request-on-its-way-2039.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-run--unknown",
+      "console-receipt"
+     ],
+     "w": 1440,
+     "h": 1060,
+     "words": 59
+    },
+    {
+     "id": "sandbox-run--refused",
+     "name": "Refused",
+     "url": "/sandbox/run?show=refused",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-request-on-its-way-f0e8.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-run--unknown",
+      "docs-reasons"
+     ],
+     "w": 1440,
+     "h": 1083,
+     "words": 59
+    }
+   ]
+  },
+  {
+   "screen": "sandbox-break",
+   "name": "Break it",
+   "area": "Sandbox",
+   "path": "/sandbox/break-it",
+   "piece": 8,
+   "states": [
+    {
+     "id": "sandbox-break",
+     "name": "Normal",
+     "url": "/sandbox/break-it",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-break--running"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 42
+    },
+    {
+     "id": "sandbox-break--running",
+     "name": "Running",
+     "url": "/sandbox/break-it?show=running",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-break--results"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 30
+    },
+    {
+     "id": "sandbox-break--results",
+     "name": "Results",
+     "url": "/sandbox/break-it?show=results",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-break--running",
+      "sandbox-record",
+      "docs-unknown"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 41
+    }
+   ]
+  },
+  {
+   "screen": "sandbox-logs",
+   "name": "Requests",
+   "area": "Sandbox",
+   "path": "/sandbox/requests",
+   "piece": 8,
+   "states": [
+    {
+     "id": "sandbox-logs",
+     "name": "Normal",
+     "url": "/sandbox/requests",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-record",
+      "docs-reasons"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 42
+    },
+    {
+     "id": "sandbox-logs--empty",
+     "name": "None yet",
+     "url": "/sandbox/requests?show=empty",
+     "parts": [
+      "Art",
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [
+      "how-it-works/01-propose-dark.svg"
+     ],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 14
+    }
+   ]
+  },
+  {
+   "screen": "sandbox-record",
+   "name": "One request, in full",
+   "area": "Sandbox",
+   "path": "/sandbox/requests/:requestId",
+   "piece": 8,
+   "states": [
+    {
+     "id": "sandbox-record",
+     "name": "Normal",
+     "url": "/sandbox/requests/prop_7K2M",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "console-action--verified"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 74
+    }
+   ]
+  },
+  {
+   "screen": "sandbox-keys",
+   "name": "Keys",
+   "area": "Sandbox",
+   "path": "/sandbox/keys",
+   "piece": 8,
+   "states": [
+    {
+     "id": "sandbox-keys",
+     "name": "Normal",
+     "url": "/sandbox/keys",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home",
+      "sandbox-keys--made"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 20
+    },
+    {
+     "id": "sandbox-keys--made",
+     "name": "Just made",
+     "url": "/sandbox/keys?show=made",
+     "parts": [
+      "Button",
+      "Initials",
+      "LineIcon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "start-pick",
+      "sandbox-home",
+      "sandbox-run",
+      "sandbox-break",
+      "sandbox-logs",
+      "sandbox-keys",
+      "docs-home",
+      "console-home"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 19
+    }
+   ]
+  },
+  {
+   "screen": "docs-home",
+   "name": "Docs home",
+   "area": "Developer portal",
+   "path": "/docs",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-home",
+     "name": "Normal",
+     "url": "/docs",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "sandbox-run",
+      "web-trust"
+     ],
+     "w": 1440,
+     "h": 1200,
+     "words": 55
+    }
+   ]
+  },
+  {
+   "screen": "docs-quickstart",
+   "name": "Your first order",
+   "area": "Developer portal",
+   "path": "/docs/your-first-order",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-quickstart",
+     "name": "Normal",
+     "url": "/docs/your-first-order",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "sandbox-keys",
+      "sandbox-logs",
+      "sandbox-run--hold",
+      "person-confirm",
+      "sandbox-run--done",
+      "console-receipt",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 1865,
+     "words": 82
+    }
+   ]
+  },
+  {
+   "screen": "docs-concept",
+   "name": "One action, end to end",
+   "area": "Developer portal",
+   "path": "/docs/one-action-end-to-end",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-concept",
+     "name": "Normal",
+     "url": "/docs/one-action-end-to-end",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [
+      "the-five-parts-53fb.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 1219,
+     "words": 57
+    }
+   ]
+  },
+  {
+   "screen": "docs-unknown",
+   "name": "When nobody answers",
+   "area": "Developer portal",
+   "path": "/docs/when-nobody-answers",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-unknown",
+     "name": "Normal",
+     "url": "/docs/when-nobody-answers",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Notice",
+      "TextLink"
+     ],
+     "drawings": [
+      "sent-and-no-answer-2599.svg"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "sandbox-run--unknown",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 1095,
+     "words": 44
+    }
+   ]
+  },
+  {
+   "screen": "docs-recipe",
+   "name": "Handle every ending",
+   "area": "Developer portal",
+   "path": "/docs/handle-every-ending",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-recipe",
+     "name": "Normal",
+     "url": "/docs/handle-every-ending",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "sandbox-break--running",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 966,
+     "words": 55
+    }
+   ]
+  },
+  {
+   "screen": "docs-connector",
+   "name": "Write a connector",
+   "area": "Developer portal",
+   "path": "/docs/write-a-connector",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-connector",
+     "name": "Normal",
+     "url": "/docs/write-a-connector",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Notice",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 1064,
+     "words": 58
+    }
+   ]
+  },
+  {
+   "screen": "docs-api",
+   "name": "Five calls",
+   "area": "Developer portal",
+   "path": "/docs/five-calls",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-api",
+     "name": "Normal",
+     "url": "/docs/five-calls",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "sandbox-run",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 1922,
+     "words": 85
+    }
+   ]
+  },
+  {
+   "screen": "docs-reasons",
+   "name": "Answers and reasons",
+   "area": "Developer portal",
+   "path": "/docs/answers-and-reasons",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-reasons",
+     "name": "Normal",
+     "url": "/docs/answers-and-reasons",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 1081,
+     "words": 68
+    }
+   ]
+  },
+  {
+   "screen": "docs-mcp",
+   "name": "MCP",
+   "area": "Developer portal",
+   "path": "/docs/mcp",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-mcp",
+     "name": "Normal",
+     "url": "/docs/mcp",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Notice",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 50
+    }
+   ]
+  },
+  {
+   "screen": "docs-verify",
+   "name": "Check a receipt offline",
+   "area": "Developer portal",
+   "path": "/docs/check-a-receipt-offline",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-verify",
+     "name": "Normal",
+     "url": "/docs/check-a-receipt-offline",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "console-receipt",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 40
+    }
+   ]
+  },
+  {
+   "screen": "docs-changelog",
+   "name": "Changelog",
+   "area": "Developer portal",
+   "path": "/docs/changelog",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-changelog",
+     "name": "Normal",
+     "url": "/docs/changelog",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 40
+    }
+   ]
+  },
+  {
+   "screen": "docs-search",
+   "name": "Search the docs",
+   "area": "Developer portal",
+   "path": "/docs/search",
+   "piece": 9,
+   "states": [
+    {
+     "id": "docs-search",
+     "name": "Normal",
+     "url": "/docs/search",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "Table",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 28
+    },
+    {
+     "id": "docs-search--none",
+     "name": "Not there yet",
+     "url": "/docs/search?show=none",
+     "parts": [
+      "Button",
+      "Icon",
+      "Logo",
+      "TextLink"
+     ],
+     "drawings": [],
+     "art": [],
+     "images": [],
+     "goes": [
+      "web-home",
+      "docs-home",
+      "docs-search",
+      "docs-api",
+      "support-home",
+      "sandbox-home",
+      "docs-quickstart",
+      "docs-concept",
+      "docs-unknown",
+      "docs-verify",
+      "docs-recipe",
+      "docs-connector",
+      "sandbox-break",
+      "docs-reasons",
+      "docs-mcp",
+      "docs-changelog",
+      "support-new"
+     ],
+     "w": 1440,
+     "h": 900,
+     "words": 26
+    }
+   ]
+  }
+ ]
+}

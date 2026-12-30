@@ -1,0 +1,31 @@
+{
+  "name": "decurrent-console",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.22.0 <23" },
+  "scripts": {
+    "dev": "vite",
+    "types": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "static": "vite build --ssr src/entry-static.tsx --outDir .static",
+    "words": "npm run static --silent -- --logLevel error && node tools/words.mjs",
+    "compare": "node tools/compare.mjs",
+    "check": "npm run types && npm run words -- built && npm run compare -- built"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

@@ -1,0 +1,69 @@
+# Console, Health
+# console-health · 1440×923
+
+row "Health" · 1440×923 · align start  @0,0
+  <Sidebar> place=systems page="Health"  @0,0
+  col "Work area" · 1216×923  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×858.4 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "Health" text="Everything agents depend on. If one of these goes wrong, agents start asking a person instead of acting alone."  @260,92
+      <Notice> kind=green "Everything agents depend on is working" text="One check is late, so the maintenance system asks a person every time."  @260,176.7
+      <Table> columns What agents depend on 430 | Now 430 | Checked 284 right pad=12  @260,274.8
+        row
+          text ui ink "We can read every system"
+          row · 91.3×20 · gap 10 · align centre
+            row · 8×8 · bg green · radius 4
+            text ui ink "Yes, all three"
+          text ui faded "14:01:35"
+        row
+          text ui ink "The record is being written, with a copy outside"
+          row · 38.4×20 · gap 10 · align centre
+            row · 8×8 · bg green · radius 4
+            text ui ink "Yes"
+          text ui faded "14:01:31"
+        row
+          text ui ink "Results we don’t know yet"
+          row · 22.6×20 · gap 10 · align centre
+            row · 8×8 · bg green · radius 4
+            text ui ink "1"
+          text ui faded "14:01:40"
+        row
+          text ui ink "The checks on each system are up to date"
+          row · 285.5×20 · gap 10 · align centre
+            row · 8×8 · bg amber-bright · radius 4
+            text ui ink "ERP and directory. Maintenance is 9 days late"
+          text ui faded "05:12"
+        row
+          text ui ink "Every clock agrees"
+          row · 131.5×20 · gap 10 · align centre
+            row · 8×8 · bg green · radius 4
+            text ui ink "Within 0.2 seconds"
+          text ui faded "14:01:00"
+        row
+          text ui ink "We know who has left the company"
+          row · 38.4×20 · gap 10 · align centre
+            row · 8×8 · bg green · radius 4
+            text ui ink "Yes"
+          text ui faded "13:58:00"
+      <Section> "Keys" text="You can see a key’s state and age. Nobody can see the key." w=1144 gap=10  @260,593.1
+        <Table> columns Used to sign 430 | State 430 | Age 160 | (none) 124 right pad=12
+          row
+            text ui ink "Requests at the door" w=412
+            text ui ink "In use" w=412
+            text ui ink "26 days" w=142
+            text ui ink ""
+          row
+            text ui ink "Decisions" w=412
+            text ui ink "In use" w=412
+            text ui ink "26 days" w=142
+            text ui ink ""
+          row
+            text ui ink "Commands sent to systems" w=412
+            text ui-strong amber "Changes by itself in 4 days"
+            text ui ink "86 days" w=142
+            <Button> "Change now" kind=secondary → console-reauth
+          row
+            text ui ink "What we read back" w=412
+            text ui ink "In use" w=412
+            text ui ink "26 days" w=142
+            text ui ink ""

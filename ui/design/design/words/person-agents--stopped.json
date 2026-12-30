@@ -1,0 +1,19 @@
+{"screen":"person-agents--stopped","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
+{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
+{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
+{"t": "Your page", "style": "read", "color": "faded", "x": 538.0, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
+{"t": "Done in your name", "style": "read", "color": "faded", "x": 635.1, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
+{"t": "Your agents", "style": "read-strong", "color": "ink", "x": 790.8, "y": 25.0, "w": 82.4, "h": 24.0, "lines": ["Your agents"], "al": "l"},
+{"t": "Something wrong?", "style": "read", "color": "faded", "x": 903.2, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
+{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
+{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
+{"t": "Agents that can act for you", "style": "display-s", "color": "ink", "x": 220.0, "y": 124, "w": 429.2, "h": 43.2, "lines": ["Agents that can act for you"], "al": "l"},
+{"t": "Pocket Assistant", "style": "web-h3", "color": "ink", "x": 316.0, "y": 217.2, "w": 190.0, "h": 34.2, "lines": ["Pocket Assistant"], "al": "l"},
+{"t": "Made by Fenn Labs. You connected it", "style": "ui", "color": "faded", "x": 316.0, "y": 253.4, "w": 218.2, "h": 20.0, "lines": ["Made by Fenn Labs. You connected it"], "al": "l"},
+{"t": "Stopped by Halden", "style": "small-strong", "color": "red", "x": 1071.8, "y": 236.2, "w": 108.2, "h": 18.2, "lines": ["Stopped by Halden"], "al": "l"},
+{"t": "Stopped by Halden", "style": "read", "color": "faded", "x": 252.0, "y": 303.4, "w": 178, "h": 24.0, "lines": ["Stopped by Halden"], "al": "l"},
+{"t": "Today, 14:07. You can’t start it again from here", "style": "read", "color": "ink", "x": 442.0, "y": 303.4, "w": 700, "h": 24.0, "lines": ["Today, 14:07. You can’t start it again from here"], "al": "l"},
+{"t": "Your settings", "style": "read", "color": "faded", "x": 252.0, "y": 351.4, "w": 178, "h": 24.0, "lines": ["Your settings"], "al": "l"},
+{"t": "Kept as they were", "style": "read", "color": "ink", "x": 442.0, "y": 351.4, "w": 700, "h": 24.0, "lines": ["Kept as they were"], "al": "l"},
+{"t": "Ask Halden why", "style": "ui-strong", "color": "ink", "x": 266.0, "y": 413.4, "w": 96.9, "h": 20.0, "lines": ["Ask Halden why"], "al": "l"}
+]}

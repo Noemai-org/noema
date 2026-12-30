@@ -1,0 +1,46 @@
+# Sandbox, Your sandbox, Starting over
+# sandbox-home--reset · 1440×900
+
+col "Your sandbox" · 1440×900 · bg white  @0,0
+  row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
+    row · 325×22 · gap 18 · align centre  @48,21
+      <Logo> h=20 ink → web-home  @48,22
+      rect 1×22 line
+      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+        text ui-strong ink "Halden Group"
+        text small rust "made up"
+        <LineIcon> updown 15 stroke=1.4 faded
+    row · 375.3×64 · gap 28 · align centre  @617.2,-0
+      col → sandbox-home · 53.7×64 · pad 23 0 21 0 · border-bottom 2 rust  @617.2,-0
+        text ui-strong ink "Sandbox"
+      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @698.9,-0
+        text ui faded "Run an action"
+      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @808,-0
+        text ui faded "Break it"
+      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.2,-0
+        text ui faded "Requests"
+      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.5,-0
+        text ui faded "Keys"
+    row · 155.5×30 · gap 22 · align centre  @1236.5,17
+      <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22
+      <TextLink> "Console" style=ui-strong → console-home  @1289.8,22
+      <Initials> "Bisi Adekunle" size=30  @1362,17
+  col "Page" · 1440×429.2 · gap 28 · pad 44 48 72 48  @0,64
+    row · 1344×75.2 · justify between · align end  @48,108
+      col · 820×75.2 · gap 8  @48,108
+        text display-s ink "Putting everything back"
+        text read faded "Orders, people and systems go back to how they started. Your keys stay." w=820
+      row · 0×0  @1392,183.2
+    col · 1344×210 · pad 24 26 26 26 · bg mist · radius 8  @48,211.2
+      row · 1292×40 · justify between · align start · pad 8 0 8 0 · border-top 1 line  @74,235.2
+        text read ink "ERP"
+        text read green "Back to the start"
+      row · 1292×40 · justify between · align start · pad 8 0 8 0 · border-top 1 line  @74,275.2
+        text read ink "Identity directory"
+        text read green "Back to the start"
+      row · 1292×40 · justify between · align start · pad 8 0 8 0 · border-top 1 line  @74,315.2
+        text read ink "Maintenance system"
+        text read amber "Working on it"
+      row · 1292×40 · justify between · align start · pad 8 0 8 0 · border-top 1 line  @74,355.2
+        text read ink "Receipts"
+        text read faded "Waiting"

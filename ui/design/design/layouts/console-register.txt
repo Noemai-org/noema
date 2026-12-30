@@ -1,0 +1,61 @@
+# Console, Register an agent
+# console-register · 1440×993
+
+row "Register an agent" · 1440×993 · align start  @0,0
+  <Sidebar> place=agents page="Agents"  @0,0
+  col "Work area" · 1216×993  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×928.9 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Register an agent" text="It starts OFF. Nothing you enter here lets it act." crumbs=Agents → console-agents / Register  @260,92
+      row · 1144×652.5 · justify between · align start  @260,201.9
+        col · 820×652.5 · gap 38
+          row "Who does it work for?" · 820×167.2 · align start
+            col · 60×28
+              row · 28×28 · justify centre · align centre · radius 14 · border 1.25 ink
+                text ui-strong ink "1"
+            col · 760×167.2 · gap 16
+              text title ink "Who does it work for?"
+              row · 760×94 · gap 17 · align start
+                <Choice> "Your staff" text="Works for named people, or for one team" on w=242 type=radio
+                <Choice> "One person" text="Belongs to that person, on their own terms" w=242 type=radio
+                <Choice> "Many people" text="One agent, a different person each time" w=242 type=radio
+              text small faded "This can’t be changed later."
+          row "Who made it, and who answers for it?" · 820×226.2 · align start
+            col · 60×28
+              row · 28×28 · justify centre · align centre · radius 14 · border 1.25 ink
+                text ui-strong ink "2"
+            col · 760×226.2 · gap 16
+              text title ink "Who made it, and who answers for it?"
+              row · 760×73 · gap 18 · align centre
+                <Field> "Maker" value="Tallow Works" w=371 select
+                <Field> "Version" placeholder="As the maker states it" w=371
+              row · 760×98.2 · gap 18 · align start
+                <Field> "Owner" value="Kofi Mensah" error="Kofi’s access ends on Friday. Choose someone who’s staying." w=371
+                <Field> "Backup" value="Ines Duarte" w=371
+          row "How will we know it’s really this agent?" · 820×183.2 · align start
+            col · 60×28
+              row · 28×28 · justify centre · align centre · radius 14 · border 1.25 ink
+                text ui-strong ink "3"
+            col · 760×183.2 · gap 16
+              text title ink "How will we know it’s really this agent?"
+              <Field> "Its public key" placeholder="Paste it here" hint="The agent keeps the private half. Nobody at Halden or Decurrent ever sees it." w=760 h=92
+        col "What’s left" · 290×222.1 · gap 12 · pad 20 20 22 20 · bg mist · radius 8
+          text ui-strong ink "Before it can ask for anything"
+          row · 246×20 · gap 10 · align start
+            inline-svg size=16 state:happened green
+            text ui faded "Who it works for" w=220
+          row · 246×20 · gap 10 · align start
+            inline-svg size=16 empty ring, not done yet: <circle cx="8" cy="8" r="6.4" fill="none" stroke="#737373" stroke-width="1.5"/>
+            text ui ink "An owner who’s staying" w=220
+          row · 246×20 · gap 10 · align start
+            inline-svg size=16 empty ring, not done yet: <circle cx="8" cy="8" r="6.4" fill="none" stroke="#737373" stroke-width="1.5"/>
+            text ui ink "Its key" w=220
+          row · 246×20 · gap 10 · align start
+            inline-svg size=16 empty ring, not done yet: <circle cx="8" cy="8" r="6.4" fill="none" stroke="#737373" stroke-width="1.5"/>
+            text ui ink "Limits" w=220
+          row · 246×20 · gap 10 · align start
+            inline-svg size=16 empty ring, not done yet: <circle cx="8" cy="8" r="6.4" fill="none" stroke="#737373" stroke-width="1.5"/>
+            text ui ink "A readiness test" w=220
+      row · 284.8×52.4 · align start  @260,884.5
+        space 60×1
+        <Button> "Register it, switched off" kind=primary big → console-limits--incomplete

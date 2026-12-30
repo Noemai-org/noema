@@ -1,0 +1,15 @@
+{"screen":"person-confirm--old","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
+{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
+{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
+{"t": "Your page", "style": "read", "color": "faded", "x": 539.6, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
+{"t": "Done in your name", "style": "read", "color": "faded", "x": 636.6, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
+{"t": "Your agents", "style": "read", "color": "faded", "x": 792.4, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
+{"t": "Something wrong?", "style": "read", "color": "faded", "x": 901.6, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
+{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
+{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
+{"t": "Procurement agent", "style": "read-strong", "color": "ink", "x": 493.0, "y": 162.0, "w": 135.2, "h": 24.0, "lines": ["Procurement agent"], "al": "l"},
+{"t": "Made by Tallow Works. Approved by Halden.", "style": "ui", "color": "faded", "x": 493.0, "y": 187.0, "w": 258.3, "h": 20.0, "lines": ["Made by Tallow Works. Approved by Halden."], "al": "l"},
+{"t": "This request is out of date", "style": "display-s", "color": "ink", "x": 440.0, "y": 233.0, "w": 560, "h": 43.2, "lines": ["This request is out of date"], "al": "l"},
+{"t": "The supplier’s stock was checked too long ago. Nothing was ordered. The agent can ask again.", "style": "read", "color": "ink", "x": 440.0, "y": 302.2, "w": 560, "h": 48.0, "lines": ["The supplier’s stock was checked too long ago. Nothing was ordered. The agent can", "ask again."], "al": "l"},
+{"t": "Back to your page", "style": "web-button", "color": "white", "x": 466.0, "y": 392.2, "w": 131.6, "h": 20.4, "lines": ["Back to your page"], "al": "l"}
+]}

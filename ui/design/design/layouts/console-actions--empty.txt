@@ -1,0 +1,30 @@
+# Console, All actions, Nothing yet
+# console-actions--empty · 1440×900
+
+row "All actions" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="All actions" no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×526.8 · gap 20 · pad 28 36 56 36  @224,64
+      <PageHead> "Actions" text="Everything an agent has asked for, whether or not it was allowed."  @260,92
+      row "Filters" · 1144×36 · justify between · align centre  @260,168.7
+        row "Quick filters" · 450.5×30.2 · gap 8 · align centre
+          row "Filter, All 145" → console-actions · 62.4×30.2 · align start · pad 6 12 6 12 · bg ink-tint · radius 5
+            text small-strong ink "All 145"
+          row "Filter, Waiting 2" → console-approvals · 75.9×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Waiting 2"
+          row "Filter, Not known 1" → console-unresolved · 90×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Not known 1"
+          row "Filter, Refused 11" → console-actions--refused · 80.5×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Refused 11"
+          row "Filter, Watched only 3" · 109.7×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Watched only 3"
+        row · 246.1×36 · gap 8 · align centre
+          <Button> "Agent" kind=secondary says "Pick one or more agents. The count of unknown results always stays in view."
+          <Button> "Last 7 days" kind=secondary says "Pick a period. The count of unknown results always stays in view."
+          <Button> "Export" kind=secondary → console-export
+      <Empty> "No agent has asked for anything yet" text="The first request shows up here the moment it arrives, even if it’s refused. In the sandbox you can send one yourself." w=1144 words-w=460 art="how-it-works/01-propose-light.svg" 470×310  @260,224.8
+        col · 340.1×46 · pad 10 0 0 0
+          row · 340.1×36 · gap 10 · align centre
+            <Button> "Send one from the sandbox" kind=primary → sandbox-run
+            <Button> "Register an agent" kind=secondary → console-register

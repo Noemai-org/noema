@@ -1,0 +1,68 @@
+# Console, One system
+# console-system · 1440×900
+
+row "One system" · 1440×900 · align start  @0,0
+  <Sidebar> place=systems page="Systems"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×782.3 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "ERP" text="Orders, suppliers and stock. Three agents’ changes land here." crumbs=Systems → console-systems / ERP  @260,92
+        <Button> "Run the checks now" kind=secondary says "Runs all six and shows each result as it finishes."
+        beside the title:
+          <Tag> "Watched" kind=amber
+      <Notice> kind=amber "One other account can still write here" text="“night-batch” was made in 2019 and still runs. Until it’s closed, no agent acts alone in the ERP."  @260,199.9
+        <Button> "Write to Marta Wilk" kind=secondary says "Opens a message to the person who can close it, written for you. You send it."
+      <Section> "Is Decurrent the only way in?" w=1144 gap=8  @260,298
+        <Table> columns What we check 470 | Result 454 | When 220 right pad=12
+          row
+            text ui ink "The ERP’s own list of who can write"
+            row · 200×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "Complete. One other account"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "Decurrent’s account can do only what it needs"
+            row · 224.9×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "Orders and suppliers, nothing else"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "No agent has another way in"
+            row · 93.9×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "None found"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "Trying the other routes fails"
+            row · 175.1×20 · gap 9 · align centre
+              inline-svg size=16 state:refused red
+              text ui-strong red "“night-batch” still gets in"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "Every change can be matched to our record"
+            row · 214×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "We read its log every 15 minutes"
+            text ui faded "Today, 13:59"
+          row
+            text ui ink "The checks repeat by themselves"
+            row · 147.5×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "Every night at 05:00"
+            text ui faded ""
+      row · 1144×143.1 · justify between · align start · pad 20 24 22 24 · bg mist · radius 8  @260,647.2
+        col · 340×101.1 · gap 7
+          text ui-strong ink "What this doesn’t cover"
+          text ui faded "Routes nobody has listed" w=340
+          text ui faded "Emergency accounts the ERP didn’t show us" w=340
+          text ui faded "Anything that changed since 05:12" w=340
+        col · 340×101.1 · gap 7
+          text ui-strong ink "If someone went around us"
+          text ui faded "We’d see it in the ERP’s log" w=340
+          text ui faded "Within 15 minutes, 22 at worst this week" w=340
+          text ui faded "Reports aren’t in that log" w=340
+        col · 340×101.1 · gap 7
+          text ui-strong ink "How a change is made"
+          text ui faded "One account that can only write" w=340
+          text ui faded "A different one that can only read" w=340
+          text ui faded "Neither is ever shown to an agent" w=340

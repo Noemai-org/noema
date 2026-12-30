@@ -1,0 +1,53 @@
+# Console, One system, Someone went around us
+# console-system--around · 1440×900
+
+row "One system" · 1440×900 · align start  @0,0
+  <Sidebar> place=systems page="Systems"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×611.2 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "ERP" text="Orders, suppliers and stock. Three agents’ changes land here." crumbs=Systems → console-systems / ERP  @260,92
+        <Button> "Run the checks now" kind=secondary says "Runs all six and shows each result as it finishes."
+        beside the title:
+          <Tag> "Not checked" kind=neutral
+      <Notice> kind=red "Someone changed a supplier without going through Decurrent" text="“night-batch” changed supplier •• 5530 at 03:12. It isn’t in our record. Every action in the ERP now asks a person."  @260,199.9
+        <Button> "See the change" kind=secondary says "Opens the entry from the ERP’s own log."
+        <Button> "Stop ERP changes" kind=danger-line → console-stop--one
+      <Section> "Is Decurrent the only way in?" w=1144 gap=8  @260,298
+        <Table> columns What we check 470 | Result 454 | When 220 right pad=12
+          row
+            text ui ink "The ERP’s own list of who can write"
+            row · 200×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "Complete. One other account"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "Decurrent’s account can do only what it needs"
+            row · 224.9×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "Orders and suppliers, nothing else"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "No agent has another way in"
+            row · 93.9×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "None found"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "Trying the other routes fails"
+            row · 175.1×20 · gap 9 · align centre
+              inline-svg size=16 state:refused red
+              text ui-strong red "“night-batch” still gets in"
+            text ui faded "Today, 05:12"
+          row
+            text ui ink "Every change can be matched to our record"
+            row · 200.9×20 · gap 9 · align centre
+              inline-svg size=16 state:refused red
+              text ui-strong red "One change at 03:12 can’t be"
+            text ui faded "Today, 03:15"
+          row
+            text ui ink "The checks repeat by themselves"
+            row · 147.5×20 · gap 9 · align centre
+              inline-svg size=16 state:happened green
+              text ui ink "Every night at 05:00"
+            text ui faded ""

@@ -1,0 +1,138 @@
+# Sandbox, One request, in full
+# sandbox-record · 1440×900
+
+col "One request, in full" · 1440×900 · bg white  @0,0
+  row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
+    row · 325×22 · gap 18 · align centre  @48,21
+      <Logo> h=20 ink → web-home  @48,22
+      rect 1×22 line
+      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+        text ui-strong ink "Halden Group"
+        text small rust "made up"
+        <LineIcon> updown 15 stroke=1.4 faded
+    row · 375.5×64 · gap 28 · align centre  @617.1,-0
+      col → sandbox-home · 51.7×64 · pad 23 0 21 0  @617.1,-0
+        text ui faded "Sandbox"
+      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @696.8,-0
+        text ui faded "Run an action"
+      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @805.9,-0
+        text ui faded "Break it"
+      col → sandbox-logs · 57.4×64 · pad 23 0 21 0 · border-bottom 2 rust  @879.2,-0
+        text ui-strong ink "Requests"
+      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.6,-0
+        text ui faded "Keys"
+    row · 155.5×30 · gap 22 · align centre  @1236.5,17
+      <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22
+      <TextLink> "Console" style=ui-strong → console-home  @1289.8,22
+      <Initials> "Bisi Adekunle" size=30  @1362,17
+  col "Page" · 1440×706.6 · gap 28 · pad 44 48 72 48  @0,64
+    row · 1344×99.2 · justify between · align end  @48,108
+      col · 268.8×99.2 · gap 6  @48,108
+        row · 55.3×20 · align centre
+          <TextLink> "Requests" style=ui faded → sandbox-logs
+        text display-s ink "prop_7K2M"
+        text read faded "purchase_order.raise, for tomas.lindqvist"
+      row · 335.1×36 · gap 10 · align centre  @1056.9,171.2
+        <Button> "Check every signature" kind=secondary says "Checks all ten. Shows “Unbroken, 10 of 10”."
+        <Button> "Open it in the console" kind=primary → console-action--verified
+    row · 1344×463.3 · gap 32 · align start  @48,235.2
+      col · 656×463.3 · gap 14  @48,235.2
+        text title ink "Ten signed entries, each one holding the last"
+        <Table> columns Step 170 | Signed by 150 | Time 150 | Fingerprint 186 right pad=10
+          row
+            text ui-strong ink "Request"
+            text mono faded "door"
+            text mono faded "13:47:02"
+            text mono ink "9f2c…41"
+          row
+            text ui-strong ink "Identity"
+            text mono faded "door"
+            text mono faded "13:47:02"
+            text mono ink "b07e…9a"
+          row
+            text ui-strong ink "Target"
+            text mono faded "trust"
+            text mono faded "13:47:03"
+            text mono ink "31d8…c2"
+          row
+            text ui-strong ink "Decision"
+            text mono faded "trust"
+            text mono faded "13:47:03"
+            text mono ink "e4a1…07"
+          row
+            text ui-strong ink "Confirm"
+            text mono faded "person"
+            text mono faded "13:51:44"
+            text mono ink "5c90…f3"
+          row
+            text ui-strong ink "Grant"
+            text mono faded "trust"
+            text mono faded "13:51:45"
+            text mono ink "a2b6…18"
+          row
+            text ui-strong ink "Commit"
+            text mono faded "execution"
+            text mono faded "13:51:45"
+            text mono ink "77fe…d0"
+          row
+            text ui-strong ink "Dispatch"
+            text mono faded "execution"
+            text mono faded "13:51:46"
+            text mono ink "0c43…6b"
+          row
+            text ui-strong ink "Verify"
+            text mono faded "outcome"
+            text mono faded "14:02:16"
+            text mono ink "d951…2e"
+          row
+            text ui-strong ink "Receipt"
+            text mono faded "record"
+            text mono faded "14:02:17"
+            text mono ink "6ab8…95"
+      col · 656×372.3 · gap 14  @736,235.2
+        text title ink "Verify"
+        col "Code" · 656×301.3 · bg mist · radius 8 · clip
+          col "Code" · 656×301.3 · pad 16 20 18 20
+            row · 7.8×22.3 · align start
+              text code faded "{"
+            row · 195.8×22.3 · align start
+              text code rust "  "signed_by""
+              text code faded ": "
+              text code ink ""outcome","
+            row · 211.4×22.3 · align start
+              text code rust "  "read""
+              text code faded ": "
+              text code ink ""purchase_order","
+            row · 94×22.3 · align start
+              text code rust "  "found""
+              text code faded ": "
+              text code ink "{"
+            row · 203.6×22.3 · align start
+              text code rust "    "number""
+              text code faded ": "
+              text code ink ""4500 8842","
+            row · 172.3×22.3 · align start
+              text code rust "    "goods""
+              text code faded ": "
+              text code ink ""88-204","
+            row · 156.6×22.3 · align start
+              text code rust "    "quantity""
+              text code faded ": "
+              text code ink "1200"
+            row · 31.3×22.3 · align start
+              text code faded "  },"
+            row · 187.9×22.3 · align start
+              text code rust "  "read_at""
+              text code faded ": "
+              text code ink ""14:02:16","
+            row · 187.9×22.3 · align start
+              text code rust "  "verdict""
+              text code faded ": "
+              text code ink ""happened","
+            row · 180.1×22.3 · align start
+              text code rust "  "previous""
+              text code faded ": "
+              text code ink ""0c43…6b""
+            row · 7.8×22.3 · align start
+              text code faded "}"
+        text ui faded "The part that reads has never had an account that can write." w=620

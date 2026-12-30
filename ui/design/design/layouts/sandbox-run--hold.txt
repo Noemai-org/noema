@@ -1,0 +1,121 @@
+# Sandbox, Run an action, Waiting for a yes
+# sandbox-run--hold · 1440×1060
+
+col "Run an action" · 1440×1060 · bg white  @0,0
+  row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
+    row · 325×22 · gap 18 · align centre  @48,21
+      <Logo> h=20 ink → web-home  @48,22
+      rect 1×22 line
+      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+        text ui-strong ink "Halden Group"
+        text small rust "made up"
+        <LineIcon> updown 15 stroke=1.4 faded
+    row · 375.6×64 · gap 28 · align centre  @617,-0
+      col → sandbox-home · 51.7×64 · pad 23 0 21 0  @617,-0
+        text ui faded "Sandbox"
+      col → sandbox-run · 83.5×64 · pad 23 0 21 0 · border-bottom 2 rust  @696.7,-0
+        text ui-strong ink "Run an action"
+      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @808.2,-0
+        text ui faded "Break it"
+      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.4,-0
+        text ui faded "Requests"
+      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.7,-0
+        text ui faded "Keys"
+    row · 155.5×30 · gap 22 · align centre  @1236.5,17
+      <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22
+      <TextLink> "Console" style=ui-strong → console-home  @1289.8,22
+      <Initials> "Bisi Adekunle" size=30  @1362,17
+  col "Page" · 1440×996 · gap 26 · pad 44 48 72 48  @0,64
+    row · 1344×75.2 · justify between · align end  @48,108
+      col · 820×75.2 · gap 8  @48,108
+        text display-s ink "Run an action"
+        text read faded "Send one request, and watch how far it gets." w=820
+      row · 0×0  @1392,183.2
+    row · 1344×549 · gap 32 · align start  @48,209.2
+      col · 656×505.6 · gap 20 · pad 24 26 26 26 · bg mist · radius 8  @48,209.2
+        row · 604×24.2 · justify between · align centre
+          text title ink "What the agent asks for"
+          row · 135.8×24.2 · gap 12 · align centre
+            <Tag> "Order" kind=neutral
+            <TextLink> "Use another" style=ui-strong says "Lists the other things an agent can ask for here: access, a supplier’s address, a safety check."
+        col "Code" · 604×256.8 · bg white · radius 8 · clip
+          col "Code" · 604×256.8 · pad 16 20 18 20
+            row · 7.8×22.3 · align start
+              text code faded "{"
+            row · 297.5×22.3 · align start
+              text code rust "  "operation""
+              text code faded ": "
+              text code ink ""purchase_order.raise","
+            row · 266.2×22.3 · align start
+              text code rust "  "for_person""
+              text code faded ": "
+              text code ink ""tomas.lindqvist","
+            row · 101.8×22.3 · align start
+              text code rust "  "values""
+              text code faded ": "
+              text code ink "{"
+            row · 172.3×22.3 · align start
+              text code rust "    "goods""
+              text code faded ": "
+              text code ink ""88-204","
+            row · 164.4×22.3 · align start
+              text code rust "    "quantity""
+              text code faded ": "
+              text code ink "1200,"
+            row · 156.6×22.3 · align start
+              text code rust "    "plant""
+              text code faded ": "
+              text code ink ""0002","
+            row · 172.3×22.3 · align start
+              text code rust "    "supplier""
+              text code faded ": "
+              text code ink ""2210""
+            row · 23.5×22.3 · align start
+              text code faded "  }"
+            row · 7.8×22.3 · align start
+              text code faded "}"
+        col · 421.8×62.2 · gap 10
+          text ui-strong ink "What should go wrong?"
+          row · 421.8×32.2 · gap 8 · align centre
+            row → sandbox-run · 69.5×32.2 · align start · pad 7 12 7 12 · bg rust-tint · radius 5 · border 1.25 rust
+              text small-strong ink "Nothing"
+            row → sandbox-run--unknown · 113.1×32.2 · align start · pad 7 12 7 12 · radius 5 · border 1.25 soft-line
+              text small ink "Lose the answer"
+            row → sandbox-break · 129.4×32.2 · align start · pad 7 12 7 12 · radius 5 · border 1.25 soft-line
+              text small ink "Say yes, do nothing"
+            row → sandbox-break · 85.8×32.2 · align start · pad 7 12 7 12 · radius 5 · border 1.25 soft-line
+              text small ink "More faults"
+        row · 356.2×52.4 · gap 12 · align centre
+          <Button> "Say yes, as Tomas" kind=primary big → person-confirm
+          <Button> "Skip to the end" kind=secondary big → sandbox-run--done
+      col · 656×549 · gap 20 · pad 24 26 26 26 · bg mist · radius 8  @736,209.2
+        row · 604×22.9 · justify between · align start
+          text title ink "What happens to it"
+          text ui faded "HOLD isn’t an error"
+        drawing drawings/the-request-on-its-way-dc61.svg 604×456
+    col "What your agent gets back" · 1344×203.8 · bg mist · radius 8 · clip  @48,784.2
+      row · 1344×36.2 · justify between · align centre · pad 9 20 9 20 · border-bottom 1 line  @48,784.2
+        text small faded "What your agent gets back"
+        row · 29.9×18.2 · gap 16 · align centre
+          <TextLink> "Copy" style=small-strong says "Copies it."
+      col "Code" · 1344×167.6 · pad 16 20 18 20  @48,820.4
+        row · 7.8×22.3 · align start
+          text code faded "{"
+        row · 227.1×22.3 · align start
+          text code rust "  "proposal_id""
+          text code faded ": "
+          text code ink ""prop_7K2M","
+        row · 164.4×22.3 · align start
+          text code rust "  "decision""
+          text code faded ": "
+          text code ink ""HOLD","
+        row · 211.4×22.3 · align start
+          text code rust "  "state""
+          text code faded ": "
+          text code ink ""not_committed","
+        row · 250.6×22.3 · align start
+          text code rust "  "next""
+          text code faded ": "
+          text code ink "{ "do": "ask_person" }"
+        row · 7.8×22.3 · align start
+          text code faded "}"

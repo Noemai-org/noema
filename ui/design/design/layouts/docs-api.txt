@@ -1,0 +1,241 @@
+# Developer portal, Five calls
+# docs-api · 1440×1922
+
+col "Five calls" · 1440×1922  @0,0
+  row "Top" · 1440×68 · justify between · align centre · pad 0 40 0 40 · bg white · border-bottom 1 line  @0,0
+    row · 211.6×22.9 · gap 18 · align centre  @40,22.5
+      <Logo> h=22 ink → web-home  @40,23
+      rect 1×22 line
+      text title ink "Docs" → docs-home
+    row "Search" → docs-search · 520×38 · gap 9 · justify between · align centre · pad 0 12 0 12 · bg wash · radius 5 · border 1 line  @439.1,15
+      <Icon> search 17 faded
+      text ui stone "What are you trying to do?" w=420
+      text mono-small stone "/"
+    row · 253.4×36 · gap 22 · align centre  @1146.6,16
+      <TextLink> "API" style=ui-strong → docs-api  @1146.6,24
+      <TextLink> "Support" style=ui-strong → support-home  @1190.5,24
+      <Button> "Open my sandbox" kind=primary → sandbox-home  @1263.2,16
+  row "Body" · 1440×1853.8 · align start  @0,68
+    col · 300×1853.8 · pad 0 0 0 10 · bg white  @0,68
+      col "Contents" · 260×658.3 · gap 26 · pad 40 0 40 30  @10,68
+        col "Start" · 212×90.1 · gap 3
+          text ui-strong ink "Start"
+          row "Your first order" → docs-quickstart · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your first order"
+          row "Your sandbox" → sandbox-home · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your sandbox"
+        col "Understand" · 212×125.1 · gap 3
+          text ui-strong ink "Understand"
+          row "One action, end to end" → docs-concept · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "One action, end to end"
+          row "When nobody answers" → docs-unknown · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "When nobody answers"
+          row "Check a receipt offline" → docs-verify · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Check a receipt offline"
+        col "Build" · 212×125.1 · gap 3
+          text ui-strong ink "Build"
+          row "Handle every ending" → docs-recipe · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Handle every ending"
+          row "Write a connector" → docs-connector · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Write a connector"
+          row "Break your agent" → sandbox-break · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Break your agent"
+        col "Reference" · 212×160.1 · gap 3
+          text ui-strong ink "Reference"
+          row "Five calls" → docs-api · 212×32 · align start · pad 6 10 6 10 · bg mist · radius 5
+            text ui-strong ink "Five calls"
+          row "Answers and reasons" → docs-reasons · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Answers and reasons"
+          row "MCP" → docs-mcp · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "MCP"
+          row "Changelog" → docs-changelog · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Changelog"
+    rect 1×1853.83 line
+    row · 1139×1853.8 · justify between · align start · pad 0 0 0 56  @301,68
+      col "Page" · 780×1853.8 · gap 22 · pad 44 0 80 0  @357,68
+        col · 760×118.7 · gap 12
+          text display-s ink "Five calls" w=760
+          text web-lead faded "Each is a POST with a JSON body, signed with your key. None of them can change a permission, a limit or a mode." w=740
+        row "discover" · 780×251.2 · justify between · align start · pad 26 0 8 0 · border-top 1 line
+          col · 305×107.8 · gap 6
+            text heading ink "discover"
+            text read-strong ink "What may I ask for?"
+            text ui faded "Lists what this agent may ask for, for this person. It isn’t a permission." w=285
+          col · 460×217.2 · gap 10
+            col "POST /v1/discover" · 460×92.5 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "POST /v1/discover"
+                row · 151.7×18.2 · gap 16 · align centre
+                  <TextLink> "Run in my sandbox" style=small-strong white → sandbox-run
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×56.3 · pad 16 22 18 22
+                row · 274.1×22.3 · align start
+                  text code white "{ "for_person": "tomas.lindqvist" }"
+            col "Answer" · 460×114.8 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "Answer"
+                row · 29.9×18.2 · gap 16 · align centre
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×78.5 · pad 16 22 18 22
+                row · 117.5×22.3 · align start
+                  text code white "{ "operations":"
+                row · 328.9×22.3 · align start
+                  text code white "  ["purchase_order.raise", "order.move"] }"
+        row "resolve" · 780×251.2 · justify between · align start · pad 26 0 8 0 · border-top 1 line
+          col · 305×87.7 · gap 6
+            text heading ink "resolve"
+            text read-strong ink "Which record did they mean?"
+            text ui faded "One match, or a person is asked. Never a guess." w=285
+          col · 460×217.2 · gap 10
+            col "POST /v1/resolve" · 460×92.5 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "POST /v1/resolve"
+                row · 151.7×18.2 · gap 16 · align centre
+                  <TextLink> "Run in my sandbox" style=small-strong white → sandbox-run
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×56.3 · pad 16 22 18 22
+                row · 305.4×22.3 · align start
+                  text code white "{ "kind": "supplier", "hint": "Norde" }"
+            col "Answer" · 460×114.8 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "Answer"
+                row · 29.9×18.2 · gap 16 · align centre
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×78.5 · pad 16 22 18 22
+                row · 195.8×22.3 · align start
+                  text code white "{ "result": "ask_person","
+                row · 274.1×22.3 · align start
+                  text code clay "  "reason_class""
+                  text code on-dark ": "
+                  text code white ""more_than_one" }"
+        row "check" · 780×273.5 · justify between · align start · pad 26 0 8 0 · border-top 1 line
+          col · 305×107.8 · gap 6
+            text heading ink "check"
+            text read-strong ink "What would happen?"
+            text ui faded "Runs the decision and promises nothing. Limits aren’t shown." w=285
+          col · 460×239.5 · gap 10
+            col "POST /v1/check" · 460×114.8 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "POST /v1/check"
+                row · 151.7×18.2 · gap 16 · align centre
+                  <TextLink> "Run in my sandbox" style=small-strong white → sandbox-run
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×78.5 · pad 16 22 18 22
+                row · 297.5×22.3 · align start
+                  text code white "{ "operation": "purchase_order.raise","
+                row · 148.8×22.3 · align start
+                  text code clay "  "values""
+                  text code on-dark ": "
+                  text code white "{ … } }"
+            col "Answer" · 460×114.8 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "Answer"
+                row · 29.9×18.2 · gap 16 · align centre
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×78.5 · pad 16 22 18 22
+                row · 164.4×22.3 · align start
+                  text code white "{ "decision": "HOLD","
+                row · 266.2×22.3 · align start
+                  text code clay "  "reason_class""
+                  text code on-dark ": "
+                  text code white ""needs_person" }"
+        row "propose" · 780×451.7 · justify between · align start · pad 26 0 8 0 · border-top 1 line
+          col · 305×107.8 · gap 6
+            text heading ink "propose"
+            text read-strong ink "Here’s the one change I want"
+            text ui faded "Starts it. Send the same request_id again and you get the same answer, not a second order." w=285
+          col · 460×417.7 · gap 10
+            col "POST /v1/propose" · 460×203.8 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "POST /v1/propose"
+                row · 151.7×18.2 · gap 16 · align centre
+                  <TextLink> "Run in my sandbox" style=small-strong white → sandbox-run
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×167.6 · pad 16 22 18 22
+                row · 7.8×22.3 · align start
+                  text code white "{"
+                row · 195.8×22.3 · align start
+                  text code clay "  "request_id""
+                  text code on-dark ": "
+                  text code white ""req_01","
+                row · 297.5×22.3 · align start
+                  text code clay "  "operation""
+                  text code on-dark ": "
+                  text code white ""purchase_order.raise","
+                row · 266.2×22.3 · align start
+                  text code clay "  "for_person""
+                  text code on-dark ": "
+                  text code white ""tomas.lindqvist","
+                row · 133.1×22.3 · align start
+                  text code clay "  "values""
+                  text code on-dark ": "
+                  text code white "{ … }"
+                row · 7.8×22.3 · align start
+                  text code white "}"
+            col "Answer" · 460×203.8 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "Answer"
+                row · 29.9×18.2 · gap 16 · align centre
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×167.6 · pad 16 22 18 22
+                row · 7.8×22.3 · align start
+                  text code white "{"
+                row · 227.1×22.3 · align start
+                  text code clay "  "proposal_id""
+                  text code on-dark ": "
+                  text code white ""prop_7K2M","
+                row · 164.4×22.3 · align start
+                  text code clay "  "decision""
+                  text code on-dark ": "
+                  text code white ""HOLD","
+                row · 211.4×22.3 · align start
+                  text code clay "  "state""
+                  text code on-dark ": "
+                  text code white ""not_committed","
+                row · 250.6×22.3 · align start
+                  text code clay "  "next""
+                  text code on-dark ": "
+                  text code white "{ "do": "ask_person" }"
+                row · 7.8×22.3 · align start
+                  text code white "}"
+        row "follow" · 780×273.5 · justify between · align start · pad 26 0 8 0 · border-top 1 line
+          col · 305×87.7 · gap 6
+            text heading ink "follow"
+            text read-strong ink "How did it end?"
+            text ui faded "Reads the state. Causes nothing." w=285
+          col · 460×239.5 · gap 10
+            col "POST /v1/follow" · 460×92.5 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "POST /v1/follow"
+                row · 151.7×18.2 · gap 16 · align centre
+                  <TextLink> "Run in my sandbox" style=small-strong white → sandbox-run
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×56.3 · pad 16 22 18 22
+                row · 234.9×22.3 · align start
+                  text code white "{ "proposal_id": "prop_7K2M" }"
+            col "Answer" · 460×137 · bg black · radius 8 · clip
+              row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+                text small on-dark "Answer"
+                row · 29.9×18.2 · gap 16 · align centre
+                  <TextLink> "Copy" style=small-strong white says "Copies it."
+              col "Code" · 460×100.8 · pad 16 22 18 22
+                row · 172.3×22.3 · align start
+                  text code white "{ "state": "verified","
+                row · 180.1×22.3 · align start
+                  text code clay "  "result""
+                  text code on-dark ": "
+                  text code white ""happened","
+                row · 203.6×22.3 · align start
+                  text code clay "  "receipt""
+                  text code on-dark ": "
+                  text code white ""7F2C 0941" }"
+      col "On this page" · 250×336.2 · gap 10 · pad 48 20 40 10  @1190,68
+        text ui-strong ink "On this page"
+        text ui faded "discover" w=220
+        text ui faded "resolve" w=220
+        text ui faded "check" w=220
+        text ui faded "propose" w=220
+        text ui faded "follow" w=220
+        space 1×8
+        <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
+        <TextLink> "Something’s wrong here" style=ui → support-new

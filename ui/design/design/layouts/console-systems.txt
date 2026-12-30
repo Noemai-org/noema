@@ -1,0 +1,48 @@
+# Console, Systems
+# console-systems · 1440×900
+
+row "Systems" · 1440×900 · align start  @0,0
+  <Sidebar> place=systems page="Systems"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×474.2 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Systems" text="Where agents’ changes land, and whether anyone can get in without going through Decurrent."  @260,92
+        <Button> "Connect a system" kind=primary → console-setup
+      <Table> columns System 250 | Other ways in 330 | Can it refuse a repeat? 280 | Last read 160 | (none) 124 right pad=16  @260,174.7
+        row → console-system
+          row · 168.6×38.2 · gap 11 · align centre
+            <Mark> icon=system-of-record size=30
+            col · 127.6×38.2
+              text ui-strong ink "ERP"
+              text small faded "Orders, suppliers, stock"
+          col · 166.2×46.4 · gap 4
+            <Tag> "Watched" kind=amber
+            text small faded "One old account can still write"
+          text ui ink "No. A lost answer goes to a person" w=250
+          text mono ink "14:01:32"
+          <Button> "Open" kind=secondary → console-system
+        row
+          row · 171.8×38.2 · gap 11 · align centre
+            <Mark> icon=system-of-record size=30
+            col · 130.8×38.2
+              text ui-strong ink "Identity directory"
+              text small faded "People and their access"
+          col · 241.8×46.4 · gap 4
+            <Tag> "Closed" kind=green
+            text small faded "Every route we found is shut. Checked 05:12"
+          text ui ink "Yes, by version"
+          text mono ink "14:01:35"
+          <Button> "Open" kind=secondary says "Opens the same page as the ERP, with its own checks."
+        row
+          row · 202.3×38.2 · gap 11 · align centre
+            <Mark> icon=system-of-record size=30
+            col · 161.3×38.2
+              text ui-strong ink "Maintenance system"
+              text small faded "Equipment and safety checks"
+          col · 201.5×46.4 · gap 4
+            <Tag> "Not checked" kind=neutral
+            text small faded "The check was due on 20 December"
+          text ui ink "Not known yet"
+          text mono ink "14:01:20"
+          <Button> "Check it" kind=secondary says "Runs the six checks now and shows each result as it finishes."
+      text ui faded "Nobody can set “Closed” by hand. It follows from the checks, and it drops by itself when they go out of date."

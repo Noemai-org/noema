@@ -1,0 +1,19 @@
+# Console, Support access
+# console-access · 1440×900
+
+row "Support access" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="Support access"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×581.9 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Support access" text="Nobody at Decurrent can see this console unless you let them in."  @260,92
+      <Empty> "Nobody has access" text="If you’ve asked us for help, you can let one named person look, for a short time. You’ll see everything they open, as they open it." w=1144 words-w=None art="how-it-works/02-decide-light.svg" 470×280  @260,178.7
+        col · 163.5×60.4 · pad 8 0 0 0
+          <Button> "Let someone in" kind=primary big → console-access--grant
+      <Section> "Before" w=1144 gap=8  @260,488.7
+        <Table> columns Who 300 | Why 350 | Let in by 220 | Ended 274 right pad=12
+          row
+            text ui ink "One engineer, health only" w=282
+            text ui ink "A connector kept dropping" w=332
+            text ui ink "Ines Duarte" w=202
+            text ui ink "Today, 09:41"

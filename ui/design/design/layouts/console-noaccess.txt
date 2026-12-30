@@ -1,0 +1,13 @@
+# Console, Not for your role
+# console-noaccess · 1440×900
+
+row "Not for your role" · 1440×900 · align start  @0,0
+  <Sidebar> place=controls page="Policy"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×384 · gap 26 · pad 28 36 56 36  @224,64
+      <Empty> "You can’t open this" text="Publishing policy belongs to risk owners. At Halden that’s Ines Duarte and Henrik Vale." w=1144 words-w=460 art="how-it-works/03-refuse-light.svg" 470×300  @260,92
+        col · 227.3×44 · pad 8 0 0 0
+          row · 227.3×36 · gap 10 · align centre
+            <Button> "Ask for access" kind=primary says "Sends one notice to your administrators. It doesn’t change what you can do."
+            <Button> "Go to Home" kind=secondary → console-home

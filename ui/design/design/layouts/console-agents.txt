@@ -1,0 +1,110 @@
+# Console, Agents
+# console-agents · 1440×900
+
+row "Agents" · 1440×900 · align start  @0,0
+  <Sidebar> place=agents page="Agents"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×765.6 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "Agents" text="Who can ask for changes at Halden, what for, and who answers for each one."  @260,92
+        <Button> "Register an agent" kind=primary → console-register
+      <Notice> kind=amber "The procurement agent loses its owner on Friday" text="Kofi Mensah’s access ends on 1 January. Ines Duarte is the backup and hasn’t accepted yet."  @260,176.7
+        <Button> "Open it" kind=secondary → console-agent
+      <Table> columns Agent 300 | Who answers for it 210 | What it may ask for 306 | Mode 150 | Last 7 days 178 right pad=14  @260,274.8
+        row → console-agent
+          row · 161.9×38.2 · gap 11 · align centre
+            <Mark> icon=agent size=30
+            col · 120.9×38.2
+              text ui-strong ink "Procurement agent"
+              text small faded "Made by Tallow Works"
+          col · 106.1×38.2
+            text ui ink "Kofi Mensah"
+            text small red "Access ends Friday"
+          col · 204.2×38.2
+            text ui ink "Raises orders, fixes supplier details"
+            text small faded "For 6 buyers"
+          <Mode> ASSISTED
+          col "52" · 51.7×39.2 · gap 1 · align end
+            text ui-strong ink "52"
+            text small faded "2 refused"
+        row says "This agent opens the same page as the procurement agent, with its own values."
+          row · 138.3×38.2 · gap 11 · align centre
+            <Mark> icon=agent size=30
+            col · 97.3×38.2
+              text ui-strong ink "IT service agent"
+              text small faded "Built by Halden IT"
+          col · 108.7×38.2
+            text ui ink "Marta Wilk"
+            text small faded "Backup, Henrik Vale"
+          col · 134×38.2
+            text ui ink "Gives and ends access"
+            text small faded "For all staff"
+          <Mode> GOVERNED
+          col "61" · 52.4×39.2 · gap 1 · align end
+            text ui-strong ink "61"
+            text small faded "6 refused"
+        row says "This agent opens the same page as the procurement agent, with its own values."
+          row · 175×38.2 · gap 11 · align centre
+            <Mark> icon=agent size=30
+            col · 134×38.2
+              text ui-strong ink "Planning agent"
+              text small faded "Built by Halden Planning"
+          col · 110×38.2
+            text ui ink "Sade Bakare"
+            text small faded "Backup, Ines Duarte"
+          col · 173.3×38.2
+            text ui ink "Moves orders between plants"
+            text small faded "For the planning desk"
+          <Mode> ASSISTED
+          col "23" · 48.8×39.2 · gap 1 · align end
+            text ui-strong ink "23"
+            text small faded "1 refused"
+        row says "This agent opens the same page as the procurement agent, with its own values."
+          row · 146.5×38.2 · gap 11 · align centre
+            <Mark> icon=agent size=30
+            col · 105.5×38.2
+              text ui-strong ink "Pocket Assistant"
+              text small faded "Made by Fenn Labs"
+          col · 116.6×38.2
+            text ui ink "212 people"
+            text small faded "Each one owns theirs"
+          col · 183.5×38.2
+            text ui ink "Changes a person’s own record"
+            text small faded "For that person only"
+          <Mode> ASSISTED
+          col "9" · 51.7×39.2 · gap 1 · align end
+            text ui-strong ink "9"
+            text small faded "2 refused"
+        row says "This agent opens the same page as the procurement agent, with its own values."
+          row · 138.1×38.2 · gap 11 · align centre
+            <Mark> icon=agent size=30
+            col · 97.1×38.2
+              text ui-strong ink "Night clerk"
+              text small faded "Built by Halden IT"
+          col · 125.8×38.2
+            text ui ink "Nobody"
+            text small red "It can’t act without one"
+          col · 119.6×38.2
+            text ui ink "Nothing"
+            text small faded "No system connected"
+          <Mode> OFF
+          col "0" · 9.3×39.2 · gap 1 · align end
+            text ui-strong ink "0"
+            text small faded ""
+      <Section> "What the modes mean" w=1144 gap=14  @260,665.1
+        row · 1144×71.6 · gap 36 · align start
+          col · 200×51.5 · gap 8
+            <Mode> OFF
+            text ui ink "Can’t ask for anything." w=200
+          col · 200×71.6 · gap 8
+            <Mode> READ
+            text ui ink "Can look things up. Can’t change anything." w=200
+          col · 200×71.6 · gap 8
+            <Mode> SHADOW
+            text ui ink "We decide, and send nothing. You see what would have happened." w=200
+          col · 200×71.6 · gap 8
+            <Mode> ASSISTED
+            text ui ink "A person says yes to every change." w=200
+          col · 200×71.6 · gap 8
+            <Mode> GOVERNED
+            text ui ink "Acts alone inside limits you set. Asks outside them." w=200

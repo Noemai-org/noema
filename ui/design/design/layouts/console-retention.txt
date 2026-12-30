@@ -1,0 +1,31 @@
+# Console, Retention and time
+# console-retention · 1440×900
+
+row "Retention and time" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="Retention and time"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×675.2 · gap 36 · pad 28 36 56 36  @224,64
+      <PageHead> "Retention and time" text="How long details are kept, and two settings that change what the numbers mean."  @260,92
+      <Section> "How long details are kept" text="The signed record itself is never deleted by these. It holds fingerprints, not the details." w=1144 gap=8  @260,184.7
+        <Table> columns What 330 | Kept for 250 | If you keep it for less time 434 | (none) 130 right pad=13
+          row
+            text ui ink "What was asked, decided and found" w=300
+            text ui-strong amber "Not set yet"
+            text ui faded "We can still prove that it happened, but not work the decision out again" w=400
+            <Button> "Set it" kind=secondary → console-reauth
+          row
+            text ui ink "Who looked at what in this console" w=312
+            text ui ink "365 days" w=232
+            text ui faded "Less to look back on after an incident" w=400
+            <Button> "Change" kind=secondary → console-reauth
+          row
+            text ui ink "Test runs" w=312
+            text ui-strong amber "Not set yet"
+            text ui faded "Older runs can’t be opened" w=400
+            <Button> "Set it" kind=secondary → console-reauth
+      <Section> "What the numbers mean" w=1144 gap=18  @260,490
+        row · 1144×98.2 · gap 32 · align start
+          <Field> "Time zone" value="Lagos, UTC+1" hint="Daily limits reset at midnight here." w=556 select
+          <Field> "How soon a person would notice something wrong" value="72 hours" hint="A longer time makes every worst case bigger. We don’t suggest a value." w=556
+        <Button> "Save" kind=primary says "Saves both, writes the change to the record, and works out every worst case again."

@@ -1,0 +1,33 @@
+# Console, One action, Watched only
+# console-action--shadow · 1440×900
+
+row "One action" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×754.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Cancel a delivery slot" text="Dock 2, Thursday 07:00. Asked for by the planning agent, for itself." crumbs=Actions → console-actions / ACT-20402  @260,92
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <State> watched big
+        text read faded "This shows what would have happened"
+      <Comparison> 1144×213.22 columns (none) 150 | Asked for 300 | What we would have decided 340 | Found in the ERP 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | Worked out in full, then not sent. | Nothing was sent, so there’s nothing to read.
+        row: Slot | “the Thursday morning slot” | Dock 2, 31 December, 07:00 | 
+        row: Change | “cancel it” | Cancel, and free the slot | 
+        row: Answer |  | Would have asked the dock lead | 
+        in place of a column, at x=790: tone neutral, "Not sent", "This operation is in SHADOW. It’s watched, and never carried out."
+      row "Record" · 1144×258.9 · justify between · align start  @260,503.2
+        <Section> "What happened, step by step" w=780 gap=12
+          <Steps> w=780  @260,538.1
+            13:20:41 | Request | Taken in as data. It grants nothing. | Planning agent | bar soft-line
+            13:20:41 | Identity | A registered agent, working for the planning desk. | Decurrent | bar soft-line
+            13:20:41 | Target | One slot matches. | Decurrent | bar soft-line
+            13:20:41 | Decision | Would have needed a yes from the dock lead. | Policy, planning 4 | bar soft-line
+            not reached: "Six steps not run. SHADOW never sends."
+        col "Details" · 316×120.1 · gap 26
+          col "This operation" · 316×120.1 · gap 6
+            text ui-strong ink "This operation"
+            <Details> w=316 label=104 pad=7
+              "Mode": "SHADOW, for 18 days"
+              "Seen so far": "31 requests"
+            <TextLink> "See what’s missing before it can act" style=ui-strong → console-readiness

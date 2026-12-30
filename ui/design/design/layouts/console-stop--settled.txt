@@ -1,0 +1,41 @@
+# Console, Stop everything, Paused, one not known
+# console-stop--settled · 1440×900
+
+row "Stop everything" · 1440×900 · align start  @0,0
+  <Sidebar> place=home no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=one-unresolved  @224,0
+    col "Content" · 1216×678.4 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Paused. One result still isn’t known" text="Ordered by Amara Oyelaran at 14:07:22. No new change can start."  @260,92
+        <Button> "Lift the stop" kind=secondary → console-lift
+      <Notice> kind=amber "One order may still land" text="It left before the stop, and the ERP hasn’t shown it yet. It stays here until we can prove it either way."  @260,178.7
+        <Button> "Open it" kind=secondary → console-action--unknown
+      <Section> "Sent before your stop" text="A stop never calls back something already sent, so we stay with each one until it’s settled." w=1144 gap=8  @260,278.8
+        <Table> columns What 330 | Where it is 474 | Next read 160 | (none) 180 right pad=13
+          row
+            col "Raise a purchase order" · 312×39.2 · gap 1
+              text ui-strong ink "Raise a purchase order" w=312
+              text small faded "1,200 valves for Plant 2" w=312
+            row · 275.5×26 · gap 16 · align centre
+              <Reach> unknown w=172 h=26
+              text ui-strong amber "Not known yet"
+            text mono ink "14:12:16"
+            <Button> "Open" kind=secondary → console-action--unknown
+      <Section> "What your stop did" w=1144 gap=8  @260,453.2
+        <Table> columns What 400 | Now 500 | When 244 right pad=12
+          row
+            text ui ink "New changes" w=382
+            text ui-strong ink "None can start"
+            text mono ink "14:07:22"
+          row
+            text ui ink "Permissions not used yet" w=382
+            text ui-strong ink "1 cancelled"
+            text mono ink "14:07:22"
+          row
+            text ui ink "Requests waiting for a yes" w=382
+            text ui-strong ink "2 cancelled. The people asked were told"
+            text mono ink "14:07:23"
+          row
+            text ui ink "Every security reviewer" w=382
+            text ui-strong ink "Told"
+            text mono ink "14:07:23"

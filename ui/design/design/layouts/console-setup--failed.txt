@@ -1,0 +1,82 @@
+# Console, Setup, A check failed
+# console-setup--failed · 1440×900
+
+row "Setup" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="Setup" no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×651.2 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Set up Halden Group" text="2 of 9 steps are done. Each one turns green only when we’ve checked it ourselves."  @260,92
+      row · 1144×480.5 · justify between · align start  @260,178.7
+        col "Nine steps" · 310×395.4 · gap 2
+          row "Sign-in" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            inline-svg size=20 state:happened green
+            col · 43.6×20 · gap 1
+              text ui-strong ink "Sign-in"
+          row "Who has left" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            inline-svg size=20 state:happened green
+            col · 76.4×20 · gap 1
+              text ui-strong ink "Who has left"
+          row "First system" · 310×59.2 · gap 12 · align start · pad 10 14 10 14 · bg mist · radius 6
+            row · 20×20 · justify centre · align centre · bg ink · radius 10
+              text small-strong white "3"
+            col · 250×39.2 · gap 1
+              text ui-strong ink "First system"
+              text small faded "Connect the ERP, for reading only" w=250
+          row "Actions" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
+              text small-strong faded "4"
+            col · 45.2×20 · gap 1
+              text ui faded "Actions"
+          row "Policy and limits" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
+              text small-strong faded "5"
+            col · 95.4×20 · gap 1
+              text ui faded "Policy and limits"
+          row "Keys" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
+              text small-strong faded "6"
+            col · 27.9×20 · gap 1
+              text ui faded "Keys"
+          row "First agent" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
+              text small-strong faded "7"
+            col · 62.8×20 · gap 1
+              text ui faded "First agent"
+          row "Watch" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
+              text small-strong faded "8"
+            col · 38.3×20 · gap 1
+              text ui faded "Watch"
+          row "First real action" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
+              text small-strong faded "9"
+            col · 91.1×20 · gap 1
+              text ui faded "First real action"
+        col · 760×480.5 · gap 20
+          text heading ink "Connect the ERP, for reading only"
+          text read faded "We’ll check that we can read it, and who else is able to write to it. Writing comes later, on its own step." w=700
+          <Notice> kind=red "It answered, but won’t say who can write" text="The account we were given isn’t allowed to read the list of users. Ask whoever runs the ERP to add that." w=760
+            <Button> "Copy a note for them" kind=secondary says "Copies a short note that says exactly which permission is missing."
+          <Table> columns Check 420 | Result 340 pad=12
+            row
+              text ui ink "It answers at that address" w=402
+              row · 138.5×20 · gap 9 · align centre
+                inline-svg size=18 state:happened green
+                text ui ink "Yes, in 0.4 seconds"
+            row
+              text ui ink "We can read orders and suppliers" w=402
+              row · 47.4×20 · gap 9 · align centre
+                inline-svg size=18 state:happened green
+                text ui ink "Yes"
+            row
+              text ui ink "We can’t write" w=402
+              row · 178.1×20 · gap 9 · align centre
+                inline-svg size=18 state:happened green
+                text ui ink "Right, writing was refused"
+            row
+              text ui ink "We can see who else can write" w=402
+              row · 137×20 · gap 9 · align centre
+                inline-svg size=18 state:refused red
+                text ui-strong red "No, access denied"
+          <Button> "Check again" kind=primary big → console-setup--done

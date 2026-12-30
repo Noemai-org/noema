@@ -1,0 +1,87 @@
+# Developer portal, When nobody answers
+# docs-unknown · 1440×1095
+
+col "When nobody answers" · 1440×1095  @0,0
+  row "Top" · 1440×68 · justify between · align centre · pad 0 40 0 40 · bg white · border-bottom 1 line  @0,0
+    row · 211.6×22.9 · gap 18 · align centre  @40,22.5
+      <Logo> h=22 ink → web-home  @40,23
+      rect 1×22 line
+      text title ink "Docs" → docs-home
+    row "Search" → docs-search · 520×38 · gap 9 · justify between · align centre · pad 0 12 0 12 · bg wash · radius 5 · border 1 line  @439.1,15
+      <Icon> search 17 faded
+      text ui stone "What are you trying to do?" w=420
+      text mono-small stone "/"
+    row · 253.4×36 · gap 22 · align centre  @1146.6,16
+      <TextLink> "API" style=ui-strong → docs-api  @1146.6,24
+      <TextLink> "Support" style=ui-strong → support-home  @1190.5,24
+      <Button> "Open my sandbox" kind=primary → sandbox-home  @1263.2,16
+  row "Body" · 1440×1026.7 · align start  @0,68
+    col · 300×1026.7 · pad 0 0 0 10 · bg white  @0,68
+      col "Contents" · 260×658.3 · gap 26 · pad 40 0 40 30  @10,68
+        col "Start" · 212×90.1 · gap 3
+          text ui-strong ink "Start"
+          row "Your first order" → docs-quickstart · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your first order"
+          row "Your sandbox" → sandbox-home · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your sandbox"
+        col "Understand" · 212×125.1 · gap 3
+          text ui-strong ink "Understand"
+          row "One action, end to end" → docs-concept · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "One action, end to end"
+          row "When nobody answers" → docs-unknown · 212×32 · align start · pad 6 10 6 10 · bg mist · radius 5
+            text ui-strong ink "When nobody answers"
+          row "Check a receipt offline" → docs-verify · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Check a receipt offline"
+        col "Build" · 212×125.1 · gap 3
+          text ui-strong ink "Build"
+          row "Handle every ending" → docs-recipe · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Handle every ending"
+          row "Write a connector" → docs-connector · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Write a connector"
+          row "Break your agent" → sandbox-break · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Break your agent"
+        col "Reference" · 212×160.1 · gap 3
+          text ui-strong ink "Reference"
+          row "Five calls" → docs-api · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Five calls"
+          row "Answers and reasons" → docs-reasons · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Answers and reasons"
+          row "MCP" → docs-mcp · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "MCP"
+          row "Changelog" → docs-changelog · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Changelog"
+    rect 1×1026.65 line
+    row · 1139×1026.7 · justify between · align start · pad 0 0 0 56  @301,68
+      col "Page" · 780×1026.7 · gap 22 · pad 44 0 80 0  @357,68
+        col · 760×118.7 · gap 12
+          text display-s ink "When nobody answers" w=760
+          text web-lead faded "Sometimes a change is sent and the system goes quiet. What your agent does next matters more than anything before it." w=740
+        drawing drawings/sent-and-no-answer-2599.svg 780×150
+        <Notice> kind=amber "Don’t propose it again" text="The first one may still land. Follow it instead." w=760
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "What Decurrent does" w=720
+        text read ink "It blocks a second one from starting, and reads the system again until the answer settles. If the system can refuse a repeat, it may try once more. If it can’t, a person decides." w=720
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "What your agent should say" w=720
+        col "Good" · 760×114.8 · bg black · radius 8 · clip
+          row · 760×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
+            text small on-dark "Good"
+            row · 29.9×18.2 · gap 16 · align centre
+              <TextLink> "Copy" style=small-strong white says "Copies it."
+          col "Code" · 760×78.5 · pad 16 22 18 22
+            row · 469.8×22.3 · align start
+              text code white "“I’ve sent the order, but I can’t see yet whether it landed."
+            row · 422.8×22.3 · align start
+              text code white " Please don’t order again. I’ll tell you when I know.”"
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "Not covered" w=720
+        text read ink "A system that says “done” on every route when it isn’t. We’d have no way to know either." w=720
+        <Button> "Lose an answer in the sandbox" kind=primary → sandbox-run--unknown
+      col "On this page" · 250×276.1 · gap 10 · pad 48 20 40 10  @1190,68
+        text ui-strong ink "On this page"
+        text ui faded "What Decurrent does" w=220
+        text ui faded "What your agent should say" w=220
+        text ui faded "Not covered" w=220
+        space 1×8
+        <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
+        <TextLink> "Something’s wrong here" style=ui → support-new

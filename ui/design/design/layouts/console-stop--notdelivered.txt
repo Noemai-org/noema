@@ -1,0 +1,37 @@
+# Console, Stop everything, It hasn’t arrived everywhere
+# console-stop--notdelivered · 1440×900
+
+row "Stop everything" · 1440×900 · align start  @0,0
+  <Sidebar> place=home no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=not-delivered  @224,0
+    col "Content" · 1216×675 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Your stop hasn’t reached every part" text="Ordered at 14:07:22. Changes may still be going through."  @260,92
+      <Notice> kind=red "The part that sends changes didn’t answer" text="It’s the one that matters most. We’re trying again every second."  @260,178.7
+        <Button> "Try again now" kind=danger → console-stop--finishing
+      <Section> "Where your stop has got to" w=1144 gap=8  @260,278.8
+        <Table> columns Part 330 | Reached? 574 | When 240 right pad=14
+          row
+            text ui-strong ink "Decides"
+            row · 197.5×20 · gap 10 · align centre
+              inline-svg size=18 state:happened green
+              text ui ink "Yes. It’s allowing nothing new"
+            text mono ink "14:07:22"
+          row
+            text ui-strong ink "Sends"
+            row · 296.8×20 · gap 10 · align centre
+              inline-svg size=18 state:refused red
+              text ui-strong red "No answer. One permission may still be used"
+            text ui red "Not yet"
+          row
+            text ui-strong ink "Reads back"
+            row · 147.6×20 · gap 10 · align centre
+              inline-svg size=18 state:happened green
+              text ui ink "Yes. It keeps reading"
+            text mono ink "14:07:22"
+      row · 1144×123 · justify between · align centre · pad 24 26 24 26 · bg mist · radius 8  @260,510
+        col · 700×75 · gap 4
+          text title ink "There’s another way"
+          text read faded "The emergency route needs nothing from this console or from Halden’s sign-in. It takes a security key, and it can only stop." w=700
+        <Button> "Use the emergency stop" kind=danger-line big → login-stop
+      text ui faded "If you call us, quote STP-0419."

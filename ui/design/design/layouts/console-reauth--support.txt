@@ -1,0 +1,69 @@
+# Console, Sign in again, To let support in
+# console-reauth--support · 1440×1200
+
+col "Sign in again" · 1440×1200  @0,0
+  placed at 0,0:
+    row "Sign in again" · 1440×1200 · align start  @0,0
+      <Sidebar> place=home  @0,0
+      col "Work area" · 1216×1200  @224,0
+        <TopBar> status=running
+        col "Content" · 1216×1135.7 · gap 26 · pad 28 36 56 36
+          <PageHead> "4 things need a person" text="Tuesday 29 December, 14:01 in Lagos"
+          col "Needs a person" · 1144×440
+            row "A purchase order went to the ERP, and it hasn’t answered" → console-action--unknown · 1144×105 · align centre · pad 18 0 18 0 · border-top 2 ink
+              col · 44×21 · pad 1 0 0 0
+                <Icon> result-unknown 20 ink
+              col "Words" · 730×69 · gap 3
+                text title ink "A purchase order went to the ERP, and it hasn’t answered" w=700
+                text ui ink "Sent once at 13:51:46. We’ve read the ERP once since and the order wasn’t there. The next read is at 14:02:16." w=700
+                text ui faded "It won’t be sent again by itself. Raising it by hand now could buy the valves twice." w=700
+              row "Act" · 370×36 · gap 20 · justify end · align centre
+                text small faded "10 min"
+                <Button> "Look at it" kind=primary → console-action--unknown
+            row "Give Press 4 longer between safety checks?" → console-approval · 1144×125 · align centre · pad 18 0 18 0 · border-top 1 line
+              col · 44×21 · pad 1 0 0 0
+                <Icon> approval 20 ink
+              col "Words" · 730×89 · gap 3
+                text title ink "Give Press 4 longer between safety checks?" w=700
+                text ui ink "The planning agent wants 90 days instead of 30. You’re the named approver, and you don’t share a team with the person who asked." w=700
+                text ui faded "If you do nothing, the check stays at 30 days." w=700
+              row "Act" · 370×36 · gap 20 · justify end · align centre
+                text small faded "21 min"
+                <Button> "Decide" kind=secondary → console-approval
+            row "Which Norde did they mean?" → console-handoff · 1144×105 · align centre · pad 18 0 18 0 · border-top 1 line
+              col · 44×21 · pad 1 0 0 0
+                <Icon> two-people 20 ink
+              col "Words" · 730×69 · gap 3
+                text title ink "Which Norde did they mean?" w=700
+                text ui ink "A supplier’s address is changing, and two suppliers match. Decurrent won’t pick one." w=700
+                text ui faded "Nothing is sent until a person chooses." w=700
+              row "Act" · 370×36 · gap 20 · justify end · align centre
+                text small faded "42 min"
+                <Button> "Take it" kind=secondary → console-handoff
+            row "The procurement agent loses its owner on Friday" → console-agent · 1144×105 · align centre · pad 18 0 18 0 · border-top 1 line
+              col · 44×21 · pad 1 0 0 0
+                <Icon> agent 20 ink
+              col "Words" · 730×69 · gap 3
+                text title ink "The procurement agent loses its owner on Friday" w=700
+                text ui ink "Kofi Mensah’s access ends on 1 January. Ines Duarte is the backup and hasn’t accepted yet." w=700
+                text ui faded "If nobody accepts, the agent stops acting alone that day." w=700
+              row "Act" · 370×36 · gap 20 · justify end · align centre
+                text small faded "Since Monday"
+                <Button> "Open the agent" kind=secondary → console-agent
+          space 1×6
+          <Section> "Last 7 days" text="Each line is one action an agent asked for. The black wall is Decurrent." w=1144 gap=20
+            right of the title:
+              <Button> "See every action" kind=secondary → console-actions
+            drawing drawings/last-7-days-one-line-for-each-action-d98c.svg 1144×406
+  placed at 0,0:
+    <Shade> black 0.46 over the whole screen
+  placed at 440,190:
+    col "Dialog" · 560×296.2 · gap 18 · pad 28 30 30 30 · bg white · radius 10 · shadow 0 24 60 0.35  @440,190
+      text heading ink "Sign in again to do this"
+      col "The one thing" · 500×80 · gap 4 · pad 16 18 16 18 · bg mist · radius 6  @470,267.7
+        text read-strong ink "Let one Decurrent engineer look at Health" w=440
+        text ui faded "For as long as you chose. They can’t change anything." w=440
+      text ui faded "You’ll go to Halden’s own sign-in and come straight back. It counts for this one thing." w=500
+      row · 326.4×52.4 · gap 12 · align centre  @470,403.8
+        <Button> "Go to Halden’s sign-in" kind=primary big → console-access--live
+        <Button> "Cancel" kind=secondary big → console-access

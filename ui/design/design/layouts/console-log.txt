@@ -1,0 +1,45 @@
+# Console, Who looked
+# console-log · 1440×900
+
+row "Who looked" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="Who looked"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×493.5 · gap 24 · pad 28 36 56 36  @224,64
+      <PageHead> "Who looked" text="Everyone who opened or changed something in this console. Nobody can edit it, us included."  @260,92
+        <Button> "Export" kind=secondary → console-export
+      <Table> columns Time 150 | Who 280 | What they did 460 | Where 254 pad=12  @260,172.7
+        row
+          text mono faded "14:01:22"
+          text ui ink "Amara Oyelaran" w=262
+          text ui ink "Opened an agent’s note before answering" w=442
+          text ui ink "ACT-20413" w=236
+        row
+          text mono faded "13:52:40"
+          text ui ink "Tomas Lindqvist" w=262
+          text ui ink "Opened an action" w=442
+          text ui ink "ACT-20418" w=236
+        row
+          text mono faded "11:02:18"
+          text ui ink "Ines Duarte" w=262
+          text ui ink "Published version 9 of plant spares" w=442
+          text ui ink "Policy" w=236
+        row
+          text mono faded "10:44:03"
+          text ui ink "Marta Wilk" w=262
+          text ui ink "Exported 58 rows, names masked" w=442
+          text ui ink "Export" w=236
+        row
+          text mono faded "09:16:40"
+          col "A Decurrent engineer" · 262×39.2 · gap 1
+            text ui-strong ink "A Decurrent engineer" w=262
+            text small faded "Let in by Ines Duarte, health only" w=262
+          text ui ink "Looked at the connector to the ERP" w=442
+          text ui ink "Health" w=236
+        row
+          text mono faded "09:15:02"
+          col "A Decurrent engineer" · 262×39.2 · gap 1
+            text ui-strong ink "A Decurrent engineer" w=262
+            text small faded "Let in by Ines Duarte, health only" w=262
+          text ui ink "Looked at Health" w=442
+          text ui ink "Health" w=236

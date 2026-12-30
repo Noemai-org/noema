@@ -1,0 +1,36 @@
+# Console, Choose the right one
+# console-handoff · 1440×900
+
+row "Choose the right one" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Unresolved"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×749.5 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Which Norde did they mean?" text="Change a supplier’s address. Asked for by the procurement agent, for Tomas Lindqvist, at 13:19" crumbs=Unresolved → console-unresolved / ACT-20399  @260,92
+        <Button> "Take it" kind=primary says "Puts your name on it, so nobody else starts the same work."
+      row · 1144×56 · gap 16 · align centre · pad 16 20 16 20 · bg mist · radius 6  @260,201.9
+        text ui-strong ink "The agent wrote"
+        text read ink "“Norde has moved its office to Aarhus, please update the address.”"
+      <Section> "Two suppliers match" w=1144 gap=10  @260,287.9
+        <Table> columns Supplier 250 | Number 130 | Address today 290 | Last order 190 | Buys from them 284 pad=14
+          row
+            text read-strong ink "Norde Valve"
+            text mono ink "•• 2210"
+            text ui ink "Havnegade 4, Odense" w=272
+            text ui ink "Today, 13:51" w=172
+            text ui ink "Tomas Lindqvist, Plant 2" w=266
+          row
+            text read-strong ink "Norde Lager"
+            text mono ink "•• 7704"
+            text ui ink "Industrivej 88, Kolding" w=272
+            text ui ink "March 2024" w=172
+            text ui ink "Nobody in the last year" w=266
+      <Section> "Your choice" w=1144 gap=18  @260,481.1
+        row · 1144×74 · gap 32 · align start
+          <Choice> "Norde Valve" text="•• 2210" w=360 type=radio says "Selects this supplier."
+          <Choice> "Norde Lager" text="•• 7704" w=360 type=radio says "Selects this supplier."
+          <Choice> "Neither" text="Close it. Nothing changes." w=360 type=radio says "Closes the request with your reason."
+        <Field> "Why" placeholder="What you checked" w=752
+        row · 669.1×52.4 · gap 18 · align centre
+          <Button> "Send it on with my name" kind=primary big → console-actions
+          text ui faded "This starts a new request with your choice in it. It goes through every check again." w=420

@@ -1,0 +1,60 @@
+# Console, One action, Sent, result unknown
+# console-action--unknown · 1440×1420
+
+row "One action" · 1440×1420 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×1420  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×1355.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Raise a purchase order" text="1,200 valves for Plant 2. Asked for by the procurement agent, for Tomas Lindqvist." crumbs=Actions → console-actions / ACT-20418  @260,92
+        <Button> "Read the ERP now" kind=secondary says "Reads the ERP once more and adds the read to the list. It never sends anything."
+        <Button> "Settle it by hand" kind=primary → console-settle
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <State> unknown big
+        text read faded "It may still arrive. Don’t raise it by hand yet."
+      <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided and sent, once 340 | Found in the ERP 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | One permission, for exactly this. | Our own read, on a separate account.
+        row: Goods | “1,200 valves” | 1,200 of part 88-204, DN50 valve | 
+        row: For | “Plant 2” | Plant 0002, Halden North | 
+        row: Supplier | “the usual supplier” | Norde Valve, •• 2210, on contract | 
+        row: When | “as soon as you can” | Sent 13:51:46 | 
+        in place of a column, at x=790: tone amber, "No answer yet", "We read the ERP at 13:57:16 and the order wasn’t there. That doesn’t mean it won’t arrive."
+      <Section> "To scale" w=1144 gap=18  @260,551.2
+        drawing drawings/the-same-action-to-scale-219c.svg 1144×266
+      row "Record" · 1144×478.9 · justify between · align start  @260,884.1
+        <Section> "What happened, step by step" w=780 gap=12
+          <Steps> w=780  @260,919.1
+            13:47:02 | Request | Taken in as data. It grants nothing. | Procurement agent | bar soft-line
+            13:47:02 | Identity | A registered agent, asking for Tomas Lindqvist. | Decurrent | bar soft-line
+            13:47:03 | Target | “The usual supplier” is one exact record, •• 2210. | Decurrent | bar soft-line
+            13:47:03 | Decision | Over 1,000 units needs the buyer’s own yes. | Policy, plant spares 9 | bar soft-line
+            13:51:44 | Confirm | Tomas saw the goods, plant and supplier, and said yes. | Tomas Lindqvist | bar soft-line
+            13:51:45 | Grant | One permission. Works once, runs out in two minutes. | Decurrent | bar soft-line
+            13:51:45 | Commit | Written down before anything left. | Decurrent | bar ink
+            13:51:46 | Dispatch | Sent. No answer after 30 seconds. | Decurrent | bar ink
+            13:52:16 | Verify | Marked unknown. First read at 13:57:16, next at 14:02:16. | Decurrent | bar amber-bright
+            not reached: "Receipt: written once we know how it ended."
+        col "Details" · 316×446.4 · gap 26
+          col "Who said yes" · 316×172.3 · gap 6
+            text ui-strong ink "Who said yes"
+            <Details> w=316 label=104 pad=7
+              "Person":
+                col · 99.7×38.2
+                  text ui-strong ink "Tomas Lindqvist"
+                  text small faded "Buyer, Plant 2"
+              "To": "This order only"
+              "Signed in": "Again, at 13:51:30"
+            <TextLink> "See what Tomas saw" style=ui-strong → person-confirm
+          col "What allowed it" · 316×128.1 · gap 6
+            text ui-strong ink "What allowed it"
+            <Details> w=316 label=104 pad=7
+              "Policy":
+                <TextLink> "Plant spares, version 9" style=ui → console-policy
+              "Permission": "Used once, 13:51:46"
+              "Agent":
+                <TextLink> "Procurement agent" style=ui → console-agent
+          col "What’s held" · 316×94.1 · gap 6
+            text ui-strong ink "What’s held"
+            <Details> w=316 label=104 pad=7
+              "Order": "No second one can start"
+              "Agent": "Can’t buy alone until this settles"

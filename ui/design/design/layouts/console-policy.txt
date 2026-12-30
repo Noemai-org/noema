@@ -1,0 +1,85 @@
+# Console, Policy
+# console-policy · 1440×994
+
+row "Policy" · 1440×994 · align start  @0,0
+  <Sidebar> place=controls page="Policy"  @0,0
+  col "Work area" · 1216×994  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×929.8 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Policy" text="What each action allows, who has to agree, and whether it may run without asking. Rules decide. No model does."  @260,92
+        <Button> "Draft a change" kind=primary → console-draft
+      <Table> columns What an agent can ask for 300 | What’s allowed 390 | Who has to agree 304 | Mode 150 right pad=13  @260,178.7
+        row
+          text ui-strong ink "Raise a purchase order" w=280
+          text ui ink "With a supplier on contract, up to 5,000 units" w=360
+          text ui ink "The buyer. Always above 1,000 units" w=280
+          <Mode> ASSISTED
+        row
+          text ui-strong ink "Correct a supplier’s postcode" w=280
+          text ui ink "Suppliers this buyer already uses" w=360
+          text ui ink "The buyer" w=280
+          <Mode> ASSISTED
+        row
+          text ui-strong ink "Change a supplier’s contact number" w=280
+          text ui ink "Only a number the supplier has proved is theirs" w=360
+          text ui ink "The supplier, and the buyer" w=280
+          <Mode> ASSISTED
+        row
+          text ui-strong ink "Move an order between plants" w=280
+          text ui ink "Up to 5,000 units, same date" w=360
+          text ui ink "The planner" w=280
+          <Mode> ASSISTED
+        row
+          text ui-strong ink "Give access to a system" w=280
+          text ui ink "One person, one system, an end date" w=360
+          text ui ink "The system’s owner" w=280
+          <Mode> ASSISTED
+        row
+          text ui-strong ink "Remove an account" w=280
+          text ui ink "One person at a time, once the staff system says they’ve left" w=360
+          text ui ink "Nobody, for a confirmed leaver" w=280
+          <Mode> GOVERNED
+        row
+          text ui-strong ink "Lengthen a safety check" w=280
+          text ui ink "Any longer gap, with an end date" w=360
+          text ui ink "An approver who shares no team with the person asking" w=280
+          <Mode> ASSISTED
+        row
+          text ui-strong ink "Cancel a delivery slot" w=280
+          text ui ink "Watched only, for now" w=360
+          text ui ink "The dock lead" w=280
+          <Mode> SHADOW
+      <Section> "Never, for any agent" text="There’s no route to these at all, so there’s nothing to allow by mistake." w=1144 gap=12  @260,647.6
+        row · 758.4×20 · gap 34 · align centre
+          row · 112.9×20 · gap 9 · align centre
+            <LineIcon> cross 13 stroke=2 red
+            text ui ink "Delete a record"
+          row · 152.6×20 · gap 9 · align centre
+            <LineIcon> cross 13 stroke=2 red
+            text ui ink "Choose who approves"
+          row · 234×20 · gap 9 · align centre
+            <LineIcon> cross 13 stroke=2 red
+            text ui ink "Change a limit, a mode or this policy"
+          row · 156.9×20 · gap 9 · align centre
+            <LineIcon> cross 13 stroke=2 red
+            text ui ink "Start again after a stop"
+      <Section> "Versions of “plant spares”" w=1144 gap=8  @260,754.6
+        <Table> columns Version 140 | Published by 200 | Why 470 | When 214 | (none) 120 right pad=11
+          row
+            text ui-strong ink "9, in use"
+            text ui ink "Ines Duarte" w=182
+            text ui ink "Ask the buyer above 1,000 units, not 2,500" w=452
+            text ui ink "Today, 11:02" w=196
+            text ui ink ""
+          row
+            text ui ink "8" w=122
+            text ui ink "Ines Duarte" w=182
+            text ui ink "Added supplier postcodes" w=452
+            text ui ink "18 November" w=196
+            <TextLink> "Compare" style=ui-strong → console-draft
+          row
+            text ui ink "7" w=122
+            text ui ink "Marta Wilk" w=182
+            text ui ink "First version" w=452
+            text ui ink "2 November" w=196
+            <TextLink> "Compare" style=ui-strong → console-draft

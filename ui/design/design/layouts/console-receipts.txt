@@ -1,0 +1,57 @@
+# Console, Receipts
+# console-receipts · 1440×900
+
+row "Receipts" · 1440×900 · align start  @0,0
+  <Sidebar> place=evidence page="Receipts"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×691 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Receipts" text="One for every action that was sent and settled. Anyone can check one, without asking us."  @260,92
+        <Button> "Export" kind=secondary → console-export
+      row "Check one" · 1144×110 · justify between · align centre · pad 22 24 22 24 · bg mist · radius 8  @260,174.7
+        col · 420×66 · gap 3
+          text title ink "Were you given one?"
+          text ui faded "Drop the file here, or paste its text. We’ll say what holds and what doesn’t." w=420
+        row · 454.9×52.4 · gap 12 · align centre
+          row "Drop here" · 330×52 · justify centre · align centre · bg white · radius 6 · border 1.25 control-line
+            text ui faded "Drop a receipt"
+          <Button> "Check it" kind=primary big → console-receipt
+      <Table> columns Receipt 150 | What it’s for 430 | How it ended 310 | Signed 254 right pad=12  @260,310.7
+        row → console-receipt
+          text mono ink "7F2C 0941"
+          col "Raise a purchase order" · 412×39.2 · gap 1
+            text ui-strong ink "Raise a purchase order" w=412
+            text small faded "1,200 valves for Plant 2" w=412
+          <State> happened
+          text ui faded "Today, 14:02:17"
+        row → console-receipt--not
+          text mono ink "7F2C 0940"
+          col "Move order 4500 8817 to Plant 3" · 412×39.2 · gap 1
+            text ui-strong ink "Move order 4500 8817 to Plant 3" w=412
+            text small faded "1,200 seals" w=412
+          <State> did-not-happen
+          text ui faded "Today, 14:00:10"
+        row says "Opens the same page as the first one, with its own values."
+          text mono ink "7F2C 0936"
+          col "Correct a supplier’s postcode" · 412×39.2 · gap 1
+            text ui-strong ink "Correct a supplier’s postcode" w=412
+            text small faded "Supplier •• 1186" w=412
+          <State> happened
+          text ui faded "Today, 13:32:04"
+        row says "Opens the same page as the first one, with its own values."
+          text mono ink "7F2C 0935"
+          col "End a contractor’s building access" · 412×39.2 · gap 1
+            text ui-strong ink "End a contractor’s building access" w=412
+            text small faded "Person •• 3308" w=412
+          <State> happened
+          text ui faded "Today, 13:22:19"
+        row says "Opens the same page as the first one, with its own values."
+          text mono ink "7F2C 0934"
+          col "Raise a purchase order" · 412×39.2 · gap 1
+            text ui-strong ink "Raise a purchase order" w=412
+            text small faded "40 filter housings for Plant 1" w=412
+          <State> happened
+          text ui faded "Today, 13:19:30"
+      row · 1144×20 · justify between · align centre  @260,679
+        text small faded "5 of 129"
+        <TextLink> "Show 50 more" style=ui-strong says "Loads the next 50 under these."

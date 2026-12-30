@@ -1,0 +1,98 @@
+# Developer portal, One action, end to end
+# docs-concept · 1440×1219
+
+col "One action, end to end" · 1440×1219  @0,0
+  row "Top" · 1440×68 · justify between · align centre · pad 0 40 0 40 · bg white · border-bottom 1 line  @0,0
+    row · 211.6×22.9 · gap 18 · align centre  @40,22.5
+      <Logo> h=22 ink → web-home  @40,23
+      rect 1×22 line
+      text title ink "Docs" → docs-home
+    row "Search" → docs-search · 520×38 · gap 9 · justify between · align centre · pad 0 12 0 12 · bg wash · radius 5 · border 1 line  @439.1,15
+      <Icon> search 17 faded
+      text ui stone "What are you trying to do?" w=420
+      text mono-small stone "/"
+    row · 253.4×36 · gap 22 · align centre  @1146.6,16
+      <TextLink> "API" style=ui-strong → docs-api  @1146.6,24
+      <TextLink> "Support" style=ui-strong → support-home  @1190.5,24
+      <Button> "Open my sandbox" kind=primary → sandbox-home  @1263.2,16
+  row "Body" · 1440×1150.3 · align start  @0,68
+    col · 300×1150.3 · pad 0 0 0 10 · bg white  @0,68
+      col "Contents" · 260×658.3 · gap 26 · pad 40 0 40 30  @10,68
+        col "Start" · 212×90.1 · gap 3
+          text ui-strong ink "Start"
+          row "Your first order" → docs-quickstart · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your first order"
+          row "Your sandbox" → sandbox-home · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Your sandbox"
+        col "Understand" · 212×125.1 · gap 3
+          text ui-strong ink "Understand"
+          row "One action, end to end" → docs-concept · 212×32 · align start · pad 6 10 6 10 · bg mist · radius 5
+            text ui-strong ink "One action, end to end"
+          row "When nobody answers" → docs-unknown · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "When nobody answers"
+          row "Check a receipt offline" → docs-verify · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Check a receipt offline"
+        col "Build" · 212×125.1 · gap 3
+          text ui-strong ink "Build"
+          row "Handle every ending" → docs-recipe · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Handle every ending"
+          row "Write a connector" → docs-connector · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Write a connector"
+          row "Break your agent" → sandbox-break · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Break your agent"
+        col "Reference" · 212×160.1 · gap 3
+          text ui-strong ink "Reference"
+          row "Five calls" → docs-api · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Five calls"
+          row "Answers and reasons" → docs-reasons · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Answers and reasons"
+          row "MCP" → docs-mcp · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "MCP"
+          row "Changelog" → docs-changelog · 212×32 · align start · pad 6 10 6 10 · radius 5
+            text ui faded "Changelog"
+    rect 1×1150.3 line
+    row · 1139×1150.3 · justify between · align start · pad 0 0 0 56  @301,68
+      col "Page" · 780×1150.3 · gap 22 · pad 44 0 80 0  @357,68
+        col · 760×86.9 · gap 12
+          text display-s ink "One action, end to end" w=760
+          text web-lead faded "Five parts do one job each. None of them can do another’s." w=740
+        drawing drawings/the-five-parts-53fb.svg 780×262
+        <Table> columns Part 150 | What it does 330 | What it can’t do 300 pad=14
+          row
+            text read-strong ink "Door"
+            text ui ink "Works out who sent this" w=312
+            text ui ink "Say yes"
+          row
+            text read-strong ink "Trust"
+            text ui ink "Decides, and gives one permission" w=312
+            text ui ink "Send anything"
+          row
+            text read-strong ink "Execution"
+            text ui ink "Uses that permission once" w=312
+            text ui ink "Decide, or say that it worked"
+          row
+            text read-strong ink "Outcome"
+            text ui ink "Reads the system itself" w=312
+            text ui ink "Change anything"
+          row
+            text read-strong ink "Record"
+            text ui ink "Keeps signed entries" w=312
+            text ui ink "Alter an old one"
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "Why they’re apart" w=720
+        text read ink "If the part that sends could also say “it worked”, a bug or a break-in there could hide itself." w=720
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "What your agent sees" w=720
+        text read ink "A decision, a state, and what to do next. It’s never shown a limit, a rule or a password." w=720
+        col · 720×47.7 · pad 16 0 0 0
+          text heading ink "Not covered" w=720
+        text read ink "Changes that reach your system some other way. We can check for those, but we can’t stop them." w=720
+      col "On this page" · 250×306.1 · gap 10 · pad 48 20 40 10  @1190,68
+        text ui-strong ink "On this page"
+        text ui faded "The five parts" w=220
+        text ui faded "Why they’re apart" w=220
+        text ui faded "What your agent sees" w=220
+        text ui faded "Not covered" w=220
+        space 1×8
+        <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
+        <TextLink> "Something’s wrong here" style=ui → support-new

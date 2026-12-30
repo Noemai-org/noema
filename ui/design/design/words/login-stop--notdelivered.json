@@ -1,0 +1,15 @@
+{"screen":"login-stop--notdelivered","w":1440,"h":900,"links":["web-home", "login-stop--done"],"words":[
+{"t": "Don’t assume it’s stopped", "style": "display-s", "color": "ink", "x": 56, "y": 227.1, "w": 432, "h": 43.2, "lines": ["Don’t assume it’s stopped"], "al": "l"},
+{"t": "Your stop hasn’t reached every part yet. Changes may still be going through.", "style": "read", "color": "faded", "x": 56, "y": 282.3, "w": 432, "h": 48.0, "lines": ["Your stop hasn’t reached every part yet. Changes may still be", "going through."], "al": "l"},
+{"t": "Decides", "style": "ui", "color": "faded", "x": 56, "y": 363.3, "w": 138, "h": 20.0, "lines": ["Decides"], "al": "l"},
+{"t": "Reached", "style": "ui-strong", "color": "green", "x": 206, "y": 363.3, "w": 53.5, "h": 20.0, "lines": ["Reached"], "al": "l"},
+{"t": "Sends", "style": "ui", "color": "faded", "x": 56, "y": 405.3, "w": 138, "h": 20.0, "lines": ["Sends"], "al": "l"},
+{"t": "No answer yet", "style": "ui-strong", "color": "red", "x": 206, "y": 405.3, "w": 85.9, "h": 20.0, "lines": ["No answer yet"], "al": "l"},
+{"t": "Trying again", "style": "ui", "color": "faded", "x": 56, "y": 447.4, "w": 138, "h": 20.0, "lines": ["Trying again"], "al": "l"},
+{"t": "Every second", "style": "ui", "color": "ink", "x": 206, "y": 447.4, "w": 282, "h": 20.0, "lines": ["Every second"], "al": "l"},
+{"t": "Reference", "style": "ui", "color": "faded", "x": 56, "y": 489.4, "w": 138, "h": 20.0, "lines": ["Reference"], "al": "l"},
+{"t": "STP-0419", "style": "ui", "color": "ink", "x": 206, "y": 489.4, "w": 282, "h": 20.0, "lines": ["STP-0419"], "al": "l"},
+{"t": "Try again", "style": "web-button", "color": "white", "x": 238.8, "y": 558.4, "w": 66.4, "h": 20.4, "lines": ["Try again"], "al": "l"},
+{"t": "Keep this page open. If it stays like this, ask whoever runs your ERP to switch off the account called “decurrent-write”. That closes the way in from the other side.", "style": "ui", "color": "ink", "x": 56, "y": 616.8, "w": 432, "h": 60.1, "lines": ["Keep this page open. If it stays like this, ask whoever runs your ERP to", "switch off the account called “decurrent-write”. That closes the way in", "from the other side."], "al": "l"},
+{"t": "This page can only stop. It can’t start anything, or show you anything.", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 500, "h": 20.0, "lines": ["This page can only stop. It can’t start anything, or show you anything."], "al": "l"}
+]}

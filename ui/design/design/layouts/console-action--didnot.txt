@@ -1,0 +1,45 @@
+# Console, One action, Verified: did not happen
+# console-action--didnot · 1440×1083
+
+row "One action" · 1440×1083 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×1083  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×1018.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Move order 4500 8817 to Plant 3" text="1,200 seals, due 8 January. Asked for by the planning agent, for Sade Bakare." crumbs=Actions → console-actions / ACT-20427  @260,92
+        <Button> "Open the receipt" kind=secondary → console-receipt--not
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <State> did-not-happen big
+        text read faded "The ERP answered “OK” and changed nothing"
+      <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided and sent, once 340 | Found in the ERP 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | One permission, for exactly this. | Our own read, on a separate account.
+        row: Order | “the seals order” | 4500 8817 | 4500 8817
+        row: Plant | “move it to 3” | From 0002 to 0003 | Still 0002 (red)
+        row: Date | “same date” | 8 January, unchanged | 8 January
+        row: When |  | Sent 13:58:07 | Read 13:58:09 and 14:00:09
+      row "Record" · 1144×474.9 · justify between · align start  @260,551.2
+        <Section> "What happened, step by step" w=780 gap=12
+          <Steps> w=780  @260,586.1
+            13:55:20 | Request | Taken in as data. It grants nothing. | Planning agent | bar soft-line
+            13:55:20 | Identity | A registered agent, asking for Sade Bakare. | Decurrent | bar soft-line
+            13:55:20 | Target | One order matches, 4500 8817. | Decurrent | bar soft-line
+            13:55:21 | Decision | Under 5,000 units, and the planner has to agree. | Policy, planning 4 | bar soft-line
+            13:58:05 | Confirm | Sade saw the order and both plants, and said yes. | Sade Bakare | bar soft-line
+            13:58:06 | Grant | One permission. Works once, runs out in two minutes. | Decurrent | bar soft-line
+            13:58:07 | Commit | Written down before anything left. | Decurrent | bar ink
+            13:58:07 | Dispatch | Sent. The ERP answered “OK”. | Decurrent | bar ink
+            14:00:09 | Verify | Two reads, two minutes apart. The plant never changed. | Decurrent | bar rust
+            14:00:10 | Receipt | Signed, saying that it did not happen. | Decurrent | bar rust
+        col "Details" · 316×256.5 · gap 26
+          col "What this means" · 316×136.5 · gap 6
+            text ui-strong ink "What this means"
+            <Details> w=316 label=104 pad=7
+              "The ERP said": "OK"
+              "The order says": "Plant 2"
+            text small faded "The agent was told that it didn’t happen, so it won’t promise the seals to Plant 3." w=316
+          col "What allowed it" · 316×94.1 · gap 6
+            text ui-strong ink "What allowed it"
+            <Details> w=316 label=104 pad=7
+              "Policy":
+                <TextLink> "Planning, version 4" style=ui → console-policy
+              "Who said yes": "Sade Bakare, 13:58:05"

@@ -1,0 +1,61 @@
+# Console, One action, Verified: happened
+# console-action--verified · 1440×1416
+
+row "One action" · 1440×1416 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×1416  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×1351.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Raise a purchase order" text="1,200 valves for Plant 2. Asked for by the procurement agent, for Tomas Lindqvist." crumbs=Actions → console-actions / ACT-20418  @260,92
+        <Button> "Copy link" kind=secondary says "Copies a link. It opens only for people who may see this action."
+        <Button> "Open the receipt" kind=primary → console-receipt
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <State> happened big
+        text read faded "Settled 14:02:17, after 10 minutes unknown"
+      <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided and sent, once 340 | Found in the ERP 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | One permission, for exactly this. | Our own read, on a separate account.
+        row: Goods | “1,200 valves” | 1,200 of part 88-204, DN50 valve | 1,200 of part 88-204
+        row: For | “Plant 2” | Plant 0002, Halden North | Plant 0002
+        row: Supplier | “the usual supplier” | Norde Valve, •• 2210, on contract | Norde Valve, •• 2210
+        row: When | “as soon as you can” | Sent 13:51:46 | Order 4500 8842, posted 13:58:40
+      <Section> "To scale" w=1144 gap=18  @260,551.2
+        drawing drawings/the-same-action-to-scale-876d.svg 1144×266
+      row "Record" · 1144×474.9 · justify between · align start  @260,884.1
+        <Section> "What happened, step by step" w=780 gap=12
+          <Steps> w=780  @260,919.1
+            13:47:02 | Request | Taken in as data. It grants nothing. | Procurement agent | bar soft-line
+            13:47:02 | Identity | A registered agent, asking for Tomas Lindqvist. | Decurrent | bar soft-line
+            13:47:03 | Target | “The usual supplier” is one exact record, •• 2210. | Decurrent | bar soft-line
+            13:47:03 | Decision | Over 1,000 units needs the buyer’s own yes. | Policy, plant spares 9 | bar soft-line
+            13:51:44 | Confirm | Tomas saw the goods, plant and supplier, and said yes. | Tomas Lindqvist | bar soft-line
+            13:51:45 | Grant | One permission. Works once, runs out in two minutes. | Decurrent | bar soft-line
+            13:51:45 | Commit | Written down before anything left. | Decurrent | bar ink
+            13:51:46 | Dispatch | Sent. No answer after 30 seconds. | Decurrent | bar ink
+            14:02:16 | Verify | The second read found it. One order, 1,200 valves. | Decurrent | bar rust
+            14:02:17 | Receipt | Signed, and added to the record. | Decurrent | bar rust
+        col "Details" · 316×472.5 · gap 26
+          col "Receipt" · 316×120.1 · gap 6
+            text ui-strong ink "Receipt"
+            <Details> w=316 label=104 pad=7
+              "Number":
+                <TextLink> "7F2C 0941" style=mono → console-receipt
+              "Holds": "No personal details"
+            <TextLink> "Check it yourself" style=ui-strong → console-receipt
+          col "Who said yes" · 316×172.3 · gap 6
+            text ui-strong ink "Who said yes"
+            <Details> w=316 label=104 pad=7
+              "Person":
+                col · 99.7×38.2
+                  text ui-strong ink "Tomas Lindqvist"
+                  text small faded "Buyer, Plant 2"
+              "To": "This order only"
+              "Signed in": "Again, at 13:51:30"
+            <TextLink> "See what Tomas saw" style=ui-strong → person-confirm
+          col "What allowed it" · 316×128.1 · gap 6
+            text ui-strong ink "What allowed it"
+            <Details> w=316 label=104 pad=7
+              "Policy":
+                <TextLink> "Plant spares, version 9" style=ui → console-policy
+              "Permission": "Used once, 13:51:46"
+              "Agent":
+                <TextLink> "Procurement agent" style=ui → console-agent

@@ -1,0 +1,66 @@
+# Console, One receipt, It did not happen
+# console-receipt--not · 1440×900
+
+row "One receipt" · 1440×900 · align start  @0,0
+  <Sidebar> place=evidence page="Receipts"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×674.2 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "Receipt 7F2C 0940" crumbs=Receipts → console-receipts / 7F2C 0940  @260,92
+        <Button> "Download it" kind=secondary says "Saves the signed file. It holds no personal details."
+        <Button> "Open the action" kind=secondary → console-action--didnot
+      <Notice> kind=neutral "Genuine, and it proves the move did not happen" text="The ERP answered “OK”. Two reads showed that nothing changed."  @260,174.9
+      row · 1144×409.3 · justify between · align start  @260,273
+        col · 644×390.4 · gap 20
+          <Table> columns We checked 232 | What we found 412 pad=15
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:happened green
+                text ui-strong ink "Nobody has changed it" w=190
+              text ui ink "The signature matches every word on it" w=380
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:happened green
+                text ui-strong ink "It’s really from Halden" w=190
+              text ui ink "Signed with the key Halden uses to record what it reads back" w=380
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:happened green
+                text ui-strong ink "The decision holds up" w=190
+              text ui ink "The same facts and the same policy give the same answer today" w=380
+            row
+              row · 218×20 · gap 10 · align centre
+                inline-svg size=18 state:happened green
+                text ui-strong ink "The change is not there" w=190
+              text ui ink "We read order 4500 8817 at 14:00:09. It’s still at Plant 2" w=380
+          col · 620×64.1 · gap 4
+            text ui-strong ink "What this can’t tell you"
+            text ui faded "Whether the ERP was right about itself. And if the keys came in the same file as the receipt, you’re trusting whoever sent you both. Get them another way." w=620
+          text ui faded "You can run the same four checks on your own machine, with no network."
+          <TextLink> "How to check one offline" style=ui-strong → docs-verify
+        col "The receipt" · 432×409.3 · bg white · border 1 line · shadow 0 10 30 0.1
+          row · 432×72 · justify between · align centre · pad 26 28 20 28
+            <LogoMark> h=26 ink
+            text mono ink "Receipt 7F2C 0940"
+          col · 298.9×37 · pad 0 28 14 28
+            text title ink "Move order 4500 8817 to Plant 3"
+          row "What" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "What" w=104
+            text ui ink "Order 4500 8817 to Plant 0003" w=260
+          row "Asked for by" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Asked for by" w=104
+            text ui ink "Planning agent, for Sade Bakare" w=260
+          row "Agreed by" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Agreed by" w=104
+            text ui ink "Sade Bakare, 13:58:05" w=260
+          row "Policy" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Policy" w=104
+            text ui ink "Planning, version 4" w=260
+          row "Sent" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Sent" w=104
+            text ui ink "Once, 13:58:07" w=260
+          row "Read back" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
+            text ui faded "Read back" w=104
+            text ui ink "14:00:09, still Plant 0002" w=260
+          col · 432×72.2 · pad 18 28 28 28 · border-top 1 hair
+            <State> did-not-happen

@@ -1,0 +1,44 @@
+# Console, One action, Waiting for a person
+# console-action--waiting · 1440×911
+
+row "One action" · 1440×911 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×911  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×846.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Give Priya Raman read access" text="Claims Archive. Asked for by the IT service agent, for Daniel Osei." crumbs=Actions → console-actions / ACT-20431  @260,92
+        <Button> "Withdraw it" kind=secondary says "Takes the request back. Ruth sees that it was withdrawn, and nothing is sent."
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <State> waiting big
+        text read faded "Asked 30 seconds ago"
+      <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided 340 | Found in the directory 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | What will be sent if the answer is yes. | Our own read, on a separate account.
+        row: Person | “Priya on my team” | Priya Raman, •• 0937 | 
+        row: System | “the claims archive” | Claims Archive, read only | 
+        row: Until | “two weeks” | 12 January 2027, then it ends by itself | 
+        row: Now |  | No access | 
+        in place of a column, at x=790: tone neutral, "Not sent yet", "Ruth Adeyemi owns the Claims Archive and has to agree."
+      row "Record" · 1144×302.9 · justify between · align start  @260,551.2
+        <Section> "What happened, step by step" w=780 gap=12
+          <Steps> w=780  @260,586.1
+            14:01:10 | Request | Taken in as data. It grants nothing. | IT service agent | bar soft-line
+            14:01:10 | Identity | A registered agent, asking for Daniel Osei. | Decurrent | bar soft-line
+            14:01:11 | Target | “Priya on my team” is one person, •• 0937. | Decurrent | bar soft-line
+            14:01:11 | Decision | Access to this system needs its owner’s yes. | Policy, access 31 | bar soft-line
+            Now | Confirm | Waiting for Ruth Adeyemi. Told at 14:01:12. | Ruth Adeyemi | bar amber-bright
+            not reached: "Five steps not reached. If nobody answers, nothing changes."
+        col "Details" · 316×258.3 · gap 26
+          col "Who has to agree" · 316×138.3 · gap 6
+            text ui-strong ink "Who has to agree"
+            <Details> w=316 label=104 pad=7
+              "Person":
+                col · 137.3×38.2
+                  text ui-strong ink "Ruth Adeyemi"
+                  text small faded "Owns the Claims Archive"
+              "Kind": "The owner of the system"
+            <TextLink> "See what Ruth sees" style=ui-strong → person-confirm--access
+          col "If it goes ahead" · 316×94.1 · gap 6
+            text ui-strong ink "If it goes ahead"
+            <Details> w=316 label=104 pad=7
+              "Sent": "Once"
+              "Ends": "By itself, 12 January"

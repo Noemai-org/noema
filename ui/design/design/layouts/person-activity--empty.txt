@@ -1,0 +1,28 @@
+# Person’s page, Done in your name, Nothing yet
+# person-activity--empty · 1440×900
+
+col "Done in your name" · 1440×900 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 491.5×70 · gap 30 · align centre  @538.2,1
+      col → person-home · 67×70 · pad 24 0 22 0  @538.2,1
+        text read faded "Your page"
+      col → person-activity · 128.6×70 · pad 24 0 22 0 · border-bottom 2 ink  @635.2,1
+        text read-strong ink "Done in your name"
+      col → person-agents · 79.3×70 · pad 24 0 22 0  @793.8,1
+        text read faded "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @903.1,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
+      text ui ink "Tomas Lindqvist"
+      <Initials> "Tomas Lindqvist" size=30  @1362,21
+  col "Page" · 1000×324.1 · gap 28 · pad 52 0 72 0  @220,72
+    text display-s ink "Done in your name"
+    col · 1000×128.9 · gap 20 · pad 30 32 32 32 · bg white · radius 10  @220,195.2
+      text title ink "Nothing yet"
+      text read faded "When an agent does something for you, it’s listed here with a receipt."

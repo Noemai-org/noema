@@ -1,0 +1,39 @@
+# Console, One request for a yes
+# console-approval · 1440×900
+
+row "One request for a yes" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Waiting for a yes"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×582.9 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Give Press 4 longer between safety checks?" text="Asked for by the planning agent, for Sade Bakare, at 13:40" crumbs=Waiting for a yes → console-approvals / ACT-20413  @260,92
+      row "Request" · 1144×392.9 · justify between · align start  @260,197.9
+        col "What changes" · 760×390.3 · gap 20
+          <Comparison> 760×261.22 columns (none) 150 | Today 290 | After your yes 320  @260,197.9
+            under the names:  | Read from the maintenance system at 13:40 | This change and nothing else
+            row: Equipment | Press 4, Plant 2 | Press 4, Plant 2
+            row: Safety check | Every 30 days | Every 90 days
+            row: Until | No end date | 31 March 2027, then back to 30 days
+            row: Next check due | 4 January | 5 March
+          col · 740×43 · gap 3
+            text ui-strong ink "Can it be undone?"
+            text ui ink "Yes, by changing it back. A check that was missed stays missed." w=740
+          row "Note, closed" → console-approval--note · 760×46 · gap 14 · justify between · align centre · pad 13 16 13 16 · radius 6 · border 1.25 control-line
+            text ui-strong ink "Show the agent’s own note"
+            text small faded "It’s kept apart because nobody has checked it"
+        col "Decide" · 340×392.9 · gap 26 · pad 20 20 20 20 · bg mist · radius 8
+          col · 300×226.1 · gap 6
+            text ui-strong ink "Why it’s with you"
+            <Details> w=300 label=104 pad=8
+              "Rule": "Any longer gap between safety checks needs an approver"
+              "Policy":
+                <TextLink> "Plant safety, version 6" style=ui → console-policy
+              "Asked by": "Sade Bakare, planner"
+              "Agent":
+                <TextLink> "Planning agent" style=ui → console-agents
+              "You and Sade": "Share no team. Checked at 13:40"
+          col "Your answer" · 300×100.8 · gap 12
+            row · 300×52.4 · gap 10 · align centre
+              <Button> "No" kind=secondary big w=145 → console-approval--no
+              <Button> "Yes" kind=secondary big w=145 → console-reauth--approve
+            text small faded "Your answer covers these values only. If you do nothing, the check stays at 30 days." w=300

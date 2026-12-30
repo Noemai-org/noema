@@ -1,0 +1,29 @@
+# Person’s page, Your page, Unavailable
+# person-home--down · 1440×900
+
+col "Your page" · 1440×900 · align centre · bg mist  @0,0
+  row "Top" · 1440×72 · justify between · align centre · pad 0 48 0 48 · bg white · border-bottom 1 line  @0,0
+    row · 263.7×22.9 · gap 16 · align centre  @48,24.5
+      text title ink "Halden Group" → person-home
+      rect 1×22 line
+      row · 129×18.2 · gap 6 · align centre  @182.7,26.9
+        text small faded "Kept by"
+        <Logo> h=13 faded
+    row · 490.9×70 · gap 30 · align centre  @538.5,1
+      col → person-home · 69.2×70 · pad 24 0 22 0 · border-bottom 2 ink  @538.5,1
+        text read-strong ink "Your page"
+      col → person-activity · 125.8×70 · pad 24 0 22 0  @637.7,1
+        text read faded "Done in your name"
+      col → person-agents · 79.3×70 · pad 24 0 22 0  @793.5,1
+        text read faded "Your agents"
+      col → person-report · 126.6×70 · pad 24 0 22 0  @902.8,1
+        text read faded "Something wrong?"
+    row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
+      text ui ink "Tomas Lindqvist"
+      <Initials> "Tomas Lindqvist" size=30  @1362,21
+  col "Page" · 1000×353.6 · gap 28 · pad 52 0 72 0  @220,72
+    text display-s ink "We can’t show this right now"
+    col · 1000×158.4 · gap 20 · pad 30 32 32 32 · bg white · radius 10  @220,195.2
+      text read ink "Nothing was approved or changed because of it. Whatever was waiting for you still is." w=700
+      col · 118.4×52.4  @252,269.2
+        <Button> "Try again" kind=primary big → person-home

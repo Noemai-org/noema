@@ -1,0 +1,30 @@
+# Console, Support access, Letting someone in
+# console-access--grant · 1440×900
+
+row "Support access" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings page="Support access"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×753 · gap 30 · pad 28 36 56 36  @224,64
+      <PageHead> "Support access" text="Nobody at Decurrent can see this console unless you let them in."  @260,92
+      row · 1144×582.2 · justify between · align start  @260,178.7
+        col · 760×582.2 · gap 20
+          text heading ink "Let one person look"
+          row · 760×73 · gap 18 · align centre
+            <Field> "Who" placeholder="A name from our staff list" w=371
+            <Field> "For how long" placeholder="You choose" w=371 select
+          <Field> "Why" value="The connector to the ERP keeps dropping" w=760
+          col · 760×272.1 · gap 10
+            text ui-strong ink "What they can see"
+            <Choice> "Health only" text="States and names. Usually enough." on w=760 type=radio
+            <Choice> "Health and settings" text="Adds how things are set up." w=760 type=radio
+            <Choice> "Health, settings and actions" text="Names of people stay hidden." w=760 type=radio
+          row · 360.5×52.4 · gap 12 · align centre
+            <Button> "Sign in again to let them in" kind=primary big → console-reauth--support
+            <Button> "Cancel" kind=secondary big → console-access
+        col · 316×178.1 · gap 9 · pad 20 22 22 22 · bg mist · radius 8
+          text ui-strong ink "They can never"
+          text ui faded "Change anything" w=260
+          text ui faded "Say yes to anything" w=260
+          text ui faded "Start something again" w=260
+          text ui faded "See keys or your limits" w=260
