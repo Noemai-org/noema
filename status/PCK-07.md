@@ -220,6 +220,19 @@ State: PR open; see the session section below.
 - Files to read first: `evidence/candidates_api/reader.go`, `adapters/synthetic_tushe/candidate_source.go`.
 - Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
 
+# Session 2026-12-29 · PCK-07 · the integration contract's classes gate the write route (HO)
+
+## Session summary
+- What changed: `cmd/core/compose_integration_gate.go` reads the integration contract named by the optional `NOEMA_INTEGRATION_CONTRACT_FILE` through `platform/integrationdoc`. With it set: the file must load or the process does not start (the refusal names the setting, never the path); a governed capability the contract does not make callable stops the start; a dispatch of a capability that is not callable (no class, or ORIGINATES_VALUE_TRANSFER) returns a defect `CAPABILITY_NOT_CALLABLE` and nothing is sent. Unset: unchanged. Wired in `completeGovernedSeamsFor`, in front of the pack's governed route. Decision: OD-P-353 in [docs#469](https://github.com/Noemai-org/docs/pull/469).
+- Tests (REQ-CAP-002, REQ-CAP-007; INV-05, INV-14): `compose_integration_gate_test.go`, written first (did not build); ids read from the contract fixtures, none from a pack. Four hand mutants caught: gate off, start check off, never forwards, code changed. `go test ./cmd/core` ok in full.
+- Not done: the setting is not yet set in any deploy file (`deploy/` is Tier 1 and not on this card); an end-to-end start test through `completeGovernedSeamsFor` is not added (the unit seams are tested).
+- `evidence/portread` and `evidence/layer` tests: left as they are. They exercise the stand-in's connector through the bridge into evidence; a role-keyed rewrite is a design change to those tests, not a mechanical one, and would lose the connector-path coverage. No production code there imports `finread`.
+- #1622's migrations 0080/0081: already on main as 0200/0201 (renumbered by the release, A2151); the SQL is identical apart from comments. Nothing to build.
+
+## Pre-work for the next agent
+- Exact next step: review. Set the setting in the deploy files in a Tier 1 PR once the Architect accepts OD-P-353.
+- Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
+
 # Session 2026-12-30 · PCK-07 · core-frozen-diff exemptions for the two stacked pull requests
 
 - Read the job log of [noema#2013](https://github.com/Noemai-org/noema/pull/2013): `core-frozen-diff` fails the scope rule (A1053) on 24 files, all under `services/core/adapters` (counted as a connector, A1169), `services/core/ports`, `evidence/` or `execution/bridge`. [noema#2022](https://github.com/Noemai-org/noema/pull/2022) fails the same rule on its 15 files. [noema#2028](https://github.com/Noemai-org/noema/pull/2028) fails only `pr-base-guard`.
