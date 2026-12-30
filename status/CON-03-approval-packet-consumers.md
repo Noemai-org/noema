@@ -77,3 +77,7 @@ Limit: the 304 vectors are not killed by D2 alone (they pass with Mask only); th
 
 ## Pre-work for the next agent
 - Exact next step: none for this change. Other Go copies of the guard (grep `0x2212`): `platform/redaction/separators_test.go` is a test of the separator set, not a copy.
+
+# Session 2026-12-30 · CON-03 (IO, red cleared)
+
+arch-lint was red at head d3450eafb: [threshold-literal] verify.go passed the majors 2, 3 and 4 as numeric literals in decision code. Verify now reads the major from the schema_version text (strconv.Atoi of the matched digits, an unreadable one is ErrPacketMajor). The digit guard copy was already single here.
