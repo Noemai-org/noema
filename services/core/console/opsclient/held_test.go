@@ -87,6 +87,8 @@ func TestEachAnswerOfTheHoldRouteIsOneClosedCodeAndAnythingElseIsUnavailable(t *
 		"token refused":         {401, `{"error":"not_authenticated"}`, "NOT_PERMITTED", false},
 		"a fault":               {500, `{"error":"internal"}`, "", true},
 		"an unknown code":       {409, `{"error":"refused","code":"SOMETHING","reason":"x"}`, "", true},
+		"a held code on a 403":  {403, `{"error":"refused","code":"STATE_CHANGED","reason":"x"}`, "", true},
+		"a token code on a 422": {422, `{"error":"refused","code":"TOKEN_REPLAYED","reason":"x"}`, "TOKEN_REPLAYED", false},
 		"a code on a 404":       {404, `{"error":"refused","code":"NOT_PERMITTED"}`, "", true},
 		"a refusal on a 200":    {200, `{"error":"refused","code":"NOT_PERMITTED","reason":"x"}`, "", true},
 		"success, extra member": {200, strings.Replace(heldDecided, `}`, `,"x":1}`, 1), "", true},

@@ -240,3 +240,14 @@ func TestTheNewestDecisionOfASessionReplacesTheOneBeforeAndOnlyTheNewestIsSent(t
 		t.Fatalf("%v %+v", err, w.ops.heldCall)
 	}
 }
+
+func TestARecordedOutcomeSendsWhatTheOperatorSawAndNothingElseDoes(t *testing.T) { // INV-04: the operator's statement, sent as the operator's own
+	w := heldWorld(t)
+	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", heldStart("RECORD_OUTCOME", "the statement shows it", "DID_NOT_HAPPEN"))
+	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.m.Confirm(t.Context(), "sess1"); err != nil || len(w.ops.heldCall) != 1 || w.ops.heldCall[0].req.Observed != "DID_NOT_HAPPEN" || w.ops.heldCall[0].req.Decision != "RECORD_OUTCOME" {
+		t.Fatalf("%v %+v", err, w.ops.heldCall)
+	}
+}
