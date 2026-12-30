@@ -68,7 +68,7 @@ func TestAnExplanationWithNoClaimAddsNoItemToTheExplanationSection(t *testing.T)
 		{"core-explainer", "EXPLANATION_RENDERED", "exp_synth0001", noClaimPayload()},
 	}), "ten_synth01", "corr_ref00001", Options{Payloads: true}).Body
 	b := decodeBody(t, body)
-	if len(b.Events) != 2 || len(b.Payloads) != 1 || b.Payloads[0].Payload["decision_id"] != "dec_synth0001" {
+	if len(b.Events) != 2 || len(b.Payloads) != 2 || b.Payloads[0].EventType != "DECISION_MADE" || b.Payloads[1].Payload["decision_id"] != "dec_synth0001" { // the decision has a served payload since minor 4.16 (A2026), so its payload comes first and the explanation's second
 		t.Fatalf("events %+v payloads %+v", b.Events, b.Payloads)
 	}
 	var doc struct {

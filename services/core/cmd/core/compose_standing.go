@@ -13,12 +13,14 @@ import (
 )
 
 // compose_standing.go composes the standing source of the approval path (TRU-24, A1787; REQ-TRU-017 (b), (d); INV-17): a router over the tenant's class that answers a SYNTHETIC tenant with the labelled
-// synthetic source and a real tenant with the real source, which is NOT composed in production because no adapter to an enterprise identity provider exists (docs/security/authenticator-contract.md). With no
+// synthetic source and a real tenant with the real source, which is composed only when the NOEMA_IDP_* settings are all given (compose_idp.go; A2029). With no
 // real source a real tenant is never shown in force, and a real tenant that has ASSISTED or GOVERNED set stops the core from starting (checkStandingAtStart).
 
 // realStandingSource is the one place a real source would be composed: from an Authority, an adapter to the enterprise's identity provider that is an Authenticator of the session seam (P6). None exists, so it
 // returns nil: a named gap, not a default (status/TRU-24.md). Adding an adapter changes this function and nothing else.
-func realStandingSource(Env, standing.Suspensions) (confirm.StandingSource, error) { return nil, nil }
+func realStandingSource(env Env, susp standing.Suspensions) (confirm.StandingSource, error) {
+	return idpStanding(env, susp) // TRU-RELEASE-2b (A2029): the adapter to the enterprise's identity provider when its settings are all given; nil when none is
+}
 
 // composeStanding builds the router over the tenants' Trust logins. With no logins or a non-positive bound it composes nothing: the route then has no source and refuses every answer.
 func composeStanding(env Env, logins map[string]*pgxpool.Pool, timeout time.Duration) (*standing.Router, *standing.Pg, error) {

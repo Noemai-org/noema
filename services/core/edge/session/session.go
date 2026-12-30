@@ -151,8 +151,10 @@ func LowS(s *big.Int) *big.Int {
 var b64 = strictDecoder{}
 
 // checkSigned checks a token's form, header and ES256 signature and returns the header's kid and the decoded claims bytes; it checks no claim. Verify and
-// VerifyAgent share it, so the two token kinds have one header and signature check.
-func (v *Verifier) checkSigned(token string) (string, []byte, error) {
+// VerifyAgent share it, so the two token kinds have one header and signature check. strictLowS is true for an agent token only (A2138 (4)): a token from the identity provider may carry either
+// signature form (s or N-s verify alike, the claims and the principal are the same, and nothing here keys on the signature bytes: the session reference is a hash of kid, sub and iat), while an
+// agent token is bound by its hash into the agent's proposal signature (edge/proposalsig, token_sha256), so it keeps one spelling.
+func (v *Verifier) checkSigned(token string, strictLowS bool) (string, []byte, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return "", nil, invalid("not three parts")
@@ -181,8 +183,8 @@ func (v *Verifier) checkSigned(token string) (string, []byte, error) {
 	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	r, s := new(big.Int).SetBytes(sig[:sigLen/2]), new(big.Int).SetBytes(sig[sigLen/2:])
-	if s.Cmp(lowSMax()) > 0 {
-		return "", nil, invalid("signature") // ECDSA accepts s and N-s alike: only the low form is one spelling of a token (Codex review of noema#198)
+	if strictLowS && s.Cmp(lowSMax()) > 0 {
+		return "", nil, invalid("signature") // ECDSA accepts s and N-s alike: only the low form is one spelling of an agent token, which a proposal signature binds by its hash (A2138 (4))
 	}
 	if !ecdsa.Verify(key, sum[:], r, s) {
 		return "", nil, invalid("signature")
@@ -196,7 +198,7 @@ func (v *Verifier) checkSigned(token string) (string, []byte, error) {
 
 // Verify returns the principal of a valid token, or an error that satisfies errors.Is(err, ErrInvalid).
 func (v *Verifier) Verify(token string) (Principal, error) {
-	kid, cb, err := v.checkSigned(token)
+	kid, cb, err := v.checkSigned(token, false)
 	if err != nil {
 		return Principal{}, err
 	}
@@ -215,6 +217,9 @@ func (v *Verifier) Verify(token string) (Principal, error) {
 	role := Role(c.Roles[0])
 	if !knownRole(role) {
 		return Principal{}, invalid("role")
+	}
+	if strings.Contains(c.Sub, ":") { // A2135: a verified token for a principal that cannot be an actor; the facts go to the Record through WithPrincipalRefusals
+		return Principal{}, &PrincipalFormError{PrincipalRefusal{TenantID: c.Tenant, AuthnRef: authnRef(kid, c.Sub, *c.Iat), Reason: PrincipalRefusalColon, IDDigest: digestOf(c.Sub), Expires: exp}}
 	}
 	return Principal{ID: c.Sub, Tenant: c.Tenant, Role: role, IssuedAt: iat, ExpiresAt: exp,
 		PrincipalType: principalTypes[role], AssertedBy: c.Iss, AuthnRef: authnRef(kid, c.Sub, *c.Iat)}, nil

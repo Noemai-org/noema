@@ -28,6 +28,8 @@ var (
 	ErrNoPermission = errors.New("grants: no freeze permission for this capability and target")
 	// ErrStep is returned for a plan step that does not match the decision or does not satisfy the grant contract.
 	ErrStep = errors.New("grants: the plan step is not valid for this decision")
+	// ErrSign is wrapped by every failure of the signer while a grant is issued: nothing was authorised, and a caller that tracks signing outages (SEC-24) counts the refusal.
+	ErrSign = errors.New("grants: the signer could not sign the grant")
 	// ErrSignature is returned for a grant or a Decision Record whose signature does not verify under an active key of Trust.
 	ErrSignature = errors.New("grants: the signature does not verify")
 )
@@ -190,7 +192,7 @@ func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, er
 	// the signature covers the domain label, a 0x00 byte and the JCS bytes (ruling of 8 Nov 2026 on noema#292)
 	sig, err := i.signer.Sign(crypto.GrantSigningMessage(canon))
 	if err != nil {
-		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: sign: %w", err)
+		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: sign: %w: %w", ErrSign, err)
 	}
 	g.Sig = contracts.CommonV1Sig{KeyId: i.signer.KeyID(), Value: sig}
 	raw, err := json.Marshal(g)

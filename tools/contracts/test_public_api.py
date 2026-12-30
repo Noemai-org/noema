@@ -89,7 +89,7 @@ class PublicApi(unittest.TestCase):
         self.assertEqual(SCHEMAS["investigation-response.v1.json"]["properties"]["state"]["$ref"], "#/$defs/PublicStage")
         self.assertNotIn("InvestigationState", SCHEMAS["investigation-response.v1.json"]["$defs"])
         internal = internal_states()
-        self.assertEqual(len(internal), 21)
+        self.assertEqual(len(internal), 22)  # the 21 states of PERD 28.2 and SHADOWED, the end of a SHADOW case (A2137, TRU-RELEASE-2c)
         self.assertFalse(set(stage) & set(internal), "a public stage is named like an internal state")
         for name in NAMES:
             text = json.dumps(SCHEMAS[name])
