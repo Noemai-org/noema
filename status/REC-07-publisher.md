@@ -49,3 +49,27 @@ CONFLICT DETECTED (PERD 65.1 against REQ-AUD-007 "anchored on a schedule"): affe
 - Files to read first: `services/core/cmd/record-anchor/README.md`, `record/anchor/publisher.go`, `benchmark/runner/record_anchor.py`, `status/REC-07-run-boundary.md`.
 - Do not touch: `deploy/compose/netcheck/profiles.py`; the bundle's files outside this PR's list.
 - Known not mine: `benchmark/suites/test_body_limit.py` mypy errors (BEN-40, bundle).
+
+# Session 2026-12-30 · BO2 · the anchor publisher workflow (order F of 30 Dec 2026)
+
+## Audit (AGENTS 3a, 3b)
+| done_when item | What `main` and this branch satisfy | Missing before this session |
+|---|---|---|
+| a command that anchors, verifies and reports | `services/core/cmd/record-anchor` (`publish-once`, `verify`, `status`, `publish-boundary`), `job_test.go` | nothing |
+| something runs it on a schedule | none | a scheduled job; the place was open (CONFLICT block above, PERD 65.1 against REQ-AUD-007) |
+| overlap | no open PR touches `.github/workflows/anchor-publisher.yml`; `deploy/compose/netcheck/profiles.py` untouched | none |
+
+## Session summary
+- What changed: `.github/workflows/anchor-publisher.yml` (Tier 1, SR) and `tools/ci/test_anchor_publisher_workflow.py` (14 tests). Red commit `537973a1e` (workflow absent: 9 failures, 1 error), green is the next commit.
+- Why: the order of 30 Dec 2026, F: a scheduled job in the `anchor-store` Environment, one `.github` workflow, no new network path from `deploy/`. This closes the CONFLICT block above once the order is committed (AGENTS 2.3); until then the safer reading holds (nothing in `deploy/` changes).
+- The job runs only from `main` in the Environment (the Founder is its required reviewer): it refuses a missing field first (exit 2, names the field, never a value), builds `record-anchor` outside the tree, writes the settings files under `umask 077`, then `publish-once`, `verify`, `status`. Every field is the Environment's; none is written here and none has a default (AGENT-16).
+- The cron is minute 23 of every hour; the test ties "hourly" to the pack's `anchor_publisher.interval_s` (3600, SYNTHETIC, the Founder's value). A change of one without the other fails the test.
+- SEC-16 is NOT satisfied: no real store value exists, so no real anchor has been published and the weekly `anchor-aws` check on the real bucket has not been read at a run ID. Needs the Founder: restore the six `ANCHOR_*` values (`ANCHOR_BUCKET`, `ANCHOR_REGION`, the writer key ID and secret, the verifier key ID and secret) in the `anchor-store` Environment, and set the five run fields this workflow reads (`ANCHOR_RECORD_DSN`, `ANCHOR_RESULT_DSN`, `ANCHOR_PACK_ID`, `ANCHOR_RUN_TIMEOUT_S`, `ANCHOR_CURRENCY_TOLERANCE_S`). Until then the first run exits 2 and the store reads UNKNOWN, not pass.
+- Risks: a Tier 1 `.github` path (SR reads); the job holds database logins, so they are file-mounted privately, never echoed, never an artifact, and the workflow token reads contents only.
+- Tests added (REQ-AUD-007, REQ-AUD-005, REQ-OPS-003; INV-11): the shape test reads the parsed workflow: triggers, main-only, Environment, token, pinned actions, the guard before any build or write, no default, order, no hidden failure, private files, no artifact, build outside the tree, no overlap, no `deploy/` path.
+- Hand mutants: see the QA section below.
+- Debt: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: after the Founder sets the fields, dispatch the workflow by hand once from `main` and read its run ID; then read the weekly `anchor-aws` run. Nothing in the run-boundary slice depends on it.
+- Do not touch: `deploy/compose/netcheck/profiles.py`.

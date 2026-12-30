@@ -1,0 +1,113 @@
+# REC-07, SEC-16 (REQ-AUD-007, REQ-AUD-005, REQ-OPS-003; INV-11; the Founder's order of 30 Dec 2026, F): the anchor publisher, a scheduled job in the Environment `anchor-store`
+# (main-only deployments, the Founder as required reviewer). It builds `record-anchor` (services/core/cmd/record-anchor), anchors every tenant's head (`publish-once`), verifies the
+# Record against every stored anchor (`verify`) and prints each tenant's status (`status`). No new network path from deploy/ is added; the job reaches the Record's database and the
+# anchor store with the Environment's own fields, and nothing else.
+#
+# Every value is a field of the Environment: none is written here and none has a default (AGENT-16). A missing field stops the run with exit 2 naming the field, which reads as "not
+# known", never as a pass (SEC-16). The cadence below is the pack's anchor_publisher.interval_s (SYNTHETIC, the Founder's value); tools/ci/test_anchor_publisher_workflow.py holds the two together.
+name: anchor-publisher
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+concurrency:
+  group: anchor-publisher
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: anchor-store
+    steps:
+      - name: Refuse a missing field before anything is built or written
+        env:
+          ANCHOR_BUCKET: ${{ vars.ANCHOR_BUCKET }}
+          ANCHOR_REGION: ${{ vars.ANCHOR_REGION }}
+          ANCHOR_WRITER_KEY_ID: ${{ secrets.ANCHOR_WRITER_KEY_ID }}
+          ANCHOR_WRITER_SECRET: ${{ secrets.ANCHOR_WRITER_SECRET }}
+          ANCHOR_VERIFIER_KEY_ID: ${{ secrets.ANCHOR_VERIFIER_KEY_ID }}
+          ANCHOR_VERIFIER_SECRET: ${{ secrets.ANCHOR_VERIFIER_SECRET }}
+          ANCHOR_RECORD_DSN: ${{ secrets.ANCHOR_RECORD_DSN }}
+          ANCHOR_RESULT_DSN: ${{ secrets.ANCHOR_RESULT_DSN }}
+          ANCHOR_PACK_ID: ${{ vars.ANCHOR_PACK_ID }}
+          ANCHOR_RUN_TIMEOUT_S: ${{ vars.ANCHOR_RUN_TIMEOUT_S }}
+          ANCHOR_CURRENCY_TOLERANCE_S: ${{ vars.ANCHOR_CURRENCY_TOLERANCE_S }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for f in ANCHOR_BUCKET ANCHOR_REGION ANCHOR_WRITER_KEY_ID ANCHOR_WRITER_SECRET ANCHOR_VERIFIER_KEY_ID ANCHOR_VERIFIER_SECRET ANCHOR_RECORD_DSN ANCHOR_RESULT_DSN ANCHOR_PACK_ID ANCHOR_RUN_TIMEOUT_S ANCHOR_CURRENCY_TOLERANCE_S; do
+            if [ -z "${!f}" ]; then
+              echo "anchor-publisher: the Environment field $f is not set; the real store is UNKNOWN, not pass (SEC-16)"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 2
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - name: Build record-anchor outside the tree
+        working-directory: services/core
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/record-anchor" ./cmd/record-anchor
+      - name: Write the settings files (private; no value is printed)
+        env:
+          ANCHOR_BUCKET: ${{ vars.ANCHOR_BUCKET }}
+          ANCHOR_REGION: ${{ vars.ANCHOR_REGION }}
+          ANCHOR_WRITER_KEY_ID: ${{ secrets.ANCHOR_WRITER_KEY_ID }}
+          ANCHOR_WRITER_SECRET: ${{ secrets.ANCHOR_WRITER_SECRET }}
+          ANCHOR_VERIFIER_KEY_ID: ${{ secrets.ANCHOR_VERIFIER_KEY_ID }}
+          ANCHOR_VERIFIER_SECRET: ${{ secrets.ANCHOR_VERIFIER_SECRET }}
+          ANCHOR_RECORD_DSN: ${{ secrets.ANCHOR_RECORD_DSN }}
+          ANCHOR_RESULT_DSN: ${{ secrets.ANCHOR_RESULT_DSN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/anchor-settings"
+          mkdir "$dir"
+          printf '%s' "$ANCHOR_RECORD_DSN" > "$dir/record.dsn"
+          printf '%s' "$ANCHOR_RESULT_DSN" > "$dir/result.dsn"
+          python3 - "$dir" <<'PY'
+          import json, os, sys
+          d = sys.argv[1]
+          for name, kid, secret in (("writer.json", "ANCHOR_WRITER_KEY_ID", "ANCHOR_WRITER_SECRET"), ("verifier.json", "ANCHOR_VERIFIER_KEY_ID", "ANCHOR_VERIFIER_SECRET")):
+              doc = {"schema_version": "1.0", "region": os.environ["ANCHOR_REGION"], "bucket": os.environ["ANCHOR_BUCKET"], "key_id": os.environ[kid], "secret": os.environ[secret]}
+              with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                  json.dump(doc, f)
+          PY
+      - name: Publish one anchor of every tenant's head
+        env:
+          NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
+          NOEMA_ANCHOR_WRITER_FILE: ${{ runner.temp }}/anchor-settings/writer.json
+          NOEMA_ANCHOR_LIMITS_FILE: ${{ github.workspace }}/packs/fintech/limits/anchor_limits.json
+          NOEMA_ANCHOR_PACK_ID: ${{ vars.ANCHOR_PACK_ID }}
+          NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S: ${{ vars.ANCHOR_RUN_TIMEOUT_S }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/record-anchor" publish-once
+      - name: Verify the Record against every stored anchor
+        env:
+          NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
+          NOEMA_RECORD_ANCHOR_RESULT_DSN_FILE: ${{ runner.temp }}/anchor-settings/result.dsn
+          NOEMA_ANCHOR_VERIFIER_FILE: ${{ runner.temp }}/anchor-settings/verifier.json
+          NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S: ${{ vars.ANCHOR_RUN_TIMEOUT_S }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/record-anchor" verify
+      - name: Print each tenant's anchor status
+        env:
+          NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
+          NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S: ${{ vars.ANCHOR_RUN_TIMEOUT_S }}
+          NOEMA_ANCHOR_CURRENCY_TOLERANCE_S: ${{ vars.ANCHOR_CURRENCY_TOLERANCE_S }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/record-anchor" status
