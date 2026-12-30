@@ -1,0 +1,8 @@
+{
+  "hold_ref": "hld_01SYNTH0001",
+  "hold_version": "v1_SYNTHETIC0123456789",
+  "decision": "OVERRIDE",
+  "reason_hash": "sha256:abababababababababababababababababababababababababababababababab",
+  "evidence_hash": "sha256:abababababababababababababababababababababababababababababababab",
+  "policy_version": "synthetic_policy@1.0"
+}

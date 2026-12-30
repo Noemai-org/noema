@@ -258,6 +258,30 @@ class RecordEventV6GrantVoidedPayloadFromStatus(StrEnum):
 RecordEventV6HandoffRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
 
 
+class RecordEventV6HoldDecisionRecordedPayloadDecision(StrEnum):
+    """What the operator decided. Source: record-event.v6.json#$defs/HoldDecisionRecordedPayload/properties/decision"""
+
+    OVERRIDE = 'OVERRIDE'
+    REFUSE = 'REFUSE'
+    RECHECK = 'RECHECK'
+    RECORD_OUTCOME = 'RECORD_OUTCOME'
+
+
+class RecordEventV6HoldDecisionRecordedPayloadObserved(StrEnum):
+    """For RECORD_OUTCOME only: what the operator says they saw. An attestation, never a verdict. Source: record-event.v6.json#$defs/HoldDecisionRecordedPayload/properties/observed"""
+
+    HAPPENED = 'HAPPENED'
+    DID_NOT_HAPPEN = 'DID_NOT_HAPPEN'
+
+
+# RecordEventV6HoldRef. Source: record-event.v6.json#$defs/HoldRef
+RecordEventV6HoldRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahld_[0-9A-Za-z]{2,32}\\Z')]
+
+
+# RecordEventV6HoldVersion. Source: record-event.v6.json#$defs/HoldVersion
+RecordEventV6HoldVersion: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_-]{16,128}\\Z')]
+
+
 # RecordEventV6IncidentId. Source: record-event.v6.json#$defs/IncidentId
 RecordEventV6IncidentId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ainc_[0-9A-Za-z]{2,32}\\Z')]
 
@@ -455,6 +479,7 @@ class RecordEventV6RecordEventType(StrEnum):
     PROPOSAL_RECEIVED = 'PROPOSAL_RECEIVED'
     PROPOSAL_DEDUPLICATED = 'PROPOSAL_DEDUPLICATED'
     AGENT_KEY_LIST_STATE_CHANGED = 'AGENT_KEY_LIST_STATE_CHANGED'
+    HOLD_DECISION_RECORDED = 'HOLD_DECISION_RECORDED'
 
 
 class RecordEventV6RevalidationFailedPayload(ContractModel):
@@ -745,6 +770,20 @@ class RecordEventV6HandoffOpenedPayload(ContractModel):
     handoff_ref: RecordEventV6HandoffRef
 
 
+class RecordEventV6HoldDecisionRecordedPayload(ContractModel):
+    """The payload of a HOLD_DECISION_RECORDED event: an authorised operator's one decision on a held action (UI-08; REQ-TRU-017, REQ-TRU-007, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12, INV-17; AGENT-08, AGENT-13; O9 of do... Source: record-event.v6.json#$defs/HoldDecisionRecordedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    hold_ref: RecordEventV6HoldRef
+    hold_version: RecordEventV6HoldVersion
+    decision: RecordEventV6HoldDecisionRecordedPayloadDecision
+    reason_hash: CommonV3Hash
+    evidence_hash: CommonV3Hash
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+    observed: RecordEventV6HoldDecisionRecordedPayloadObserved | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['observed'])
+
+
 class RecordEventV6IncidentOpenedPayload(ContractModel):
     """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v6.json#$defs/IncidentOpenedPayload"""
 
@@ -979,6 +1018,7 @@ RecordEventV6ExposureReservedPayload.model_rebuild()
 RecordEventV6GrantSpentServedPayload.model_rebuild()
 RecordEventV6GrantVoidedPayload.model_rebuild()
 RecordEventV6HandoffOpenedPayload.model_rebuild()
+RecordEventV6HoldDecisionRecordedPayload.model_rebuild()
 RecordEventV6IncidentOpenedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()

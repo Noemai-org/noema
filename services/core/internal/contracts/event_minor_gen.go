@@ -44,6 +44,7 @@ var recordEventVersions = map[string][]string{
 	"GRANT_SPENT":                  {"3.0"},
 	"GRANT_VOIDED":                 {"4.14"},
 	"HANDOFF_OPENED":               {"4.13"},
+	"HOLD_DECISION_RECORDED":       {"4.19"},
 	"INBOUND_EVENT_RECEIVED":       {"3.0"},
 	"INCIDENT_OPENED":              {"4.4"},
 	"INPUT_DEDUPLICATED":           {"3.0"},

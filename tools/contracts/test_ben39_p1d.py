@@ -1001,6 +1001,72 @@ V5_ADDITIVE_MINORS = (
             }
         ]
     }''')),
+    ("4.19", "O9, A1828", "/description", "text", " Minor 4.19 (UI-08, O9 of docs#485, Interim; A2381) adds the event type HOLD_DECISION_RECORDED and its payload HoldDecisionRecordedPayload (with HoldRef and HoldVersion): an operator's one decision on a held action. No earlier definition changes and an event of an earlier minor stays valid."),
+    ("4.19", "O9, A1828", "/$defs/RecordEventType/enum", "item", "HOLD_DECISION_RECORDED"),
+    ("4.19", "O9, A1828", "/$defs/HoldDecisionRecordedPayload", "member", json.loads(r'''{
+    "description": "The payload of a HOLD_DECISION_RECORDED event: an authorised operator's one decision on a held action (UI-08; REQ-TRU-017, REQ-TRU-007, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12, INV-17; AGENT-08, AGENT-13; O9 of docs#485, Interim; A2381). Minor 4.19 of record-event.v4 (AGENT-15). Written by the operator service (admin) for an operator, only by the explicit authorised action, in the transaction that spends the operator's once-only token and stores the decision (Record first: if the append fails nothing is stored and nothing is dispatched, PERD 32.4). hold_ref is the held action, the event's own object_ref; the approver is the event's actor (operator:<name>) and the time is its at, so neither is repeated here. hold_version is the version the operator was shown: a decision on any other version is void and is not written. decision is OVERRIDE or REFUSE for a hold whose result is known, and RECHECK or RECORD_OUTCOME for a hold whose result is unknown (INV-07: nothing is resent while the result is unknown). An OVERRIDE is never a bypass: it is the exact-bound approval after which Trust makes a fresh decision and a fresh grant (INV-03, INV-17, AGENT-08); the fresh decision is its own later DECISION_MADE. reason_hash is a hash of the operator's own words and evidence_hash a hash of the hold reason and the evidence snapshot the operator was shown; the Record carries a hash, never the operator's words, and the words and the snapshot are the stored rows' own, which a trigger holds to these hashes (AGENT-13). observed is present only for RECORD_OUTCOME and is what the operator says they saw, HAPPENED or DID_NOT_HAPPEN: it is the operator's attestation, never a verdict and never verified (INV-04); the Outcome power alone issues a verdict. policy_version is the policy version the hold was decided under.",
+    "type": "object",
+    "properties": {
+        "hold_ref": {
+            "description": "The held action, the event's own object_ref.",
+            "$ref": "#/$defs/HoldRef"
+        },
+        "hold_version": {
+            "description": "The version of the hold the operator was shown.",
+            "$ref": "#/$defs/HoldVersion"
+        },
+        "decision": {
+            "description": "What the operator decided.",
+            "type": "string",
+            "enum": [
+                "OVERRIDE",
+                "REFUSE",
+                "RECHECK",
+                "RECORD_OUTCOME"
+            ]
+        },
+        "reason_hash": {
+            "description": "A hash of the operator's own words.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "evidence_hash": {
+            "description": "A hash of the hold reason and the evidence snapshot the operator was shown.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "policy_version": {
+            "description": "The policy version the hold was decided under, \"<policy_id>@<version>\" (decision-record.v3 policy_version).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "observed": {
+            "description": "For RECORD_OUTCOME only: what the operator says they saw. An attestation, never a verdict.",
+            "type": "string",
+            "enum": [
+                "HAPPENED",
+                "DID_NOT_HAPPEN"
+            ]
+        }
+    },
+    "required": [
+        "hold_ref",
+        "hold_version",
+        "decision",
+        "reason_hash",
+        "evidence_hash",
+        "policy_version"
+    ],
+    "additionalProperties": false
+}''')),
+    ("4.19", "O9, A1828", "/$defs/HoldRef", "member", json.loads(r'''{
+    "description": "The reference of a held action: hld_ and a ULID-compatible body, the shape of WatchId. One hold has one reference, opaque to every reader; it names no person, no target and no reason (UI-08, O9 of docs#485).",
+    "type": "string",
+    "pattern": "^hld_[0-9A-Za-z]{2,32}$"
+}''')),
+    ("4.19", "O9, A1828", "/$defs/HoldVersion", "member", json.loads(r'''{
+    "description": "The version of a held action as the operator was shown it: an opaque string the core makes from the hold's action, reason, evidence and policy version (O4: a hold whose state changed is void). 16 to 128 URL-safe characters.",
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_-]{16,128}$"
+}''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
