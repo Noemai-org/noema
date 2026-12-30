@@ -122,7 +122,8 @@ class TheHostileSetIsReadFromTheTargetsOwnLog(unittest.TestCase):
             self.assertTrue(problems and any("not a ledger state" in p for p in problems), (before, after, problems))
 
     def test_a_state_that_is_not_an_object_is_a_refusal(self) -> None:
-        for bad in (None, [], "x", 3):
+        bads: tuple[object, ...] = (None, [], "x", 3)
+        for bad in bads:
             self.assertTrue(positive_world.hostile_verify(self.hostile, bad, state()), bad)  # type: ignore[arg-type]
             self.assertTrue(positive_world.hostile_verify(self.hostile, state(), bad), bad)  # type: ignore[arg-type]
 

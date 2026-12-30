@@ -635,7 +635,7 @@ func TestTheCommitmentRefusesAGrantThatExpiredAfterE2(t *testing.T) {
 	if exp, err := time.Parse(time.RFC3339, g.ExpiresAt); err != nil || w.clk.Now().Before(exp) {
 		t.Fatalf("rig: the clock %v is not past the grant's expiry %q (%v)", w.clk.Now(), g.ExpiresAt, err)
 	}
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expired-1", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-expired-1", LogicalAction: "ESCALATE_CASE"})
 	if err == nil && res.Spent {
 		t.Fatalf("the commitment spent a grant that expired at %s, at %v: %+v (A2079: the spend transaction must check expiry again)", g.ExpiresAt, w.clk.Now(), res)
 	}
@@ -782,7 +782,7 @@ func TestTheCommitmentRefusesAGrantAtItsExpiryInstant(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.clk.set(exp.Add(-time.Millisecond))
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expiry-instant-1", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-expiry-instant-1", LogicalAction: "ESCALATE_CASE"})
 	if err == nil && res.Spent {
 		t.Fatalf("the commitment spent a grant at its expiry instant %s: %+v", g.ExpiresAt, res)
 	}
@@ -800,7 +800,7 @@ func TestTheCommitmentSpendsAGrantOneTickBeforeItsExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.clk.set(exp.Add(-2 * time.Millisecond))
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expiry-before-1", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-expiry-before-1", LogicalAction: "ESCALATE_CASE"})
 	if err != nil || !res.Spent {
 		t.Fatalf("one tick before expiry: %+v, %v; want spent", res, err)
 	}
@@ -829,7 +829,7 @@ func TestTheCommitmentRefusesAGrantWhoseExpiryDoesNotParse(t *testing.T) {
 	w := newWorld(t)
 	g := w.issue(t, 1)
 	g.ExpiresAt = "SYNTHETIC-not-a-time"
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expired-2", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-expired-2", LogicalAction: "ESCALATE_CASE"})
 	if err != nil || res.Spent || !res.Expired {
 		t.Fatalf("the commitment of a grant whose expiry does not parse: %+v, %v; want Expired and nothing spent", res, err)
 	}
@@ -842,7 +842,7 @@ func TestTheCommitmentRefusesAGrantThatIsNotValidYet(t *testing.T) {
 	w := newWorld(t)
 	g := w.issue(t, 1)
 	g.NotBefore = w.clk.Now().Add(time.Hour).UTC().Format(time.RFC3339)
-	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expired-3", LogicalAction: "ESCALATE_CASE"})
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-expired-3", LogicalAction: "ESCALATE_CASE"})
 	if err != nil || res.Spent || !res.Expired {
 		t.Fatalf("the commitment of a grant not valid until %s, at %v: %+v, %v; want refused as outside its window and nothing spent", g.NotBefore, w.clk.Now(), res, err)
 	}

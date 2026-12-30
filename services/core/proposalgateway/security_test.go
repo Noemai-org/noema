@@ -49,8 +49,12 @@ func (w *world) oneEvent(t *testing.T, in Inbound, kind, code string) {
 	}
 	e := w.audit.got[0]
 	sig := ""
-	if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil && kind != kindInFlight {
-		sig = sigHash(p.Signature) // PROPOSAL_IN_FLIGHT's event names no signature (P6, A1679), so its identical request is never answered from the Record
+	if kind != kindInFlight { // PROPOSAL_IN_FLIGHT's event names no signature (P6, A1679), so its identical request is never answered from the Record
+		if _, raw, err := proposalsig.Peek(in.Header); err == nil { // a proposal's RFC 9421 profile signature (release 2, A2068)
+			sig = sigHash(raw)
+		} else if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil { // a status read's legacy header
+			sig = sigHash(p.Signature)
+		}
 	}
 	want := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: w.agent.PrincipalType, PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01",
 		Kind: kind, At: w.clk.Now().UTC(), SignatureSHA256: sig, Code: code}
@@ -76,7 +80,7 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 		kind string
 	}{
 		"two Authorization headers": {func(w *world) Inbound { in := w.good(); in.Header.Add("Authorization", "Bearer x"); return in }, ""},
-		"no signature header":       {func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID"},
+		"no signature header":       {func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.SignatureHeader); return in }, "SIGNATURE_INVALID"},
 		"two signature headers": {func(w *world) Inbound {
 			in := w.good()
 			in.Header.Add(proposalsig.Header, in.Header.Get(proposalsig.Header))
