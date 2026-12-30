@@ -59,7 +59,7 @@ def tree_imports() -> dict[str, list[str]]:
 
 
 class TheRatchet(unittest.TestCase):
-    def test_every_import_in_the_runner_is_listed_and_every_listed_import_still_exists(self):
+    def test_every_import_in_the_runner_is_listed_and_every_listed_import_still_exists(self) -> None:
         listed = json.loads(LISTED.read_text())
         actual = tree_imports()
         new = {f: sorted(set(v) - set(listed.get(f, []))) for f, v in actual.items() if set(v) - set(listed.get(f, []))}
@@ -69,14 +69,14 @@ class TheRatchet(unittest.TestCase):
 
 
 class TheScanner(unittest.TestCase):
-    def test_it_finds_every_form(self):
+    def test_it_finds_every_form(self) -> None:
         for source in ("import benchmark.oracle_client.transport", "from benchmark import oracle_client", "from benchmark.oracle_client.transport import HttpError",
                        "from .. import oracle_client", "from ..oracle_client import client", 'import importlib\nimportlib.import_module("benchmark.oracle_client.client")',
                        '__import__("benchmark.oracle_client")', "from benchmark import oracle_client as o"):
             with self.subTest(source=source):
                 self.assertTrue(imports_of(source, "benchmark.runner.x"), source)
 
-    def test_it_ignores_legitimate_imports(self):
+    def test_it_ignores_legitimate_imports(self) -> None:
         for source in ("import json", "from benchmark.runner import api", "from benchmark import suite", "from benchmark.scorer import x", "import benchmark.runner.transport",
                        'import importlib\nimportlib.import_module("benchmark.runner.api")', "from . import api"):
             with self.subTest(source=source):
