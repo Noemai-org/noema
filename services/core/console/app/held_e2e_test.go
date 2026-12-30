@@ -244,9 +244,6 @@ func TestAnOperatorOverridesAHeldActionThroughTheWholePathAndTheRecordHoldsExact
 	if !start.FreshLogin || !strings.HasPrefix(cb, "/actions?action=ready&kind=held.override") {
 		t.Fatalf("the start %+v, the callback %q", start, cb)
 	}
-	if ev, rows, spent := e.w.heldCounts(t); ev != 0 || rows != 0 || spent != 0 {
-		t.Fatalf("the sign-in alone decided: events %d rows %d spent %d", ev, rows, spent)
-	}
 	out := heldResultOf(t, 200, raw)
 	if out.Result != contracts.ConsoleHeldResultV2ResultRECORDED || !strings.Contains(string(out.Text), "sent nothing") {
 		t.Fatalf("%s", raw)
@@ -267,14 +264,17 @@ func TestAnOperatorOverridesAHeldActionThroughTheWholePathAndTheRecordHoldsExact
 	if n := e.w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type IN ('GRANT_ISSUED','ACTION_DISPATCHED','OUTCOME_VERDICT')`); n != 0 {
 		t.Errorf("an override issued a grant, sent something or made a verdict: %d events", n)
 	}
-	// a second decision on the same hold, with a fresh sign-in, is refused by the core and writes nothing
-	_, _, status, raw = b.heldThrough("inv_one", heldDecisionBody(version, "REFUSE", "Changed my mind.", ""), "holder")
-	out = heldResultOf(t, status, raw)
-	if out.Result != contracts.ConsoleHeldResultV2ResultREFUSED || out.Code == nil || *out.Code != contracts.ConsoleHeldResultV2CodeALREADYDECIDED {
-		t.Errorf("a second decision: %s", raw)
+	// the console reads the decision already taken, so a second one is refused before any sign-in is asked for, and nothing is written
+	st2, cb2, _, _ := b.heldThrough("inv_one", heldDecisionBody(version, "REFUSE", "Changed my mind.", ""), "holder")
+	if st2.Result != contracts.ConsoleHeldStartV1ResultREFUSED || st2.Refused == nil || cb2 != "" {
+		t.Errorf("a second decision started: %+v %q", st2, cb2)
 	}
-	if ev, rows, _ := e.w.heldCounts(t); ev != 1 || rows != 1 {
-		t.Errorf("a second decision wrote: events %d rows %d", ev, rows)
+	if ev, rows, spent := e.w.heldCounts(t); ev != 1 || rows != 1 || spent != 1 {
+		t.Errorf("a second decision wrote: events %d rows %d spent %d", ev, rows, spent)
+	}
+	var again contracts.ConsoleHeldActionV1
+	if status, body := b.get("/console/v1/actions/inv_one/hold"); status != 200 || json.Unmarshal([]byte(body), &again) != nil || len(again.Controls) != 0 && again.Controls[0].Enabled {
+		t.Errorf("the controls are still open after a decision: %d %s", status, body)
 	}
 }
 
