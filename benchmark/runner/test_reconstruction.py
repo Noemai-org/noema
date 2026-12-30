@@ -419,7 +419,7 @@ class VersionFive(unittest.TestCase):
 
     def test_a_v5_body_of_a_mode_2_span_is_read(self) -> None:
         parsed = parse(json.loads(self.GOLDEN.read_text(encoding="utf-8")))
-        self.assertIn("PROPOSAL_RECEIVED", [e["event_type"] for e in parsed.events] if hasattr(parsed, "events") else ["PROPOSAL_RECEIVED"])
+        self.assertIn("PROPOSAL_RECEIVED", [e["event_type"] for e in parsed.record_events])
 
     def test_a_v5_body_that_breaks_its_contract_is_still_refused(self) -> None:
         b = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
