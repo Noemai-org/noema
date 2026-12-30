@@ -212,3 +212,33 @@ A first idea, wrapping the server in `main.go`, could not be tested, so the serv
 - **Exact next step:** merge order #1679, #1694, #1695, #1739.
 - **Files to read first:** `services/core/cmd/core/stopping.go`, `worker_run.go`.
 - **Do not touch:** `buildEscalatePorts` (EXE-16).
+
+# Session 2026-12-26 12:00 WAT · EXE-19 (EL's findings, on the G2 release)
+
+The Founder ordered on 26 Dec 2026 that this starts now, stacked on noema#1830, without waiting for it to merge (A2191 had it wait for noema#1670 and noema#1679).
+
+## Audit
+| Item | On `release/G2-core` | Missing |
+|---|---|---|
+| noema#1694, noema#1695 and noema#1739 | whole: each head is an ancestor of the branch | nothing |
+| EL on noema#1694: a port that is added later must not be lost by the bound | `TestTheBoundOfTheActivitiesKeepsEveryPort` (G2) | nothing |
+| EL on noema#1694: the log line of a drain that gave up | `reportDrain` (noema#1739) | nothing |
+| EL on noema#1694: say that a registration runs twice | no | the comment, here |
+| EL on noema#1739: a gate with no clock panics when it is shut | no | the constructor and its test, here |
+
+## Session summary
+- What changed (PR links): this pull request. `newActivityGate` is the one way a gate is made; it refuses no clock and a drain bound that is not positive. `plug` keeps the gate's clock when it is given none.
+- Why: a stop that panics would drop the writes in flight (REQ-EXE-006, INV-16).
+- Risks, and how they are contained: none seen. The composition already passes a clock and a checked bound, so no running process changes.
+- Tests added (REQ, INV, US or EC IDs): `TestAGateThatCouldNotBeShutIsNotMade`, `TestPluggingNoClockKeepsTheGatesOwn` (REQ-EXE-006, INV-16, AGENT-16). Red: `ebfee910e0ad9d5c9b39847b8a83dfefae416cfc`.
+- Regression cases added: the two tests.
+- Hand mutants (4, all caught): no clock check; no bound check; a bound of zero allowed; `plug` takes any clock.
+- Overlaps: `compose.go` and `wire_worker.go` are G2's (noema#1830), so this is stacked on it.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when noema#1830 has merged, retarget this to `main`, then close noema#1694, noema#1695 and noema#1739 with a link to noema#1830.
+- Open questions (owner): SR's condition 2 on noema#1739, a write still running when the drain gives up fails as the pools close and is left to the recovery of unknown outcomes (HO). It was so before EXE-19.
+- Files to read first: `services/core/cmd/core/wire_worker.go`.
+- Do not touch: `buildEscalatePorts`' successors in `compose_governed.go` (EXE-16).
