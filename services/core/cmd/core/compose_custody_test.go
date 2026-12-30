@@ -122,7 +122,7 @@ func TestTheKeyCustodyIsComposedFromTheSettingsTheSignersAndTheDatabase(t *testi
 	}
 	recordsig.All(t, admin, "custody", nil) // a key of every identity, registered now
 	login := testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_cust")
-	clk := clock.NewManual(time.Now())
+	clk := clock.NewManual(clock.System{}.Now())
 	both := map[string]signer.Signer{"core-trust": managedDouble{"core-trust.ed25519.1"}, "core-execution": managedDouble{"core-execution.ed25519.1"}}
 	facts := func(sig map[string]signer.Signer, env Env) *modegate.KeyCustody {
 		t.Helper()

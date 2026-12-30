@@ -38,7 +38,7 @@ func plantAnchors(t *testing.T, admin *pgxpool.Pool, at time.Time, tenants ...st
 // heldCustody plants a current anchor for each tenant and composes the facts over core-trust, whose key every world registers.
 func heldCustody(t *testing.T, admin *pgxpool.Pool, tenants ...string) *custodyWiring {
 	t.Helper()
-	plantAnchors(t, admin, time.Now().UTC(), tenants...)
+	plantAnchors(t, admin, clock.System{}.Now(), tenants...)
 	f, err := custodyFactsOf(custodyIn{Env: custodyEnv(map[string]string{EnvCustodyIdentities: "core-trust"}), Clock: clock.System{}, Signers: map[string]signer.Signer{"core-trust": managedDouble{"core-trust.ed25519.1"}}})
 	if err != nil {
 		t.Fatal(err)
