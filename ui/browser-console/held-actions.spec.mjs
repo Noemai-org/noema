@@ -168,7 +168,7 @@ test("the provider says the sign-in was not strong enough: the page shows it as 
   const note = page.locator(".console-outcome");
   await expect(note).toContainText("Not done.");
   await expect(note).toContainText("Your sign-in was not strong enough for this decision.");
-  await expect(note.getByRole("alert")).toBeVisible();
+  await expect(note).toHaveAttribute("role", "alert"); // the note is itself the alert (a locator inside it found none)
 });
 
 test("an override the backend refuses before any sign-in is shown in the backend's words, as not done, and the browser stays", async ({ page }) => {
