@@ -136,3 +136,15 @@ Also tried: a login of tenant B naming A's outage with B's genuine event (refuse
 - Fix (AGENT-15, v4 not edited): `reconstruction.v4.json` is back to main's bytes; the same two payload bindings are in `reconstruction.v5.json` (record-event.v6 definitions); the generated Go and Python types of v4 and v5 are regenerated; the v1 public-surface pin records the additive differences that reach v4 through its record-event.v4 reference (`v1_compat.py --write`).
 - Tests: `test_ben39_p11.add_decision_events` states the two additions v5 has beyond v4's moved text; `test_rec19_reconstruction_v4` keeps v4's bound set at main's and validates the two golden payloads under v5 (and shows v4 refuses them); `test_a1440_reconstruction_sections` reads the governed body under v4 without those two payloads. The invalid v5 fixture `payload_entry_event_type_without_a_payload` names INTENT_ADMITTED (as the v4 one does): DECISION_MADE is now a bound type.
 - For the reader (Tier 1, contracts): the alternative is to re-pin `V4_SHA256`; that was not done because it weakens the freeze.
+
+# Session 2026-12-30 · TRU-RELEASE-2b (IO, A2382: the two payload bindings are reconstruction.v7)
+
+- Instruction (Architect, A2382, relayed 30 Dec 2026): v4 and v5 are shipped and are not edited in place; the two new events go in a new major, reconstruction.v7, stacked on [noema#1958](https://github.com/Noemai-org/noema/pull/1958) (v6).
+- Done: `reconstruction.v4.json` and `reconstruction.v5.json` are main's bytes again (and their generated Go and Python); `reconstruction.v7.json` is v6 plus the two `PayloadEntry` bindings and the major 7; fixtures, INVENTORY row, legacy-versions notes, README migration note, regenerated types and shape refusals, and `v1-public-surface.json` re-recorded (three additive differences that come from record-event.v4's minor 4.17 and 4.18).
+- Red: before the schema file existed, `test_tru_release_2b_reconstruction_v7` errored on every v7 test (schema absent). Then green: 7 tests pass; the full `tools/contracts` suite passes (1129 tests), `validate.py`, codegen `--check` and shape refusals `--check` are clean.
+- Hand mutant: dropping the SIGNING_OUTAGE_RECOVERED binding from v7 fails `test_v7_binds_each_type_...` and `test_v7_admits_both_payloads`.
+- Not done, named: the reader still declares envelope "1.0"; moving it to serve major 7 is a core change for a later PR (Tier 1: record). Until then the golden is read against v7 by test only.
+
+## Pre-work for the next agent
+- Exact next step: [noema#1797](https://github.com/Noemai-org/noema/pull/1797) is stacked on [noema#1958](https://github.com/Noemai-org/noema/pull/1958); merge the base first.
+- Do not touch: reconstruction.v4 to v6.
