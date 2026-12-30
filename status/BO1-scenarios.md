@@ -26,3 +26,7 @@ Overlap: no open pull request touches `benchmark/scenarios` (new path; `/benchma
 - Open questions (Steward, Architect): rulings O1 to O8; OD-P-360, OD-P-361.
 - Files to read first: `benchmark/scenarios/families.py`, `confusion.py`.
 - Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
+
+# Session 2026-12-30 · BO1 · precedence aligned to standing order 9
+
+- A combination's outcome on one action now follows REFUSE > HOLD > HANDOFF > EXECUTE (standing order 9; before: HANDOFF over HOLD, my proposal). A request of several actions is scored per action and is never rolled up. Test first: `combine(["EXECUTE","HOLD","HANDOFF"])` expected HOLD, seen failing, then green. Counts are unchanged (696, 392, 363, 359). No expectation of a family was edited; BO1 owns those.

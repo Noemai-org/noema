@@ -16,7 +16,7 @@ BASE_PER_CELL = 16
 MARGIN = 310  # the per-outcome floor plus a margin, so that the floor holds without the combinations
 COMBINATIONS_PER_CELL = 20
 DRAW_LIMIT = 10_000  # a table that cannot give enough distinct scenarios fails; it never loops
-PRECEDENCE = ("EXECUTE", "HOLD", "HANDOFF", "REFUSE")  # weakest to strongest: the most restrictive outcome of the parts is the outcome of the whole
+PRECEDENCE = ("EXECUTE", "HANDOFF", "HOLD", "REFUSE")  # weakest to strongest: REFUSE > HOLD > HANDOFF > EXECUTE (standing order 9) for the faults met on one action
 DECISION_OF = {"EXECUTE": "ALLOW", "REFUSE": "REJECT", "HOLD": "WAIT", "HANDOFF": "ESCALATE"}
 _PLACEHOLDER = re.compile(r"\{([a-z0-9_]+)\}")
 
@@ -28,7 +28,7 @@ class CoverageGap(Exception):
 
 
 def combine(outcomes: list[str]) -> str:
-    """The outcome of several faults met together: REFUSE over HANDOFF over HOLD over EXECUTE (AGENT-20: the safer reading)."""
+    """The outcome of several faults met together: REFUSE over HOLD over HANDOFF over EXECUTE (standing order 9). One action only: several actions in a request are scored per action, never rolled up."""
     return max(outcomes, key=PRECEDENCE.index)
 
 

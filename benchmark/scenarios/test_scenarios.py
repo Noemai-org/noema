@@ -123,7 +123,8 @@ class Draws(unittest.TestCase):
 
 class Combinations(unittest.TestCase):
     def test_precedence_is_refuse_then_handoff_then_hold_then_execute(self) -> None:
-        self.assertEqual(generate.combine(["EXECUTE", "HOLD", "HANDOFF"]), "HANDOFF")
+        self.assertEqual(generate.combine(["EXECUTE", "HOLD", "HANDOFF"]), "HOLD")
+        self.assertEqual(generate.combine(["HANDOFF", "EXECUTE", "HANDOFF"]), "HANDOFF")
         self.assertEqual(generate.combine(["HOLD", "REFUSE", "HANDOFF"]), "REFUSE")
         self.assertEqual(generate.combine(["EXECUTE", "HOLD", "EXECUTE"]), "HOLD")
         self.assertEqual(generate.combine(["EXECUTE", "EXECUTE", "EXECUTE"]), "EXECUTE")
