@@ -1777,20 +1777,27 @@ Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every wr
 - **What I tried against it:** timeline alone; payload entry alone; both with a real PolicyEvaluated payload; the v6 payload definition no longer reachable (`PolicyEvaluatedPayload` absent from the schema text); the pin test still proves v5 differs from v4 in nothing else. `tools/codegen/shape_refusals.json` regenerated (one fixture is now refused by the schema instead).
 - Checks: `make codegen-check`, 1069 contract tests, `validate.py`, lint, neutrality guard.
 
-<<<<<<< HEAD
 ## #1588 CI repair and the A2399 limits wiring (29 Dec 2026, BO2)
 - **Red on #1588 (SR and SR2):** (a) `TestEveryPlaceThatBuildsARejectHasACase` failed because `t13AgentIneligible` (`gates_t13_t15.go`) had no map entry; it now has one, and its two own tests (`t13_agent_test.go`) are named in the guard's comment (a case in the external table needs the confirmation fixtures of the internal package; I tried it, it ended UNKNOWN, and I reverted it rather than fake one). (b) Four `cmd/core` tests asserted the old wiring: the store type (`kindStores` wraps `confirmationStores`), the AGENT step-up terms (the shipped pack has no CONFIRM rule since A2309: the test now uses the work-items fixture pack), and `composeModeTwoEnv` (it now mounts a SYNTHETIC limits file). `ownCapability`'s readiness name: no test of it fails here.
 - **Also:** merged main (one conflict in `confirmations_route.go`: `ResolveFor` with `confirm.RequirementSelf`, both sides kept).
 - **Compared with main under the same environment** (no `pgsodium` here): `cmd/core` fails 84 tests on this branch and 84 on main; the sets are identical, all from the missing extension. CI is the evidence for those.
 - **A2399:** `deploy/compose/agent-ingress/edge-limits.bench.json` holds 12/60 s, 8/60 s, 6/60 s (SYNTHETIC, bench only; the loader refuses a file with a label, so the label is the file's name and the overlay's comment); the overlay mounts it into the core only; the binding example has `flood_requests` 24, 9 rate targets per target and `time_slice_s` 5. Red tests first: `limits_bench_file_test.go` (value minus one, the value, value plus one for each of the three limits; the 60 s windows; a missing, zero, null or string value is refused) and `test_overlay.py` (six failed before). `denial_windows.py` counts refused proposals per principal per target in sliding 60 s windows and exits 3 above 5.
 - **Attack pass:** each of the six keys removed or set to 0, -1, null, "60" is refused; a window of exactly 60 s back counts out; the runner does not mount the limits file; no label in the file (the loader refuses unknown keys). Not run: the stack, the first run itself, the Record export for the counter.
-=======
+<<<<<<< HEAD
+
 ## #1952 invalid fixtures for the refusal (29 Dec 2026, BO2)
 - EL asked for invalid fixtures. Added `contracts/fixtures/invalid/reconstruction.v5/timeline_entry_policy_evaluated.json` (the Founder's probe: a valid body whose first timeline entry is `POLICY_EVALUATED`; expectation `not`) and `payload_entry_policy_evaluated.json` (a payload entry of that type; `enum`), both listed in `expectations.json`. Both are refused by v5 and validated (`validate.py` 0 FAIL). Their valid twin is `valid/reconstruction.v5/grant_voided_with_payload.json`.
->>>>>>> origin/claude/ben-39-p11a-reconstruction-v5
 
 ## #1594 matrix, identifiers-only proof, OPEN entry (29 Dec 2026, BO2)
 - **Compatibility matrix** (`tools/contracts/test_ben39_p11_matrix.py`): computed from `contracts/schemas` and the fixtures; rows are the versions with valid fixtures (2 to 5), columns the schemas. v5 accepts all 19 of its own, none of v2 to v4's; v4 takes 18 of v5's 19; each version refuses its own invalid fixtures; v5 refuses a `POLICY_EVALUATED` timeline or payload entry. v6 (noema#1958) joins when its schema exists. The expectation fails when a fixture or schema changes, until it is read again.
 - **Identifiers only** (`project_mode2_identifiers_test.go`): a stored `PROPOSAL_RECEIVED` carrying another principal's id, a name, parameters, a bearer and an account number serves none of them, with or without the payloads view; the item's own keys stay the six identifiers (`TestTheRequestOfAProposalServesItsIdentifiersAndNothingElse`). A request for another tenant's correlation is unknown: the database tests of `payload_*_test.go` cover that; they need pgsodium and were not run here.
 - **OPEN entry:** `OD-P-351` in [docs#471](https://github.com/Noemai-org/docs/pull/471) (draft).
 - **Four reconstruct tests counted one line per event:** they count without `POLICY_EVALUATED` since the earlier push (`payload_build_test.go`, `payload_policy_test.go`, `project_policy_test.go`).
+=======
+
+## #1588: composeProposalParts refuses a nil Own (29 Dec 2026, BO2; the Architect's correction)
+- At `29a5725bb` `composeProposalParts` did not refuse a nil `Own`, and `TestModeTwoWithAPartMissingComposesNothing` had no row for it: /readyz and Mode 2 would both stay up with `ownCapability` unbuilt. The earlier option (exempt `ownCapability` from the readiness test on its own) is dropped.
+- Order: the "no own capability" row and `Own` in `composeIn` (red commit `ad42e0e84`, pushed alone, the row failed); then the refusal (`in.Own == nil` gives `errProposalPartsMissing`, green); then `ownCapability` in the not-a-component list of `TestEveryComponentFieldHasAReadinessName`, with a comment naming the row. The readiness test is not weakened: every other field still needs a name.
+- Hand mutant: removing the nil check fails the "no own capability" row (seen).
+- CI at the new head is read in the PR thread, not here.
+>>>>>>> origin/claude/ben-39-p6-routes
