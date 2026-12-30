@@ -187,6 +187,39 @@ State: PR open; see the session section below.
 - Exact next step: B2 of PCK-07 (the generic ports in package `ports`), stacked on this PR.
 - Do not touch: `integration-contract.v1.json` and `.v2.json` (bytes are pinned).
 
+# Session 2026-12-29 · PCK-07 · B2: the generic ports, and the banking read model out of the port layer (HO)
+
+## Session summary
+- What changed: new package `services/core/ports` (A1052): `SourceReader` (alias of `platform/sourceread.Reader`, A1083), `ActionConnector` (one apply of action-connector.v1) and `TargetRecordReader` (`ReadState`, `FindEffect`); `execution/bridge.Applier` is now an alias of `ports.ActionConnector`. Then, one mechanical commit, the package `adapters` (`fin.go`, `readerror.go`, `sourceread_bridge.go`, `tushe_log.go` and their tests) moved with `git mv` to `adapters/finread`: package name `finread`, 29 importers say `finread.X` where they said `adapters.X`, no line of logic edited. `adapters/` keeps `doc.go`, the README and `no_case_system_test.go`.
+- Why: A1052 takes the payments types out of the core's port layer. A file directly in `adapters/` is scanned by the neutrality guard and counted; a file in `adapters/<target>/` is a connector's and is not. The baseline shrank by 25 lines (only lowered, `--write-baseline`).
+- Tests (REQ-CAP-002, REQ-CAP-007, REQ-NFR-006; INV-14): `ports/ports_test.go` first, seen not to build before `ports.go` existed; it pins that `connectorsdk.Connector` satisfies both ports, that the bridge's port and the ports' are one type, and that one call of each port reaches one operation. The moved tests ran unchanged.
+- Checked at this head, locally: `go vet ./...` clean; `go test` over `adapters/...`, `evidence/...`, `execution/...`, `platform/...`, `ports/...` all ok; `gofmt` clean; neutrality guard and `guards.sh` OK. Full CI not read.
+- Hand mutants: the ports are interface shapes, so a mutant (drop `FindEffect` or change `Apply`'s type) fails to compile in `ports_test.go` and in `connectorsdk`; no runtime mutant applies. The move is checked by the compiler and by the moved tests.
+- Not done, said plainly: the core's evidence layer (`evidence/portread`, `evidence/layer`, `evidence/candidates_api`) still imports `adapters/finread`: B3 moves it onto the sources the pack declares. `finread` is a name I chose for the target directory (A1052 says `adapters/<target>/`, not which); a rename is mechanical. The `FIN:` raw-code prefix is unchanged (OD-P-183 item 6). The case-handling half of A1052 (`adapters/case.go`) is already gone on main (A2309).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: B3, stacked on this PR: the evidence layer off the old model (`Ledger`, `Switch`, `Destination`) and onto the sources the pack declares through `platform/sourceread`.
+- Files to read first: `adapters/finread/sourceread_bridge.go`, `evidence/portread/reader.go`, `evidence/layer/classify.go`.
+- Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
+
+# Session 2026-12-29 · PCK-07 · B3: the candidates reader off the old model, onto the role-keyed search port (HO)
+
+## Session summary
+- What changed: `evidence/candidates_api.Reader` asks `sourceread.Searcher` (the role-keyed search of A1108) and no longer imports `adapters/finread`: bounds by role (`OCCURRED_AT` window, `QUANTITY_MINOR` range), records read as values by role. `Config.Source` is a `sourceread.Searcher`; `Config.SourceID` is new and required. `adapters/synthetic_tushe/candidate_source.go` is the stand-in's connector for the port (`CandidateSource`): a role becomes a field of the stand-in's query, a row becomes values by role, a row the stand-in's own port refuses is a MALFORMED answer. `evidence/standinsource.Source.CandidateSearch()` hands it to the composition, so `cmd/core` imports no connector (the `import-adapters` lint). `sourceread.SourceRole.Known` now includes `PARTY_CONTAINER_SUFFIX` (it was missing from the closed list the pack names).
+- Behaviour that changed on purpose: an answer is held to `sourceread.CheckSearch` (a provenance that does not validate, a record of another kind, a record twice, a value of an unknown role are refused as malformed); a source error whose failure is MALFORMED is `ErrMalformed`, any other is `ErrRead`; a candidate's quantity must be above zero (it was held by the stand-in's own port). Unchanged: `ErrTooMany`, `ErrIncomplete` and the A1184 open-search rule are decided before the port's check, with the same inputs.
+- Decision recorded: the candidate search's source id is the deployment's primary evidence source when one is set, else the resource kind (an opaque label): OD-P-352 in [docs#469](https://github.com/Noemai-org/docs/pull/469).
+- Tests (REQ-CTX-006, REQ-CTX-007, REQ-ENV-001; INV-12, INV-14, INV-19): `adapters/synthetic_tushe/candidate_source_test.go` (written first: it did not build before `CandidateSource` existed), `platform/sourceread/roles_test.go` (failed before the one-word fix), `evidence/candidates_api/search_port_test.go` (a role-keyed fake: what is asked, as whom, twelve refusals). The existing reader tests now read through the connector and passed unchanged in their assertions.
+- Hand mutants, each caught: the port's check off; the malformed-error mapping off; the quantity above-zero check off; the limit asked off by one; the completeness check off; in the connector: bound ends swapped, an unsupported role accepted, the row validation off, the limit off by one.
+- Checked locally at this head: `go vet ./...`, `gofmt`, the neutrality guard (baseline lowered by 3), `guards.sh`, `go test` over `evidence/...`, `adapters/...`, `platform/...`, and `cmd/core` (one run had `TestEVD07US01...` fail on a stand-in port clash while two runs overlapped; it passes alone). Full CI not read.
+- Not done, said plainly: `evidence/portread` and `evidence/layer` read through `sourceread.Reader` already; their tests still build rows with the `finread` types through the bridge, which is a connector's fixture in a test, not a dependency of their code. The old `finread.Transactions` port stays as the stand-in's own interface. No limit, threshold or TTL was touched.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for PCK-07 B1 to B3 beyond review. Wiring `integrationdoc.Callable` into the composition waits for a consumer of an integration contract.
+- Files to read first: `evidence/candidates_api/reader.go`, `adapters/synthetic_tushe/candidate_source.go`.
+- Do not touch: `benchmark/oracle_client`, `bench-smoke-pr.yml`, `smoke.py`.
+
 # Session 2026-12-30 · PCK-07 · core-frozen-diff exemptions for the two stacked pull requests
 
 - Read the job log of [noema#2013](https://github.com/Noemai-org/noema/pull/2013): `core-frozen-diff` fails the scope rule (A1053) on 24 files, all under `services/core/adapters` (counted as a connector, A1169), `services/core/ports`, `evidence/` or `execution/bridge`. [noema#2022](https://github.com/Noemai-org/noema/pull/2022) fails the same rule on its 15 files. [noema#2028](https://github.com/Noemai-org/noema/pull/2028) fails only `pr-base-guard`.
