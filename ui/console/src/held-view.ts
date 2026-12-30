@@ -71,7 +71,7 @@ export function HeldDialog({ held, kind, busy, result, problem, onSubmit, onClos
         h("dt", null, "State"), h("dd", null, EXECUTION_STATE_WORDS[held.state]),
         h("dt", null, "Why it is held"), h("dd", null, held.holdReason ?? "Not held"),
         held.evidence.length === 0 ? [h("dt", { key: "e" }, "Evidence"), h("dd", { key: "ev" }, "None")] : held.evidence.flatMap((x, i) => [h("dt", { key: `t${i}` }, x.label), h("dd", { key: `d${i}` }, x.value)])),
-      h("form", { onSubmit: submit },
+      h("form", { onSubmit: submit, noValidate: true }, // the page says why in its own alert: the browser's own bubble for an empty required field would stop the submit before the page could
         needsSeen ? h("fieldset", null, h("legend", null, "What you saw"),
           (["HAPPENED", "DID_NOT_HAPPEN"] as const).map((o) => h("label", { key: o }, h("input", { type: "radio", name: "held-seen", value: o, checked: observed === o, onChange: () => setObserved(o), disabled: busy || done }), ` ${OBSERVED_WORDS[o]}`))) : null,
         needsReason ? h("div", null,
