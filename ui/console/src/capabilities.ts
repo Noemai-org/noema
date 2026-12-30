@@ -5,6 +5,7 @@
 // DEBT: written by hand, as session.ts is, because tools/codegen/ts.json has no `console` audience yet (status/UI-08.md).
 
 import { hasDigitRun } from "./digitrun.js";
+import { parseHeldResult } from "./held.js";
 
 export const MODES = ["OFF", "READ", "SHADOW", "ASSISTED", "GOVERNED"] as const;
 export type Mode = (typeof MODES)[number];
@@ -161,10 +162,15 @@ export type ModeResult = { kind: "mode"; applied: { version: number; change: str
 export type BrakeResult = { kind: "brake"; action: "brake.engage" | "brake.clear"; applied: boolean; text: string; refused: Refusal | null };
 export type HandoffResult = { kind: "handoff"; result: "APPLIED" | "UNCHANGED" | "REFUSED"; text: string; refused: Refusal | null };
 export type ApprovalResult = { kind: "approval"; result: "APPLIED" | "REFUSED"; text: string; refused: Refusal | null };
-export type ActionResult = ModeResult | BrakeResult | HandoffResult | ApprovalResult;
+export type HeldDecisionResult = { kind: "held"; result: "RECORDED" | "REFUSED"; text: string; refused: Refusal | null };
+export type ActionResult = ModeResult | BrakeResult | HandoffResult | ApprovalResult | HeldDecisionResult;
 
 /** The result of a confirmation: console-mode-change-result.v1 for a mode change, console-action-result.v1 for a stop or a release. Anything else is undefined. */
 export function parseResult(v: unknown): ActionResult | undefined {
+  if (isObject(v) && "code" in v && !("kind" in v)) { // a decision on a held action, after the sign-in for it (console-held-result.v2, A2305)
+    const r = parseHeldResult(v);
+    return r === undefined ? undefined : { kind: "held", result: r.result, text: r.text, refused: r.code === null ? null : { code: r.code, text: r.text } };
+  }
   if (isObject(v) && v["kind"] === "approval.answer") { // an approver's answer (slice 4): recorded by the core, or refused in words
     if (!closed(v, ["schema_version", "kind", "result", "text", "refused"]) || v["schema_version"] !== "1.0" || !oneOf(v["result"], ["APPLIED", "REFUSED"] as const) || !text(v["text"], 200)) return undefined;
     const r = refusal(v["refused"], APPROVAL_CODES);

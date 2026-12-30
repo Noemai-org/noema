@@ -2,12 +2,13 @@
 // what the backend returned, in the words of labels.ts, and the controls the backend listed, each enabled or disabled as it said, with its reason. It derives no permission and no state. The popup shows the
 // exact action, target, hold reason and evidence as sent, asks for the person's own reason, and sends one decision once; what the backend answers is shown as it is said.
 import { createElement as h, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CONTROL_HELP, CONTROL_WORDS, EXECUTION_STATE_HELP, EXECUTION_STATE_WORDS, OBSERVED_WORDS } from "./labels.js";
-import { decisionBody, loadHeld, nextFocus, reasonProblem, sendHeld, type ControlKind, type HeldAction } from "./held.js";
+import { CONTROL_HELP, CONTROL_WORDS, EXECUTION_STATE_HELP, EXECUTION_STATE_WORDS, OBSERVED_WORDS, SIGN_IN_WORDS } from "./labels.js";
+import { beginDecision, decisionBody, loadHeld, nextFocus, type ControlKind, type HeldAction } from "./held.js";
 
-export type DialogResult = { kind: "recorded"; text: string } | { kind: "refused"; text: string } | { kind: "unknown" };
+export type DialogResult = { kind: "going" } | { kind: "refused"; text: string };
 
-const UNKNOWN_TEXT = "We could not confirm the result. Look at the current state of the action before you try again: the decision may have been taken.";
+const AGAIN_TEXT = "This is unavailable right now. Nothing was decided. Try again.";
+const ENDED_TEXT = "Your session has ended. Sign in again to continue. Nothing was decided.";
 
 /** The state, the hold and the controls of one held action, as the backend listed them. */
 export function HeldSummary({ held, onChoose }: { held: HeldAction; onChoose: (kind: ControlKind) => void }): ReactNode {
@@ -37,7 +38,7 @@ export function HeldDialog({ held, kind, busy, result, problem, onSubmit, onClos
   const root = useRef<HTMLDivElement | null>(null);
   const [reason, setReason] = useState("");
   const [observed, setObserved] = useState<"HAPPENED" | "DID_NOT_HAPPEN" | null>(null);
-  const done = result !== null && (result.kind === "recorded" || result.kind === "unknown");
+  const done = result !== null && result.kind === "going";
   useEffect(() => {
     const first = root.current?.querySelector<HTMLElement>("textarea, input, button");
     first?.focus();
@@ -63,6 +64,7 @@ export function HeldDialog({ held, kind, busy, result, problem, onSubmit, onClos
     h("div", { ref: root, className: "console-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "held-title", "aria-describedby": "held-help", onKeyDown: onKey },
       h("h2", { id: "held-title" }, CONTROL_WORDS[kind]),
       h("p", { id: "held-help" }, CONTROL_HELP[kind]),
+      h("p", { className: "console-sub" }, kind === "RECHECK" ? SIGN_IN_WORDS.READ : SIGN_IN_WORDS.FRESH),
       h("dl", { className: "console-facts" },
         h("dt", null, "Action"), h("dd", null, held.action),
         h("dt", null, "Target"), h("dd", null, held.target ?? "No target"),
@@ -76,7 +78,7 @@ export function HeldDialog({ held, kind, busy, result, problem, onSubmit, onClos
           h("label", { htmlFor: "held-reason" }, "Your reason"),
           h("textarea", { id: "held-reason", name: "reason", required: true, rows: 4, value: reason, disabled: busy || done, "aria-invalid": problem ? "true" : undefined, onChange: (e: { target: { value: string } }) => setReason(e.target.value) })) : null,
         problem || missing ? h("p", { role: "alert", className: "console-note" }, problem ?? missing) : null,
-        result ? h("p", { role: result.kind === "recorded" ? "status" : "alert", className: "console-note" }, result.kind === "unknown" ? UNKNOWN_TEXT : result.text) : null,
+        result ? h("p", { role: result.kind === "going" ? "status" : "alert", className: "console-note" }, result.kind === "going" ? SIGN_IN_WORDS.GOING : result.text) : null,
         h("div", { className: "console-dialog-actions" },
           done ? null : h("button", { type: "submit", className: kind === "REFUSE" ? "console-button console-button-danger" : "console-button", disabled: busy }, busy ? "Working…" : CONTROL_WORDS[kind]),
           h("button", { type: "button", disabled: busy, onClick: onClose }, done ? "Close" : "Cancel")))));
@@ -84,8 +86,8 @@ export function HeldDialog({ held, kind, busy, result, problem, onSubmit, onClos
 
 type Load = { kind: "loading" } | { kind: "none" } | { kind: "failed" } | { kind: "ok"; held: HeldAction };
 
-/** The held action's part of the one-action screen: it reads the hold, draws it, and runs one decision through the popup. A 404 draws nothing. */
-export function HeldPanel({ f, csrf, actionRef, onDone }: { f: typeof fetch; csrf: string; actionRef: string; onDone: () => void }): ReactNode {
+/** The held action's part of the one-action screen: it reads the hold, draws it, and starts one decision through the popup: the browser goes to the sign-in for that decision and the shell's return hook finishes it. A 404 draws nothing. */
+export function HeldPanel({ f, csrf, actionRef }: { f: typeof fetch; csrf: string; actionRef: string }): ReactNode {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [kind, setKind] = useState<ControlKind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,26 +102,28 @@ export function HeldPanel({ f, csrf, actionRef, onDone }: { f: typeof fetch; csr
   useEffect(() => { void read(); }, [read]);
   const choose = (k: ControlKind) => { opener.current = document.activeElement as HTMLElement | null; setKind(k); setResult(null); setProblem(null); };
   const close = () => {
-    const changed = result !== null;
     setKind(null);
     setResult(null);
     setProblem(null);
     void read();
-    if (changed) onDone();
     opener.current?.focus();
   };
   const submit = (held: HeldAction, k: ControlKind) => (reason: string, observed: "HAPPENED" | "DID_NOT_HAPPEN" | null) => {
-    if (sending.current) return; // one decision, once: a second click while the first is out sends nothing
-    const p = k === "RECHECK" ? null : reasonProblem(reason);
-    if (p) { setProblem(p); return; }
+    if (sending.current) return; // one start at a time: a second click while the first is out sends nothing
     sending.current = true;
     setBusy(true);
     setProblem(null);
-    void sendHeld(f, csrf, held.ref, decisionBody(k, held.version, reason, observed)).then((r) => {
+    void beginDecision(f, csrf, held.ref, decisionBody(k, held.version, reason, observed), (url) => window.location.assign(url)).then((r) => {
       setBusy(false);
-      if (r.status === "ok") setResult(r.value.result === "RECORDED" ? { kind: "recorded", text: r.value.text } : { kind: "refused", text: r.value.text });
-      else setResult({ kind: "unknown" });
-      sending.current = r.status === "ok" && r.value.result === "REFUSED" ? false : true; // after a decision with no clear answer, or one recorded, the popup sends no more; closing it reads the hold again
+      switch (r.kind) {
+        case "going": setResult({ kind: "going" }); return; // the browser is leaving for the provider: nothing more is sent from this page
+        case "refused": setResult({ kind: "refused", text: r.text }); break;
+        case "problem": setProblem(r.text); break;
+        case "again": setProblem(AGAIN_TEXT); break;
+        case "signedOut": setProblem(ENDED_TEXT); break;
+        case "gone": setProblem("This action is not held now. Nothing was decided."); break;
+      }
+      sending.current = false; // nothing was decided and the browser did not leave: the person may start again
     });
   };
   useEffect(() => { if (kind === null) sending.current = false; }, [kind]);

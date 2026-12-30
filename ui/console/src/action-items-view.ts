@@ -16,7 +16,7 @@ function Timeline({ c, f, csrf, onClose, onDone }: { c: ActionItemDetail; f: typ
   return h("section", { className: "console-capability", "aria-labelledby": "action-title" },
     h("h2", { id: "action-title" }, "One action"),
     h("p", null, h("span", { className: `console-state console-state-${c.status === "OUTCOME_UNKNOWN" ? "unknown" : "other"}` }, c.statusText)),
-    h(HeldPanel, { f, csrf, actionRef: c.ref, onDone }),
+    h(HeldPanel, { f, csrf, actionRef: c.ref }),
     h("ol", { className: "console-stages" }, c.stages.map((s) => h("li", { key: s.kind, className: `console-stage console-stage-${s.state.toLowerCase()}` },
       h("p", null, h("span", { "aria-hidden": "true" }, `${STATE_MARK[s.state]} `), h("strong", null, STAGE_WORDS[s.kind]), `: ${STATE_WORDS[s.state]}`, s.at ? `, ${clockTime(s.at)}` : ""),
       h("p", { className: "console-sub" }, s.text),

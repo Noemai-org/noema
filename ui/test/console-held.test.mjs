@@ -154,7 +154,7 @@ test("a refusal asks for a reason; a recorded outcome asks for a reason and what
 test("the popup says that a problem with the reason is the backend's, and shows a result in the backend's words", () => {
   assert.match(dialog("overridable", "REFUSE", { problem: "Say why in your own words." }), /role="alert"[^>]*>Say why in your own words\./u);
   assert.match(dialog("overridable", "REFUSE", { result: { kind: "refused", text: "The hold changed after you opened it." } }), /The hold changed after you opened it\./u);
-  assert.match(dialog("overridable", "REFUSE", { result: { kind: "unknown" } }), /could not confirm/iu);
+  assert.match(dialog("overridable", "REFUSE", { result: { kind: "going" } }), /Going to your sign-in/u);
   assert.match(dialog("overridable", "OVERRIDE", { busy: true }), /<button[^>]*disabled=""[^>]*>Working/u);
 });
 
@@ -277,4 +277,13 @@ test("the hold is read with the session cookie only and an address that holds on
   assert.equal((await loadHeld(async () => reply(404, ""), "inv_a1b2c3")).status, "gone");
   assert.equal((await loadHeld(async () => reply(200, valid("console-held-action", "overridable")), "inv_other99")).status, "failed", "an answer about another action is no answer");
   assert.equal((await loadHeld(async () => reply(503, ""), "inv_a1b2c3")).status, "failed");
+});
+
+test("a start that is not exactly the contract is no answer: a fresh_login that is no boolean, a missing member, a redirect and a refusal together", () => {
+  const ok = valid("console-held-start", "redirect_fresh");
+  assert.notEqual(parseHeldStart(ok), undefined);
+  for (const bad of [{ ...ok, fresh_login: "yes" }, { ...ok, fresh_login: 1 }, { ...ok, refused: { code: "UNAVAILABLE", text: "No." } }, { ...ok, result: "REFUSED" }, { ...ok, result: "DONE" }, { ...ok, schema_version: "2.0" }]) assert.equal(parseHeldStart(bad), undefined);
+  const { fresh_login: _gone, ...missing } = ok;
+  assert.equal(parseHeldStart(missing), undefined);
+  assert.equal(parseHeldStart(null), undefined);
 });

@@ -1,6 +1,8 @@
-// UI-08, the control on a held action (REQ-UI-003, REQ-TRU-017; INV-04, INV-07, INV-12, AGENT-13, AGENT-15; WCAG 2.2 AA; the Steward's O9 of docs#485; A2381): the page's view of console-held-action.v1 and
-// console-held-result.v1, and the one body it writes, console-held-decision.v1. The page computes nothing: it draws what the backend returned and sends the operator's own decision. It holds no token, no tenant,
-// no person and no permission, and it writes no `allowed` member (the contract has none). A decision whose answer was not clear is never sent again. Written by hand, held to the contracts by their own fixtures.
+// UI-08, the control on a held action (REQ-UI-003, REQ-TRU-017; INV-04, INV-07, INV-12, AGENT-13, AGENT-15; WCAG 2.2 AA; the Steward's O9 of docs#485; A2305, A2381): the page's view of console-held-action.v1,
+// console-held-start.v1 and console-held-result.v2, and the one body it writes, console-held-decision.v1. The page computes nothing: it draws what the backend returned and sends the operator's own decision to
+// START. The decision is taken after a sign-in for that exact decision (A2305): the backend answers where to send the browser, the browser goes there, and when it comes back the shell's one return hook
+// confirms it once and shows the backend's words. The page holds no token, no tenant, no person and no permission, and it writes no `allowed` member (the contract has none). Written by hand, held to the
+// contracts by their own fixtures.
 import { hasDigitRun } from "./digitrun.js";
 import { closed, label, stamp } from "./session.js";
 
@@ -8,7 +10,9 @@ export const EXECUTION_STATES = ["NOT_COMMITTED", "NOT_SENT", "SENT_RESULT_UNKNO
 export type ExecutionState = (typeof EXECUTION_STATES)[number];
 export const CONTROL_KINDS = ["OVERRIDE", "REFUSE", "RECHECK", "RECORD_OUTCOME"] as const;
 export type ControlKind = (typeof CONTROL_KINDS)[number];
-const REFUSAL_CODES = ["NOT_PERMITTED", "NOT_HELD", "STATE_CHANGED", "HOLD_EXPIRED", "NOT_ALLOWED", "ALREADY_DECIDED", "REASON_REFUSED", "UNAVAILABLE"] as const;
+const START_CODES = ["NOT_PERMITTED", "NOT_HELD", "STATE_CHANGED", "HOLD_EXPIRED", "NOT_ALLOWED", "ALREADY_DECIDED", "REASON_REFUSED", "UNAVAILABLE"] as const;
+const RESULT_CODES = [...START_CODES, "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST"] as const;
+const HTTP_URL = /^https?:\/\/[^\s]{1,2000}$/u;
 const REF = /^inv_[0-9A-Za-z]{2,32}$/u;
 const VERSION = /^[A-Za-z0-9_-]{16,128}$/u;
 const MAX_BODY = 65536;
@@ -68,17 +72,32 @@ export function parseHeldAction(v: unknown): HeldAction | undefined {
   return { asOf: v["as_of"], ref: v["action_ref"], version: v["hold_version"], state, action: v["action_text"], target, holdReason, advice, evidence, controls };
 }
 
-/** The answer to a decision of a response, or undefined when it is not exactly console-held-result.v1. */
+/** The answer to a decision after the return, or undefined when it is not exactly console-held-result.v2. */
 export function parseHeldResult(v: unknown): HeldResult | undefined {
   if (!closed(v, ["schema_version", "result", "code", "text"]) || v["schema_version"] !== "1.0" || !plain(v["text"])) return undefined;
   const result = v["result"];
   if (result === "RECORDED") return v["code"] === null ? { result, code: null, text: v["text"] } : undefined;
-  if (result === "REFUSED") return typeof v["code"] === "string" && (REFUSAL_CODES as readonly string[]).includes(v["code"]) ? { result, code: v["code"], text: v["text"] } : undefined;
+  if (result === "REFUSED") return typeof v["code"] === "string" && (RESULT_CODES as readonly string[]).includes(v["code"]) ? { result, code: v["code"], text: v["text"] } : undefined;
   return undefined;
 }
 
+export type HeldStart = { redirect: string | null; fresh: boolean; refused: { code: string; text: string } | null };
+
+/** The answer to the start of a decision, or undefined when it is not exactly console-held-start.v1 (an address to go to and no refusal, or a refusal and no address). */
+export function parseHeldStart(v: unknown): HeldStart | undefined {
+  if (!closed(v, ["schema_version", "result", "redirect_to", "fresh_login", "refused"]) || v["schema_version"] !== "1.0" || typeof v["fresh_login"] !== "boolean") return undefined;
+  const r = v["refused"];
+  let refused: HeldStart["refused"] = null;
+  if (r !== null) {
+    if (!closed(r, ["code", "text"]) || typeof r["code"] !== "string" || !(START_CODES as readonly string[]).includes(r["code"]) || !plain(r["text"])) return undefined;
+    refused = { code: r["code"], text: r["text"] };
+  }
+  if (v["result"] === "REDIRECT") return typeof v["redirect_to"] === "string" && HTTP_URL.test(v["redirect_to"]) && refused === null ? { redirect: v["redirect_to"], fresh: v["fresh_login"], refused } : undefined;
+  return v["result"] === "REFUSED" && v["redirect_to"] === null && refused !== null ? { redirect: null, fresh: v["fresh_login"], refused } : undefined;
+}
+
 export type Loaded<T> = { status: "ok"; value: T } | { status: "signedOut" } | { status: "gone" } | { status: "failed" };
-export type Sent = { status: "ok"; value: HeldResult } | { status: "signedOut" } | { status: "gone" } | { status: "unavailable" };
+export type Started = { status: "ok"; value: HeldStart } | { status: "signedOut" } | { status: "gone" } | { status: "unavailable" };
 
 const path = (ref: string): string => `/console/v1/actions/${encodeURIComponent(ref)}/hold`;
 
@@ -109,19 +128,37 @@ export function decisionBody(kind: ControlKind, version: string, reason: string,
   return { schema_version: "1.0", hold_version: version, decision: kind, reason: kind === "RECHECK" ? null : reason.trim(), observed: kind === "RECORD_OUTCOME" ? observed : null };
 }
 
-/** Sends one decision, once. Any answer that is not clear is `unavailable`, and the page never sends the same decision again. */
-export async function sendHeld(f: typeof fetch, csrf: string, ref: string, body: unknown): Promise<Sent> {
+/** Starts one decision: the backend checks it and answers where to send the browser for the sign-in of that exact decision, or why not. Nothing is decided by this call, so an answer that is not clear may be tried again. */
+export async function startHeld(f: typeof fetch, csrf: string, ref: string, body: unknown): Promise<Started> {
   try {
-    const res = await f(path(ref), { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify(body) });
+    const res = await f(`${path(ref)}/start`, { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify(body) });
     if (res.status === 401) return { status: "signedOut" };
     if (res.status === 404) return { status: "gone" };
     if (res.status !== 200) return { status: "unavailable" };
     const text = await res.text();
-    const value = text.length > MAX_BODY ? undefined : parseHeldResult(JSON.parse(text) as unknown);
+    const value = text.length > MAX_BODY ? undefined : parseHeldStart(JSON.parse(text) as unknown);
     return value === undefined ? { status: "unavailable" } : { status: "ok", value };
   } catch {
     return { status: "unavailable" };
   }
+}
+
+export type Begun = { kind: "going" } | { kind: "refused"; text: string } | { kind: "again" } | { kind: "problem"; text: string } | { kind: "signedOut" } | { kind: "gone" };
+
+/** Begins one decision: a blank reason is not sent (the backend checks the rest); the browser is sent where the backend said, once, and nowhere else; a refusal is shown in the backend's words and goes nowhere. */
+export async function beginDecision(f: typeof fetch, csrf: string, ref: string, body: DecisionBody | Record<string, never>, go: (url: string) => void): Promise<Begun> {
+  if ("decision" in body && body.decision !== "RECHECK") {
+    const p = reasonProblem(body.reason ?? "");
+    if (p) return { kind: "problem", text: p };
+  }
+  const r = await startHeld(f, csrf, ref, body);
+  if (r.status === "signedOut" || r.status === "gone") return { kind: r.status };
+  if (r.status === "unavailable") return { kind: "again" };
+  if (r.value.redirect !== null) {
+    go(r.value.redirect);
+    return { kind: "going" };
+  }
+  return { kind: "refused", text: r.value.refused?.text ?? "Nothing was changed." };
 }
 
 /** Where the focus goes on a key inside the popup, so that it never leaves it: the index of the control to focus, or null to leave the key alone. `index` is where the focus is now (-1 when outside). */

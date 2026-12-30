@@ -30,3 +30,10 @@ export const CONTROL_HELP = {
 } as const;
 
 export const OBSERVED_WORDS = { HAPPENED: "It happened", DID_NOT_HAPPEN: "It did not happen" } as const;
+
+/** What the popup says about the sign-in that makes the decision the person's own (A2305). The backend decides how strong it is; these say only that one follows. */
+export const SIGN_IN_WORDS = {
+  FRESH: "To confirm that it is you, you will be asked to sign in again for this decision, then brought back here.",
+  READ: "You will be asked to sign in, then brought back here. Re-checking changes nothing.",
+  GOING: "Going to your sign-in. You will come back to this action.",
+} as const;
