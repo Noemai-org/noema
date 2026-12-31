@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/security-report.v1.json",
+  "title": "Security report",
+  "description": "PGE-03 (REQ-PGE-004; design v3.2 section 8.8; INV-12): the body of \"This wasn't me\" and the Principal's other security reports. Closed, and it carries no free text: a report is a kind and, when it is about one thing, a reference to it. The Principal and tenant come from the session. A report is a security event for the operator; the Principal's own Resume, an accepted request or a later sign-in never clears it, so no member of this body can ask for that. The core answers with the report's reference and the words `received` and `under_review`, never with the state of anyone else's record.",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "kind": {
+      "enum": [
+        "not_me",
+        "account_in_use_by_someone_else",
+        "request_i_did_not_make",
+        "agent_i_did_not_connect"
+      ]
+    },
+    "about_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    }
+  },
+  "required": [
+    "request_id",
+    "kind"
+  ],
+  "additionalProperties": false
+}

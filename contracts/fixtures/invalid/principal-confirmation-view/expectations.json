@@ -1,0 +1,11 @@
+{
+  "agent_text_member.json": "additionalProperties",
+  "value_encoding_html.json": "const",
+  "no_none_of_these.json": "const",
+  "acting_for_without_owner.json": "required",
+  "own_with_owner.json": "not",
+  "not_single_use.json": "const",
+  "digest_not_hex.json": "pattern",
+  "no_values.json": "minItems",
+  "reason_is_a_sentence.json": "pattern"
+}

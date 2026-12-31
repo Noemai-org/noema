@@ -1,0 +1,5 @@
+{
+  "free_text.json": "additionalProperties",
+  "clear_it.json": "additionalProperties",
+  "unknown_kind.json": "enum"
+}

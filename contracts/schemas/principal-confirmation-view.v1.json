@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/principal-confirmation-view.v1.json",
+  "title": "Principal's confirmation view",
+  "description": "PGE-01 (REQ-PGE-001, REQ-PGE-002; design v3.2 section 8.4; INV-12, INV-25, AGENT-09): the one canonical packet the Principal's confirmation page draws, built by the server and nothing else. Closed. Every value is text the server composed from the operation contract and the verified request, in a stable representation: `value_encoding` is always plain_text, so a page renders it as text, never as markup. No member carries text the agent wrote (stated reasoning, a message, a note); the reason is a fixed label key of the operation contract. `binding` locks the yes to the exact operation, values, target and version, agent, principal, tenant, permission, policy and contract versions, sign-in strength, expiry and a single use; `binding_digest` is the SHA-256 of the canonical document of `operation_label_key`, `values`, `target` and `binding`, so a change after display changes the digest and an answer that carries the old digest is refused. No member carries a limit, window, TTL or threshold of the Founder (AGENT-16); `binding.expires_at` is the instant the core set. Rendering rules (frame-ancestors none, no countdown, equal weight) live in the page, not here.",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ConfirmationRequestId"
+    },
+    "mode": {
+      "enum": [
+        "own",
+        "acting_for"
+      ]
+    },
+    "owner_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "operation_label_key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+    },
+    "reason_label_key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+    },
+    "value_encoding": {
+      "const": "plain_text"
+    },
+    "values": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "properties": {
+          "label_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "amount",
+              "count",
+              "date",
+              "reference"
+            ]
+          }
+        },
+        "required": [
+          "label_key",
+          "value",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "target_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+              },
+              "differs_by": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label_key": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "label_key",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "target_ref",
+              "differs_by"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "none_of_these": {
+          "const": true
+        }
+      },
+      "required": [
+        "choices",
+        "none_of_these"
+      ],
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "operation_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+        },
+        "agent_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+        },
+        "principal_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+        },
+        "tenant_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+        },
+        "permission_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "policy_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "contract_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "signin_strength": {
+          "enum": [
+            "standard",
+            "strong"
+          ]
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "single_use": {
+          "const": true
+        }
+      },
+      "required": [
+        "operation_version",
+        "target_ref",
+        "agent_ref",
+        "principal_ref",
+        "tenant_ref",
+        "permission_version",
+        "policy_version",
+        "contract_version",
+        "signin_strength",
+        "expires_at",
+        "single_use"
+      ],
+      "additionalProperties": false
+    },
+    "binding_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "request_id",
+    "mode",
+    "operation_label_key",
+    "reason_label_key",
+    "value_encoding",
+    "values",
+    "target",
+    "binding",
+    "binding_digest"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "acting_for"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "then": {
+        "required": [
+          "owner_label"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "owner_label"
+          ]
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

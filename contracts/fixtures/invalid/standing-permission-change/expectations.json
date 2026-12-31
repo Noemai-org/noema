@@ -1,0 +1,7 @@
+{
+  "accept_without_expiry.json": "required",
+  "revoke_with_expiry.json": "not",
+  "narrow_without_list.json": "required",
+  "widen.json": "enum",
+  "agent_in_body.json": "additionalProperties"
+}
