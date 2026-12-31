@@ -6,11 +6,11 @@ import { OneAction } from "./screens/console/OneAction";
 /** One line per built screen. Everything else shows NotBuilt until its piece is done. */
 export function App() {
   return (
-    <Routes>
+    <div className="page"><Routes>
       <Route path={ROUTE_PATTERNS["console-action"]} element={<OneAction />} />
       <Route path="/parts" element={<PartsBook />} />
       <Route path="*" element={<NotBuilt />} />
-    </Routes>
+    </Routes></div>
   );
 }
 

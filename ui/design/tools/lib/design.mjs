@@ -6,10 +6,18 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const json = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 
 export const SCREENS = json("design/routes.json").screens;
-/** Size and weight of each type style. */
-export const TYPE = json("design/type.json");
-/** The words of a state. */
-export const wordsOf = (id) => json(`design/words/${id}.json`).words;
+const COPY = {};
+/** The words of a state, in order. The state lists keys. The sentences are in design/copy, one file for each surface. */
+export function wordsOf(id) {
+  const surface = SCREENS.find((screen) => screen.states.some((state) => state.id === id)).surface;
+  COPY[surface] ??= json(`design/copy/${surface}.json`);
+  return json(`design/words/${id}.json`).words.split(" ").map((key) => {
+    const at = key.indexOf(".");
+    const words = COPY[surface][key.slice(0, at)]?.[key.slice(at + 1)];
+    if (words === undefined) throw new Error(`design/copy/${surface}.json has no ${key}, and ${id} uses it.`);
+    return words;
+  });
+}
 
 /**
  * Turns what was typed into a list of states to check.

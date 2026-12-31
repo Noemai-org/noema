@@ -22,7 +22,7 @@ The sixteen `contracts/schemas/console-*.v1.json` exist only in pull request 168
 | `console-health` | `console-health.v1` | |
 | `console-stop`, `console-lift` | `console-action-start.v1`, `console-action-result.v1`, and the stop in `console-session.v1` | What each part answered |
 
-**No contract found for:** `console-agents` and `console-register` (agents are a file for each tenant today, `agent-key-list.v1`), `console-makers`, `console-policy`, `console-draft`, `console-limits`, `console-systems`, `console-system`, `console-receipts`, `console-receipt`, `console-export`, `console-settings`, `console-setup`, `console-retention`, `console-log`, `console-access`, `console-search`, `console-you`, the eight `account` screens, and `login-stop`, the stop that opens while signed out.
+**No contract found for:** `console-agents` and `console-register` (agents are a file for each tenant today, `agent-key-list.v1`), `console-publishers`, `console-publisher`, `console-agent-personal`, `console-agent-shared`, `console-allowed`, `console-catalogue`, `console-attack`, `console-check`, `console-pack`, `console-scorecard`, `console-policy`, `console-draft`, `console-limits`, `console-systems`, `console-system`, `console-receipts`, `console-receipt`, `console-export`, `console-settings`, `console-setup`, `console-retention`, `console-log`, `console-access`, `console-search`, `console-you`, the eight `account` screens, and `login-stop`, the stop that opens while signed out.
 
 ## The person's page
 
@@ -51,6 +51,10 @@ No portal was found. What its pages could be written from:
 | `docs-unknown`, `docs-concept` | `outcome-verdict.v1`, `enums.v5` |
 | `docs-verify` | `services/core/cmd/record-verify`, which is a job that reads the database. The page describes a check anyone can run on a receipt, and that wasn't found |
 | `docs-mcp` | Nothing on `main`. The page says planned and not tested. Keep it so |
+| `docs-schemas` | `contracts/schemas` and the must-pass and must-fail examples beside them |
+| `docs-packs`, `docs-mappings` | The packs in `packs/` and their validator. The pages follow the ten sections a pack has to fill |
+| `docs-qualify`, `docs-matrix` | The connector conformance tests |
+| `docs-debugger`, `docs-signin`, `docs-release`, `docs-readiness`, `docs-test` | Nothing found that answers a person. The results on them are examples |
 | `docs-quickstart`, `docs-recipe`, `docs-changelog`, `docs-search` | Nothing found. The commands on them are examples |
 
 ## The rule for reading
@@ -80,6 +84,6 @@ A screen never reads a backend type. One file per kind of thing turns what the b
 ## Before a screen touches real data
 
 - **Yes and No become real acts.** On the made-up pages an answer is a link, so opening an address looks like a yes. With real data an answer is sent once, and the next page opens only from what came back. The same goes for stop, lift, block, override, refuse and record.
-- The environment's name, `Sandbox`, comes from the backend and not from the code. No screen shows the `SYNTHETIC` badge that the present pages have: `10-what-the-rules-ask.md`.
+- The console names no environment beside the company. If it ever has to, the backend sends the name. No screen shows the `SYNTHETIC` badge that the present pages have: `10-what-the-rules-ask.md`.
 - Masked numbers arrive masked.
 - An unreadable or half-finished answer shows what is missing. `console-home--partial` is the pattern.

@@ -1,17 +1,5 @@
-{"screen":"account-second--codes","w":1440,"h":900,"links":["web-home", "account-pick", "login-stop"],"words":[
-{"t": "Save these now", "style": "display-s", "color": "ink", "x": 56, "y": 252.2, "w": 432, "h": 43.2, "lines": ["Save these now"], "al": "l"},
-{"t": "They get you in if you lose your phone. Each one works once, and we can’t show them again.", "style": "read", "color": "faded", "x": 56, "y": 307.4, "w": 432, "h": 48.0, "lines": ["They get you in if you lose your phone. Each one works once, and", "we can’t show them again."], "al": "l"},
-{"t": "K7QM-X2TD", "style": "mono", "color": "ink", "x": 76, "y": 395.4, "w": 67.9, "h": 19.0, "lines": ["K7QM-X2TD"], "al": "l"},
-{"t": "H4WP-9RCN", "style": "mono", "color": "ink", "x": 400.1, "y": 395.4, "w": 67.9, "h": 19.0, "lines": ["H4WP-9RCN"], "al": "l"},
-{"t": "T8VJ-3BFX", "style": "mono", "color": "ink", "x": 76, "y": 424.4, "w": 67.9, "h": 19.0, "lines": ["T8VJ-3BFX"], "al": "l"},
-{"t": "Q6LM-Z7KD", "style": "mono", "color": "ink", "x": 400.1, "y": 424.4, "w": 67.9, "h": 19.0, "lines": ["Q6LM-Z7KD"], "al": "l"},
-{"t": "D2NC-W5HR", "style": "mono", "color": "ink", "x": 76, "y": 453.4, "w": 67.9, "h": 19.0, "lines": ["D2NC-W5HR"], "al": "l"},
-{"t": "X9PT-4JGV", "style": "mono", "color": "ink", "x": 400.1, "y": 453.4, "w": 67.9, "h": 19.0, "lines": ["X9PT-4JGV"], "al": "l"},
-{"t": "M3RB-K8QW", "style": "mono", "color": "ink", "x": 76, "y": 482.4, "w": 67.9, "h": 19.0, "lines": ["M3RB-K8QW"], "al": "l"},
-{"t": "F7DX-6LCT", "style": "mono", "color": "ink", "x": 400.1, "y": 482.4, "w": 67.9, "h": 19.0, "lines": ["F7DX-6LCT"], "al": "l"},
-{"t": "Download them", "style": "ui-strong", "color": "ink", "x": 70.0, "y": 549.3, "w": 96.3, "h": 20.0, "lines": ["Download them"], "al": "l"},
-{"t": "Copy them", "style": "ui-strong", "color": "ink", "x": 204.3, "y": 549.3, "w": 66.6, "h": 20.0, "lines": ["Copy them"], "al": "l"},
-{"t": "I’ve saved them", "style": "web-button", "color": "white", "x": 215.0, "y": 615.4, "w": 114.0, "h": 20.4, "lines": ["I’ve saved them"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-second--codes",
+"title": "account-second.your-recovery-codes-second-step",
+"words": "account-second.save-these-now account-second.they-get-you-in-if-you account-second.k7qm-x2td account-second.h4wp-9rcn account-second.t8vj-3bfx account-second.q6lm-z7kd account-second.d2nc-w5hr account-second.x9pt-4jgv account-second.m3rb-k8qw account-second.f7dx-6lct account-second.download-them account-second.copy-them account-second.ive-saved-them everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

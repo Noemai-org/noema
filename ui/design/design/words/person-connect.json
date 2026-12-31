@@ -1,26 +1,5 @@
-{"screen":"person-connect","w":1440,"h":974,"links":["person-home", "person-activity", "person-agents", "person-report", "person-connect--done"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 538.0, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read", "color": "faded", "x": 635.1, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read-strong", "color": "ink", "x": 790.8, "y": 25.0, "w": 82.4, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 903.2, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "Pocket Assistant", "style": "read-strong", "color": "ink", "x": 493.0, "y": 162.0, "w": 117.5, "h": 24.0, "lines": ["Pocket Assistant"], "al": "l"},
-{"t": "Made by Fenn Labs. Approved by Halden.", "style": "ui", "color": "faded", "x": 493.0, "y": 187.0, "w": 241.8, "h": 20.0, "lines": ["Made by Fenn Labs. Approved by Halden."], "al": "l"},
-{"t": "What may it do for you?", "style": "display-s", "color": "ink", "x": 440.0, "y": 231.0, "w": 560, "h": 43.2, "lines": ["What may it do for you?"], "al": "l"},
-{"t": "Nothing is switched on until you choose it.", "style": "read", "color": "faded", "x": 440.0, "y": 298.2, "w": 281.0, "h": 24.0, "lines": ["Nothing is switched on until you choose it."], "al": "l"},
-{"t": "It can look at", "style": "title", "color": "ink", "x": 440.0, "y": 346.2, "w": 93.9, "h": 22.9, "lines": ["It can look at"], "al": "l"},
-{"t": "Your staff record", "style": "read-strong", "color": "ink", "x": 487.0, "y": 393.2, "w": 496, "h": 24.0, "lines": ["Your staff record"], "al": "l"},
-{"t": "Your team, desk and office number", "style": "ui", "color": "faded", "x": 487.0, "y": 419.2, "w": 496, "h": 20.0, "lines": ["Your team, desk and office number"], "al": "l"},
-{"t": "It can ask to change", "style": "title", "color": "ink", "x": 440.0, "y": 477.2, "w": 145.5, "h": 22.9, "lines": ["It can ask to change"], "al": "l"},
-{"t": "You’ll see one page for each change, and say yes or no.", "style": "ui", "color": "faded", "x": 440.0, "y": 510.1, "w": 319.4, "h": 20.0, "lines": ["You’ll see one page for each change, and say yes or no."], "al": "l"},
-{"t": "Your office number and desk", "style": "read", "color": "ink", "x": 487.0, "y": 554.2, "w": 496, "h": 24.0, "lines": ["Your office number and desk"], "al": "l"},
-{"t": "Your team’s calendar name", "style": "read", "color": "ink", "x": 487.0, "y": 616.2, "w": 496, "h": 24.0, "lines": ["Your team’s calendar name"], "al": "l"},
-{"t": "Needs a stronger sign-in each time", "style": "title", "color": "ink", "x": 440.0, "y": 678.2, "w": 254.0, "h": 22.9, "lines": ["Needs a stronger sign-in each time"], "al": "l"},
-{"t": "Your mobile number", "style": "read-strong", "color": "ink", "x": 487.0, "y": 725.1, "w": 496, "h": 24.0, "lines": ["Your mobile number"], "al": "l"},
-{"t": "It’s how Halden reaches you, and how it knows it’s you", "style": "ui", "color": "faded", "x": 487.0, "y": 751.1, "w": 496, "h": 20.0, "lines": ["It’s how Halden reaches you, and how it knows it’s you"], "al": "l"},
-{"t": "Cancel", "style": "web-button", "color": "ink", "x": 551.4, "y": 825.1, "w": 51.2, "h": 20.4, "lines": ["Cancel"], "al": "l"},
-{"t": "Connect it", "style": "web-button", "color": "white", "x": 824.4, "y": 825.1, "w": 77.3, "h": 20.4, "lines": ["Connect it"], "al": "l"}
-]}
+{
+"screen": "person-connect",
+"title": "person-connect.connect-an-agent",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist person-connect.pocket-assistant person-connect.made-by-fenn-labs-approved-by person-connect.what-may-it-do-for-you person-connect.nothing-is-switched-on-until-you person-connect.it-can-look-at person-connect.your-staff-record person-connect.your-team-desk-and-office-number person-connect.it-can-ask-to-change person-connect.youll-see-one-page-for-each person-connect.your-office-number-and-desk person-connect.your-teams-calendar-name person-connect.sensitive-always-asks-with-a-stronger person-connect.your-mobile-number person-connect.its-how-halden-reaches-you-and person-connect.cancel person-connect.connect-it"
+}

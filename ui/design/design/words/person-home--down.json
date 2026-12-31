@@ -1,13 +1,5 @@
-{"screen":"person-home--down","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read-strong", "color": "ink", "x": 538.5, "y": 25.0, "w": 69.2, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read", "color": "faded", "x": 637.7, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read", "color": "faded", "x": 793.5, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 902.8, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "We can’t show this right now", "style": "display-s", "color": "ink", "x": 220.0, "y": 124, "w": 452.2, "h": 43.2, "lines": ["We can’t show this right now"], "al": "l"},
-{"t": "Nothing was approved or changed because of it. Whatever was waiting for you still is.", "style": "read", "color": "ink", "x": 252.0, "y": 225.2, "w": 700, "h": 24.0, "lines": ["Nothing was approved or changed because of it. Whatever was waiting for you still is."], "al": "l"},
-{"t": "Try again", "style": "web-button", "color": "white", "x": 278.0, "y": 285.2, "w": 66.4, "h": 20.4, "lines": ["Try again"], "al": "l"}
-]}
+{
+"screen": "person-home--down",
+"title": "person-home.unavailable-confirmations",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist person-home.we-cant-show-this-right-now person-home.nothing-was-approved-or-changed-because person-home.try-again"
+}

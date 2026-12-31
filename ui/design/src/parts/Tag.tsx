@@ -1,9 +1,7 @@
-import css from "./Tag.module.css";
-
 export type TagKind = "neutral" | "green" | "amber" | "red" | "outline" | "rust" | "dark";
 
 export function Tag({ children, kind = "neutral", mono }: { children: string; kind?: TagKind; mono?: boolean }) {
-  return <span className={`${css.tag} ${css[kind]} ${mono ? "mono-small" : "small-strong"}`}>{children}</span>;
+  return <span className={`tag tag-${kind} ${mono ? "mono" : ""}`}>{children}</span>;
 }
 
 /** How far an agent may go. Always in capitals, always one of these five. */

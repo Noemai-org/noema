@@ -1,10 +1,5 @@
-{"screen":"account-code--wrong","w":1440,"h":900,"links":["web-home", "account-second", "account-signin", "login-stop"],"words":[
-{"t": "Check your email", "style": "display-s", "color": "ink", "x": 56, "y": 294.6, "w": 432, "h": 43.2, "lines": ["Check your email"], "al": "l"},
-{"t": "If that address has an account, a six-digit code is on its way to it.", "style": "read", "color": "faded", "x": 56, "y": 349.8, "w": 432, "h": 24.0, "lines": ["If that address has an account, a six-digit code is on its way to it."], "al": "l"},
-{"t": "That code didn’t match, or it ran out. Ask for a new one.", "style": "small-strong", "color": "red", "x": 79, "y": 474.8, "w": 400, "h": 18.2, "lines": ["That code didn’t match, or it ran out. Ask for a new one."], "al": "l"},
-{"t": "Sign in", "style": "web-button", "color": "white", "x": 247.1, "y": 531.0, "w": 49.7, "h": 20.4, "lines": ["Sign in"], "al": "l"},
-{"t": "Send a new code", "style": "ui-strong", "color": "ink", "x": 56, "y": 589.4, "w": 103.0, "h": 20.0, "lines": ["Send a new code"], "al": "l"},
-{"t": "Use my password", "style": "ui-strong", "color": "ink", "x": 183.0, "y": 589.4, "w": 106.2, "h": 20.0, "lines": ["Use my password"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-code--wrong",
+"title": "account-code.it-didnt-match-sign-in-with",
+"words": "account-code.check-your-email account-code.if-that-address-has-an-account account-code.that-code-didnt-match-or-it account-code.sign-in account-code.send-a-new-code account-code.use-my-password everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

@@ -1,10 +1,5 @@
-{"screen":"account-signin--down","w":1440,"h":900,"links":["web-home", "account-signin", "login-stop"],"words":[
-{"t": "We can’t sign anyone in right now", "style": "display-s", "color": "ink", "x": 56, "y": 267.6, "w": 432, "h": 86.4, "lines": ["We can’t sign anyone in", "right now"], "al": "l"},
-{"t": "It’s on our side, and nothing is wrong with your account. Agents carry on under the same limits.", "style": "read", "color": "faded", "x": 56, "y": 366.0, "w": 432, "h": 48.0, "lines": ["It’s on our side, and nothing is wrong with your account. Agents", "carry on under the same limits."], "al": "l"},
-{"t": "Try again", "style": "web-button", "color": "white", "x": 238.8, "y": 452.0, "w": 66.4, "h": 20.4, "lines": ["Try again"], "al": "l"},
-{"t": "You can still stop agents", "style": "ui-strong", "color": "ink", "x": 80, "y": 526.4, "w": 384, "h": 20.0, "lines": ["You can still stop agents"], "al": "l"},
-{"t": "The emergency stop doesn’t use this sign-in.", "style": "ui", "color": "ink", "x": 80, "y": 554.4, "w": 384, "h": 20.0, "lines": ["The emergency stop doesn’t use this sign-in."], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "red", "x": 94.0, "y": 590.4, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-signin--down",
+"title": "account-signin.sign-in-isnt-working-sign-in",
+"words": "account-signin.we-cant-sign-anyone-in-right account-signin.its-on-our-side-and-nothing account-signin.try-again account-signin.you-can-still-stop-agents account-signin.the-emergency-stop-doesnt-use-this everywhere.emergency-stop everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

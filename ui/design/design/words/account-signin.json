@@ -1,15 +1,5 @@
-{"screen":"account-signin","w":1440,"h":900,"links":["web-home", "account-second", "account-recover", "account-code", "account-signup", "login-stop"],"words":[
-{"t": "Sign in", "style": "display-s", "color": "ink", "x": 56, "y": 238.2, "w": 432, "h": 43.2, "lines": ["Sign in"], "al": "l"},
-{"t": "To the console, the sandbox and the developer portal.", "style": "read", "color": "faded", "x": 56, "y": 293.4, "w": 432, "h": 24.0, "lines": ["To the console, the sandbox and the developer portal."], "al": "l"},
-{"t": "Work email", "style": "ui-strong", "color": "ink", "x": 56, "y": 339.4, "w": 68.6, "h": 20.0, "lines": ["Work email"], "al": "l"},
-{"t": "you@company.com", "style": "read", "color": "stone", "x": 70, "y": 377.4, "w": 131.8, "h": 24.0, "lines": ["you@company.com"], "al": "l"},
-{"t": "Password", "style": "ui-strong", "color": "ink", "x": 56, "y": 434.4, "w": 59.6, "h": 20.0, "lines": ["Password"], "al": "l"},
-{"t": " ", "style": "read", "color": "stone", "x": 70, "y": 472.4, "w": 3.5, "h": 24.0, "lines": [" "], "al": "l"},
-{"t": "Sign in", "style": "web-button", "color": "white", "x": 247.1, "y": 545.4, "w": 49.7, "h": 20.4, "lines": ["Sign in"], "al": "l"},
-{"t": "Forgot your password?", "style": "ui-strong", "color": "ink", "x": 56, "y": 603.8, "w": 139.5, "h": 20.0, "lines": ["Forgot your password?"], "al": "l"},
-{"t": "Use a code instead", "style": "ui-strong", "color": "ink", "x": 219.5, "y": 603.8, "w": 114.7, "h": 20.0, "lines": ["Use a code instead"], "al": "l"},
-{"t": "New here?", "style": "ui", "color": "faded", "x": 56, "y": 645.8, "w": 62.3, "h": 20.0, "lines": ["New here?"], "al": "l"},
-{"t": "Create an account", "style": "ui-strong", "color": "ink", "x": 126.3, "y": 645.8, "w": 112.4, "h": 20.0, "lines": ["Create an account"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-signin",
+"title": "account-signin.sign-in",
+"words": "account-signin.sign-in account-signin.to-the-console-the-sandbox-and account-signin.work-email account-signin.you-company-com account-signin.password account-signin.sign-in account-signin.forgot-your-password account-signin.use-a-code-instead account-signin.new-here account-signin.create-an-account everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

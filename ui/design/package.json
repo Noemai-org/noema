@@ -11,6 +11,8 @@
     "static": "vite build --ssr src/entry-static.tsx --outDir .static",
     "words": "npm run static --silent -- --logLevel error && node tools/words.mjs",
     "compare": "node tools/compare.mjs",
+    "fit": "node tools/fit.mjs",
+    "copy": "node tools/copy.mjs",
     "check": "npm run types && npm run words -- built && npm run compare -- built"
   },
   "dependencies": {

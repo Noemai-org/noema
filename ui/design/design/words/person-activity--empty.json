@@ -1,13 +1,5 @@
-{"screen":"person-activity--empty","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 538.2, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read-strong", "color": "ink", "x": 635.2, "y": 25.0, "w": 128.6, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read", "color": "faded", "x": 793.8, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 903.1, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "Done in your name", "style": "display-s", "color": "ink", "x": 220.0, "y": 124, "w": 298.8, "h": 43.2, "lines": ["Done in your name"], "al": "l"},
-{"t": "Nothing yet", "style": "title", "color": "ink", "x": 252.0, "y": 225.2, "w": 85.1, "h": 22.9, "lines": ["Nothing yet"], "al": "l"},
-{"t": "When an agent does something for you, it’s listed here with a receipt.", "style": "read", "color": "faded", "x": 252.0, "y": 268.1, "w": 457.6, "h": 24.0, "lines": ["When an agent does something for you, it’s listed here with a receipt."], "al": "l"}
-]}
+{
+"screen": "person-activity--empty",
+"title": "person-activity.nothing-yet-activity-and-receipts",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist everywhere.activity-and-receipts person-activity.nothing-yet person-activity.when-an-agent-does-something-for"
+}

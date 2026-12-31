@@ -1,15 +1,5 @@
-{"screen":"account-signin--ended","w":1440,"h":900,"links":["web-home", "account-second", "login-stop"],"words":[
-{"t": "You were signed out", "style": "display-s", "color": "ink", "x": 56, "y": 229.2, "w": 432, "h": 43.2, "lines": ["You were signed out"], "al": "l"},
-{"t": "Sign in again and you’ll go back to the page you were on.", "style": "read", "color": "faded", "x": 56, "y": 284.4, "w": 432, "h": 24.0, "lines": ["Sign in again and you’ll go back to the page you were on."], "al": "l"},
-{"t": "You were on", "style": "ui", "color": "faded", "x": 56, "y": 340.4, "w": 128, "h": 20.0, "lines": ["You were on"], "al": "l"},
-{"t": "Raise a purchase order, ACT-418", "style": "ui", "color": "ink", "x": 196, "y": 340.4, "w": 292, "h": 20.0, "lines": ["Raise a purchase order, ACT-418"], "al": "l"},
-{"t": "Waiting for you", "style": "ui", "color": "faded", "x": 56, "y": 380.4, "w": 128, "h": 20.0, "lines": ["Waiting for you"], "al": "l"},
-{"t": "Nothing was approved while you were away", "style": "ui", "color": "ink", "x": 196, "y": 380.4, "w": 292, "h": 20.0, "lines": ["Nothing was approved while you were away"], "al": "l"},
-{"t": "Work email", "style": "ui-strong", "color": "ink", "x": 56, "y": 432.4, "w": 68.6, "h": 20.0, "lines": ["Work email"], "al": "l"},
-{"t": "amara@halden.example", "style": "read", "color": "ink", "x": 70, "y": 470.4, "w": 160.0, "h": 24.0, "lines": ["amara@halden.example"], "al": "l"},
-{"t": "Password", "style": "ui-strong", "color": "ink", "x": 56, "y": 527.4, "w": 59.6, "h": 20.0, "lines": ["Password"], "al": "l"},
-{"t": "••••••••••••", "style": "read", "color": "ink", "x": 70, "y": 565.4, "w": 66.6, "h": 24.0, "lines": ["••••••••••••"], "al": "l"},
-{"t": "Sign in", "style": "web-button", "color": "white", "x": 247.1, "y": 638.4, "w": 49.7, "h": 20.4, "lines": ["Sign in"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-signin--ended",
+"title": "account-signin.your-session-ended-sign-in",
+"words": "account-signin.you-were-signed-out account-signin.sign-in-again-and-youll-go account-signin.you-were-on account-signin.raise-a-purchase-order-act-418 account-signin.waiting-for-you account-signin.nothing-was-approved-while-you-were account-signin.work-email account-signin.amara-halden-example account-signin.password account-signin.sign account-signin.sign-in everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

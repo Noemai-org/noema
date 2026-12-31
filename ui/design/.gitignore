@@ -3,3 +3,4 @@ dist
 .static
 compare
 .env*
+fit

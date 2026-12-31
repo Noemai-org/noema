@@ -7,7 +7,7 @@ import { bare, pick, wordsOf } from "./lib/design.mjs";
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" };
 const decode = (text) => text.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (_, name) => ENTITIES[name]);
 
-/** The text a person sees. Words only for screen readers are left out, because the design has none. */
+/** The text a person sees. Words only for screen readers are left out, and so is a second copy that shows at another width (`data-again`), because the design counts neither. */
 function visibleTexts(html) {
   const texts = [];
   const hidden = [];
@@ -18,7 +18,7 @@ function visibleTexts(html) {
       const field = tag.match(/^<(?:input|textarea)[^>]*?(?:\svalue|\splaceholder)="([^"]+)"/);
       if (field && !hidden.length && !/type="(radio|checkbox|hidden)"/.test(tag)) texts.push(decode(field[1]));
       if (tag.endsWith("/>") || /^<(input|img|br|hr|col|meta|link)\b/.test(tag)) continue;
-      if (/class="[^"]*visually-hidden/.test(tag)) hidden.push(depth);
+      if (/class="[^"]*visually-hidden|\sdata-again\b|\saria-hidden="true"/.test(tag)) hidden.push(depth);
       depth += 1;
     } else if (!hidden.length && text.trim()) texts.push(decode(text));
   }
@@ -27,7 +27,7 @@ function visibleTexts(html) {
 
 let wrong = 0;
 for (const state of pick(process.argv.slice(2))) {
-  const design = wordsOf(state.id).map((w) => w.t).filter((t) => t.trim());
+  const design = wordsOf(state.id);
   const built = visibleTexts(render(state.url));
   const page = bare(built.join(""));
   const known = design.map(bare);

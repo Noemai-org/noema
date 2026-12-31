@@ -1,13 +1,5 @@
-{"screen":"person-confirm--notyours","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 539.6, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read", "color": "faded", "x": 636.6, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read", "color": "faded", "x": 792.4, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 901.6, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "There’s nothing here for you to open", "style": "display-s", "color": "ink", "x": 440.0, "y": 162, "w": 560, "h": 86.4, "lines": ["There’s nothing here for you to", "open"], "al": "l"},
-{"t": "The page may not exist, or it may not be yours to see. We give the same answer either way. If you expected something, ask whoever sent you the link.", "style": "read", "color": "ink", "x": 440.0, "y": 274.4, "w": 560, "h": 48.0, "lines": ["The page may not exist, or it may not be yours to see. We give the same answer", "either way. If you expected something, ask whoever sent you the link."], "al": "l"},
-{"t": "Back to your page", "style": "web-button", "color": "white", "x": 466.0, "y": 364.4, "w": 131.6, "h": 20.4, "lines": ["Back to your page"], "al": "l"}
-]}
+{
+"screen": "person-confirm--notyours",
+"title": "person-confirm.nothing-here-a-request-for-your",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist person-confirm.theres-nothing-here-for-you-to person-confirm.the-page-may-not-exist-or person-confirm.back-to-confirmations"
+}

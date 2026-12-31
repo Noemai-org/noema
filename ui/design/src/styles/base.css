@@ -1,22 +1,9 @@
+/* The order matters: values, type, the shared parts, distances, then everything about width. */
 @import "./tokens.css";
 @import "./type.css";
-
-*, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--white); color: var(--ink); font: 400 14px/20.02px var(--font-text); }
-h1, h2, h3, h4, p, dl, dd, ol, ul, figure, blockquote { margin: 0; padding: 0; }
-ol, ul { list-style: none; }
-button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
-button { cursor: pointer; }
-a { color: inherit; }
-img, svg { display: block; }
-table { border-collapse: separate; border-spacing: 0; }
-th { text-align: left; font-weight: inherit; }
-
-:focus-visible { outline: 3px solid var(--rust); outline-offset: 2px; border-radius: var(--radius-label); }
+@import "./parts.css";
+@import "./layout.css";
+@import "./fit.css";
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-}
+button { cursor: pointer; }

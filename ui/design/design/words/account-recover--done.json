@@ -1,7 +1,5 @@
-{"screen":"account-recover--done","w":1440,"h":900,"links":["web-home", "account-signin", "login-stop"],"words":[
-{"t": "Your new password is saved", "style": "display-s", "color": "ink", "x": 56, "y": 341.6, "w": 432, "h": 86.4, "lines": ["Your new password is", "saved"], "al": "l"},
-{"t": "You’ve been signed out everywhere else. You’ll still need your second step to sign in.", "style": "read", "color": "faded", "x": 56, "y": 440.0, "w": 432, "h": 48.0, "lines": ["You’ve been signed out everywhere else. You’ll still need your", "second step to sign in."], "al": "l"},
-{"t": "Sign in", "style": "web-button", "color": "white", "x": 247.1, "y": 526.0, "w": 49.7, "h": 20.4, "lines": ["Sign in"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-recover--done",
+"title": "account-recover.saved-forgotten-password",
+"words": "account-recover.your-new-password-is-saved account-recover.youve-been-signed-out-everywhere-else account-recover.sign-in everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

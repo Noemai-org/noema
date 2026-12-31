@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
-  Button, Choice, Comparison, Details, Dialog, Empty, Field, Icon, Initials, Logo, LogoMark, Mark, Mode, Notice, Reach, Section, Skeleton, State, STATES, Steps, Table, Tabs, Tag, Text, TextLink, Tick, TwoLines,
+  Actions, Brand, Button, Choice, Columns, Comparison, Details, Dialog, Empty, Field, Icon, Initials, Logo, LogoMark, Mark, Mode, Notice, Reach, Section, Skeleton, State, STATES, Steps, Table, Tabs, Tag, Text, TextLink, Tick, TwoLines,
   type ActionState, type ButtonKind, type ModeName, type NoticeKind, type TagKind,
 } from "../parts";
 import { ICON_PATHS, type IconName } from "../parts/icon-paths";
@@ -18,7 +18,7 @@ const wrap = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 
 export function PartsBook() {
   const [open, setOpen] = useState(false);
   return (
-    <main style={{ width: 1240, margin: "0 auto", padding: "48px 48px 96px", display: "grid", gap: 44 }}>
+    <main className="content col" style={{ gap: 44 }}>
       <Text as="h1" look="display-s">Parts</Text>
       <Block title="Colours"><div style={wrap}>{COLORS.map((name) => <span key={name} style={{ display: "grid", gap: 5, width: 122 }}><span style={{ height: 44, borderRadius: 4, background: color(name), boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.1)" }} /><Text as="span" look="small">{name}</Text></span>)}</div></Block>
       <Block title="Type styles">{(Object.keys(LOOKS) as Look[]).filter((look) => LOOKS[look].size < 50).map((look) => <div key={look} style={{ display: "flex", alignItems: "baseline", gap: 24 }}><span style={{ width: 150 }}><Text as="span" look="mono-small" tone="stone">{look}</Text></span><Text as="span" look={look}>Raise a purchase order, 13:51:46</Text></div>)}</Block>
@@ -29,32 +29,34 @@ export function PartsBook() {
       </Block>
       <Block title="Buttons and links">
         <div style={wrap}>{BUTTONS.map((kind) => <Button key={kind} kind={kind}>{kind}</Button>)}<Button disabled>off</Button><Button icon="search">with an icon</Button></div>
-        <div style={wrap}><Button kind="primary" big>Big, primary</Button><Button big>Big, secondary</Button><Button kind="danger" big>Big, danger</Button><Button big disabled>Big, off</Button><TextLink to={url("console-actions")}>A link</TextLink></div>
+        <div style={wrap}><Button kind="primary" big>Big, primary</Button><Button big>Big, secondary</Button><Button kind="danger" big>Big, danger</Button><Button big disabled>Big, off</Button></div>
+        <Actions reach><Button big>No</Button><Button big>Yes, order them</Button></Actions>
+        <div style={wrap}><TextLink to={url("console-actions")}>A link</TextLink></div>
       </Block>
       <Block title="Labels, modes and tiles">
         <div style={wrap}>{TAGS.map((kind) => <Tag key={kind} kind={kind}>{kind}</Tag>)}{MODES.map((mode) => <Mode key={mode} mode={mode} />)}</div>
-        <div style={wrap}><Initials name="Amara Oyelaran" /><Initials name="Tomas Lindqvist" size={48} /><Mark icon="agent" /><Mark icon="system-of-record" size={42} /><Logo height={24} /><LogoMark height={30} /></div>
+        <div style={wrap}><Initials name="Amara Oyelaran" /><Initials name="Tomas Lindqvist" size={48} /><Brand surface="Console" to="/" /><Mark icon="agent" /><Mark icon="system-of-record" size={42} /><Logo height={24} /><LogoMark height={30} /></div>
       </Block>
-      <Block title="Notices">{NOTICES.map((kind) => <Notice key={kind} kind={kind} title={`A ${kind} notice`} text="One sentence that says what it means and what to do." acts={<Button>Open it</Button>} width={1144} />)}</Block>
+      <Block title="Notices">{NOTICES.map((kind) => <Notice key={kind} kind={kind} title={`A ${kind} notice`} text="One sentence that says what it means and what to do." acts={<Button>Open it</Button>} />)}</Block>
       <Block title="Fields and choices">
-        <div style={{ ...wrap, alignItems: "flex-start", gap: 24 }}>
-          <Field label="Order number" name="a" value="•• 8842" width={260} />
-          <Field label="Why" name="b" placeholder="What you checked" hint="Kept with the record" optional width={260} />
-          <Field label="Owner" name="c" value="Kofi Mensah" error="Kofi’s access ends on Friday. Choose someone who’s staying." width={260} />
-          <Field label="Maker" name="d" options={["Tallow Works", "Fenn Labs"]} width={260} />
-          <Field label="Its public key" name="e" placeholder="Paste it here" height={92} width={540} />
-        </div>
-        <div style={{ ...wrap, alignItems: "flex-start" }}>
-          <Choice title="The order is in the ERP" text="Give its number. We’ll read that order and settle this ourselves." name="f" value="1" checked width={360} />
-          <Choice title="I can’t tell" text="It stays open, and we keep reading." name="f" value="2" width={360} />
-          <Choice title="Orders" name="g" value="1" type="checkbox" checked width={200} />
+        <Columns room={240}>
+          <Field label="Order number" name="a" value="•• 8842" />
+          <Field label="Why" name="b" placeholder="What you checked" hint="Kept with the record" optional />
+          <Field label="Owner" name="c" value="Kofi Mensah" error="Kofi’s access ends on Friday. Choose someone who’s staying." />
+          <Field label="Publisher" name="d" options={["Tallow Works", "Fenn Labs"]} />
+          <Field label="Its public key" name="e" placeholder="Paste it here" height={92} />
+        </Columns>
+        <Columns room={240}>
+          <Choice title="The order is in the ERP" text="Give its number. We’ll read that order and settle this ourselves." name="f" value="1" checked />
+          <Choice title="I can’t tell" text="It stays open, and we keep reading." name="f" value="2" />
+          <Choice title="Orders" name="g" value="1" type="checkbox" checked />
           <Tick title="Tell me when it settles" name="h" checked />
-        </div>
+        </Columns>
       </Block>
       <Block title="Tabs, table and details">
-        <Tabs label="Agent" on="Overview" items={[{ name: "Overview", to: url("console-agent") }, { name: "What it can really do", to: url("console-agent--power") }]} width={1144} />
+        <Tabs label="Agent" on="Overview" items={[{ name: "Overview", to: url("console-agent") }, { name: "What it can really do", to: url("console-agent--power") }]} />
         <Table caption="Actions" columns={[{ name: "What was asked for", width: 300 }, { name: "How far it got", width: 220 }, { name: "State", width: 260, align: "right" }]} rows={STATE_KEYS.slice(0, 3).map((s) => ({ key: s, to: url("console-action--unknown"), label: "Raise a purchase order", cells: [<TwoLines key="a" top="Raise a purchase order" under="1,200 valves for Plant 2" />, <Reach key="b" state={s} />, <State key="c" state={s} />] }))} />
-        <Details width={420} rows={[{ key: "Policy", value: "Plant spares, version 9" }, { key: "Permission", value: "Used once, 13:51:46" }]} />
+        <Details rows={[{ key: "Policy", value: "Plant spares, version 9" }, { key: "Permission", value: "Used once, 13:51:46" }]} />
         <div aria-busy="true" style={{ display: "grid", gap: 10 }}><Skeleton width={190} /><Skeleton width={120} /></div>
       </Block>
       <Block title="Comparison and steps">
@@ -69,5 +71,5 @@ export function PartsBook() {
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
-  return <Section title={title} gap={18} width={1144}>{children}</Section>;
+  return <Section title={title} gap={18}>{children}</Section>;
 }

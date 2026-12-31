@@ -1,20 +1,22 @@
 import type { ReactNode } from "react";
 import { Text } from "./Text";
 
-type Props = { title: string; text?: string; right?: ReactNode; width?: number; gap?: number; children: ReactNode };
+type Props = { title: string; text?: string; right?: ReactNode; gap?: number; children: ReactNode };
 
-/** A titled part of a page: `<Section>` in a layout file. */
-export function Section({ title, text, right, width, gap = 14, children }: Props) {
+/** A titled part of a page. */
+export function Section({ title, text, right, gap = 14, children }: Props) {
   return (
-    <section style={{ display: "grid", gap, width, alignContent: "start" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: text ? "flex-end" : "center" }}>
-        <div style={{ display: "grid", gap: 2 }}>
-          <Text as="h2" look="title">{title}</Text>
-          {text ? <Text tone="faded" width={width ? width - 220 : 924}>{text}</Text> : null}
-        </div>
+    <section className="col full" style={{ gap }}>
+      <div className="sec-head">
+        <div><h2 className="title">{title}</h2>{text ? <Text tone="faded">{text}</Text> : null}</div>
         {right}
       </div>
       {children}
     </section>
   );
+}
+
+/** Pieces side by side while each has `room` px, and one under the other when they don't. */
+export function Columns({ children, room = 300, gap = 32 }: { children: ReactNode; room?: number; gap?: number }) {
+  return <div className="flow" style={{ ["--room" as string]: `${room}px`, columnGap: gap }}>{children}</div>;
 }

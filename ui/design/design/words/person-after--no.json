@@ -1,14 +1,5 @@
-{"screen":"person-after--no","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report", "person-home--quiet"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 539.6, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read", "color": "faded", "x": 636.6, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read", "color": "faded", "x": 792.4, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 901.6, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "You said no", "style": "display-s", "color": "ink", "x": 220.0, "y": 124, "w": 180.7, "h": 43.2, "lines": ["You said no"], "al": "l"},
-{"t": "Nothing was ordered. The agent knows you said no, and that’s all it’s told.", "style": "web-lead", "color": "ink", "x": 220.0, "y": 191.2, "w": 820, "h": 31.7, "lines": ["Nothing was ordered. The agent knows you said no, and that’s all it’s told."], "al": "l"},
-{"t": "Back to your page", "style": "web-button", "color": "white", "x": 246.0, "y": 262.9, "w": 131.6, "h": 20.4, "lines": ["Back to your page"], "al": "l"},
-{"t": "I didn’t ask for this at all", "style": "web-button", "color": "ink", "x": 441.6, "y": 262.9, "w": 172.5, "h": 20.4, "lines": ["I didn’t ask for this at all"], "al": "l"}
-]}
+{
+"screen": "person-after--no",
+"title": "person-after.you-said-no-after-you-answer",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist person-after.you-said-no person-after.nothing-was-ordered-the-agent-knows person-after.back-to-confirmations person-after.i-didnt-ask-for-this-at"
+}

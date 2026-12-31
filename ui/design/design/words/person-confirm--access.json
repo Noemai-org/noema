@@ -1,26 +1,5 @@
-{"screen":"person-confirm--access","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report", "person-after--no", "person-home--quiet"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 546.1, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read", "color": "faded", "x": 643.1, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read", "color": "faded", "x": 798.9, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 908.1, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Ruth Adeyemi", "style": "ui", "color": "ink", "x": 1269.1, "y": 26.0, "w": 82.9, "h": 20.0, "lines": ["Ruth Adeyemi"], "al": "l"},
-{"t": "RA", "style": "small-strong", "color": "rust-dark", "x": 1368.5, "y": 26.9, "w": 17.1, "h": 18.2, "lines": ["RA"], "al": "l"},
-{"t": "IT service agent", "style": "read-strong", "color": "ink", "x": 493.0, "y": 162.0, "w": 110.7, "h": 24.0, "lines": ["IT service agent"], "al": "l"},
-{"t": "Built by Halden IT.", "style": "ui", "color": "faded", "x": 493.0, "y": 187.0, "w": 105.9, "h": 20.0, "lines": ["Built by Halden IT."], "al": "l"},
-{"t": "Give Priya Raman read access?", "style": "display-s", "color": "ink", "x": 440.0, "y": 233.0, "w": 560, "h": 43.2, "lines": ["Give Priya Raman read access?"], "al": "l"},
-{"t": "To", "style": "read", "color": "faded", "x": 440.0, "y": 315.2, "w": 158, "h": 24.0, "lines": ["To"], "al": "l"},
-{"t": "Claims Archive, which you own", "style": "read-strong", "color": "ink", "x": 610.0, "y": 315.2, "w": 380, "h": 24.0, "lines": ["Claims Archive, which you own"], "al": "l"},
-{"t": "Now", "style": "read", "color": "faded", "x": 440.0, "y": 365.2, "w": 158, "h": 24.0, "lines": ["Now"], "al": "l"},
-{"t": "No access", "style": "read-strong", "color": "ink", "x": 610.0, "y": 365.2, "w": 380, "h": 24.0, "lines": ["No access"], "al": "l"},
-{"t": "After", "style": "read", "color": "faded", "x": 440.0, "y": 415.2, "w": 158, "h": 24.0, "lines": ["After"], "al": "l"},
-{"t": "Read only, until 12 January 2027", "style": "read-strong", "color": "ink", "x": 610.0, "y": 415.2, "w": 380, "h": 24.0, "lines": ["Read only, until 12 January 2027"], "al": "l"},
-{"t": "Asked by", "style": "read", "color": "faded", "x": 440.0, "y": 465.2, "w": 158, "h": 24.0, "lines": ["Asked by"], "al": "l"},
-{"t": "Daniel Osei, at 14:01", "style": "read-strong", "color": "ink", "x": 610.0, "y": 465.2, "w": 380, "h": 24.0, "lines": ["Daniel Osei, at 14:01"], "al": "l"},
-{"t": "Can it be undone?", "style": "read", "color": "faded", "x": 440.0, "y": 515.2, "w": 158, "h": 24.0, "lines": ["Can it be undone?"], "al": "l"},
-{"t": "Yes, at once", "style": "read-strong", "color": "ink", "x": 610.0, "y": 515.2, "w": 380, "h": 24.0, "lines": ["Yes, at once"], "al": "l"},
-{"t": "No", "style": "web-button", "color": "ink", "x": 566.6, "y": 594.2, "w": 20.8, "h": 20.4, "lines": ["No"], "al": "l"},
-{"t": "Yes, give access", "style": "web-button", "color": "ink", "x": 804.2, "y": 594.2, "w": 117.6, "h": 20.4, "lines": ["Yes, give access"], "al": "l"},
-{"t": "Your yes covers Priya, this system and that date. It ends by itself.", "style": "ui", "color": "faded", "x": 440.0, "y": 646.6, "w": 560, "h": 20.0, "lines": ["Your yes covers Priya, this system and that date. It ends by itself."], "al": "l"}
-]}
+{
+"screen": "person-confirm--access",
+"title": "person-confirm.as-a-systems-owner-a-request",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security person-confirm.ruth-adeyemi person-confirm.it-service-agent person-confirm.built-by-halden-it person-confirm.give-priya-raman-read-access person-confirm.to person-confirm.claims-archive-which-you-own person-confirm.now person-confirm.no-access person-confirm.after person-confirm.read-only-until-12-january-2027 person-confirm.asked-by person-confirm.daniel-osei-at-14-01 person-confirm.can-it-be-undone person-confirm.yes-at-once person-confirm.no person-confirm.yes-give-access person-confirm.your-yes-covers-priya-this-system"
+}

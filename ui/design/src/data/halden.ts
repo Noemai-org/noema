@@ -1,7 +1,7 @@
 // The made-up company every screen shows. One set of people, agents, systems and records, so a name,
 // a number or a time is the same wherever it appears. Import from here. Never retype one in a screen.
 
-export const COMPANY = { name: "Halden Group", environment: "Sandbox", city: "Lagos" } as const;
+export const COMPANY = { name: "Halden Group", city: "Lagos" } as const;
 
 /** "Now" on the console is 14:01:40 on Tuesday 29 December 2026, in Lagos. */
 export const NOW = { day: "Tuesday 29 December", clock: "14:01", exact: "14:01:40" } as const;

@@ -1,3 +1,0 @@
-.state { display: inline-flex; align-items: center; gap: 7px; flex: none; border: var(--edge) solid transparent; border-radius: var(--radius-label); padding: calc(4px - var(--edge)) calc(9px - var(--edge)) calc(4px - var(--edge)) calc(8px - var(--edge)); white-space: nowrap; }
-.big { gap: 9px; border-radius: var(--radius-field); padding: calc(8px - var(--edge)) calc(14px - var(--edge)) calc(8px - var(--edge)) calc(12px - var(--edge)); }
-.icon { flex: none; }

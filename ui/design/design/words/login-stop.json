@@ -1,10 +1,5 @@
-{"screen":"login-stop","w":1440,"h":900,"links":["web-home", "login-stop--done"],"words":[
-{"t": "Stop every agent", "style": "display-s", "color": "ink", "x": 56, "y": 270.7, "w": 432, "h": 43.2, "lines": ["Stop every agent"], "al": "l"},
-{"t": "For when you can’t get into the console. No new change can start, anywhere in your organisation, until someone starts them again.", "style": "read", "color": "faded", "x": 56, "y": 325.9, "w": 432, "h": 72.0, "lines": ["For when you can’t get into the console. No new change can", "start, anywhere in your organisation, until someone starts them", "again."], "al": "l"},
-{"t": "Organisation", "style": "ui-strong", "color": "ink", "x": 56, "y": 419.9, "w": 79.2, "h": 20.0, "lines": ["Organisation"], "al": "l"},
-{"t": "Halden Group", "style": "read", "color": "ink", "x": 70, "y": 457.9, "w": 93.7, "h": 24.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Touch your security key to stop", "style": "web-button", "color": "white", "x": 158.1, "y": 530.9, "w": 227.8, "h": 20.4, "lines": ["Touch your security key to stop"], "al": "l"},
-{"t": "It can’t call back something already sent.", "style": "ui", "color": "ink", "x": 56, "y": 589.3, "w": 238.3, "h": 20.0, "lines": ["It can’t call back something already sent."], "al": "l"},
-{"t": "Halden’s security reviewers are told every time this page is used.", "style": "ui", "color": "faded", "x": 56, "y": 613.3, "w": 432, "h": 20.0, "lines": ["Halden’s security reviewers are told every time this page is used."], "al": "l"},
-{"t": "This page can only stop. It can’t start anything, or show you anything.", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 500, "h": 20.0, "lines": ["This page can only stop. It can’t start anything, or show you anything."], "al": "l"}
-]}
+{
+"screen": "login-stop",
+"title": "login-stop.emergency-stop",
+"words": "login-stop.stop-every-agent login-stop.for-when-you-cant-get-into login-stop.organisation login-stop.halden-group login-stop.touch-your-security-key-to-stop login-stop.it-cant-call-back-something-already login-stop.haldens-security-reviewers-are-told-every login-stop.this-page-can-only-stop-it"
+}

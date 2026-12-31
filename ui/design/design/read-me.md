@@ -1,16 +1,13 @@
 # The design
 
-| Folder | What it is | Use it for |
+| Folder or file | What it is | Use it for |
 | --- | --- | --- |
-| `pictures/` | Each state as a picture, at its real size. PNG | Looking |
-| `layouts/` | Each state as text, with exact sizes, colours and parts. How to read them: `docs/03-reading-a-layout.md` | Building |
-| `words/` | Every word of each state, with its style and place | Checking. `npm run words` and `npm run compare` read these |
-| `screens/` | Each state as an SVG | The picture check opens these. Never put one on a page |
-| `drawings/` | The drawings inside screens, on their own | Reference for rebuilding each as a component |
-| `routes.json` | The index: every state, its address, size, parts, artwork and links | Finding things |
-| `type.json` | Size and weight of each type style, for the checks | Leave it |
+| `pages/` | Each state as a real page that fits every width. Open one in a browser and change the width of the window | Looking, and building. How to read them: `docs/03-reading-a-page.md` |
+| `copy/` | Every sentence, in one file for each surface | Changing words, with `npm run copy` |
+| `words/` | Which sentences each state shows, by key | Checking. `npm run words` reads these |
+| `routes.json` | The list of screens: address, who it is for, parts, words, states and links | Finding things |
 | `built.json` | The screens that are done | `npm run check` |
 
-A state with `phone` in its name is drawn 390 wide. The others are 1440 wide.
+`console-action--unknown` is the screen `console-action` in its state `unknown`. Don't edit anything in here except `built.json`, unless the design itself is being changed.
 
-`console-action--unknown` is the screen `console-action` in its state `unknown`. Don't edit anything in here except `built.json`.
+The pages take their look from `src/styles`. To see them, run `npm run dev` and open `/design/pages/console-action--unknown.html`, or open the file itself.

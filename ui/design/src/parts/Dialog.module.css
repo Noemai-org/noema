@@ -1,3 +1,0 @@
-.dialog { margin: 132px auto auto; border: 0; border-radius: var(--radius-card); background: var(--white); color: var(--ink); padding: 28px 30px 30px; box-shadow: var(--shadow-dialog); max-width: calc(100vw - 32px); }
-.dialog::backdrop { background: var(--shade); }
-.inside { display: grid; gap: 18px; justify-items: start; }

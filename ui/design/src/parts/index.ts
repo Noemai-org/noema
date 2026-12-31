@@ -1,4 +1,5 @@
 export * from "./Art";
+export * from "./Brand";
 export * from "./Button";
 export * from "./Choice";
 export * from "./Comparison";

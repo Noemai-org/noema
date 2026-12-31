@@ -1,6 +1,4 @@
-import type { CSSProperties } from "react";
 import { color, type Color } from "../styles/tokens";
-import css from "./State.module.css";
 
 /** How an action ended, or where it is now. These twelve and no others. */
 export type ActionState = "happened" | "unknown" | "refused" | "did-not-happen" | "waiting" | "watched" | "committed" | "held" | "in-progress" | "handed-off" | "expired" | "answered";
@@ -27,7 +25,7 @@ export function StateIcon({ state, size = 14, tone, ground }: { state: ActionSta
   const back = color(ground ?? STATES[state].ground);
   const line = { fill: "none", stroke: ink, strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
-    <svg className={css.icon} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
       {state === "happened" && <><circle cx="8" cy="8" r="7" fill={ink} /><path d="M4.9 8.3L7.05 10.4L11.1 5.8" fill="none" stroke={back} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" /></>}
       {state === "unknown" && <><path d="M8 1.25L14.75 8L8 14.75L1.25 8Z" {...line} /><path d="M6.35 6.6A1.7 1.7 0 1 1 8.75 8.1C8.2 8.4 8 8.7 8 9.2" {...line} /><circle cx="8" cy="11.15" r=".95" fill={ink} /></>}
       {state === "refused" && <path d="M1.75 8A6.25 6.25 0 1 1 14.25 8A6.25 6.25 0 1 1 1.75 8ZM5.7 5.7L10.3 10.3M10.3 5.7L5.7 10.3" {...line} />}
@@ -46,6 +44,5 @@ export function StateIcon({ state, size = 14, tone, ground }: { state: ActionSta
 
 export function State({ state, big }: { state: ActionState; big?: boolean }) {
   const look = STATES[state];
-  const style: CSSProperties = { color: color(look.ink), background: color(look.ground), borderColor: look.edge ? color(look.edge) : "transparent" };
-  return <span className={`${css.state} ${big ? `${css.big} read-strong` : "small-strong"}`} style={style}><StateIcon state={state} size={big ? 20 : 14} />{look.words}</span>;
+  return <span className={`state state-${state} ${big ? "state-big" : ""}`}><StateIcon state={state} size={big ? 20 : 14} /><span>{look.words}</span></span>;
 }

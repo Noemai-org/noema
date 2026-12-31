@@ -1,32 +1,5 @@
-{"screen":"person-receipt--not","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 538.2, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read-strong", "color": "ink", "x": 635.2, "y": 25.0, "w": 128.6, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read", "color": "faded", "x": 793.8, "y": 25.0, "w": 79.3, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 903.1, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "Done in your name", "style": "ui", "color": "faded", "x": 220.0, "y": 124.0, "w": 110.5, "h": 20.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Order 1,200 valves for Plant 2", "style": "display-s", "color": "ink", "x": 220.0, "y": 166.0, "w": 640, "h": 43.2, "lines": ["Order 1,200 valves for Plant 2"], "al": "l"},
-{"t": "Not done", "style": "read-strong", "color": "ink", "x": 1142.1, "y": 175.6, "w": 63.9, "h": 24.0, "lines": ["Not done"], "al": "l"},
-{"t": "You said yes", "style": "read-strong", "color": "ink", "x": 252.0, "y": 369.2, "w": 360.4, "h": 24.0, "lines": ["You said yes"], "al": "l"},
-{"t": "To this order only", "style": "ui", "color": "faded", "x": 252.0, "y": 397.2, "w": 290, "h": 20.0, "lines": ["To this order only"], "al": "l"},
-{"t": "Today, 13:51:44", "style": "mono-small", "color": "faded", "x": 252.0, "y": 421.2, "w": 104.4, "h": 17.5, "lines": ["Today, 13:51:44"], "al": "l"},
-{"t": "Decurrent sent it", "style": "read-strong", "color": "ink", "x": 626.4, "y": 369.2, "w": 323.0, "h": 24.0, "lines": ["Decurrent sent it"], "al": "l"},
-{"t": "Once, after checking it again", "style": "ui", "color": "faded", "x": 626.4, "y": 397.2, "w": 290, "h": 20.0, "lines": ["Once, after checking it again"], "al": "l"},
-{"t": "Today, 13:51:46", "style": "mono-small", "color": "faded", "x": 626.4, "y": 421.2, "w": 104.4, "h": 17.5, "lines": ["Today, 13:51:46"], "al": "l"},
-{"t": "It isn’t in the ERP", "style": "read-strong", "color": "ink", "x": 963.4, "y": 369.2, "w": 210.6, "h": 24.0, "lines": ["It isn’t in the ERP"], "al": "l"},
-{"t": "Checked four times, and nothing is on its way", "style": "ui", "color": "faded", "x": 963.4, "y": 397.2, "w": 204.6, "h": 40.0, "lines": ["Checked four times, and nothing is", "on its way"], "al": "l"},
-{"t": "Today, 14:22:16", "style": "mono-small", "color": "faded", "x": 963.4, "y": 441.3, "w": 104.4, "h": 17.5, "lines": ["Today, 14:22:16"], "al": "l"},
-{"t": "What", "style": "read", "color": "faded", "x": 252.0, "y": 554.8, "w": 158, "h": 24.0, "lines": ["What"], "al": "l"},
-{"t": "1,200 of part V-204, DN50 valve", "style": "read-strong", "color": "ink", "x": 422.0, "y": 554.8, "w": 340, "h": 24.0, "lines": ["1,200 of part V-204, DN50 valve"], "al": "l"},
-{"t": "What changed", "style": "read", "color": "faded", "x": 252.0, "y": 602.8, "w": 158, "h": 24.0, "lines": ["What changed"], "al": "l"},
-{"t": "Nothing", "style": "read-strong", "color": "ink", "x": 422.0, "y": 602.8, "w": 340, "h": 24.0, "lines": ["Nothing"], "al": "l"},
-{"t": "Asked for by", "style": "read", "color": "faded", "x": 252.0, "y": 650.8, "w": 158, "h": 24.0, "lines": ["Asked for by"], "al": "l"},
-{"t": "Procurement agent, for you", "style": "read-strong", "color": "ink", "x": 422.0, "y": 650.8, "w": 340, "h": 24.0, "lines": ["Procurement agent, for you"], "al": "l"},
-{"t": "Keep a copy", "style": "title", "color": "ink", "x": 892.0, "y": 542.8, "w": 88.9, "h": 22.9, "lines": ["Keep a copy"], "al": "l"},
-{"t": "Anyone can check it, and it doesn’t show your details.", "style": "ui", "color": "faded", "x": 892.0, "y": 577.7, "w": 296, "h": 40.0, "lines": ["Anyone can check it, and it doesn’t show your", "details."], "al": "l"},
-{"t": "Download the receipt", "style": "ui-strong", "color": "ink", "x": 906.0, "y": 637.8, "w": 131.4, "h": 20.0, "lines": ["Download the receipt"], "al": "l"},
-{"t": "This wasn’t me", "style": "ui-strong", "color": "ink", "x": 906.0, "y": 683.8, "w": 90.2, "h": 20.0, "lines": ["This wasn’t me"], "al": "l"}
-]}
+{
+"screen": "person-receipt--not",
+"title": "person-receipt.it-didnt-happen-a-receipt",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist everywhere.activity-and-receipts person-receipt.order-1-200-valves-for-plant person-receipt.not-done person-receipt.you-said-yes person-receipt.to-this-order-only person-receipt.today-13-51-44 person-receipt.decurrent-sent-it person-receipt.once-after-checking-it-again person-receipt.today-13-51-46 person-receipt.it-isnt-in-the-erp person-receipt.checked-four-times-and-nothing-is person-receipt.today-14-22-16 person-receipt.what person-receipt.1-200-of-part-v-204 person-receipt.what-changed person-receipt.nothing person-receipt.asked-for-by person-receipt.procurement-agent-for-you person-receipt.keep-a-copy person-receipt.anyone-can-check-it-and-it person-receipt.download-the-receipt person-receipt.this-wasnt-me"
+}

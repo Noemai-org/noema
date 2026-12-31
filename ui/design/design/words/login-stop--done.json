@@ -1,16 +1,5 @@
-{"screen":"login-stop--done","w":1440,"h":900,"links":["web-home", "account-signin"],"words":[
-{"t": "Halden’s agents are pausing", "style": "display-s", "color": "ink", "x": 56, "y": 237.5, "w": 432, "h": 86.4, "lines": ["Halden’s agents are", "pausing"], "al": "l"},
-{"t": "Your stop arrived at 14:07:22. No new change can start.", "style": "read", "color": "faded", "x": 56, "y": 335.9, "w": 432, "h": 24.0, "lines": ["Your stop arrived at 14:07:22. No new change can start."], "al": "l"},
-{"t": "Still being settled", "style": "ui", "color": "faded", "x": 56, "y": 392.9, "w": 138, "h": 20.0, "lines": ["Still being settled"], "al": "l"},
-{"t": "3, all sent before your stop", "style": "ui", "color": "ink", "x": 206, "y": 392.9, "w": 282, "h": 20.0, "lines": ["3, all sent before your stop"], "al": "l"},
-{"t": "Waiting for a yes", "style": "ui", "color": "faded", "x": 56, "y": 435.0, "w": 138, "h": 20.0, "lines": ["Waiting for a yes"], "al": "l"},
-{"t": "2 cancelled", "style": "ui", "color": "ink", "x": 206, "y": 435.0, "w": 282, "h": 20.0, "lines": ["2 cancelled"], "al": "l"},
-{"t": "Ordered by", "style": "ui", "color": "faded", "x": 56, "y": 477.0, "w": 138, "h": 20.0, "lines": ["Ordered by"], "al": "l"},
-{"t": "Amara Oyelaran, with a security key", "style": "ui", "color": "ink", "x": 206, "y": 477.0, "w": 282, "h": 20.0, "lines": ["Amara Oyelaran, with a security key"], "al": "l"},
-{"t": "Told", "style": "ui", "color": "faded", "x": 56, "y": 519.0, "w": 138, "h": 20.0, "lines": ["Told"], "al": "l"},
-{"t": "4 security reviewers", "style": "ui", "color": "ink", "x": 206, "y": 519.0, "w": 282, "h": 20.0, "lines": ["4 security reviewers"], "al": "l"},
-{"t": "Reference", "style": "ui", "color": "faded", "x": 56, "y": 561.0, "w": 138, "h": 20.0, "lines": ["Reference"], "al": "l"},
-{"t": "STP-0419", "style": "ui", "color": "ink", "x": 206, "y": 561.0, "w": 282, "h": 20.0, "lines": ["STP-0419"], "al": "l"},
-{"t": "Sign in to follow them", "style": "web-button", "color": "ink", "x": 192.7, "y": 630.0, "w": 158.6, "h": 20.4, "lines": ["Sign in to follow them"], "al": "l"},
-{"t": "This page can only stop. It can’t start anything, or show you anything.", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 500, "h": 20.0, "lines": ["This page can only stop. It can’t start anything, or show you anything."], "al": "l"}
-]}
+{
+"screen": "login-stop--done",
+"title": "login-stop.stopped-emergency-stop",
+"words": "login-stop.haldens-agents-are-pausing login-stop.your-stop-arrived-at-14-07 login-stop.still-being-settled login-stop.3-all-sent-before-your-stop login-stop.waiting-for-a-yes login-stop.2-cancelled login-stop.ordered-by login-stop.amara-oyelaran-with-a-security-key login-stop.told login-stop.4-security-reviewers login-stop.reference login-stop.stp-0419 login-stop.sign-in-to-follow-them login-stop.this-page-can-only-stop-it"
+}

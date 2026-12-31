@@ -1,0 +1,5 @@
+/* The four typefaces, from public/fonts */
+@font-face { font-family: 'Special Gothic'; font-weight: 400; font-display: swap; src: url('../../public/fonts/special-gothic-400.woff2') format('woff2'); }
+@font-face { font-family: 'Special Gothic'; font-weight: 500; font-display: swap; src: url('../../public/fonts/special-gothic-500.woff2') format('woff2'); }
+@font-face { font-family: 'Special Gothic'; font-weight: 600; font-display: swap; src: url('../../public/fonts/special-gothic-600.woff2') format('woff2'); }
+@font-face { font-family: 'Sometype Mono'; font-weight: 500; font-display: swap; src: url('../../public/fonts/sometype-mono-500.woff2') format('woff2'); }

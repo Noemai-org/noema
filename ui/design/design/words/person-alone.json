@@ -1,23 +1,5 @@
-{"screen":"person-alone","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report"],"words":[
-{"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
-{"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
-{"t": "Your page", "style": "read", "color": "faded", "x": 538.0, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},
-{"t": "Done in your name", "style": "read", "color": "faded", "x": 635.1, "y": 25.0, "w": 125.8, "h": 24.0, "lines": ["Done in your name"], "al": "l"},
-{"t": "Your agents", "style": "read-strong", "color": "ink", "x": 790.8, "y": 25.0, "w": 82.4, "h": 24.0, "lines": ["Your agents"], "al": "l"},
-{"t": "Something wrong?", "style": "read", "color": "faded", "x": 903.2, "y": 25.0, "w": 126.6, "h": 24.0, "lines": ["Something wrong?"], "al": "l"},
-{"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
-{"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
-{"t": "Let Pocket Assistant change your desk without asking each time?", "style": "display-s", "color": "ink", "x": 440.0, "y": 162, "w": 560, "h": 86.4, "lines": ["Let Pocket Assistant change your", "desk without asking each time?"], "al": "l"},
-{"t": "You don’t have to. It can keep asking you.", "style": "read", "color": "faded", "x": 440.0, "y": 272.4, "w": 272.2, "h": 24.0, "lines": ["You don’t have to. It can keep asking you."], "al": "l"},
-{"t": "It could", "style": "read", "color": "faded", "x": 440.0, "y": 332.4, "w": 138, "h": 24.0, "lines": ["It could"], "al": "l"},
-{"t": "Change your desk and office number", "style": "read", "color": "ink", "x": 590.0, "y": 332.4, "w": 380, "h": 24.0, "lines": ["Change your desk and office number"], "al": "l"},
-{"t": "It couldn’t", "style": "read", "color": "faded", "x": 440.0, "y": 380.4, "w": 138, "h": 24.0, "lines": ["It couldn’t"], "al": "l"},
-{"t": "Change anything else about you", "style": "read", "color": "ink", "x": 590.0, "y": 380.4, "w": 380, "h": 24.0, "lines": ["Change anything else about you"], "al": "l"},
-{"t": "You’d find out", "style": "read", "color": "faded", "x": 440.0, "y": 428.4, "w": 138, "h": 24.0, "lines": ["You’d find out"], "al": "l"},
-{"t": "Afterwards, on your page", "style": "read", "color": "ink", "x": 590.0, "y": 428.4, "w": 380, "h": 24.0, "lines": ["Afterwards, on your page"], "al": "l"},
-{"t": "Until", "style": "read", "color": "faded", "x": 440.0, "y": 476.4, "w": 138, "h": 24.0, "lines": ["Until"], "al": "l"},
-{"t": "31 March, then it asks again", "style": "read", "color": "ink", "x": 590.0, "y": 476.4, "w": 380, "h": 24.0, "lines": ["31 March, then it asks again"], "al": "l"},
-{"t": "Keep asking me", "style": "web-button", "color": "ink", "x": 519.4, "y": 552.4, "w": 115.2, "h": 20.4, "lines": ["Keep asking me"], "al": "l"},
-{"t": "Sign in and allow it", "style": "web-button", "color": "ink", "x": 794.8, "y": 552.4, "w": 136.4, "h": 20.4, "lines": ["Sign in and allow it"], "al": "l"},
-{"t": "You can take this back at once, without signing in.", "style": "ui", "color": "faded", "x": 440.0, "y": 612.8, "w": 290.6, "h": 20.0, "lines": ["You can take this back at once, without signing in."], "al": "l"}
-]}
+{
+"screen": "person-alone",
+"title": "person-alone.act-without-asking",
+"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist person-alone.let-pocket-assistant-change-your-desk person-alone.you-dont-have-to-it-can person-alone.it-could person-alone.change-your-desk-and-office-number person-alone.it-couldnt person-alone.change-anything-else-about-you person-alone.the-most-it-could-do person-alone.two-changes-a-day-to-your person-alone.youd-find-out person-alone.afterwards-under-activity-and-receipts person-alone.until person-alone.31-march-then-it-asks-again person-alone.keep-asking-me person-alone.sign-in-and-allow-it person-alone.you-can-take-this-back-at"
+}

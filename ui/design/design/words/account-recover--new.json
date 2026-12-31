@@ -1,12 +1,5 @@
-{"screen":"account-recover--new","w":1440,"h":900,"links":["web-home", "account-recover--done", "login-stop"],"words":[
-{"t": "Choose a new password", "style": "display-s", "color": "ink", "x": 56, "y": 264.6, "w": 432, "h": 43.2, "lines": ["Choose a new password"], "al": "l"},
-{"t": "New password", "style": "ui-strong", "color": "ink", "x": 56, "y": 329.8, "w": 88.9, "h": 20.0, "lines": ["New password"], "al": "l"},
-{"t": "Make it long. We refuse one that has leaked anywhere else.", "style": "small", "color": "faded", "x": 56, "y": 356.8, "w": 432, "h": 18.2, "lines": ["Make it long. We refuse one that has leaked anywhere else."], "al": "l"},
-{"t": "••••••••••••", "style": "read", "color": "ink", "x": 70, "y": 393.0, "w": 66.6, "h": 24.0, "lines": ["••••••••••••"], "al": "l"},
-{"t": "The same again", "style": "ui-strong", "color": "ink", "x": 56, "y": 450.0, "w": 95.2, "h": 20.0, "lines": ["The same again"], "al": "l"},
-{"t": "••••••••••••", "style": "read", "color": "ink", "x": 70, "y": 488.0, "w": 66.6, "h": 24.0, "lines": ["••••••••••••"], "al": "l"},
-{"t": "Save it", "style": "web-button", "color": "white", "x": 247.0, "y": 561.0, "w": 49.9, "h": 20.4, "lines": ["Save it"], "al": "l"},
-{"t": "Saving it signs you out everywhere else.", "style": "ui", "color": "faded", "x": 56, "y": 619.4, "w": 233.4, "h": 20.0, "lines": ["Saving it signs you out everywhere else."], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-recover--new",
+"title": "account-recover.choose-a-new-one-forgotten-password",
+"words": "account-recover.choose-a-new-password account-recover.new-password account-recover.make-it-long-we-refuse-one account-recover.sign account-recover.the-same-again account-recover.sign account-recover.save-it account-recover.saving-it-signs-you-out-everywhere everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

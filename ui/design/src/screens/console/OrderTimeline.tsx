@@ -18,8 +18,37 @@ const place = (clock: string) => {
   return at((h - 13) * 60 + m + s / 60);
 };
 
-/** The valves order drawn against the clock, so the ten minutes of not knowing can be seen. */
+type Moment = { time?: string; what: string; where?: string; tone: "ink" | "line" | "amber" | "rust" | "red" | "green" };
+
+/** The same moments as a list, for a page too narrow to read a clock on. The design shows one or the other, never both. */
+function moments(settled: boolean): Moment[] {
+  const t = VALVES_ORDER.times;
+  return [
+    { time: t.asked, what: "Asks for the valves", where: "Agent", tone: "ink" },
+    { time: "13:47:03", what: "Decided in a second, then waited for a yes", where: "Decurrent", tone: "line" },
+    { time: t.saidYes, what: "Says yes", where: "Tomas", tone: "ink" },
+    { time: t.sent, what: "Sent once", where: "Decurrent to the ERP", tone: "ink" },
+    { time: t.markedUnknown, what: "Not known. Nothing is sent again", where: "Decurrent", tone: "amber" },
+    { time: t.firstRead, what: "First read: not there", where: "Decurrent reads the ERP", tone: "rust" },
+    ...(settled
+      ? [{ time: t.posted, what: "Posted", where: "ERP", tone: "ink" }, { time: t.secondRead, what: "Second read: found", where: "Decurrent reads the ERP", tone: "green" }] satisfies Moment[]
+      : [{ what: `Now, ${NOW.exact}`, tone: "red" }, { time: t.secondRead, what: "Reads again", where: "Decurrent reads the ERP", tone: "line" }] satisfies Moment[]),
+  ];
+}
+
 export function OrderTimeline({ settled }: { settled: boolean }) {
+  return (
+    <figure className="fig two dw960 tbl-box" style={{ ["--w" as string]: `${WIDTH}px` }}>
+      <div className="fig-wide"><Clock settled={settled} /></div>
+      <div className="fig-narrow" data-again>
+        <ol className="nline">{moments(settled).map((m) => <li key={m.what} className={`n-${m.tone}`}>{m.time ? <span className="mono-small">{m.time}</span> : null}<strong>{m.what}</strong>{m.where ? <span>{m.where}</span> : null}</li>)}</ol>
+      </div>
+    </figure>
+  );
+}
+
+/** The valves order drawn against the clock, so the ten minutes of not knowing can be seen. */
+function Clock({ settled }: { settled: boolean }) {
   const t = VALVES_ORDER.times;
   const [asked, yes, sent, unknown, posted, first, second, now] = [t.asked, t.saidYes, t.sent, t.markedUnknown, t.posted, t.firstRead, t.secondRead, NOW.exact].map(place) as [number, number, number, number, number, number, number, number];
   const barEnd = settled ? second : now;
@@ -27,7 +56,7 @@ export function OrderTimeline({ settled }: { settled: boolean }) {
   const line = (d: string, tone: Color, width: number, dash?: string) => <path d={d} fill="none" stroke={color(tone)} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} />;
   const dot = (x: number, y: number) => <circle cx={x} cy={y} r={5} fill={color("ink")} stroke={color("white")} strokeWidth={2} />;
   return (
-    <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={settled ? "The same action, to scale. Sent once at 13:51:46, not known for ten minutes, found on the second read at 14:02:16." : "The same action, to scale. Sent once at 13:51:46 and not known since. The next read is at 14:02:16."}>
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={settled ? "The same action, to scale. Sent once at 13:51:46, not known for ten minutes, found on the second read at 14:02:16." : "The same action, to scale. Sent once at 13:51:46 and not known since. The next read is at 14:02:16."}>
       {LANES.map(([name, y]) => <g key={name}><SvgText x={0} y={y - 10} look="ui-strong">{name}</SvgText><rect x={LEFT} y={y} width={WIDTH - LEFT} height={1} fill={color("line")} /></g>)}
       {minutes.map((m) => (
         <g key={m}>

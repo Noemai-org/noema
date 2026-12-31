@@ -1,18 +1,5 @@
-{"screen":"account-signup","w":1440,"h":900,"links":["web-home", "account-verify", "account-signin", "login-stop"],"words":[
-{"t": "Create a workspace", "style": "display-s", "color": "ink", "x": 56, "y": 199.1, "w": 432, "h": 43.2, "lines": ["Create a workspace"], "al": "l"},
-{"t": "For the team at your organisation who’ll run its agents.", "style": "read", "color": "faded", "x": 56, "y": 254.2, "w": 432, "h": 24.0, "lines": ["For the team at your organisation who’ll run its agents."], "al": "l"},
-{"t": "Your name", "style": "ui-strong", "color": "ink", "x": 56, "y": 300.2, "w": 64.6, "h": 20.0, "lines": ["Your name"], "al": "l"},
-{"t": " ", "style": "read", "color": "stone", "x": 70, "y": 338.3, "w": 3.5, "h": 24.0, "lines": [" "], "al": "l"},
-{"t": "Organisation", "style": "ui-strong", "color": "ink", "x": 281, "y": 300.2, "w": 79.2, "h": 20.0, "lines": ["Organisation"], "al": "l"},
-{"t": " ", "style": "read", "color": "stone", "x": 295, "y": 338.3, "w": 3.5, "h": 24.0, "lines": [" "], "al": "l"},
-{"t": "Work email", "style": "ui-strong", "color": "ink", "x": 56, "y": 395.3, "w": 68.6, "h": 20.0, "lines": ["Work email"], "al": "l"},
-{"t": "you@company.com", "style": "read", "color": "stone", "x": 70, "y": 433.3, "w": 131.8, "h": 24.0, "lines": ["you@company.com"], "al": "l"},
-{"t": "Password", "style": "ui-strong", "color": "ink", "x": 56, "y": 490.3, "w": 59.6, "h": 20.0, "lines": ["Password"], "al": "l"},
-{"t": "Make it long. We refuse one that has leaked anywhere else.", "style": "small", "color": "faded", "x": 56, "y": 517.3, "w": 432, "h": 18.2, "lines": ["Make it long. We refuse one that has leaked anywhere else."], "al": "l"},
-{"t": " ", "style": "read", "color": "stone", "x": 70, "y": 553.5, "w": 3.5, "h": 24.0, "lines": [" "], "al": "l"},
-{"t": "Create it", "style": "web-button", "color": "white", "x": 240.0, "y": 626.5, "w": 64.0, "h": 20.4, "lines": ["Create it"], "al": "l"},
-{"t": "Have an account?", "style": "ui", "color": "faded", "x": 56, "y": 684.9, "w": 106.0, "h": 20.0, "lines": ["Have an account?"], "al": "l"},
-{"t": "Sign in", "style": "ui-strong", "color": "ink", "x": 170.0, "y": 684.9, "w": 41.3, "h": 20.0, "lines": ["Sign in"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-signup",
+"title": "account-signup.create-an-account",
+"words": "account-signup.create-a-workspace account-signup.for-the-team-at-your-organisation account-signup.your-name account-signup.organisation account-signup.work-email account-signup.you-company-com account-signup.password account-signup.make-it-long-we-refuse-one account-signup.create-it account-signup.have-an-account account-signup.sign-in everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

@@ -1,7 +1,0 @@
-.page { display: grid; gap: 26px; justify-items: start; }
-.page > header, .page > section { width: 100%; }
-.state { display: flex; align-items: center; gap: 16px; }
-.record { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
-.rail { display: grid; gap: 26px; width: 316px; }
-.group { display: grid; gap: 6px; justify-items: start; }
-.group dl { width: 100%; }

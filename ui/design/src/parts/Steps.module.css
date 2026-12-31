@@ -1,8 +1,0 @@
-.step { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 6px 0 20px; border-bottom: 1px solid var(--hair); position: relative; }
-.step::before { content: ""; position: absolute; left: 0; top: 0; bottom: -1px; width: 4px; background: var(--bar); }
-.tall { height: 62px; }
-.time { width: 74px; flex: none; }
-.name { width: 100px; flex: none; }
-.what { flex: 1; min-width: 0; }
-.by { width: 126px; flex: none; text-align: right; }
-.rest { display: flex; align-items: center; min-height: 48px; padding-left: 20px; }

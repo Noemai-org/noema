@@ -1,7 +1,5 @@
-{"screen":"account-recover--old","w":1440,"h":900,"links":["web-home", "account-recover", "login-stop"],"words":[
-{"t": "That link can’t be used", "style": "display-s", "color": "ink", "x": 56, "y": 375.2, "w": 432, "h": 43.2, "lines": ["That link can’t be used"], "al": "l"},
-{"t": "It ran out, or it has been used already.", "style": "read", "color": "faded", "x": 56, "y": 430.4, "w": 432, "h": 24.0, "lines": ["It ran out, or it has been used already."], "al": "l"},
-{"t": "Send a new one", "style": "web-button", "color": "white", "x": 214.5, "y": 492.4, "w": 114.9, "h": 20.4, "lines": ["Send a new one"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-recover--old",
+"title": "account-recover.link-ended-forgotten-password",
+"words": "account-recover.that-link-cant-be-used account-recover.it-ran-out-or-it-has account-recover.send-a-new-one everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

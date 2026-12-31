@@ -1,6 +1,6 @@
 # What the rules ask of every screen
 
-The founder and the Architect settled these points on 30 and 31 December 2026. The screens in this folder were redrawn on 31 December to follow them, so the pictures, the layouts, the words and this page now say the same thing. If you find a place where they don't, this page wins: say where it is.
+The founder and the Architect settled these points on 30 and 31 December 2026. The screens in this folder were redrawn on 31 December to follow them, so the pages, the words and this page now say the same thing. If you find a place where they don't, this page wins: say where it is.
 
 Each point counts for good once its decision record is committed. Read the committed record and the product design beside it first. If they say something else, they win over this page.
 
@@ -11,12 +11,16 @@ Each point counts for good once its decision record is committed. Read the commi
 | Rule | What it means |
 | --- | --- |
 | **No SYNTHETIC badge, label or word, on any screen** | Fixtures, tests, benchmark output and documents keep their labels. This replaces the badge that REQ-UI-005 asks for, once the record is committed |
-| **The environment** | The console's menu says "Sandbox" under the company's name, and nothing more. The backend sends the environment's name |
+| **Decurrent on every screen** | The logo and the name are at the top of every page, message and receipt, and in every page title, with the surface's name beside the logo: Console, Sandbox, Developer, Account, or the company's own name on the person's page. The logo comes from `public/logo` and is never redrawn |
+| **The environment** | No label beside the company's name. The sandbox is told apart by its own address and its name |
+| **Every size** | One page that fits a phone, a tablet, a laptop and a wide screen: `11-every-size.md` |
 | **Four outcomes** | EXECUTE, REFUSE, HOLD or HANDOFF, beside the state. A hold also says why, and whether to repeat the action |
 | **Long numbers** | No text holds five digits in a row, and a space or a dash doesn't break the run. Amounts, dates and times come from their own fields. An order number arrives masked, as "•• 8842" |
 | **People** | "You", or a masked reference. The names drawn are examples |
 | **Roles** | Three: ops, approver, audit. The screens say Operations, Approver and Audit. A view changes what someone sees first, and never what they can do |
 | **Modes** | One for each action in a system, never one for an agent |
+| **Kinds of agent** | Workforce, Personal or Shared, on every agent's page. A kind only sets limits. It never gives an agent anything |
+| **Publishers** | Whoever makes an agent is its publisher. A publisher is unreviewed, approved, restricted or blocked |
 | **No access** | One answer for no access, wrong company and not found, the same on every surface: "There's nothing here for you to open". It names nobody |
 | **Words** | For our own work, don't write ticket, case, complaint, investigation, resolution, queue, unresolved or customer. Say waiting on people, held, handoff, person, principal, action, target, authority, evidence, effect |
 
@@ -78,13 +82,23 @@ There are two kinds of people, and they never share a way in.
 - **Times and limits,** such as how long a code lasts, are the founder's to set. Read them from settings, and have no value in the code.
 - **The emergency stop** opens while signed out and doesn't depend on any sign-in.
 
-## On a phone
+## The three kinds of agent
 
-The stop, starting again, signing in again, the approvals, the emergency stop and one request on the person's page are drawn at 390 wide. The press that matters stays at the bottom. No and Yes stay the same size. `06-not-designed.md` has proposals for the rest.
+| | Works for | Whose authority | What its page has to show |
+| --- | --- | --- | --- |
+| **Workforce** | Staff, or a service identity | That person's or that identity's | A named owner and a backup. When the owner's access ends, it stops acting alone at once |
+| **Personal** | One person who connected it | That person's | The ceiling the company set. A person can make it tighter and never wider. The company can't see or manage a person's own agent |
+| **Shared** | Many people, one at a time | Whoever is present | The attestation service, the independence test, and the six questions for each action |
+
+**The six questions,** each with its own answer, never folded into one: who is this, are they here now, what may they do, what have they agreed to, do they want this exact change, and what does the company permit. A person being there never means that they agreed. A Shared agent acts alone only when all six are answered.
+
+## On every size
+
+One page for each screen, at every width. The logo, the stop and the one decision of a page are always within reach, and No and Yes stay the same size. `11-every-size.md` has the rules and the widths.
 
 ## Built to be changed
 
-The founder asked for the words and the look to be easy to change later. So keep three things apart: the words of a surface in one file, the look in the values of `src/styles`, and what a screen does in code that draws nothing. `CLAUDE.md` says how.
+The founder asked for the words and the look to be easy to change later. So four things stay apart: what a screen does, the parts, the values, and the words. `12-changing-the-design.md` says where each one is, how to change it, and what a new look may not change.
 
 ## This folder and the product
 

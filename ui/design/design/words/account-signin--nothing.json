@@ -1,9 +1,5 @@
-{"screen":"account-signin--nothing","w":1440,"h":900,"links":["web-home", "account-signin", "account-signup", "login-stop"],"words":[
-{"t": "There’s nothing here for you to open", "style": "display-s", "color": "ink", "x": 56, "y": 306.6, "w": 432, "h": 86.4, "lines": ["There’s nothing here for", "you to open"], "al": "l"},
-{"t": "You’re signed in, but this account doesn’t open anything here. We give the same answer whatever the reason.", "style": "read", "color": "faded", "x": 56, "y": 405.0, "w": 432, "h": 48.0, "lines": ["You’re signed in, but this account doesn’t open anything here.", "We give the same answer whatever the reason."], "al": "l"},
-{"t": "If you expected something, ask whoever invited you to send a new invitation.", "style": "read", "color": "ink", "x": 56, "y": 475.0, "w": 432, "h": 48.0, "lines": ["If you expected something, ask whoever invited you to send a", "new invitation."], "al": "l"},
-{"t": "Use another account", "style": "web-button", "color": "white", "x": 82.0, "y": 561.0, "w": 153.0, "h": 20.4, "lines": ["Use another account"], "al": "l"},
-{"t": "Create a workspace", "style": "web-button", "color": "ink", "x": 299.0, "y": 561.0, "w": 146.1, "h": 20.4, "lines": ["Create a workspace"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-signin--nothing",
+"title": "account-signin.nothing-to-open-sign-in",
+"words": "account-signin.theres-nothing-here-for-you-to account-signin.youre-signed-in-but-this-account account-signin.if-you-expected-something-ask-whoever account-signin.use-another-account account-signin.create-a-workspace everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

@@ -1,6 +1,0 @@
-{"screen":"console-approvals--phoneempty","w":390,"h":844,"links":["console-home", "console-stop--phone"],"words":[
-{"t": "Running", "style": "small-strong", "color": "ink", "x": 232.5, "y": 22.9, "w": 47.1, "h": 18.2, "lines": ["Running"], "al": "l"},
-{"t": "Stop", "style": "ui-strong", "color": "white", "x": 327.6, "y": 22.0, "w": 29.4, "h": 20.0, "lines": ["Stop"], "al": "l"},
-{"t": "Nothing is waiting for you", "style": "heading", "color": "ink", "x": 20, "y": 88, "w": 350, "h": 31.7, "lines": ["Nothing is waiting for you"], "al": "l"},
-{"t": "When something needs your yes, Halden Group sends you a message. It says that something is waiting, and never what it is.", "style": "read", "color": "faded", "x": 20, "y": 139.7, "w": 350, "h": 72.0, "lines": ["When something needs your yes, Halden Group", "sends you a message. It says that something is", "waiting, and never what it is."], "al": "l"}
-]}

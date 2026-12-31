@@ -1,18 +1,5 @@
-{"screen":"account-signup--invited","w":1440,"h":900,"links":["web-home", "account-second--setup", "login-stop"],"words":[
-{"t": "Marta Wilk invited you to Halden Group", "style": "display-s", "color": "ink", "x": 56, "y": 174.9, "w": 432, "h": 86.4, "lines": ["Marta Wilk invited you to", "Halden Group"], "al": "l"},
-{"t": "Choose a password and the account is yours.", "style": "read", "color": "faded", "x": 56, "y": 273.3, "w": 432, "h": 24.0, "lines": ["Choose a password and the account is yours."], "al": "l"},
-{"t": "Your role", "style": "ui", "color": "faded", "x": 56, "y": 329.3, "w": 108, "h": 20.0, "lines": ["Your role"], "al": "l"},
-{"t": "Approver", "style": "ui", "color": "ink", "x": 176, "y": 329.3, "w": 312, "h": 20.0, "lines": ["Approver"], "al": "l"},
-{"t": "You can", "style": "ui", "color": "faded", "x": 56, "y": 369.4, "w": 108, "h": 20.0, "lines": ["You can"], "al": "l"},
-{"t": "Answer what’s named for you", "style": "ui", "color": "ink", "x": 176, "y": 369.4, "w": 312, "h": 20.0, "lines": ["Answer what’s named for you"], "al": "l"},
-{"t": "You can’t", "style": "ui", "color": "faded", "x": 56, "y": 409.4, "w": 108, "h": 20.0, "lines": ["You can’t"], "al": "l"},
-{"t": "Change limits, or approve your own requests", "style": "ui", "color": "ink", "x": 176, "y": 409.4, "w": 312, "h": 20.0, "lines": ["Change limits, or approve your own requests"], "al": "l"},
-{"t": "Work email", "style": "ui-strong", "color": "ink", "x": 56, "y": 461.4, "w": 68.6, "h": 20.0, "lines": ["Work email"], "al": "l"},
-{"t": "ines@halden.example", "style": "read", "color": "ink", "x": 70, "y": 499.4, "w": 145.2, "h": 24.0, "lines": ["ines@halden.example"], "al": "l"},
-{"t": "Password", "style": "ui-strong", "color": "ink", "x": 56, "y": 556.4, "w": 59.6, "h": 20.0, "lines": ["Password"], "al": "l"},
-{"t": "Make it long. We refuse one that has leaked anywhere else.", "style": "small", "color": "faded", "x": 56, "y": 583.4, "w": 432, "h": 18.2, "lines": ["Make it long. We refuse one that has leaked anywhere else."], "al": "l"},
-{"t": " ", "style": "read", "color": "stone", "x": 70, "y": 619.6, "w": 3.5, "h": 24.0, "lines": [" "], "al": "l"},
-{"t": "Create my account", "style": "web-button", "color": "white", "x": 202.3, "y": 692.6, "w": 139.4, "h": 20.4, "lines": ["Create my account"], "al": "l"},
-{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
-{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
-]}
+{
+"screen": "account-signup--invited",
+"title": "account-signup.you-were-invited-create-an-account",
+"words": "account-signup.marta-wilk-invited-you-to-halden account-signup.choose-a-password-and-the-account account-signup.your-role account-signup.approver account-signup.you-can account-signup.answer-whats-named-for-you account-signup.you-cant account-signup.change-limits-or-approve-your-own account-signup.work-email account-signup.ines-halden-example account-signup.password account-signup.make-it-long-we-refuse-one account-signup.create-my-account everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}

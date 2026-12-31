@@ -1,20 +1,5 @@
-{"screen":"sandbox-home--down","w":1440,"h":900,"links":["web-home", "start-pick", "sandbox-home", "sandbox-run", "sandbox-break", "sandbox-logs", "sandbox-keys", "docs-home", "console-home"],"words":[
-{"t": "Halden Group", "style": "ui-strong", "color": "ink", "x": 209.5, "y": 22.0, "w": 84.6, "h": 20.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Sandbox", "style": "small", "color": "rust", "x": 302.1, "y": 22.9, "w": 48.1, "h": 18.2, "lines": ["Sandbox"], "al": "l"},
-{"t": "Sandbox", "style": "ui-strong", "color": "ink", "x": 617.3, "y": 23.0, "w": 53.7, "h": 20.0, "lines": ["Sandbox"], "al": "l"},
-{"t": "Run an action", "style": "ui", "color": "faded", "x": 699.0, "y": 23.0, "w": 81.1, "h": 20.0, "lines": ["Run an action"], "al": "l"},
-{"t": "Break it", "style": "ui", "color": "faded", "x": 808.1, "y": 23.0, "w": 45.2, "h": 20.0, "lines": ["Break it"], "al": "l"},
-{"t": "Requests", "style": "ui", "color": "faded", "x": 881.3, "y": 23.0, "w": 55.3, "h": 20.0, "lines": ["Requests"], "al": "l"},
-{"t": "Keys", "style": "ui", "color": "faded", "x": 964.6, "y": 23.0, "w": 27.9, "h": 20.0, "lines": ["Keys"], "al": "l"},
-{"t": "Docs", "style": "ui-strong", "color": "ink", "x": 1236.5, "y": 22.0, "w": 31.3, "h": 20.0, "lines": ["Docs"], "al": "l"},
-{"t": "Console", "style": "ui-strong", "color": "ink", "x": 1289.8, "y": 22.0, "w": 50.2, "h": 20.0, "lines": ["Console"], "al": "l"},
-{"t": "BA", "style": "small-strong", "color": "rust-dark", "x": 1368.5, "y": 22.9, "w": 16.9, "h": 18.2, "lines": ["BA"], "al": "l"},
-{"t": "The hosted sandbox isn’t answering", "style": "display-s", "color": "ink", "x": 48, "y": 108.0, "w": 565.6, "h": 43.2, "lines": ["The hosted sandbox isn’t answering"], "al": "l"},
-{"t": "It’s our side, not your code. The one on your own machine still works.", "style": "read", "color": "faded", "x": 48, "y": 159.2, "w": 820, "h": 24.0, "lines": ["It’s our side, not your code. The one on your own machine still works."], "al": "l"},
-{"t": "Try again", "style": "ui-strong", "color": "white", "x": 1322.8, "y": 155.2, "w": 55.2, "h": 20.0, "lines": ["Try again"], "al": "l"},
-{"t": "Run it on your own machine", "style": "small", "color": "faded", "x": 68, "y": 220.2, "w": 151.8, "h": 18.2, "lines": ["Run it on your own machine"], "al": "l"},
-{"t": "Copy", "style": "small-strong", "color": "ink", "x": 1342.1, "y": 220.2, "w": 29.9, "h": 18.2, "lines": ["Copy"], "al": "l"},
-{"t": "$ ", "style": "code", "color": "faded", "x": 68, "y": 263.4, "w": 15.7, "h": 22.3, "lines": ["$ "], "al": "l"},
-{"t": "decurrent sandbox start --local", "style": "code", "color": "ink", "x": 83.7, "y": 263.4, "w": 242.7, "h": 22.3, "lines": ["decurrent sandbox start --local"], "al": "l"},
-{"t": "Halden Group is running on this machine", "style": "code", "color": "faded", "x": 68, "y": 285.7, "w": 305.4, "h": 22.3, "lines": ["Halden Group is running on this machine"], "al": "l"}
-]}
+{
+"screen": "sandbox-home--down",
+"title": "sandbox-home.unavailable-your-sandbox",
+"words": "everywhere.sandbox everywhere.halden-group everywhere.sandbox everywhere.run-an-action everywhere.scenarios everywhere.break-it everywhere.requests everywhere.keys everywhere.docs everywhere.console sandbox-home.the-hosted-sandbox-isnt-answering sandbox-home.its-our-side-not-your-code sandbox-home.try-again sandbox-home.run-it-on-your-own-machine sandbox-home.copy sandbox-home.sign sandbox-home.decurrent-sandbox-start-local sandbox-home.halden-group-is-running-on-this"
+}

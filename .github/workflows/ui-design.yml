@@ -1,5 +1,5 @@
 # The console design's own check (UI-08). ui/design/ is a reference the product never imports, so ui.yml and ui-console.yml skip it and this light job answers for it: its types, and
-# every word of the screens that are built there (`npm run words`, no browser). No secret, no Environment, no Docker, no database. `npm run compare` needs a browser and is run by a person.
+# every word of the screens that are built there (`npm run words`), and that every page fits a phone, a tablet, a laptop and a wide screen (`npm run fit`, in a real browser, on the static pages in design/pages). No secret, no Environment, no Docker, no database. `npm run compare` is run by a person.
 name: ui-design
 on:
   pull_request:
@@ -13,6 +13,7 @@ permissions:
 jobs:
   ui-design:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -32,5 +33,8 @@ jobs:
           npm ci --ignore-scripts
           npm run types
           npm run words -- built
+          npm run copy -- --check
+          npx playwright install --with-deps chromium
+          npm run fit
       - if: steps.changed.outputs.run != 'true'
         run: echo "no design change; nothing to check"
