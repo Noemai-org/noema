@@ -64,7 +64,7 @@ Source: the published 1.0 spec, `content/versions/1.0/spec.mdx` of the protocol'
 Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4. This is an [OPEN] entry, not a silent change; the safer default (required) stands.
 
 ## Tests and status of this slice
-- Contracts only: 5 schemas, 20 fixtures, validator all PASS, 1194 contract tests OK, `go build` OK.
+- Contracts only: 5 schemas, 31 fixtures (10 valid, 21 invalid), validator all PASS, 1194 contract tests OK, `go build` OK.
 - Not built: Mode 1 server, Mode 2 validation, consent screen, login-to-record, invitation handling, Record-first activation, operator list, Device Sign-In switch, E50 to E57. The red tests for these need CI as the runner.
 
 ## Pre-work for the next agent
