@@ -274,3 +274,13 @@ The second kind named here before, a later step refused before the policy, is re
 ## Pre-work for the next agent
 - Next: decision-record.v5 reading enums.v7 (copy the pattern of d3a778e64); then the Trust gate.
 - Do not touch: enums.v1 to v6 (pinned).
+
+# Session 2026-12-31 18:00 WAT · TRU-14 (decision-record.v5)
+
+## Session summary
+- What changed: new `decision-record.v5.json` = v4 with the major 5 and every enums reference on `enums.v7.json`, so a record may carry CAPABILITY_NOT_ENABLED (ESCALATE) and SECURITY_SIGNAL. Fixtures (v4's, moved to 5.x, plus one for the new reason and a major-4 refusal), inventory row and note, `decision-record.v4` excused in `legacy-versions.json` and `LEGACY.md`, regenerated models, shape-refusal table. Stacked on the enums.v7 PR.
+- Tests: `tools/contracts/test_decision_record_v5.py` (REQ-TRU-001, REQ-TRU-010): v4 pinned by hash, v5 is v4 plus the major and the enums version only, v5 accepts the two reasons and v4 refuses them, v5 refuses a 4.x record and an unknown word. Red first (5 failures), green after. Hand mutants run, both fail: the version pattern left at 4; one enums reference left at v6. Whole `tools/contracts` suite passes (1204, 1 skipped).
+- Not done: the signing label of a v5 record (`grants/record_v4.go` signs v4 under its own label; a v5 label is the next PR), the Trust change that records the two reasons.
+
+## Pre-work for the next agent
+- Next: sign and verify a v5 record (a new label, as v4 had), then the Trust gate for CAPABILITY_NOT_ENABLED (the tenant's capability-mode record).
