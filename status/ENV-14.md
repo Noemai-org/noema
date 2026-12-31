@@ -88,12 +88,12 @@ Instruction: the Architect's A2381, relayed: the Founder has removed Tushe. It i
 
 ### The tag instruction for the Founder
 
-The PERD names it (PERD milestone M1): tag `contracts-v1.0.0`. No tag exists. The last commit that changed `contracts/` is `49b9a783dfb99d107f66d652ba5ad91c3150f5ac` (noema#1952), and all 33 checks on it read success. Run, from a clone with write access, after confirming nothing newer has changed `contracts/` (`git log origin/main -1 -- contracts` must print that SHA):
+The PERD names it (PERD milestone M1): tag `contracts-v1.0.0`. No tag exists. On 31 Dec 2026 the last commit on `main` that changed `contracts/` is `463fd389a58ad97b9c3dc968c80bfa6bdfc711bc` (it was `49b9a783dfb9…`, noema#1952, when this was first written, with 33 checks success; newer contract changes have merged since). BO1 has NOT read the checks at `463fd389a`: read them before tagging. Run, from a clone with write access, after confirming nothing newer has changed `contracts/` (`git log origin/main -1 -- contracts` must print that SHA):
 
 ```bash
 git fetch origin main
 git log origin/main -1 --format=%H -- contracts
-git tag -a contracts-v1.0.0 49b9a783dfb99d107f66d652ba5ad91c3150f5ac -m "contracts v1.0.0 (G0-N, M1): frozen at 49b9a783dfb99d107f66d652ba5ad91c3150f5ac"
+git tag -a contracts-v1.0.0 463fd389a58ad97b9c3dc968c80bfa6bdfc711bc -m "contracts v1.0.0 (G0-N, M1): frozen at 463fd389a58ad97b9c3dc968c80bfa6bdfc711bc"
 git push origin contracts-v1.0.0
 ```
 
