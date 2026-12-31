@@ -38,7 +38,7 @@ export function PartsBook() {
       <Block title="Notices">{NOTICES.map((kind) => <Notice key={kind} kind={kind} title={`A ${kind} notice`} text="One sentence that says what it means and what to do." acts={<Button>Open it</Button>} width={1144} />)}</Block>
       <Block title="Fields and choices">
         <div style={{ ...wrap, alignItems: "flex-start", gap: 24 }}>
-          <Field label="Order number" name="a" value="4500 8842" width={260} />
+          <Field label="Order number" name="a" value="•• 8842" width={260} />
           <Field label="Why" name="b" placeholder="What you checked" hint="Kept with the record" optional width={260} />
           <Field label="Owner" name="c" value="Kofi Mensah" error="Kofi’s access ends on Friday. Choose someone who’s staying." width={260} />
           <Field label="Maker" name="d" options={["Tallow Works", "Fenn Labs"]} width={260} />

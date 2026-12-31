@@ -1,8 +1,8 @@
 # The build order
 
-Nine pieces, one at a time. Each ends with working screens and a look at the pictures. "Done" is the list in `CLAUDE.md`. Read `docs/09-beside-the-system.md` first. No piece starts until its "Settle these first" list is answered and the piece has a task ID.
+Nine pieces. The surfaces are built together, by different people: pieces 2 to 6, 7, 8 and 9 don't wait for each other. All of them wait for piece 1, the shared parts. Each ends with working screens and a look at the pictures. "Done" is the list in `CLAUDE.md`. Read `docs/09-beside-the-system.md` first. A piece needs a task ID before it starts.
 
-The pieces are an order for the screens, not a task board. The board, the task cards and the plan are the repository's own. Pieces 7, 8 and 9 have the least behind them today: `docs/07-contracts.md` says what.
+The pieces are an order for the screens, not a task board. The board, the task cards and the plan are the repository's own. Pieces 7, 8 and 9 have the least behind them today: `docs/07-contracts.md` says what. In the others, a screen that waits for a new drawing is left out until it has one: `docs/10-what-the-rules-change.md` lists them.
 
 **This folder is a reference that runs, not the product.** It uses Vite and React Router so the parts can be seen and checked on their own. The console that ships is built the way `ui/` already builds, unless a ruling says otherwise.
 
@@ -112,7 +112,7 @@ This is for someone who never sees the console. It has its own frame, described 
 **Message:** `Do piece 8 from docs/04-build-order.md, then stop and show me the pictures.`
 
 **Done when**
-- Every sandbox page says the data is made up.
+- The pages say the data is made up where the drawing does, in its own words. No badge.
 - "The answer is lost" is a real path: the run ends unknown, then settles on a later read.
 - The private half of a key is never shown or sent. The page only shows the command that made it.
 

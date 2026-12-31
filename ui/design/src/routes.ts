@@ -325,7 +325,7 @@ export const PLACES = [
   { key: "actions", name: "Actions", icon: "request", to: url("console-actions"), pages: [
     { name: "All actions", to: url("console-actions") },
     { name: "Waiting for a yes", to: url("console-approvals"), count: COUNTS.waitingForAYes },
-    { name: "Unresolved", to: url("console-unresolved"), count: COUNTS.unresolved },
+    { name: "Held", to: url("console-unresolved"), count: COUNTS.unresolved },
   ] },
   { key: "agents", name: "Agents", icon: "agent", to: url("console-agents"), pages: [
     { name: "Agents", to: url("console-agents") },

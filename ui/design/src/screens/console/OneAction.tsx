@@ -19,7 +19,7 @@ export function OneAction() {
 }
 
 /** Only the valves order is drawn to scale: it is the one with a wait worth seeing. */
-const TO_SCALE = "ACT-20418";
+const TO_SCALE = "ACT-418";
 
 export function OneActionPage({ view }: { view: ActionView }) {
   return (

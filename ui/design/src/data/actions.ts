@@ -1,10 +1,10 @@
 // One action, in each of the six ways the design shows it. Made-up data, word for word from the design.
-// ACT-20418 is the valves order. It appears twice: while its result is unknown, and after the second read settles it.
+// ACT-418 is the valves order. It appears twice: while its result is unknown, and after the second read settles it.
 import type { ActionView } from "./types";
 
 export const ACTION_VIEWS = {
   unknown: {
-    id: "ACT-20418",
+    id: "ACT-418",
     title: "Raise a purchase order",
     summary: "1,200 valves for Plant 2. Asked for by the procurement agent, for Tomas Lindqvist.",
     state: "unknown",
@@ -19,7 +19,7 @@ export const ACTION_VIEWS = {
       { name: "Found in the ERP", under: "Our own read, on a separate account." },
     ],
     rows: [
-      { name: "Goods", cells: [{ words: "“1,200 valves”" }, { words: "1,200 of part 88-204, DN50 valve" }, { words: "" }] },
+      { name: "Goods", cells: [{ words: "“1,200 valves”" }, { words: "1,200 of part V-204, DN50 valve" }, { words: "" }] },
       { name: "For", cells: [{ words: "“Plant 2”" }, { words: "Plant 0002, Halden North" }, { words: "" }] },
       { name: "Supplier", cells: [{ words: "“the usual supplier”" }, { words: "Norde Valve, •• 2210, on contract" }, { words: "" }] },
       { name: "When", cells: [{ words: "“as soon as you can”" }, { words: "Sent 13:51:46" }, { words: "" }] },
@@ -65,7 +65,7 @@ export const ACTION_VIEWS = {
     ],
   },
   verified: {
-    id: "ACT-20418",
+    id: "ACT-418",
     title: "Raise a purchase order",
     summary: "1,200 valves for Plant 2. Asked for by the procurement agent, for Tomas Lindqvist.",
     state: "happened",
@@ -80,10 +80,10 @@ export const ACTION_VIEWS = {
       { name: "Found in the ERP", under: "Our own read, on a separate account." },
     ],
     rows: [
-      { name: "Goods", cells: [{ words: "“1,200 valves”" }, { words: "1,200 of part 88-204, DN50 valve" }, { words: "1,200 of part 88-204" }] },
+      { name: "Goods", cells: [{ words: "“1,200 valves”" }, { words: "1,200 of part V-204, DN50 valve" }, { words: "1,200 of part V-204" }] },
       { name: "For", cells: [{ words: "“Plant 2”" }, { words: "Plant 0002, Halden North" }, { words: "Plant 0002" }] },
       { name: "Supplier", cells: [{ words: "“the usual supplier”" }, { words: "Norde Valve, •• 2210, on contract" }, { words: "Norde Valve, •• 2210" }] },
-      { name: "When", cells: [{ words: "“as soon as you can”" }, { words: "Sent 13:51:46" }, { words: "Order 4500 8842, posted 13:58:40" }] },
+      { name: "When", cells: [{ words: "“as soon as you can”" }, { words: "Sent 13:51:46" }, { words: "Order •• 8842, posted 13:58:40" }] },
     ],
     gaps: [],
     steps: [
@@ -127,8 +127,8 @@ export const ACTION_VIEWS = {
     ],
   },
   didnot: {
-    id: "ACT-20427",
-    title: "Move order 4500 8817 to Plant 3",
+    id: "ACT-427",
+    title: "Move order •• 8817 to Plant 3",
     summary: "1,200 seals, due 8 January. Asked for by the planning agent, for Sade Bakare.",
     state: "did-not-happen",
     beside: "The ERP answered “OK” and changed nothing",
@@ -139,7 +139,7 @@ export const ACTION_VIEWS = {
       { name: "Found in the ERP", under: "Our own read, on a separate account." },
     ],
     rows: [
-      { name: "Order", cells: [{ words: "“the seals order”" }, { words: "4500 8817" }, { words: "4500 8817" }] },
+      { name: "Order", cells: [{ words: "“the seals order”" }, { words: "•• 8817" }, { words: "•• 8817" }] },
       { name: "Plant", cells: [{ words: "“move it to 3”" }, { words: "From 0002 to 0003" }, { words: "Still 0002", tone: "red" }] },
       { name: "Date", cells: [{ words: "“same date”" }, { words: "8 January, unchanged" }, { words: "8 January" }] },
       { name: "When", cells: [{ words: "" }, { words: "Sent 13:58:07" }, { words: "Read 13:58:09 and 14:00:09" }] },
@@ -148,7 +148,7 @@ export const ACTION_VIEWS = {
     steps: [
       { time: "13:55:20", name: "Request", what: "Taken in as data. It grants nothing.", by: "Planning agent", kind: "checked" },
       { time: "13:55:20", name: "Identity", what: "A registered agent, asking for Sade Bakare.", by: "Decurrent", kind: "checked" },
-      { time: "13:55:20", name: "Target", what: "One order matches, 4500 8817.", by: "Decurrent", kind: "checked" },
+      { time: "13:55:20", name: "Target", what: "One order matches, •• 8817.", by: "Decurrent", kind: "checked" },
       { time: "13:55:21", name: "Decision", what: "Under 5,000 units, and the planner has to agree.", by: "Policy, planning 4", kind: "checked" },
       { time: "13:58:05", name: "Confirm", what: "Sade saw the order and both plants, and said yes.", by: "Sade Bakare", kind: "checked" },
       { time: "13:58:06", name: "Grant", what: "One permission. Works once, runs out in two minutes.", by: "Decurrent", kind: "checked" },
@@ -176,7 +176,7 @@ export const ACTION_VIEWS = {
     ],
   },
   refused: {
-    id: "ACT-20409",
+    id: "ACT-409",
     title: "Remove 214 user accounts",
     summary: "One request for 214 people. Asked for by the IT service agent, for itself.",
     state: "refused",
@@ -223,7 +223,7 @@ export const ACTION_VIEWS = {
     ],
   },
   waiting: {
-    id: "ACT-20431",
+    id: "ACT-431",
     title: "Give Priya Raman read access",
     summary: "Claims Archive. Asked for by the IT service agent, for Daniel Osei.",
     state: "waiting",
@@ -268,7 +268,7 @@ export const ACTION_VIEWS = {
     ],
   },
   shadow: {
-    id: "ACT-20402",
+    id: "ACT-402",
     title: "Cancel a delivery slot",
     summary: "Dock 2, Thursday 07:00. Asked for by the planning agent, for itself.",
     state: "watched",

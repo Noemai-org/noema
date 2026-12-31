@@ -1,7 +1,7 @@
 // The made-up company every screen shows. One set of people, agents, systems and records, so a name,
 // a number or a time is the same wherever it appears. Import from here. Never retype one in a screen.
 
-export const COMPANY = { name: "Halden Group", environment: "Sandbox, made-up data", city: "Lagos" } as const;
+export const COMPANY = { name: "Halden Group", environment: "Sandbox", city: "Lagos" } as const;
 
 /** "Now" on the console is 14:01:40 on Tuesday 29 December 2026, in Lagos. */
 export const NOW = { day: "Tuesday 29 December", clock: "14:01", exact: "14:01:40" } as const;
@@ -44,13 +44,13 @@ export const SUPPLIERS = {
  * These are the only numbers and times for it.
  */
 export const VALVES_ORDER = {
-  action: "ACT-20418",
+  action: "ACT-418",
   proposal: "prop_7K2M",
   receipt: "7F2C 0941",
-  order: "4500 8842",
+  order: "•• 8842",
   supportCase: "CASE-0118",
   quantity: "1,200",
-  part: "88-204",
+  part: "V-204",
   item: "DN50 valve",
   plant: "Plant 0002, Halden North",
   supplier: SUPPLIERS.valve,

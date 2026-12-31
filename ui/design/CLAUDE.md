@@ -11,21 +11,26 @@ These rules hold for work that uses this design. They change nothing for the res
 ## Before any work
 
 0. Check that this is the newest version: the last commit to `ui/design` on `main`, and any open pull request that touches it. If a newer one exists, use that. If you can't tell, stop and ask.
-1. Have a task ID and a task card. No task covers the sandbox, the developer portal or the person's page yet. If yours doesn't name the screen, stop and ask.
-2. Read `docs/09-beside-the-system.md`: what must be settled before a line is written, and where the design and the contracts disagree.
+1. Have a task ID and a task card. The sandbox, the developer portal and the person's page are in scope, and their task IDs come with the decision record. If your card doesn't name the screen, stop and ask.
+2. Read `docs/10-what-the-rules-change.md`: where the rules win over the drawings, and which screens wait for a new drawing. Then `docs/09-beside-the-system.md`: what must be settled before a line is written.
 3. Read `docs/04-build-order.md` and find the piece you were asked for. Do that piece and no other.
 4. For each screen, look at `design/pictures/<state>`, then read `design/layouts/<state>.txt`. `design/routes.json` lists every state, its address and its parts.
 5. Read `docs/03-reading-a-layout.md` once in each session, and `docs/02-parts.md` before you write a new part.
 
 ## Rules for the design
 
-1. **Match the design.** Sizes, colours, type and spacing come from the layout file, never from judging a picture by eye. Don't improve, simplify or modernise anything.
-2. **Never invent words.** Every word on a screen is in `design/words/<state>.json`. Don't add a heading, tooltip, helper text or placeholder. The one exception is a label only a screen reader hears, which goes in `aria-label` or `.visually-hidden`.
+1. **Match the design,** except where `docs/10-what-the-rules-change.md` changes it. Sizes, colours, type and spacing come from the layout file, never from judging a picture by eye. Don't improve, simplify or modernise anything.
+2. **Never invent words.** Every word on a screen is in `design/words/<state>.json`, with the changes in `design/word-changes.json`. Don't add a heading, tooltip, helper text or placeholder. There are two exceptions: a label only a screen reader hears, which goes in `aria-label` or `.visually-hidden`, and a word that `docs/10-what-the-rules-change.md` gives.
 3. **Never invent facts.** No customers, numbers, certifications, results, names or promises. Where the design shows a rust outline that says what goes there, keep the outline.
 4. **Two names, kept apart.** The screens say Decurrent, as drawn. The code, folders, contracts, metrics, commits, branches and pull requests of this repository keep the name they have. Don't rename anything here, and don't use the new name outside this folder until a committed decision says so.
 5. **It is not a payment or fintech product.** Banking is one industry it serves. Don't bring the word "payment" into a screen that doesn't have it.
 6. **Show only what is known.** A result nobody has verified is "Sent, result unknown", never "done" and never "failed". Nothing on a screen changes to a good state because a request returned OK.
 7. **Real pages, not pictures.** Never put a file from `design/screens` or `design/pictures` on a page. Words are HTML text, tables are tables, buttons are buttons. Drawings are SVG with real text in them.
+8. **No SYNTHETIC badge, label or word on any screen.** Fixtures, tests and documents keep theirs.
+9. **One of four outcomes on every action:** EXECUTE, REFUSE, HOLD or HANDOFF, with the reason for a hold. The action itself shows the contract's nine stages. An action that was sent and not verified is HOLD, with the advice not to repeat it.
+10. **Nobody is assigned anything.** Don't build "Take it", a list of cases or a work queue, and don't use those words for our own work.
+11. **One answer** for no access, wrong organisation and not found. Never let a screen show which one it was.
+12. **Two ways in.** The company's team signs in with an account here. The person's page uses the company's own sign-in. `docs/10-what-the-rules-change.md` has the rest.
 
 ## Where code goes
 

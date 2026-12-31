@@ -75,6 +75,6 @@ A screen never reads a backend type. One file per kind of thing turns what the b
 ## Before a screen touches real data
 
 - **Yes and No become real acts.** On the made-up pages an answer is a link, so opening an address looks like a yes. With real data an answer is sent once, and the next page opens only from what came back. The same goes for stop, lift, block, settle and sign.
-- `Sandbox, made-up data` comes from the backend and not from the code. The `SYNTHETIC` badge that the present pages show has no place in this design yet. Ask where it goes.
+- The environment's name, `Sandbox`, comes from the backend and not from the code. No screen shows the `SYNTHETIC` badge that the present pages have: `10-what-the-rules-change.md`.
 - Masked numbers arrive masked.
 - An unreadable or half-finished answer shows what is missing. `console-home--partial` is the pattern.

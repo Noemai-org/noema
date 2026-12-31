@@ -8,7 +8,15 @@ const json = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 export const SCREENS = json("design/routes.json").screens;
 /** Size and weight of each type style. */
 export const TYPE = json("design/type.json");
-export const wordsOf = (id) => json(`design/words/${id}.json`).words;
+const CHANGES = json("design/word-changes.json").changes;
+/** The words of a state, with what changed after it was drawn. */
+export const wordsOf = (id) => json(`design/words/${id}.json`).words.map((word) => {
+  const change = (text) => CHANGES.reduce((now, { exact, part, to, not = [] }) => {
+    if (not.includes(id.split("--")[0])) return now;
+    return exact ? (now === exact ? to : now) : now.replaceAll(part, to);
+  }, text);
+  return { ...word, t: change(word.t), ...(word.lines && { lines: word.lines.map(change) }) };
+});
 
 /**
  * Turns what was typed into a list of states to check.

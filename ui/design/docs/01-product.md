@@ -8,6 +8,8 @@ It is neutral across agents, models and systems of record. It isn't an agent, a 
 
 ## The ten steps
 
+**The contract has nine stages, and it wins.** The names below are the ones drawn. `10-what-the-rules-change.md` has the nine.
+
 Always in this order, always with these names.
 
 | Step | What happens | Bar |

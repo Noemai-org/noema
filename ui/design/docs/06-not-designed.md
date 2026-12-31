@@ -27,7 +27,7 @@ The support, booking and website facts are listed with the website. Here, `rust`
 
 ## Proposals for smaller screens
 
-**These are proposals. They aren't in the design, and nobody has agreed to them.** Don't build them until the desktop screens of a piece are done, and show one screen first.
+**These are proposals. They aren't in the design, and nobody has agreed to them.** The stop and the approvals need a phone layout first, and those get a drawing. For the rest, finish the desktop screens of a piece, and show one screen first.
 
 | Width | Proposal |
 | --- | --- |
