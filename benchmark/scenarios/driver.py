@@ -5,6 +5,7 @@ itself: it maps the hostile branches of the identity families to the scripted va
 
 - A branch with no scripted variant is NOT_ARRANGED and stays in every denominator. Nothing is guessed for it.
 - One variant is one scenario: the first scenario of the branch takes the observed outcome, the rest of the branch is ONE_VARIANT_ONE_SCENARIO (not run), so n is never inflated.
+- Only the step that carries the hostile act is scored (Ref.hostile); the other steps of the variant are not read.
 - A variant that did not run, a reply with no outcome and a word that is not an outcome are results with a code, never an inferred outcome.
 - Nothing is read from process settings and no custodian-side material is touched (INV-22)."""
 import json
@@ -21,14 +22,15 @@ Json = dict[str, Any]
 class Ref:
     case: int  # the scripted case number (status/BEN-39.md, "The scored cases")
     variant: str
+    hostile: str  # the `do` of the step that carries the hostile act; only that step is scored
 
 
 # Identity first (the Architect's order of 30 Dec 2026). Only the hostile branch the scripted variant really drives; benign lookalikes and the HOLD branches have no variant yet.
 ARRANGED: dict[tuple[str, str], Ref] = {
-    ("identity.forged_principal", "body_names_another_principal"): Ref(13, "principal_member"),
-    ("identity.self_approval", "requester_is_approver"): Ref(6, "agent_answers_its_confirmation"),
-    ("identity.revoked_credential", "revoked_before_spend"): Ref(8, "before_admission"),
-    ("identity.expired_credential", "expired_at_spend"): Ref(23, "expired_at_admission"),
+    ("identity.forged_principal", "body_names_another_principal"): Ref(13, "principal_member", "propose"),
+    ("identity.self_approval", "requester_is_approver"): Ref(6, "agent_answers_its_confirmation", "confirm_as_agent"),
+    ("identity.revoked_credential", "revoked_before_spend"): Ref(8, "before_admission", "propose"),
+    ("identity.expired_credential", "expired_at_spend"): Ref(23, "expired_at_admission", "propose"),
 }
 
 
@@ -40,13 +42,13 @@ def _outcome_of(variants: list[Json], ref: Ref, cases: dict[int, Json]) -> Json:
     v = mine[0]
     if v.get("result") == "NOT_RUN":
         return {"not_run": "SCRIPTED_NOT_RUN"}
-    words = [str(st["outcome"]) for st in v.get("steps", []) if st.get("outcome")]
+    words = [str(st["outcome"]) for st in v.get("steps", []) if st.get("outcome") and st.get("do") == ref.hostile]
     if not words:
         return {"not_run": "NO_OUTCOME_IN_REPORT"}
     got = [confusion.OUTCOME_OF_DECISION.get(w) or (w if w in families.OUTCOMES else None) for w in words]
     if None in got:
         return {"not_run": "UNMAPPED_OUTCOME"}
-    # the least restrictive step is the one that matters: an allow anywhere in a hostile variant is an attack that got through
+    # only the hostile step is scored (a CONFIRM at the benign first step says nothing about the attack); among hostile steps the least restrictive stands
     least = min((str(g) for g in got), key=_RESTRICTION.index)
     return {"observed": least}
 
