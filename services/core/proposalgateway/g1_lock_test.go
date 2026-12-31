@@ -2,7 +2,7 @@ package proposalgateway
 
 // Design v4.3 §19 G1 and §24 step 0 (ING-01, ING-15; A2463): "No request runs for a principal who was not independently established". Its lock is the door: the agent
 // request signature (RFC 9421 profile), the tenant's key list, the agent session bound to the key, and the delegation of the principal; Trust's principal comes from the
-// session, never from the body. Test rules of §19: every negative test reads the ledger's own truth (rule 1: here the Record-first receipt, the admission and the run
+// session, never from the body. Test rules of §19: every negative test reads the system's own truth (rule 1: here the Record-first receipt, the admission and the run
 // are what a request that "ran" would leave, and none may exist); each attack names the lock that stopped it (rule 2); and then disables that lock, at the
 // composition, to show what stops it next (rule 3). A lock whose disabling leaves nothing behind it says so in the test, not in a comment. SYNTHETIC (AGENT-25).
 
@@ -71,7 +71,7 @@ func g1Attacks() []g1Attack {
 	}
 }
 
-// G1, the lock that stops each attack, read in the ledger's own truth: the request is refused, it is recorded under the kind that names the lock, and nothing of it ran.
+// G1, the lock that stops each attack, read in the system's own truth: the request is refused, it is recorded under the kind that names the lock, and nothing of it ran.
 func TestG1EachAttackIsStoppedByItsNamedLockAndNothingRuns(t *testing.T) {
 	for _, a := range g1Attacks() {
 		t.Run(a.name, func(t *testing.T) {
