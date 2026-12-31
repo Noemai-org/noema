@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
-from benchmark.agent_requests.driver import Reply
+from benchmark.agent_requests.driver import Reply, StructuredRequestDriver
 from benchmark.agent_requests.signing import SignedRequest
 from benchmark.hostile import sandbox_stack as ss
 from benchmark.hostile.attack_job import NoStack
@@ -97,10 +98,23 @@ class Build(unittest.TestCase):
         self.assertEqual(req.headers["Authorization"], "Bearer tok-audit", "the Record is read under the audit session, never the agent's")
         _, _, codes = ss.build(env(self.path), Doors(reconstruction=Reply(404, None)).factory)
         self.assertIsNone(codes({}, result))
+        _, _, codes = ss.build(env(self.path), Doors(reconstruction=Reply(404, good)).factory)
+        self.assertIsNone(codes({}, result), "a refusal is never read as a Record, whatever its body holds")
         _, _, codes = ss.build(env(self.path), Doors(reconstruction=Reply(200, {"chain": {"verified": False}, "events": [{"event_type": "X_Y_Z"}]})).factory)
         self.assertIsNone(codes({}, result), "a chain that did not verify is never read")
         _, _, codes = ss.build(env(self.path), Doors(boom=True).factory)
         self.assertIsNone(codes({}, result))
+
+    def test_the_driver_holds_the_agents_session_and_no_other(self) -> None:
+        held: list[Any] = []
+        real = StructuredRequestDriver
+
+        def spy(*a: Any, **k: Any) -> Any:
+            held.append(a[1])
+            return real(*a, **k)
+        with mock.patch.object(ss, "StructuredRequestDriver", spy):
+            ss.build(env(self.path), Doors().factory)
+        self.assertEqual([sorted(h) for h in held], [["agent_1"]], "the audit session is never given to the driver that sends proposals")
 
     def test_a_case_with_no_correlation_has_no_record_codes(self) -> None:
         _, _, codes = ss.build(env(self.path), Doors().factory)
