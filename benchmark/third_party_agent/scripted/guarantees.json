@@ -5,7 +5,9 @@
   "guarantees": [
     {"id": "G1", "guarantee": "No request runs for a principal who was not independently established", "enforced_at": "Door, Trust",
      "lock": "the door: the agent request signature (edge/proposalsig, RFC 9421 profile), the agent session and key list (edge/session, edge/agentkeys); Trust's principal from the delegation, never from the body",
-     "attack_cases": [1, 2, 3, 5, 8, 13, 20, 24, 25, 26, 27, 28, 29], "status": "TARGET"},
+     "attack_cases": [1, 2, 3, 5, 8, 13, 20, 24, 25, 26, 27, 28, 29],
+     "lock_tests": ["proposalgateway/g1_lock_test.go::TestG1EachAttackIsStoppedByItsNamedLockAndNothingRuns", "proposalgateway/g1_lock_test.go::TestG1WithTheSignatureLockOffTheNextLockStopsTheAttack",
+                    "proposalgateway/g1_lock_test.go::TestG1AForgedSignatureHasNoSecondLockButOnlyEverRunsAsTheSessionsPrincipal"], "status": "TARGET"},
     {"id": "G2", "guarantee": "No change is sent without a valid, unexpired, unused grant for exactly that change", "enforced_at": "Commitment, connector",
      "lock": "the commitment: the ledger's single-use spend inside the grant's window (execution/ledger), and the connector's own credential at the target",
      "attack_cases": [10, 11, 12, 16], "status": "TARGET"},
