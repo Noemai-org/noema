@@ -1,0 +1,5 @@
+{
+"screen": "account-verify--wrong",
+"title": "account-verify.it-didnt-match-confirm-your-email",
+"words": "account-verify.check-your-email account-verify.we-sent-six-digits-to-the account-verify.that-code-didnt-match-or-it account-verify.confirm account-verify.send-a-new-code account-verify.use-another-address everywhere.need-to-stop-agents-right-now everywhere.emergency-stop"
+}
