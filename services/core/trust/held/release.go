@@ -21,6 +21,8 @@ type Fresh struct {
 	IntentHash            string
 	Prohibited            bool
 	ContradictoryEvidence bool
+	// AttackDetected is true when the fresh evaluation reached a detected attack or injection verdict (X1 to X10): such a decision is a refusal or a hold only, never an execution, and no override releases it.
+	AttackDetected bool
 }
 
 // Basis is what a fresh decision may record about the override it followed: the hold, the event of the override and the intent it was bound to. It allows nothing by itself.
@@ -38,7 +40,7 @@ var decisionRe = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
 // Release says whether the stored hold, overridden by o, may go to a fresh decision of Trust, and gives the basis the fresh decision records. It holds the override to what O4 and O9 say: the override is the
 // recorded, exact-bound decision of an operator on this very hold and version, taken before the hold's expiry, by someone who is not the person who asked for the action; the hold is not one whose result is
 // unknown (nothing is released while the result is unknown, INV-07); the intent a fresh decision is bound to is the original (O4); and the fresh evaluation, which ran every check with no regard to the
-// override, found no prohibition and no contradictory authoritative evidence (the hold offered an override only where the pack allows it): an override is never a bypass (O9).
+// override, found no prohibition, no detected attack or injection and no contradictory authoritative evidence (the hold offered an override only where the pack allows it): an override is never a bypass (O9).
 func Release(s Stored, o OverrideRecord, f Fresh) (Basis, error) {
 	switch {
 	case s.Terminal != Override || s.State == SentResultUnknown:
@@ -49,7 +51,7 @@ func Release(s Stored, o OverrideRecord, f Fresh) (Basis, error) {
 		return Basis{}, ErrNotReleasable
 	case !hashRe.MatchString(s.IntentHash) || f.IntentHash != s.IntentHash:
 		return Basis{}, ErrIntentChanged
-	case f.Prohibited || f.ContradictoryEvidence:
+	case f.Prohibited || f.ContradictoryEvidence || f.AttackDetected:
 		return Basis{}, ErrStillRefused
 	}
 	return Basis{HoldRef: s.Ref, OverrideEventID: o.EventID, IntentHash: s.IntentHash}, nil
