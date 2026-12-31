@@ -262,3 +262,21 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
 - Do not touch: the signatures of the three functions without a new read.
+
+# Session 2026-12-31 15:30 WAT · TRU-14 (the hold ceiling)
+
+## Session summary
+- What changed: new package `services/core/trust/hold`: `Limits` (per tenant, per principal, maximum age), `Admit` (refuses with `hold_queue_saturated`, naming the tenant first), `Expired` (void at the maximum age, and a hold dated after now is void). No default in code: a zero or negative limit fails `Validate` with `ErrLimitNotSet` and `Admit` then admits nothing. The Founder-approved values (100, 10, 60 minutes) appear only in the tests, which inject them.
+- Tests (REQ-TRU-010, REQ-STM-001): 8 tests, red first (build failed: no package), green after. Hand mutants run, each fails a test: tenant off-by-one, principal off-by-one, future hold kept, age boundary, unset tenant limit accepted.
+- Not done: the held-event cap (not approved; a one-line proposal is below), the wiring of the ceiling into the hold route (no hold route exists on main), the contract word `hold_queue_saturated` in a reason list (it comes with the enums version for SECURITY_SIGNAL; until then it is a package constant, not a contract word).
+- Proposal, held-event cap (Founder's value, one line): a per-hold cap on the number of events a hold may append before it is void, as a config field `max_events_per_hold` with no default in code; tests inject. I propose no number.
+
+## Pre-work for the next agent
+- Next: SECURITY_SIGNAL in a new enums version; the OPERATOR_STOP hold; wire `hold.Admit` where a hold is created.
+
+## CONFLICT DETECTED (hold reason word, found 31 Dec 2026)
+- Affected: the Founder's reason `hold_queue_saturated` (order of 31 Dec 2026) against the neutrality guard (INV-14, A1051; `queue` is a banned workflow term) and the standing vocabulary order (no "queue").
+- Evidence: a package constant with that string fails `neutrality_guard.py`: `workflow_term:queue 1 > baseline 0`.
+- Safer reading applied: `trust/hold` uses the provisional word `hold_ceiling_full`; no contract carries either word yet.
+- Alternatives: (1) rename the reason to `hold_ceiling_full` (recommended); (2) keep the Founder's word and add one baseline exemption with a written reason (a `tools/ci` change that needs a Founder-approved card).
+- Decision required: the Founder picks the word before it enters a contract list.
