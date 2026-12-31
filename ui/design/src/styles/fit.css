@@ -44,7 +44,7 @@
   .tk760 td[data-label]:not(:first-child) { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: baseline; } .tk760 td[data-label]:not(:first-child)::before { content: attr(data-label); color: var(--faded); font: 400 13px/20px var(--font-text); } .tk760 .ar { text-align: left; padding-right: 0; } .tk760 .ar > * { margin-left: 0; align-items: flex-start; }
 }
 
-@container (max-width: 760px) {
+@container (max-width: 600px) {
   .cmp thead { display: none; } .cmp,.cmp tbody,.cmp tr,.cmp td,.cmp th { display: block; width: auto; }
   .cmp tr { padding: 12px 0; border-top: 1px solid var(--hair); } .cmp tr:first-child { border-top: 0; }
   .cmp :is(td,th) { border: 0; padding: 0 !important; background: none !important; } .cmp th { font-weight: 500 !important; color: var(--ink) !important; margin-bottom: 4px; }
@@ -67,12 +67,12 @@
 
 @container page (min-width: 1680px) { .page > * { --band: 1504px; --content-max: 1376px; } .split { grid-template-columns: minmax(0, 760px) minmax(0, 1fr); } .split-left { padding-inline: 96px; } }
 
-@container page (max-width: 1339px) { .docs { grid-template-columns: 232px minmax(0, 1fr); } .docs-side { grid-column: 2; padding: 24px 0 0; border-top: 1px solid var(--line); } }
+@container page (max-width: 1339px) { .docs { grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: auto 1fr; } .docs-nav { grid-row: 1 / span 2; } .docs-side { grid-column: 2; padding: 24px 0 0; border-top: 1px solid var(--line); } }
 
 @container page (max-width: 1099px) {
   .app { display: block; min-height: 0; } .sidebar { display: none; } .menu { display: block; }
   .topbar { padding-inline: 24px; } .topbar-brand { display: flex; align-items: center; gap: 4px; } .search { flex: 0 1 44px; min-height: 44px; margin-left: auto; padding: 0 13px; background: none; } .search span,.search kbd { display: none; } .topbar-right { gap: 14px; } .stop { min-height: 44px; }
-  .content { padding-inline: 24px; } .sheet > .col:not([class*="pl"]) { padding-inline: 24px; } .loose { gap: 10px 12px; }
+  .content { padding-inline: 24px; } .sheet > .col:not([class*="pl"]) { padding-inline: 24px; } .loose { gap: 10px 12px; } .jb.loose > .grow:first-child:nth-last-child(n+3) { flex: 1 1 0; min-width: 44%; } .cell > .col[class*="bg-"] { max-width: none; }
   .top a:not(.btn,.brand) { padding-block: 6px; }   .top { padding-inline: 24px; justify-content: flex-start; } .top-mid,.top-right { display: none; } .top-left { flex-wrap: wrap; }
   .site { padding-inline: 32px; gap: 20px; min-height: 68px; } .site-links,.signin { display: none; } .site-right { margin-left: auto; } .site .menu { order: 3; } .site .menu summary { margin: 0 -12px 0 0; } .site .menu-panel { left: auto; right: -12px; }
   .foot { padding-inline: 32px; gap: 64px; } .foot-links { grid-template-columns: repeat(3, minmax(0, 1fr)); } .foot-links > :first-child { grid-column: 1 / -1; }
@@ -170,7 +170,8 @@
   .top { padding-inline: 16px; min-height: 56px; }
   .docs { padding: 16px 16px 48px; }
   .sheet > .col:not([class*="pl"]) { padding-inline: 16px; } .page[data-screen^="mail-"] .sheet > .col { padding-inline: 0; } .page[data-screen^="mail-"] .sheet > .bg-white { padding-inline: 20px; }
-  .jb.loose > .grow:first-child:nth-last-child(n+3),.jb.loose:not(:has(> :not(.grow))) > .grow { flex-basis: 100%; max-width: none; } .loose > .grow { justify-content: flex-start; } .col[class*="bg-"] { max-width: none; }
+  .jb.loose > .grow:first-child:nth-last-child(n+3),.jb.loose:not(:has(> :not(.grow))) > .grow { flex: 1 1 100%; max-width: none; } .loose > .grow { justify-content: flex-start; } .col[class*="bg-"] { max-width: none; }
+  .clip[class*="pl"] { padding-block: 20px; }
   .top-left .row > .vline ~ .go { display: none; } .top .menu-panel > .menu-where { display: flex; } .page[data-screen^="mail-"] .sheet { padding: 24px 16px; }
   .site { padding-inline: 16px; min-height: 60px; gap: 12px; } .site .brand img { height: 21px; width: auto; }
   .foot { padding: 56px 16px 0; } .foot-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }

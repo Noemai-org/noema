@@ -130,7 +130,7 @@ function look(width) {
     const between = Math.max(a.b.left, c.b.left) - Math.min(a.b.right, c.b.right);
     if (between >= -3 && between < 3.5) say(`touching: ${name(a.el)} and ${name(c.el)}`);
   }
-  for (const el of document.querySelectorAll(".btn")) { if (!seen(el) || el.closest(".topbar,.top,.site,.bottom")) continue; const b = el.getBoundingClientRect(); const over_ = flat.find(({ el: t, b: q }) => !el.contains(t) && !t.closest(".btn") && q.right > b.left + 4 && q.left < b.right - 4 && b.top - q.bottom < 4 && b.top - q.bottom > -4); if (over_) say(`button against the words above it: ${name(el)}`); }
+  for (const el of document.querySelectorAll(".btn")) { if (!seen(el) || (over && !over.contains(el)) || el.closest(".topbar,.top,.site,.bottom")) continue; const b = el.getBoundingClientRect(); const over_ = flat.find(({ el: t, b: q }) => !el.contains(t) && !t.closest(".btn") && q.right > b.left + 4 && q.left < b.right - 4 && b.top - q.bottom < 4 && b.top - q.bottom > -4); if (over_) say(`button against the words above it: ${name(el)}`); }
 
   // No screenful of nothing between two things
   const blocks = [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,th,dt,dd,button,a,input,img,svg,summary,label,span,.art,.pic,hr")].filter((el) => seen(el) && !el.closest(".sidebar,.docs-nav,.over") && !el.classList.contains("bottom")).map((el) => { const b = el.getBoundingClientRect(); return [b.top + scrollY, b.bottom + scrollY]; }).sort((a, b) => a[0] - b[0]);
