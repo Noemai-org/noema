@@ -123,6 +123,11 @@ function look(width) {
     if (x > 3 && y > 5) say(`overlap: ${name(a.el)} and ${name(c.el)}`);
   }
 
+  // No screenful of nothing between two things
+  const blocks = [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,th,dt,dd,button,a,input,img,svg,summary,label,span,.art,.pic,hr")].filter((el) => seen(el) && !el.closest(".sidebar,.docs-nav,.over") && !el.classList.contains("bottom")).map((el) => { const b = el.getBoundingClientRect(); return [b.top + scrollY, b.bottom + scrollY]; }).sort((a, b) => a[0] - b[0]);
+  let reached = 0;
+  for (const [top, bottom] of blocks) { if (reached && top - reached > 260) { say(`an empty gap of ${Math.round(top - reached)}px, ${Math.round(reached)}px down`); break; } reached = Math.max(reached, bottom); }
+
   // Big enough to press with a thumb
   if (width < 1100) for (const el of document.querySelectorAll("button,a,input,select,textarea,summary")) {
     if (!seen(el) || (el.closest("p,.foot,td") && !el.classList.contains("btn"))) continue;
