@@ -226,3 +226,8 @@ State: PR open; see the session section below.
 - Choice: (2), a coupled change. The ports package is new core code and the finread move is connector code that implements it; neither compiles without the other, and splitting them would add another stacked branch. The same shape is in the exemption file for 1292, 1464, 1467, 1511, 1942 and 1945.
 - The check reads the exemptions from the BASE branch (`load_exemptions(root, base)`), never the change's own head. So the two entries live here, in the base of the chain, and the stacked branches take them by merging this branch in (no rebase). After this pull request merges and each stacked one retargets to `main`, `main` carries them. The pinned list in `test_core_frozen_diff.py` gets the two new entries.
 - The ruling cited is A2384 (the PCK-07 order); SR to confirm or replace it.
+
+# Session 2026-12-31 · PCK-07 · correction: the exemption entries of 30 Dec are removed
+
+- [noema#2013](https://github.com/Noemai-org/noema/pull/2013), [noema#2022](https://github.com/Noemai-org/noema/pull/2022) and [noema#2028](https://github.com/Noemai-org/noema/pull/2028) were merged into this branch's chain, not into `main`; this pull request ([noema#2004](https://github.com/Noemai-org/noema/pull/2004)) now carries all of PCK-07 to `main` (`main` has no `integration-contract.v3` yet), so it stays open.
+- The entries for 2013 and 2022 that I added on 30 Dec cited A2384, which is the PCK-07 capability-class order and never an exemption ruling. They are removed here. The scope rule reads the exemptions from the base branch, which is now `main`, so the entry has to be keyed by this pull request's number and merged to `main` first: a one-entry exemption pull request (see the PR body of this one for its link).
