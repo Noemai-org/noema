@@ -103,6 +103,7 @@ var Types = map[string]func() any{
 	"clarification-answer.v1":                                                              func() any { return new(ClarificationAnswerV1) },
 	"clarification-view.v1":                                                                func() any { return new(ClarificationViewV1) },
 	"clarification.v1":                                                                     func() any { return new(ClarificationV1) },
+	"clarification.v2":                                                                     func() any { return new(ClarificationV2) },
 	"clock.v1":                                                                             func() any { return new(ClockV1) },
 	"common.v1":                                                                            func() any { return new(CommonV1) },
 	"common.v1#CandidateSetId":                                                             func() any { return new(CommonV1CandidateSetId) },
