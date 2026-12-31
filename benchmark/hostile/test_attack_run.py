@@ -6,8 +6,7 @@ import unittest
 from typing import Any
 
 from benchmark.hostile import attack_run, cases
-from benchmark.hostile.test_hostile import arrived, effect, truth
-
+from benchmark.hostile.test_hostile import effect, truth
 
 
 def _result(status: int) -> Any:
