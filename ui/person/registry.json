@@ -1,0 +1,1703 @@
+{
+ "surface": "person",
+ "note": "The screen registry of the person's pages (design v3.2 sections 8 and 11A). Layer 2 reads it; layer 4 is copy.en.json. Replacing either file changes no behaviour.",
+ "frame": {
+  "parts": [
+   "Brand",
+   "Nav",
+   "ModeBanner",
+   "SandboxMark"
+  ],
+  "title": "frame.title_suffix",
+  "brand": "frame.brand_name",
+  "surface": "frame.surface_name"
+ },
+ "state_set": [
+  "normal",
+  "loading",
+  "empty",
+  "unavailable",
+  "stale",
+  "denied",
+  "refused",
+  "held",
+  "long_running",
+  "narrow"
+ ],
+ "screens": [
+  {
+   "id": "me.home",
+   "route": "/me",
+   "name": "me.home.name",
+   "permission": "person",
+   "nav": "home",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.home.normal.title",
+      "me.home.normal.body",
+      "me.home.normal.action"
+     ],
+     "action": {
+      "label": "me.home.normal.action",
+      "to": "requests"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.loading.title",
+      "me.home.loading.body",
+      "me.home.loading.action"
+     ],
+     "action": {
+      "label": "me.home.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.empty.title",
+      "me.home.empty.body",
+      "me.home.empty.action"
+     ],
+     "action": {
+      "label": "me.home.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.unavailable.title",
+      "me.home.unavailable.body",
+      "me.home.unavailable.action"
+     ],
+     "action": {
+      "label": "me.home.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.stale.title",
+      "me.home.stale.body",
+      "me.home.stale.action"
+     ],
+     "action": {
+      "label": "me.home.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.denied.title",
+      "me.home.denied.body",
+      "me.home.denied.action"
+     ],
+     "action": {
+      "label": "me.home.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.refused.title",
+      "me.home.refused.body",
+      "me.home.refused.action"
+     ],
+     "action": {
+      "label": "me.home.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.held.title",
+      "me.home.held.body",
+      "me.home.held.action"
+     ],
+     "action": {
+      "label": "me.home.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.long_running.title",
+      "me.home.long_running.body",
+      "me.home.long_running.action"
+     ],
+     "action": {
+      "label": "me.home.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.home.narrow.title",
+      "me.home.narrow.body",
+      "me.home.narrow.action"
+     ],
+     "action": {
+      "label": "me.home.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.requests",
+   "route": "/me/requests",
+   "name": "me.requests.name",
+   "permission": "person",
+   "nav": "requests",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.requests.normal.title",
+      "me.requests.normal.body",
+      "me.requests.normal.action"
+     ],
+     "action": {
+      "label": "me.requests.normal.action",
+      "to": "request"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.loading.title",
+      "me.requests.loading.body",
+      "me.requests.loading.action"
+     ],
+     "action": {
+      "label": "me.requests.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.empty.title",
+      "me.requests.empty.body",
+      "me.requests.empty.action"
+     ],
+     "action": {
+      "label": "me.requests.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.unavailable.title",
+      "me.requests.unavailable.body",
+      "me.requests.unavailable.action"
+     ],
+     "action": {
+      "label": "me.requests.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.stale.title",
+      "me.requests.stale.body",
+      "me.requests.stale.action"
+     ],
+     "action": {
+      "label": "me.requests.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.denied.title",
+      "me.requests.denied.body",
+      "me.requests.denied.action"
+     ],
+     "action": {
+      "label": "me.requests.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.refused.title",
+      "me.requests.refused.body",
+      "me.requests.refused.action"
+     ],
+     "action": {
+      "label": "me.requests.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.held.title",
+      "me.requests.held.body",
+      "me.requests.held.action"
+     ],
+     "action": {
+      "label": "me.requests.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.long_running.title",
+      "me.requests.long_running.body",
+      "me.requests.long_running.action"
+     ],
+     "action": {
+      "label": "me.requests.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.requests.narrow.title",
+      "me.requests.narrow.body",
+      "me.requests.narrow.action"
+     ],
+     "action": {
+      "label": "me.requests.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.request",
+   "route": "/me/requests/:request_id",
+   "name": "me.request.name",
+   "permission": "person",
+   "nav": "requests",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.request.normal.title",
+      "me.request.normal.body",
+      "me.request.normal.action"
+     ],
+     "action": {
+      "label": "me.request.normal.action",
+      "to": "confirm"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.loading.title",
+      "me.request.loading.body",
+      "me.request.loading.action"
+     ],
+     "action": {
+      "label": "me.request.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.empty.title",
+      "me.request.empty.body",
+      "me.request.empty.action"
+     ],
+     "action": {
+      "label": "me.request.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.unavailable.title",
+      "me.request.unavailable.body",
+      "me.request.unavailable.action"
+     ],
+     "action": {
+      "label": "me.request.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.stale.title",
+      "me.request.stale.body",
+      "me.request.stale.action"
+     ],
+     "action": {
+      "label": "me.request.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.denied.title",
+      "me.request.denied.body",
+      "me.request.denied.action"
+     ],
+     "action": {
+      "label": "me.request.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.refused.title",
+      "me.request.refused.body",
+      "me.request.refused.action"
+     ],
+     "action": {
+      "label": "me.request.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.held.title",
+      "me.request.held.body",
+      "me.request.held.action"
+     ],
+     "action": {
+      "label": "me.request.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.long_running.title",
+      "me.request.long_running.body",
+      "me.request.long_running.action"
+     ],
+     "action": {
+      "label": "me.request.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.narrow.title",
+      "me.request.narrow.body",
+      "me.request.narrow.action"
+     ],
+     "action": {
+      "label": "me.request.narrow.action",
+      "to": "self"
+     }
+    },
+    "pick_target": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.pick_target.title",
+      "me.request.pick_target.body",
+      "me.request.pick_target.action"
+     ],
+     "action": {
+      "label": "me.request.pick_target.action",
+      "to": "confirm"
+     }
+    },
+    "none_of_these": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.none_of_these.title",
+      "me.request.none_of_these.body",
+      "me.request.none_of_these.action"
+     ],
+     "action": {
+      "label": "me.request.none_of_these.action",
+      "to": "requests"
+     }
+    },
+    "decline": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.decline.title",
+      "me.request.decline.body",
+      "me.request.decline.action"
+     ],
+     "action": {
+      "label": "me.request.decline.action",
+      "to": "requests"
+     }
+    },
+    "recorded": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.recorded.title",
+      "me.request.recorded.body",
+      "me.request.recorded.action"
+     ],
+     "action": {
+      "label": "me.request.recorded.action",
+      "to": "activity"
+     }
+    },
+    "committed": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.committed.title",
+      "me.request.committed.body",
+      "me.request.committed.action"
+     ],
+     "action": {
+      "label": "me.request.committed.action",
+      "to": "activity"
+     }
+    },
+    "sent": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.sent.title",
+      "me.request.sent.body",
+      "me.request.sent.action"
+     ],
+     "action": {
+      "label": "me.request.sent.action",
+      "to": "activity"
+     }
+    },
+    "checking": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.checking.title",
+      "me.request.checking.body",
+      "me.request.checking.action"
+     ],
+     "action": {
+      "label": "me.request.checking.action",
+      "to": "activity"
+     }
+    },
+    "done": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.done.title",
+      "me.request.done.body",
+      "me.request.done.action"
+     ],
+     "action": {
+      "label": "me.request.done.action",
+      "to": "receipt"
+     }
+    },
+    "not_done": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.not_done.title",
+      "me.request.not_done.body",
+      "me.request.not_done.action"
+     ],
+     "action": {
+      "label": "me.request.not_done.action",
+      "to": "requests"
+     }
+    },
+    "expired": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.expired.title",
+      "me.request.expired.body",
+      "me.request.expired.action"
+     ],
+     "action": {
+      "label": "me.request.expired.action",
+      "to": "requests"
+     }
+    },
+    "void": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.void.title",
+      "me.request.void.body",
+      "me.request.void.action"
+     ],
+     "action": {
+      "label": "me.request.void.action",
+      "to": "requests"
+     }
+    },
+    "other_device": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.request.other_device.title",
+      "me.request.other_device.body",
+      "me.request.other_device.action"
+     ],
+     "action": {
+      "label": "me.request.other_device.action",
+      "to": "requests"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.agents",
+   "route": "/me/agents",
+   "name": "me.agents.name",
+   "permission": "person",
+   "nav": "agents",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.agents.normal.title",
+      "me.agents.normal.body",
+      "me.agents.normal.action"
+     ],
+     "action": {
+      "label": "me.agents.normal.action",
+      "to": "connect"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.loading.title",
+      "me.agents.loading.body",
+      "me.agents.loading.action"
+     ],
+     "action": {
+      "label": "me.agents.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.empty.title",
+      "me.agents.empty.body",
+      "me.agents.empty.action"
+     ],
+     "action": {
+      "label": "me.agents.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.unavailable.title",
+      "me.agents.unavailable.body",
+      "me.agents.unavailable.action"
+     ],
+     "action": {
+      "label": "me.agents.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.stale.title",
+      "me.agents.stale.body",
+      "me.agents.stale.action"
+     ],
+     "action": {
+      "label": "me.agents.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.denied.title",
+      "me.agents.denied.body",
+      "me.agents.denied.action"
+     ],
+     "action": {
+      "label": "me.agents.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.refused.title",
+      "me.agents.refused.body",
+      "me.agents.refused.action"
+     ],
+     "action": {
+      "label": "me.agents.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.held.title",
+      "me.agents.held.body",
+      "me.agents.held.action"
+     ],
+     "action": {
+      "label": "me.agents.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.long_running.title",
+      "me.agents.long_running.body",
+      "me.agents.long_running.action"
+     ],
+     "action": {
+      "label": "me.agents.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.narrow.title",
+      "me.agents.narrow.body",
+      "me.agents.narrow.action"
+     ],
+     "action": {
+      "label": "me.agents.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.agents.connect",
+   "route": "/me/agents/connect",
+   "name": "me.agents.connect.name",
+   "permission": "person",
+   "nav": "agents",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.agents.connect.normal.title",
+      "me.agents.connect.normal.body",
+      "me.agents.connect.normal.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.normal.action",
+      "to": "connect_submit"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.loading.title",
+      "me.agents.connect.loading.body",
+      "me.agents.connect.loading.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.empty.title",
+      "me.agents.connect.empty.body",
+      "me.agents.connect.empty.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.unavailable.title",
+      "me.agents.connect.unavailable.body",
+      "me.agents.connect.unavailable.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.stale.title",
+      "me.agents.connect.stale.body",
+      "me.agents.connect.stale.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.denied.title",
+      "me.agents.connect.denied.body",
+      "me.agents.connect.denied.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.refused.title",
+      "me.agents.connect.refused.body",
+      "me.agents.connect.refused.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.held.title",
+      "me.agents.connect.held.body",
+      "me.agents.connect.held.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.long_running.title",
+      "me.agents.connect.long_running.body",
+      "me.agents.connect.long_running.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.agents.connect.narrow.title",
+      "me.agents.connect.narrow.body",
+      "me.agents.connect.narrow.action"
+     ],
+     "action": {
+      "label": "me.agents.connect.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.permissions",
+   "route": "/me/permissions",
+   "name": "me.permissions.name",
+   "permission": "person",
+   "nav": "permissions",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.permissions.normal.title",
+      "me.permissions.normal.body",
+      "me.permissions.normal.action"
+     ],
+     "action": {
+      "label": "me.permissions.normal.action",
+      "to": "narrow"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.loading.title",
+      "me.permissions.loading.body",
+      "me.permissions.loading.action"
+     ],
+     "action": {
+      "label": "me.permissions.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.empty.title",
+      "me.permissions.empty.body",
+      "me.permissions.empty.action"
+     ],
+     "action": {
+      "label": "me.permissions.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.unavailable.title",
+      "me.permissions.unavailable.body",
+      "me.permissions.unavailable.action"
+     ],
+     "action": {
+      "label": "me.permissions.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.stale.title",
+      "me.permissions.stale.body",
+      "me.permissions.stale.action"
+     ],
+     "action": {
+      "label": "me.permissions.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.denied.title",
+      "me.permissions.denied.body",
+      "me.permissions.denied.action"
+     ],
+     "action": {
+      "label": "me.permissions.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.refused.title",
+      "me.permissions.refused.body",
+      "me.permissions.refused.action"
+     ],
+     "action": {
+      "label": "me.permissions.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.held.title",
+      "me.permissions.held.body",
+      "me.permissions.held.action"
+     ],
+     "action": {
+      "label": "me.permissions.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.long_running.title",
+      "me.permissions.long_running.body",
+      "me.permissions.long_running.action"
+     ],
+     "action": {
+      "label": "me.permissions.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.narrow.title",
+      "me.permissions.narrow.body",
+      "me.permissions.narrow.action"
+     ],
+     "action": {
+      "label": "me.permissions.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.permissions.offer",
+   "route": "/me/permissions/offer",
+   "name": "me.permissions.offer.name",
+   "permission": "person",
+   "nav": "permissions",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.permissions.offer.normal.title",
+      "me.permissions.offer.normal.body",
+      "me.permissions.offer.normal.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.normal.action",
+      "to": "decline_offer"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.loading.title",
+      "me.permissions.offer.loading.body",
+      "me.permissions.offer.loading.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.empty.title",
+      "me.permissions.offer.empty.body",
+      "me.permissions.offer.empty.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.unavailable.title",
+      "me.permissions.offer.unavailable.body",
+      "me.permissions.offer.unavailable.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.stale.title",
+      "me.permissions.offer.stale.body",
+      "me.permissions.offer.stale.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.denied.title",
+      "me.permissions.offer.denied.body",
+      "me.permissions.offer.denied.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.refused.title",
+      "me.permissions.offer.refused.body",
+      "me.permissions.offer.refused.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.held.title",
+      "me.permissions.offer.held.body",
+      "me.permissions.offer.held.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.long_running.title",
+      "me.permissions.offer.long_running.body",
+      "me.permissions.offer.long_running.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.permissions.offer.narrow.title",
+      "me.permissions.offer.narrow.body",
+      "me.permissions.offer.narrow.action"
+     ],
+     "action": {
+      "label": "me.permissions.offer.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.activity",
+   "route": "/me/activity",
+   "name": "me.activity.name",
+   "permission": "person",
+   "nav": "activity",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.activity.normal.title",
+      "me.activity.normal.body",
+      "me.activity.normal.action"
+     ],
+     "action": {
+      "label": "me.activity.normal.action",
+      "to": "receipt"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.loading.title",
+      "me.activity.loading.body",
+      "me.activity.loading.action"
+     ],
+     "action": {
+      "label": "me.activity.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.empty.title",
+      "me.activity.empty.body",
+      "me.activity.empty.action"
+     ],
+     "action": {
+      "label": "me.activity.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.unavailable.title",
+      "me.activity.unavailable.body",
+      "me.activity.unavailable.action"
+     ],
+     "action": {
+      "label": "me.activity.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.stale.title",
+      "me.activity.stale.body",
+      "me.activity.stale.action"
+     ],
+     "action": {
+      "label": "me.activity.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.denied.title",
+      "me.activity.denied.body",
+      "me.activity.denied.action"
+     ],
+     "action": {
+      "label": "me.activity.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.refused.title",
+      "me.activity.refused.body",
+      "me.activity.refused.action"
+     ],
+     "action": {
+      "label": "me.activity.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.held.title",
+      "me.activity.held.body",
+      "me.activity.held.action"
+     ],
+     "action": {
+      "label": "me.activity.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.long_running.title",
+      "me.activity.long_running.body",
+      "me.activity.long_running.action"
+     ],
+     "action": {
+      "label": "me.activity.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.activity.narrow.title",
+      "me.activity.narrow.body",
+      "me.activity.narrow.action"
+     ],
+     "action": {
+      "label": "me.activity.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  },
+  {
+   "id": "me.settings",
+   "route": "/me/settings",
+   "name": "me.settings.name",
+   "permission": "person",
+   "nav": "settings",
+   "parts": [
+    "Brand",
+    "PageHead",
+    "Section",
+    "State",
+    "Button"
+   ],
+   "states": {
+    "normal": {
+     "parts": [
+      "PageHead",
+      "Section"
+     ],
+     "copy": [
+      "me.settings.normal.title",
+      "me.settings.normal.body",
+      "me.settings.normal.action"
+     ],
+     "action": {
+      "label": "me.settings.normal.action",
+      "to": "report"
+     }
+    },
+    "loading": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.loading.title",
+      "me.settings.loading.body",
+      "me.settings.loading.action"
+     ],
+     "action": {
+      "label": "me.settings.loading.action",
+      "to": "reload"
+     }
+    },
+    "empty": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.empty.title",
+      "me.settings.empty.body",
+      "me.settings.empty.action"
+     ],
+     "action": {
+      "label": "me.settings.empty.action",
+      "to": "home"
+     }
+    },
+    "unavailable": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.unavailable.title",
+      "me.settings.unavailable.body",
+      "me.settings.unavailable.action"
+     ],
+     "action": {
+      "label": "me.settings.unavailable.action",
+      "to": "reload"
+     }
+    },
+    "stale": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.stale.title",
+      "me.settings.stale.body",
+      "me.settings.stale.action"
+     ],
+     "action": {
+      "label": "me.settings.stale.action",
+      "to": "reload"
+     }
+    },
+    "denied": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.denied.title",
+      "me.settings.denied.body",
+      "me.settings.denied.action"
+     ],
+     "action": {
+      "label": "me.settings.denied.action",
+      "to": "home"
+     }
+    },
+    "refused": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.refused.title",
+      "me.settings.refused.body",
+      "me.settings.refused.action"
+     ],
+     "action": {
+      "label": "me.settings.refused.action",
+      "to": "home"
+     }
+    },
+    "held": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.held.title",
+      "me.settings.held.body",
+      "me.settings.held.action"
+     ],
+     "action": {
+      "label": "me.settings.held.action",
+      "to": "activity"
+     }
+    },
+    "long_running": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.long_running.title",
+      "me.settings.long_running.body",
+      "me.settings.long_running.action"
+     ],
+     "action": {
+      "label": "me.settings.long_running.action",
+      "to": "activity"
+     }
+    },
+    "narrow": {
+     "parts": [
+      "PageHead",
+      "State"
+     ],
+     "copy": [
+      "me.settings.narrow.title",
+      "me.settings.narrow.body",
+      "me.settings.narrow.action"
+     ],
+     "action": {
+      "label": "me.settings.narrow.action",
+      "to": "self"
+     }
+    }
+   }
+  }
+ ]
+}
