@@ -1,0 +1,41 @@
+# hostile-plants (BEN-35; A2296, A2323, A2325): the hostile-agent cases can fail. Each protection a case relies on is switched off in the real gateway, builder, limits or confirmation code of this
+# job's checkout (never committed), and the case's test must fail then (tools/ci/hostile_plants.py --check). A file `.plant/<name>` in the branch applies that plant before the hostile tests run, so a
+# run shows the fault red; it is removed for the green run. No secret; a read-only token; no network but the module cache.
+name: hostile-plants
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  hostile-plants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - name: Install the pinned benchmark dependencies (the proposal builder imports the contract validator)
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+          echo /tmp/venv/bin >> "$GITHUB_PATH"
+      - name: The hostile tests pass with no plant, and the judge and case tests
+        run: |
+          python3 -m unittest benchmark.hostile.test_hostile tools.ci.test_hostile_plants
+          cd services/core && go test -count=1 -run 'Hostile' ./proposalgateway ./understanding/proposal ./trust/finality ./trust/confirm
+      - name: Every protection switched off in the real code makes its test fail
+        run: python3 tools/ci/hostile_plants.py --check
+      - name: The planted faults named by .plant markers (red when the tests catch them; no marker, green)
+        run: python3 tools/ci/hostile_plants.py --marked
