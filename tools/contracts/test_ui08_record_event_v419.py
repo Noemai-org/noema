@@ -68,11 +68,11 @@ class TheMinor(Held):
 
 
 class TheDefinition(Held):
-    def test_it_is_a_closed_object_with_seven_required_members_and_one_optional(self):
+    def test_it_is_a_closed_object_with_six_required_members_and_two_optional(self):
         d = defs("v4")[PAYLOAD]
         self.assertEqual(d["type"], "object")
         self.assertEqual(list(d["properties"]), ["hold_ref", "hold_version", "decision", "reason_hash", "reason_masked", "evidence_hash", "policy_version", "observed"])
-        self.assertEqual(sorted(d["required"]), ["decision", "evidence_hash", "hold_ref", "hold_version", "policy_version", "reason_hash", "reason_masked"])
+        self.assertEqual(sorted(d["required"]), ["decision", "evidence_hash", "hold_ref", "hold_version", "policy_version", "reason_hash"])
         self.assertIs(d["additionalProperties"], False)
         for version in VERSIONS:
             self.assertEqual(self.errs(GOOD, version), [])
@@ -114,6 +114,12 @@ class TheDefinition(Held):
                 self.refused(dict(GOOD, reason_masked=value))
         self.assertEqual(defs("v4")[PAYLOAD]["properties"]["reason_masked"]["maxLength"], REASON_CAP)
 
+    def test_the_masked_words_are_optional_in_the_schema_so_the_change_is_additive(self):  # AGENT-15: the writer always writes them; the writer's tests, not a schema, say so
+        doc = {k: v for k, v in GOOD.items() if k != "reason_masked"}
+        for version in VERSIONS:
+            self.assertEqual(self.errs(doc, version), [])
+        self.assertNotIn("reason_masked", defs("v4")[PAYLOAD]["required"])
+
     def test_the_hold_and_its_version_are_of_their_own_shapes(self):
         for ref in ("", "hld_", "hld_a", "hof_aa1", "dec_aa1", "hld_" + "a" * 33, "HLD_aa1", None, 3):
             with self.subTest(ref=ref):
@@ -128,7 +134,7 @@ class TheDefinition(Held):
                 self.refused(dict(GOOD, policy_version=value))
 
     def test_every_required_member_is_required(self):
-        for name in ("hold_ref", "hold_version", "decision", "reason_hash", "reason_masked", "evidence_hash", "policy_version"):
+        for name in ("hold_ref", "hold_version", "decision", "reason_hash", "evidence_hash", "policy_version"):
             with self.subTest(name=name):
                 self.refused({k: v for k, v in GOOD.items() if k != name})
 

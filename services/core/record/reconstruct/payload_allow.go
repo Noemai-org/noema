@@ -298,6 +298,7 @@ var payloadTable = map[string][]payloadForm{
 				"hold_version":   {kind: "string", pats: []string{`^[A-Za-z0-9_-]{16,128}$`}},
 				"decision":       {kind: "string", enum: []string{"OVERRIDE", "REFUSE", "RECHECK", "RECORD_OUTCOME"}},
 				"reason_hash":    {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"reason_masked":  {kind: "string", maxLen: 500, text: textDigits}, // O9: the operator's words after the standard redactor, never more than 500 characters, no run of five digits
 				"evidence_hash":  {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"observed":       {kind: "string", enum: []string{"HAPPENED", "DID_NOT_HAPPEN"}},
