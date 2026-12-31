@@ -44,6 +44,6 @@ test("A298: latency cannot display an integer JavaScript cannot represent exactl
   assert.match(html, /unavailable/i);
   assert.doesNotMatch(html, /9007199254740992/);
 });
-test("REQ-UI-004, AGENTS section 10 (SR2 on noema#803): the latency panel says it is a synthetic view", () => {
-  assert.match(render(fixture), /SYNTHETIC/u);
+test("REQ-UI-004, AGENTS section 10 (SR2 on noema#803): the latency panel does not say the data is made up", () => {
+  assert.doesNotMatch(render(fixture), /synthetic/iu);
 });

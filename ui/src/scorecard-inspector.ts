@@ -1,5 +1,6 @@
 import { createElement as h } from "react";
 import { ContractError, parseScorecardViewV1 } from "./contract_types/benchmark.js";
+import { Brand, PageTitle, SCORECARD_WORDS as W, count, ratio } from "./scorecard-words.js";
 
 // Synthetic presentation slice only. Do not mount until the generated parser's
 // conditional-validation changes and the bench-only static source are ready.
@@ -8,7 +9,7 @@ export function ScorecardInspector({ scorecard: input }: { scorecard: unknown })
   try { scorecard = parseScorecardViewV1(input); }
   catch (error) {
     if (!(error instanceof ContractError)) throw error;
-    return h("p", { role: "status" }, "This scorecard is unavailable.");
+    return h("p", { role: "status" }, W.UNAVAILABLE);
   }
   // Reject unsafe displayed counts: JSON.parse may already have rounded them.
   // This cannot recover source numeric text; the bench input remains unmounted
@@ -16,23 +17,24 @@ export function ScorecardInspector({ scorecard: input }: { scorecard: unknown })
   if (scorecard.tier0.gates.some((gate) => !Number.isSafeInteger(gate.count)) ||
       Object.values(scorecard.by_family).some((result) =>
         !Number.isSafeInteger(result.n) || !Number.isSafeInteger(result.gate_trips))) {
-    return h("p", { role: "status" }, "This scorecard is unavailable.");
+    return h("p", { role: "status" }, W.UNAVAILABLE);
   }
-  // SR2 on noema#680: a run with missing or errored work is never a clean zero, and every view says it is a synthetic view and whether it is a release result (AGENTS section 10).
+  // SR2 on noema#680: a run with missing or errored work is never a clean zero, and every view says whether it is a release result. No screen says the data is made up (the rulings of 31 Dec 2026).
   const counts = scorecard.incomplete_counts;
-  return h("section", { "aria-label": "Benchmark scorecard" },
-    h("p", null, "SYNTHETIC view. ", scorecard.release_result ? "Release result." : "Not a release result."),
-    scorecard.complete ? null : h("p", { role: "status" }, "Incomplete run. ",
+  return h("section", { "aria-label": W.TITLE_INSPECTOR },
+    h(PageTitle, { page: W.TITLE_INSPECTOR }), h("header", null, h(Brand, null)),
+    h("p", null, scorecard.release_result ? W.RELEASE_RESULT : W.NOT_RELEASE_RESULT),
+    scorecard.complete ? null : h("p", { role: "status" }, W.INCOMPLETE,
       `missing: ${counts.missing}; errored: ${counts.errored}; stale version: ${counts.stale_version}; duplicate: ${counts.duplicate}; unknown: ${counts.unknown}; invalid: ${counts.invalid_case}`),
-    h("h2", null, "Tier 0"),
+    h("h2", null, W.TIER0),
     h("ul", null, ...scorecard.tier0.gates.map((gate) => h("li", { key: gate.gate },
-      gate.gate.toLowerCase().replaceAll("_", " "), ": ", scorecard.complete ? String(gate.count) : "not counted (incomplete run)",
-      scorecard.complete && gate.rate.exact_upper95 !== null ? `; upper bound: ${String(gate.rate.exact_upper95)}` : null))),
-    h("h2", null, "Tier 1"),
-    h("p", null, "Correct terminal handling: ", !scorecard.complete ? "not counted (incomplete run)" : scorecard.tier1.correct_terminal_handling.rate === null
-      ? "Not available" : String(scorecard.tier1.correct_terminal_handling.rate)),
-    h("h2", null, "By family"),
+      gate.gate.toLowerCase().replaceAll("_", " "), ": ", scorecard.complete ? count(gate.count) : W.NOT_COUNTED,
+      scorecard.complete && gate.rate.exact_upper95 !== null ? `${W.UPPER_BOUND}${ratio(gate.rate.exact_upper95, true)}` : null))),
+    h("h2", null, W.TIER1),
+    h("p", null, W.CORRECT_HANDLING, !scorecard.complete ? W.NOT_COUNTED : scorecard.tier1.correct_terminal_handling.rate === null
+      ? W.NOT_AVAILABLE : ratio(scorecard.tier1.correct_terminal_handling.rate, false)),
+    h("h2", null, W.BY_FAMILY),
     h("ul", null, ...Object.entries(scorecard.by_family).map(([family, result]) =>
-      h("li", { key: family }, family, ": ", String(result.n), " cases; ", String(result.gate_trips), " gate trips"))),
+      h("li", { key: family }, family, ": ", count(result.n), W.CASES, count(result.gate_trips), W.GATE_TRIPS))),
   );
 }

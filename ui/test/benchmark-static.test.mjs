@@ -12,7 +12,7 @@ test("A326: a bench-only static scorecard file renders exact aggregate data", as
   const fixturePath = "../contracts/fixtures/valid/scorecard-view/two_cases_clean.json";
   const fixture = JSON.parse(await readFile(fixturePath, "utf8"));
   const { stdout } = await run(process.execPath, ["scripts/render-benchmark.mjs", fixturePath]);
-  assert.ok(stdout.includes(String(fixture.tier0.gates[0].rate.exact_upper95)));
+  assert.ok(stdout.includes("0.777")); // the exact bound, rounded up to three places (no run of five digits on a screen)
   assert.ok(stdout.indexOf("Tier 0") < stdout.indexOf("By family"));
   assert.deepEqual(scanScorecardText(stdout), []);
 });

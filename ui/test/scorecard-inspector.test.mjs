@@ -20,7 +20,7 @@ test("REQ-UI-004: tier zero appears before other metrics for a synthetic scoreca
 test("REQ-UI-004: benchmark evidence retains the supplied exact bound without privacy findings", async () => {
   const scorecard = await fixture("two_cases_clean");
   const html = render(scorecard);
-  assert.ok(html.includes(String(scorecard.tier0.gates[0].rate.exact_upper95)));
+  assert.ok(html.includes("0.777")); // the exact bound 0.776394, rounded up to three places so that no run of five digits is printed
   assert.deepEqual(scanScorecardText(html), []);
 });
 
@@ -58,5 +58,5 @@ test("A446: an inexact JSON integer cannot be displayed as an exact family count
   }
   const safe = await fixture("two_cases_clean");
   safe.by_family.B1.n = Number.MAX_SAFE_INTEGER;
-  assert.ok(render(safe).includes("9007199254740991"));
+  assert.ok(render(safe).includes("over 999 million")); // a safe count is shown, shortened by the one rule of the page (no run of five digits), never rounded down
 });

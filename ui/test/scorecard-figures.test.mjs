@@ -27,7 +27,7 @@ test("0.776394 and 34500 ms are shown with no run of five digits, rounded the sa
   const long = structuredClone(fixture);
   long.tier3.latency_by_path.CLARIFICATION = { n: 12000, p50_ms: 34500, p95_ms: 34500, p99_ms: 123456789 };
   for (const html of [inspector(long), latency(long)]) assert.doesNotMatch(text(html), RUN);
-  assert.match(text(inspector(long)), /0\.7764/u, "an upper bound is rounded up, never down");
+  assert.match(text(inspector(long)), /0\.777/u, "an upper bound is rounded up, never down");
   assert.match(text(latency(long)), /34\.5 s/u);
   assert.doesNotMatch(text(latency(long)), /34500/u);
 });

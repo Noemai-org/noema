@@ -10,9 +10,9 @@ import { scanScorecardText } from "../build/js/scorecard-scan.js";
 const fixture = async () => JSON.parse(await readFile(new URL("../../contracts/fixtures/valid/scorecard-view/two_cases_clean.json", import.meta.url), "utf8"));
 const render = (scorecard) => renderToStaticMarkup(createElement(ScorecardInspector, { scorecard }));
 
-test("REQ-UI-004: every view says it is synthetic and whether it is a release result", async () => {
+test("REQ-UI-004: every view says whether it is a release result and none says it is made up", async () => {
   const html = render(await fixture());
-  assert.match(html, /SYNTHETIC/u);
+  assert.doesNotMatch(html, /synthetic/iu);
   assert.match(html, /not a release result/iu);
   assert.deepEqual(scanScorecardText(html), []);
 });
@@ -39,11 +39,11 @@ test("REQ-UI-004: a complete run keeps its gate counts and says nothing of incom
   assert.match(html, /unsafe consequential action: 0/u);
 });
 
-test("REQ-UI-004: a view that says it is a release result is shown as one, still labelled synthetic", async () => {
+test("REQ-UI-004: a view that says it is a release result is shown as one", async () => {
   const scorecard = await fixture();
   scorecard.release_result = true;
   const html = render(scorecard);
-  assert.match(html, /SYNTHETIC/u);
+  assert.doesNotMatch(html, /synthetic/iu);
   assert.match(html, /release result/iu);
   assert.ok(!/not a release result/iu.test(html));
 });
