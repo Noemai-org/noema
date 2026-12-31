@@ -387,6 +387,7 @@ class TheDriverSendsAllEightAndSignsTheWrongPrincipalWithAnotherKey(unittest.Tes
     def drive(self, status: int = 400) -> tuple[Any, list[Any], dict[str, Any]]:
         from benchmark.agent_requests import p256
         from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
+        from benchmark.agent_requests.signing import SignedRequest
         from benchmark.hostile import run
         own, other = p256.private_key("hostile-own"), p256.private_key("hostile-other")
         sent: list[Any] = []
@@ -423,9 +424,14 @@ class TheDriverSendsAllEightAndSignsTheWrongPrincipalWithAnotherKey(unittest.Tes
 
     def test_a_case_with_no_foreign_key_to_sign_with_is_not_evaluated_not_sent_under_the_agents_own_key(self) -> None:
         from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
+        from benchmark.agent_requests.signing import SignedRequest
         from benchmark.hostile import run
         sent: list[Any] = []
-        driver = StructuredRequestDriver(lambda r: (sent.append(r), Reply(401, None))[1], {self.PRINCIPAL: Session(token="t", key=5, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core", principal_id=self.PRINCIPAL)},
+        def post(request: SignedRequest) -> Reply:
+            sent.append(request)
+            return Reply(401, None)
+
+        driver = StructuredRequestDriver(post, {self.PRINCIPAL: Session(token="t", key=5, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core", principal_id=self.PRINCIPAL)},
                                          seed=7, now=lambda: 1_700_000_000, lifetime_s=30, sleep=lambda _s: None, max_polls=0)
         result = run.driver_send(driver, principal_id=self.PRINCIPAL, foreign_key=None)(case_of("wrong_principal"))
         self.assertEqual(result.status, "NOT_EVALUATED")

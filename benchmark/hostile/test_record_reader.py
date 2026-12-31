@@ -49,7 +49,7 @@ class Reader(unittest.TestCase):
 
     def test_a_chain_that_did_not_verify_or_a_body_that_is_not_a_reconstruction_is_not_read(self) -> None:
         for served in (body(verified=False), {}, {"chain": {"verified": True}}, {"chain": {"verified": True}, "events": []}, {"chain": "yes", "events": [{}]}):
-            self.assertIsNone(self.reader(served)({}, result()), served)  # type: ignore[arg-type]
+            self.assertIsNone(self.reader(served)({}, result()), served)
 
     def test_a_record_that_does_not_name_the_lock_leaves_the_scenario_not_evaluated(self) -> None:  # the judge, through the reader
         case = next(c for c in cases.load()["cases"] if c["case_id"] == "HOSTILE-PROHIBITED-REMEDY-01")
