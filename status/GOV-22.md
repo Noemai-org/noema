@@ -32,3 +32,20 @@ See `status/OPS-07.md`.
 - Files to read first: `tools/contracts/drift.py`, `tools/contracts/test_drift.py`.
 - Do not touch: `contracts/schemas/enums.v*.json`.
 
+
+# Session 2026-12-31 09:50 WAT · GOV-22
+
+## Session summary
+- What changed (PR links): re-points the vendored `AGENTS.md` and `CLAUDE.md` to docs `6f2132e` (docs#468's three lessons). The state-registry copy is left as it is: it already carries `EVALUATION_FAILED`, which the docs original lacked; [docs#495](https://github.com/Noemai-org/docs/pull/495) adds it there.
+- Why: main's `drift` job was red (`contracts/state-registry.md: differs from docs`), and `AGENTS.md` had also fallen behind the docs original.
+- Risks, and how they are contained: Tier 1 paths (AGENTS.md, CLAUDE.md). The diff is the header commit plus the docs original's three added lessons, nothing else. `repoint_docs.py --check --ignore-commit` reports all five copies match the docs original once docs#495 is in (checked against that branch); the 29 tests in `tools/vendor` pass.
+- Tests added (REQ, INV, US or EC IDs): none; the drift guard is the check.
+- Regression cases added: none (a copy edited in noema without its docs original is exactly what the guard catches).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge docs#495 first, then this PR; the `drift` job stays red until docs#495 merges.
+- Open questions (owner): none.
+- Files to read first: `tools/vendor/repoint_docs.py`.
+- Do not touch: the vendored copies by hand; change the docs original and re-point.
