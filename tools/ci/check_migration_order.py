@@ -22,8 +22,8 @@ NUMBERED = re.compile(r"^(\d{4})_")
 KNOWN_PAIRS = frozenset({230, 232})
 
 
-def duplicates(repo: Path, head: str) -> list[str]:
-    """Every number that two or more migration files of the head hold, except a known pair of exactly two."""
+def duplicates(repo: Path, head: str, named: set[int]) -> list[str]:
+    """Every number that two or more migration files of the head hold, except a known pair of exactly two and a number the per-file rules already named."""
     names = git(repo, "ls-tree", "--name-only", "-z", f"{head}:{DIRECTORY}").split("\0") if _has_directory(repo, head) else []
     by_number: dict[int, list[str]] = {}
     for name in names:
@@ -31,7 +31,7 @@ def duplicates(repo: Path, head: str) -> list[str]:
         if match:
             by_number.setdefault(int(match[1]), []).append(name)
     return [f"{', '.join(sorted(files))}: number {number:04d} is held by {len(files)} files; only the known pairs {', '.join(f'{n:04d}' for n in sorted(KNOWN_PAIRS))} may repeat, and each only once (A2237)"
-            for number, files in sorted(by_number.items()) if len(files) > 1 and not (number in KNOWN_PAIRS and len(files) == 2)]
+            for number, files in sorted(by_number.items()) if len(files) > 1 and number not in named and not (number in KNOWN_PAIRS and len(files) == 2)]
 
 
 def git(repo: Path, *args: str) -> str:
@@ -77,7 +77,7 @@ def violations(repo: Path, base: str, head: str) -> list[str]:
         elif number in seen:
             found.append(f"{name}: number {number:04d} is also taken by {seen[number]}, another new migration of this change; two files with one number have no fixed order (A2237)")
         seen.setdefault(number, name)
-    found.extend(duplicates(repo, head))
+    found.extend(duplicates(repo, head, {int(NAME.match(p.rsplit('/', 1)[-1])[1]) for p in added if NAME.match(p.rsplit('/', 1)[-1])}))
     return found
 
 

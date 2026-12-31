@@ -130,7 +130,7 @@ class MigrationOrder(unittest.TestCase):
         self.assertEqual(check.violations(self.repo, base, "HEAD"), [])
         self.write("0230_c.sql")  # a third file of a known pair is a new duplicate
         self.commit("third")
-        self.assertEqual(len(check.violations(self.repo, base, "HEAD")), 2)  # below the highest, and a third file of one number
+        self.assertEqual(len(check.violations(self.repo, base, "HEAD")), 1)  # refused once, by name: a third file of one number
 
     def test_a_new_sql_file_that_is_not_named_nnnn_name_is_refused(self):
         self.write("0201-Bad.sql")
