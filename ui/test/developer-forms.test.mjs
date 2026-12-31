@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { REGISTRY } from "../build/developer/registry.js";
+import { renderPage } from "../build/developer/render.js";
+import { FORMS, buildRequest, interpret } from "../build/developer/forms-core.js";
+import { loadCopy, loadData } from "../scripts/load-developer.mjs";
+
+// DPT-03 (REQ-DPT-003; design v3.2 sections 9, 10; E18, E23, E29, E34): the sandbox forms. They send to the real routes and read the real answers (the fixtures are the Go routes' own output, pinned by a Go test).
+const copy = loadCopy();
+const data = loadData();
+const dark = { name: "dark", tokensHref: "/tokens.css", partsHref: "/parts.css" };
+const fixtures = JSON.parse(readFileSync("developer/data/api-fixtures.json", "utf8")).fixtures;
+const fx = (n) => { const f = fixtures.find((x) => x.name === n); assert.ok(f, `no fixture ${n}`); return f; };
+const page = (id) => renderPage(REGISTRY.find((s) => s.id === id), "normal", copy, data, dark);
+const WHERE = { validate: "operation-contracts", attack: "sandbox-break", conformance: "sandbox-conformance", readiness: "sandbox-conformance" };
+
+test("the four forms exist on their screens with a label for every field, a submit button and a status region", () => {
+  assert.deepEqual(Object.keys(FORMS).sort(), ["attack", "conformance", "readiness", "validate"]);
+  for (const [form, screen] of Object.entries(WHERE)) {
+    const html = page(screen);
+    const m = html.match(new RegExp(`<form[^>]*data-form="${form}"[\\s\\S]*?</form>`));
+    assert.ok(m, `${screen} has no ${form} form`);
+    const f = m[0];
+    assert.match(f, /<button type="submit"/);
+    assert.match(f, /role="status"/);
+    for (const id of [...f.matchAll(/<(?:input|textarea|select)[^>]*\bid="([^"]+)"/g)].map((x) => x[1])) assert.match(f, new RegExp(`<label[^>]*for="${id}"`), `field ${id} has no label`);
+    for (const state of ["ok", "refused", "denied", "unavailable", "too_large", "not_found", "unreadable", "signed_out", "busy"]) assert.match(f, new RegExp(`data-msg-${state.replace("_", "-")}="`), `${form} has no message for ${state}`);
+    assert.match(html, /<script type="module" src="\/forms\.js">/);
+  }
+  assert.doesNotMatch(page("landing"), /<script/);
+});
+
+test("a form never carries a credential, a token or a production target", () => {
+  for (const screen of new Set(Object.values(WHERE))) assert.doesNotMatch(page(screen), /production|Bearer|api[_-]?key|secret/i);
+});
+
+test("buildRequest: empty input sends nothing; good input builds exactly the body the route reads", () => {
+  assert.equal(buildRequest("validate", { document: "   " }).ok, false);
+  assert.equal(buildRequest("attack", { deployment_id: "" }).ok, false);
+  assert.equal(buildRequest("nope", {}).ok, false);
+  const v = buildRequest("validate", { document: '{"a":1}' });
+  assert.deepEqual([v.ok, v.route, v.body], [true, "/sandbox/api/v1/validate/operation-contract", '{"a":1}']);
+  const a = buildRequest("attack", { deployment_id: " dep_sbx " });
+  assert.deepEqual(JSON.parse(a.body), { deployment_id: "dep_sbx" });
+  assert.equal(a.route, "/sandbox/api/v1/attacks");
+  const r = buildRequest("readiness", { deployment_id: "dep_sbx", read: "passed", ask: "passed", act: "passed", unknown: "passed" });
+  assert.deepEqual(Object.keys(JSON.parse(r.body)).sort(), ["act", "ask", "deployment_id", "read", "unknown"], "a form never sends run_by");
+  const c = buildRequest("conformance", { statuses: { schema: "passed", write_boundary: "blocked" } });
+  assert.deepEqual(JSON.parse(c.body), { results: [{ suite: "schema", status: "passed" }, { suite: "write_boundary", status: "blocked" }] });
+  assert.equal(buildRequest("conformance", { statuses: { schema: "green" } }).ok, false, "an unknown status is never sent");
+});
+
+const EXPECT = {
+  "validate-ok": ["ok", "valid"], "validate-missing-section": ["ok", "invalid"], "validate-refused": ["refused", ""], "validate-too-large": ["too_large", ""], "validate-signed-out": ["signed_out", ""],
+  "attack-passed": ["ok", "passed"], "attack-unobservable": ["ok", "not_passed"], "attack-production-refused": ["refused", ""], "attack-not-found": ["not_found", ""], "attack-runner-unavailable": ["unavailable", ""],
+  "conformance-incomplete": ["ok", "incomplete"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""],
+};
+test("interpret reads every real answer to the right state and headline", () => {
+  assert.equal(Object.keys(EXPECT).length, fixtures.length, "every fixture is covered");
+  for (const f of fixtures) {
+    const r = interpret(f.form, f.status, JSON.stringify(f.response));
+    assert.deepEqual([r.state, r.headline], EXPECT[f.name], f.name);
+  }
+});
+
+test("E29: an answer that cannot be read, or that has the wrong shape, is never ok and never a pass", () => {
+  for (const body of ["", "<html>", "[]", "null", '{"passed":"yes"}']) for (const form of Object.keys(FORMS)) {
+    const r = interpret(form, 200, body);
+    assert.equal(r.state, "unreadable", `${form} ${body}`);
+    assert.notEqual(r.headline, "passed");
+  }
+  assert.equal(interpret("attack", 200, '{"results":[],"passed":true}').headline, "not_passed", "an empty run is not a pass");
+  assert.equal(interpret("attack", 500, "{}").state, "unavailable");
+  assert.equal(interpret("attack", 503, "{}").state, "unavailable");
+});
+
+test("an error answer shows what happened, what is known, the next step and the reference", () => {
+  const r = interpret("attack", 403, JSON.stringify(fx("attack-production-refused").response));
+  assert.deepEqual(Object.keys(r.detail).sort(), ["known", "next", "reference", "what"]);
+  assert.match(r.detail.reference, /^sbx_/);
+});
+
+test("the validator answer lists the missing section by name", () => {
+  const r = interpret("validate", 200, JSON.stringify(fx("validate-missing-section").response));
+  assert.deepEqual(r.detail.missing, ["acting"]);
+});
+
+test("the client script is built and carries no copy", () => {
+  assert.ok(existsSync("dist/developer/forms.js") && existsSync("dist/developer/forms-core.js"), "build the portal first");
+  assert.doesNotMatch(readFileSync("dist/developer/forms.js", "utf8"), /\b(production|synthetic)\b/i);
+});
