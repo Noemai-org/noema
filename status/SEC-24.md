@@ -204,3 +204,12 @@ A lapsed custody; a key at exactly the ceiling and one second past it, through t
 # Session 2026-12-30 · SEC-24 (IO, red cleared)
 
 arch-lint was red at head 5e0f93f77: [clock] two custody tests called time.Now outside platform/clock (INV-21). Both now read the time through clock.System. Nothing else changed. Merged the base branch (one commit) into this branch.
+
+# Session 2026-12-31 · SEC-24 (IO, the 60-day rotation alert; the Architect's ruling of 31 Dec 2026, item 4)
+
+- Ruling: 60 days is the alert and 90 days is the hard lapse; both are configuration with no default in code (the approved values are injected by tests).
+- Built: `keycustody.Inputs.RotationAlertAfter` (zero: no alert, none guessed) and `keycustody.RotationDue`; the gate asks it at grant issuance only when the custody holds, and tells an alerter that also implements the new `modegate.RotationAlerter`; `cmd/core` sets it from the rotation-days setting (`NOEMA_CUSTODY_ROTATION_DAYS`) and writes `OPS_ALERT_RAISED` with alert `KEY_ROTATION_DUE`, part `ROTATION_DUE`, no value. The ceiling (`NOEMA_CUSTODY_KEY_CEILING_DAYS`, 90) stays the one hard lapse: a key past it lapses the custody as before.
+- Red first: `custody_rotation_alert_test.go` (did not compile), then the compose test (did not compile); green: both pass (`go test ./orchestrator/portadapters/modegate/ ./cmd/core/ -run ...`, local database with the pgsodium shim, never committed).
+- Tests: a key at 61 days alerts and GOVERNED stands; exactly 60 days does not alert; 91 days lapses; interval 0 raises none; an alerter without the new method still works.
+- Hand mutant: `>` to `>=` in `RotationDue` fails the exact-interval test; dropping `RotationAlertAfter: s.Rotation` fails the facts test.
+- Known limit: the alert is written at each grant issuance while a rotation is due, like the lapse alert; de-duplication is not built (open question for the Founder: once per key, or per day).

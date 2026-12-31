@@ -88,21 +88,30 @@ func (g *TrustGate) WithCustody(f CustodyFacts, a LapseAlerter) (*TrustGate, err
 // custodyLapse is the key-custody part of the one mode check at grant issuance: nil when it holds (or the tenant is synthetic), else the missing part. Only a capability whose setting is in force as
 // GOVERNED is asked. A class or a facts source that cannot answer is a lapse, and the judgement is trust/modes.CustodyRefusal's.
 func (g *TrustGate) custodyLapse(ctx context.Context, tx pgx.Tx, tenantID string) error {
+	lapse, _ := g.custodyCheck(ctx, tx, tenantID)
+	return lapse
+}
+
+// custodyCheck is custodyLapse and, when the custody holds on a real tenant, whether a key has been in force past the rotation interval (an alert, never a refusal; keycustody.RotationDue).
+func (g *TrustGate) custodyCheck(ctx context.Context, tx pgx.Tx, tenantID string) (lapse error, rotationDue bool) {
 	syn, err := synthetic(ctx, tx)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrCustodyUnread, err)
+		return fmt.Errorf("%w: %w", ErrCustodyUnread, err), false
 	}
 	if syn {
-		return nil
+		return nil, false
 	}
 	if g.custody == nil {
-		return keycustody.ErrNotManaged
+		return keycustody.ErrNotManaged, false
 	}
 	in, err := g.custody.Facts(ctx, tx, tenantID)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrCustodyUnread, err)
+		return fmt.Errorf("%w: %w", ErrCustodyUnread, err), false
 	}
-	return modes.CustodyRefusal(false, modes.GovernedBasis{Custody: in})
+	if lapse := modes.CustodyRefusal(false, modes.GovernedBasis{Custody: in}); lapse != nil {
+		return lapse, false
+	}
+	return nil, keycustody.RotationDue(in)
 }
 
 // Authorize implements recorder.ModeGate.
@@ -130,8 +139,15 @@ func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeSte
 	if cfg != nil {
 		if eff, _ := modes.Effective(cfg.Active(now), caps); eff == modes.Governed {
 			// A2017: the same key-custody check the set-time makes, asked again at issuance. A lapse treats GOVERNED as ASSISTED, and the alert is raised whether or not the approval is there.
-			if lapse = g.custodyLapse(ctx, tx, s.TenantID); lapse != nil && g.alerter != nil {
+			var due bool
+			lapse, due = g.custodyCheck(ctx, tx, s.TenantID)
+			if lapse != nil && g.alerter != nil {
 				g.alerter.CustodyLapsed(ctx, s.TenantID, s.CapabilityID, partOf(lapse))
+			}
+			if due {
+				if r, ok := g.alerter.(RotationAlerter); ok {
+					r.RotationDue(ctx, s.TenantID, s.CapabilityID) // the custody holds: GOVERNED stands and the alert says a rotation is due
+				}
 			}
 		}
 	}

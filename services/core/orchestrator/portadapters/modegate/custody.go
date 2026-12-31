@@ -28,6 +28,12 @@ type LapseAlerter interface {
 	CustodyLapsed(ctx context.Context, tenantID, capabilityID string, part error)
 }
 
+// RotationAlerter is the optional second half of a LapseAlerter: it is told when the custody holds and a key has been in force longer than the rotation interval (keycustody.Inputs.RotationAlertAfter), so
+// a rotation is due before the ceiling lapses the custody. A LapseAlerter that does not implement it hears nothing and the gate works as before.
+type RotationAlerter interface {
+	RotationDue(ctx context.Context, tenantID, capabilityID string)
+}
+
 // KeyCustodyConfig is everything KeyCustody needs. No member has a default (AGENT-16): the intervals and the tolerance are the Founder's values, and a zero one is a refusal at grant issuance.
 type KeyCustodyConfig struct {
 	// Base is the composition's part of the facts: the closed set of signing identities, the composed signer of each, and the three intervals. Now, ActiveKeyCreated and the anchor facts are read live

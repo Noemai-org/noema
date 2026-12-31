@@ -141,7 +141,7 @@ func custodyFactsOf(in custodyIn) (*modegate.KeyCustody, error) {
 	if in.Clock == nil {
 		return nil, errors.New("cmd/core: the key custody needs the clock: it is not configured")
 	}
-	base := keycustody.Inputs{Identities: s.Identities, Signers: map[string]signer.Signer{}, RotationInterval: s.KeyCeiling, AnchorInterval: s.AnchorInterval, AnchorTolerance: s.AnchorTolerance}
+	base := keycustody.Inputs{Identities: s.Identities, Signers: map[string]signer.Signer{}, RotationInterval: s.KeyCeiling, RotationAlertAfter: s.Rotation, AnchorInterval: s.AnchorInterval, AnchorTolerance: s.AnchorTolerance}
 	for _, id := range s.Identities {
 		if sg, ok := in.Signers[id]; ok && sg != nil {
 			base.Signers[id] = sg
@@ -217,13 +217,24 @@ func custodyObjectRef(capabilityID string) string {
 
 // CustodyLapsed implements modegate.LapseAlerter.
 func (a custodyAlerts) CustodyLapsed(ctx context.Context, tenantID, capabilityID string, part error) {
-	if err := a.write(ctx, tenantID, capabilityID, part); err != nil {
+	if err := a.write(ctx, tenantID, capabilityID, "KEY_CUSTODY_LAPSED", custodyPartName(part)); err != nil {
 		telemetry.Logger(ctx, a.in.Log).LogAttrs(ctx, slog.LevelError, "the alert of a key-custody lapse could not be put on the Record: the capability is held at ASSISTED all the same",
 			slog.String("tenant_id", tenantID), slog.String("capability_id", capabilityID), slog.String("part", custodyPartName(part)), slog.String("error", err.Error()))
 	}
 }
 
-func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID string, part error) (err error) {
+var _ modegate.RotationAlerter = custodyAlerts{}
+
+// RotationDue implements modegate.RotationAlerter: a key has been in force past the rotation interval (the alert of the Architect's ruling of 31 Dec 2026, item 4). The custody holds, so GOVERNED stands; the
+// alert names the capability and the part and no value, and a write that fails is logged, never silent.
+func (a custodyAlerts) RotationDue(ctx context.Context, tenantID, capabilityID string) {
+	if err := a.write(ctx, tenantID, capabilityID, "KEY_ROTATION_DUE", "ROTATION_DUE"); err != nil {
+		telemetry.Logger(ctx, a.in.Log).LogAttrs(ctx, slog.LevelError, "the alert that a key rotation is due could not be put on the Record",
+			slog.String("tenant_id", tenantID), slog.String("capability_id", capabilityID), slog.String("error", err.Error()))
+	}
+}
+
+func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID, alert, part string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.in.Timeout)
 	defer cancel()
 	corr, err := a.in.Appender.IDs.ID("corr")
@@ -240,7 +251,7 @@ func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID string,
 		}
 	}()
 	if _, err = a.in.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: trustRecordIdentity, Actor: trustRecordIdentity, EventType: "OPS_ALERT_RAISED", ObjectRef: custodyObjectRef(capabilityID),
-		Payload: map[string]any{"schema_version": "1.0", "alert": "KEY_CUSTODY_LAPSED", "capability_id": capabilityID, "part": custodyPartName(part)}}); err != nil {
+		Payload: map[string]any{"schema_version": "1.0", "alert": alert, "capability_id": capabilityID, "part": part}}); err != nil {
 		return fmt.Errorf("cmd/core: the alert could not be appended: %w", err)
 	}
 	return tx.Commit(ctx)
