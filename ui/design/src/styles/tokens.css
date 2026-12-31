@@ -5,7 +5,7 @@
   --ink: #171717;                   /* Text, primary buttons, strong lines */
   --black: #0F0D0C;                 /* The wall in every drawing, dark bands, the shade behind a dialog */
   --white: #FFFFFF;                 /* Page background, cards */
-  --mist: #EDF0EF;                  /* Sidebar, quiet panels, the person’s page background */
+  --mist: #EDF0EF;                  /* Sidebar, quiet panels, the principal’s page background */
   --wash: #F6F8F7;                  /* Search box, neutral notice */
   --ink-tint: #ECEEED;              /* Neutral label, watched-only and committed states */
   --hair: #E4E8E7;                  /* Lines between rows */
@@ -53,6 +53,12 @@
   --radius-card: 10px;       /* dialogs and cards */
 
   /* Depth */
+/* The same colours as numbers, for the see-through shades and shadows in layout.css and parts.css */
+  --shade-rgb: 15 13 13;
+  --shadow-rgb: 15 8 5;
+  --light-rgb: 245 245 242;
+  --clay-rgb: 217 138 98;
+  --white-rgb: 255 255 255;
   --shade: rgb(15 13 12 / 0.46);
   --shadow-dialog: 0 24px 60px rgb(15 8 5 / 0.35);
   --shadow-paper: 0 10px 30px rgb(15 8 5 / 0.1);

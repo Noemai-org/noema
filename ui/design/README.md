@@ -1,4 +1,4 @@
-# ui/design: the accounts, the console, the person's page, the sandbox and the developer portal, as designed
+# ui/design: the accounts, the console, the principal's page, the sandbox and the developer portal, as designed
 
 This folder is a design to build from. It holds 107 screens in 257 states. Each is a real page that fits a phone, a tablet, a laptop and a wide screen, with the shared parts as working code and every sentence in one file for each surface. It changes nothing outside itself: no service, no contract and no other file under `ui/` reads it. The `ui` and `ui-console` workflows skip it, and `ui-design` checks it.
 
@@ -7,7 +7,7 @@ This folder is a design to build from. It holds 107 screens in 257 states. Each 
 | Accounts: sign in, sign up, second step, new password | 8 | 26 |
 | Console | 44 | 122 |
 | Emergency stop, open while signed out | 1 | 3 |
-| Person's page | 12 | 47 |
+| Principal's page | 12 | 47 |
 | Sandbox | 7 | 22 |
 | Developer portal | 22 | 23 |
 | Messages, error pages, and receipts opened by anyone | 13 | 14 |

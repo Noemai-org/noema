@@ -2,7 +2,7 @@
 
 Read on 30 December 2026 from this repository: `main` at `0a18483`, and open pull requests 1685 at `bf77ede` and 2055 at `ff4c05b`. These are matches from names, fields and notes. Nothing was run, and the people who wrote the contracts weren't asked. The contracts win.
 
-**In short:** the console has the most behind it, and it is in the open pull request. The person's page has a start. The sandbox and the developer portal have pieces to draw on and no service or page of their own.
+**In short:** the console has the most behind it, and it is in the open pull request. The principal's page has a start. The sandbox and the developer portal have pieces to draw on and no service or page of their own.
 
 ## The console
 
@@ -24,7 +24,7 @@ The sixteen `contracts/schemas/console-*.v1.json` exist only in pull request 168
 
 **No contract found for:** `console-agents` and `console-register` (agents are a file for each tenant today, `agent-key-list.v1`), `console-publishers`, `console-publisher`, `console-agent-personal`, `console-agent-shared`, `console-allowed`, `console-catalogue`, `console-attack`, `console-check`, `console-pack`, `console-scorecard`, `console-policy`, `console-draft`, `console-limits`, `console-systems`, `console-system`, `console-receipts`, `console-receipt`, `console-export`, `console-settings`, `console-setup`, `console-retention`, `console-log`, `console-access`, `console-search`, `console-you`, the eight `account` screens, and `login-stop`, the stop that opens while signed out.
 
-## The person's page
+## The principal's page
 
 | Screens here | What exists on `main` | What is missing |
 | --- | --- | --- |

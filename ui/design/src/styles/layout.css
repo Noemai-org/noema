@@ -199,17 +199,17 @@
 .g84 { gap:84px; }
 .g88 { gap:88px; }
 .g9 { gap:9px; }
-.gr00393 { --gr:linear-gradient(to right,rgb(15 13 13 / 0.82) 0%,rgb(15 13 13 / 0.62) 40%,rgb(15 13 13 / 0) 60%); }
-.gr05796 { --gr:linear-gradient(to right,rgb(245 245 242 / 0.94) 0%,rgb(245 245 242 / 0.8) 42%,rgb(245 245 242 / 0) 62%); }
-.gr0e397 { --gr:linear-gradient(to top,rgb(15 13 13 / 0.94) 0%,rgb(15 13 13 / 0.62) 45%,rgb(15 13 13 / 0.05) 80%,rgb(15 13 13 / 0) 100%); }
-.gr17eba { --gr:linear-gradient(to top,rgb(15 13 13 / 0.75) 0%,rgb(15 13 13 / 0) 100%); }
-.gr23b69 { --gr:linear-gradient(to right,rgb(15 13 13 / 0.1) 0%,rgb(15 13 13 / 0.45) 50%,rgb(15 13 13 / 0.82) 62%,rgb(15 13 13 / 0.9) 100%); }
-.gr37663 { --gr:linear-gradient(to right,rgb(15 13 13 / 0.88) 0%,rgb(15 13 13 / 0.7) 34%,rgb(15 13 13 / 0.05) 56%,rgb(15 13 13 / 0.12) 100%); }
-.gr91974 { --gr:linear-gradient(to top,rgb(15 13 13 / 0.8) 0%,rgb(15 13 13 / 0.1) 60%,rgb(15 13 13 / 0) 100%); }
-.grc453a { --gr:linear-gradient(to top,rgb(15 13 13 / 0) 0%,rgb(15 13 13 / 0.1) 40%,rgb(15 13 13 / 0.6) 62%,rgb(15 13 13 / 0.8) 100%); }
-.grc8f58 { --gr:radial-gradient(ellipse 50% 50% at center,rgb(15 13 13 / 0.9) 0%,rgb(15 13 13 / 0.6) 60%,rgb(15 13 13 / 0.1) 100%); }
-.grf9731 { --gr:linear-gradient(to top,rgb(15 13 13 / 1) 0%,rgb(15 13 13 / 0.55) 12%,rgb(15 13 13 / 0) 38%,rgb(15 13 13 / 0.25) 50%,rgb(15 13 13 / 0.74) 72%,rgb(15 13 13 / 0.82) 100%); }
-.grfb5b3 { --gr:radial-gradient(ellipse 50% 50% at center,rgb(15 13 13 / 0.86) 0%,rgb(15 13 13 / 0.55) 55%,rgb(15 13 13 / 0) 100%); }
+.gr00393 { --gr:linear-gradient(to right,rgb(var(--shade-rgb) / 0.82) 0%,rgb(var(--shade-rgb) / 0.62) 40%,rgb(var(--shade-rgb) / 0) 60%); }
+.gr05796 { --gr:linear-gradient(to right,rgb(var(--light-rgb) / 0.94) 0%,rgb(var(--light-rgb) / 0.8) 42%,rgb(var(--light-rgb) / 0) 62%); }
+.gr0e397 { --gr:linear-gradient(to top,rgb(var(--shade-rgb) / 0.94) 0%,rgb(var(--shade-rgb) / 0.62) 45%,rgb(var(--shade-rgb) / 0.05) 80%,rgb(var(--shade-rgb) / 0) 100%); }
+.gr17eba { --gr:linear-gradient(to top,rgb(var(--shade-rgb) / 0.75) 0%,rgb(var(--shade-rgb) / 0) 100%); }
+.gr23b69 { --gr:linear-gradient(to right,rgb(var(--shade-rgb) / 0.1) 0%,rgb(var(--shade-rgb) / 0.45) 50%,rgb(var(--shade-rgb) / 0.82) 62%,rgb(var(--shade-rgb) / 0.9) 100%); }
+.gr37663 { --gr:linear-gradient(to right,rgb(var(--shade-rgb) / 0.88) 0%,rgb(var(--shade-rgb) / 0.7) 34%,rgb(var(--shade-rgb) / 0.05) 56%,rgb(var(--shade-rgb) / 0.12) 100%); }
+.gr91974 { --gr:linear-gradient(to top,rgb(var(--shade-rgb) / 0.8) 0%,rgb(var(--shade-rgb) / 0.1) 60%,rgb(var(--shade-rgb) / 0) 100%); }
+.grc453a { --gr:linear-gradient(to top,rgb(var(--shade-rgb) / 0) 0%,rgb(var(--shade-rgb) / 0.1) 40%,rgb(var(--shade-rgb) / 0.6) 62%,rgb(var(--shade-rgb) / 0.8) 100%); }
+.grc8f58 { --gr:radial-gradient(ellipse 50% 50% at center,rgb(var(--shade-rgb) / 0.9) 0%,rgb(var(--shade-rgb) / 0.6) 60%,rgb(var(--shade-rgb) / 0.1) 100%); }
+.grf9731 { --gr:linear-gradient(to top,rgb(var(--shade-rgb) / 1) 0%,rgb(var(--shade-rgb) / 0.55) 12%,rgb(var(--shade-rgb) / 0) 38%,rgb(var(--shade-rgb) / 0.25) 50%,rgb(var(--shade-rgb) / 0.74) 72%,rgb(var(--shade-rgb) / 0.82) 100%); }
+.grfb5b3 { --gr:radial-gradient(ellipse 50% 50% at center,rgb(var(--shade-rgb) / 0.86) 0%,rgb(var(--shade-rgb) / 0.55) 55%,rgb(var(--shade-rgb) / 0) 100%); }
 .h1 { height:1px; }
 .h22 { height:22px; }
 .h3 { height:3px; }
@@ -681,11 +681,11 @@
 .sb2-ink { border-bottom:2px solid var(--ink); }
 .sb2-rust { border-bottom:2px solid var(--rust); }
 .sb2-white { border-bottom:2px solid var(--white); }
-.sh10-30 { box-shadow:0 10px 30px rgb(15 8 5 / 0.3); }
-.sh12-32 { box-shadow:0 12px 32px rgb(15 8 5 / 0.35); }
-.sh18-44 { box-shadow:0 18px 44px rgb(15 8 5 / 0.18); }
-.sh20-50 { box-shadow:0 20px 50px rgb(15 8 5 / 0.4); }
-.sh24-60 { box-shadow:0 24px 60px rgb(15 8 5 / 0.45); }
+.sh10-30 { box-shadow:0 10px 30px rgb(var(--shadow-rgb) / 0.3); }
+.sh12-32 { box-shadow:0 12px 32px rgb(var(--shadow-rgb) / 0.35); }
+.sh18-44 { box-shadow:0 18px 44px rgb(var(--shadow-rgb) / 0.18); }
+.sh20-50 { box-shadow:0 20px 50px rgb(var(--shadow-rgb) / 0.4); }
+.sh24-60 { box-shadow:0 24px 60px rgb(var(--shadow-rgb) / 0.45); }
 .sl1-line { border-left:1px solid var(--line); }
 .sl4-green { border-left:4px solid var(--green); }
 .sl4-ink { border-left:4px solid var(--ink); }

@@ -14,7 +14,7 @@
 .code { font: 500 13.5px/22.27px var(--font-mono); letter-spacing: 0em; } /* Code */
 .title { font: 500 17px/22.95px var(--font-text); letter-spacing: -0.004em; } /* Section titles */
 .heading { font: 500 26px/31.72px var(--font-text); letter-spacing: -0.014em; } /* Page titles in the console */
-.display-s { font: 400 40px/43.2px var(--font-text); letter-spacing: -0.024em; } /* Page titles on calm pages (login, the person’s page) */
+.display-s { font: 400 40px/43.2px var(--font-text); letter-spacing: -0.024em; } /* Page titles on calm pages (login, the principal’s page) */
 .figure { font: 400 34px/37.4px var(--font-text); letter-spacing: -0.02em; } /* Large counts */
 .read { font: 400 16px/24px var(--font-text); letter-spacing: -0.001em; } /* Reading text */
 .read-strong { font: 500 16px/24px var(--font-text); letter-spacing: -0.001em; } /* Strong reading text, large state */
