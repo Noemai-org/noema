@@ -20,13 +20,13 @@ h1,h2,h3 { text-wrap: balance; }
 .col { display: flex; flex-direction: column; min-width: 0; }
 .col > * { max-width: 100%; }
 .row > * { min-width: 0; }
-.wrap { flex-wrap: wrap; }
+.wrap { flex-wrap: wrap; } .loose { row-gap: 10px; }
 .as { align-items: flex-start; } .ac_ { align-items: center; } .ae { align-items: flex-end; }
 .jc { justify-content: center; } .je { justify-content: flex-end; } .jb { justify-content: space-between; }
 .xc { align-items: center; } .xe { align-items: flex-end; }
 .mm { justify-content: center; } .mb { justify-content: flex-end; } .mbt { justify-content: space-between; }
 .full { width: 100%; }
-.grow { flex: 1 1 auto; }
+.grow { flex: 1 1 auto; } .pair > :last-child { flex: 1 1 0; min-width: 0; }
 .band { width: 100%; max-width: var(--band); margin-inline: auto; }
 .tc { text-align: center; } .tr { text-align: right; } .mc { margin-inline: auto; }
 .go { cursor: pointer; }

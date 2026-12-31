@@ -230,6 +230,28 @@
 .kp7 { --kp:7px; }
 .kp8 { --kp:8px; }
 .kp9 { --kp:9px; }
+.kw104 { flex:0 0 min(104px,100%); }
+.kw116 { flex:0 0 min(116px,100%); }
+.kw150 { flex:0 0 min(150px,38%); }
+.kw190 { flex:0 0 min(190px,38%); }
+.kw220 { flex:0 0 min(220px,38%); }
+.kw250 { flex:0 0 min(250px,100%); }
+.kw300 { flex:0 0 min(300px,100%); }
+.kw312 { flex:0 0 min(312px,100%); }
+.kw340 { flex:0 0 min(340px,100%); }
+.kw420 { flex:0 0 min(420px,100%); }
+.kw424 { flex:0 0 min(424px,100%); }
+.kw44 { flex:0 0 min(44px,100%); }
+.kw540 { flex:0 0 min(540px,100%); }
+.kw62 { flex:0 0 min(62px,100%); }
+.kw620 { flex:0 0 min(620px,100%); }
+.kw64 { flex:0 0 min(64px,100%); }
+.kw704 { flex:0 0 min(704px,100%); }
+.kw74 { flex:0 0 min(74px,100%); }
+.kw86 { flex:0 0 min(86px,100%); }
+.kw90 { flex:0 0 min(90px,100%); }
+.kw92 { flex:0 0 min(92px,100%); }
+.kw96 { flex:0 0 min(96px,100%); }
 .lw104 { --lw:104px; }
 .lw110 { --lw:110px; }
 .lw120 { --lw:120px; }

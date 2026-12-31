@@ -123,6 +123,15 @@ function look(width) {
     if (x > 3 && y > 5) say(`overlap: ${name(a.el)} and ${name(c.el)}`);
   }
 
+  // Words that touch the words or the button beside them
+  const block = (el) => el.closest("p,h1,h2,h3,h4,dt,dd,button,a.btn,label,.code,pre,.row > *,.col > *,td,th,li");
+  for (let i = 0; i < flat.length; i++) for (let j = i + 1; j < flat.length && flat[j].b.top < flat[i].b.bottom - 4; j++) {
+    const a = flat[i], c = flat[j]; if (block(a.el) === block(c.el) || a.el.closest(".code,pre,.mono") || c.el.closest(".code,pre,.mono")) continue;
+    const between = Math.max(a.b.left, c.b.left) - Math.min(a.b.right, c.b.right);
+    if (between >= -3 && between < 3.5) say(`touching: ${name(a.el)} and ${name(c.el)}`);
+  }
+  for (const el of document.querySelectorAll(".btn")) { if (!seen(el) || el.closest(".topbar,.top,.site,.bottom")) continue; const b = el.getBoundingClientRect(); const over_ = flat.find(({ el: t, b: q }) => !el.contains(t) && !t.closest(".btn") && q.right > b.left + 4 && q.left < b.right - 4 && b.top - q.bottom < 4 && b.top - q.bottom > -4); if (over_) say(`button against the words above it: ${name(el)}`); }
+
   // No screenful of nothing between two things
   const blocks = [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,th,dt,dd,button,a,input,img,svg,summary,label,span,.art,.pic,hr")].filter((el) => seen(el) && !el.closest(".sidebar,.docs-nav,.over") && !el.classList.contains("bottom")).map((el) => { const b = el.getBoundingClientRect(); return [b.top + scrollY, b.bottom + scrollY]; }).sort((a, b) => a[0] - b[0]);
   let reached = 0;
