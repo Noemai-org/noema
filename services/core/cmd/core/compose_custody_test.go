@@ -318,3 +318,45 @@ func TestTheCeilingIsExactThroughTheCompositionAndAClockJumpIsNoFreshKey(t *test
 		t.Errorf("another tenant's current anchor held this tenant's custody: %v %v", err, keycustody.Refusal(false, in))
 	}
 }
+
+// The Architect's ruling of 31 Dec 2026 (items 26 and 7): a rotation that is due is alerted once, and again once for each UTC day while it is still due; never once for each grant issuance.
+func TestARotationDueIsAlertedOnceAndThenOnceForEachUTCDayWhileItIsStillDue(t *testing.T) {
+	admin, dsn := migratedDatabase(t)
+	for _, tn := range []string{"ten_cust", "ten_other"} {
+		if _, err := admin.Exec(tiDeadline(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clk := clock.NewManual(time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC))
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, admin, "custody-alert", nil, "core-trust")}
+	logins := trustBegin{"ten_cust": testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_cust"), "ten_other": testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_other")}
+	alerts, err := newCustodyAlerts(custodyAlertsIn{Begin: logins, Appender: app, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := testpg.TenantLogin(t, admin, dsn, "record_read", "ten_cust")
+	count := func() int {
+		rows, err := chain.ReadChain(tiDeadline(t), read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+	for i := 0; i < 3; i++ { // three grant issuances on one day: one alert
+		alerts.RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write")
+		clk.Advance(time.Hour)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("%d alerts for three issuances on one UTC day, want 1", n)
+	}
+	alerts.RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_other") // another capability has its own alert
+	if n := count(); n != 2 {
+		t.Fatalf("%d alerts after another capability's, want 2", n)
+	}
+	clk.Advance(24 * time.Hour) // the next UTC day, the rotation still due
+	alerts.RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write")
+	alerts.RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write")
+	if n := count(); n != 3 {
+		t.Fatalf("%d alerts on the next UTC day, want 3 (one more)", n)
+	}
+}
