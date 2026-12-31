@@ -1,0 +1,56 @@
+/* The one tokens file of the shared layer (layer 3 of design v3.3 section 11A): colour, type scale, spacing, radius, motion. Every visual value of every part and screen is a name here; no raw hex, size or
+   spacing is written anywhere else. Restyling is the replacement of this file. Values are the unified spec's (section 3): where the ui/design pack names the same thing, the name is the pack's
+   (ink, black, white, stone, faded, green, amber, red and their tints); alabaster, pearl, chalk and the information colours are the spec's own. The spec has no brand accent, so the pack's rust and clay are not here. */
+:root {
+  /* Ground and ink */
+  --alabaster: #FAFAF8;       /* main page ground */
+  --white: #FFFFFF;           /* cards, inputs, modals, confirmation pages */
+  --pearl: #F2F2EE;           /* recessed areas, hover, table headers */
+  --chalk: #E4E4DF;           /* 1px dividers only */
+  --stone: #737373;           /* control borders only, never text */
+  --faded: #525252;           /* secondary text, inactive tabs */
+  --ink: #171717;             /* headings, body, primary buttons, logo */
+  --black: #0A0A0A;           /* focus ring and dark ground */
+
+  /* What happened: meaning, never decoration */
+  --green: #166534;           /* verified: happened */
+  --green-tint: #E8F3EC;
+  --amber: #92400E;           /* result unknown, as text on its tint */
+  --amber-line: #B45309;      /* result unknown, outline and text on white */
+  --amber-tint: #FBF0E2;
+  --red: #B42318;             /* refused, and the stop control */
+  --red-tint: #FCEAE8;
+  --info: #1D4ED8;            /* information */
+  --info-tint: #E8EEFC;
+
+  /* Type: Geist Sans and Geist Mono only (the assets are an open entry in status/UI-shared-layer.md; the stack falls back to the system's) */
+  --font-text: 'Geist', 'Geist Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, Menlo, Consolas, monospace;
+  --type-page-title-size: 1.75rem;   --type-page-title-line: 2.25rem;  --type-page-title-weight: 500;
+  --type-section-size: 1.25rem;      --type-section-line: 1.75rem;     --type-section-weight: 500;
+  --type-body-size: 0.875rem;        --type-body-line: 1.25rem;        --type-body-weight: 400;
+  --type-read-size: 1rem;            --type-read-line: 1.5rem;         --type-read-weight: 400;
+  --type-label-size: 0.8125rem;      --type-label-line: 1.25rem;       --type-label-weight: 500;
+  --type-faded-size: 0.8125rem;      --type-faded-line: 1.25rem;       --type-faded-weight: 400;
+  --type-mono-size: 0.8125rem;       --type-mono-line: 1.125rem;       --type-mono-weight: 400;
+
+  /* Spacing: an 8px base */
+  --space-1: 0.25rem;  --space-2: 0.5rem;  --space-3: 0.75rem;  --space-4: 1rem;  --space-5: 1.5rem;  --space-6: 2rem;  --space-7: 3rem;
+  --target: 2.75rem;                 /* the practical 44px target */
+  --edge: 1px;                       /* the border of a control or a card */
+  --edge-focus: 3px;                 /* the focus ring */
+  --reading: 47.5rem;                /* the principal's single column, 760px */
+  --console-max: 90rem;              /* desktop max width, 1440px */
+  --col-min: 16rem;                  /* the narrowest a column of a grid gets before it wraps: the layout needs no breakpoint */
+  --logo-height: 1.25rem;            /* the full logo's minimum, 20px */
+
+  /* Radius */
+  --radius-card: 0.5rem;  --radius-control: 0.25rem;
+
+  /* Motion: 100 to 220 ms, none under reduced motion */
+  --motion-hover: 120ms;  --motion-menu: 160ms;  --motion-panel: 200ms;
+
+  /* The Brand part's logo: the reversed variant is chosen here, by a token, never by a screen (11B) */
+  --brand-normal-display: inline-block;  --brand-reversed-display: none;
+}
+@media (prefers-reduced-motion: reduce) { :root { --motion-hover: 0ms; --motion-menu: 0ms; --motion-panel: 0ms; } }
