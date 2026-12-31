@@ -114,6 +114,17 @@ class TheDefinition(Held):
                 self.refused(dict(GOOD, reason_masked=value))
         self.assertEqual(defs("v4")[PAYLOAD]["properties"]["reason_masked"]["maxLength"], REASON_CAP)
 
+    def test_the_masked_words_carry_the_digit_run_pattern_of_the_answer_the_overlay_reads(self):  # the Architect's ruling of 31 Dec 2026, carry-over item 3: the same pattern as customer-answer.v1 `found`
+        answer = SCHEMAS["customer-answer.v1.json"]["properties"]["found"]["items"]["pattern"]
+        for version in VERSIONS:
+            self.assertEqual(defs(version)[PAYLOAD]["properties"]["reason_masked"]["pattern"], answer, version)
+        for text in ("1234567890", "1234 5678 9", "12-34-56-78-9", "12345", "\u0661\u0662\u0663\u0664\u0665"):
+            with self.subTest(text=text):
+                self.refused(dict(GOOD, reason_masked=text))
+        for text in ("*****6789 was checked", "Order 1234 checked", "Checked by hand."):
+            for version in VERSIONS:
+                self.assertEqual(self.errs(dict(GOOD, reason_masked=text), version), [], text)
+
     def test_the_masked_words_are_optional_in_the_schema_so_the_change_is_additive(self):  # AGENT-15: the writer always writes them; the writer's tests, not a schema, say so
         doc = {k: v for k, v in GOOD.items() if k != "reason_masked"}
         for version in VERSIONS:
