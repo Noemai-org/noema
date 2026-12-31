@@ -73,6 +73,12 @@ class Job(unittest.TestCase):
         self.assertEqual(list((self.dir / "results").iterdir()), [])
         self.assertEqual(len(list((self.dir / "rejected").iterdir())), 4)
 
+    def test_an_id_that_is_not_32_lower_case_hex_is_rejected_even_when_the_file_agrees_with_itself(self) -> None:
+        for rid in ("ABCDEF0123456789ABCDEF0123456789", "z" * 32, "a" * 31, "a" * 33):
+            self.put(rid)
+        self.assertEqual(attack_job.process_once(self.dir, fixture_stack), 0)
+        self.assertEqual(len(list((self.dir / "rejected").iterdir())), 4)
+
     def test_dot_files_are_half_written_requests_and_are_left_alone(self) -> None:
         (self.dir / "requests" / f".tmp-{RID}").write_text("{")
         self.assertEqual(attack_job.process_once(self.dir, fixture_stack), 0)

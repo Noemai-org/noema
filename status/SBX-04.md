@@ -29,3 +29,14 @@ One owner of the verdict: **the BEN-35 judge**, read through `attack_run.py`. Th
 Hand mutants caught: child inherits the core's environment; exit 4 ignored; exit 3 ignored; Go-side refusal dropped; invented verdict accepted; the route skips normalising; deadline ignored.
 
 Not done: where the CLI runs in a deployment (the core's container has no Python guaranteed) and which stack factory it uses. `ProcessExecutor` has no default for `Command`, `Stack`, `Dir` or `Timeout`; a stack factory for the real sandbox is not written. NEEDS: a decision on running Python from the core image or running the CLI as its own sandbox-profile job that the core calls.
+
+## Decision: the attack run is its own job (2026-12-31)
+
+Chosen by the requester: the CLI runs as its own job of the sandbox profile and the core calls it, not from the core image. `ProcessExecutor` (which started Python from the core) is removed and replaced by a shared-directory contract:
+
+- Core (`sandbox/job.go`, `JobExecutor`): writes `requests/<id>.json` (exactly `request_id`, `deployment_id`, `environment`), waits up to a deadline for `results/<id>.json`, accepts it only for the same request, deployment and environment, withdraws the request on a deadline, deletes the answer it read. Refuses production before writing anything.
+- Job (`benchmark/hostile/attack_job.py`, run to completion): answers each request once, atomically; rejects anything off-contract to `rejected/` with no answer; an error answer carries no results and no detail, so none is a pass.
+- Why files: no third deployable (design 12B), no new datastore (AGENT-14), no network port to secure, and no Python in the core. Alternatives not taken: an HTTP call to the job (a new service), a Postgres queue (a migration, Tier 1).
+- Hand mutants caught: answer for another deployment, environment or request accepted; no-results accepted; request not withdrawn; NO_STACK unmapped; answer left behind; production check dropped; dot file taken; non-atomic write; id mismatch, extra keys and a loose id format accepted.
+
+Still not done (NEEDS): the Compose `sandbox` profile service that runs the job against a real stack, the shared volume, and a stack factory for the real sandbox. Compose files are under `deploy/` (Tier 1) and I could not run one here, so I wrote none. `JobExecutor`'s Dir, Timeout and Poll have no default.

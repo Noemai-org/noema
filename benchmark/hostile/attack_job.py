@@ -59,7 +59,7 @@ def process_once(root: Path, stack_factory: Callable[[], Stack]) -> int:
         except NoStack:
             out["error"] = "NO_STACK"
         except Exception:  # noqa: BLE001  the detail stays in the job's own log, never in the answer
-            out = {k: out[k] for k in ("request_id", "deployment_id", "environment")} | {"error": "RUNNER_FAILED"}
+            out["error"] = "RUNNER_FAILED"
         _write(root / "results" / f.name, out)
         f.unlink()
         answered += 1
