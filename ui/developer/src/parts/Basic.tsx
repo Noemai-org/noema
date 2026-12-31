@@ -33,9 +33,9 @@ export function CodeBlock({ label, language, code }: { label: string; language: 
 export function Table({ caption, captionLiteral, head, rows, literalCols = [] }: { caption: string; captionLiteral?: boolean; head: readonly string[]; rows: readonly (readonly ReactNode[])[]; literalCols?: readonly number[] }) {
   return (
     <table data-part="table">
-      <caption className="faded">{captionLiteral ? <span data-literal="">{caption}</span> : caption}</caption>
+      <caption className="faded">{captionLiteral ? <code data-literal="">{caption}</code> : caption}</caption>
       <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
-      <tbody>{rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => literalCols.includes(ci) ? <td key={ci} data-literal="">{c}</td> : <td key={ci}>{c}</td>)}</tr>)}</tbody>
+      <tbody>{rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => literalCols.includes(ci) ? <td key={ci}><code data-literal="">{c}</code></td> : <td key={ci}>{c}</td>)}</tr>)}</tbody>
     </table>
   );
 }

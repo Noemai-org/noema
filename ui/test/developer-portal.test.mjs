@@ -6,6 +6,7 @@ import { REGISTRY, ALL_STATES, copyKeys, url } from "../build/developer/registry
 import { renderPage } from "../build/developer/render.js";
 import { BLOCKS } from "../build/developer/blocks.js";
 import { loadCopy, loadData } from "../scripts/load-developer.mjs";
+import { scanVisibleText } from "../build/js/privacy.js";
 
 // DPT-01, DPT-02 (REQ-DPT-001, REQ-DPT-002; design v3.2 sections 9, 10, 11A, 11B, 14): the developer portal's build-failing tests.
 // E34 no dead end, E40 no "synthetic", E41 vocabulary, E42 digit guard, E46 re-skin, E47 registry, E48 fixed safety, E49 brand. Fixtures and docs are outside E40; only rendered text counts.
@@ -130,7 +131,7 @@ test("E46: no literal sentence, raw colour or raw size in a part or a screen", (
   }
   const parts = readFileSync("developer/src/parts.css", "utf8");
   assert.doesNotMatch(parts, /#[0-9a-fA-F]{3,8}\b/);
-  for (const line of parts.split("\n").filter((l) => !l.includes("@media"))) assert.doesNotMatch(line, /\b\d+px\b/, line);
+  for (const line of parts.split("\n").filter((l) => !l.includes("@container"))) assert.doesNotMatch(line, /\b\d+px\b/, line);
   const tokens = readFileSync("developer/src/tokens.css", "utf8");
   const defined = new Set([...tokens.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]));
   for (const m of parts.matchAll(/var\((--[a-z0-9-]+)\)/g)) assert.ok(defined.has(m[1]), `parts.css uses ${m[1]} which tokens.css does not define`);
@@ -199,4 +200,33 @@ test("an example proposal body is JSON with exactly the closed members of the pu
 test("url() builds from the registry and never from a typed address", () => {
   assert.equal(url("sandbox-request", { requestId: "abc" }), "/sandbox/requests/abc");
   assert.throws(() => url("nope"));
+});
+
+test("the page asks how much room it has: no @media width rule, one container query at the pack's laptop width (the pack's docs/11-every-size.md, rule 12)", () => {
+  const parts = readFileSync("developer/src/parts.css", "utf8");
+  assert.doesNotMatch(parts, /@media\s*\(\s*(max|min)-width/);
+  assert.match(parts, /\.page\s*\{\s*container-type:\s*inline-size/);
+  assert.deepEqual([...parts.matchAll(/@container \((max|min)-width: (\d+)px\)/g)].map((m) => m[2]), ["1099"]);
+});
+
+test("the repo's own scanner finds nothing in any built page's sentences (a comma ends a digit run; code blocks hold literals and are not read)", () => {
+  const bad = [];
+  for (const { s, st, html } of everyPage()) {
+    const sentences = text(html.replace(/<code[\s\S]*?<\/code>/g, " ").replace(/<pre[\s\S]*?<\/pre>/g, " ").replace(/<script[\s\S]*?<\/script>/g, " "));
+    for (const f of scanVisibleText(sentences)) bad.push(`${s.id}/${st}: ${f}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("the schema browser writes a length as '1 to 2,000'", () => {
+  const html = renderPage(REGISTRY.find((s) => s.id === "operation-contracts"), "normal", copy, data, dark);
+  assert.doesNotMatch(text(html), /\d\.\.\d/);
+  assert.match(text(html), /\d+ to \d{1,3}(,\d{3})*/);
+});
+
+test("ruling 3 and 9: the word Noema is on no screen, and the vocabulary has no 'payments' claim", () => {
+  for (const { s, st, html } of everyPage()) {
+    assert.doesNotMatch(text(html).replace(/<code[\s\S]*?<\/code>/g, ""), /noema/i, `${s.id}/${st}`);
+  }
+  assert.doesNotMatch(allCopyText, /\bpayments?\b/i);
 });

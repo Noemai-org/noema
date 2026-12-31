@@ -30,3 +30,10 @@ E34, E40, E41, E42, E45 (stage order from the contract), E46, E47, E48 (contrast
 ## Pre-work for the next agent
 
 Concepts index page; sandbox forms and client script (SBX); docs pages that say Not yet available become real as the routes merge.
+
+## Rulings of 31 Dec 2026, applied (2026-12-31)
+
+- Ruling 8: the unified spec beats the ui/design tokens (this PR's CONFLICT 1 stands, decided).
+- Carry-over 1: schema lengths read "1 to 2,000" (comma-grouped, from the copy key `block.schemas.range`); "payments" is gone from the sandbox bank's text; the one `@media` width rule is a container query on the element with class `page`, at the pack's laptop width (docs/11-every-size.md, rule 12); a test scans every built page's sentences with the repo's scanner (`ui/src/privacy.ts`), with literals in `<code>` and `<pre>` not read (ruling 9); a test shows the word "Noema" on no screen (ruling 3). The two sentences that carried a reason-class name now point to the table instead.
+- Ruling 1: the portal has no "Person's page" text; "principal" is already the word used. Nothing to rename here.
+- Task IDs: per the CR, SBX-01 sandbox service, SBX-02 viewers and scenarios, SBX-03 harness and CLI, SBX-04 attack API, DPT-01 landing to authentication, DPT-02 API and contracts pages, DPT-03 connector kit. The forms (PR 2082) belong to SBX-02/SBX-03.
