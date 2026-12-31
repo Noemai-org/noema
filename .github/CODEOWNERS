@@ -4,6 +4,7 @@
 /services/core/outcome/     @OladiranOlatunde @noemai-systems
 /services/core/record/      @OladiranOlatunde @noemai-systems
 /services/core/evidence/  @OladiranOlatunde @noemai-systems
+/services/core/accounts/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/record-verify/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/policypublish/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/policypublisher/  @OladiranOlatunde @noemai-systems

@@ -1,0 +1,42 @@
+package accounts
+
+import (
+	"errors"
+	"time"
+)
+
+// Settings are the Founder's values for accounts (design 15: lockout, code and session lifetimes, password rules). None has a default in code (AGENT-16): the zero
+// Settings is refused, and a test or a deployment injects every field.
+type Settings struct {
+	// SessionLifetime is how long a session lasts from sign-in.
+	SessionLifetime time.Duration
+	// ProofLifetime is how long a fresh-sign-in proof is valid from the moment it is issued.
+	ProofLifetime time.Duration
+	// RecoveryLifetime is how long a recovery link is valid.
+	RecoveryLifetime time.Duration
+	// LockoutDuration is the window in which failures are counted and the time a locked account stays locked.
+	LockoutDuration time.Duration
+	// LockoutThreshold is the number of failures in that window that locks an account.
+	LockoutThreshold int
+	// MinPasswordLength is the fewest characters a new password may have.
+	MinPasswordLength int
+}
+
+// Validate refuses a Settings with any field unset or not positive.
+func (s Settings) Validate() error {
+	switch {
+	case s.SessionLifetime <= 0:
+		return errors.New("accounts: SessionLifetime is a Founder value and has no default")
+	case s.ProofLifetime <= 0:
+		return errors.New("accounts: ProofLifetime is a Founder value and has no default")
+	case s.RecoveryLifetime <= 0:
+		return errors.New("accounts: RecoveryLifetime is a Founder value and has no default")
+	case s.LockoutDuration <= 0:
+		return errors.New("accounts: LockoutDuration is a Founder value and has no default")
+	case s.LockoutThreshold <= 0:
+		return errors.New("accounts: LockoutThreshold is a Founder value and has no default")
+	case s.MinPasswordLength <= 0:
+		return errors.New("accounts: MinPasswordLength is a Founder value and has no default")
+	}
+	return nil
+}

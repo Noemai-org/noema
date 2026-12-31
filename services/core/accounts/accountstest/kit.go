@@ -209,9 +209,11 @@ type Signer struct {
 	key ed25519.PrivateKey
 }
 
-func (s Signer) KeyID() string     { return s.ID }
-func (Signer) Algorithm() string   { return "ed25519" }
-func (s Signer) Sign(msg []byte) (string, error) { return hex.EncodeToString(ed25519.Sign(s.key, msg)), nil }
+func (s Signer) KeyID() string   { return s.ID }
+func (Signer) Algorithm() string { return "ed25519" }
+func (s Signer) Sign(msg []byte) (string, error) {
+	return hex.EncodeToString(ed25519.Sign(s.key, msg)), nil
+}
 
 // Kit is a ready service and the handles a test needs.
 type Kit struct {

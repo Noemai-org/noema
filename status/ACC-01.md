@@ -38,3 +38,40 @@ Overlap check (3b): open PRs touching `contracts/schemas/` were not listed one b
 - Open questions (Founder): the proof lifetime, session length, lockout, code lifetimes and rate limits are Founder values (design 15); the shape choices that need a read: `roles` is a list (the console contract has exactly one role), `administrator` is a fourth role, `second_factor` is a boolean, `auth_methods` is `password` and `second_factor`, `source` is the constant `noema_account`.
 - Files to read first: design v3.2 sections 6, 12B, 13 and 15.
 - Do not touch: `console-session.v1.json`, `services/core/trust/` (no Trust code accepts a proof until the Steward records `accounts.ed25519.N`).
+
+## Session 2026-12-31 (second) · WEB · slice 2, the accounts package
+## Session summary
+- What changed: `services/core/accounts/` (settings, types, ports, sign-in, sessions, fresh-sign-in proof, recovery, README, boundary test), `accountstest` doubles, the CODEOWNERS line. Stacked on [noema#2085](https://github.com/Noemai-org/noema/pull/2085).
+- Why: design v3.2 sections 6 and 12B; slice order of the Founder's message of 31 Dec 2026.
+- Risks, and how they are contained: the stores are specified atomic but only tested in memory (a real store and its migration are the next slice); no Trust code accepts a proof (needs the Steward's decision entry for `accounts.ed25519.N`).
+- Tests added (REQ-ACC-001, REQ-ACC-002, INV-12, E18, E24, BD-05): settings, sign-in shape, same answer and same work for unknown and wrong, lockout and its end, second factor, origin binding and expiry, proof issue, signature over label and canonical body, nine proof refusals, key-identity refusal, recovery (reply, single use, expiry, sessions ended, mail failure hidden, unverified account), and two import-boundary tests.
+- Regression cases added: the refusal tables above.
+- Debt entries: none. Conflicts raised: none new.
+
+## Adversarial QA (slice 2)
+- Red seen failing: local only, commit `1fb80b0a6` (the package did not exist); red not observed in CI.
+- Hand mutants, each caught: origin check removed; proof spend removed; any key ID accepted; proof expiry removed; recovery no longer ends sessions.
+- Real documents: the session and proof the service emits validate against `account-session.v1` and `fresh-sign-in-proof.v1` with `tools/contracts/validate.py --instance` (0 errors each).
+- Boundary and fault cases: empty or non-hash action, wrong and absent second factor, another session, another origin, another action, a changed action, a key that is not the accounts key, not single use, a second use, an expired proof, an expired link, a short password, a failed send.
+- Try to break: replay a proof on another action (refused, not burned); a stranger learns whether an account exists (same error, same password work, same reply; the residual timing of the mail send is recorded in the README); an agent presenting a console session on the developer origin (refused).
+- `go vet`, `gofmt`, `go test -race ./accounts/...` and `python3 -I tools/lint/run.py` pass locally. gitleaks not run.
+
+## Founder values proposed (AGENT-16): one table, no default in code
+Every value below is a proposal with no external source. `accountstest.Values` uses them only as test inputs.
+
+| Setting | Proposed | Why |
+|---|---|---|
+| `SessionLifetime` | 8 hours | one working day; a new sign-in the next day |
+| `ProofLifetime` | 5 minutes | the same as the approved bench value for operator re-authentication age for override (design 15) |
+| `RecoveryLifetime` | 30 minutes | long enough to open a mail, short enough to be useless later |
+| `LockoutThreshold` | 5 failures | one account, counted in the window below |
+| `LockoutDuration` | 15 minutes | the window in which failures count and the time a locked account stays locked |
+| `MinPasswordLength` | 12 characters | a length rule only, no composition rules |
+| Sign-in rate limit (routes slice) | 10 attempts per minute per address and per source | a limit the routes enforce; not in this package |
+| Second-factor code lifetime (when the library is chosen) | set by the library's standard | no value proposed until a library is |
+
+## Pre-work for the next agent
+- Exact next step: slice 3, the Postgres stores (a migration with the accounts tables, their own database role, unique constraints for the spent proof and the single-use link, tenant isolation test `TestEveryTenantTable`), then the routes and cookies, then the pages. Propose the password and second-factor libraries in [OPEN] entries.
+- Open questions (Founder): the values above; the Steward's decision entry for `accounts.ed25519.N`.
+- Files to read first: `services/core/accounts/README.md`, design v3.2 sections 6 and 12B.
+- Do not touch: `services/core/trust/`, `console-session.v1.json`.
