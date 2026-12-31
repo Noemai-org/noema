@@ -46,5 +46,9 @@
   "1945": {
     "ruling": "A2309",
     "reason": "EXE-16 retires mock-case; the pull request edits test files and test data under the core (adapters, cmd/core, execution, orchestrator, outcome, platform, trust) that held case-system fixtures, and adapters/ is counted as a connector (A1169); this pull request only, not a precedent"
+  },
+  "1996": {
+    "ruling": "the Architect's ruling of 31 Dec 2026",
+    "reason": "same class as A1785 and A2127 (the ruling's number is assigned by the Steward); PLT-02 gives the core's tests a free-port helper (services/core/internal/testport) and moves a test in adapters/gwsyn/ledger_stack_test.go onto it; adapters/ is counted as a connector (A1169) and that test cannot compile apart from the helper; this pull request only, not a precedent"
   }
 }
