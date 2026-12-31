@@ -29,6 +29,6 @@ Every screen works on a phone, a tablet, a laptop and a wide screen. This page i
 
 ## Before a screen counts as done
 
-`npm run fit` opens every page of the design in a real browser at 360, 390, 820, 1,280, 1,440 and 1,920 px. `npm run fit -- --built` does the same with the screens that are built. It fails when a page slides sideways, when words leave the page, are cut off, lie on each other or are too small, when something is hard to press, when the logo or the stop isn't in view, or when a picture is missing. `npm run fit -- --pictures fit` also saves a picture of each page at four widths.
+`npm run fit` opens every page of the design in a real browser at 360, 390, 820, 1,280, 1,440 and 1,920 px. `npm run fit -- --built` does the same with the screens that are built. It fails when a page slides sideways, when words leave the page, are cut off, lie on or touch each other or are too small, when there's an empty gap of 260 px on a phone or 320 px on anything wider, when something is hard to press, when the logo or the stop isn't in view, or when a picture is missing. `npm run fit -- --pictures fit` also saves a picture of each page at four widths.
 
 The check can't see whether a page looks right. Look at the pictures at 390, 820, 1,440 and 1,920 px, and try 200% zoom.

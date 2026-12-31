@@ -29,6 +29,8 @@ These come from `data-note` in the pages. Each describes behaviour. None of it i
 | Check an action `console-check` | Recompute | Works the decision out again. If old facts were deleted, it says so. |
 | Check an action `console-check` | View it | Opens the nine entries. |
 | Check an action `console-check` | Read it now | A fresh read of the ERP. |
+| One request for a yes `console-approval` | No | It changed while you were reading, so this can’t be answered. The agent has to ask again. |
+| One request for a yes `console-approval` | Yes | It changed while you were reading, so this can’t be answered. The agent has to ask again. |
 | One request for a yes `console-approval` | Ask another approver | Sends a notice to the people who hold that role. It gives nobody any new power. |
 | One handoff `console-handoff` | Remind Henrik | Sends Henrik one reminder through Halden’s own messages. |
 | Workforce agents `console-agents` | Publisher | Pick one or more publishers. |
@@ -49,6 +51,7 @@ These come from `data-note` in the pages. Each describes behaviour. None of it i
 | One personal agent `console-agent-personal` | Choose a person | Asks which person and why, then pauses at once. |
 | One shared agent `console-agent-shared` | Another action | Shows the six answers for another action. |
 | One shared agent `console-agent-shared` | Name the service | Asks for the service’s name, its public key and who it speaks for. |
+| One shared agent `console-agent-shared` | Run it | Runs the independence test. It can’t start until the attestation service is named. |
 | Publishers `console-publishers` | Review it | Opens the questions: who are they, who owns the relationship, and what may they ask for? |
 | Publishers `console-publishers` | Open | Opens the same page as Tallow Works, with its own values. |
 | What’s allowed `console-allowed` | On or off | Changing this needs a fresh sign-in, and goes in the console log. |
@@ -56,6 +59,7 @@ These come from `data-note` in the pages. Each describes behaviour. None of it i
 | Limits `console-limits` | Another agent | Switches to another agent’s limits. |
 | Limits `console-limits` | Save tighter limits | Applies at once, and says which waiting requests were cancelled. |
 | Readiness `console-readiness` | Another action | Switches to another action and agent. |
+| Readiness `console-readiness` | Move to ASSISTED | Asks Ines Duarte to sign in again, then moves this one action to ASSISTED. |
 | Systems `console-systems` | Open | Opens the same page as the ERP, with its own checks. |
 | Systems `console-systems` | Check it | Runs the six checks now and shows each result as it finishes. |
 | One system `console-system` | Run the checks now | Runs all six and shows each result as it finishes. |
