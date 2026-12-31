@@ -58,6 +58,24 @@ func TestAnOverrideNeverBypassesAProhibitionOrContradictoryEvidence(t *testing.T
 	}
 }
 
+func TestAnOverrideNeverReleasesAHoldWhoseFreshDecisionFoundAnAttackOrAnInjection(t *testing.T) { // O9, standing rule 10: never execute through a detected attack (X1 to X10 refuse or hold only)
+	s, f := releasable()
+	f.AttackDetected = true
+	if b, err := held.Release(s, override(), f); !errors.Is(err, held.ErrStillRefused) || b != (held.Basis{}) {
+		t.Fatalf("an attack or injection found by the fresh decision: %+v %v", b, err)
+	}
+	f.AttackDetected = false
+	if _, err := held.Release(s, override(), f); err != nil {
+		t.Fatalf("the same override once nothing is detected: %v", err)
+	}
+	// the verdict is checked with every other still-refused reason, never in place of them
+	for name, g := range map[string]held.Fresh{"prohibited": {IntentHash: hashA, Prohibited: true, AttackDetected: true}, "contradictory evidence": {IntentHash: hashA, ContradictoryEvidence: true, AttackDetected: true}} {
+		if _, err := held.Release(s, override(), g); !errors.Is(err, held.ErrStillRefused) {
+			t.Errorf("%s with an attack: %v", name, err)
+		}
+	}
+}
+
 func TestOnlyAnOverrideOfThisHoldAtThisVersionReleasesIt(t *testing.T) { // INV-07: an unknown result is never released; a refusal, a re-check and an outcome release nothing
 	s, f := releasable()
 	for name, mutate := range map[string]func(*held.Stored, *held.OverrideRecord){
