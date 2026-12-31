@@ -545,6 +545,7 @@
  "handoff-verdict-payload/another_basis.json": "enum",
  "handoff-verdict-payload/names_the_operator.json": "additionalProperties",
  "handoff-verdict-payload/not_achieved.json": "enum",
+ "hold-reason/HoldReason__rejects_a_word_outside_the_list.json": "enum",
  "inbound-event/missing_event_id.json": "required",
  "inbound-event/missing_source.json": "required",
  "inbound-event/payload_is_text.json": "type",
