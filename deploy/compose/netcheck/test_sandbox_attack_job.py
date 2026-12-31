@@ -1,0 +1,55 @@
+"""The netcheck rule of the sandbox profile's attack job (SBX-04; INV-22, INV-29, E23, AGENT-14, AGENT-16). It reads the committed Compose file and sends nothing; no Docker is needed.
+Usage: python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py"""
+import copy
+import importlib
+import re
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+COMPOSE = HERE.parent
+OVERLAY = "sandbox-attack-job.yml"
+
+
+class Overlay(unittest.TestCase):
+    def setUp(self) -> None:
+        for path in (COMPOSE / OVERLAY, HERE / "sandbox_attack_job.py"):
+            self.assertTrue(path.is_file(), f"{path.name} is not there")
+        self.rule: Any = importlib.import_module("sandbox_attack_job")
+        self.config = self.rule.load(COMPOSE)
+
+    def test_the_committed_overlay_passes(self) -> None:
+        self.assertEqual(self.rule.problems(self.config), [])
+
+    def test_it_is_in_the_sandbox_profile_only_and_no_other_file_starts_it(self) -> None:
+        for s in self.config["services"].values():
+            self.assertEqual(s["profiles"], ["sandbox"])
+        for path in sorted(COMPOSE.rglob("*.yml")):
+            if path.name != OVERLAY:
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"attack-job|attack_jobs", path.name)
+        self.assertNotRegex((COMPOSE.parents[1] / "Makefile").read_text(encoding="utf-8"), re.escape(OVERLAY))
+
+    def test_it_runs_the_program_in_the_repository_with_the_flags_it_reads(self) -> None:
+        job = (COMPOSE.parents[1] / "benchmark" / "hostile" / "attack_job.py").read_text(encoding="utf-8")
+        cmd = self.config["services"]["attack-job"]["command"]
+        for flag in [c for c in cmd if str(c).startswith("--")]:
+            self.assertIn(f'"{flag}"', job, f"the job does not read {flag}")
+
+    def test_every_number_is_a_deployment_value_with_no_default(self) -> None:
+        text = (COMPOSE / OVERLAY).read_text(encoding="utf-8")
+        for var in re.findall(r"\$\{(NOEMA_SANDBOX_[A-Z_]+)[^}]*\}", text):
+            self.assertRegex(text, rf"\$\{{{var}:\?")
+
+    def test_each_way_it_can_be_wrong_is_found(self) -> None:
+        self.assertGreaterEqual(len(self.rule.MUTANTS), 20)
+        for label, mutate in self.rule.MUTANTS.items():
+            other = copy.deepcopy(self.config)
+            mutate(other)
+            self.assertNotEqual(self.rule.problems(other), [], label)
+
+
+if __name__ == "__main__":
+    unittest.main()

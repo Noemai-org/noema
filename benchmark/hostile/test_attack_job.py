@@ -100,3 +100,50 @@ class Job(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Serve(unittest.TestCase):
+    """The job in the sandbox profile stays up: it answers what is left, waits for the interval and answers again, and stops when it is told to."""
+
+    def test_it_answers_late_requests_and_stops_when_told(self) -> None:
+        import threading
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "requests").mkdir()
+            (root / "results").mkdir()
+            stop = threading.Event()
+            seen: list[int] = []
+
+            def waiter(seconds: float) -> bool:
+                seen.append(len(list((root / "results").iterdir())))
+                if len(seen) == 1:  # a request arrives while the job waits
+                    (root / "requests" / f"{RID}.json").write_text(json.dumps({"request_id": RID, "deployment_id": "d", "environment": "sandbox"}))
+                    return False
+                stop.set()
+                return True
+
+            attack_job.serve(root, fixture_stack, 0.01, stop, waiter)
+            self.assertEqual(seen[0], 0)
+            self.assertTrue((root / "results" / f"{RID}.json").exists())
+            self.assertTrue(stop.is_set())
+
+    def test_an_interval_is_required_and_has_no_default(self) -> None:
+        self.assertEqual(attack_job.main(["--dir", "/x", "--stack", "a:b", "--interval-ms", "0"]), 2)
+        self.assertEqual(attack_job.main(["--dir", "/x", "--stack", "a:b", "--interval-ms", "-5"]), 2)
+        self.assertEqual(attack_job.main(["--dir", "/x", "--stack", "a:b", "--interval-ms", "soon"]), 2)
+
+    def test_a_pass_that_fails_does_not_stop_the_job(self) -> None:
+        import threading
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)  # no requests/ directory: a pass raises, the job logs and waits
+            stop = threading.Event()
+            calls: list[int] = []
+
+            def waiter(seconds: float) -> bool:
+                calls.append(1)
+                return len(calls) >= 3
+
+            attack_job.serve(root, fixture_stack, 0.01, stop, waiter)
+            self.assertEqual(len(calls), 3)
