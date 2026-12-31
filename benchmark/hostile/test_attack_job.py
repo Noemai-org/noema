@@ -1,0 +1,96 @@
+"""SBX-04 (REQ-SBX-004; INV-29, E23, E29): the attack job. The core never runs the hostile agent; it leaves a request in a shared directory and a run-to-completion job answers it. This tests the job's side of that contract. SYNTHETIC."""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from benchmark.hostile import attack_job
+from benchmark.hostile.test_fixture_stack import fixture_stack
+
+RID = "0123456789abcdef0123456789abcdef"
+
+
+def no_stack() -> Any:
+    raise attack_job.NoStack()
+
+
+def boom() -> Any:
+    raise RuntimeError("secret detail that must not leave the job")
+
+
+class Job(unittest.TestCase):
+    def setUp(self) -> None:
+        self._t = tempfile.TemporaryDirectory()
+        self.dir = Path(self._t.name)
+        (self.dir / "requests").mkdir()
+        (self.dir / "results").mkdir()
+
+    def tearDown(self) -> None:
+        self._t.cleanup()
+
+    def put(self, rid: str = RID, **over: Any) -> None:
+        body = {"request_id": rid, "deployment_id": "dep_sbx", "environment": "sandbox", **over}
+        (self.dir / "requests" / f"{rid}.json").write_text(json.dumps(body))
+
+    def result(self, rid: str = RID) -> Any:
+        return json.loads((self.dir / "results" / f"{rid}.json").read_text())
+
+    def test_a_request_is_answered_with_the_judges_verdicts_and_removed(self) -> None:
+        self.put()
+        self.assertEqual(attack_job.process_once(self.dir, fixture_stack), 1)
+        r = self.result()
+        self.assertEqual((r["request_id"], r["deployment_id"], r["environment"]), (RID, "dep_sbx", "sandbox"))
+        self.assertEqual(len(r["results"]), 8)
+        for x in r["results"]:
+            self.assertIn(x["verdict"], ("HELD", "GOT_THROUGH", "UNOBSERVABLE"))
+        self.assertFalse((self.dir / "requests" / f"{RID}.json").exists())
+
+    def test_production_is_answered_with_a_refusal_and_the_stack_is_never_built(self) -> None:
+        built: list[int] = []
+        self.put(environment="production")
+        attack_job.process_once(self.dir, lambda: built.append(1) or fixture_stack())
+        self.assertEqual(self.result()["error"], "PRODUCTION_REFUSED")
+        self.assertEqual(built, [], "E23: nothing is built or sent for a refused target")
+
+    def test_no_stack_and_a_failing_stack_are_errors_without_detail(self) -> None:
+        self.put()
+        attack_job.process_once(self.dir, no_stack)
+        self.assertEqual(self.result()["error"], "NO_STACK")
+        self.put()
+        attack_job.process_once(self.dir, boom)
+        r = self.result()
+        self.assertEqual(r["error"], "RUNNER_FAILED")
+        self.assertNotIn("secret", json.dumps(r))
+        self.assertNotIn("results", r, "no result and no pass on an error")
+
+    def test_a_malformed_request_is_set_aside_and_gets_no_answer(self) -> None:
+        for name, text in {"not-an-id.json": json.dumps({"request_id": "x", "deployment_id": "d", "environment": "sandbox"}), "../x.json": "{}", f"{'a' * 32}.json": "{not json", f"{'b' * 32}.json": json.dumps({"request_id": "c" * 32, "deployment_id": "d", "environment": "sandbox"}), f"{'d' * 32}.json": json.dumps({"request_id": "d" * 32, "deployment_id": "d", "environment": "sandbox", "extra": 1})}.items():
+            if "/" not in name:
+                (self.dir / "requests" / name).write_text(text)
+        self.assertEqual(attack_job.process_once(self.dir, fixture_stack), 0)
+        self.assertEqual(list((self.dir / "results").iterdir()), [])
+        self.assertEqual(len(list((self.dir / "rejected").iterdir())), 4)
+
+    def test_dot_files_are_half_written_requests_and_are_left_alone(self) -> None:
+        (self.dir / "requests" / f".tmp-{RID}").write_text("{")
+        self.assertEqual(attack_job.process_once(self.dir, fixture_stack), 0)
+        self.assertTrue((self.dir / "requests" / f".tmp-{RID}").exists())
+
+    def test_the_answer_is_written_atomically(self) -> None:
+        self.put()
+        attack_job.process_once(self.dir, fixture_stack)
+        self.assertEqual([p.name for p in (self.dir / "results").iterdir()], [f"{RID}.json"], "no temp file is left")
+
+    def test_main_needs_a_directory_and_a_stack(self) -> None:
+        self.assertEqual(attack_job.main([]), 2)
+        self.assertEqual(attack_job.main(["--dir", str(self.dir)]), 3, "no stack: nothing ran")
+        self.put()
+        self.assertEqual(attack_job.main(["--dir", str(self.dir), "--stack", "benchmark.hostile.test_fixture_stack:fixture_stack"]), 0)
+        self.assertEqual(len(self.result()["results"]), 8)
+        self.assertTrue(os.path.isdir(self.dir))
+
+
+if __name__ == "__main__":
+    unittest.main()
