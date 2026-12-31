@@ -1,0 +1,15 @@
+{
+  "metric_id": "ana.requests_per_day",
+  "name": "Requests",
+  "status": "NO_DATA",
+  "unit": "requests",
+  "points": [
+    {
+      "start": "2026-12-26T00:00:00Z",
+      "count": 0
+    }
+  ],
+  "markers": [],
+  "text": "No data",
+  "why": null
+}
