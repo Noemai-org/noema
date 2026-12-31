@@ -184,3 +184,11 @@ Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messa
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1830.
 - Files to read first: the green commit above.
+||||||| 18784df51
+---
+
+# Session 2026-12-28 · AMB-03 (IO findings pass)
+
+## Session summary
+- EL P2 (a request id used for two questions): `TestAMB03TheRequestIDOfOneQuestionGivesAnotherQuestionItsOwnDecision` (`cmd/core/compose_messages_test.go`) sends the request id that decided the first question as the request id of the answer to the second; the answer is applied as version 2 and Trust writes a decision of its own, not the first question's. The behaviour already held (the decision key carries the intent's hash, `trust/recorder/recorder.go`), so the test passed when first written and there is no red commit; it pins G2's answer of 25 Dec. Run locally with the pgsodium shim (not committed).
+- Not done, not IO's: Codex's database-level proof for two concurrent answers (`TestAMB03TwoAnswersAtOnceGiveOneNextVersion` exists); A1969 equal-candidate choice is built (`634ea4d52`); the Architect's OD-P-269.
