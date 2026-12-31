@@ -2258,6 +2258,7 @@
    "$.payloads[].allOf[32].then.payload.observed": {"enum":["\"DID_NOT_HAPPEN\"","\"HAPPENED\""],"type":"string"},
    "$.payloads[].allOf[32].then.payload.policy_version": {"pattern":"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$","type":"string"},
    "$.payloads[].allOf[32].then.payload.reason_hash": {"pattern":"^sha256:[0-9a-f]{64}$","type":"string"},
+   "$.payloads[].allOf[32].then.payload.reason_masked": {"maxLength":500,"type":"string"},
    "$.payloads[].allOf[3]": {},
    "$.payloads[].allOf[3].if": {"required":["event_type"]},
    "$.payloads[].allOf[3].if.event_type": {"const":"EFFECT_SLOT_DISPATCHED"},
