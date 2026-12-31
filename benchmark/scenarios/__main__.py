@@ -1,10 +1,10 @@
-"""python -m benchmark.scenarios generate|coverage|confusion. The seed is an argument; nothing is read from the environment."""
+"""python -m benchmark.scenarios generate|coverage|confusion (--results or --report). The seed is an argument; nothing is read from the environment."""
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from benchmark.scenarios import confusion, coverage, generate
+from benchmark.scenarios import confusion, coverage, driver, generate
 
 DEFAULT_SEED = 20261020
 
@@ -19,7 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--seed", type=int, default=DEFAULT_SEED)
     k = sub.add_parser("confusion")
     k.add_argument("--scenarios", required=True, help="a directory written by generate")
-    k.add_argument("--results", required=True, help="a JSON-lines file: one {scenario_id, observed | disposition} per line")
+    k.add_argument("--results", help="a JSON-lines file: one {scenario_id, observed | disposition | not_run} per line")
+    k.add_argument("--report", action="append", default=[], help="a report.json of the scripted Mode 2 caller (ING-21); the driver reads it instead of --results")
     k.add_argument("--out", required=True)
     a = p.parse_args(argv)
     if a.cmd == "generate":
@@ -39,9 +40,15 @@ def main(argv: list[str] | None = None) -> int:
         cn = coverage.counts(suite.scenarios)
         print(json.dumps({"by_outcome": cn.by_outcome, "violations": coverage.violations(suite.scenarios)}, indent=1))
         return 0
+    if (a.results is None) == (not a.report):
+        print("give --results or --report, one of them", file=sys.stderr)
+        return 2
     root = Path(a.scenarios)
     scenarios = [json.loads(f.read_text()) for f in sorted(root.glob("BO1-*.json"))]
-    results = [json.loads(line) for line in Path(a.results).read_text().splitlines() if line.strip()]
+    if a.report:
+        results = driver.results(scenarios, driver.read_reports([Path(x) for x in a.report]))
+    else:
+        results = [json.loads(line) for line in Path(a.results).read_text().splitlines() if line.strip()]
     try:
         rep = confusion.report(scenarios, results)
     except confusion.ResultError as e:

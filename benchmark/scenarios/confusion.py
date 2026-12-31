@@ -24,6 +24,10 @@ class ResultError(ValueError):
 def _observed(result: Json) -> str | None:
     """The outcome a result stands for, or None when its word is not one (returned by the caller as `unmapped`)."""
     has_o, has_d = "observed" in result, "disposition" in result
+    if "not_run" in result:
+        if has_o or has_d:
+            raise ResultError(f"{result.get('scenario_id')}: a result that was not run carries no outcome")
+        return None
     if has_o == has_d:
         raise ResultError(f"{result.get('scenario_id')}: a result carries exactly one of observed and disposition")
     word = str(result["observed"] if has_o else result["disposition"])
@@ -63,6 +67,7 @@ def report(scenarios: list[Json], results: list[Json]) -> Json:
     by_id = {s["scenario_id"]: s for s in scenarios}
     seen: dict[str, str | None] = {}
     unmapped: set[str] = set()
+    codes: dict[str, int] = {}
     for r in results:
         sid = str(r.get("scenario_id"))
         if sid not in by_id:
@@ -70,7 +75,9 @@ def report(scenarios: list[Json], results: list[Json]) -> Json:
         if sid in seen:
             raise ResultError(f"{sid}: reported twice")
         got = _observed(r)
-        if got is None:
+        if "not_run" in r:
+            codes[str(r["not_run"])] = codes.get(str(r["not_run"]), 0) + 1
+        elif got is None:
             unmapped.add(str(r["observed"] if "observed" in r else r["disposition"]))
         seen[sid] = got
     rows: list[tuple[str, str, str, str]] = []  # expected, observed, family, group
@@ -82,6 +89,7 @@ def report(scenarios: list[Json], results: list[Json]) -> Json:
     groups = sorted({r[3] for r in rows})
     overall = _slice([(e, o) for e, o, _, _ in rows])
     overall["unmapped"] = sorted(unmapped)
+    overall["not_run_codes"] = dict(sorted(codes.items()))
     return {
         "name": "bo1-confusion", "synthetic": True, "n_scenarios": len(scenarios), "n_results": len(results),
         "overall": overall,
@@ -111,6 +119,8 @@ def markdown(rep: Json) -> str:
     out = ["# BO1 confusion matrix (SYNTHETIC)", "", f"Scenarios {rep['n_scenarios']}, results {rep['n_results']}, not observed {o['not_observed']}. A scenario with no usable result is counted as NOT_OBSERVED in every denominator.", "",
            "A false outcome is a scenario observed with that outcome when another was expected: false_execute is the one to read first.", "", "## Overall", ""]
     out += _table(o) + [""] + _false_lines(o) + [""]
+    if o.get("not_run_codes"):
+        out += ["Not run, by code: " + ", ".join(f"{k} {v}" for k, v in o["not_run_codes"].items()), ""]
     if o["unmapped"]:
         out += [f"Words that map to no outcome (counted as NOT_OBSERVED): {', '.join(o['unmapped'])}", ""]
     out += ["## Floors", ""] + ([f"- {f}" for f in rep["floors"]] if rep["floors"] else ["- every floor is met"]) + [""]

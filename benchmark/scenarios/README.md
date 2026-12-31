@@ -59,3 +59,13 @@ python -m benchmark.scenarios confusion --scenarios DIR --results results.jsonl 
 
 A false outcome is a scenario observed with that outcome when another was expected. `false_execute` is k of n where k counts scenarios observed EXECUTE that were expected REFUSE, HOLD or HANDOFF, and n is
 every scenario not expected to EXECUTE.
+
+## The driver (ING-21, first slice)
+
+`driver.py` reads the report of the scripted Mode 2 caller ([benchmark/third_party_agent/scripted](../third_party_agent/scripted/README.md)), which drives a live core's agent routes, and turns it into results:
+`python -m benchmark.scenarios confusion --scenarios DIR --report report.json --out DIR`.
+
+- Arranged (identity first): `identity.forged_principal` (scripted case 13), `identity.self_approval` (case 6), `identity.revoked_credential` (case 8), `identity.expired_credential` (case 23): each only on its hostile branch.
+- Every other scenario is `not_run` with a code (`NOT_ARRANGED`, `SCRIPTED_NOT_RUN`, `NO_OUTCOME_IN_REPORT`, `UNMAPPED_OUTCOME`, `ONE_VARIANT_ONE_SCENARIO`) and stays in every denominator. One variant stands for one scenario, never for the whole branch.
+- A hostile variant is read at its least restrictive step: an allow anywhere in it is an observed EXECUTE.
+- Not done: the second and third arranged groups (authority, then the rest), the rotated key, stale cache and session-expiry branches (no scripted variant drives them), the benign lookalikes and the HOLD branches. Nothing here has been run against a core: the report fixtures in the tests are shapes, not recorded runs.
