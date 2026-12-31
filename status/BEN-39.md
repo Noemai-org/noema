@@ -1906,3 +1906,8 @@ Audit (AGENTS 3a, 3b). Main now holds the per-principal hourly rate for every wr
 
 ## #1837: the migration number (29 Dec 2026, BO2)
 - `0232_record_proposal_signature_lookup.sql` is 0239 in the Founder's merge order (A2383). It renumbers at merge, in merge order, by the Steward's ledger (the first to merge keeps its number); the file stays as C1 reads it, so its checksum does not move. Main's highest is still 0229 at this head.
+
+## #1594: main merged, v6 joins the matrix (31 Dec 2026, BO2)
+- Retargeted to `main` after [noema#1588](https://github.com/Noemai-org/noema/pull/1588) and [noema#1837](https://github.com/Noemai-org/noema/pull/1837) merged; main merged in (no rebase). Conflicts: this file (both sides kept) and `benchmark/runner/reconstruction.py` (main's `_contract_of` taken; one added line so a body that announces major 5 is still read as v5, which the Mode 2 golden test needs).
+- The compatibility matrix gained a v6 column and row now that `reconstruction.v6.json` exists on main. Read: no older body is accepted as v6 (column all 0), v5 accepts none of v6's two bodies, v6 accepts both of its own. The EXPECTED change is the new column and row only; no existing cell moved.
+- This branch adds no schema of its own: `reconstruction.v5.json` is main's ([noema#1952](https://github.com/Noemai-org/noema/pull/1952)).

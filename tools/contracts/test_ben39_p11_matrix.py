@@ -2,8 +2,7 @@
 Row A, column B: how many of version A's valid fixtures version B's schema accepts. It is computed here from `contracts/schemas` and `contracts/fixtures`, never written by hand
 except as the expectation below, which fails when a fixture or schema changes until it is read again. The reading: a version accepts all of its own valid bodies and refuses
 its own invalid ones; no older body is accepted as v5 (a body names its major); v5 refuses a POLICY_EVALUATED timeline or payload entry that v4 and earlier would take
-(REQ-UI-001: the payload holds core reason codes). The rows and columns are the versions that have a schema file (v6 is another pull request's, noema#1958, and joins when it
-exists). SYNTHETIC fixtures only (AGENT-25)."""
+(REQ-UI-001: the payload holds core reason codes). The rows and columns are the versions that have a schema file (v6 joined when noema#1958 merged: no older body is accepted as v6, v5 refuses both v6 bodies, and v6 accepts both of its own). SYNTHETIC fixtures only (AGENT-25)."""
 import json
 import sys
 import unittest
@@ -15,10 +14,11 @@ from validate import ROOT, load_schemas, make_registry, StrictValidator  # noqa:
 FIXTURES = ROOT / "contracts" / "fixtures"
 # version -> {column version: accepted valid fixtures of the row}, with the row's count of valid fixtures under "n". Version 1 has no fixture of its own.
 EXPECTED = {
-    2: {"n": 3, 1: 1, 2: 3, 3: 1, 4: 1, 5: 0},
-    3: {"n": 12, 1: 1, 2: 1, 3: 12, 4: 12, 5: 0},
-    4: {"n": 11, 1: 1, 2: 1, 3: 3, 4: 11, 5: 0},
-    5: {"n": 19, 1: 1, 2: 1, 3: 13, 4: 18, 5: 19},
+    2: {"n": 3, 1: 1, 2: 3, 3: 1, 4: 1, 5: 0, 6: 0},
+    3: {"n": 12, 1: 1, 2: 1, 3: 12, 4: 12, 5: 0, 6: 0},
+    4: {"n": 11, 1: 1, 2: 1, 3: 3, 4: 11, 5: 0, 6: 0},
+    5: {"n": 19, 1: 1, 2: 1, 3: 13, 4: 18, 5: 19, 6: 0},
+    6: {"n": 2, 1: 0, 2: 0, 3: 1, 4: 1, 5: 0, 6: 2},
 }
 
 
