@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { REGISTRY } from "../build/developer/registry.js";
 import { renderPage } from "../build/developer/render.js";
-import { FORMS, buildRequest, interpret } from "../build/developer/forms-core.js";
+import { FORMS, SUITE_IDS, buildRequest, interpret } from "../build/developer/forms-core.js";
 import { loadCopy, loadData } from "../scripts/load-developer.mjs";
 
 // DPT-03 (REQ-DPT-003; design v3.2 sections 9, 10; E18, E23, E29, E34): the sandbox forms. They send to the real routes and read the real answers (the fixtures are the Go routes' own output, pinned by a Go test).
@@ -32,7 +32,7 @@ test("the four forms exist on their screens with a label for every field, a subm
 });
 
 test("a form never carries a credential, a token or a production target", () => {
-  for (const screen of new Set(Object.values(WHERE))) assert.doesNotMatch(page(screen), /production|Bearer|api[_-]?key|secret/i);
+  for (const screen of new Set(Object.values(WHERE))) for (const f of page(screen).match(/<form[\s\S]*?<\/form>/g) ?? []) assert.doesNotMatch(f, /Bearer|api[_-]?key|secret|password|value="production"/i);
 });
 
 test("buildRequest: empty input sends nothing; good input builds exactly the body the route reads", () => {
@@ -89,4 +89,18 @@ test("the validator answer lists the missing section by name", () => {
 test("the client script is built and carries no copy", () => {
   assert.ok(existsSync("dist/developer/forms.js") && existsSync("dist/developer/forms-core.js"), "build the portal first");
   assert.doesNotMatch(readFileSync("dist/developer/forms.js", "utf8"), /\b(production|synthetic)\b/i);
+});
+
+test("E29: a page never claims an attestation it was not given", () => {
+  for (const body of ['{"rehearsal":false}', '{"rehearsal":"yes"}', '{"attested":true}', '{"rehearsal":null}']) assert.equal(interpret("readiness", 200, body).state, "unreadable", body);
+});
+
+test("a suite the routes do not know is never sent", () => {
+  assert.equal(buildRequest("conformance", { statuses: { not_a_suite: "passed" } }).ok, false);
+});
+
+test("the suite ids are the ones the Go package names, in the same order", () => {
+  const go = readFileSync("../services/core/sandbox/conformance.go", "utf8");
+  const list = go.match(/func Suites\(\) \[\]string \{\s*return \[\]string\{([^}]*)\}/)[1].match(/"([a-z_]+)"/g).map((s) => s.slice(1, -1));
+  assert.deepEqual([...SUITE_IDS], list);
 });

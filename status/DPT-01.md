@@ -30,3 +30,14 @@ E34, E40, E41, E42, E45 (stage order from the contract), E46, E47, E48 (contrast
 ## Pre-work for the next agent
 
 Concepts index page; sandbox forms and client script (SBX); docs pages that say Not yet available become real as the routes merge.
+
+## DPT-03: the sandbox forms (2026-12-31)
+
+Four forms post to the real routes of [noema#2078](https://github.com/Noemai-org/noema/pull/2078): the contract validator (`/docs/operation-contracts`), the attack run (`/sandbox/break-it`), the conformance roll-up and the readiness rehearsal (`/sandbox/conformance`).
+
+- `ui/developer/src/forms-core.ts` builds each request and reads each answer (pure); `forms.ts` binds it to the page and holds no words (they are `data-*` attributes rendered from the copy file); no credential is read or kept.
+- `ui/developer/data/api-fixtures.json` is the routes' own output. `services/core/sandbox/fixtures_test.go` fails when a route's answer drifts from it (regenerate with `WRITE_PORTAL_FIXTURES=1`); the portal tests and a real-browser test read the same file.
+- A form never sends who ran a readiness test; a page never claims an attestation; an answer that cannot be read is never a pass (E29); production refusal shows all five parts of an error.
+- Hand mutants caught: 5xx read as ok; empty run passes; `run_by` sent; 413 mapped wrong; attestation claimed; unknown suite sent.
+- Not built: runs, reset, signature helper, fault application, receipt viewer, override popup (no routes exist for them).
+- Founder values: none new.

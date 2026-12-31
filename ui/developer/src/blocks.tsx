@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Chip, CodeBlock, Lit, Panel, Table, type Tone } from "./parts/Basic.js";
 import { useData, ERRORS_CONTRACT, NINE_STAGES_CONTRACT, type Field } from "./data.js";
 import { useStr, useCopy, has } from "./copy.js";
+import { Form, FormField } from "./parts/Form.js";
+import { STATUS_IDS, SUITE_IDS } from "./forms-core.js";
 
 const useLabels = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => useStr(`${prefix}.${i + 1}`));
 
@@ -87,6 +89,34 @@ function Examples() {
   return <>{Object.values(d.examples).map((e) => <CodeBlock key={e.id} label={has(copy, `example.${e.id}.label`) ? useStr(`example.${e.id}.label`) : e.id} language={e.language} code={e.code} />)}</>;
 }
 
+function StatusOptions({ initial }: { initial?: string }) {
+  const labels = STATUS_IDS.map((id) => [id, useStr(`status.${id}`)] as const);
+  return <>{labels.map(([id, l]) => <option key={id} value={id} selected={id === initial}>{l}</option>)}</>;
+}
+function ValidateForm() {
+  return <Form id="validate"><p className="faded">{useStr("form.validate.hint")}</p><FormField id="document" form="validate" kind="area" /></Form>;
+}
+function AttackForm() {
+  return <Form id="attack"><p className="faded">{useStr("form.attack.hint")}</p><FormField id="deployment_id" form="attack" kind="text" /></Form>;
+}
+function ConformanceForm() {
+  return (
+    <Form id="conformance">
+      <p className="faded">{useStr("form.conformance.hint")}</p>
+      {SUITE_IDS.map((s, i) => <FormField key={s} id={`suite-${s}`} form="conformance" kind="select" labelKey={`block.suites.${i + 1}`}><StatusOptions initial="not_run" /></FormField>)}
+    </Form>
+  );
+}
+function ReadinessForm() {
+  return (
+    <Form id="readiness">
+      <p className="faded">{useStr("form.readiness.hint")}</p>
+      <FormField id="deployment_id" form="readiness" kind="text" />
+      {["read", "ask", "act", "unknown"].map((p) => <FormField key={p} id={p} form="readiness" kind="select"><StatusOptions initial="not_run" /></FormField>)}
+    </Form>
+  );
+}
+
 export const BLOCKS: Record<string, () => ReactNode> = {
   "quickstart-steps": Examples,
   "auth-profile": () => <ListBlock prefix="block.auth" n={8} />,
@@ -104,4 +134,8 @@ export const BLOCKS: Record<string, () => ReactNode> = {
   "fault-plans": FaultPlans,
   "attack-results": AttackResults,
   "conformance-statuses": ConformanceStatuses,
+  "form-validate": ValidateForm,
+  "form-attack": AttackForm,
+  "form-conformance": ConformanceForm,
+  "form-readiness": ReadinessForm,
 };

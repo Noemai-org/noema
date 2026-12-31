@@ -39,3 +39,11 @@ th { background: var(--recessed); font-weight: 500; font-size: var(--size-label)
 @media (max-width: 800px) { .frame-body { grid-template-columns: minmax(0, 1fr); } .frame-nav { flex-direction: row; flex-wrap: wrap; } .frame-main { padding-bottom: var(--space-5); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .figure { margin: 0; }
+.field { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
+.field label { color: var(--text-faded); }
+.field input, .field textarea, .field select { min-height: var(--target); padding: var(--space-2); border-radius: var(--radius); border: var(--edge) solid var(--control-border); background: var(--recessed); color: var(--text); font: inherit; max-width: 100%; }
+.field textarea { font-family: var(--font-mono); }
+.form-result { margin-top: var(--space-3); border-left: var(--edge) solid var(--divider); padding-left: var(--space-3); }
+.form-result[data-tone="happened"] { border-color: var(--happened); }
+.form-result[data-tone="refused"] { border-color: var(--refused); }
+.form-result[data-tone="unknown"] { border-color: var(--unknown); }

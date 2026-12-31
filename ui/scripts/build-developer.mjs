@@ -9,6 +9,8 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync("developer/src/tokens.css", `${out}/tokens.css`);
 cpSync("developer/src/parts.css", `${out}/parts.css`);
+cpSync("build/developer/forms.js", `${out}/forms.js`);
+cpSync("build/developer/forms-core.js", `${out}/forms-core.js`);
 cpSync("developer/assets", `${out}/assets`, { recursive: true });
 const copy = loadCopy();
 const data = loadData();

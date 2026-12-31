@@ -18,7 +18,10 @@ export function renderPage(screen: Screen, state: StateName, copy: Copy, data: P
     </CopyContext.Provider>,
   );
   const lang = str(copy, "meta.lang");
-  return `<!doctype html><html lang="${lang}" data-theme="${theme.name}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="${theme.tokensHref}"><link rel="stylesheet" href="${theme.partsHref}"></head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="${lang}" data-theme="${theme.name}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="${theme.tokensHref}"><link rel="stylesheet" href="${theme.partsHref}"></head><body>${body}${hasForm(screen, state) ? '<script type="module" src="/forms.js"></script>' : ""}</body></html>`;
+}
+function hasForm(screen: Screen, state: StateName): boolean {
+  return state === "normal" && (screen.blocks ?? []).some((b) => b.startsWith("form-"));
 }
 function escape(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

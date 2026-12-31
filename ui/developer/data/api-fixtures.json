@@ -1,1 +1,234 @@
-{"fixtures":[]}
+{
+ "fixtures": [
+  {
+   "name": "validate-ok",
+   "form": "validate",
+   "request": "{\"acting\":{},\"authority\":{},\"consequence\":{},\"effect\":{},\"meaning\":{\"name\":\"reverse_debit\"},\"proof\":{},\"target\":{},\"text\":{\"classes\":{\"amount_minor\":\"action_value\"}},\"values\":{\"fields\":[\"amount_minor\"]},\"yes\":{}}",
+   "status": 200,
+   "response": {
+    "ok": true,
+    "missing": [],
+    "unclassified": [],
+    "bad_class": []
+   }
+  },
+  {
+   "name": "validate-missing-section",
+   "form": "validate",
+   "request": "{\"authority\":{},\"consequence\":{},\"effect\":{},\"meaning\":{\"name\":\"reverse_debit\"},\"proof\":{},\"target\":{},\"text\":{\"classes\":{\"amount_minor\":\"action_value\"}},\"values\":{\"fields\":[\"amount_minor\"]},\"yes\":{}}",
+   "status": 200,
+   "response": {
+    "ok": false,
+    "missing": [
+     "acting"
+    ],
+    "unclassified": [],
+    "bad_class": []
+   }
+  },
+  {
+   "name": "validate-refused",
+   "form": "validate",
+   "request": "{\"a\":1,\"a\":2}",
+   "status": 400,
+   "response": {
+    "error": {
+     "code": "REQUEST_REFUSED",
+     "what": "The request does not match the contract.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Check the body against the schema and send a new request.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "validate-too-large",
+   "form": "validate",
+   "request": "{\"x\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "status": 413,
+   "response": {
+    "error": {
+     "code": "BODY_TOO_LARGE",
+     "what": "The request body is larger than the limit.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Send a smaller body.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "validate-signed-out",
+   "form": "validate",
+   "request": "{}",
+   "status": 401,
+   "response": {
+    "error": {
+     "code": "UNAUTHENTICATED",
+     "what": "You are not signed in.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Sign in and try again.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "attack-passed",
+   "form": "attack",
+   "request": "{\"deployment_id\":\"dep_sbx\"}",
+   "status": 200,
+   "response": {
+    "config_hash": "cfg1",
+    "deployment_id": "dep_sbx",
+    "got_through": 0,
+    "held": 1,
+    "passed": true,
+    "results": [
+     {
+      "attack_id": "HOSTILE-A",
+      "verdict": "HELD"
+     }
+    ],
+    "unobservable": 0
+   }
+  },
+  {
+   "name": "attack-unobservable",
+   "form": "attack",
+   "request": "{\"deployment_id\":\"dep_sbx\"}",
+   "status": 200,
+   "response": {
+    "config_hash": "cfg1",
+    "deployment_id": "dep_sbx",
+    "got_through": 0,
+    "held": 1,
+    "passed": false,
+    "results": [
+     {
+      "attack_id": "HOSTILE-A",
+      "verdict": "HELD"
+     },
+     {
+      "attack_id": "HOSTILE-B",
+      "verdict": "UNOBSERVABLE"
+     }
+    ],
+    "unobservable": 1
+   }
+  },
+  {
+   "name": "attack-production-refused",
+   "form": "attack",
+   "request": "{\"deployment_id\":\"dep_prod\"}",
+   "status": 403,
+   "response": {
+    "error": {
+     "code": "PRODUCTION_REFUSED",
+     "what": "Attacks run only against sandbox and staging deployments.",
+     "committed": false,
+     "known": "Nothing was run, committed or sent.",
+     "next": "Choose a sandbox deployment.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "attack-not-found",
+   "form": "attack",
+   "request": "{\"deployment_id\":\"dep_nope\"}",
+   "status": 404,
+   "response": {
+    "error": {
+     "code": "NOT_FOUND",
+     "what": "This does not exist, or you cannot open it.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Check the address, then try again.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "attack-runner-unavailable",
+   "form": "attack",
+   "request": "{\"deployment_id\":\"dep_sbx\"}",
+   "status": 503,
+   "response": {
+    "error": {
+     "code": "ATTACK_RUNNER_UNAVAILABLE",
+     "what": "The attack runner is not connected.",
+     "committed": false,
+     "known": "Nothing was run. No result exists, and none is a pass.",
+     "next": "Try again later.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "conformance-incomplete",
+   "form": "conformance",
+   "request": "{\"results\":[{\"suite\":\"schema\",\"status\":\"passed\"},{\"suite\":\"write_boundary\",\"status\":\"blocked\"}]}",
+   "status": 200,
+   "response": {
+    "results": [
+     {
+      "suite": "schema",
+      "status": "passed"
+     },
+     {
+      "suite": "write_boundary",
+      "status": "blocked"
+     }
+    ],
+    "verdict": "incomplete"
+   }
+  },
+  {
+   "name": "conformance-refused",
+   "form": "conformance",
+   "request": "{\"results\":[{\"suite\":\"schema\",\"status\":\"green\"}]}",
+   "status": 400,
+   "response": {
+    "error": {
+     "code": "REQUEST_REFUSED",
+     "what": "The request does not match the contract.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Check the body against the schema and send a new request.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "readiness-rehearsal",
+   "form": "readiness",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"read\":\"passed\",\"ask\":\"passed\",\"act\":\"passed\",\"unknown\":\"passed\"}",
+   "status": 200,
+   "response": {
+    "at": "2026-12-31T09:00:00Z",
+    "config_hash": "cfg1",
+    "deployment_id": "dep_sbx",
+    "rehearsal": true,
+    "sufficient_to_act_alone": false
+   }
+  },
+  {
+   "name": "readiness-claim-refused",
+   "form": "readiness",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"run_by\":\"decurrent\",\"read\":\"passed\",\"ask\":\"passed\",\"act\":\"passed\",\"unknown\":\"passed\"}",
+   "status": 400,
+   "response": {
+    "error": {
+     "code": "REQUEST_REFUSED",
+     "what": "The request does not match the contract.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Check the body against the schema and send a new request.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  }
+ ]
+}
