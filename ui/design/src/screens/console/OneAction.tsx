@@ -5,6 +5,7 @@ import { explain } from "../../dev/explain";
 import { Button, Columns, Comparison, Details, Outcome, PageHead, Section, State, Steps, Text, TextLink } from "../../parts";
 import { url } from "../../routes";
 import { ConsoleShell } from "../../shells/ConsoleShell";
+import { say } from "../../words";
 import { OrderTimeline } from "./OrderTimeline";
 
 /** The page for one action. The state comes from the record. `?show=` only exists so each designed state has an address. */
@@ -36,10 +37,10 @@ export function OneActionPage({ view }: { view: ActionView }) {
         <State state={view.state} big />
         <Text look="read" tone="faded">{view.beside}</Text>
       </div>
-      <Comparison caption="What was asked for, what was decided and what we found" columns={view.columns} rows={view.rows} gaps={view.gaps} />
-      {view.id === TO_SCALE ? <Section title="To scale" gap={18}><OrderTimeline settled={view.state === "happened"} /></Section> : null}
+      <Comparison caption={say("parts.compared")} columns={view.columns} rows={view.rows} gaps={view.gaps} />
+      {view.id === TO_SCALE ? <Section title={say("parts.to-scale")} gap={18}><OrderTimeline settled={view.state === "happened"} /></Section> : null}
       <Columns room={300} gap={48}>
-        <div className="flow-main"><Section title="What happened, stage by stage" gap={12}><Steps rows={view.steps} rest={view.rest} /></Section></div>
+        <div className="flow-main"><Section title={say("parts.stage-by-stage")} gap={12}><Steps rows={view.steps} rest={view.rest} /></Section></div>
         <aside className="col g26">{view.groups.map((group) => <Group key={group.title} group={group} />)}</aside>
       </Columns>
     </>

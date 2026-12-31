@@ -1,4 +1,5 @@
 import { color, type Color } from "../styles/tokens";
+import { say } from "../words";
 
 /** How an action ended, or where it is now. These twelve and no others. */
 export type ActionState = "happened" | "unknown" | "refused" | "did-not-happen" | "waiting" | "watched" | "committed" | "held" | "in-progress" | "handed-off" | "expired" | "answered";
@@ -6,18 +7,18 @@ export type ActionState = "happened" | "unknown" | "refused" | "did-not-happen" 
 type Look = { words: string; ink: Color; ground: Color; edge?: Color };
 
 export const STATES: Record<ActionState, Look> = {
-  happened: { words: "Verified: happened", ink: "green", ground: "green-tint" },
-  unknown: { words: "Sent, result unknown", ink: "amber", ground: "amber-tint" },
-  refused: { words: "Refused, nothing sent", ink: "red", ground: "red-tint" },
-  "did-not-happen": { words: "Verified: did not happen", ink: "ink", ground: "white", edge: "ink" },
-  waiting: { words: "Waiting for a person", ink: "ink", ground: "white", edge: "control-line" },
-  watched: { words: "Watched only, nothing sent", ink: "faded", ground: "ink-tint" },
-  committed: { words: "Committed, not sent", ink: "ink", ground: "ink-tint" },
-  held: { words: "Held, nothing sent", ink: "amber", ground: "amber-tint" },
-  "in-progress": { words: "In progress", ink: "ink", ground: "ink-tint" },
-  "handed-off": { words: "Handed off, nothing sent", ink: "ink", ground: "white", edge: "control-line" },
-  expired: { words: "Expired, nothing sent", ink: "faded", ground: "ink-tint" },
-  answered: { words: "Answered, nothing to change", ink: "ink", ground: "ink-tint" },
+  happened: { words: say("console-action.verified-happened"), ink: "green", ground: "green-tint" },
+  unknown: { words: say("console-action.sent-result-unknown"), ink: "amber", ground: "amber-tint" },
+  refused: { words: say("console-action.refused-nothing-sent"), ink: "red", ground: "red-tint" },
+  "did-not-happen": { words: say("console-action.verified-did-not-happen"), ink: "ink", ground: "white", edge: "ink" },
+  waiting: { words: say("console-action.waiting-for-a-person"), ink: "ink", ground: "white", edge: "control-line" },
+  watched: { words: say("console-action.watched-only-nothing-sent"), ink: "faded", ground: "ink-tint" },
+  committed: { words: say("parts.committed-not-sent"), ink: "ink", ground: "ink-tint" },
+  held: { words: say("console-actions.held-nothing-sent"), ink: "amber", ground: "amber-tint" },
+  "in-progress": { words: say("console-action.in-progress"), ink: "ink", ground: "ink-tint" },
+  "handed-off": { words: say("console-action.handed-off-nothing-sent"), ink: "ink", ground: "white", edge: "control-line" },
+  expired: { words: say("console-action.expired-nothing-sent"), ink: "faded", ground: "ink-tint" },
+  answered: { words: say("console-action.answered-nothing-to-change"), ink: "ink", ground: "ink-tint" },
 };
 
 export function StateIcon({ state, size = 14, tone, ground }: { state: ActionState; size?: number; tone?: Color; ground?: Color }) {

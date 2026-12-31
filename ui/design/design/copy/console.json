@@ -3455,5 +3455,27 @@
   "the-page-may-not-exist-or": "The page may not exist, or it may not be yours to see. We give the same answer either way. If you expected something, ask whoever invited you.",
   "go-to-home": "Go to Home",
   "nothing-here": "Nothing here"
+ },
+ "parts": {
+  "menu": "Menu",
+  "places": "Places",
+  "your-account": "Your account",
+  "whose-account": "{person}, your account",
+  "workspace-note": "Lists the organisations and environments you belong to. Production is a separate one.",
+  "search-note": "Opens search over this page. Ctrl K does the same.",
+  "committed-not-sent": "Committed, not sent",
+  "decurrent": "Decurrent",
+  "tomas": "Tomas",
+  "posted": "Posted",
+  "posted-at": "Posted {time}",
+  "now": "Now, {time}",
+  "reads-again-short": "Reads\nagain",
+  "decurrent-to-the-erp": "Decurrent to the ERP",
+  "decurrent-reads-the-erp": "Decurrent reads the ERP",
+  "clock-settled": "The same action, to scale. Sent once at 13:51:46, not known for ten minutes, found on the second read at 14:02:16.",
+  "clock-open": "The same action, to scale. Sent once at 13:51:46 and not known since. The next read is at 14:02:16.",
+  "compared": "What was asked for, what was decided and what we found",
+  "to-scale": "To scale",
+  "stage-by-stage": "What happened, stage by stage"
  }
 }
