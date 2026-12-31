@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -83,7 +84,7 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 		"no signature header":       {func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.SignatureHeader); return in }, "SIGNATURE_INVALID"},
 		"two signature headers": {func(w *world) Inbound {
 			in := w.good()
-			in.Header.Add(proposalsig.Header, in.Header.Get(proposalsig.Header))
+			in.Header.Add(proposalsig.SignatureHeader, in.Header.Get(proposalsig.SignatureHeader)) // release 2: a second signature under the profile, not the legacy header
 			return in
 		}, "SIGNATURE_INVALID"},
 		"a signature over another body": {func(w *world) Inbound {
@@ -93,6 +94,11 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 		}, "SIGNATURE_INVALID"},
 		"a signature for another route": {func(w *world) Inbound {
 			in := w.signed(w.key, "agk_SYNTH01", http.MethodPost, "/v1/other", []byte(tBody))
+			u, err := url.Parse(tPath) // release 2: the request is delivered to the route it was not signed for; the signature still names the key, so the refusal is recorded with it
+			if err != nil {
+				w.t.Fatal(err)
+			}
+			in.Request.URL = u
 			in.Path = tPath
 			return in
 		}, "SIGNATURE_INVALID"},
