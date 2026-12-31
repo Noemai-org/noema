@@ -86,14 +86,20 @@ def _rejection_note(request_items: list[Json]) -> str:
     return "; INTENT_REJECTED_AT_GATE reason codes: " + ", ".join(dict.fromkeys(codes)) if codes else ""
 
 
+def _contract_of(body: dict[str, Any]) -> str:
+    """The contract a served body is read against: reconstruction.v6 for a body that says it is major 6 (A2382: v5 plus the masked disclosed reference), v4 for any other body with payloads
+    (A1260: what the core serves the audit principal until its reader serves v6), and v3 for one without."""
+    if str(body.get("schema_version", "")).startswith("6."):
+        return "reconstruction.v6"
+    if str(body.get("schema_version", "")).startswith("5."):
+        return "reconstruction.v5"  # A1681: a body that announces major 5 is read against v5 (the Mode 2 span's golden), as before main's v6 line was added
+    return "reconstruction.v4" if "payloads" in body else "reconstruction.v3"
+
+
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    # A1681: the core serves reconstruction.v5 for either mode, and says so in its schema_version (major 5). A body that does not announce it keeps A1260's rule: v4 when the payloads are
-    # beside the events (the audit principal's), v3 otherwise.
-    announced = body.get("schema_version")
-    version = "reconstruction.v5" if isinstance(announced, str) and announced.startswith("5.") else ("reconstruction.v4" if "payloads" in body else "reconstruction.v3")
-    problems = _contracts.located(version, body)
+    problems = _contracts.located(_contract_of(body), body)
     if problems:
         raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(*problems[0])}")
     if not body["chain"]["verified"]:

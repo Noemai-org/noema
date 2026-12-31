@@ -1,0 +1,9 @@
+{
+  "metric_id": "ana.shadow.agreement_with_staff",
+  "name": "SHADOW: agreement with staff",
+  "status": "NO_SOURCE",
+  "value": null,
+  "text": "No comparison source",
+  "why": "The enterprise has not supplied the real outcomes.",
+  "opens": null
+}

@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-mode-change-result.v1.json",
+  "title": "Console mode change result (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The answer to one mode change, from the ops process that verified the operator's token and made the change: applied, or refused with the code the rules gave and plain words. It carries no token, no tenant and no person (INV-12). A refusal is not a Record event today (operator-role note section 9, item 5).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "APPLIED",
+        "REFUSED"
+      ]
+    },
+    "applied": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "config_version": {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PositiveInt"
+            },
+            "change": {
+              "type": "string",
+              "enum": [
+                "RAISE",
+                "LOWER",
+                "SIDEWAYS"
+              ]
+            },
+            "effective_mode": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+            },
+            "capped_by": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "PACK",
+                  "TIER",
+                  "POLICY"
+                ]
+              },
+              "uniqueItems": true,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "config_version",
+            "change",
+            "effective_mode",
+            "capped_by"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "refused": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "NOT_PERMITTED",
+                "CROSS_TENANT",
+                "STEP_UP_REQUIRED",
+                "STALE_VERSION",
+                "KILL_SWITCH_ON",
+                "GOVERNED_EVIDENCE_REQUIRED",
+                "TOKEN_REPLAYED",
+                "TOKEN_NOT_FOR_REQUEST",
+                "UNCHANGED",
+                "INVALID_CONFIG",
+                "SEGMENT_UNSUPPORTED"
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "code",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "result",
+    "applied",
+    "refused"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "result": {
+        "const": "APPLIED"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "then": {
+    "properties": {
+      "applied": {
+        "not": {
+          "type": "null"
+        }
+      },
+      "refused": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "applied": {
+        "type": "null"
+      },
+      "refused": {
+        "not": {
+          "type": "null"
+        }
+      }
+    }
+  }
+}
