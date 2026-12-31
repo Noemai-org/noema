@@ -188,3 +188,44 @@ func TestTheExecutorNeedsItsSettings(t *testing.T) {
 		}
 	}
 }
+
+// A result written after the core's timeout is removed, and is never read for a later run.
+func TestAnAnswerWrittenAfterTheTimeoutIsRemoved(t *testing.T) {
+	dir := jobDir(t)
+	j := newJob(dir, 150*time.Millisecond)
+	late := make(chan string, 1)
+	go func() {
+		name := waitForRequest(t, dir)
+		time.Sleep(400 * time.Millisecond)
+		late <- name
+	}()
+	if _, err := j.Run(context.Background(), Deployment{ID: "d", Environment: EnvSandbox}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	name := <-late
+	if err := os.WriteFile(filepath.Join(dir, "results", name), []byte(`{"request_id":"x"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j.Sweep()
+	if es, _ := os.ReadDir(filepath.Join(dir, "results")); len(es) != 0 {
+		t.Fatalf("a result written after the timeout must be removed: %v", es)
+	}
+}
+
+func TestTheNextRunSweepsALateAnswer(t *testing.T) {
+	dir := jobDir(t)
+	j := newJob(dir, 100*time.Millisecond)
+	got := make(chan string, 1)
+	go func() { got <- waitForRequest(t, dir) }()
+	if _, err := j.Run(context.Background(), Deployment{ID: "d", Environment: EnvSandbox}); err == nil {
+		t.Fatal("no job, no answer")
+	}
+	first := <-got
+	if err := os.WriteFile(filepath.Join(dir, "results", first), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = j.Run(context.Background(), Deployment{ID: "d2", Environment: EnvSandbox})
+	if _, err := os.Stat(filepath.Join(dir, "results", first)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the next run must remove a late answer: %v", err)
+	}
+}
