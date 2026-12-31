@@ -73,3 +73,6 @@ CONFLICT DETECTED (PERD 65.1 against REQ-AUD-007 "anchored on a schedule"): affe
 ## Pre-work for the next agent
 - Exact next step: after the Founder sets the fields, dispatch the workflow by hand once from `main` and read its run ID; then read the weekly `anchor-aws` run. Nothing in the run-boundary slice depends on it.
 - Do not touch: `deploy/compose/netcheck/profiles.py`.
+
+## Moved from noema#1993 (31 Dec 2026, BO2; ruling 10 and carry-over 1)
+- [noema#1993](https://github.com/Noemai-org/noema/pull/1993) is closed in favour of this PR. Of its three files, `services/core/record/verify/signatures_test.go` and `status/REC-07-writer-identity.md` are byte-identical on this branch already (read with a diff, empty). The third, `status/REC-07-proof-wiring.md` (C2's audit and QA of the tenth fault's wiring), was in no other PR and is added here unchanged. Its `tools/ci` and workflow edits are already in the bundle ([noema#1975](https://github.com/Noemai-org/noema/pull/1975): `wrong_writer_identity_accepted` is in `FAULTS`, `UNPROVED` is empty, the workflow runs it) and the bundle carries the same test under another name, so nothing else moves.
