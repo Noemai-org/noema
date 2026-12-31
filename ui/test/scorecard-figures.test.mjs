@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ScorecardInspector } from "../build/js/scorecard-inspector.js";
+import { BenchmarkLatency } from "../build/js/benchmark-latency.js";
+
+// UI-05 (the Architect's rulings of 31 Dec 2026, carry-over item 5; AGENT-13, AGENT-25): the benchmark pages say Decurrent and no screen says SYNTHETIC; no figure is printed as a run of five digits; every word comes
+// from the copy file by key. The fixtures and the tests keep their own label.
+const fixture = JSON.parse(await readFile(new URL("../../contracts/fixtures/valid/scorecard-view/two_cases_clean.json", import.meta.url), "utf8"));
+const inspector = (scorecard) => renderToStaticMarkup(createElement(ScorecardInspector, { scorecard }));
+const latency = (scorecard) => renderToStaticMarkup(createElement(BenchmarkLatency, { scorecard }));
+const text = (html) => html.replace(/<[^>]*>/gu, "\u00a6");
+const RUN = /\p{Nd}(?:[\s\u00a0.\-/_:,]*\p{Nd}){4}/u;
+
+test("no benchmark screen says synthetic, and both carry the Brand part and a Decurrent title", () => {
+  for (const html of [inspector(fixture), latency(fixture)]) {
+    assert.doesNotMatch(html, /synthetic/iu);
+    assert.match(html, /<title>[^<]*Decurrent<\/title>/u);
+    assert.match(html, /class="brand"[^>]*>[^<]*Decurrent/u);
+    assert.doesNotMatch(html, /noema/iu);
+  }
+});
+
+test("0.776394 and 34500 ms are shown with no run of five digits, rounded the safe way", () => {
+  const long = structuredClone(fixture);
+  long.tier3.latency_by_path.CLARIFICATION = { n: 12000, p50_ms: 34500, p95_ms: 34500, p99_ms: 123456789 };
+  for (const html of [inspector(long), latency(long)]) assert.doesNotMatch(text(html), RUN);
+  assert.match(text(inspector(long)), /0\.7764/u, "an upper bound is rounded up, never down");
+  assert.match(text(latency(long)), /34\.5 s/u);
+  assert.doesNotMatch(text(latency(long)), /34500/u);
+});
+
+test("the inspector and the latency panel hold no sentence of their own: the words are in scorecard-words.ts by key", async () => {
+  for (const f of ["scorecard-inspector.ts", "benchmark-latency.ts"]) {
+    const src = (await readFile(new URL(`../src/${f}`, import.meta.url), "utf8")).replace(/\/\/.*$/gmu, "");
+    const sentences = [...src.matchAll(/"((?:[^"\\\n]|\\.)*)"/gu)].map((m) => m[1]).filter((s) => /^[A-Z]/u.test(s) && /[a-z]/u.test(s) && /\s/u.test(s));
+    assert.deepEqual(sentences, [], f);
+  }
+  assert.ok((await readdir(new URL("../src/", import.meta.url))).includes("scorecard-words.ts"));
+});
