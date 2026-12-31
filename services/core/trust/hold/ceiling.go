@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// ReasonCeilingFull is the reason a hold is refused when a ceiling is full. The Founder named it hold_queue_saturated (order of 31 Dec 2026); that word holds the banned workflow term "queue" (neutrality guard, INV-14, and the vocabulary order), so this package keeps a provisional word until the Founder settles the conflict (status/TRU-14.md). Nothing outside this package reads the word yet.
+// ReasonCeilingFull is the reason a hold is refused when a ceiling is full (Founder ruling of 31 Dec 2026).
 const ReasonCeilingFull = "hold_ceiling_full"
 
 // ErrLimitNotSet is returned for a limit that is zero or negative: a missing value is never replaced by a default.
