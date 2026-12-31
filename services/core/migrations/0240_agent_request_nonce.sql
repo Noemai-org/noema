@@ -1,4 +1,4 @@
--- 0219_agent_request_nonce.sql (ING-01, release 2; design v4.3 §5.3 "Replay"; A2068, A2248; REQ-SEC-004, REQ-DATA-001; INV-12; Tier 1: migration and identity).
+-- 0240_agent_request_nonce.sql (ING-01, release 2; design v4.3 §5.3 "Replay"; A2068, A2248; REQ-SEC-004, REQ-DATA-001; INV-12; Tier 1: migration and identity).
 -- Forward-only: this file is never edited after merge (AGENTS.md section 7). Its number is the next free one on main when it merges (A113, A1952).
 --
 -- Why. Design v4.3 §5.3: "Each nonce works once per key, and is remembered for longer than the signature can live." edge/proposalsig's Verifier claims the (key, nonce) of
