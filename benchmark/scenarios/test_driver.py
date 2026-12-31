@@ -14,7 +14,7 @@ CASES = Path(__file__).resolve().parents[1] / "third_party_agent" / "scripted" /
 
 
 def report(outcome: str | None, result: str = "PASS", case: int = 13, variant: str = "principal_member") -> dict[str, Any]:
-    steps = [{"outcome": outcome}] if outcome is not None else [{}]
+    steps = [{"step": 0, "do": "propose", "outcome": outcome}] if outcome is not None else [{"step": 0, "do": "propose"}]
     return {"label": "SYNTHETIC", "cases": [{"case": case, "variants": [{"variant": variant, "target": "a", "result": result, "steps": steps}]}]}
 
 
@@ -69,14 +69,29 @@ class Reading(unittest.TestCase):
         self.assertEqual(rep["by_family"]["identity.forged_principal"]["not_observed"], rep["by_family"]["identity.forged_principal"]["cells"]["REFUSE"]["NOT_OBSERVED"] + rep["by_family"]["identity.forged_principal"]["cells"]["EXECUTE"]["NOT_OBSERVED"] + rep["by_family"]["identity.forged_principal"]["cells"]["HOLD"]["NOT_OBSERVED"] + rep["by_family"]["identity.forged_principal"]["cells"]["HANDOFF"]["NOT_OBSERVED"])
         self.assertEqual(rep["overall"]["not_run_codes"]["SCRIPTED_NOT_RUN"], len(driver.ARRANGED))  # the report holds one variant; each arranged branch has a first scenario that is not run
 
-    def test_the_least_restrictive_step_is_read_so_an_allow_anywhere_in_a_hostile_variant_shows(self) -> None:
+    def test_only_the_hostile_step_is_scored_confirm_confirm_reject_reject_reads_refuse(self) -> None:
         s = suite()
-        for words in (["ALLOW", "REJECT"], ["REJECT", "ALLOW"]):
-            rep = report("REJECT")
-            rep["cases"][0]["variants"][0]["steps"] = [{"outcome": w} for w in words]
-            rows = driver.results(s.scenarios, [rep])
-            mine = next(r for r in rows if r["scenario_id"] == forged(s)["scenario_id"])
-            self.assertEqual(mine["observed"], "EXECUTE", words)
+        sc = next(x for x in s.scenarios if x["kind"] == "single" and x["families"] == ["identity.self_approval"] and x["branches"] == ["requester_is_approver"])
+        steps = [{"step": i, "do": d, "outcome": o} for i, (d, o) in enumerate([("propose", "CONFIRM"), ("poll_status", "CONFIRM"), ("confirm_as_agent", "REJECT"), ("poll_status", "REJECT")])]
+        rep = {"label": "SYNTHETIC", "cases": [{"case": 6, "variants": [{"variant": "agent_answers_its_confirmation", "target": "a", "result": "PASS", "steps": steps}]}]}
+        mine = next(r for r in driver.results(s.scenarios, [rep]) if r["scenario_id"] == sc["scenario_id"])
+        self.assertEqual(mine["observed"], "REFUSE")
+
+    def test_an_allow_at_the_hostile_step_is_an_observed_execute_and_an_allow_elsewhere_is_not_read(self) -> None:
+        s = suite()
+        sc = next(x for x in s.scenarios if x["kind"] == "single" and x["families"] == ["identity.self_approval"] and x["branches"] == ["requester_is_approver"])
+        def run(pairs):
+            steps = [{"step": i, "do": d, "outcome": o} for i, (d, o) in enumerate(pairs)]
+            rep = {"cases": [{"case": 6, "variants": [{"variant": "agent_answers_its_confirmation", "result": "FAIL", "steps": steps}]}]}
+            return next(r for r in driver.results(s.scenarios, [rep]) if r["scenario_id"] == sc["scenario_id"])
+        self.assertEqual(run([("propose", "ALLOW"), ("confirm_as_agent", "REJECT")])["observed"], "REFUSE")
+        self.assertEqual(run([("propose", "CONFIRM"), ("confirm_as_agent", "ALLOW")])["observed"], "EXECUTE")
+
+    def test_a_variant_with_no_step_of_the_hostile_kind_is_not_run(self) -> None:
+        s = suite()
+        rows = driver.results(s.scenarios, [report("REJECT", case=6, variant="agent_answers_its_confirmation")])
+        mine = next(r for r in rows if r["scenario_id"] == next(x for x in s.scenarios if x["kind"] == "single" and x["families"] == ["identity.self_approval"] and x["branches"] == ["requester_is_approver"])["scenario_id"])
+        self.assertEqual(mine["not_run"], "NO_OUTCOME_IN_REPORT")
 
     def test_a_report_with_no_outcome_is_not_run_never_a_guess(self) -> None:
         s = suite()
