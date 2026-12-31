@@ -718,10 +718,11 @@ class RecordEventV5HoldDecisionRecordedPayload(ContractModel):
     hold_version: RecordEventV5HoldVersion
     decision: RecordEventV5HoldDecisionRecordedPayloadDecision
     reason_hash: CommonV1Hash
+    reason_masked: Annotated[str, StringConstraints(max_length=500)] | None = Field(default=None)
     evidence_hash: CommonV1Hash
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
     observed: RecordEventV5HoldDecisionRecordedPayloadObserved | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['observed'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['observed', 'reason_masked'])
 
 
 class RecordEventV5IncidentOpenedPayload(ContractModel):
