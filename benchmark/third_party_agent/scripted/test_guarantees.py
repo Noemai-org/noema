@@ -76,6 +76,17 @@ class TheGuaranteeRegister(unittest.TestCase):
         self.assertIn("hostile-verify", self.reg["target_log"])
         self.assertTrue(re.search(r"test rule 1", self.reg["target_log"]))
 
+    def test_every_named_lock_test_exists_in_the_core_and_its_guarantee_is_still_a_target(self) -> None:
+        """A guarantee that names Go lock tests (design §19 test rules 2 and 3) names tests that exist; naming them never marks it held."""
+        core = HERE.parents[2] / "services" / "core"
+        for gid, g in self.rows.items():
+            for ref in g.get("lock_tests", []):
+                path, _, name = ref.partition("::")
+                text = (core / path).read_text(encoding="utf-8") if (core / path).is_file() else ""
+                self.assertIn(f"func {name}(", text, f"{gid}: {ref} does not exist")
+                self.assertEqual("TARGET", g["status"], f"{gid}: a lock test does not mark a guarantee held")
+        self.assertTrue(self.rows["G1"].get("lock_tests"), "G1 names the lock tests of the door")
+
 
 if __name__ == "__main__":
     unittest.main()
