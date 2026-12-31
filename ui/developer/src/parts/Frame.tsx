@@ -7,7 +7,7 @@ import { GROUP_ORDER, REGISTRY, type Screen } from "../registry.js";
 /** The page frame. It carries the Brand part, the environment and the API version on every screen; a screen cannot leave them out (design 11B, unified spec 9.2). */
 export function Frame({ screen, reversed, apiVersion, children }: { screen: Screen; reversed: boolean; apiVersion: string; children: ReactNode }) {
   return (
-    <>
+    <div className="page" data-part="frame">
       <header className="frame-head" data-part="frame-head">
         <Brand home="/developers" reversed={reversed} />
         <span className="envline">
@@ -20,7 +20,7 @@ export function Frame({ screen, reversed, apiVersion, children }: { screen: Scre
         <Nav current={screen.id} />
         <main className="frame-main" id="main">{children}</main>
       </div>
-    </>
+    </div>
   );
 }
 
