@@ -1,0 +1,12 @@
+{
+  "metric_id": "ana.speed.approval_wait",
+  "name": "Approval wait",
+  "status": "VALUE",
+  "median_seconds": 1,
+  "p95_seconds": 2,
+  "sample": null,
+  "still_open": 0,
+  "text": "Median 0 min, 95th percentile 0 min",
+  "why": null,
+  "clock_note": null
+}

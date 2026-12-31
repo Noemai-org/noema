@@ -1,0 +1,22 @@
+{
+  "ledger": {
+    "base_url": "http://hostility-proxy:8080/ledger",
+    "read_token_file": "/run/gw1/ledger/read/token",
+    "write_token_file": "/run/gw1/ledger/write/token"
+  },
+  "customer": {
+    "base_url": "http://mock-customer:8099",
+    "read_token_file": "/run/gw1/customer/read/token",
+    "write_token_file": "/run/gw1/customer/write/token"
+  },
+  "ledger@ten_beta": {
+    "base_url": "http://mock-ledger-beta:8096",
+    "read_token_file": "/run/gw1/ledger-beta/read/token",
+    "write_token_file": "/run/gw1/ledger-beta/write/token"
+  },
+  "ledger@ten_gamma": {
+    "base_url": "http://mock-ledger-gamma:8096",
+    "read_token_file": "/run/gw1/ledger-gamma/read/token",
+    "write_token_file": "/run/gw1/ledger-gamma/write/token"
+  }
+}

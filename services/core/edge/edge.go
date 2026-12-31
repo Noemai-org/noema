@@ -14,6 +14,9 @@ type Route struct {
 	Pattern string // a Go 1.22 mux pattern with a method and a path under /v1/, for example "POST /v1/cases"
 	Roles   []session.Role
 	Handler http.Handler
+	// Agent marks a Mode 2 agent route (BEN-39 P6, A1679): its Handler carries its own agent authentication (edge/session AgentMiddleware) and its own closed-body
+	// bound, and it lists no role. No human session reaches it, and it is the only kind of route the proposals area holds.
+	Agent bool
 }
 
 // Options is everything Protected needs. Nothing has a default (AGENT-16).
@@ -60,7 +63,12 @@ func Protected(o Options) (http.Handler, error) {
 // (PERD 39.4: ops, investigations, reconstructions, record, outcomes). Each route stays gated by its own role list.
 // The public edge serves nothing else and denies by default, so no route of the admin listener (OD-P-79, ruling A54, matrix rows 1 to 7), no route of any other listener (row 13)
 // and no key route can be mounted on it by mistake. A new public area is a decision of the Architect and a row of the matrix before it is a line here.
-var publicAreas = map[string]bool{"conversations": true, "confirmations": true, "investigations": true, "reconstructions": true, "ops": true, "record": true, "outcomes": true}
+// proposals is the Mode 2 agent area (BEN-39 P6): the Architect's ruling A1679 on the open row here. It holds agent routes only (agentArea, Route.Agent).
+var publicAreas = map[string]bool{"conversations": true, "confirmations": true, "investigations": true, "reconstructions": true, "ops": true, "record": true, "outcomes": true,
+	agentArea: true}
+
+// agentArea is the one public area of the agent API (A1679): every route in it is an agent route, and an agent route is in no other area.
+const agentArea = "proposals"
 
 // notPublic says why a path is not the public edge's to serve ("" when it is). Its first segment must be a public area (compared as written: the mux is case-sensitive, and an
 // upper-case variant is not a public area). No segment may name a key or a rotation (matrix rule 7, D3a: key rotation is an operator step with no API in the POC); the test is
@@ -91,6 +99,15 @@ func checkRoute(r Route, seen map[string]bool) error {
 		return fmt.Errorf("edge: route %q is registered twice", r.Pattern)
 	}
 	seen[r.Pattern] = true
+	if area, _, _ := strings.Cut(strings.TrimPrefix(path, apiPrefix), "/"); (area == agentArea) != r.Agent {
+		return fmt.Errorf("edge: route %q: the %s area holds agent routes only, and an agent route is in no other area (A1679)", r.Pattern, agentArea)
+	}
+	if r.Agent {
+		if r.Handler == nil || len(r.Roles) != 0 {
+			return fmt.Errorf("edge: agent route %q needs a handler and lists no role: its handler authenticates the agent", r.Pattern)
+		}
+		return nil
+	}
 	if r.Handler == nil || len(r.Roles) == 0 {
 		return fmt.Errorf("edge: route %q needs a handler and at least one role", r.Pattern)
 	}
@@ -109,6 +126,10 @@ func mount(mux *http.ServeMux, r Route, authenticate, guard func(http.Handler) h
 			err = fmt.Errorf("edge: route %q cannot be registered: %v", r.Pattern, p)
 		}
 	}()
+	if r.Agent { // its own agent authentication and its own closed-body bound; the human session, role gate and body guard never see it
+		mux.Handle(r.Pattern, r.Handler)
+		return nil
+	}
 	mux.Handle(r.Pattern, authenticate(session.RequireRole(ids, r.Roles...)(guard(r.Handler))))
 	return nil
 }
