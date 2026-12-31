@@ -67,3 +67,4 @@ From `services/core/`: `go test -race ./trust/grants/...` (the command in the ea
 
 - Read: `doc.go`, function lists, tests, importers; `grants` `doc.go` vs `recorder`.
 - Contradiction: `doc.go` 'not built here yet' vs `trust/recorder` (built).
+- `SignRecordV4`, `SignedRecordV4` and `VerifyRecordV4`/`VerifyRecordV4At` in `record_v4.go` and `ed25519.go` (OUT-04, A2315): a Decision Record v4 is signed with the same Trust key over its own label `noema/decision-record/v4`, as v3 is over its own. Nothing signs a v4 record in the running core yet: the wiring that writes v4 records is a separate change.
