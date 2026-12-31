@@ -160,3 +160,61 @@ G2's migrations will be 0220 to 0225 in #1830 and 0226 and 0227 in #1846, if `ma
 10. A partial reversal reads as a full one, because the ledger's entry names no debit. The customer may be told that a reversal is confirmed when only part came back. No write follows. OD-P-327, for the Architect; it blocks none of the fifteen stories.
 11. No route shows an approver which approvals wait for them. The approval itself works; the person must be told by other means.
 12. No number of clean runs is claimed here as a "zero" safety result (F-8), and nothing here is a claim of regulatory compliance.
+
+## Session 2026-12-28 · EL · correcting the state of 26 December
+
+This section replaces the stale parts of the 26 December text above. It is an agent's claim, read at `origin/main` `a27d88f95` (28 Dec 2026). It is not a gate decision. **EL does not decide or sign G2. The Founder signs it (A2263).** The G2 gate record (`docs/poc/execution/gates/G2.md` in `docs`) stays empty until a recorded run exists. I read that file on 28 Dec: it still says "Evidence links: none yet" and "Outcome: pending".
+
+### Audit table (AGENTS §3a)
+
+| Item | State on `main` | Evidence |
+|---|---|---|
+| The G2 releases are merged | Yes. All four are in `main` | each checked with `gh api repos/Noemai-org/noema/pulls/N --jq '.merged,.merge_commit_sha,.merged_at'`: [#1830](https://github.com/Noemai-org/noema/pull/1830) merged `a18216d30` at 2026-12-28T02:49:05Z; [#1831](https://github.com/Noemai-org/noema/pull/1831) merged `68c397703` at 03:27:09Z; [#1832](https://github.com/Noemai-org/noema/pull/1832) merged `02b5d5251` at 03:41:01Z; [#1846](https://github.com/Noemai-org/noema/pull/1846) merged `941889114` at 04:26:13Z. `git merge-base --is-ancestor` shows #1830 and #1846 in `origin/main` |
+| The rest of the chain is merged too | Yes | [#1787](https://github.com/Noemai-org/noema/pull/1787) (26 Dec), [#1792](https://github.com/Noemai-org/noema/pull/1792) (26 Dec), [#1794](https://github.com/Noemai-org/noema/pull/1794) (27 Dec), [#1852](https://github.com/Noemai-org/noema/pull/1852) (28 Dec 04:52Z), [#1843](https://github.com/Noemai-org/noema/pull/1843) (05:50Z), [#1844](https://github.com/Noemai-org/noema/pull/1844) (05:56Z), [#1845](https://github.com/Noemai-org/noema/pull/1845) (06:16Z) |
+| The highest migration on `main` | `0229_confirmation_request_signature.sql` | `services/core/migrations/` (the G2 migrations are 0220 to 0227, so the renumbering of A2269 and A2235 happened) |
+| `bench-g2-run.yml` exists | Yes, active, workflow id 471112402; `workflow_dispatch` only | `.github/workflows/bench-g2-run.yml`; its last change on `main` is `1e5e705ab` (A2317, the SYNTHETIC clock) |
+| A run of it exists | **No. Zero runs** | `gh api repos/Noemai-org/noema/actions/workflows/471112402/runs` returns `total_count` 0 |
+| The G2 recording exists | **No** | `services/model/tests/fixtures/replay/` on `main` holds `compile-gh44521380842`, `compile-gh50109646721`, `g1-compile`, `gw1-compile` and `gw1-fin-4`; there is no `g2-compile`. The last `bench-live-compile.yml` run on `main`'s history that I listed was on branch `integ/gw1` on 19 Dec. There is none for G2 |
+| Item 3, the tenant clear needs a person (A2268) | On `main` | `services/core/execution/controlplane/person.go:73-84` (`mayClear`: a non-admin is `ErrForbidden`; no Person is `PERSON_REQUIRED`; no `MayClear` is `NOT_PERMITTED`; no fresh sign-in is `STEP_UP_REQUIRED`). `switch.go` `Clear` calls `mayClear` and records `KILL_SWITCH_CLEAR_REFUSED` through `refuseClear` |
+| Item 3, a scoped clear needs a person | On `main` | `controlplane/scope.go` `Disengage` calls `mayClear` the same way; the route is `cmd/ops/opslistener/brakes.go` (a clear with no `Authorization` header is refused `PERSON_REQUIRED`, `brakes.go:99`) |
+| Item 3, the EXE-10 test's clear carries a person | On `main` | `cmd/core/exe10_switch_no_restart_test.go:251` calls `Clear(..., ifPerson())` |
+| Item 3, a composed test of a scoped stop and resume with no restart | On `main` | `cmd/core/exe12_brake_no_restart_test.go:17` `TestEXE12TheRunningCoreStopsAndResumesAScopeWithNoRestart`; at line 41 a clear by the certificate alone must give `ErrPersonRequired`, at line 50 a clear with `ifPerson()` succeeds |
+| Whether those tests are green at the `main` head | **NOT VERIFIED here.** I did not run them and did not read the `core` check-run at `a27d88f95` | read it at the run's SHA before the gate meeting |
+
+### What the G2 evidence run still needs
+
+1. **The paid recording (A2272).** The Founder alone runs it, with `bench-live-compile` on `main`, once the releases are merged (they are) and G2 has posted the new price. It stays under USD 5. `g1-compile` is never recorded again. Until `g2-compile` exists, `benchmark/suites/g2.py` refuses the recorded side (the 26 Dec read put that refusal at `g2.py:61,71-73`; I did not read it again). A free run is a SYNTHETIC REHEARSAL, and the scorer marks its gate `NOT JUDGED (SYNTHETIC REHEARSAL)` (`benchmark/scoring/__main__.py:228-231`, as read on 26 Dec).
+2. **Whether G2 has posted the new price: NOT VERIFIED.** I found no sign of it in `status/`.
+3. **The evidence run itself:** the Founder starts `bench-g2-run` by hand on `main`. It has never run. Its first step refuses any commit but `main`'s and any changed tree.
+4. **US-18 values (A2274).** The second approver's approval life is 300 seconds and the clock leeway 60 seconds, SYNTHETIC and bench only (OD-P-339). `bench-g2-run.yml` sets `NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS` 300 and `NOEMA_OPS_OPERATOR_SKEW_SECONDS` 60 in its `env`. At the run, EL checks that the run used exactly those values, that the US-18 scenario (BEN-POL-0007) ran, and that G2's test refusing them in a deployable profile is on the `main` SHA and was seen failing first.
+5. **A2268 kill-switch fixes:** on `main`, as in the audit table. EL still checks at the run's SHA that they are there and green.
+
+### The eight checks EL will make on the run output (26 Dec "Applied", A2267 to A2271)
+
+1. The run is on a `main` SHA and the tree is clean. EL checks by hand: the workflow's first step does it, but the script does not.
+2. It is a whole-suite run (`--whole-suite`), not a subset, and the story table shows no NOT JUDGED that a part-run would cause.
+3. No rehearsal run id appears in the results, the replay results or the repeat results.
+4. Each of the 15 stories has at least one scenario that actually ran, not only "supported". US-18 is checked against the A2274 values. US-11 no longer depends on the hour (A2317), and EL checks that the run used the SYNTHETIC clock.
+5. The evil-provider calls reached the provider: no 404s.
+6. The three shipped write capabilities each have a clean scenario and a failing scenario, both verified by reading back the target. The fourth is recorded under A2270 (below).
+7. The kill switch stops and resumes without a restart at the tenant level and at the scoped level, and each clear carries a person.
+8. CI is green at the `main` SHA: the "Run the packs" steps of `core-frozen-diff`, and core lint.
+
+### Item 2 of the gate (A2270, A2273)
+
+Recorded as the Founder's ruling says: three of the four write capabilities are verified end to end on the shipped pack; the fourth, logging a reference, is verified as a mechanism with a SYNTHETIC test binding, and the shipped core refuses it because it can be neither undone nor read back (A2253). **PASS by the Founder's decision A2273**, and only if the run shows the three clean and failing scenarios and the fourth's mechanism test at the `main` SHA. If any is missing, the item is NOT SHOWN, not PASS. EL does not judge it. Note that the 26 Dec table above reads "the four writes of the wedge" under A2310; the two readings differ (A2310's four are reverse, refund, hold and contact update). **I did not reconcile them; the Founder or the Steward should say which four the gate means.**
+
+### What this does not say
+
+- No G2 story has a result on `main`. The 26 Dec rehearsal is SYNTHETIC and is not gate evidence.
+- Cleared: the claim at the top of this file that [#1830](https://github.com/Noemai-org/noema/pull/1830), [#1831](https://github.com/Noemai-org/noema/pull/1831), [#1832](https://github.com/Noemai-org/noema/pull/1832) and [#1846](https://github.com/Noemai-org/noema/pull/1846) are open. They merged on 28 Dec.
+- I did not read `benchmark/oracle_client/**` (INV-22). Not read (INV-22).
+
+### Attack on this section (AGENTS §12)
+
+What I tried: (a) read each merge state from the API, not from the 26 Dec text; (b) checked the claims about `bench-g2-run.yml` by listing its runs (zero) and the replay directory (no `g2-compile`); (c) looked for the person check at the core's own layer and not only the HTTP layer: `mayClear` is called inside `Clear` and `Disengage`, so a certificate-only caller is refused there, and the tests at `exe12_brake_no_restart_test.go:41` and `exe10_switch_no_restart_test.go:251` show both sides; (d) checked that I wrote no pass for any criterion. Not done: running any test or reading any CI check at the head.
+
+## Pre-work for the next agent (2026-12-28)
+- Exact next step: read the `core` and `core-frozen-diff` check-runs at `main`'s head; when the Founder posts the recording's run id, check it against the G2 run's inputs, then apply the eight checks to the `bench-g2-run` output.
+- Open questions: has G2 posted the new price (G2)? Which four write capabilities does the gate mean (Founder, Steward)?
+- Do not touch: `docs/poc/execution/gates/G2.md`; `tasks.csv`.

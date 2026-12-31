@@ -103,6 +103,8 @@ type Config struct {
 	Modes ModeChanger
 	// Handoffs verifies an operator's token and opens a handoff (EXE-18, A2021). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody can be known, so there is no route.
 	Handoffs HandoffOpener
+	// Views serves the read-only mode preview and the facts of the capabilities (UI-08). OPTIONAL: without it neither route is served.
+	Views ModeViews
 	// BrakeClears verifies an operator's token and clears the tenant's switch or one scope of the brake (A2165, A2268). OPTIONAL, as Modes is and for the same reason: without the operator settings every clear is refused.
 	BrakeClears BrakeClearer
 }
@@ -175,6 +177,10 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
 	if l.cfg.Modes != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
+	}
+	if l.cfg.Views != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes:preview", l.previewRoute)
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/capabilities:facts", l.factsRoute)
 	}
 	if l.cfg.Handoffs != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
@@ -400,6 +406,16 @@ func hasBody(r *http.Request) bool {
 	var one [1]byte
 	n, _ := r.Body.Read(one[:])
 	return n > 0
+}
+
+// replyJSON answers 200 with the JSON of v.
+func replyJSON(w http.ResponseWriter, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	reply(w, http.StatusOK, string(b))
 }
 
 func reply(w http.ResponseWriter, code int, body string) {
