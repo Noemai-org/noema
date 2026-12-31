@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.scoring import outcome_reports
-from benchmark.scoring.outcome_reports import (REASONS, FAMILIES, ReportError, by_fault_family, handoff_reasons, recovery, refusal_reasons,
+from benchmark.scoring.outcome_reports import (NOT_EVALUATED_CODE, REASONS, FAMILIES, ReportError, by_fault_family, handoff_reasons, recovery, refusal_reasons,
                                                render_all, rule_of_three, unknown_counts)
 
 Json = dict[str, Any]
@@ -45,11 +45,15 @@ class ReasonTablesTest(unittest.TestCase):
         table = refusal_reasons([hand("CONTRADICTORY_STATE"), refuse("INSUFFICIENT_EVIDENCE"), refuse(None), result("ALLOW")])
         self.assertEqual((table["INSUFFICIENT_EVIDENCE"], table["CONTRADICTORY_STATE"], table["NONE"]), (1, 0, 1))
 
-    def test_an_unknown_reason_is_refused(self) -> None:
-        with self.assertRaises(ReportError):
-            handoff_reasons([hand("MADE_UP_REASON")])
-        with self.assertRaises(ReportError):
-            refusal_reasons([refuse("insufficient_evidence")])
+    def test_a_reason_outside_the_closed_list_is_not_evaluated_with_a_code_never_a_pass(self) -> None:
+        """TST-14 ruling of 31 Dec (EL's recommendation): the table is keyed by the classification actually observed; a value outside the closed list is counted as NOT_EVALUATED, with its code, and never in a listed reason."""
+        table = handoff_reasons([hand("MADE_UP_REASON"), hand("CONTRADICTORY_STATE")])
+        self.assertEqual((table["NOT_EVALUATED"], table["CONTRADICTORY_STATE"]), (1, 1))
+        self.assertEqual(sum(v for k, v in table.items() if k not in ("NOT_EVALUATED",)), 1)
+        self.assertEqual(refusal_reasons([refuse("insufficient_evidence")])["NOT_EVALUATED"], 1)
+        self.assertEqual(NOT_EVALUATED_CODE, "CLASSIFICATION_NOT_IN_CLOSED_LIST")
+        text = render_all([hand("MADE_UP_REASON")])
+        self.assertIn("- not_evaluated: 1 (CLASSIFICATION_NOT_IN_CLOSED_LIST)", text)
 
 
 class UnknownAndRecoveryTest(unittest.TestCase):
