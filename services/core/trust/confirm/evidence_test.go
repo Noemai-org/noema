@@ -2,6 +2,7 @@ package confirm_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +78,8 @@ func TestEveryWrongApprovalIsRefusedWithItsCause(t *testing.T) {
 		{"no factor at all", func(a *confirm.VerifiedApproval) { a.AMR = nil }, t0.Add(2 * time.Minute), confirm.ErrEvidenceFactor},
 		{"a factor in another case", func(a *confirm.VerifiedApproval) { a.AMR = []string{"HWK"} }, t0.Add(2 * time.Minute), confirm.ErrEvidenceFactor},
 		{"no token id", func(a *confirm.VerifiedApproval) { a.JTI = "" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceJTI},
+		{"a token id with a space (the column's character set refuses it)", func(a *confirm.VerifiedApproval) { a.JTI = "jti 1" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceJTI},
+		{"a token id of 129 characters (the column's limit is 128)", func(a *confirm.VerifiedApproval) { a.JTI = strings.Repeat("a", 129) }, t0.Add(2 * time.Minute), confirm.ErrEvidenceJTI},
 		{"a token of another person (right action, fresh factors)", func(a *confirm.VerifiedApproval) { a.SubjectID = "usr_9" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
 		{"a token of the requester, presented by the approver", func(a *confirm.VerifiedApproval) { a.SubjectID = "usr_1" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
 		{"a token of the same person in another tenant", func(a *confirm.VerifiedApproval) { a.TenantID = "ten_b" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
