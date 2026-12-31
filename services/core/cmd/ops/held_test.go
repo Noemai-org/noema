@@ -20,6 +20,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/held/decidestore"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/held"
 	"github.com/Noemai-org/noema/services/core/trust/held/heldstore"
@@ -48,7 +49,7 @@ func newHeldWorldWith(t *testing.T, pol operator.Policy) *heldWorld {
 	for _, id := range []string{mTenantA, mTenantB} {
 		w.trustRW[id] = testpg.TenantLogin(t, o.admin, dsn, "trust_rw", id)
 	}
-	w.decider = &heldDecider{verifier: o.changer.verifier, logins: o.logins, store: &decidestore.Store{Appender: o.app, Clock: o.clk, ReasonMax: 200}, clock: o.clk, timeout: 5 * time.Second}
+	w.decider = &heldDecider{verifier: o.changer.verifier, logins: o.logins, store: &decidestore.Store{Appender: o.app, Clock: o.clk, ReasonMax: 200, Mask: redaction.New().MaskIdentifiers}, clock: o.clk, timeout: 5 * time.Second}
 	return w
 }
 
@@ -194,6 +195,16 @@ func TestAnOverrideNeedsItsOwnPermissionAndAStepUpSignIn(t *testing.T) { // O9: 
 		t.Errorf("a sign-in with no possession factor: %v", err)
 	}
 	w.wantHeldRows("after the refusals", 0, 0) // a refused decision does not burn its token
+	card := "Card 4111 1111 1111 1111 checked"
+	cv := w.hold(mTenantA, "card", held.NotSent, nil)
+	ca := action("card", cv, "REFUSE", card, "")
+	if _, err := w.decide(mTenantA, w.token(mTenantA, ca, nil), ca, card); err != nil { // O9: a run of digits is masked by the store, no longer refused; the token binds the words as typed
+		t.Errorf("a run of digits: %v", err)
+	}
+	var stored string
+	if err := w.admin.QueryRow(context.Background(), `SELECT reason FROM held_decision WHERE hold_ref = 'hld_card'`).Scan(&stored); err != nil || strings.Contains(stored, "4111 1111") || !strings.Contains(stored, "1111") {
+		t.Errorf("the stored words are %q (%v): the typed digits must be masked to their last four", stored, err)
+	}
 }
 
 func TestWithNoStepUpPolicyNoLoginIsStepUpSoNoWriteDecisionIsTaken(t *testing.T) { // A2305 values are the Founder's: unset refuses
@@ -243,11 +254,6 @@ func TestAStaleExpiredOwnOrProhibitedDecisionIsRefusedAndBurnsNoToken(t *testing
 	}
 	if _, err := w.decide(mTenantA, w.token(mTenantA, a, nil), a, "Card 4111 1111 1111 1111 checked"); !errors.Is(err, operator.ErrNotForThisRequest) {
 		t.Errorf("words that are not the ones bound: %v", err)
-	}
-	card := "Card 4111 1111 1111 1111 checked"
-	ca := action("one", v, "REFUSE", card, "")
-	if _, err := w.decide(mTenantA, w.token(mTenantA, ca, nil), ca, card); !errors.Is(err, held.ErrReason) {
-		t.Errorf("a run of digits: %v", err)
 	}
 	p := w.hold(mTenantA, "two", held.NotSent, func(h *held.Hold) { h.OverrideDisabledReason = "This action is prohibited by policy." })
 	po := action("two", p, "OVERRIDE", heldWords, "")

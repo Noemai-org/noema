@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/orchestrator/held/decidestore"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/held"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
@@ -126,5 +127,5 @@ func heldRouteOf(env Env, clk clock.Clock, s settings, ps pools, app *chain.Appe
 	if err != nil {
 		return nil, 0, err
 	}
-	return &heldDecider{verifier: ver, logins: modeLogins{p: ps}, store: &decidestore.Store{Appender: app, Clock: clk, ReasonMax: max}, clock: clk, timeout: s.switchTimeout}, max, nil
+	return &heldDecider{verifier: ver, logins: modeLogins{p: ps}, store: &decidestore.Store{Appender: app, Clock: clk, ReasonMax: max, Mask: redaction.New().MaskIdentifiers}, clock: clk, timeout: s.switchTimeout}, max, nil
 }

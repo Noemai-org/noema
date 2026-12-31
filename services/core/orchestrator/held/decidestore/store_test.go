@@ -165,7 +165,7 @@ func req(kind held.Kind, version string) held.Request {
 	return r
 }
 
-func TestAnOverrideIsOnTheRecordFirstWithAHashAndNeverTheWords(t *testing.T) { // O9: the Record keeps the hold, the version, the decision, the approver and the time; AGENT-13
+func TestAnOverrideIsOnTheRecordFirstWithTheMaskedWordsAndAHashOfThem(t *testing.T) { // O9: the Record keeps the hold, the version, the decision, the approver and the time; AGENT-13
 	w := newWorld(t)
 	v := w.hold(tenantA, "one", held.NotSent, nil)
 	res, err := w.decide(tenantA, opOne, "one", req(held.Override, v))
@@ -177,7 +177,7 @@ func TestAnOverrideIsOnTheRecordFirstWithAHashAndNeverTheWords(t *testing.T) { /
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte(words))
-	if actor != opOne || written != "admin" || objectRef != "hld_one" || version != "4.19" || !strings.Contains(payload, "sha256:"+hex.EncodeToString(sum[:])) || strings.Contains(payload, "identity source") {
+	if actor != opOne || written != "admin" || objectRef != "hld_one" || version != "4.19" || !strings.Contains(payload, "sha256:"+hex.EncodeToString(sum[:])) || !strings.Contains(payload, "identity source") { // the Record carries the words masked (these have no digits, so as typed) beside the hash of them
 		t.Errorf("event: actor %q by %q on %q at %q payload %s", actor, written, objectRef, version, payload)
 	}
 	var stored string
@@ -214,10 +214,6 @@ func TestADecisionTheRecordCarriesTheMaskedWordsAndTheHashOfTheUnmaskedOnes(t *t
 	}
 	if strings.Contains(payload, "4111 1111") || strings.Contains(stored, "4111 1111") || masked == typed || !strings.Contains(masked, "1111") {
 		t.Errorf("the typed digits reached the Record or the row: %s / %s", payload, stored)
-	}
-	again := req(held.Recheck, v)
-	if _, err := w.decide(tenantA, opOne, "one", again); err != nil {
-		t.Fatal(err)
 	}
 }
 

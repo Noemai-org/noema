@@ -141,13 +141,13 @@ var digitRun = regexp.MustCompile(`\p{Nd}(?:[` + digitRunSeparators + `]*\p{Nd})
 // HasDigitRun is the shared digit-run rule.
 func HasDigitRun(s string) bool { return digitRun.MatchString(s) }
 
-// CheckReason holds the operator's words to the enterprise's bound (a count of characters; no default: an unset bound is ErrConfig, AGENT-16), to valid text with no control character and to the shared
-// digit-run rule.
+// CheckReason holds the operator's words to the enterprise's bound (a count of characters; no default: an unset bound is ErrConfig, AGENT-16) and to valid text with no control character. A run of digits
+// is not refused here (O9, 31 Dec 2026): the store masks the words with the standard redactor before they reach the Record or the row, and refuses a masker that leaves one.
 func CheckReason(s string, max int) error {
 	switch {
 	case max <= 0:
 		return ErrConfig
-	case strings.TrimSpace(s) == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > max || HasDigitRun(s) || strings.ContainsFunc(s, unicode.IsControl):
+	case strings.TrimSpace(s) == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > max || strings.ContainsFunc(s, unicode.IsControl):
 		return ErrReason
 	}
 	return nil
