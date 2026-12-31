@@ -40,3 +40,6 @@ Chosen by the requester: the CLI runs as its own job of the sandbox profile and 
 - Hand mutants caught: answer for another deployment, environment or request accepted; no-results accepted; request not withdrawn; NO_STACK unmapped; answer left behind; production check dropped; dot file taken; non-atomic write; id mismatch, extra keys and a loose id format accepted.
 
 Still not done (NEEDS): the Compose `sandbox` profile service that runs the job against a real stack, the shared volume, and a stack factory for the real sandbox. Compose files are under `deploy/` (Tier 1) and I could not run one here, so I wrote none. `JobExecutor`'s Dir, Timeout and Poll have no default.
+
+## Carry-over (31 Dec 2026): a late answer is removed
+`JobExecutor` now remembers the ids it stopped waiting for (deadline or unreadable answer), removes their request and answer at once, and sweeps them again at the start of every `Run` and on `Sweep()`. Tests: an answer written after the timeout is removed; the next run removes it. 3 hand mutants caught. Limit: the memory is in the process and bounded (1024 ids), so an answer written after a core restart stays in the folder until the job's own cleanup (not built).
