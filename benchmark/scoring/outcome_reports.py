@@ -79,7 +79,7 @@ def handoff_reasons(results: Iterable[Mapping[str, Any]]) -> dict[str, int]:
 
 
 def refusal_reasons(results: Iterable[Mapping[str, Any]]) -> dict[str, int]:
-    return _reasons(results, "REFUSAL")
+    return _reasons(results, "REFUSE")
 
 
 def unknown_counts(results: Iterable[Mapping[str, Any]]) -> dict[str, tuple[int, float | None]]:
