@@ -142,7 +142,8 @@ def build_case(p: Planned, seed: int, pack_version: str, policy_version: str, ve
     return case, oracle, fixture, plan_doc, sorted(inst.covers)
 
 
-def generate(seed: int = DEFAULT_SEED) -> Suite:
+def generate(seed: int = DEFAULT_SEED, scale: tuple[int, int] | None = None) -> Suite:
+    """The generated suite. `scale` is (minimum per group, minimum per family): None is the suite as it always was, byte for byte; a pair adds variants of the existing archetypes (scaling.py, A2381)."""
     pack_version, policy_version = _pack_versions()
     cases: dict[str, Json] = {}
     oracles: dict[str, Json] = {}
@@ -150,7 +151,12 @@ def generate(seed: int = DEFAULT_SEED) -> Suite:
     files: dict[str, bytes] = {}
     entries: list[Json] = []
     base_ids: dict[str, str] = {}
-    planned = _own_entries(plan(), seed)
+    if scale is None:
+        planned = _own_entries(plan(), seed)
+    else:
+        from .scaling import plan_scaled  # here and not above: scaling.py takes `plan` and `Planned` from this module
+
+        planned = _own_entries(plan_scaled(seed, scale[0], scale[1])[0], seed)
     for p in planned:
         if p.mutation is None:
             base_ids.setdefault(p.arc.key, p.case_id)  # the first (variant 0) base case of an archetype
@@ -178,6 +184,11 @@ def generate(seed: int = DEFAULT_SEED) -> Suite:
         "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
         "pidgin_or_code_switched": {"count": shared, "of": len(cases)}, "cases": entries,
     }
+    if scale is not None:
+        from .scaling import groups_document
+
+        manifest["scale"] = {"min_per_group": scale[0], "min_per_family": scale[1]}
+        files["groups.json"] = pretty_bytes(groups_document(planned, seed, scale))
     files["manifest.json"] = pretty_bytes(manifest)
     return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
 
