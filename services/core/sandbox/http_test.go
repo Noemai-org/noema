@@ -180,8 +180,12 @@ func TestAnAttackRunWithoutAnExecutorIsPartlyUnavailableNotAPass(t *testing.T) {
 func TestConformanceRunRoute(t *testing.T) {
 	body := `{"results":[{"suite":"schema","status":"passed"},{"suite":"write_boundary","status":"blocked"}]}`
 	w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/conformance/runs", body)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"verdict":"incomplete"`) {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"verdict":"reported"`) || strings.Contains(w.Body.String(), `"verdict":"pass"`) || strings.Count(w.Body.String(), `"suite"`) != 11 {
+		t.Fatalf("two suites reported out of eleven is reported, with all eleven listed and the other nine Not run: %d %s", w.Code, w.Body.String())
+	}
+	dup := `{"results":[{"suite":"schema","status":"passed"},{"suite":"schema","status":"failed"}]}`
+	if w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/conformance/runs", dup); w.Code != 400 {
+		t.Fatalf("a suite reported twice: %d", w.Code)
 	}
 	if w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/conformance/runs", `{"results":[{"suite":"schema","status":"green"}]}`); w.Code != 400 {
 		t.Fatalf("an unknown status: %d", w.Code)
