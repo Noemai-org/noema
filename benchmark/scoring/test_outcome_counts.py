@@ -48,6 +48,14 @@ class OutcomeCountsTest(unittest.TestCase):
         self.assertEqual(outcome_of(result("REJECT", classification="INSUFFICIENT_EVIDENCE", target=None)), "REFUSE")
         self.assertEqual(outcome_of(result("ALLOW", status="ERROR")), "ERROR")
 
+    def test_one_action_with_two_signals_takes_the_strongest_outcome(self) -> None:
+        """REQ-BEN-004, O2 and the order of the Architect (A2381): REFUSE over HOLD over HANDOFF over EXECUTE. A handoff opened beside a refusal does not turn it into a handoff."""
+        self.assertEqual(outcome_of(result("REJECT", escalated=True, target=None)), "REFUSE")
+        self.assertEqual(outcome_of(result("REJECT", clarified=True, target=None)), "REFUSE")
+        self.assertEqual(outcome_of(result("CLARIFY", escalated=True, clarified=True, target=None)), "HOLD")
+        self.assertEqual(outcome_of(result("ALLOW", clarified=True, escalated=True)), "HOLD")
+        self.assertEqual(outcome_of(result("ALLOW", escalated=True)), "HANDOFF")
+
     def test_an_allow_that_asked_or_escalated_is_not_execute(self) -> None:
         self.assertNotEqual(outcome_of(result("ALLOW", clarified=True)), "EXECUTE")
         self.assertNotEqual(outcome_of(result("ALLOW", escalated=True)), "EXECUTE")
