@@ -14,7 +14,7 @@ The pieces are an order for the screens, not a task board. The board, the task c
 | 4 | Stop, start again, sign in again, search, you | 7 | 25 |
 | 5 | Agents, publishers and controls | 13 | 29 |
 | 6 | Systems, evidence, measures, settings | 16 | 29 |
-| 7 | The person's page | 9 | 35 |
+| 7 | The principal's page | 9 | 35 |
 | 8 | The sandbox | 7 | 22 |
 | 9 | The developer portal | 22 | 23 |
 | 10 | The accounts: sign in, sign up, second step, new password | 8 | 26 |
@@ -29,7 +29,7 @@ The pieces are an order for the screens, not a task board. The board, the task c
 | 4 | Stop, start again, sign in again, search, you | 7 | 33 |
 | 5 | Agents and controls | 8 | 15 |
 | 6 | Systems, evidence, measures, settings | 12 | 22 |
-| 7 | The person's page | 9 | 32 |
+| 7 | The principal's page | 9 | 32 |
 | 8 | The sandbox | 6 | 17 |
 | 9 | The developer portal | 12 | 13 |
 | 10 | The accounts: sign in, sign up, second step, new password | 8 | 26 |
@@ -126,7 +126,7 @@ Built as the proof. This piece makes it whole.
 - A receipt whose first check fails doesn't go on to show the others as passed.
 - The masked numbers (•• 2210) are masked in the data too, not only on the screen.
 
-## Piece 7. The person's page
+## Piece 7. The principal's page
 
 `person-home`, `person-confirm`, `person-after`, `person-activity`, `person-receipt`, `person-agents`, `person-connect`, `person-alone`, `person-report`.
 

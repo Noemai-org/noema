@@ -53,7 +53,7 @@ All in `src/parts`, all shown in every state at `/parts`. Their looks are the cl
 
 ## Frames that aren't built yet
 
-- **`PersonShell`, in piece 7.** The bar and column of the person's page: `design/pages/person-home.html`. The Decurrent logo comes first, then the company's name. The four places are Confirmations, My agents, Activity and receipts, and Security. A request for a yes underlines none of the four.
+- **`PersonShell`, in piece 7.** The bar and column of the principal's page: `design/pages/person-home.html`. The Decurrent logo comes first, then the company's name. The four places are Confirmations, My agents, Activity and receipts, and Security. A request for a yes underlines none of the four.
 - **The account frame, in piece 10.** Words on the left, 640 wide, and artwork on the right, or on top on a phone: `design/pages/account-signin.html`.
 - **The sandbox and the developer portal** each have a frame too. Compare two pages of the same area. What is identical in both is the frame.
 

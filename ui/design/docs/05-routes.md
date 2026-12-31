@@ -70,7 +70,7 @@ The addresses are proposals: the design doesn’t set any. Change one in `design
 | **You** `console-you` | `/console/you` | 4 | `console-you` as it opens |
 | **Nothing here** `console-noaccess` | `/console/nothing-here` | 4 | `console-noaccess` as it opens |
 
-## Person’s page
+## Principal's page
 
 | Screen | Address | Piece | States |
 | --- | --- | --- | --- |

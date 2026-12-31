@@ -4,14 +4,14 @@ The founder and the Architect settled these points on 30 and 31 December 2026. T
 
 Each point counts for good once its decision record is committed. Read the committed record and the product design beside it first. If they say something else, they win over this page.
 
-**Everything in this folder is in scope now.** The accounts, the console, the person's page, the sandbox and the developer portal are built together. None of them is put off.
+**Everything in this folder is in scope now.** The accounts, the console, the principal's page, the sandbox and the developer portal are built together. None of them is put off.
 
 ## On every screen
 
 | Rule | What it means |
 | --- | --- |
 | **No SYNTHETIC badge, label or word, on any screen** | Fixtures, tests, benchmark output and documents keep their labels. This replaces the badge that REQ-UI-005 asks for, once the record is committed |
-| **Decurrent on every screen** | The logo and the name are at the top of every page, message and receipt, and in every page title, with the surface's name beside the logo: Console, Sandbox, Developer, Account, or the company's own name on the person's page. The logo comes from `public/logo` and is never redrawn |
+| **Decurrent on every screen** | The logo and the name are at the top of every page, message and receipt, and in every page title, with the surface's name beside the logo: Console, Sandbox, Developer, Account, or the company's own name on the principal's page. The logo comes from `public/logo` and is never redrawn |
 | **The environment** | No label beside the company's name. The sandbox is told apart by its own address and its name |
 | **Every size** | One page that fits a phone, a tablet, a laptop and a wide screen: `11-every-size.md` |
 | **Four outcomes** | EXECUTE, REFUSE, HOLD or HANDOFF, beside the state. A hold also says why, and whether to repeat the action |
@@ -73,7 +73,7 @@ There are two kinds of people, and they never share a way in.
 | | The company's own team | Everyone else in the company |
 | --- | --- | --- |
 | **Who** | Ops, developers, administrators, approvers, auditors | The people an agent acts for |
-| **Uses** | The console, the sandbox, the developer portal | The person's page |
+| **Uses** | The console, the sandbox, the developer portal | The principal's page |
 | **Signs in with** | An account here, on the `account` screens. We run sign-in, sign-up, password recovery and sessions | The company's own sign-in. We never see that password, and the page has no sign-in screens |
 
 - **"Sign in again"** before a yes, an export or a restart is a fresh sign-in on that same account. It counts for one thing only.

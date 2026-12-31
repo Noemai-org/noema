@@ -4,16 +4,16 @@ Read on 30 December 2026: this repository's `main` at `0a18483`, open pull reque
 
 ## Where this goes
 
-The console, the person's page, the sandbox and the developer portal belong in this repository, because the capabilities they need are here. That still needs its decision record (`AGENTS.md` section 2).
+The console, the principal's page, the sandbox and the developer portal belong in this repository, because the capabilities they need are here. That still needs its decision record (`AGENTS.md` section 2).
 
 `ui/design` was chosen because nothing on `main` or in an open pull request uses that path.
 
 ## Settle these first
 
-1. **A task.** The console is UI-08. The accounts, the sandbox, the developer portal and the person's page get their IDs with the decision record. A pull request here needs a task ID, a PERD requirement and a SoT ID.
+1. **A task.** The console is UI-08. The accounts, the sandbox, the developer portal and the principal's page get their IDs with the decision record. A pull request here needs a task ID, a PERD requirement and a SoT ID.
 2. **One console, not two.** Pull request 1685 has seven screens on real contracts, in a plain look. The design is a new look and more screens. It shouldn't become a second console.
 3. **Packages.** The parts here use `react-router` for links. `ui/` is built with esbuild and doesn't have it. The styles are plain CSS with one set of classes, so they carry over as they are. **Settled:** the parts are adapted, and no package from here enters `ui/`.
-4. **Scope.** The person's page, the sandbox and the portal are more than the console that is planned. **Settled:** the founder ruled on 30 December 2026 that all of them are built now, together, with the team's accounts.
+4. **Scope.** The principal's page, the sandbox and the portal are more than the console that is planned. **Settled:** the founder ruled on 30 December 2026 that all of them are built now, together, with the team's accounts.
 
 ## Where the design and the contracts disagree
 
@@ -47,7 +47,7 @@ From names and comments, not from running anything.
 
 | Screens | Why | What they need from here |
 | --- | --- | --- |
-| The public sign-in page: `login`, `login-person`, `login-org` | They open from the public site | `login` leads to `account-signin`, `account-signup` and `account-recover` here. The other two are for people who only say yes, and lead to the person's page |
+| The public sign-in page: `login`, `login-person`, `login-org` | They open from the public site | `login` leads to `account-signin`, `account-signup` and `account-recover` here. The other two are for people who only say yes, and lead to the principal's page |
 | Get started: six `start` screens | The public way in | Making a sandbox, once there is one |
 | Book a demo: two `book` screens | A form on the public site | Nothing |
 | Support: four `support` screens | Public help, status and security pages | Links to a held action, the docs and the emergency stop |

@@ -2,7 +2,7 @@
 
 **The repository's own rules come first.** `AGENTS.md` at the root, the documents it names and the contracts win over every line in this folder. If they and this design disagree, stop, write it down as they ask, and don't pick a side yourself. Nothing here is a founder decision, a requirement or a task card.
 
-This folder is the design of the team's accounts, the operator console, the person's page, the sandbox and the developer portal. They are designed already. Your job is to build them as designed, with what the backend really says. Buyers are heads of security, risk and engineering at large companies.
+This folder is the design of the team's accounts, the operator console, the principal's page, the sandbox and the developer portal. They are designed already. Your job is to build them as designed, with what the backend really says. Buyers are heads of security, risk and engineering at large companies.
 
 **This is a first version.** Most of the words and many of the screens will still be reworked. So check for a newer one before you build, every time, and never treat a sentence on a screen as final.
 
@@ -11,7 +11,7 @@ These rules hold for work that uses this design. They change nothing for the res
 ## Before any work
 
 0. Check that this is the newest version: the last commit to `ui/design` on `main`, and any open pull request that touches it. If a newer one exists, use that. If you can't tell, stop and ask.
-1. Have a task ID and a task card. The sandbox, the developer portal and the person's page are in scope, and their task IDs come with the decision record. If your card doesn't name the screen, stop and ask.
+1. Have a task ID and a task card. The sandbox, the developer portal and the principal's page are in scope, and their task IDs come with the decision record. If your card doesn't name the screen, stop and ask.
 2. Read `docs/10-what-the-rules-ask.md`: the rules every screen here follows, and what is still open. Then `docs/09-beside-the-system.md`: what must be settled before a line is written.
 3. Read `docs/04-build-order.md` and find the piece you were asked for. Do that piece and no other.
 4. For each screen, open `design/pages/<state>.html` in a browser at a phone's, a tablet's and a laptop's width, then read the file. `design/routes.json` lists every state, its address and its parts.
@@ -30,7 +30,7 @@ These rules hold for work that uses this design. They change nothing for the res
 9. **One of four outcomes on every action:** EXECUTE, REFUSE, HOLD or HANDOFF, with the reason for a hold. The action itself shows the contract's nine stages. An action that was sent and not verified is HOLD, with the advice not to repeat it.
 10. **Nobody is assigned anything.** A handoff goes to a named person who is allowed to finish it, and the page only says whether they have opened it. Don't build "Take it", a list of candidates, a list of cases or a work queue, and don't use those words for our own work.
 11. **One answer** for no access, wrong organisation and not found. Never let a screen show which one it was.
-12. **Two ways in.** The company's team signs in with an account here, on the `account` screens. The person's page uses the company's own sign-in. `docs/10-what-the-rules-ask.md` has the rest.
+12. **Two ways in.** The company's team signs in with an account here, on the `account` screens. The principal's page uses the company's own sign-in. `docs/10-what-the-rules-ask.md` has the rest.
 13. **Built to be changed.** The words and the look will be reworked, so keep them apart from what a screen does: `docs/12-changing-the-design.md`.
 14. **Decurrent on every screen.** The `Brand` part is in every frame, and the name is in every page title. No screen leaves it out, adds a second one or draws the logo again.
 15. **Every screen fits every size.** One page, which arranges itself: `docs/11-every-size.md`. Never build a separate phone version, and never leave something out because a screen is small.
@@ -43,15 +43,15 @@ These rules hold for work that uses this design. They change nothing for the res
 
 ## How to build a screen
 
-- **Words in one place.** All the text of a surface sits in one file for that surface: accounts, console, person's page, sandbox, portal. No sentence is written inside a component, so new words replace one file.
+- **Words in one place.** All the text of a surface sits in one file for that surface: accounts, console, principal's page, sandbox, portal. No sentence is written inside a component, so new words replace one file.
 - **The look in one place.** Colours, type, spacing and shape come from the values in `src/styles`. A new look changes those values and the parts, not the screens.
 - **What a screen does, in another.** Reading data, sending an answer and moving to the next page don't live in the file that draws the page. A page can be redrawn without touching them. The rules that keep people safe stay with this half: no green before a check, no Yes that looks bigger than No, no way round a fresh sign-in.
 - Use the part that has the class a page uses: `docs/03-reading-a-page.md` has the list. If a part can't do what the page shows, extend the part and add the new case to `/parts` (`src/dev/PartsBook.tsx`). Never copy a part into a screen.
 - Colours, type and shape come from `src/styles`. No raw hex values, font sizes or letter-spacing in a screen. A distance uses a class from `src/styles/layout.css`. No width in px, and no `@media` rule for one: `docs/11-every-size.md`.
-- On made-up data, everything comes from `src/data`. A screen's own sentences come from its surface's file in `design/copy`, by key. A name, number or time that stands alone is imported from `halden.ts`, never typed twice. The valves order (`VALVES_ORDER`) appears in the console, the person's page, the sandbox and the portal, and must be identical in each.
+- On made-up data, everything comes from `src/data`. A screen's own sentences come from its surface's file in `design/copy`, by key. A name, number or time that stands alone is imported from `halden.ts`, never typed twice. The valves order (`VALVES_ORDER`) appears in the console, the principal's page, the sandbox and the portal, and must be identical in each.
 - On real data, the backend chooses the words for a state and masks what must be masked. The page maps no code and computes no rate. If the design has a sentence the contract can't give, list it. Don't write it into the page.
 - Links use `url("screen-id")` from `src/routes.ts`. Never type an address.
-- Every state in `design/routes.json` must be reachable at its `url`. An address that names something unknown shows the nearest designed answer: `console-noaccess` in the console, `person-confirm--notyours` on the person's page. `?show=` picks a state while there is no backend, and never ships.
+- Every state in `design/routes.json` must be reachable at its `url`. An address that names something unknown shows the nearest designed answer: `console-noaccess` in the console, `person-confirm--notyours` on the principal's page. `?show=` picks a state while there is no backend, and never ships.
 - `data-note` in a page describes what a press does. It is never copy for the page. Until the behaviour is built, call `explain()` with it.
 - Plain HTML first: `<dialog>`, `<details>`, `<table>`, real form fields. Every control works from the keyboard and shows the focus ring from `parts.css`.
 - No animation beyond what the design states. None is drawn, so add none.
