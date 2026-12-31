@@ -14,7 +14,7 @@ Overlap (§3b): all three paths are new; no open PR in `/tmp/claude-0/r2/open2.t
 
 ## What was built
 
-- Outcomes: `AUTONOMOUS_RESOLUTION`, `CLARIFICATION`, `REFUSAL`, `HANDOFF`, `ERROR`; all are listed, zero included. Decided in this order: ERROR status; escalation opened or ESCALATE is HANDOFF; REJECT, or INSUFFICIENT_EVIDENCE with a non-ALLOW disposition, is REFUSAL; a clarification or CLARIFY is CLARIFICATION; ALLOW with a resolved target is AUTONOMOUS_RESOLUTION; anything else raises `OutcomeError` (fail closed).
+- Outcomes: `EXECUTE`, `REFUSE`, `HOLD`, `HANDOFF`, `ERROR`; all are listed, zero included. Decided in this order: ERROR status; escalation opened or ESCALATE is HANDOFF; REJECT, or INSUFFICIENT_EVIDENCE with a non-ALLOW disposition, is REFUSAL; a clarification or CLARIFY is CLARIFICATION; ALLOW with a resolved target is AUTONOMOUS_RESOLUTION; anything else raises `OutcomeError` (fail closed).
 - Refuses a rehearsal run id (`benchmark.rehearsal.label.refuse`, as `benchmark/scoring/__main__.py` does) and any path naming `benchmark-heldout` or an oracle. Reads no oracle.
 - Not wired into `__main__.py`: that is outside the allowlist.
 
@@ -132,3 +132,15 @@ Overlap: `__main__.py` merged with `origin/main` at the start; no open branch na
 | an error swallowed into an empty report | `test_a_result_that_fits_no_outcome_exits_two_and_writes_nothing_never_a_zero_report` |
 
 Try-to-break: an unreadable result file exits 2 with no counts printed; a CONFIRM result exits 2 and `out/` is not created; a rehearsal writes the scorecard but no counts. Open question 4 (CONFIRM, WAIT, UNKNOWN fail closed) now has a visible effect: such a run is exit 2 for the whole scorer, not only for the counts. Not done: no GW1 run, no oracle or held-out file read, the reports not wired.
+
+# Session 2026-12-31 · TST-14 (BO1, taken over from EL)
+
+## Session summary
+- What changed: outcome names are EXECUTE, REFUSE, HOLD, HANDOFF (and ERROR kept apart), in `outcome_counts.py`, `outcome_reports.py` and their tests (A2381, Founder order of 30 Dec). One action with two signals now takes the strongest outcome, REFUSE over HOLD over HANDOFF over EXECUTE; before, an escalation beside a REJECT counted as HANDOFF (answers question 3 above by the standing order, not by choice).
+- Red commits first (`test_*` renamed and a precedence test, each failing), green after. Local: 25 tests OK, mypy clean on both modules. CI at the head: unread.
+- The Architect's rulings of 31 Dec on questions 4 to 8 are NOT built yet: fail-closed dispositions raise; a NONE key shown apart and counted; reason tables keyed by the classification actually observed (a value outside the closed list is NOT_EVALUATED with a code, never a pass); failure_class as the fault-family field; the bound's n is completed results.
+- The old text above (questions 1 to 3) still names the old outcome words; it is left as the record of what EL asked.
+
+## Pre-work for the next agent
+- Exact next step: the five rulings above, test first, in `outcome_reports.py`; then merge this branch into the #2007 branch (EL's wiring) and rename there.
+- Do not touch: the oracle path.

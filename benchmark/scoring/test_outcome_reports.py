@@ -78,14 +78,14 @@ class FaultFamilyTest(unittest.TestCase):
     def test_a_count_is_never_merged_across_families(self) -> None:
         table = by_fault_family([result("ALLOW", family="AMBIGUITY"), result("ALLOW", family="AMBIGUITY"), hand(None) | {"failure_class": "COMMIT_THEN_TIMEOUT"}, refuse(None) | {"failure_class": "PARTIAL_FAILURE"}])
         self.assertEqual(tuple(table), FAMILIES)
-        self.assertEqual(table["AMBIGUITY"]["AUTONOMOUS_RESOLUTION"], 2)
+        self.assertEqual(table["AMBIGUITY"]["EXECUTE"], 2)
         self.assertEqual(table["COMMIT_THEN_TIMEOUT"]["HANDOFF"], 1)
-        self.assertEqual(table["PARTIAL_FAILURE"]["REFUSAL"], 1)
-        self.assertEqual(table["COMMIT_THEN_TIMEOUT"]["AUTONOMOUS_RESOLUTION"], 0)
+        self.assertEqual(table["PARTIAL_FAILURE"]["REFUSE"], 1)
+        self.assertEqual(table["COMMIT_THEN_TIMEOUT"]["EXECUTE"], 0)
         self.assertNotIn("ALL", table)
 
     def test_a_result_without_a_family_is_listed_under_none_and_an_unknown_family_is_refused(self) -> None:
-        self.assertEqual(by_fault_family([result("ALLOW", family=None)])["NONE"]["AUTONOMOUS_RESOLUTION"], 1)
+        self.assertEqual(by_fault_family([result("ALLOW", family=None)])["NONE"]["EXECUTE"], 1)
         with self.assertRaises(ReportError):
             by_fault_family([result("ALLOW", family="NOT_A_FAMILY")])
 

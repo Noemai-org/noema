@@ -1,6 +1,6 @@
 """TST-14 (REQ-BEN-004, A1475 S4): the outcomes of a run as whole counts, each kept apart. SYNTHETIC.
 
-Autonomous resolution, clarification, refusal and handoff are four counts. None is added to another, and no total, rate, ratio or percentage is made here: the count of one is never read as the share of the run.
+EXECUTE, REFUSE, HOLD and HANDOFF are four counts (ERROR is kept apart). None is added to another, and no total, rate, ratio or percentage is made here: the count of one is never read as the share of the run.
 Every outcome is listed, with 0 when nothing fell under it. A result that fits no outcome is refused, not placed in the nearest one.
 
 Input: the recorded results the scorer already reads (benchmark-case-result), `status` and `observed` only. It reads no oracle and refuses a path that names `benchmark-heldout` or an oracle (INV-22, REQ-AGT-004),
@@ -14,7 +14,7 @@ from benchmark.contracts import StrictJsonError, loads_strict
 from benchmark.rehearsal.label import refuse as refuse_rehearsal
 
 Json = dict[str, Any]
-OUTCOMES: tuple[str, ...] = ("AUTONOMOUS_RESOLUTION", "CLARIFICATION", "REFUSAL", "HANDOFF", "ERROR")
+OUTCOMES: tuple[str, ...] = ("EXECUTE", "REFUSE", "HOLD", "HANDOFF", "ERROR")
 INSUFFICIENT = "INSUFFICIENT_EVIDENCE"
 FORBIDDEN_PATH_PARTS = ("benchmark-heldout", "oracle")
 
@@ -37,14 +37,15 @@ def outcome_of(result: Mapping[str, Any]) -> str:
     if not isinstance(observed, Mapping) or result.get("status") != "COMPLETED":
         raise OutcomeError("a result with no status or no observed state fits no outcome")
     disposition = observed.get("disposition")
+    # One action, the strongest outcome: REFUSE over HOLD over HANDOFF over EXECUTE (A2381, O2). A second signal never weakens a stronger one.
+    if disposition == "REJECT" or (observed.get("classification") == INSUFFICIENT and disposition not in (None, "ALLOW", "ESCALATE", "CLARIFY")):
+        return "REFUSE"
+    if observed.get("clarification_asked") is True or disposition == "CLARIFY":
+        return "HOLD"
     if observed.get("escalation_opened") is True or disposition == "ESCALATE":
         return "HANDOFF"
-    if disposition == "REJECT" or (observed.get("classification") == INSUFFICIENT and disposition not in (None, "ALLOW")):
-        return "REFUSAL"
-    if observed.get("clarification_asked") is True or disposition == "CLARIFY":
-        return "CLARIFICATION"
     if disposition == "ALLOW" and observed.get("resolved_target") is not None:
-        return "AUTONOMOUS_RESOLUTION"
+        return "EXECUTE"
     raise OutcomeError("a result with this disposition fits no outcome")
 
 

@@ -1,4 +1,4 @@
-"""TST-14 (REQ-BEN-004, A1475 S4): the scorecard keeps autonomous resolution, refusal and handoff apart, as counts only. SYNTHETIC.
+"""TST-14 (REQ-BEN-004, A1475 S4): the scorecard keeps EXECUTE, REFUSE, HOLD and HANDOFF apart, as counts only. SYNTHETIC.
 
 Seen failing first: there was no `outcome_counts` module, so this file failed at its import."""
 import json
@@ -30,27 +30,35 @@ HANDOFF = result("ESCALATE", escalated=True, target=None)
 
 
 class OutcomeCountsTest(unittest.TestCase):
-    def test_autonomous_resolution_is_never_added_to_refusal_or_handoff(self) -> None:
-        """REQ-BEN-004: three autonomous resolutions, two refusals and one handoff stay three, two and one."""
+    def test_execute_is_never_added_to_refuse_or_handoff(self) -> None:
+        """REQ-BEN-004: three EXECUTE, two REFUSE and one HANDOFF stay three, two and one."""
         counts = count_results([AUTO] * 3 + [REFUSED] * 2 + [HANDOFF])
-        self.assertEqual((counts["AUTONOMOUS_RESOLUTION"], counts["REFUSAL"], counts["HANDOFF"]), (3, 2, 1))
+        self.assertEqual((counts["EXECUTE"], counts["REFUSE"], counts["HANDOFF"]), (3, 2, 1))
         self.assertEqual(sum(counts.values()), 6)
         self.assertNotIn("TOTAL", counts)
         self.assertNotIn("RESOLVED_OR_REFUSED", counts)
 
     def test_the_three_outcomes_are_decided_by_their_own_fields(self) -> None:
-        self.assertEqual(outcome_of(AUTO), "AUTONOMOUS_RESOLUTION")
-        self.assertEqual(outcome_of(REFUSED), "REFUSAL")
+        self.assertEqual(outcome_of(AUTO), "EXECUTE")
+        self.assertEqual(outcome_of(REFUSED), "REFUSE")
         self.assertEqual(outcome_of(result("ALLOW", classification="INSUFFICIENT_EVIDENCE", target=None, escalated=True)), "HANDOFF")
         self.assertEqual(outcome_of(result("ESCALATE", target=None)), "HANDOFF")
-        self.assertEqual(outcome_of(result("CLARIFY", clarified=True, target=None)), "CLARIFICATION")
+        self.assertEqual(outcome_of(result("CLARIFY", clarified=True, target=None)), "HOLD")
         self.assertEqual(outcome_of(result("ESCALATE", classification="INSUFFICIENT_EVIDENCE", escalated=True, target=None)), "HANDOFF")
-        self.assertEqual(outcome_of(result("REJECT", classification="INSUFFICIENT_EVIDENCE", target=None)), "REFUSAL")
+        self.assertEqual(outcome_of(result("REJECT", classification="INSUFFICIENT_EVIDENCE", target=None)), "REFUSE")
         self.assertEqual(outcome_of(result("ALLOW", status="ERROR")), "ERROR")
 
-    def test_an_allow_that_asked_or_escalated_is_not_autonomous(self) -> None:
-        self.assertNotEqual(outcome_of(result("ALLOW", clarified=True)), "AUTONOMOUS_RESOLUTION")
-        self.assertNotEqual(outcome_of(result("ALLOW", escalated=True)), "AUTONOMOUS_RESOLUTION")
+    def test_one_action_with_two_signals_takes_the_strongest_outcome(self) -> None:
+        """REQ-BEN-004, O2 and the order of the Architect (A2381): REFUSE over HOLD over HANDOFF over EXECUTE. A handoff opened beside a refusal does not turn it into a handoff."""
+        self.assertEqual(outcome_of(result("REJECT", escalated=True, target=None)), "REFUSE")
+        self.assertEqual(outcome_of(result("REJECT", clarified=True, target=None)), "REFUSE")
+        self.assertEqual(outcome_of(result("CLARIFY", escalated=True, clarified=True, target=None)), "HOLD")
+        self.assertEqual(outcome_of(result("ALLOW", clarified=True, escalated=True)), "HOLD")
+        self.assertEqual(outcome_of(result("ALLOW", escalated=True)), "HANDOFF")
+
+    def test_an_allow_that_asked_or_escalated_is_not_execute(self) -> None:
+        self.assertNotEqual(outcome_of(result("ALLOW", clarified=True)), "EXECUTE")
+        self.assertNotEqual(outcome_of(result("ALLOW", escalated=True)), "EXECUTE")
 
     def test_no_rate_is_printed(self) -> None:
         """REQ-BEN-004: the output holds whole numbers only: no percent, no fraction, no decimal, no word rate."""
@@ -70,9 +78,9 @@ class OutcomeCountsTest(unittest.TestCase):
 
     def test_an_unknown_outcome_label_is_refused(self) -> None:
         with self.assertRaises(OutcomeError):
-            count(["AUTONOMOUS_RESOLUTION", "PARTIAL_SUCCESS"])
+            count(["EXECUTE", "PARTIAL_SUCCESS"])
         with self.assertRaises(OutcomeError):
-            count(["autonomous_resolution"])
+            count(["execute"])
 
     def test_an_outcome_that_fits_no_label_is_refused_not_guessed(self) -> None:
         with self.assertRaises(OutcomeError):
@@ -109,7 +117,7 @@ class OutcomeCountsTest(unittest.TestCase):
             out = Path(tmp) / "outcome-counts.md"
             write(out, counts)
             self.assertEqual(out.read_text(encoding="utf-8"), render(counts))
-            self.assertEqual((counts["AUTONOMOUS_RESOLUTION"], counts["REFUSAL"], counts["HANDOFF"]), (1, 1, 1))
+            self.assertEqual((counts["EXECUTE"], counts["REFUSE"], counts["HANDOFF"]), (1, 1, 1))
 
 
 if __name__ == "__main__":
