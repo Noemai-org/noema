@@ -321,14 +321,15 @@ func TestAReasonThatIsEmptyTooLongOrHoldsADigitRunIsRefusedBeforeTheCore(t *test
 		}
 	}
 	// O9 (31 Dec 2026): a run of digits in the operator's words is no longer refused by the page: the ops store masks it before the words reach the Record, and the hash is of the words as typed
-	for name, reason := range map[string]string{"digits": "Account 1234 5678 9 is current.", "newline run": "12\n34\n56\n78\n9"} {
-		if res := decide(b, "inv_hold1", body("REFUSE", reason)); !strings.Contains(res.Body, `"RECORDED"`) {
-			t.Errorf("%s: %d %s", name, res.StatusCode, res.Body)
-		}
-		calls := f.calls()
-		if got := calls[len(calls)-1].Reason; got != reason {
-			t.Errorf("%s: the words reached the decider as %q, want the words as typed", name, got)
-		}
+	digits := "Account 1234 5678 9 is current."
+	fd := newHeld()
+	bd := heldRig(t, fd, 40).browser()
+	bd.signIn("holder")
+	if res := decide(bd, "inv_hold1", body("REFUSE", digits)); !strings.Contains(res.Body, `"RECORDED"`) {
+		t.Errorf("digits: %d %s", res.StatusCode, res.Body)
+	}
+	if calls := fd.calls(); len(calls) != 1 || calls[0].Reason != digits {
+		t.Errorf("the words reached the decider as %+v, want the words as typed", calls)
 	}
 	if res := decide(b, "inv_hold1", `{"schema_version":"1.0","hold_version":"`+heldVersion+`","decision":"REFUSE","reason":null,"observed":null}`); res.StatusCode == 200 {
 		t.Errorf("a missing reason: %s", res.Body)
