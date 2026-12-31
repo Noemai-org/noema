@@ -76,7 +76,7 @@
   .top a:not(.btn,.brand) { padding-block: 6px; }   .top { padding-inline: 24px; justify-content: flex-start; } .top-mid,.top-right { display: none; } .top-left { flex-wrap: wrap; }
   .site { padding-inline: 32px; gap: 20px; min-height: 68px; } .site-links,.signin { display: none; } .site-right { margin-left: auto; } .site .menu { order: 3; } .site .menu summary { margin: 0 -12px 0 0; } .site .menu-panel { left: auto; right: -12px; }
   .foot { padding-inline: 32px; gap: 64px; } .foot-links { grid-template-columns: repeat(3, minmax(0, 1fr)); } .foot-links > :first-child { grid-column: 1 / -1; }
-  .docs { display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 56px; } .docs-nav,.docs-side { position: static; width: auto; min-height: 0; max-height: none; overflow: visible; padding: 0; border: 0; } .docs-side { border-top: 1px solid var(--line); padding-top: 24px; } .docs-main { max-width: none; padding: 0; }
+  .docs { display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 56px; } .docs-nav,.docs-side { position: static; width: auto; min-height: 0; max-height: none; overflow: visible; padding: 0; border: 0; } .docs-side { border-top: 1px solid var(--line); padding-top: 24px; } .docs-main { width: 100%; max-width: none; padding: 0; }
   .split { display: flex; flex-direction: column; } .split-right { order: -1; min-height: 0; } .split-right .art,.split-right .pic { min-height: 0; height: 168px; } .split-left { flex: 1 1 auto; justify-content: flex-start; padding: 32px 40px 40px; width: 100%; max-width: 640px; margin-inline: auto; }
   .contents { display: none; } .contents-narrow { display: block; border: 1.25px solid var(--control-line); border-radius: 6px; } .contents-narrow summary { padding: 12px 14px; cursor: pointer; } .contents-narrow section { padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 2px; }
   .side { flex-direction: column; align-items: stretch; } .side > .layer { align-self: center; width: 100%; max-width: 640px; }
@@ -171,7 +171,7 @@
   .docs { padding: 16px 16px 48px; }
   .sheet > .col:not([class*="pl"]) { padding-inline: 16px; } .page[data-screen^="mail-"] .sheet > .col { padding-inline: 0; } .page[data-screen^="mail-"] .sheet > .bg-white { padding-inline: 20px; }
   .jb.loose > .grow:first-child:nth-last-child(n+3),.jb.loose:not(:has(> :not(.grow))) > .grow { flex: 1 1 100%; max-width: none; } .loose > .grow { justify-content: flex-start; } .col[class*="bg-"] { max-width: none; }
-  .clip[class*="pl"] { padding-block: 20px; }
+  .mbt { gap: 18px; } .clip[class*="pl"] { padding-block: 20px; }
   .top-left .row > .vline ~ .go { display: none; } .top .menu-panel > .menu-where { display: flex; } .page[data-screen^="mail-"] .sheet { padding: 24px 16px; }
   .site { padding-inline: 16px; min-height: 60px; gap: 12px; } .site .brand img { height: 21px; width: auto; }
   .foot { padding: 56px 16px 0; } .foot-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }

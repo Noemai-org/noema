@@ -188,7 +188,7 @@ select.input { appearance: none; padding-right: 40px; background: var(--white) u
 .menu-panel { position: absolute; left: -12px; top: 52px; width: min(320px, 84cqw); max-height: 80vh; overflow-y: auto; background: var(--white); border-radius: 10px; box-shadow: var(--shadow-dialog); padding: 16px 14px; z-index: 20; }
 
 /* Other frames */
-.sheet { min-height: 100vh; display: flex; flex-direction: column; } .sheet > * { width: 100%; } .sheet > [class*=" mw"] { align-self: center; } .page[data-screen^="mail-"] .sheet { padding-block: 56px; gap: 18px; }
+.sheet { min-height: 100vh; display: flex; flex-direction: column; } .sheet > * { width: 100%; } .sheet > [class*=" mw"] { align-self: center; } .page[data-screen^="mail-"] .sheet > * { max-width: 576px; align-self: center; } .page[data-screen^="mail-"] .sheet { padding-block: 56px; gap: 18px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 64px; padding: 0 48px; background: var(--white); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .top-left,.top-mid,.top-right { display: flex; align-items: center; min-width: 0; } .top-mid { flex: 0 1 auto; } .top .menu-panel > * { flex-direction: column; align-items: stretch; gap: 2px; height: auto; } .menu-panel .go,.menu-panel .link { padding: 11px 10px; border: 0; }
 .split { display: grid; grid-template-columns: minmax(0, 640fr) minmax(0, 800fr); min-height: 100vh; }
