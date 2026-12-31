@@ -4,7 +4,7 @@
 //
 // The Record comes first: the event is appended, and only then is the row stored, in one transaction; if the append fails nothing is stored and nothing is dispatched. This package dispatches nothing at all:
 // an override is only the exact-bound approval after which Trust makes a fresh decision and a fresh grant (INV-03, INV-17, AGENT-08), and a recorded outcome is the operator's attestation, never a verdict
-// (INV-04). The operator's words go into the decision row and a hash of them into the Record (AGENT-13); the bound of their length is the enterprise's value and has no default (AGENT-16).
+// (INV-04). The operator's words, masked by the injected standard redactor, go into the decision row and into the Record, and a hash of the words as typed goes into the Record (O9, AGENT-13); the bound of their length is the enterprise's value and has no default (AGENT-16).
 //
 // May import: the standard library, pgx, record/chain, platform/clock and trust/held.
 //
@@ -18,7 +18,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -53,6 +55,9 @@ type Store struct {
 	Appender  *chain.Appender
 	Clock     clock.Clock
 	ReasonMax int // the most characters of the operator's words: the enterprise's value, no default
+	// Mask is the standard redactor's masking of identifiers (platform/redaction): the operator's words go to the Record and to the row after it, and the hash is of the words as typed (O9). Required: with none
+	// the store refuses with held.ErrConfig, so a person's words never go out unmasked.
+	Mask func(string) string
 }
 
 // Result is a decision that was taken. NeedsFreshDecision is true for an override only: the hold is released to Trust, which decides afresh; nothing was sent.
@@ -77,9 +82,16 @@ func (s *Store) Decide(ctx context.Context, tx pgx.Tx, tenantID, operatorID, ref
 		return Result{}, ErrInvalid
 	}
 	r.Operator = operatorID
+	masked := ""
 	if r.Kind != held.Recheck {
 		if err := held.CheckReason(r.Reason, s.ReasonMax); err != nil {
 			return Result{}, err
+		}
+		if s.Mask == nil {
+			return Result{}, held.ErrConfig
+		}
+		if masked = s.Mask(r.Reason); held.HasDigitRun(masked) || strings.TrimSpace(masked) == "" || utf8.RuneCountInString(masked) > s.ReasonMax { // a masker that leaves a run of digits is refused, never stored
+			return Result{}, held.ErrReason
 		}
 	}
 	var loginTenant, holdRef, version, correlation, state, requestedBy, policy, evidenceHash string
@@ -104,7 +116,7 @@ func (s *Store) Decide(ctx context.Context, tx pgx.Tx, tenantID, operatorID, ref
 		return Result{}, err
 	}
 	sum := sha256.Sum256([]byte(r.Reason))
-	payload := map[string]any{"hold_ref": holdRef, "hold_version": version, "decision": string(r.Kind), "reason_hash": "sha256:" + hex.EncodeToString(sum[:]), "evidence_hash": evidenceHash, "policy_version": policy}
+	payload := map[string]any{"hold_ref": holdRef, "hold_version": version, "decision": string(r.Kind), "reason_hash": "sha256:" + hex.EncodeToString(sum[:]), "reason_masked": masked, "evidence_hash": evidenceHash, "policy_version": policy}
 	var observed *string
 	if r.Kind == held.RecordOutcome {
 		o := string(r.Observed)
@@ -115,7 +127,7 @@ func (s *Store) Decide(ctx context.Context, tx pgx.Tx, tenantID, operatorID, ref
 		return Result{}, fmt.Errorf("decidestore: the Record event could not be appended: %w", err)
 	}
 	var at time.Time
-	if err := tx.QueryRow(ctx, `SELECT held_decide_apply_t($1, $2, $3)`, ev.EventID, r.Reason, observed).Scan(&at); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT held_decide_apply_t($1, $2, $3)`, ev.EventID, masked, observed).Scan(&at); err != nil {
 		return Result{}, fmt.Errorf("decidestore: the decision could not be stored: %w", err)
 	}
 	return Result{HoldRef: holdRef, Kind: r.Kind, EventID: ev.EventID, DecidedAt: at.UTC(), NeedsFreshDecision: r.Kind == held.Override}, nil

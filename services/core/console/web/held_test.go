@@ -313,11 +313,21 @@ func TestAReasonThatIsEmptyTooLongOrHoldsADigitRunIsRefusedBeforeTheCore(t *test
 	r := heldRig(t, f, 40)
 	b := r.browser()
 	b.signIn("holder")
-	for name, reason := range map[string]string{"blank": "   \t ", "too long": strings.Repeat("a", 41), "digits": "Account 1234 5678 9 is current.", "control": "bad\x00text", "newline run": "12\n34\n56\n78\n9"} {
+	for name, reason := range map[string]string{"blank": "   \t ", "too long": strings.Repeat("a", 41), "control": "bad\x00text"} {
 		raw := `{"schema_version":"1.0","hold_version":"` + heldVersion + `","decision":"REFUSE","reason":` + jsonString(reason) + `,"observed":null}`
 		res := decide(b, "inv_hold1", raw)
 		if res.StatusCode != 200 || !strings.Contains(res.Body, `"REASON_REFUSED"`) {
 			t.Errorf("%s: %d %s", name, res.StatusCode, res.Body)
+		}
+	}
+	// O9 (31 Dec 2026): a run of digits in the operator's words is no longer refused by the page: the ops store masks it before the words reach the Record, and the hash is of the words as typed
+	for name, reason := range map[string]string{"digits": "Account 1234 5678 9 is current.", "newline run": "12\n34\n56\n78\n9"} {
+		if res := decide(b, "inv_hold1", body("REFUSE", reason)); !strings.Contains(res.Body, `"RECORDED"`) {
+			t.Errorf("%s: %d %s", name, res.StatusCode, res.Body)
+		}
+		calls := f.calls()
+		if got := calls[len(calls)-1].Reason; got != reason {
+			t.Errorf("%s: the words reached the decider as %q, want the words as typed", name, got)
 		}
 	}
 	if res := decide(b, "inv_hold1", `{"schema_version":"1.0","hold_version":"`+heldVersion+`","decision":"REFUSE","reason":null,"observed":null}`); res.StatusCode == 200 {

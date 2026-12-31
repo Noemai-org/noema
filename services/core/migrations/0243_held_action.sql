@@ -98,7 +98,7 @@ CREATE TABLE public.held_decision (
   hold_ref     text        NOT NULL,
   hold_version text        NOT NULL CHECK (hold_version ~ '^h[a-z]{64}$'),
   decision     text        NOT NULL CHECK (decision IN ('OVERRIDE', 'REFUSE', 'RECHECK', 'RECORD_OUTCOME')),
-  reason       text        NOT NULL,                                                                              -- the operator's own words; empty for a re-check only. Their hash is in the Record event
+  reason       text        NOT NULL,                                                                              -- the operator's own words AFTER the standard redactor has masked them (O9): the same text as the Record event's reason_masked, which a trigger holds this row to; the unmasked words are never stored, and the Record event carries their hash. Empty for a re-check only
   observed     text        CHECK (observed IN ('HAPPENED', 'DID_NOT_HAPPEN')),                                    -- for RECORD_OUTCOME only: the operator's attestation, never a verdict (INV-04)
   decided_by   text        NOT NULL CHECK (decided_by ~ '^operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),
   decided_at   timestamptz NOT NULL,
@@ -135,7 +135,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.record_event e WHERE e.tenant_id = NEW.tenant_id AND e.event_id = NEW.event_id AND e.event_type = 'HOLD_DECISION_RECORDED' AND e.written_by = 'admin'
                    AND e.object_ref = NEW.hold_ref AND e.actor = NEW.decided_by AND e.at = NEW.decided_at
                    AND e.payload ->> 'hold_version' = NEW.hold_version AND e.payload ->> 'decision' = NEW.decision
-                   AND e.payload ->> 'reason_hash' = 'sha256:' || encode(sha256(convert_to(NEW.reason, 'UTF8')), 'hex')
+                   AND e.payload ->> 'reason_masked' = NEW.reason
                    AND e.payload ->> 'evidence_hash' = public.held_evidence_hash(h.hold_reason, h.evidence)
                    AND e.payload ->> 'policy_version' = h.policy_version
                    AND e.payload ->> 'observed' IS NOT DISTINCT FROM NEW.observed) THEN
