@@ -106,7 +106,7 @@ func (w *world) Decide(_ context.Context, s orchestrator.Session, _ string, _ or
 
 func (w *world) Explain(_ context.Context, s orchestrator.Session, _ string) (orchestrator.Explanation, error) {
 	w.note("explainer", s)
-	return orchestrator.Explanation{Text: "Your complaint has been escalated."}, nil
+	return orchestrator.Explanation{Text: "It has been handed to a person."}, nil
 }
 
 func (w *world) AppendChange(_ context.Context, s orchestrator.Session, c orchestrator.Change) error {
@@ -211,7 +211,7 @@ func (w *world) SessionOf(_ context.Context, s orchestrator.Session, id string) 
 
 // Idle is the reader port over the store: every investigation of the tenant that is not in a state without exits. The double ignores the idle age (the database's
 // clock decides it in production) and records what it was asked.
-func (w *world) Idle(_ context.Context, tenant string, idleMS int64, limit int) ([]recovery.Candidate, error) {
+func (w *world) Idle(_ context.Context, tenant string, idleMS int64, limit int, _ recovery.Place) ([]recovery.Candidate, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.readerCalls = append(w.readerCalls, readerCall{tenant, idleMS, limit})
@@ -253,7 +253,7 @@ func (w *world) runner(t *testing.T, x orchestrator.Executor) *orchestrator.Writ
 func (w *world) firstProcess(t *testing.T) error {
 	t.Helper()
 	_, err := w.runner(t, w).RunWrite(tctx(), orchestrator.Session{TenantID: tenantA, PrincipalID: principal, Role: "customer"},
-		orchestrator.Turn{InvestigationID: invID, CorrelationID: corrID, Text: "escalate my complaint", InputReceivedRef: recevID, RequestID: reqID})
+		orchestrator.Turn{InvestigationID: invID, CorrelationID: corrID, Text: "please have someone look at this", InputReceivedRef: recevID, RequestID: reqID})
 	return err
 }
 

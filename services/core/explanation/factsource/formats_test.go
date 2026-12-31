@@ -16,8 +16,8 @@ func otherCfg() factsource.Config {
 	return factsource.Config{
 		Units:   map[string]factsource.Unit{"XTS": {MinorExponent: 3, Pattern: "{major},{minor} XTS", WholePattern: "{major} XTS"}},
 		Formats: factsource.Formats{GroupSeparator: ".", GroupSize: 2, Suffix: "xx{digits}", Time: "Jan 2 at 15h04", TimeOtherYear: "Jan 2, 2006 at 15h04"},
-		Kinds:   factsource.Kinds{Amount: "order.total", Suffix: "order.holder", Time: "order.placed", CaseRef: "ticket.ref", CaseTeam: "ticket.team", CaseClock: "ticket.due"},
-		Zone:    lagos, OwnerQueues: map[string]string{"Q": "Desk"},
+		Kinds:   factsource.Kinds{Amount: "order.total", Suffix: "order.holder", Time: "order.placed"},
+		Zone:    lagos,
 	}
 }
 
@@ -47,10 +47,6 @@ func TestTheKindsAndTheWordsAreTheCallersData(t *testing.T) {
 	facts, _ = factsource.MovementFacts(otherCfg(), p, asOf, "source system")
 	if v := values(facts)["order.total"]; v != "7 XTS" {
 		t.Errorf("whole amount = %q", v)
-	}
-	cf, cu := factsource.Case(otherCfg(), factsource.CaseRow{ExternalAck: "T-1", OwnerQueue: "Q", CommittedBy: movement().OccurredAt, Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-	if got := values(cf); len(cu) != 0 || got["ticket.ref"] != "T-1" || got["ticket.team"] != "Desk" || got["ticket.due"] != "Nov 12 at 10h42" {
-		t.Errorf("case %v %+v", got, cu)
 	}
 }
 
@@ -108,7 +104,7 @@ func TestAMissingOrLossyFormatGivesNoFactAndNoSource(t *testing.T) {
 func TestNoKindIsBuiltIn(t *testing.T) {
 	for name, edit := range map[string]func(*factsource.Kinds){
 		"none":            func(k *factsource.Kinds) { *k = factsource.Kinds{} },
-		"one missing":     func(k *factsource.Kinds) { k.CaseClock = "" },
+		"one missing":     func(k *factsource.Kinds) { k.Time = "" },
 		"two the same":    func(k *factsource.Kinds) { k.Time = k.Amount },
 		"not a kind":      func(k *factsource.Kinds) { k.Amount = "Order Total" },
 		"too long for id": func(k *factsource.Kinds) { k.Amount = "a123456789012345678901234567890123456789012345678901234567890" },
@@ -116,9 +112,8 @@ func TestNoKindIsBuiltIn(t *testing.T) {
 		c := cfg
 		edit(&c.Kinds)
 		facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "source system")
-		cf, cu := factsource.Case(c, factsource.CaseRow{ExternalAck: "T-1", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
-		if len(facts)+len(unknowns)+len(cf)+len(cu) != 0 {
-			t.Errorf("%s: %v %v %v %v", name, facts, unknowns, cf, cu)
+		if len(facts)+len(unknowns) != 0 {
+			t.Errorf("%s: %v %v", name, facts, unknowns)
 		}
 		if _, err := factsource.NewMovementSource(c, fieldstest.Table(), &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
 			t.Errorf("%s: NewMovementSource error %v", name, err)

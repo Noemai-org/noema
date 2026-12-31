@@ -28,20 +28,24 @@ func TestTheQualificationTagIsItsOwn(t *testing.T) {
 
 func TestOnlyTheQualificationIdentitySignsTheQualificationTag(t *testing.T) { // A2010: per-identity ownership
 	doc := map[string]any{"schema_version": "1.0", "tenant_id": "ten_aa", "connector_id": "conn-a"}
-	for _, id := range []string{"qualification"} {
-		if _, err := signing.SignWith(context.Background(), ringOf(t, id, 1).Newest(), signing.QualificationTag, doc); err != nil {
-			t.Errorf("%s: %v", id, err)
-		}
+	qs, err := ringOf(t, "qualification", 1).SignerFor(signing.QualificationTag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signing.SignWith(context.Background(), qs, signing.QualificationTag, doc); err != nil {
+		t.Errorf("qualification: %v", err)
 	}
 	for _, id := range []string{"core-execution", "core-outcome", "core-trust", "admin", "trust"} {
-		if _, err := signing.SignWith(context.Background(), ringOf(t, id, 1).Newest(), signing.QualificationTag, doc); err == nil {
-			t.Errorf("%s signed a qualification record", id)
+		if s, err := ringOf(t, id, 1).SignerFor(signing.QualificationTag); err == nil {
+			if _, err := signing.SignWith(context.Background(), s, signing.QualificationTag, doc); err == nil {
+				t.Errorf("%s signed a qualification record", id)
+			}
+			t.Errorf("%s was given a signer for the qualification tag", id)
 		}
 	}
-	// and the qualification identity signs nothing of the others'
-	q := ringOf(t, "qualification", 1).Newest()
+	// and the qualification identity signs nothing of the others': a bound signer is refused for their tags, and the qualification-bound signer refuses their messages
 	for _, tag := range []signing.Tag{signing.ReceiptTag, signing.OutcomeVerdictTag, signing.ReceiptDigestTag, signing.OutcomeVerdictDigestTag} {
-		if _, err := signing.SignWith(context.Background(), q, tag, doc); err == nil {
+		if _, err := signing.SignWith(context.Background(), qs, tag, doc); err == nil {
 			t.Errorf("the qualification identity signed under %q", tag)
 		}
 	}

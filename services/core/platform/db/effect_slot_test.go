@@ -935,3 +935,35 @@ func TestEffectSlotConcurrentAdvanceToDispatchedHasExactlyOneWinner(t *testing.T
 		t.Fatalf("the slot is DISPATCHED once: %s", st)
 	}
 }
+
+// EXE-05, the evidence of the CONFLICT block in status/EXE-05.md (PERD 30.2 row 3; A944, A1005; INV-37). The retry of a write that verifiably did not happen needs one new grant to release the slot and take
+// it again in its one spend. The release takes only a grant that names the slot's epoch; the reservation that follows is the next epoch, which the spend refuses for that grant (A1005). A grant that
+// names the next epoch releases nothing. So today no grant can be the retry's. When a ruling settles it, this test changes with it.
+func TestNoOneGrantCanReleaseASlotAndTakeItAgain(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	if err := w.finding(w.outA, t, "fnd_1", "slot_1", 1); err != nil {
+		t.Fatal(err)
+	}
+	w.newDecisionRef(t, "dec_next", "grt_next", "slot_1", 2, "fnd_1")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_next", "dec_next", "fnd_1"), "23", "a grant that names the epoch it would reserve")
+	w.newDecisionRef(t, "dec_same", "grt_same", "slot_1", 1, "fnd_1")
+	tx, err := w.execA.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if _, err := tx.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_'||grant_id, 1, now() FROM decision_grant WHERE grant_id = 'grt_same'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx(t), `SELECT effect_slot_release('slot_1', 1, 'grt_same', 'dec_same', 'fnd_1')`); err != nil {
+		t.Fatalf("the release by a grant of the slot's epoch: %v", err)
+	}
+	var epoch, signed int
+	if err := tx.QueryRow(ctx(t), `SELECT r.slot_epoch, (g.json ->> 'slot_epoch')::int FROM effect_slot_reserve('slot_1', $1, 'lk_slot_1', 'grt_same', 'dec_same') r, decision_grant g WHERE g.grant_id = 'grt_same'`, revCap).Scan(&epoch, &signed); err != nil {
+		t.Fatal(err)
+	}
+	if epoch != 2 || signed != 1 {
+		t.Fatalf("reserved epoch %d with a grant of epoch %d; want 2 and 1, which the spend refuses (A1005)", epoch, signed)
+	}
+}

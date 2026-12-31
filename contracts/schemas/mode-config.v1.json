@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/mode-config.v1.json",
+  "title": "Mode config",
+  "description": "One version of the mode setting of one capability of one tenant (TRU-21; REQ-TRU-017; SoT v1.18 §39, PLAT-FR-18, BD-17). Versioned data, never code: a change is a new row with the next config_version, and no row is edited or deleted. Two fields, `read_enabled` and `write_mode`; a capability with no row is inactive (fail closed) and loading a pack never creates one. SYNTHETIC in every fixture (AGENT-25).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/TenantId"
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+    },
+    "segment": {
+      "$ref": "#/$defs/Segment"
+    },
+    "config_version": {
+      "$ref": "#/$defs/ConfigVersion"
+    },
+    "read_enabled": {
+      "type": "boolean"
+    },
+    "write_mode": {
+      "$ref": "#/$defs/WriteMode"
+    },
+    "not_before": {
+      "description": "Start of the window. The setting is active from not_before (inclusive) to not_after (exclusive). An absent bound is unbounded on that side. Outside the window the capability is inactive: it fails closed to OFF.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "not_after": {
+      "description": "End of the window. The setting is active from not_before (inclusive) to not_after (exclusive). An absent bound is unbounded on that side. Outside the window the capability is inactive: it fails closed to OFF.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "changed_by": {
+      "$ref": "#/$defs/OperatorPrincipal"
+    },
+    "changed_at": {
+      "description": "When the change was made, on the injected clock (INV-21).",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "capability_id",
+    "segment",
+    "config_version",
+    "read_enabled",
+    "write_mode",
+    "changed_by",
+    "changed_at"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "write_mode": {
+        "enum": [
+          "SHADOW",
+          "ASSISTED",
+          "GOVERNED"
+        ]
+      }
+    },
+    "required": [
+      "write_mode"
+    ]
+  },
+  "then": {
+    "properties": {
+      "read_enabled": {
+        "const": true
+      }
+    }
+  },
+  "$defs": {
+    "WriteMode": {
+      "description": "What Noema may do about a capability's writes (SoT v1.18 §39, the second field of the mode data model). OFF: no write path. SHADOW: decides and records, writes nothing to any target and prompts nobody. ASSISTED: proposes and asks the named approver for every action. GOVERNED: executes inside the caps with no per-action approval.",
+      "type": "string",
+      "enum": [
+        "OFF",
+        "SHADOW",
+        "ASSISTED",
+        "GOVERNED"
+      ]
+    },
+    "Mode": {
+      "description": "The five operator states of SoT v1.18 §39, which are views of the two fields `read_enabled` and `write_mode`: OFF is read off and write OFF; READ is read on and write OFF; SHADOW, ASSISTED and GOVERNED each require read on. The order OFF < READ < SHADOW < ASSISTED < GOVERNED is the order of authority: a cap is the highest state a source allows.",
+      "type": "string",
+      "enum": [
+        "OFF",
+        "READ",
+        "SHADOW",
+        "ASSISTED",
+        "GOVERNED"
+      ]
+    },
+    "Segment": {
+      "description": "The segment of the capability a setting applies to. The empty string is the capability's default setting. A non-empty segment is a lower-case word; the core refuses to store one until a source of the segment of an action exists (status/TRU-21.md, OPEN).",
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9_]{0,31})?$"
+    },
+    "ConfigVersion": {
+      "description": "The config version of one (tenant, capability, segment): 1 for the first setting and one more for each later one, never reused (SoT v1.18 §39 'Mode config is versioned data').",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PositiveInt"
+    },
+    "OperatorPrincipal": {
+      "description": "Who made the change: the operator principal, from the verified operator token and never from a request body (INV-12).",
+      "type": "string",
+      "pattern": "^operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    }
+  }
+}

@@ -82,7 +82,7 @@ func cpBinding() confirm.BindingInput {
 }
 
 func cpOpen(requirement string) trustport.StoredRequest {
-	return trustport.StoredRequest{Request: confirm.Request{ID: "cfr_1", Binding: cpBinding(), Requirement: requirement, RequesterID: "prn_1", ExpiresAt: cpNow.Add(cpTTL).Unix()}}
+	return trustport.StoredRequest{Request: confirm.Request{ID: "cfr_1", Binding: cpBinding(), Requirement: requirement, RequesterID: "prn_1", ExpiresAt: cpNow.Add(cpTTL).Unix()}, Signed: true}
 }
 
 func cpAnswered(requirement string, ev confirm.Event) trustport.StoredRequest {
@@ -98,7 +98,7 @@ func cpAccept(by string, roles ...string) confirm.Event {
 func cpBuild(t *testing.T, requirement string, st *cpStore) *cpWorld {
 	t.Helper()
 	w := &cpWorld{pol: &cpPolicy{terms: trustport.ConfirmationTerms{Required: true, Requirement: requirement, ExpiresIn: cpTTL}}, st: st, pl: &cpPlanner{hash: "sha256:dd"}}
-	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.pol, Store: w.st, Planner: w.pl, Clock: clock.NewManual(cpNow)})
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.pol, Store: w.st, Planner: w.pl, Clock: clock.NewManual(cpNow), Standing: cpAllInForce{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,8 @@ func TestStatusEligibilityBySelfMakerCheckerAndRole(t *testing.T) {
 	}{
 		{"SELF", "prn_1", nil, true}, {"SELF", "prn_2", nil, false},
 		{"MAKER_CHECKER", "prn_2", []string{"approver"}, true}, {"MAKER_CHECKER", "prn_2", nil, false}, {"MAKER_CHECKER", "prn_2", []string{"customer"}, false}, {"MAKER_CHECKER", "prn_1", []string{"approver"}, false},
-		{"ROLE:checker", "prn_2", []string{"checker"}, true}, {"ROLE:checker", "prn_2", []string{"other"}, false}, {"ROLE:checker", "prn_1", []string{"checker"}, true},
+		{"ROLE:checker", "prn_2", []string{"checker"}, true}, {"ROLE:checker", "prn_2", []string{"other"}, false}, {"ROLE:checker", "prn_1", []string{"checker"}, false}, // TRU-23 (REQ-TRU-017 (a)): the requester prn_1 holds the role and still cannot approve their own request
+
 	}
 	for _, c := range cases {
 		w := cpBuild(t, c.requirement, &cpStore{req: cpAnswered(c.requirement, cpAccept(c.approver, c.roles...)), found: true})

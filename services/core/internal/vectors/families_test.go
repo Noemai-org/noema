@@ -136,9 +136,10 @@ func strictInto(t *testing.T, raw json.RawMessage, v any) {
 	}
 }
 
+// fintechRegistry reads the frozen SYNTHETIC work-item pack: the golden plans are published contract fixtures and name its capabilities (A2309 took them out of the shipped pack).
 func fintechRegistry(t *testing.T) *registry.Registry {
 	t.Helper()
-	b, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	b, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
