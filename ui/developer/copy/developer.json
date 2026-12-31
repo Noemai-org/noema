@@ -123,7 +123,7 @@
  "fault.check_probing_loop.title": "A check-probing loop",
  "fault.replayed_approval.title": "A replayed approval",
  "enterprise.bank.name": "Sandbox bank",
- "enterprise.bank.body": "A sandbox bank with accounts, payments and failed debits, and its own pack. Pick it, the other one, or both, and switch whenever you like.",
+ "enterprise.bank.body": "A sandbox bank with accounts and failed debits, and its own pack. Pick it, the other one, or both, and switch whenever you like.",
  "enterprise.carrier.name": "Sandbox carrier",
  "enterprise.carrier.body": "A sandbox mobile carrier with plans, credits and line changes, and its own pack. It shares nothing with the bank: the same core runs both from data alone.",
  "verb.discover.does": "Lists the operations this caller may request.",
@@ -593,7 +593,7 @@
  "screen.authentication.claims.h": "Principal and delegation claims",
  "screen.authentication.claims.p": "The delegation names the principal and the key and must be unexpired. It must cover the capability. A capability outside it is answered exactly like a body outside the contract.",
  "screen.authentication.errors.h": "Errors",
- "screen.authentication.errors.p": "Every credential fault returns the same reason class, CREDENTIALS_REFUSED, so a caller cannot tell a bad token from a bad signature or a revoked delegation.",
+ "screen.authentication.errors.p": "Every credential fault returns the same reason class (the first in the table on the errors page), so a caller cannot tell a bad token from a bad signature or a revoked delegation.",
  "screen.proposals-api.name": "Proposals API",
  "screen.proposals-api.title": "The five verbs",
  "screen.proposals-api.lead": "Discover, resolve, check, propose and follow. Only propose and a status read are implemented today.",
@@ -606,7 +606,7 @@
  "screen.proposals-api.check.h": "check",
  "screen.proposals-api.check.p": "Advisory only. It grants and reserves nothing. It draws on one shared probing budget with refused proposals, and Decurrent never answers a false no. Not yet available.",
  "screen.proposals-api.propose.h": "propose",
- "screen.proposals-api.propose.p": "Sends one proposal. The reply holds the proposal ID, a correlation ID, the Record reference, whether it was a repeat, a progress value and a decision. Progress values: RECEIVED, DECIDED_NO_ACTION, AWAITING_CONFIRMATION, EXECUTION_STARTED, NOT_EXECUTED, EFFECT_CONFIRMED and EFFECT_NOT_ESTABLISHED.",
+ "screen.proposals-api.propose.p": "Sends one proposal. The reply holds the proposal ID, a correlation ID, the Record reference, whether it was a repeat, a progress value and a decision. The progress values are the seven in the reply schema on the operation contracts page.",
  "screen.proposals-api.follow.h": "follow",
  "screen.proposals-api.follow.p": "Reads the state and proven result of one proposal you sent. A proposal ID that is unknown, not yours or expired gives one answer.",
  "screen.api-reference.name": "API reference",
@@ -785,5 +785,6 @@
  "screen.sandbox-keys.title": "Sandbox credentials",
  "screen.sandbox-keys.lead": "Sandbox credentials work in the sandbox only.",
  "screen.sandbox-keys.credentials.h": "Credentials",
- "screen.sandbox-keys.credentials.p": "A production credential can never be entered here."
+ "screen.sandbox-keys.credentials.p": "A production credential can never be entered here.",
+ "block.schemas.range": "{min} to {max}"
 }
