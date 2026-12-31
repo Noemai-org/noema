@@ -148,6 +148,9 @@ func TestTheKeyCustodyIsComposedFromTheSettingsTheSignersAndTheDatabase(t *testi
 	if in.RotationInterval != 90*24*time.Hour || in.AnchorInterval != time.Hour || in.AnchorTolerance != 2*time.Hour || len(in.Identities) != 2 || in.Now != clk.Now() {
 		t.Errorf("the facts carry the settings wrongly: %+v", in)
 	}
+	if in.RotationAlertAfter != 60*24*time.Hour { // the rotation interval is the alert, the key ceiling is the one hard lapse (the Architect's ruling of 31 Dec 2026, item 4)
+		t.Errorf("the rotation alert is read as %v, want the 60-day interval of the settings", in.RotationAlertAfter)
+	}
 	for _, id := range in.Identities {
 		created, ok := in.ActiveKeyCreated[id]
 		if !ok || created.After(clk.Now().Add(time.Minute)) || clk.Now().Sub(created) > time.Minute {
@@ -219,6 +222,12 @@ func TestACustodyLapseIsAlertedOnTheTenantsOwnRecordAndNamesNoValue(t *testing.T
 	other, err := chain.ReadChain(tiDeadline(t), testpg.TenantLogin(t, admin, dsn, "record_read", "ten_other"))
 	if err != nil || len(other) != 0 {
 		t.Errorf("another tenant's chain holds %d events: %v", len(other), err)
+	}
+	// a rotation that is due is its own alert, on the same chain, naming no value and no key
+	alerts.RotationDue(tiDeadline(t), "ten_cust", "cap.synthetic_write")
+	rows, _ = chain.ReadChain(tiDeadline(t), read)
+	if due := alertPayload(t, rows[len(rows)-1]); due["alert"] != "KEY_ROTATION_DUE" || due["part"] != "ROTATION_DUE" || due["capability_id"] != "cap.synthetic_write" || len(due) != 4 {
+		t.Errorf("the rotation alert: %v", due)
 	}
 	// a tenant with no login, and a part that is not a part of the custody, are never silent and never a panic
 	alerts.CustodyLapsed(tiDeadline(t), "ten_unknown", "cap.synthetic_write", keycustody.ErrNotManaged)
