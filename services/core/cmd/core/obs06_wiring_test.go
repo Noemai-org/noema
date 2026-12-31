@@ -202,6 +202,7 @@ func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
 		"compose_recorder_facts.go":    "the Trust recorder-facts appends: not plumbed",
 		"recorder.go":                  "the orchestrator's investigation state appends: not plumbed",
 		"wire_gateway.go":              "the Input Gateway's appends: not plumbed",
+		"wire_proposals_mount.go":      "Mode 2's edge appender (the agent key list and proposal Record events): not on the §48 hot path; not plumbed",
 	}
 	re := regexp.MustCompile(`chain\.Appender\{`)
 	files, _ := filepath.Glob("*.go")
