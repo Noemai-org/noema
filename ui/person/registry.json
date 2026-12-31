@@ -1,6 +1,6 @@
 {
  "surface": "person",
- "note": "The screen registry of the person's pages (design v3.2 sections 8 and 11A). Layer 2 reads it; layer 4 is copy.en.json. Replacing either file changes no behaviour.",
+ "note": "The screen registry of the Principal's pages (design v3.2 sections 8 and 11A). Layer 2 reads it; layer 4 is copy.en.json. Replacing either file changes no behaviour.",
  "frame": {
   "parts": [
    "Brand",

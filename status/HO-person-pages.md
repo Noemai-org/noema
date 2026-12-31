@@ -1,4 +1,4 @@
-# HO · the person's pages (design v3.2 section 8)
+# HO · the Principal's pages (design v3.2 section 8)
 
 # Session 2026-12-31 · HO · the screen registry and the copy file
 

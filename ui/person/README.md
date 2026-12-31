@@ -1,14 +1,14 @@
 # ui/person
 
-Date: 2026-12-31 · Status: the data layer of the person's pages (screen registry and copy); no page is rendered yet
+Date: 2026-12-31 · Status: the data layer of the Principal's pages (screen registry and copy); no page is rendered yet
 
 ## What this is for
 
-The person's pages (`/me/*`, design v3.2 section 8): Home, Requests, the confirmation page, Connected agents (with the connect screen), Permissions (with the offer screen), Activity, and Profile and security. This folder holds the two layers a redesign replaces without touching behaviour (design 11A): the screen registry (`registry.json`) and the one copy file of this surface (`copy.en.json`).
+The Principal's pages (`/me/*`, design v3.2 section 8): Home, Requests, the confirmation page, Connected agents (with the connect screen), Permissions (with the offer screen), Activity, and Profile and security. This folder holds the two layers a redesign replaces without touching behaviour (design 11A): the screen registry (`registry.json`) and the one copy file of this surface (`copy.en.json`).
 
 ## Tasks and requirements
 
-- No task id exists for the person's pages yet; the Steward assigns one (raised in `status/HO-person-pages.md`).
+- Tasks PGE-01 to PGE-03 (change request CR-2026-12-31-product-design-v3-1; see `status/HO-person-pages.md`).
 - Design v3.2 sections 8, 11A, 11B and 12A; tests E34, E40, E41, E42, E46, E47, E49 (section 14) and the confirmation-page rules of 8.4.
 
 ## What is done

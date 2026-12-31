@@ -1,4 +1,4 @@
-// The person's pages: the screen registry and the one copy file (design v3.2 sections 8, 11A, 11B; tests E34, E40, E41, E42, E46, E47, E49 and the confirmation-page rules of 8.4).
+// The Principal's pages: the screen registry and the one copy file (design v3.2 sections 8, 11A, 11B; tests E34, E40, E41, E42, E46, E47, E49 and the confirmation-page rules of 8.4).
 // SYNTHETIC fixtures are not used: these read ui/person/registry.json and ui/person/copy.en.json as they are.
 import test from "node:test";
 import assert from "node:assert/strict";
