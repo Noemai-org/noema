@@ -109,6 +109,29 @@ class MigrationOrder(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         self.assertIn("0200", found[0])
 
+    def test_a_duplicate_number_in_the_head_tree_is_refused_even_when_the_base_passed_it(self):  # 28 Dec rulings, item 8: a pair that merged apart is a new duplicate
+        self.write("0150_one.sql")
+        self.write("0150_two.sql")
+        self.commit("two files, one number, on the base")
+        base = self.git("rev-parse", "HEAD")
+        self.write("0300_ok.sql")
+        self.commit("add")
+        found = check.violations(self.repo, base, "HEAD")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("0150", found[0])
+
+    def test_the_two_known_pairs_are_the_only_exceptions(self):
+        for name in ("0230_a.sql", "0230_b.sql", "0232_a.sql", "0232_b.sql"):
+            self.write(name)
+        self.commit("the known pairs")
+        base = self.git("rev-parse", "HEAD")
+        self.write("0300_ok.sql")
+        self.commit("add")
+        self.assertEqual(check.violations(self.repo, base, "HEAD"), [])
+        self.write("0230_c.sql")  # a third file of a known pair is a new duplicate
+        self.commit("third")
+        self.assertEqual(len(check.violations(self.repo, base, "HEAD")), 2)  # below the highest, and a third file of one number
+
     def test_a_new_sql_file_that_is_not_named_nnnn_name_is_refused(self):
         self.write("0201-Bad.sql")
         self.commit("add")
