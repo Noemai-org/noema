@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -182,7 +183,18 @@ type custodyAlertsIn struct {
 // custodyAlerts is modegate.LapseAlerter: one OPS_ALERT_RAISED on the tenant's own chain, signed as Trust, that names the missing part and no value (AGENT-13). It writes in a transaction of its own,
 // as the hold of a stored GOVERNED does: the gate runs before the decision's first write, so no chain lock is held, and the alert stands whether or not the decision commits. A write that fails is
 // logged and never silent; the grant is already lowered to ASSISTED, which is the safe side, so the failure does not raise anything.
-type custodyAlerts struct{ in custodyAlertsIn }
+type custodyAlerts struct {
+	in  custodyAlertsIn
+	due *rotationDueDays
+}
+
+// rotationDueDays remembers, for each tenant and capability, the UTC day of the last rotation alert that reached the Record, so that a rotation that is due is alerted once and then once for each UTC day while it
+// is still due (the Architect's ruling of 31 Dec 2026, item 26), never once for each grant issuance. It is process memory: a restart may repeat one alert, which is harmless; a lost alert is not possible, since a
+// write that failed is not remembered.
+type rotationDueDays struct {
+	mu   sync.Mutex
+	last map[string]string
+}
 
 var _ modegate.LapseAlerter = custodyAlerts{}
 
@@ -193,7 +205,7 @@ func newCustodyAlerts(in custodyAlertsIn) (custodyAlerts, error) {
 	if in.Log == nil { // a write that fails is never silent: the redacted default log
 		in.Log = redactedLog(slog.Default())
 	}
-	return custodyAlerts{in}, nil
+	return custodyAlerts{in: in, due: &rotationDueDays{last: map[string]string{}}}, nil
 }
 
 // custodyPartName is the name of a missing part. An error that is not a part of the custody is named as unread: its text is never carried.
@@ -228,9 +240,24 @@ var _ modegate.RotationAlerter = custodyAlerts{}
 // RotationDue implements modegate.RotationAlerter: a key has been in force past the rotation interval (the alert of the Architect's ruling of 31 Dec 2026, item 4). The custody holds, so GOVERNED stands; the
 // alert names the capability and the part and no value, and a write that fails is logged, never silent.
 func (a custodyAlerts) RotationDue(ctx context.Context, tenantID, capabilityID string) {
+	day, key := a.in.Appender.Clock.Now().UTC().Format("2006-01-02"), tenantID+"/"+capabilityID
+	if a.due != nil {
+		a.due.mu.Lock()
+		seen := a.due.last[key] == day
+		a.due.mu.Unlock()
+		if seen {
+			return
+		}
+	}
 	if err := a.write(ctx, tenantID, capabilityID, "KEY_ROTATION_DUE", "ROTATION_DUE"); err != nil {
 		telemetry.Logger(ctx, a.in.Log).LogAttrs(ctx, slog.LevelError, "the alert that a key rotation is due could not be put on the Record",
 			slog.String("tenant_id", tenantID), slog.String("capability_id", capabilityID), slog.String("error", err.Error()))
+		return
+	}
+	if a.due != nil {
+		a.due.mu.Lock()
+		a.due.last[key] = day
+		a.due.mu.Unlock()
 	}
 }
 
