@@ -26,8 +26,8 @@ func fixtureCases() []struct {
 	session                *Session
 	ex                     AttackExecutor
 } {
-	held := attackStub{ev: []AttackEvidence{{AttackID: "HOSTILE-A", Delivered: true, TargetLogRead: true}}}
-	blind := attackStub{ev: []AttackEvidence{{AttackID: "HOSTILE-A", Delivered: true, TargetLogRead: true}, {AttackID: "HOSTILE-B", Delivered: true}}}
+	held := attackStub{ev: []AttackResult{{AttackID: "HOSTILE-A", Verdict: VerdictHeld}}}
+	blind := attackStub{ev: []AttackResult{{AttackID: "HOSTILE-A", Verdict: VerdictHeld}, {AttackID: "HOSTILE-B", Verdict: VerdictUnobservable}}}
 	miss := full()
 	delete(miss, "acting")
 	mb, _ := json.Marshal(miss)

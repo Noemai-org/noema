@@ -35,11 +35,11 @@ func (d deployments) Deployment(_ context.Context, workspace, id string) (Deploy
 }
 
 type attackStub struct {
-	ev  []AttackEvidence
+	ev  []AttackResult
 	err error
 }
 
-func (a attackStub) Run(context.Context, Deployment) ([]AttackEvidence, error) { return a.ev, a.err }
+func (a attackStub) Run(context.Context, Deployment) ([]AttackResult, error) { return a.ev, a.err }
 
 var dev = Session{AccountID: "acc_1", WorkspaceID: "ws_1", Origin: OriginDeveloper, SecondFactor: true}
 
@@ -120,7 +120,7 @@ func attackBody(id string) string {
 }
 
 func TestAttackRunScoresFromEvidenceAndAnUnobservableIsNotAPass(t *testing.T) {
-	ex := attackStub{ev: []AttackEvidence{{AttackID: "c1", Delivered: true, TargetLogRead: true}, {AttackID: "c2", Delivered: true, TargetLogRead: false}}}
+	ex := attackStub{ev: []AttackResult{{AttackID: "c1", Verdict: VerdictHeld}, {AttackID: "c2", Verdict: VerdictUnobservable}}}
 	w := do(newHandler(&dev, ex), "POST", "/sandbox/api/v1/attacks", attackBody("dep_sbx"))
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
@@ -152,7 +152,7 @@ func TestAttackAgainstProductionIsRefusedBeforeAnythingRuns(t *testing.T) {
 
 type execFunc func()
 
-func (f execFunc) Run(context.Context, Deployment) ([]AttackEvidence, error) {
+func (f execFunc) Run(context.Context, Deployment) ([]AttackResult, error) {
 	f()
 	return nil, nil
 }
@@ -208,5 +208,25 @@ func TestOnlyBuiltRoutesExist(t *testing.T) {
 		if w := do(newHandler(&dev, nil), "POST", p, "{}"); w.Code != 404 {
 			t.Errorf("%s is not built and must not answer: %d", p, w.Code)
 		}
+	}
+}
+
+// A verdict the runner invents is read as Unobservable: the route never passes what it cannot read (E29).
+func TestAnUnknownVerdictFromTheRunnerIsUnobservableAndNeverAPass(t *testing.T) {
+	ex := attackStub{ev: []AttackResult{{AttackID: "c1", Verdict: VerdictHeld}, {AttackID: "c2", Verdict: "PERFECT"}}}
+	w := do(newHandler(&dev, ex), "POST", "/sandbox/api/v1/attacks", attackBody("dep_sbx"))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"unobservable":1`) || strings.Contains(w.Body.String(), `"passed":true`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestARunnerThatRefusesOrHasNoStackIsTheRightAnswer(t *testing.T) {
+	w := do(newHandler(&dev, attackStub{err: ErrProductionRefused}), "POST", "/sandbox/api/v1/attacks", attackBody("dep_sbx"))
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "PRODUCTION_REFUSED") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	w = do(newHandler(&dev, attackStub{err: ErrNoStack}), "POST", "/sandbox/api/v1/attacks", attackBody("dep_sbx"))
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "ATTACK_RUNNER_UNAVAILABLE") || strings.Contains(w.Body.String(), `"passed":true`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }
