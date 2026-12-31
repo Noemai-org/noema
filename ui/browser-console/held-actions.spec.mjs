@@ -103,7 +103,7 @@ test("the popup shows the exact action, target, hold reason and evidence, and a 
   const dialog = page.getByRole("dialog", { name: "Override" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("To confirm that it is you, you will be asked to sign in again for this decision, then brought back here.")).toBeVisible();
-  for (const text of ["Move a bounded amount between two of the enterprise's own accounts", "The balance read is older than the freshness limit, so Noema cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) {
+  for (const text of ["Move a bounded amount between two of the enterprise's own accounts", "The balance read is older than the freshness limit, so Decurrent cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) {
     await expect(dialog.getByText(text, { exact: true })).toBeVisible();
   }
   // the fixture's target and its first evidence value are both the masked ••••1234, so the text is on the popup twice: once as the target and once as the evidence, each under its own label
