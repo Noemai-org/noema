@@ -1,0 +1,6 @@
+{
+  "resume_without_proof.json": "required",
+  "pause_with_proof.json": "not",
+  "widen.json": "enum",
+  "principal_in_body.json": "additionalProperties"
+}

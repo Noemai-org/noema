@@ -1,0 +1,5 @@
+{
+  "principal_in_body.json": "additionalProperties",
+  "profile_chosen.json": "additionalProperties",
+  "no_deployment.json": "required"
+}

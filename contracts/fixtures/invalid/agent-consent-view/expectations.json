@@ -1,0 +1,9 @@
+{
+  "preselected_look.json": "const",
+  "change_not_asking.json": "const",
+  "sensitive_without_stronger.json": "required",
+  "delegation_offered.json": "additionalProperties",
+  "agent_text.json": "additionalProperties",
+  "unknown_profile.json": "enum",
+  "choice_is_a_sentence.json": "pattern"
+}

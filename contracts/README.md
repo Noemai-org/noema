@@ -1154,3 +1154,15 @@ Four new contracts at major 1. They edit no existing schema.
 - **security-report.v1** is "This wasn't me" and its siblings: a kind and an optional reference, no free text, no member that asks for clearing.
 - **Migration note (AGENT-15).** None: new contracts at major 1. `confirmation-answer.v1` and `confirmation-request.v1` are unchanged and keep serving the operator console. The schemas reference `common.v3`, not a legacy version. Fixtures: `fixtures/{valid,invalid}/` of each name. Regenerated: the Go and Pydantic models, the registry and `tools/codegen/shape_refusals.json`.
 - **Not in this change.** The routes, their storage and the canonical-digest code (next PRs, PGE-01 to PGE-03); a view of a standing permission and its history.
+
+## agent-connection-request.v1, agent-consent-view.v1, agent-consent-choice.v1, agent-connection-state.v1 and agent-connection-control.v1: connecting an agent (PGE-02; REQ-PGE-003; design v3.3 sections 2.3, 8.3 and 8.6)
+
+Five new contracts at major 1. They edit no existing schema; they stack on the four of PGE-01 (`standing-permission-change.v1` narrows or withdraws a permission).
+
+- **agent-connection-request.v1** starts a connection: the deployment the person chose, nothing else. The person, tenant and profile come from the enterprise sign-in and the operator's registration.
+- **agent-consent-view.v1** is the consent screen: agent, publisher, enterprise approval, and the groups Look, Change (asks every time) and Sensitive (always asks, stronger sign-in), each choice `preselected: false`. No delegation member exists (R12). No expiry bound or limit is carried (AGENT-16).
+- **agent-consent-choice.v1** is the answer: the choices ticked in each group (an empty list switches nothing on), optional excluded records and expiry.
+- **agent-connection-state.v1** is one My agents card. `person_can_resume` is false for an operator pause and for a key-change break (E8); `always_ask_me` only narrows (E26); organisation restrictions and the person's grants are separate members.
+- **agent-connection-control.v1** is pause, resume, Always ask me or disconnect; only `resume` carries a fresh sign-in proof reference, bound to that one action.
+- **Migration note (AGENT-15).** None: new contracts at major 1. They reference `common.v3`, not a legacy version. Fixtures: `fixtures/{valid,invalid}/` of each name. Regenerated: the Go and Pydantic models, the registry and `tools/codegen/shape_refusals.json`.
+- **Not in this change.** The routes, the Record event of a connection, and the two open points (the subject-to-record mapping and reconnecting after a key change), which are [OPEN] entries in `docs`.

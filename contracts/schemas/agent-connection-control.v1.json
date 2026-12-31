@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-connection-control.v1.json",
+  "title": "Agent connection control",
+  "description": "PGE-02 (REQ-PGE-003; design v3.3 section 8.6): the body of one control on a card of My agents: pause, resume, Always ask me, or disconnect. Closed. Pause, Always ask me and disconnect only narrow and need no proof. `resume` re-enables and so needs `signin_proof_ref`, a fresh sign-in proof bound to this one action; no other action carries one. Narrowing or withdrawing a permission is `standing-permission-change.v1`. The core refuses a resume of a pause an operator set (E8) and of a connection broken by a key change, and an Always ask me never switches off the enterprise's agent (E26). The person and tenant come from the session (INV-12).",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "connection_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "action": {
+      "enum": [
+        "pause",
+        "resume",
+        "always_ask_me",
+        "disconnect"
+      ]
+    },
+    "signin_proof_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    }
+  },
+  "required": [
+    "request_id",
+    "connection_ref",
+    "action"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "resume"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "signin_proof_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "signin_proof_ref"
+          ]
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

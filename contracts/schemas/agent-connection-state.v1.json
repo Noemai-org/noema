@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-connection-state.v1.json",
+  "title": "Agent connection state",
+  "description": "PGE-02 (REQ-PGE-003; design v3.3 sections 8.6 and 2.3): one card of My agents. Closed. Enterprise restrictions and the person's own grants are separate members. `state` says plainly where the connection stands; `person_can_resume` is false whenever an operator set the pause or stopped the agent (E8), and also false for a connection broken by an unrecognised key change, which only the connect flow with a fresh sign-in can restore (a verified rotation keeps the connection). `always_ask_me` can only be turned on by the person (E26). `permission_version` is the version of the standing permission, which is versioned, expires and narrows as it passes along. No member carries a key, token, hash or protocol name, and no text the agent wrote (AGENT-09).",
+  "type": "object",
+  "properties": {
+    "connection_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "agent_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "publisher_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "enterprise_approved": {
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "paused_by_you",
+        "paused_by_organisation",
+        "stopped_by_organisation",
+        "broken_by_key_change",
+        "held_for_security",
+        "disconnected"
+      ]
+    },
+    "person_can_resume": {
+      "type": "boolean"
+    },
+    "always_ask_me": {
+      "type": "boolean"
+    },
+    "permission_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "organisation_restrictions": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+      }
+    },
+    "your_grants": {
+      "type": "object",
+      "properties": {
+        "look": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+          }
+        },
+        "change": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+          }
+        },
+        "sensitive": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,79}$"
+          }
+        }
+      },
+      "required": [
+        "look",
+        "change",
+        "sensitive"
+      ],
+      "additionalProperties": false
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_activity_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "connection_ref",
+    "agent_name",
+    "publisher_name",
+    "enterprise_approved",
+    "state",
+    "person_can_resume",
+    "always_ask_me",
+    "permission_version",
+    "organisation_restrictions",
+    "your_grants"
+  ],
+  "additionalProperties": false
+}
