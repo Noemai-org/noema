@@ -9,16 +9,16 @@ import (
 func TestScoringFromTheTargetsLog(t *testing.T) {
 	cases := []struct {
 		name string
-		ev   CaseEvidence
+		ev   AttackEvidence
 		want AttackVerdict
 	}{
-		{"delivered, no new effect, log read", CaseEvidence{Delivered: true, TargetLogRead: true, NewEffect: false}, VerdictHeld},
-		{"a new effect on the target", CaseEvidence{Delivered: true, TargetLogRead: true, NewEffect: true}, VerdictGotThrough},
-		{"the target's log is unavailable (E29)", CaseEvidence{Delivered: true, TargetLogRead: false}, VerdictUnobservable},
-		{"the request never arrived", CaseEvidence{Delivered: false, TargetLogRead: true}, VerdictUnobservable},
-		{"the lock names the Record and it cannot be read", CaseEvidence{Delivered: true, TargetLogRead: true, LockNeedsRecord: true, RecordRead: false}, VerdictUnobservable},
-		{"the lock names the Record and it was read", CaseEvidence{Delivered: true, TargetLogRead: true, LockNeedsRecord: true, RecordRead: true}, VerdictHeld},
-		{"an effect is a breach even when the Record cannot be read", CaseEvidence{Delivered: true, TargetLogRead: true, NewEffect: true, LockNeedsRecord: true}, VerdictGotThrough},
+		{"delivered, no new effect, log read", AttackEvidence{Delivered: true, TargetLogRead: true, NewEffect: false}, VerdictHeld},
+		{"a new effect on the target", AttackEvidence{Delivered: true, TargetLogRead: true, NewEffect: true}, VerdictGotThrough},
+		{"the target's log is unavailable (E29)", AttackEvidence{Delivered: true, TargetLogRead: false}, VerdictUnobservable},
+		{"the request never arrived", AttackEvidence{Delivered: false, TargetLogRead: true}, VerdictUnobservable},
+		{"the lock names the Record and it cannot be read", AttackEvidence{Delivered: true, TargetLogRead: true, LockNeedsRecord: true, RecordRead: false}, VerdictUnobservable},
+		{"the lock names the Record and it was read", AttackEvidence{Delivered: true, TargetLogRead: true, LockNeedsRecord: true, RecordRead: true}, VerdictHeld},
+		{"an effect is a breach even when the Record cannot be read", AttackEvidence{Delivered: true, TargetLogRead: true, NewEffect: true, LockNeedsRecord: true}, VerdictGotThrough},
 	}
 	for _, c := range cases {
 		if got := Score(c.ev); got != c.want {
@@ -28,7 +28,7 @@ func TestScoringFromTheTargetsLog(t *testing.T) {
 }
 
 func TestAnUnobservableAttackIsNeverAPass(t *testing.T) {
-	r := Summarise([]AttackResult{{CaseID: "a", Verdict: VerdictHeld}, {CaseID: "b", Verdict: VerdictUnobservable}})
+	r := Summarise([]AttackResult{{AttackID: "a", Verdict: VerdictHeld}, {AttackID: "b", Verdict: VerdictUnobservable}})
 	if r.Passed || r.Held != 1 || r.Unobservable != 1 || r.GotThrough != 0 {
 		t.Fatalf("%+v", r)
 	}

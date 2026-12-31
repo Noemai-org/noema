@@ -34,7 +34,7 @@ func TestSummaryRules(t *testing.T) {
 		{"no results is not a pass", nil, VerdictIncomplete},
 	}
 	for _, c := range cases {
-		if got := Summarise2(c.in); got != c.want {
+		if got := SummariseSuites(c.in); got != c.want {
 			t.Errorf("%s: got %s want %s", c.name, got, c.want)
 		}
 	}

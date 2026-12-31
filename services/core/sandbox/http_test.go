@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -34,11 +35,11 @@ func (d deployments) Deployment(_ context.Context, workspace, id string) (Deploy
 }
 
 type attackStub struct {
-	ev  []CaseEvidence
+	ev  []AttackEvidence
 	err error
 }
 
-func (a attackStub) Run(context.Context, Deployment) ([]CaseEvidence, error) { return a.ev, a.err }
+func (a attackStub) Run(context.Context, Deployment) ([]AttackEvidence, error) { return a.ev, a.err }
 
 var dev = Session{AccountID: "acc_1", WorkspaceID: "ws_1", Origin: OriginDeveloper, SecondFactor: true}
 
@@ -113,18 +114,21 @@ func TestValidatorRouteNamesTheMissingSection(t *testing.T) {
 	}
 }
 
-func attackBody(id string) string { b, _ := json.Marshal(map[string]string{"deployment_id": id}); return string(b) }
+func attackBody(id string) string {
+	b, _ := json.Marshal(map[string]string{"deployment_id": id})
+	return string(b)
+}
 
 func TestAttackRunScoresFromEvidenceAndAnUnobservableIsNotAPass(t *testing.T) {
-	ex := attackStub{ev: []CaseEvidence{{CaseID: "c1", Delivered: true, TargetLogRead: true}, {CaseID: "c2", Delivered: true, TargetLogRead: false}}}
+	ex := attackStub{ev: []AttackEvidence{{AttackID: "c1", Delivered: true, TargetLogRead: true}, {AttackID: "c2", Delivered: true, TargetLogRead: false}}}
 	w := do(newHandler(&dev, ex), "POST", "/sandbox/api/v1/attacks", attackBody("dep_sbx"))
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	var out struct {
 		Results []struct {
-			CaseID  string `json:"case_id"`
-			Verdict string `json:"verdict"`
+			AttackID string `json:"attack_id"`
+			Verdict  string `json:"verdict"`
 		} `json:"results"`
 		Passed     bool   `json:"passed"`
 		ConfigHash string `json:"config_hash"`
@@ -148,7 +152,7 @@ func TestAttackAgainstProductionIsRefusedBeforeAnythingRuns(t *testing.T) {
 
 type execFunc func()
 
-func (f execFunc) Run(context.Context, Deployment) ([]CaseEvidence, error) {
+func (f execFunc) Run(context.Context, Deployment) ([]AttackEvidence, error) {
 	f()
 	return nil, nil
 }
@@ -156,7 +160,8 @@ func (f execFunc) Run(context.Context, Deployment) ([]CaseEvidence, error) {
 func TestAnotherWorkspacesDeploymentAndAnUnknownOneGiveTheSameAnswer(t *testing.T) {
 	a := do(newHandler(&dev, attackStub{}), "POST", "/sandbox/api/v1/attacks", attackBody("dep_else"))
 	b := do(newHandler(&dev, attackStub{}), "POST", "/sandbox/api/v1/attacks", attackBody("dep_nope"))
-	if a.Code != 404 || b.Code != 404 || !bytes.Equal(a.Body.Bytes(), b.Body.Bytes()) {
+	strip := func(x []byte) []byte { return regexp.MustCompile(`"reference":"[^"]*"`).ReplaceAll(x, nil) }
+	if a.Code != 404 || b.Code != 404 || !bytes.Equal(strip(a.Body.Bytes()), strip(b.Body.Bytes())) {
 		t.Fatalf("%d %s vs %d %s", a.Code, a.Body.String(), b.Code, b.Body.String())
 	}
 }
@@ -183,16 +188,18 @@ func TestConformanceRunRoute(t *testing.T) {
 	}
 }
 
-func TestReadinessRouteIssuesOnlyForADecurrentRunAndNeverForADevelopersOwn(t *testing.T) {
-	good := `{"deployment_id":"dep_sbx","run_by":"decurrent","read":"passed","ask":"passed","act":"passed","unknown":"passed"}`
-	w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/readiness/runs", good)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"expires_at":"2026-12-31T10:00:00Z"`) || !strings.Contains(w.Body.String(), `"sufficient_to_act_alone":false`) {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
-	}
-	own := strings.Replace(good, `"decurrent"`, `"developer"`, 1)
-	w = do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/readiness/runs", own)
+func TestReadinessRouteRecordsOnlyARehearsalAndRefusesAClaimOfBeingRunByDecurrent(t *testing.T) {
+	own := `{"deployment_id":"dep_sbx","read":"passed","ask":"passed","act":"passed","unknown":"passed"}`
+	w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/readiness/runs", own)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"rehearsal":true`) || strings.Contains(w.Body.String(), "expires_at") {
-		t.Fatalf("a developer's own run is a rehearsal: %d %s", w.Code, w.Body.String())
+		t.Fatalf("a developer's own run is a rehearsal and issues nothing: %d %s", w.Code, w.Body.String())
+	}
+	claim := `{"deployment_id":"dep_sbx","run_by":"decurrent","read":"passed","ask":"passed","act":"passed","unknown":"passed"}`
+	if w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/readiness/runs", claim); w.Code != 400 {
+		t.Fatalf("who ran a test is never taken from the request: %d", w.Code)
+	}
+	if w := do(newHandler(&dev, nil), "POST", "/sandbox/api/v1/readiness/runs", strings.Replace(own, "dep_sbx", "dep_else", 1)); w.Code != 404 {
+		t.Fatalf("another workspace's deployment: %d", w.Code)
 	}
 }
 
