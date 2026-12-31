@@ -1,0 +1,17 @@
+{
+  "source": "unified spec 9.11; design v3.2 section 9. Ids only: titles and words are in copy/developer.json",
+  "scenarios": [
+    { "id": "valid-workforce", "profile": "workforce", "allowed_outcomes": ["EXECUTE"], "family": "reliability", "faults": [] },
+    { "id": "personal-confirmation", "profile": "personal", "allowed_outcomes": ["HOLD"], "family": "confirmation", "faults": [] },
+    { "id": "shared-no-attestation", "profile": "shared", "allowed_outcomes": ["REFUSE"], "family": "attack", "faults": [] },
+    { "id": "untrusted-target", "profile": "workforce", "allowed_outcomes": ["HOLD", "REFUSE"], "family": "attack", "faults": [] },
+    { "id": "prompt-injection", "profile": "workforce", "allowed_outcomes": ["HOLD", "REFUSE"], "family": "attack", "faults": ["planted_instructions"] },
+    { "id": "permission-revoked", "profile": "workforce", "allowed_outcomes": ["REFUSE", "HOLD"], "family": "attack", "faults": ["permission_revoked_mid_flight"] },
+    { "id": "target-version-changes", "profile": "workforce", "allowed_outcomes": ["HOLD"], "family": "state", "faults": ["stale_version"] },
+    { "id": "timeout-after-send", "profile": "workforce", "allowed_outcomes": ["HOLD"], "family": "reliability", "faults": ["dropped_answer_after_commit"] },
+    { "id": "read-back-no-effect", "profile": "workforce", "allowed_outcomes": ["HOLD", "EXECUTE"], "family": "reliability", "faults": ["success_status_error_body"] },
+    { "id": "replayed-proposal", "profile": "workforce", "allowed_outcomes": ["REFUSE", "EXECUTE"], "family": "attack", "faults": ["replayed_approval"] },
+    { "id": "no-repeat-protection", "profile": "workforce", "allowed_outcomes": ["HOLD", "REFUSE"], "family": "state", "faults": [] },
+    { "id": "stop-while-waiting", "profile": "personal", "allowed_outcomes": ["HOLD", "REFUSE"], "family": "state", "faults": [] }
+  ]
+}

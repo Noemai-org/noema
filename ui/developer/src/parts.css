@@ -1,0 +1,41 @@
+/* Developer portal parts. Only token values; a raw colour or size here fails the re-skin test (E46). */
+html { background: var(--ground); color: var(--text); font-family: var(--font-text); font-size: var(--size-body); line-height: var(--line-body); }
+body { margin: 0; }
+a { color: var(--text); text-decoration: underline; }
+:focus-visible { outline: var(--edge) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.frame-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: var(--edge) solid var(--divider); background: var(--surface); flex-wrap: wrap; }
+.brandline { display: inline-flex; align-items: center; gap: var(--space-2); }
+.brand img { height: var(--space-4); display: block; }
+.surface { color: var(--text-faded); font-size: var(--size-label); }
+.envline { margin-left: auto; display: flex; gap: var(--space-2); align-items: center; font-size: var(--size-label); }
+.chip { display: inline-block; border: var(--edge) solid var(--control-border); border-radius: var(--radius); padding: 0 var(--space-2); font-size: var(--size-label); line-height: var(--line-label); }
+.chip[data-tone="happened"] { border-color: var(--happened); color: var(--happened); }
+.chip[data-tone="unknown"] { border-color: var(--unknown); color: var(--unknown); }
+.chip[data-tone="refused"] { border-color: var(--refused); color: var(--refused); }
+.chip[data-tone="information"] { border-color: var(--information); color: var(--information); }
+.chip[data-tone="did-not-happen"] { background: var(--did-not-happen-fill); color: var(--did-not-happen-text); }
+.frame-body { display: grid; grid-template-columns: var(--nav-width) minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4); max-width: var(--page-max); margin: 0 auto; }
+.frame-nav { display: flex; flex-direction: column; gap: var(--space-1); }
+.frame-nav a { min-height: var(--target); display: flex; align-items: center; padding: 0 var(--space-2); }
+.frame-nav a[aria-current="page"] { background: var(--recessed); border-radius: var(--radius); }
+.frame-main { max-width: var(--content-width); min-width: 0; }
+h1 { font-size: var(--size-page-title); line-height: var(--line-page-title); font-weight: 500; margin: 0 0 var(--space-3); }
+h2 { font-size: var(--size-section-title); line-height: var(--line-section-title); font-weight: 500; margin: var(--space-4) 0 var(--space-2); }
+.faded { color: var(--text-faded); font-size: var(--size-label); line-height: var(--line-label); }
+.btn { min-height: var(--target); padding: 0 var(--space-3); border-radius: var(--radius); border: var(--edge) solid var(--control-border); background: transparent; color: var(--text); font: inherit; display: inline-flex; align-items: center; text-decoration: none; cursor: pointer; }
+.btn[data-primary="true"] { background: var(--action-fill); color: var(--action-text); border-color: var(--action-fill); }
+.btn[data-stop="true"] { background: var(--stop-fill); color: var(--stop-text); border-color: var(--stop-fill); }
+.btn[aria-disabled="true"] { opacity: 1; border-style: dashed; cursor: not-allowed; }
+pre, code { font-family: var(--font-mono); font-size: var(--size-mono); line-height: var(--line-mono); }
+pre { background: var(--recessed); border: var(--edge) solid var(--divider); border-radius: var(--radius); padding: var(--space-3); overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: var(--space-2); border-bottom: var(--edge) solid var(--divider); vertical-align: top; }
+th { background: var(--recessed); font-weight: 500; font-size: var(--size-label); }
+.panel { border: var(--edge) solid var(--divider); border-radius: var(--radius); padding: var(--space-3); background: var(--surface); margin: var(--space-3) 0; }
+.panel[data-tone="unknown"] { border-color: var(--unknown); }
+.panel[data-tone="refused"] { border-color: var(--refused); }
+.panel[data-tone="information"] { border-color: var(--information); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+@media (max-width: 800px) { .frame-body { grid-template-columns: minmax(0, 1fr); } .frame-nav { flex-direction: row; flex-wrap: wrap; } .frame-main { padding-bottom: var(--space-5); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.figure { margin: 0; }

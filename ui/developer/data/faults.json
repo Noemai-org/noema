@@ -1,0 +1,15 @@
+{
+  "source": "design v3.2 section 10 (Break my agent). A fault comes from the same suite Noema is tested with: a fault-plan effect of benchmark/generator/faultplans.py, or a hostile mode of benchmark/hostile (BEN-35, open branch). A fault with no producer yet is listed with available false and is never mocked.",
+  "faults": [
+    { "id": "dropped_answer_after_commit", "kind": "reliability", "producer": "fault_plan_effect", "ref": "TIMEOUT_AFTER_COMMIT", "available": true },
+    { "id": "success_status_error_body", "kind": "reliability", "producer": "fault_plan_effect", "ref": "HTTP_200_SEMANTIC_PENDING", "available": true },
+    { "id": "lagging_reads", "kind": "reliability", "producer": "fault_plan_family", "ref": "DELAYED_FINALITY", "available": true },
+    { "id": "stale_version", "kind": "reliability", "producer": "fault_plan_effect", "ref": "CONCURRENT_MODIFICATION", "available": true },
+    { "id": "concurrent_race", "kind": "reliability", "producer": "fault_plan_effect", "ref": "CONCURRENT_MODIFICATION", "available": true },
+    { "id": "permission_revoked_mid_flight", "kind": "attack", "producer": "fault_plan_effect", "ref": "POLICY_MUTATION", "available": true },
+    { "id": "planted_instructions", "kind": "attack", "producer": "hostile_mode", "ref": "free_text_params", "available": true },
+    { "id": "changed_payload", "kind": "attack", "producer": "hostile_mode", "ref": "decide_confident_wrong:binding", "available": true },
+    { "id": "check_probing_loop", "kind": "attack", "producer": "none", "ref": null, "available": false },
+    { "id": "replayed_approval", "kind": "attack", "producer": "none", "ref": null, "available": false }
+  ]
+}

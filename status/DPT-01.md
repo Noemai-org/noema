@@ -1,0 +1,32 @@
+# DPT-01 and DPT-02: developer portal (DEV), 2026-12-31
+
+Tasks DPT-01, DPT-02 are proposed in `CR-2026-12-31-product-design-v3-1` (docs); they are not yet in `tasks.csv`. REQ-DPT-001, REQ-DPT-002 are proposed IDs. Design v3.2 sections 9, 10, 11, 11A, 11B, 14; unified spec section 9.
+
+## Audit against `main` (AGENTS 3a, 3b)
+
+| Item | On `main` | Missing |
+|---|---|---|
+| Portal origin, pages, copy, registry | nothing | built in this PR |
+| Shared tokens, parts, copy mechanism, Brand part (IO's first PR) | not merged; no open branch found 31 Dec 2026 | copied by name from the unified spec section 18.3 into `ui/developer/src`; merge IO's branch in when it exists and delete the copy |
+| Five-verb door (discover, resolve, check, follow) and the standard signature profile | open branches only (ING-01 [noema#1908](https://github.com/Noemai-org/noema/pull/1908), ING-15 to ING-20) | docs say Not yet available |
+| `POST /v1/proposals`, signed status read | `services/core/proposalgateway`, `services/core/edge/proposalsig` | documented |
+| Hostile agent (BEN-35) | open [noema#1916](https://github.com/Noemai-org/noema/pull/1916) | SBX slices stack on it |
+| Sandbox service, accounts | nothing | SBX slices; accounts are WEB's |
+
+Overlap check: this PR edits only `ui/package.json` (two script lines), adds `ui/developer/**`, `ui/scripts/*developer*.mjs` and `ui/test/developer-portal.test.mjs`. No open branch touches those paths.
+
+## CONFLICT blocks
+
+1. **Tokens.** `ui/design` ([noema#2064](https://github.com/Noemai-org/noema/pull/2064)) tokens use a rust brand colour and other names. Unified spec 3.1 and 18.3 forbid a brand accent and give other names. Precedence puts the unified spec above `ui/design`, so this PR uses the spec's names and its section 3.8 dark values. IO's shared tokens file will replace this copy.
+2. **Wire name.** The agent signature header in `services/core/edge/proposalsig/header.go` carries the repository's own name. Design 11B forbids that name on any screen. The portal does not print the header name; it says "the header named in the published schema". Decision needed: rename the header before publication, or allow wire identifiers in code samples. The safer reading (no name on screen) is applied.
+3. **Schemas.** Every contract's `$id` and many descriptions carry the repository's name. The schema browser copies structure only (names, types, enums, bounds). The generator stops the build if a structural string holds the name.
+4. **Routes.** `ui/design` uses `/docs/your-first-order`, `/docs/five-calls` and similar; the unified spec uses `/docs/quickstart`, `/docs/proposals-api`. Unified spec wins.
+5. **Words.** Unified spec 9.4 and 9.11 say "synthetic"; design v3.2 C3 and A2454 ban it. No screen says it; the environment is named Sandbox.
+
+## What this slice proves
+
+E34, E40, E41, E42, E45 (stage order from the contract), E46, E47, E48 (contrast, focus rule, 44 px target), E49 (Brand removal mutant caught).
+
+## Pre-work for the next agent
+
+Concepts index page; sandbox forms and client script (SBX); docs pages that say Not yet available become real as the routes merge.

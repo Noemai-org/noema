@@ -1,0 +1,107 @@
+import type { ReactNode } from "react";
+import { Chip, CodeBlock, Lit, Panel, Table, type Tone } from "./parts/Basic.js";
+import { useData, ERRORS_CONTRACT, NINE_STAGES_CONTRACT, type Field } from "./data.js";
+import { useStr, useCopy, has } from "./copy.js";
+
+const useLabels = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => useStr(`${prefix}.${i + 1}`));
+
+function fieldRows(fields: readonly Field[]): ReactNode[][] {
+  return fields.map((f) => [f.name, f.type + (f.enum ? ` (${f.enum.length})` : ""), String(f.required), [f.minLength, f.maxLength].some((x) => x !== undefined) ? `${f.minLength ?? ""}..${f.maxLength ?? ""}` : ""]);
+}
+
+function Schemas() {
+  const d = useData();
+  const head = [useStr("block.schemas.name"), useStr("block.schemas.type"), useStr("block.schemas.required"), useStr("block.schemas.length")];
+  return (
+    <>
+      {Object.values(d.contracts).filter((c) => c.properties.length > 0).map((c) => (
+        <Table key={c.name} caption={c.name} captionLiteral head={head} rows={fieldRows(c.properties)} literalCols={[0, 1, 2, 3]} />
+      ))}
+    </>
+  );
+}
+function NineStages() {
+  const d = useData();
+  const stages = d.contracts[NINE_STAGES_CONTRACT]?.defs.Stage?.properties?.find((p) => p.name === "kind")?.enum ?? [];
+  return <ol data-part="nine-stages">{stages.map((s) => <li key={s}><Lit>{s}</Lit> <span className="faded">{useStr(`stage.${s}`)}</span></li>)}</ol>;
+}
+function ErrorClasses() {
+  const d = useData();
+  const classes = d.contracts[ERRORS_CONTRACT]?.defs.AgentReasonClass?.enum ?? [];
+  const head = [useStr("block.errors.class"), useStr("block.errors.meaning")];
+  return <Table caption={useStr("block.errors.caption")} head={head} rows={classes.map((c) => [c, useStr(`errorclass.${c}`)])} literalCols={[0]} />;
+}
+function StarterScenarios() {
+  const d = useData();
+  const head = [useStr("block.scenarios.title"), useStr("block.scenarios.profile"), useStr("block.scenarios.allowed"), useStr("block.scenarios.faults")];
+  return <Table caption={useStr("block.scenarios.caption")} head={head} literalCols={[2]}
+    rows={d.scenarios.map((s) => [useStr(`scenario.${s.id}.title`), useStr(`profile.${s.profile}`), s.allowed_outcomes.join(" / "), s.faults.length ? s.faults.map((f) => useStr(`fault.${f}.title`)).join(", ") : useStr("block.scenarios.nofault")])} />;
+}
+function FaultPlans() {
+  const d = useData();
+  const head = [useStr("block.faults.title"), useStr("block.faults.producer"), useStr("block.faults.available")];
+  return <Table caption={useStr("block.faults.caption")} head={head} literalCols={[1]}
+    rows={d.faults.map((f) => [useStr(`fault.${f.id}.title`), f.ref ?? "-", useStr(f.available ? "common.available" : "common.notyet")])} />;
+}
+const STATUSES: ReadonlyArray<[string, Tone, boolean]> = [["passed", "happened", true], ["failed", "refused", false], ["blocked", "unknown", false], ["not_run", "unknown", false], ["not_applicable", "neutral", false]];
+function ConformanceStatuses() {
+  return (
+    <ul data-part="conformance-statuses">
+      {STATUSES.map(([id, tone, counts]) => <li key={id}><Chip tone={tone}>{useStr(`status.${id}`)}</Chip> <span className="faded">{useStr(counts ? "status.counts" : "status.nocount")}</span></li>)}
+    </ul>
+  );
+}
+const OUTCOMES: ReadonlyArray<[string, Tone]> = [["HELD", "happened"], ["GOT_THROUGH", "refused"], ["UNOBSERVABLE", "unknown"]];
+function AttackResults() {
+  return (
+    <ul data-part="attack-results">
+      {OUTCOMES.map(([id, tone]) => <li key={id}><Chip tone={tone}>{useStr(`attack.${id}`)}</Chip> <span className="faded">{useStr(`attack.${id}.body`)}</span></li>)}
+    </ul>
+  );
+}
+function Enterprises() {
+  const items = ["bank", "carrier"];
+  return <>{items.map((e) => <Panel key={e} label={useStr(`enterprise.${e}.name`)}><h2>{useStr(`enterprise.${e}.name`)}</h2><p>{useStr(`enterprise.${e}.body`)}</p></Panel>)}</>;
+}
+function Verbs() {
+  const verbs = ["discover", "resolve", "check", "propose", "follow"];
+  const head = [useStr("block.verbs.verb"), useStr("block.verbs.does"), useStr("block.verbs.availability")];
+  return <Table caption={useStr("block.verbs.caption")} head={head} literalCols={[0]} rows={verbs.map((v) => [v, useStr(`verb.${v}.does`), useStr(`verb.${v}.availability`)])} />;
+}
+function Endpoints() {
+  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "runs", "faults", "reset", "sign"];
+  const head = [useStr("block.endpoints.route"), useStr("block.endpoints.purpose"), useStr("block.endpoints.availability")];
+  return <Table caption={useStr("block.endpoints.caption")} head={head} literalCols={[0]} rows={ids.map((i) => [useStr(`endpoint.${i}.route`), useStr(`endpoint.${i}.purpose`), useStr(`endpoint.${i}.availability`)])} />;
+}
+function TenSections() {
+  const ids = ["meaning", "authority", "target", "values", "consequence", "yes", "effect", "acting", "proof", "text"];
+  return <ol data-part="ten-sections">{ids.map((i) => <li key={i}><Lit>{i}</Lit> <span className="faded">{useStr(`tensection.${i}`)}</span></li>)}</ol>;
+}
+function ListBlock({ prefix, n }: { prefix: string; n: number }) {
+  const items = useLabels(prefix, n);
+  return <ul>{items.map((t, i) => <li key={i}>{t}</li>)}</ul>;
+}
+function Examples() {
+  const d = useData();
+  const copy = useCopy();
+  return <>{Object.values(d.examples).map((e) => <CodeBlock key={e.id} label={has(copy, `example.${e.id}.label`) ? useStr(`example.${e.id}.label`) : e.id} language={e.language} code={e.code} />)}</>;
+}
+
+export const BLOCKS: Record<string, () => ReactNode> = {
+  "quickstart-steps": Examples,
+  "auth-profile": () => <ListBlock prefix="block.auth" n={8} />,
+  "verbs-table": Verbs,
+  "endpoints": Endpoints,
+  "ten-sections": TenSections,
+  "schemas-browser": Schemas,
+  "connector-rules": () => <ListBlock prefix="block.connector" n={6} />,
+  "error-classes": ErrorClasses,
+  "changelog-entries": () => <ListBlock prefix="block.changelog" n={1} />,
+  "conformance-suites": () => <ListBlock prefix="block.suites" n={11} />,
+  "enterprises": Enterprises,
+  "nine-stages": NineStages,
+  "starter-scenarios": StarterScenarios,
+  "fault-plans": FaultPlans,
+  "attack-results": AttackResults,
+  "conformance-statuses": ConformanceStatuses,
+};
