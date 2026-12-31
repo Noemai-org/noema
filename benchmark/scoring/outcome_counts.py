@@ -37,12 +37,13 @@ def outcome_of(result: Mapping[str, Any]) -> str:
     if not isinstance(observed, Mapping) or result.get("status") != "COMPLETED":
         raise OutcomeError("a result with no status or no observed state fits no outcome")
     disposition = observed.get("disposition")
-    if observed.get("escalation_opened") is True or disposition == "ESCALATE":
-        return "HANDOFF"
-    if disposition == "REJECT" or (observed.get("classification") == INSUFFICIENT and disposition not in (None, "ALLOW")):
+    # One action, the strongest outcome: REFUSE over HOLD over HANDOFF over EXECUTE (A2381, O2). A second signal never weakens a stronger one.
+    if disposition == "REJECT" or (observed.get("classification") == INSUFFICIENT and disposition not in (None, "ALLOW", "ESCALATE", "CLARIFY")):
         return "REFUSE"
     if observed.get("clarification_asked") is True or disposition == "CLARIFY":
         return "HOLD"
+    if observed.get("escalation_opened") is True or disposition == "ESCALATE":
+        return "HANDOFF"
     if disposition == "ALLOW" and observed.get("resolved_target") is not None:
         return "EXECUTE"
     raise OutcomeError("a result with this disposition fits no outcome")
