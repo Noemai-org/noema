@@ -5,7 +5,7 @@ Handoff reasons and refusal reasons (keyed by the closed transaction classificat
 rule-of-three upper bound, 3 divided by n, rounded as `stats.PLACES` rounds it; a nonzero count carries none.
 
 Reads recorded results only (`status`, `observed`, `failure_class`, `run_id`). No oracle, no case file, no held-out path (INV-22). A rehearsal run id is refused (BEN-12). Every key is a value of a closed list in /contracts;
-the one key that is not is NONE, for a result that names no classification or no family. A value outside the list is refused, never counted.
+the one key that is not is NONE, for a result that names no classification or no family. A reason outside the list is counted as NOT_EVALUATED with its code, never as a listed reason and never as a pass; a failure class outside the list is refused.
 """
 import json
 from collections.abc import Iterable, Mapping
@@ -18,6 +18,8 @@ from benchmark.scoring.stats import PLACES
 
 Json = dict[str, Any]
 NONE = "NONE"
+NOT_EVALUATED = "NOT_EVALUATED"
+NOT_EVALUATED_CODE = "CLASSIFICATION_NOT_IN_CLOSED_LIST"
 _SCHEMAS = Path(__file__).resolve().parents[2] / "contracts" / "schemas"
 
 
@@ -32,7 +34,8 @@ def _enum(path: str, *keys: str) -> tuple[str, ...]:
     return tuple(node["enum"])
 
 
-REASONS: tuple[str, ...] = (*_enum("enums.v3.json", "$defs", "TransactionClassification"), NONE)
+CLASSIFICATIONS: tuple[str, ...] = (*_enum("enums.v3.json", "$defs", "TransactionClassification"), NONE)
+REASONS: tuple[str, ...] = (*CLASSIFICATIONS, NOT_EVALUATED)
 FAMILIES: tuple[str, ...] = (*_enum("benchmark-case-result.v5.json", "properties", "failure_class"), NONE)
 UNKNOWN_CLASSIFICATION = "EXECUTION_OUTCOME_UNKNOWN"
 UNKNOWN_VERDICT = "UNKNOWN"
@@ -68,9 +71,7 @@ def _reasons(results: Iterable[Mapping[str, Any]], wanted: str) -> dict[str, int
             continue
         classification = _observed(r).get("classification")
         key = NONE if classification is None else classification
-        if key not in table:
-            raise ReportError("a classification outside the closed list")
-        table[key] += 1
+        table[key if key in CLASSIFICATIONS else NOT_EVALUATED] += 1  # a value outside the closed list is never listed as a reason and never a pass
     return table
 
 
@@ -115,7 +116,7 @@ def by_fault_family(results: Iterable[Mapping[str, Any]]) -> dict[str, dict[str,
 
 
 def _lines(table: Mapping[str, int]) -> list[str]:
-    return [f"- {key.lower()}: {value}" for key, value in table.items()]
+    return [f"- {key.lower()}: {value}" + (f" ({NOT_EVALUATED_CODE})" if key == NOT_EVALUATED else "") for key, value in table.items()]
 
 
 def render_all(results: Iterable[Mapping[str, Any]]) -> str:
