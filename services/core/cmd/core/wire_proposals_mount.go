@@ -188,7 +188,7 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 }
 
 // agentRequestVerifiers is the RFC 9421 check of each tenant (ING-01 release 2): the configured public address, the settings' signature window and skew, and that
-// tenant's own nonce memory over its core-edge login (migration 0219 takes the tenant from the login, never from the request).
+// tenant's own nonce memory over its core-edge login (migration 0240 takes the tenant from the login, never from the request).
 func agentRequestVerifiers(address string, tenants []string, s agentkeys.Settings, clk clock.Clock, pools map[string]*pgxpool.Pool, timeout time.Duration) (proposalgateway.TenantVerifiers, error) {
 	out := proposalgateway.TenantVerifiers{}
 	for _, tenant := range tenants {

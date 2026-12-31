@@ -1,5 +1,5 @@
 // Package agentnonce is the Postgres nonce memory of the agent door (ING-01 release 2; design v4.3 §5.3 "Replay"; A2068, A2248; REQ-SEC-004; INV-12, INV-30): it claims the
-// (key, nonce) of each verified agent request signature once per tenant, through migration 0219's agent_request_nonce_claim_t on the tenant's own core-edge emitter login.
+// (key, nonce) of each verified agent request signature once per tenant, through migration 0240's agent_request_nonce_claim_t on the tenant's own core-edge emitter login.
 package agentnonce
 
 import (
@@ -20,7 +20,7 @@ type unavailable struct{ cause error }
 func (e *unavailable) Error() string   { return ErrUnavailable.Error() }
 func (e *unavailable) Unwrap() []error { return []error{ErrUnavailable, e.cause} }
 
-// Memory is one tenant's nonce memory: Pool is that tenant's core-edge emitter login (the tenant comes from the login, migration 0219), and every claim has Timeout. Both are
+// Memory is one tenant's nonce memory: Pool is that tenant's core-edge emitter login (the tenant comes from the login, migration 0240), and every claim has Timeout. Both are
 // required; neither has a default (A2101).
 type Memory struct {
 	Pool    *pgxpool.Pool
