@@ -34,6 +34,7 @@ All in `src/parts`, all shown in every state at `/parts`. Their looks are the cl
 | `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
 | `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
 | `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
+| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
 | `Notice` | One thing to know before the rest | amber, red, green, neutral, rust. At most one on a screen, unless the page has two |
 | `Table`, `TwoLines` | Lists | Rows can be links, and a button inside one still works. In a narrow place each row is a card |
 | `Details` | Names and values, side by side | `label` is where the values start. `valueLook` when the values have a style of their own |

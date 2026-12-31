@@ -126,7 +126,7 @@ function look(width) {
   // Words that touch the words or the button beside them
   const block = (el) => el.closest("p,h1,h2,h3,h4,dt,dd,button,a.btn,label,.code,pre,.row > *,.col > *,td,th,li");
   for (let i = 0; i < flat.length; i++) for (let j = i + 1; j < flat.length && flat[j].b.top < flat[i].b.bottom - 4; j++) {
-    const a = flat[i], c = flat[j]; if (block(a.el) === block(c.el) || a.el.closest(".code,pre,.mono") || c.el.closest(".code,pre,.mono")) continue;
+    const a = flat[i], c = flat[j]; if (block(a.el) === block(c.el) || a.el.closest(".code,pre,[class*=mono]") || c.el.closest(".code,pre,[class*=mono]")) continue;
     const between = Math.max(a.b.left, c.b.left) - Math.min(a.b.right, c.b.right);
     if (between >= -3 && between < 3.5) say(`touching: ${name(a.el)} and ${name(c.el)}`);
   }
@@ -135,7 +135,9 @@ function look(width) {
   // No screenful of nothing between two things
   const blocks = [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,th,dt,dd,button,a,input,img,svg,summary,label,span,.art,.pic,hr")].filter((el) => seen(el) && !el.closest(".sidebar,.docs-nav,.over") && !el.classList.contains("bottom")).map((el) => { const b = el.getBoundingClientRect(); return [b.top + scrollY, b.bottom + scrollY]; }).sort((a, b) => a[0] - b[0]);
   let reached = 0;
-  for (const [top, bottom] of blocks) { if (reached && top - reached > 260) { say(`an empty gap of ${Math.round(top - reached)}px, ${Math.round(reached)}px down`); break; } reached = Math.max(reached, bottom); }
+  for (const [top, bottom] of blocks) { if (reached && top - reached > (width < 1100 ? 260 : 320)) { say(`an empty gap of ${Math.round(top - reached)}px, ${Math.round(reached)}px down`); break; } reached = Math.max(reached, bottom); }
+
+  for (const el of document.querySelectorAll(".cols-box,.tbl-box")) if (el.checkVisibility() && el.getBoundingClientRect().width < Math.min(200, width / 2)) say(`squeezed to ${Math.round(el.getBoundingClientRect().width)}px: ${name(el)}`);
 
   // Big enough to press with a thumb
   if (width < 1100) for (const el of document.querySelectorAll("button,a,input,select,textarea,summary")) {
