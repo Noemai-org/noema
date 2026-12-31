@@ -34,7 +34,7 @@ async function submit(form: HTMLFormElement): Promise<void> {
   try {
     const res = await fetch(built.route, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: built.body });
     const r = interpret(id, res.status, await res.text());
-    show(form, lines(form, r), r.state === "ok" ? "happened" : "refused");
+    show(form, lines(form, r), r.good ? "happened" : r.state === "ok" ? "unknown" : "refused");
   } catch {
     show(form, [attr(form, "msg-unavailable")], "refused");
   }

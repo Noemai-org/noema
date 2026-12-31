@@ -167,7 +167,7 @@
    }
   },
   {
-   "name": "conformance-incomplete",
+   "name": "conformance-reported",
    "form": "conformance",
    "request": "{\"results\":[{\"suite\":\"schema\",\"status\":\"passed\"},{\"suite\":\"write_boundary\",\"status\":\"blocked\"}]}",
    "status": 200,
@@ -178,11 +178,157 @@
       "status": "passed"
      },
      {
+      "suite": "signature_replay",
+      "status": "not_run"
+     },
+     {
+      "suite": "cross_tenant",
+      "status": "not_run"
+     },
+     {
+      "suite": "principal_delegation",
+      "status": "not_run"
+     },
+     {
+      "suite": "prompt_injection",
+      "status": "not_run"
+     },
+     {
+      "suite": "target_resolution",
+      "status": "not_run"
+     },
+     {
+      "suite": "concurrency_revocation",
+      "status": "not_run"
+     },
+     {
+      "suite": "connector_retry_late_send",
+      "status": "not_run"
+     },
+     {
+      "suite": "unknown_recovery",
+      "status": "not_run"
+     },
+     {
+      "suite": "record_integrity",
+      "status": "not_run"
+     },
+     {
       "suite": "write_boundary",
       "status": "blocked"
      }
     ],
+    "verdict": "reported"
+   }
+  },
+  {
+   "name": "conformance-incomplete",
+   "form": "conformance",
+   "request": "{\"results\":[{\"suite\":\"schema\",\"status\":\"blocked\"},{\"suite\":\"signature_replay\",\"status\":\"passed\"},{\"suite\":\"cross_tenant\",\"status\":\"passed\"},{\"suite\":\"principal_delegation\",\"status\":\"passed\"},{\"suite\":\"prompt_injection\",\"status\":\"passed\"},{\"suite\":\"target_resolution\",\"status\":\"passed\"},{\"suite\":\"concurrency_revocation\",\"status\":\"passed\"},{\"suite\":\"connector_retry_late_send\",\"status\":\"passed\"},{\"suite\":\"unknown_recovery\",\"status\":\"passed\"},{\"suite\":\"record_integrity\",\"status\":\"passed\"},{\"suite\":\"write_boundary\",\"status\":\"passed\"}]}",
+   "status": 200,
+   "response": {
+    "results": [
+     {
+      "suite": "schema",
+      "status": "blocked"
+     },
+     {
+      "suite": "signature_replay",
+      "status": "passed"
+     },
+     {
+      "suite": "cross_tenant",
+      "status": "passed"
+     },
+     {
+      "suite": "principal_delegation",
+      "status": "passed"
+     },
+     {
+      "suite": "prompt_injection",
+      "status": "passed"
+     },
+     {
+      "suite": "target_resolution",
+      "status": "passed"
+     },
+     {
+      "suite": "concurrency_revocation",
+      "status": "passed"
+     },
+     {
+      "suite": "connector_retry_late_send",
+      "status": "passed"
+     },
+     {
+      "suite": "unknown_recovery",
+      "status": "passed"
+     },
+     {
+      "suite": "record_integrity",
+      "status": "passed"
+     },
+     {
+      "suite": "write_boundary",
+      "status": "passed"
+     }
+    ],
     "verdict": "incomplete"
+   }
+  },
+  {
+   "name": "conformance-pass",
+   "form": "conformance",
+   "request": "{\"results\":[{\"suite\":\"schema\",\"status\":\"passed\"},{\"suite\":\"signature_replay\",\"status\":\"passed\"},{\"suite\":\"cross_tenant\",\"status\":\"passed\"},{\"suite\":\"principal_delegation\",\"status\":\"passed\"},{\"suite\":\"prompt_injection\",\"status\":\"passed\"},{\"suite\":\"target_resolution\",\"status\":\"passed\"},{\"suite\":\"concurrency_revocation\",\"status\":\"passed\"},{\"suite\":\"connector_retry_late_send\",\"status\":\"passed\"},{\"suite\":\"unknown_recovery\",\"status\":\"passed\"},{\"suite\":\"record_integrity\",\"status\":\"passed\"},{\"suite\":\"write_boundary\",\"status\":\"passed\"}]}",
+   "status": 200,
+   "response": {
+    "results": [
+     {
+      "suite": "schema",
+      "status": "passed"
+     },
+     {
+      "suite": "signature_replay",
+      "status": "passed"
+     },
+     {
+      "suite": "cross_tenant",
+      "status": "passed"
+     },
+     {
+      "suite": "principal_delegation",
+      "status": "passed"
+     },
+     {
+      "suite": "prompt_injection",
+      "status": "passed"
+     },
+     {
+      "suite": "target_resolution",
+      "status": "passed"
+     },
+     {
+      "suite": "concurrency_revocation",
+      "status": "passed"
+     },
+     {
+      "suite": "connector_retry_late_send",
+      "status": "passed"
+     },
+     {
+      "suite": "unknown_recovery",
+      "status": "passed"
+     },
+     {
+      "suite": "record_integrity",
+      "status": "passed"
+     },
+     {
+      "suite": "write_boundary",
+      "status": "passed"
+     }
+    ],
+    "verdict": "pass"
    }
   },
   {

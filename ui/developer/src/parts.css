@@ -36,7 +36,9 @@ th { background: var(--recessed); font-weight: 500; font-size: var(--size-label)
 .panel[data-tone="refused"] { border-color: var(--refused); }
 .panel[data-tone="information"] { border-color: var(--information); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
-@media (max-width: 800px) { .frame-body { grid-template-columns: minmax(0, 1fr); } .frame-nav { flex-direction: row; flex-wrap: wrap; } .frame-main { padding-bottom: var(--space-5); } }
+/* One page, never two (the pack's docs/11-every-size.md, rule 12): the page asks how much room it has. 1,100 px is the pack's laptop width, in its fit.css. */
+.page { container-type: inline-size; }
+@container (max-width: 1099px) { .frame-body { grid-template-columns: minmax(0, 1fr); } .frame-nav { flex-direction: row; flex-wrap: wrap; } .frame-main { padding-bottom: var(--space-5); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .figure { margin: 0; }
 .field { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }

@@ -252,7 +252,12 @@ func (s *server) conformance(w http.ResponseWriter, r *http.Request, _ Session) 
 		}
 		rs = append(rs, SuiteResult{Suite: x.Suite, Status: st})
 	}
-	write(w, 200, map[string]any{"verdict": SummariseSuites(rs), "results": rs})
+	full, err := Fill(rs)
+	if err != nil {
+		badBody(w)
+		return
+	}
+	write(w, 200, map[string]any{"verdict": SummariseSuites(rs), "results": full})
 }
 
 func (s *server) readiness(w http.ResponseWriter, r *http.Request, sess Session) {

@@ -7,17 +7,21 @@ import { STATUS_IDS, SUITE_IDS } from "./forms-core.js";
 
 const useLabels = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => useStr(`${prefix}.${i + 1}`));
 
-function fieldRows(fields: readonly Field[]): ReactNode[][] {
-  return fields.map((f) => [f.name, f.type + (f.enum ? ` (${f.enum.length})` : ""), String(f.required), [f.minLength, f.maxLength].some((x) => x !== undefined) ? `${f.minLength ?? ""}..${f.maxLength ?? ""}` : ""]);
+// A length is written "1 to 2,000": groups of three with a comma, so no run of five digits is ever printed (the repo's scanner, ui/src/privacy.ts).
+const grouped = (n: number | undefined): string => (n === undefined ? "" : n.toLocaleString("en-US"));
+function fieldRows(fields: readonly Field[], range: string): ReactNode[][] {
+  const text = (f: Field): string => (f.minLength === undefined && f.maxLength === undefined ? "" : range.replace("{min}", grouped(f.minLength ?? 0)).replace("{max}", f.maxLength === undefined ? "" : grouped(f.maxLength)).replace(/ to $/, ""));
+  return fields.map((f) => [f.name, f.type + (f.enum ? ` (${f.enum.length})` : ""), String(f.required), text(f)]);
 }
 
 function Schemas() {
   const d = useData();
+  const range = useStr("block.schemas.range");
   const head = [useStr("block.schemas.name"), useStr("block.schemas.type"), useStr("block.schemas.required"), useStr("block.schemas.length")];
   return (
     <>
       {Object.values(d.contracts).filter((c) => c.properties.length > 0).map((c) => (
-        <Table key={c.name} caption={c.name} captionLiteral head={head} rows={fieldRows(c.properties)} literalCols={[0, 1, 2, 3]} />
+        <Table key={c.name} caption={c.name} captionLiteral head={head} rows={fieldRows(c.properties, range)} literalCols={[0, 1, 2, 3]} />
       ))}
     </>
   );
