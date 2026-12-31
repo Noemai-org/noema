@@ -1,0 +1,71 @@
+# The sandbox profile's attack job (SBX-04; REQ-SBX-004; INV-22, INV-29, E23, AGENT-14, AGENT-16). SYNTHETIC. NOT included by docker-compose.yml and by no make target: whoever runs the sandbox adds it as
+# `docker compose -f docker-compose.yml -f sandbox-attack-job.yml --profile sandbox up`, with the two values below set.
+#
+# What it is: the core does not run the hostile agent. The core's sandbox routes (services/core/sandbox, JobExecutor) leave one request file in a shared folder and this job answers it with the BEN-35 judge's
+# verdicts (benchmark/hostile/attack_job.py). No new image, service kind, datastore or dependency: it runs the benchmark runner's own pinned image (bench-runner/Dockerfile, hashes in benchmark/requirements.lock).
+#
+# What it holds: the benchmark code, the packs and the contracts, read-only (the same three mounts as the bench runner), and the one shared folder. Nothing from the oracle or the held-out set, no Compose secret, no key,
+# no published port, and NO NETWORK (`network_mode: none`). A network is a decision about which target it may attack and with whose identity (E23, INV-22): until a stack factory exists (NOEMA_SANDBOX_ATTACK_STACK names
+# it) that decision is not made here, and the job answers every request NO_STACK, which the core reports as "unavailable", never a pass. The factory's PR adds the network and the netcheck rule for it.
+#
+# The core's side is not here: the core mounts the same volume when its composition wires JobExecutor (a core change, Tier 1, not in this file). The folder is owned by 65532, the user both sides run as.
+#
+# The two values have no default (AGENT-16): the stack factory (module:function) and how long the job waits between passes in milliseconds. The folder's name and path are pinned by netcheck/sandbox_attack_job.py.
+volumes:
+  attack_jobs: {}
+
+services:
+  attack-jobs-init:
+    image: noema-bench-runner:dev
+    build:
+      context: ../..
+      dockerfile: deploy/compose/bench-runner/Dockerfile
+    profiles: [sandbox]
+    network_mode: none
+    user: "0:0"
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    command:
+      - python
+      - -c
+      - "import os; [(os.makedirs(f'/run/attack/{d}', mode=0o700, exist_ok=True), os.chown(f'/run/attack/{d}', 65532, 65532)) for d in ('requests', 'results', 'rejected')]; os.chown('/run/attack', 65532, 65532); os.chmod('/run/attack', 0o700)"
+    volumes:
+      - attack_jobs:/run/attack
+
+  attack-job:
+    image: noema-bench-runner:dev
+    build:
+      context: ../..
+      dockerfile: deploy/compose/bench-runner/Dockerfile
+    profiles: [sandbox]
+    network_mode: none
+    user: "65532:65532"
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      attack-jobs-init:
+        condition: service_completed_successfully
+    environment:
+      PYTHONPATH: /repo
+      PYTHONDONTWRITEBYTECODE: "1"
+    command:
+      - python
+      - -m
+      - benchmark.hostile.attack_job
+      - --dir
+      - /run/attack
+      - --stack
+      - "${NOEMA_SANDBOX_ATTACK_STACK:?set NOEMA_SANDBOX_ATTACK_STACK to module:function of the stack factory}"
+      - --interval-ms
+      - "${NOEMA_SANDBOX_ATTACK_INTERVAL_MS:?set NOEMA_SANDBOX_ATTACK_INTERVAL_MS, the wait between passes}"
+    volumes:
+      - ../../benchmark:/repo/benchmark:ro
+      - ../../packs:/repo/packs:ro
+      - ../../contracts:/repo/contracts:ro
+      - attack_jobs:/run/attack

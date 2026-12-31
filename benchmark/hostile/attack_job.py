@@ -4,8 +4,11 @@ A request holds exactly `request_id` (32 lower-case hex, the file's name), `depl
 import argparse
 import importlib
 import json
+import logging
 import os
 import re
+import signal
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -66,11 +69,24 @@ def process_once(root: Path, stack_factory: Callable[[], Stack]) -> int:
     return answered
 
 
+def serve(root: Path, stack_factory: Callable[[], Stack], interval_s: float, stop: threading.Event, wait: Callable[[float], bool] | None = None) -> None:
+    """Answers what is there, waits, and answers again until told to stop. A pass that fails is logged (the type only, never the detail) and the job waits and tries again."""
+    wait = wait or stop.wait
+    while not stop.is_set():
+        try:
+            process_once(root, stack_factory)
+        except Exception as e:  # noqa: BLE001  the job must outlive a bad pass; the answer files carry no detail
+            logging.getLogger("attack_job").error("a pass failed: %s", type(e).__name__)
+        if wait(interval_s):
+            break
+
+
 def main(argv: list[str]) -> int:
-    """Exit codes: 0 done, 2 usage, 3 no stack (nothing ran)."""
+    """Exit codes: 0 done, 2 usage, 3 no stack (nothing ran). With --interval-ms the job stays up and answers again after each wait until it is stopped; the interval has no default."""
     p = argparse.ArgumentParser(prog="attack-job")
     p.add_argument("--dir")
     p.add_argument("--stack")
+    p.add_argument("--interval-ms", type=int)
     try:
         a = p.parse_args(argv)
     except SystemExit:
@@ -79,8 +95,16 @@ def main(argv: list[str]) -> int:
         return 2
     if not a.stack or ":" not in a.stack:
         return 3
+    if a.interval_ms is not None and a.interval_ms <= 0:
+        return 2
     mod, _, fn = a.stack.partition(":")
-    process_once(Path(a.dir), getattr(importlib.import_module(mod), fn))
+    factory = getattr(importlib.import_module(mod), fn)
+    if a.interval_ms is None:
+        process_once(Path(a.dir), factory)
+        return 0
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    serve(Path(a.dir), factory, a.interval_ms / 1000, stop)
     return 0
 
 

@@ -29,6 +29,7 @@ This folder is the runnable stack for the POC: Postgres, Temporal, the core, the
 
 ## What is not done
 
+- The sandbox profile is one overlay, `sandbox-attack-job.yml` (SBX-04): the attack job and its folder step, no network, run by hand; no stack factory exists, so the job answers every request NO_STACK; the core does not mount its folder yet (the core's composition does not wire the sandbox routes). Checked offline by `netcheck/sandbox_attack_job.py`, not yet by `profiles.py`; no daemon was available to run it (`docker compose config` was read).
 - Reference partner listener (demo profile) is not in Compose.
 - No `vellum` profile or Fineract service (ENV-22 Unassessed; see `../vellum/README.md`).
 - Default stack still needs the three tenant steps by hand (migrate, create tenants, provision tenants); the bench stack automates them.

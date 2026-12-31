@@ -40,3 +40,12 @@ Chosen by the requester: the CLI runs as its own job of the sandbox profile and 
 - Hand mutants caught: answer for another deployment, environment or request accepted; no-results accepted; request not withdrawn; NO_STACK unmapped; answer left behind; production check dropped; dot file taken; non-atomic write; id mismatch, extra keys and a loose id format accepted.
 
 Still not done (NEEDS): the Compose `sandbox` profile service that runs the job against a real stack, the shared volume, and a stack factory for the real sandbox. Compose files are under `deploy/` (Tier 1) and I could not run one here, so I wrote none. `JobExecutor`'s Dir, Timeout and Poll have no default.
+
+## The Compose job (2026-12-31)
+
+`deploy/compose/sandbox-attack-job.yml` (Tier 1) adds the `sandbox` profile's two services, `attack-jobs-init` (once, as root with only CHOWN, makes `requests`, `results` and `rejected` for 65532) and `attack-job` (the same pinned image as the bench runner, so no new image or dependency; the benchmark code, packs and contracts read-only; the shared volume; no network, no port, no secret). `attack_job.py` gained `--interval-ms` (a loop, no default) so the job stays up and answers later requests.
+
+- Checked: `docker compose config` resolves the overlay and refuses it when `NOEMA_SANDBOX_ATTACK_STACK` or `NOEMA_SANDBOX_ATTACK_INTERVAL_MS` is unset; the init command was run locally against a temp folder (folders made, mode 0700); `netcheck/sandbox_attack_job.py` pins every field with 39 mutants, each caught; the existing netcheck tests and `profiles.py` still pass; four serve-loop mutants caught.
+- NOT checked: no Docker daemon in this session, so no container was started, the image was not built, and the volume's ownership by 65532 was not seen on a real volume.
+- Decided here: `network_mode: none`. A network is a decision about which target the job may attack and with whose identity (E23, INV-22). It is added with the stack factory, together with its netcheck rule.
+- Not built (NEEDS): the stack factory; the core's mount of `attack_jobs` and its wiring of `JobExecutor` (a core change); wiring this rule into `profiles.py` (a 2000-line file with its own mutation self-test; the memory-recorder module is imported there the same way); a `make` target.

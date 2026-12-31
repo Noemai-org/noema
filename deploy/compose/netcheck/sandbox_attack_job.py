@@ -1,0 +1,134 @@
+"""The netcheck rule of the sandbox profile's attack job, sandbox-attack-job.yml (SBX-04; REQ-SBX-004; INV-22, INV-29, E23, AGENT-14, AGENT-16). `problems(config)` reads a resolved Compose configuration (the shape of
+`docker compose config --format json`); `load(dir)` gives the same shape from the committed overlay, for the offline test. `MUTANTS` are the ways it can be wrong; the offline test uses them. Standard library only."""
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from notices import DONE, Json, _env, _mount, _mounts, _of, _waits, _writable
+
+OVERLAY, JOB, INIT = "sandbox-attack-job.yml", "attack-job", "attack-jobs-init"
+VOLUME, FOLDER = "attack_jobs", "/run/attack"
+IMAGE, DOCKERFILE = "noema-bench-runner:dev", "deploy/compose/bench-runner/Dockerfile"
+STACK_VAR, INTERVAL_VAR = "NOEMA_SANDBOX_ATTACK_STACK", "NOEMA_SANDBOX_ATTACK_INTERVAL_MS"
+# The values a test puts in for the two required variables, as Compose would with them set.
+TEST_VALUES = {STACK_VAR: "stack.module:factory", INTERVAL_VAR: "1000"}
+COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", TEST_VALUES[STACK_VAR], "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
+JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1"}
+JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False)])
+# Nothing the job needs: no port, key, secret, file of settings, device or shared namespace.
+GRANTS = ("ports", "secrets", "configs", "networks", "cap_add", "devices", "privileged", "env_file", "extra_hosts", "links", "volumes_from", "pid", "ipc", "healthcheck", "entrypoint")
+
+
+def load(compose_dir: Path) -> Json:
+    """The committed overlay, with the two required variables put in as Compose does when they are set."""
+    sys.path.insert(0, str(compose_dir.resolve().parents[1] / "tools" / "ci"))
+    import yamlload
+
+    text = (compose_dir / OVERLAY).read_text(encoding="utf-8")
+    for var, value in TEST_VALUES.items():
+        text = text.replace(next(t for t in text.split('"') if t.startswith("${" + var + ":?")), value)
+    config: Json = yamlload.load(text, OVERLAY)
+    return config
+
+
+def _mount_set(service: Json) -> list[tuple[Any, Any, Any, bool]]:
+    return sorted((v.get("type"), v.get("source"), v.get("target"), bool(v.get("read_only"))) for v in _mounts(service))
+
+
+def problems(config: Json) -> list[str]:
+    services: dict[str, Json] = config["services"]
+    bad: list[str] = []
+    if set(services) != {JOB, INIT}:
+        bad.append(f"the sandbox attack job has the services {sorted(services)}; it must have exactly {sorted([JOB, INIT])}")
+    for name in (JOB, INIT):
+        s = services.get(name)
+        if s is None:
+            continue
+        if s.get("profiles") != ["sandbox"]:
+            bad.append(f"{name} must be in the sandbox profile only")
+        if s.get("image") != IMAGE or (s.get("build") or {}).get("dockerfile") != DOCKERFILE:
+            bad.append(f"{name} must run the benchmark runner's own image {IMAGE} built from {DOCKERFILE}: a new image is a new dependency (AGENT-14)")
+        if s.get("network_mode") != "none":
+            bad.append(f"{name} must have no network (network_mode none): a network is a decision about which target it may attack (E23, INV-22)")
+        held = [k for k in GRANTS if s.get(k) and not (k == "cap_add" and name == INIT)]
+        if held:
+            bad.append(f"{name} sets {held}; it needs none of them")
+        if not s.get("read_only") or s.get("cap_drop") != ["ALL"] or s.get("security_opt") != ["no-new-privileges:true"]:
+            bad.append(f"{name} must have a read-only root, no capability and no new privileges")
+        if any(VOLUME in str(v.get("source")) for n, o in services.items() if n not in (JOB, INIT) for v in _mounts(o)):
+            bad.append(f"another service mounts {VOLUME}; only the job and its init step may")
+    job, init = services.get(JOB, {}), services.get(INIT, {})
+    if job:
+        if str(job.get("user")) != "65532:65532":
+            bad.append(f"{JOB} must run as 65532:65532, the user the core also runs as")
+        if job.get("command") != COMMAND:
+            bad.append(f"{JOB} must run exactly {COMMAND} (the stack and the interval come from the two required variables, with no default)")
+        if {k: str(v) for k, v in _env(job).items()} != JOB_ENV:
+            bad.append(f"{JOB} must set exactly {JOB_ENV}")
+        if _mount_set(job) != JOB_MOUNTS:
+            bad.append(f"{JOB} mounts {_mount_set(job)}; it must mount exactly the benchmark code, the packs and the contracts read-only and {VOLUME} (nothing of the oracle or the held-out set, INV-22)")
+        if job.get("tmpfs") != ["/tmp"]:
+            bad.append(f"{JOB} must have /tmp as its only tmpfs")
+        if not _waits(job, INIT, DONE):
+            bad.append(f"{JOB} must wait for {INIT} to finish, or it starts before the folder is made")
+        if job.get("restart") != "unless-stopped":
+            bad.append(f"{JOB} must restart unless stopped: it answers requests that arrive later")
+    if init:
+        if str(init.get("user")) != "0:0" or init.get("cap_add") != ["CHOWN"] or init.get("restart") != "no":
+            bad.append(f"{INIT} must run once as root with the one capability CHOWN and no restart: it only makes the folder and gives it to 65532")
+        if _mount_set(init) != [("volume", VOLUME, FOLDER, False)]:
+            bad.append(f"{INIT} mounts {_mount_set(init)}; it must mount {VOLUME} and nothing else")
+        cmd = init.get("command") or []
+        if cmd[:2] != ["python", "-c"] or len(cmd) != 3 or any(w in cmd[2] for w in ("import socket", "urllib", "subprocess", "open(")):
+            bad.append(f"{INIT} must run one short `python -c` that makes and gives the folders, and nothing else")
+        if _env(init):
+            bad.append(f"{INIT} sets an environment; it needs none")
+    return bad
+
+
+def _it(name: str, change: Callable[[Json], Any]) -> Callable[[Json], Any]:
+    return _of(name, change)
+
+
+MUTANTS: dict[str, Callable[[Json], Any]] = {
+    "the job joins a network": _it(JOB, lambda s: (s.pop("network_mode"), s.update(networks={"edge_net": None}))),
+    "the job has the default network": _it(JOB, lambda s: s.pop("network_mode")),
+    "the init step has a network": _it(INIT, lambda s: s.pop("network_mode")),
+    "the job joins the oracle's network": _it(JOB, lambda s: s.update(networks={"bench_net": None})),
+    "the job publishes a port": _it(JOB, lambda s: s.update(ports=[{"host_ip": "127.0.0.1", "published": "9000"}])),
+    "the job holds a Compose secret": _it(JOB, lambda s: s.update(secrets=[{"source": "noema_core_password"}])),
+    "the job reads a file of settings": _it(JOB, lambda s: s.update(env_file=[".env"])),
+    "the job runs as root": _it(JOB, lambda s: s.update(user="0:0")),
+    "the job can write its root": _it(JOB, lambda s: s.pop("read_only")),
+    "the job keeps its capabilities": _it(JOB, lambda s: s.pop("cap_drop")),
+    "the job gains a capability": _it(JOB, lambda s: s.update(cap_add=["CHOWN"])),
+    "the job may gain privileges": _it(JOB, lambda s: s.pop("security_opt")),
+    "the job is privileged": _it(JOB, lambda s: s.update(privileged=True)),
+    "the job runs another image": _it(JOB, lambda s: s.update(image="python:3.13")),
+    "the job builds another file": _it(JOB, lambda s: s["build"].update(dockerfile="services/core/Dockerfile")),
+    "the job runs another program": _it(JOB, lambda s: s.update(command=["python", "-m", "benchmark.runner"])),
+    "the job changes its folder": _it(JOB, lambda s: s["command"].__setitem__(4, "/tmp")),
+    "the job has a default stack": _it(JOB, lambda s: s["command"].__setitem__(6, "benchmark.hostile.test_fixture_stack:fixture_stack")),
+    "the job has a default interval": _it(JOB, lambda s: s["command"].__setitem__(8, "500")),
+    "the job takes a setting": _it(JOB, lambda s: s["environment"].update(NOEMA_DATABASE_URL="x")),
+    "the job loses its path": _it(JOB, lambda s: s["environment"].pop("PYTHONPATH")),
+    "the job mounts the held-out set": _it(JOB, _mount("../../benchmark-heldout", "/repo/benchmark-heldout")),
+    "the job mounts the core's keys": _it(JOB, _mount("grant_keys", "/run/x")),
+    "the job mounts the docker socket": _it(JOB, lambda s: s["volumes"].append({"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"})),
+    "the job mounts the code writable": _it(JOB, _writable("../../benchmark")),
+    "the job mounts its folder read-only": _it(JOB, lambda s: s.update(volumes=[v + ":ro" if v == "attack_jobs:/run/attack" else v for v in s["volumes"]])),
+    "the job loses its folder": _it(JOB, lambda s: s.update(volumes=[v for v in s["volumes"] if "attack_jobs" not in str(v)])),
+    "the job does not wait for the init step": _it(JOB, lambda s: s["depends_on"].pop(INIT)),
+    "the job never restarts": _it(JOB, lambda s: s.update(restart="no")),
+    "the job has no tmpfs": _it(JOB, lambda s: s.pop("tmpfs")),
+    "the job is in the bench profile": _it(JOB, lambda s: s.update(profiles=["bench"])),
+    "the init step is in no profile": _it(INIT, lambda s: s.pop("profiles")),
+    "the init step runs a program that reaches out": _it(INIT, lambda s: s.update(command=["python", "-c", "import urllib.request"])),
+    "the init step gains a capability": _it(INIT, lambda s: s.update(cap_add=["CHOWN", "SYS_ADMIN"])),
+    "the init step restarts": _it(INIT, lambda s: s.update(restart="always")),
+    "the init step mounts the code": _it(INIT, _mount("../../benchmark", "/repo/benchmark")),
+    "another service mounts the folder": lambda c: c["services"].update(core={"volumes": ["attack_jobs:/run/x"]}),
+    "a third service appears": lambda c: c["services"].update(extra={"profiles": ["sandbox"]}),
+    "the job goes by another name": lambda c: c["services"].update({"runner": c["services"].pop(JOB)}),
+}
