@@ -308,9 +308,13 @@ class TheDefinitionsCarryNoFreeTextAndNoIndustryTerm(unittest.TestCase):
                 for index, value in enumerate(node):
                     yield from strings(value, f"{path}/{index}")
 
+        # The one named exception (O9 of docs#485, the Founder's value of 31 Dec 2026): the operator's reason, masked by the standard redactor and capped at 500 characters, is carried in the Record event
+        # beside the hash of the unmasked words, so the Record alone proves who gave what reason. It is the only free text of a person in a payload, and it is exempt by its exact path, not by its name.
+        exempt = {"HoldDecisionRecordedPayload/properties/reason_masked"}
         for name in ALL_NEW:
             with self.subTest(name):
-                self.assertEqual(list(strings(defs()[name], name)), [])
+                self.assertEqual([p for p in strings(defs()[name], name) if p not in exempt], [])
+        self.assertEqual(sorted(p for name in ALL_NEW for p in strings(defs()[name], name) if p in exempt), sorted(exempt))
 
     def test_the_new_definitions_name_no_industry_term_no_pack_id_and_no_currency(self):  # INV-14, A1050
         for name in ALL_NEW:

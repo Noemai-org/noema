@@ -412,7 +412,7 @@ func validPayloads() map[string]map[string]any {
 		"SLA_EVALUATED":          {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
 		"HANDOFF_OPENED":         {"handoff_ref": "hof_synth0001"},
 		"POLICY_NO_RULE_MATCHED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1"},
-		"HOLD_DECISION_RECORDED": {"hold_ref": "hld_synth0001", "hold_version": "hvsyntheticaaaaaaaaaaaa", "decision": "OVERRIDE", "reason_hash": digestA, "evidence_hash": digestA, "policy_version": "synth.pol@3.1"},
+		"HOLD_DECISION_RECORDED": {"hold_ref": "hld_synth0001", "hold_version": "hvsyntheticaaaaaaaaaaaa", "decision": "OVERRIDE", "reason_hash": digestA, "reason_masked": "Checked by hand.", "evidence_hash": digestA, "policy_version": "synth.pol@3.1"},
 		"PLAN_CREATED":           planPayload(),
 		"CONFIRMATION_RECEIVED":  confirmationPayload(),
 		"EXPLANATION_RENDERED":   explanationPayload(),

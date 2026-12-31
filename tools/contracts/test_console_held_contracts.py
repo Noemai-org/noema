@@ -5,7 +5,7 @@ The rules these tests hold, each of which a hand mutant of a schema breaks:
   * a hold whose result is unknown lists a re-check and a recorded outcome and never an override or a refusal, and no other hold lists a re-check or a recorded outcome;
   * a control that is disabled carries the backend's reason and one that is enabled carries none;
   * every object is closed: a request that names a tenant, a person, a token or an `allowed` flag is refused, so the page cannot claim a permission;
-  * an override, a refusal and a recorded outcome carry a reason with no run of five digits; a re-check carries none; only a recorded outcome carries what was observed;
+  * an override, a refusal and a recorded outcome carry a reason (a run of digits is admitted: the ops store masks it, O9); a re-check carries none; only a recorded outcome carries what was observed;
   * the answer says recorded or refused, and a refusal carries a code.
 
 All values are SYNTHETIC.
@@ -97,11 +97,13 @@ class HeldDecision(unittest.TestCase):
         self.assertEqual(props, {"schema_version", "hold_version", "decision", "reason", "observed"})
         self.assertIs(SCHEMAS["console-held-decision.v1.json"]["additionalProperties"], False)
 
-    def test_a_reason_with_a_digit_run_is_refused_however_it_is_grouped(self):
+    def test_a_reason_with_a_digit_run_is_admitted_because_the_ops_store_masks_it(self):  # O9 (31 Dec 2026): masked by the standard redactor before it reaches the Record or the row; the token binds the words as typed
         for text in ("1234567890", "1234 5678 9", "12-34-56-78-9", "١٢٣٤٥"):
-            bad = valid(self.N, "refuse")
-            bad["reason"] = text
-            self.assertTrue(errors(self.N, bad), text)
+            ok = valid(self.N, "refuse")
+            ok["reason"] = text
+            self.assertEqual(errors(self.N, ok), [], text)
+        node = SCHEMAS["console-held-decision.v1.json"]["properties"]["reason"]["oneOf"][0]
+        self.assertNotIn("pattern", node)
 
     def test_the_reason_has_no_bound_in_the_contract_because_the_bound_is_the_enterprises(self):
         node = SCHEMAS["console-held-decision.v1.json"]["properties"]["reason"]["oneOf"][0]

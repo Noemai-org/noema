@@ -1118,12 +1118,13 @@ type RecordEventV6HoldDecisionRecordedPayload struct {
 	HoldVersion   RecordEventV6HoldVersion                          `json:"hold_version"`
 	Decision      RecordEventV6HoldDecisionRecordedPayloadDecision  `json:"decision"`
 	ReasonHash    CommonV3Hash                                      `json:"reason_hash"`
+	ReasonMasked  *string                                           `json:"reason_masked,omitempty"`
 	EvidenceHash  CommonV3Hash                                      `json:"evidence_hash"`
 	PolicyVersion string                                            `json:"policy_version"`
 	Observed      *RecordEventV6HoldDecisionRecordedPayloadObserved `json:"observed,omitempty"`
 }
 
-var RecordEventV6HoldDecisionRecordedPayloadShape = objectShape{name: "RecordEventV6HoldDecisionRecordedPayload", props: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "evidence_hash": true, "policy_version": true, "observed": true}, required: []string{"hold_ref", "hold_version", "decision", "reason_hash", "evidence_hash", "policy_version"}, nonNull: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "evidence_hash": true, "policy_version": true, "observed": true}, closed: true}
+var RecordEventV6HoldDecisionRecordedPayloadShape = objectShape{name: "RecordEventV6HoldDecisionRecordedPayload", props: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "reason_masked": true, "evidence_hash": true, "policy_version": true, "observed": true}, required: []string{"hold_ref", "hold_version", "decision", "reason_hash", "evidence_hash", "policy_version"}, nonNull: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "reason_masked": true, "evidence_hash": true, "policy_version": true, "observed": true}, closed: true}
 
 func (t *RecordEventV6HoldDecisionRecordedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV6HoldDecisionRecordedPayloadShape.check(b)

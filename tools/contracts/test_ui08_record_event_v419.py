@@ -24,7 +24,8 @@ TYPE = "HOLD_DECISION_RECORDED"
 PAYLOAD = "HoldDecisionRecordedPayload"
 VERSIONS = ("v4", "v5", "v6")
 H = "sha256:" + "ab" * 32
-GOOD = {"hold_ref": "hld_aa1", "hold_version": "v1_0123456789abcdef", "decision": "OVERRIDE", "reason_hash": H, "evidence_hash": H, "policy_version": "refunds@1.2"}
+GOOD = {"hold_ref": "hld_aa1", "hold_version": "v1_0123456789abcdef", "decision": "OVERRIDE", "reason_hash": H, "reason_masked": "Checked by hand.", "evidence_hash": H, "policy_version": "refunds@1.2"}
+REASON_CAP = 500  # O9: the Founder-approved cap of the operator's words, as the contract's outer bound; the enterprise's own cap is configuration and may be lower
 
 
 def defs(version):
@@ -61,16 +62,16 @@ class TheMinor(Held):
             for needle in ("Minor 4.19", "O9", TYPE, PAYLOAD):
                 with self.subTest(version=version, needle=needle):
                     self.assertIn(needle, text)
-            for needle in ("never a verdict", "a hash", "never the operator's words"):
+            for needle in ("never a verdict", "a hash", "never the unmasked words"):
                 with self.subTest(version=version, needle=needle):
                     self.assertIn(needle, defs(version)[PAYLOAD]["description"])
 
 
 class TheDefinition(Held):
-    def test_it_is_a_closed_object_with_six_required_members_and_one_optional(self):
+    def test_it_is_a_closed_object_with_six_required_members_and_two_optional(self):
         d = defs("v4")[PAYLOAD]
         self.assertEqual(d["type"], "object")
-        self.assertEqual(list(d["properties"]), ["hold_ref", "hold_version", "decision", "reason_hash", "evidence_hash", "policy_version", "observed"])
+        self.assertEqual(list(d["properties"]), ["hold_ref", "hold_version", "decision", "reason_hash", "reason_masked", "evidence_hash", "policy_version", "observed"])
         self.assertEqual(sorted(d["required"]), ["decision", "evidence_hash", "hold_ref", "hold_version", "policy_version", "reason_hash"])
         self.assertIs(d["additionalProperties"], False)
         for version in VERSIONS:
@@ -94,7 +95,7 @@ class TheDefinition(Held):
                 self.refused(dict(GOOD, decision="RECORD_OUTCOME", observed=seen))
         self.assertIn("never a verdict", defs("v4")[PAYLOAD]["description"])
 
-    def test_the_operators_words_are_a_hash_never_text(self):  # AGENT-13
+    def test_the_operators_words_are_a_hash_and_the_masked_text_and_no_other_member_carries_them(self):  # AGENT-13, O9: the Record alone proves who gave what reason
         for name in ("reason", "reason_text", "note", "comment", "text", "message", "operator", "approver", "principal_id", "tenant_id", "verdict", "allowed", "override_allowed"):
             with self.subTest(member=name):
                 self.refused(dict(GOOD, **{name: "synthetic"}))
@@ -102,6 +103,22 @@ class TheDefinition(Held):
             with self.subTest(value=value):
                 self.refused(dict(GOOD, reason_hash=value))
                 self.refused(dict(GOOD, evidence_hash=value))
+
+    def test_the_masked_words_are_text_within_the_cap_and_never_more(self):  # O9: masked by the standard redactor and capped; the hash is of the unmasked text
+        for value in ("Checked by hand.", "x", "é" * REASON_CAP, "x" * REASON_CAP, ""):  # empty only for a re-check: the writer's tests say so, a schema cannot
+            for version in VERSIONS:
+                with self.subTest(value=value[:10], version=version):
+                    self.assertEqual(self.errs(dict(GOOD, reason_masked=value), version), [])
+        for value in ("x" * (REASON_CAP + 1), None, 7, ["a"], {"a": 1}, True):
+            with self.subTest(value=str(value)[:10]):
+                self.refused(dict(GOOD, reason_masked=value))
+        self.assertEqual(defs("v4")[PAYLOAD]["properties"]["reason_masked"]["maxLength"], REASON_CAP)
+
+    def test_the_masked_words_are_optional_in_the_schema_so_the_change_is_additive(self):  # AGENT-15: the writer always writes them; the writer's tests, not a schema, say so
+        doc = {k: v for k, v in GOOD.items() if k != "reason_masked"}
+        for version in VERSIONS:
+            self.assertEqual(self.errs(doc, version), [])
+        self.assertNotIn("reason_masked", defs("v4")[PAYLOAD]["required"])
 
     def test_the_hold_and_its_version_are_of_their_own_shapes(self):
         for ref in ("", "hld_", "hld_a", "hof_aa1", "dec_aa1", "hld_" + "a" * 33, "HLD_aa1", None, 3):
