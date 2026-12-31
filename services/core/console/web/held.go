@@ -82,7 +82,7 @@ const (
 	noPermissionText  = "Your account does not hold the permission this control needs."
 	notOfferedText    = "This control is not available for this action."
 	unavailableText   = "Noema could not take this decision. Nothing was changed."
-	reasonRefusedText = "The reason was not accepted. Say why in your own words, in plain text without a long run of digits and within the length the enterprise allows. Nothing was changed."
+	reasonRefusedText = "The reason was not accepted. Say why in your own words, in plain text and within the length the enterprise allows. Nothing was changed."
 	maxDecided        = 4096
 )
 
@@ -228,9 +228,9 @@ func decodeHeld(b []byte) (heldBody, bool) {
 	return in, true
 }
 
-// reasonOK is the operator's own words: not blank, within the enterprise's bound, valid text with no control character and no run of five digits however grouped (AGENT-13).
+// reasonOK is the operator's own words: not blank, within the enterprise's bound, valid text with no control character. A run of digits is not refused (O9, 31 Dec 2026): the ops store masks the words before they reach the Record or the row, and the token binds the words as typed.
 func (h *handler) reasonOK(s string) bool {
-	if strings.TrimSpace(s) == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > h.c.HeldReasonMax || digitRun.MatchString(s) {
+	if strings.TrimSpace(s) == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > h.c.HeldReasonMax {
 		return false
 	}
 	return !strings.ContainsFunc(s, unicode.IsControl)

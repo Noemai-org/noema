@@ -411,14 +411,18 @@ func TestADecisionThatNamesATenantAPersonOrAnAllowedFlagIsRefusedBeforeAnySignIn
 	}
 }
 
-func TestAReasonThatIsEmptyTooLongOrHoldsADigitRunIsRefusedBeforeAnySignIn(t *testing.T) { // O9 mandatory reason; AGENT-13; AGENT-16
+func TestAReasonThatIsEmptyOrTooLongIsRefusedBeforeAnySignInAndADigitRunIsMasked(t *testing.T) { // O9 mandatory reason; AGENT-13; AGENT-16
 	f := newHeld()
 	r, ops := heldRig(t, f, 40)
 	b := r.browser()
 	b.signIn("holder")
-	for _, reason := range map[string]string{"blank": "   \t ", "too long": strings.Repeat("a", 41), "digits": "Account 1234 5678 9 is current.", "control": "bad\x00text", "newline run": "12\n34\n56\n78\n9"} {
+	for _, reason := range map[string]string{"blank": "   \t ", "too long": strings.Repeat("a", 41), "control": "bad\x00text"} {
 		raw := `{"schema_version":"1.0","hold_version":"` + heldVersion + `","decision":"REFUSE","reason":` + jsonString(reason) + `,"observed":null}`
 		refusedWith(t, startHeld(b, "inv_hold1", raw), "REASON_REFUSED")
+	}
+	// O9 (31 Dec 2026): a run of digits in the operator's words is no longer refused by the page: the ops store masks it before the words reach the Record, and the token binds the words as typed
+	if s := started(t, startHeld(b, "inv_hold1", heldBody("REFUSE", "Account 1234 5678 9 is current."))); s.Result != contracts.ConsoleHeldStartV1ResultREDIRECT {
+		t.Errorf("a reason with digits: %+v", s)
 	}
 	if res := startHeld(b, "inv_hold1", `{"schema_version":"1.0","hold_version":"`+heldVersion+`","decision":"REFUSE","reason":null,"observed":null}`); res.StatusCode == 200 {
 		t.Errorf("a missing reason: %s", res.Body)
