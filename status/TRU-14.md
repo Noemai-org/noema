@@ -262,3 +262,17 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
 - Do not touch: the signatures of the three functions without a new read.
+
+# Session 2026-12-31 14:30 WAT · TRU-14 (contract first: the HOLD reasons)
+
+## Session summary
+- What changed: a new `contracts/schemas/hold-reason.v1.json`, the closed list of the ten reasons a held action carries (the Founder's list, A2381), with fixtures, an inventory row and a migration note, and regenerated Go and Python models. No existing contract is edited; none reads the list yet.
+- Why: the Founder's order of 31 Dec to ship contract versions first so Trust, the console and the benchmark can build on one list.
+- Risks: a consumer must adopt it by its own new version (the decision record and the console contracts). None does here, so there is no behaviour change.
+- Tests added: `tools/contracts/test_hold_reason_v1.py` (REQ-TRU-010, REQ-STM-001): the exact ten words in order, a word outside is refused, no overlap with `enums.v6` core reasons, inventory note present. Red seen locally (18 errors before the schema existed), green after. Red not observed in CI (written and run locally first).
+- Mutant tried: renaming one word fails the exact-list test; adding `EVALUATION_FAILED` fails the overlap test.
+- Not done here: the capability-status field (pack contract), SECURITY_SIGNAL input, the hold ceiling pack field, and every Trust change that uses the list.
+
+## Pre-work for the next agent
+- Next: the capability-status field for CAPABILITY_NOT_ENABLED (pack contract bump); then the enums version for SECURITY_SIGNAL.
+- Do not touch: merged contract versions.
