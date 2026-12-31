@@ -16,14 +16,14 @@ COUNTS = "outcome-counts.md"
 
 class WiredOutcomeCountsTest(unittest.TestCase):
     def test_a_scoring_run_writes_the_counts_with_each_outcome_kept_apart(self) -> None:
-        """The fixture has two ESCALATE, two CLARIFY and two ALLOW with a target: three counts of two, refusal and error zero."""
+        """The fixture has two ESCALATE, two CLARIFY and two ALLOW with a target: three counts of two, REFUSE and error zero."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_tree(root)
             code, printed = run_cli(root, root / "out")
             self.assertEqual(0, code)
             counts = (root / "out" / COUNTS).read_text(encoding="utf-8")
-            for line in ("- autonomous_resolution: 2", "- clarification: 2", "- refusal: 0", "- handoff: 2", "- error: 0"):
+            for line in ("- execute: 2", "- hold: 2", "- refuse: 0", "- handoff: 2", "- error: 0"):
                 self.assertIn(line, counts)
             self.assertIn(f"Outcome counts: wrote {root / 'out' / COUNTS}", printed)
 
@@ -38,8 +38,8 @@ class WiredOutcomeCountsTest(unittest.TestCase):
             write_tree(root, turn)
             run_cli(root, root / "out")
             counts = (root / "out" / COUNTS).read_text(encoding="utf-8")
-            self.assertIn("- autonomous_resolution: 0", counts)
-            self.assertIn("- refusal: 2", counts)
+            self.assertIn("- execute: 0", counts)
+            self.assertIn("- refuse: 2", counts)
 
     def test_a_result_that_fits_no_outcome_exits_two_and_writes_nothing_never_a_zero_report(self) -> None:
         def odd(results: list[dict[str, Any]]) -> None:
@@ -59,7 +59,7 @@ class WiredOutcomeCountsTest(unittest.TestCase):
             (root / "results" / "BROKEN.json").write_text("{not json")
             code, printed = run_cli(root, root / "out")
             self.assertEqual(2, code)
-            self.assertNotIn("autonomous_resolution", printed)
+            self.assertNotIn("execute", printed)
             self.assertFalse((root / "out" / COUNTS).exists())
 
     def test_a_rehearsal_writes_no_counts_because_a_rehearsal_is_not_evidence(self) -> None:
