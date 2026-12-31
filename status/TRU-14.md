@@ -262,3 +262,15 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
 - Do not touch: the signatures of the three functions without a new read.
+
+# Session 2026-12-31 17:00 WAT · TRU-14 (enums.v7: CAPABILITY_NOT_ENABLED and SECURITY_SIGNAL)
+
+## Session summary
+- What changed: new `contracts/schemas/enums.v7.json`, enums.v6 plus two core reason codes at the end of `CoreReasonCode`: `CAPABILITY_NOT_ENABLED` (the HANDOFF reason, A2410) and `SECURITY_SIGNAL` (A2381; proven REFUSE, unresolved HOLD). Fixtures, inventory row and migration note, `state-registry.md` (the enum-drift check), `legacy-versions.json` and `LEGACY.md` (v6 is excused, not legacy), regenerated Go and Python models and the shape-refusal table. The two older "newest enums" assertions (`test_a2285`, `test_a2315`) now name v7: the same check, moved to the new newest; no assertion was removed.
+- Why: Founder ruling 14 (31 Dec 2026): CAPABILITY_NOT_ENABLED is read from the tenant's existing capability-mode record, so there is no `capability-descriptor.v4` and no `pack.v4`.
+- Tests: `tools/contracts/test_enums_v7.py` (REQ-TRU-010, REQ-TRU-001): v7 is v6 plus exactly the two words, v6 pinned by hash, v6 refuses them, v7 refuses other words, inventory note. Red first (5 failures before the schema), green after. Hand mutants run, each fails: a renamed word; an extra value in another list. The whole `tools/contracts` suite passes (1199 tests, 1 skipped), `validate.py` clean, codegen `--check` clean.
+- Not done: no contract reads v7. `decision-record.v5` (so Trust can write the two words) is the next PR, then the Trust change that reads the tenant's capability-mode record (an OFF or not-enabled mode becomes ESCALATE with CAPABILITY_NOT_ENABLED; existing tests that assert REJECT for that case change deliberately, test first). The "at most one value added to the tenant mode" is not needed yet: the existing OFF mode is read; I add a value only if a test shows OFF cannot say "not enabled".
+
+## Pre-work for the next agent
+- Next: decision-record.v5 reading enums.v7 (copy the pattern of d3a778e64); then the Trust gate.
+- Do not touch: enums.v1 to v6 (pinned).

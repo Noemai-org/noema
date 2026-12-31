@@ -106,3 +106,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 ## Excused: `enums.v5.json` (OUT-04, A2315)
 
 `enums.v6` is v5 plus one core reason code, `EVALUATION_FAILED`. Every list and value of v5 stays correct, and only the Decision Record reads v6 (`decision-record.v4`; v2 and v3 are not edited); no Record event payload carries the new code, because a failed evaluation applies no rule and writes no POLICY_EVALUATED. It becomes legacy when a ruling moves the other contracts to v6.
+
+## Excused: `enums.v6.json` (TRU-14, A2381, A2410)
+
+`enums.v7` is v6 plus two core reason codes, `CAPABILITY_NOT_ENABLED` and `SECURITY_SIGNAL`. Every list and value of v6 stays correct, and no contract reads v7 yet: the Decision Record adopts it by its own new version. v6 becomes legacy when a ruling moves the other contracts to v7.
