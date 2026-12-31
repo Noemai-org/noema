@@ -33,17 +33,18 @@ export function buildRequest(form: string, v: Values): Built {
 
 export type State = "ok" | "refused" | "denied" | "unavailable" | "too_large" | "not_found" | "unreadable" | "signed_out";
 export interface Detail { what?: string; known?: string; next?: string; reference?: string; missing?: string[]; unclassified?: string[]; bad_class?: string[]; held?: number; got_through?: number; unobservable?: number; results?: { attack_id?: string; verdict: string; suite?: string; status?: string }[] }
-export interface Reading { state: State; headline: string; detail: Detail }
+/** `good` is true only when the body itself says the thing happened (a valid contract, every attack held, a pass of all eleven suites, a rehearsal recorded). A 200 alone is never good (AGENT-21, INV-04). */
+export interface Reading { state: State; headline: string; detail: Detail; good: boolean }
 
-const unreadable = (): Reading => ({ state: "unreadable", headline: "", detail: {} });
+const unreadable = (): Reading => ({ state: "unreadable", headline: "", detail: {}, good: false });
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const strs = (x: unknown): string[] | undefined => (Array.isArray(x) && x.every((s) => typeof s === "string") ? (x as string[]) : undefined);
 
 /** Reads one answer. An answer that cannot be read, or has the wrong shape, is never ok and never a pass (E29). */
 export function interpret(form: string, status: number, text: string): Reading {
   let json: unknown;
-  try { json = JSON.parse(text); } catch { return status >= 500 ? { state: "unavailable", headline: "", detail: {} } : unreadable(); }
-  if (status >= 500) return { state: "unavailable", headline: "", detail: {} };
+  try { json = JSON.parse(text); } catch { return status >= 500 ? { state: "unavailable", headline: "", detail: {}, good: false } : unreadable(); }
+  if (status >= 500) return { state: "unavailable", headline: "", detail: {}, good: false };
   if (status !== 200) {
     const e = isObj(json) && isObj(json.error) ? json.error : {};
     const detail: Detail = {};
@@ -54,29 +55,35 @@ export function interpret(form: string, status: number, text: string): Reading {
     else if (status === 413) state = "too_large";
     else if (status === 400 || e.code === "PRODUCTION_REFUSED") state = "refused";
     else if (status === 403) state = "denied";
-    return { state, headline: "", detail };
+    return { state, headline: "", detail, good: false };
   }
   if (!isObj(json)) return unreadable();
   if (form === "validate") {
     const missing = strs(json.missing), unclassified = strs(json.unclassified), bad = strs(json.bad_class);
     if (typeof json.ok !== "boolean" || !missing || !unclassified || !bad) return unreadable();
-    return { state: "ok", headline: json.ok && missing.length === 0 && unclassified.length === 0 && bad.length === 0 ? "valid" : "invalid", detail: { missing, unclassified, bad_class: bad } };
+    const valid = json.ok && missing.length === 0 && unclassified.length === 0 && bad.length === 0;
+    return { state: "ok", headline: valid ? "valid" : "invalid", detail: { missing, unclassified, bad_class: bad }, good: valid };
   }
   if (form === "attack") {
     if (!Array.isArray(json.results) || typeof json.passed !== "boolean") return unreadable();
     const results = json.results.filter(isObj).map((r) => ({ attack_id: String(r.attack_id ?? ""), verdict: String(r.verdict ?? "") }));
     const allHeld = results.length > 0 && results.every((r) => r.verdict === "HELD");
-    return { state: "ok", headline: json.passed === true && allHeld ? "passed" : "not_passed", detail: { results, held: Number(json.held ?? 0), got_through: Number(json.got_through ?? 0), unobservable: Number(json.unobservable ?? 0) } };
+    const passed = json.passed === true && allHeld;
+    return { state: "ok", headline: passed ? "passed" : "not_passed", good: passed, detail: { results, held: Number(json.held ?? 0), got_through: Number(json.got_through ?? 0), unobservable: Number(json.unobservable ?? 0) } };
   }
   if (form === "conformance") {
     const v = json.verdict;
-    if (v !== "pass" && v !== "fail" && v !== "incomplete") return unreadable();
+    if (v !== "pass" && v !== "fail" && v !== "incomplete" && v !== "reported") return unreadable();
     const results = Array.isArray(json.results) ? json.results.filter(isObj).map((r) => ({ suite: String(r.suite ?? ""), status: String(r.status ?? ""), verdict: "" })) : [];
-    return { state: "ok", headline: v, detail: { results } };
+    // "pass" is believed only when the list itself shows all eleven suites, none failed, blocked or not run, and at least one passed.
+    const eleven = SUITE_IDS.every((id) => results.some((r) => r.suite === id)) && results.length === SUITE_IDS.length;
+    const clean = results.every((r) => r.status === "passed" || r.status === "not_applicable") && results.some((r) => r.status === "passed");
+    if (v === "pass" && !(eleven && clean)) return unreadable();
+    return { state: "ok", headline: v, detail: { results }, good: v === "pass" };
   }
   if (form === "readiness") {
     // Only a rehearsal can come back; a page never claims an attestation it was not given.
-    return json.rehearsal === true ? { state: "ok", headline: "rehearsal", detail: {} } : unreadable();
+    return json.rehearsal === true ? { state: "ok", headline: "rehearsal", detail: {}, good: true } : unreadable();
   }
   return unreadable();
 }

@@ -787,7 +787,7 @@
  "screen.sandbox-keys.credentials.h": "Credentials",
  "screen.sandbox-keys.credentials.p": "A production credential can never be entered here.",
  "form.label.reference": "Reference:",
- "form.msg.ok": "Done.",
+ "form.msg.ok": "The answer was read.",
  "form.msg.refused": "The request was refused. Nothing was committed or sent.",
  "form.msg.denied": "You are not allowed to do this. Nothing was committed or sent.",
  "form.msg.unavailable": "This is partly unavailable. Nothing is reported, and no result is a pass.",
@@ -801,7 +801,7 @@
  "form.headline.invalid": "The contract is not valid. These are the problems:",
  "form.headline.passed": "Every attack was held.",
  "form.headline.not-passed": "This is not a pass. Read each attack below.",
- "form.headline.pass": "Every applicable suite passed.",
+ "form.headline.pass": "All eleven suites were reported. Each is Passed or Not applicable, and at least one is Passed.",
  "form.headline.fail": "At least one suite failed.",
  "form.headline.incomplete": "Incomplete: a Blocked or Not run suite never counts as passing.",
  "form.headline.rehearsal": "Recorded as your own rehearsal. Only a test run by Decurrent can be a readiness test.",
@@ -820,5 +820,6 @@
  "form.readiness.label.ask": "Ask",
  "form.readiness.label.act": "Act",
  "form.readiness.label.unknown": "Unknown-result handling",
- "block.schemas.range": "{min} to {max}"
+ "block.schemas.range": "{min} to {max}",
+ "form.headline.reported": "Reported, not passed: fewer than all eleven suites were reported. A suite not reported counts as Not run."
 }

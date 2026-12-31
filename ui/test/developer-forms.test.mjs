@@ -54,7 +54,7 @@ test("buildRequest: empty input sends nothing; good input builds exactly the bod
 const EXPECT = {
   "validate-ok": ["ok", "valid"], "validate-missing-section": ["ok", "invalid"], "validate-refused": ["refused", ""], "validate-too-large": ["too_large", ""], "validate-signed-out": ["signed_out", ""],
   "attack-passed": ["ok", "passed"], "attack-unobservable": ["ok", "not_passed"], "attack-production-refused": ["refused", ""], "attack-not-found": ["not_found", ""], "attack-runner-unavailable": ["unavailable", ""],
-  "conformance-incomplete": ["ok", "incomplete"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""],
+  "conformance-reported": ["ok", "reported"], "conformance-incomplete": ["ok", "incomplete"], "conformance-pass": ["ok", "pass"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""],
 };
 test("interpret reads every real answer to the right state and headline", () => {
   assert.equal(Object.keys(EXPECT).length, fixtures.length, "every fixture is covered");
@@ -103,4 +103,18 @@ test("the suite ids are the ones the Go package names, in the same order", () =>
   const go = readFileSync("../services/core/sandbox/conformance.go", "utf8");
   const list = go.match(/func Suites\(\) \[\]string \{\s*return \[\]string\{([^}]*)\}/)[1].match(/"([a-z_]+)"/g).map((s) => s.slice(1, -1));
   assert.deepEqual([...SUITE_IDS], list);
+});
+
+test("a 200 is never a good state: good is true only when the body itself says it happened (AGENT-21, INV-04)", () => {
+  const good = {};
+  for (const f of fixtures) good[f.name] = interpret(f.form, f.status, JSON.stringify(f.response)).good;
+  assert.deepEqual(Object.entries(good).filter(([, g]) => g).map(([n]) => n).sort(), ["attack-passed", "conformance-pass", "readiness-rehearsal", "validate-ok"]);
+  assert.equal(interpret("conformance", 200, JSON.stringify({ verdict: "reported", results: [] })).good, false);
+  assert.equal(interpret("validate", 200, JSON.stringify({ ok: false, missing: ["a"], unclassified: [], bad_class: [] })).good, false);
+});
+
+test("a conformance 'pass' that the list does not show is unreadable, never a pass", () => {
+  assert.equal(interpret("conformance", 200, JSON.stringify({ verdict: "pass", results: [{ suite: "schema", status: "passed" }] })).state, "unreadable");
+  const ten = SUITE_IDS.slice(0, 10).map((suite) => ({ suite, status: "passed" })).concat([{ suite: SUITE_IDS[10], status: "not_run" }]);
+  assert.equal(interpret("conformance", 200, JSON.stringify({ verdict: "pass", results: ten })).state, "unreadable");
 });
