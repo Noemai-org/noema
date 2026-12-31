@@ -138,10 +138,12 @@ func TestTheBoundOfTheReasonHasNoDefault(t *testing.T) { // AGENT-16
 	if err := held.CheckReason("Plain words.", -1); !errors.Is(err, held.ErrConfig) {
 		t.Errorf("a negative bound: %v", err)
 	}
-	if err := held.CheckReason("12345678", 10); !errors.Is(err, held.ErrReason) {
-		t.Errorf("a run of digits: %v", err)
+	for _, s := range []string{"12345678", "1 2 3 4 5", "12-34-5", "1.2.3.4.5"} { // O9: a run of digits is masked by the store, not refused here
+		if err := held.CheckReason(s, 10); err != nil {
+			t.Errorf("%q: %v", s, err)
+		}
 	}
-	for _, s := range []string{"1 2 3 4 5", "12-34-5", "1.2.3.4.5", "a\x00b", strings.Repeat("a", 12), "bad \xff"} {
+	for _, s := range []string{"a\x00b", strings.Repeat("a", 12), "bad \xff"} {
 		if err := held.CheckReason(s, 10); !errors.Is(err, held.ErrReason) {
 			t.Errorf("%q: %v", s, err)
 		}

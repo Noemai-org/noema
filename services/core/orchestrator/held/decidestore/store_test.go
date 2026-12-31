@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/held"
 	"github.com/Noemai-org/noema/services/core/trust/held/heldstore"
@@ -77,7 +79,7 @@ func newWorld(t *testing.T) *world {
 	clk := clock.NewManual(time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC))
 	w := &world{t: t, admin: admin, clk: clk, ids: &failingIDs{inner: ids.New(clk, nil)}, adm: map[string]*pgxpool.Pool{}, trustRW: map[string]*pgxpool.Pool{}}
 	app := &chain.Appender{Clock: clk, IDs: w.ids, Signers: recordsig.All(t, admin, "decidestore", nil)}
-	w.store = &decidestore.Store{Appender: app, Clock: clk, ReasonMax: reasonMax}
+	w.store = &decidestore.Store{Appender: app, Clock: clk, ReasonMax: reasonMax, Mask: redaction.New().MaskIdentifiers}
 	for _, id := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
 			t.Fatal(err)
@@ -184,6 +186,41 @@ func TestAnOverrideIsOnTheRecordFirstWithAHashAndNeverTheWords(t *testing.T) { /
 	}
 }
 
+func TestADecisionTheRecordCarriesTheMaskedWordsAndTheHashOfTheUnmaskedOnes(t *testing.T) { // O9 (31 Dec 2026): the Record alone proves who gave what reason
+	w := newWorld(t)
+	v := w.hold(tenantA, "one", held.NotSent, nil)
+	typed := "Card 4111 1111 1111 1111 was checked by hand."
+	r := req(held.Override, v)
+	r.Reason = typed
+	res, err := w.decide(tenantA, opOne, "one", r)
+	if err != nil {
+		t.Fatalf("a reason with a card number is masked, not refused: %v", err)
+	}
+	var payload, stored string
+	if err := w.admin.QueryRow(ctx(t), `SELECT payload::text FROM record_event WHERE event_id = $1`, res.EventID).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.admin.QueryRow(ctx(t), `SELECT reason FROM held_decision WHERE event_id = $1`, res.EventID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(typed))
+	masked := redaction.New().MaskIdentifiers(typed)
+	var p map[string]any
+	if err := json.Unmarshal([]byte(payload), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p["reason_masked"] != masked || p["reason_hash"] != "sha256:"+hex.EncodeToString(sum[:]) || stored != masked {
+		t.Errorf("payload %v, stored %q, want masked %q and the hash of the typed words", p, stored, masked)
+	}
+	if strings.Contains(payload, "4111 1111") || strings.Contains(stored, "4111 1111") || masked == typed || !strings.Contains(masked, "1111") {
+		t.Errorf("the typed digits reached the Record or the row: %s / %s", payload, stored)
+	}
+	again := req(held.Recheck, v)
+	if _, err := w.decide(tenantA, opOne, "one", again); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAnUnknownResultNeverTakesAnOverrideOrARefusalAndTakesARecheckAgain(t *testing.T) { // INV-07
 	w := newWorld(t)
 	v := w.hold(tenantA, "one", held.SentResultUnknown, nil)
@@ -278,10 +315,10 @@ func TestAnOverrideNeedsTheHoldToOfferItAndARefusalIsAlwaysOpen(t *testing.T) { 
 	}
 }
 
-func TestTheWordsAreHeldToTheBoundAndTheDigitRuleAndAnUnsetBoundRefuses(t *testing.T) { // AGENT-13, AGENT-16
+func TestTheWordsAreHeldToTheBoundAndAnUnsetBoundOrMaskRefuses(t *testing.T) { // AGENT-13, AGENT-16
 	w := newWorld(t)
 	v := w.hold(tenantA, "one", held.NotSent, nil)
-	for name, s := range map[string]string{"a card number": "Card 4111 1111 1111 1111 was checked", "too long": strings.Repeat("a", reasonMax+1), "blank": "  ", "a control character": "bad\x07words"} {
+	for name, s := range map[string]string{"too long": strings.Repeat("a", reasonMax+1), "blank": "  ", "a control character": "bad\x07words"} {
 		r := req(held.Override, v)
 		r.Reason = s
 		if _, err := w.decide(tenantA, opOne, "one", r); !errors.Is(err, held.ErrReason) {
@@ -293,6 +330,18 @@ func TestTheWordsAreHeldToTheBoundAndTheDigitRuleAndAnUnsetBoundRefuses(t *testi
 		t.Errorf("an unset bound: %v", err)
 	}
 	w.store.ReasonMax = reasonMax
+	mask := w.store.Mask
+	w.store.Mask = nil // no masker is no decision: a person's words never go to the Record unmasked (O9)
+	if _, err := w.decide(tenantA, opOne, "one", req(held.Override, v)); !errors.Is(err, held.ErrConfig) {
+		t.Errorf("no masker: %v", err)
+	}
+	w.store.Mask = func(s string) string { return s } // a masker that leaves a run of digits is refused, never stored
+	r := req(held.Override, v)
+	r.Reason = "Card 4111 1111 1111 1111 was checked"
+	if _, err := w.decide(tenantA, opOne, "one", r); !errors.Is(err, held.ErrReason) {
+		t.Errorf("a masker that left the digits: %v", err)
+	}
+	w.store.Mask = mask
 	if w.events(tenantA) != 0 {
 		t.Error("a refused decision wrote an event")
 	}
@@ -338,7 +387,7 @@ func TestTheDatabaseRefusesWhatTheStoreWouldNotWrite(t *testing.T) {
 	forge := func(decision, hash string) error {
 		return w.tx(w.adm[tenantA], func(tx pgx.Tx) error {
 			ev, err := app.Append(ctx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: "corr_one", WrittenBy: "admin", Actor: opOne, EventType: "HOLD_DECISION_RECORDED", SchemaVersion: "4.19", ObjectRef: "hld_one",
-				Payload: map[string]any{"hold_ref": "hld_one", "hold_version": v, "decision": decision, "reason_hash": hash, "evidence_hash": evidence, "policy_version": "synth_policy@1.0"}})
+				Payload: map[string]any{"hold_ref": "hld_one", "hold_version": v, "decision": decision, "reason_hash": hash, "reason_masked": words, "evidence_hash": evidence, "policy_version": "synth_policy@1.0"}})
 			if err != nil {
 				return err
 			}
@@ -353,7 +402,7 @@ func TestTheDatabaseRefusesWhatTheStoreWouldNotWrite(t *testing.T) {
 		t.Error("the database stored a recorded outcome with no attestation")
 	}
 	if err := forge("RECHECK", "sha256:"+strings.Repeat("00", 32)); err == nil {
-		t.Error("the database stored a decision whose words do not match their hash")
+		t.Error("the database stored a decision whose words are not the ones the event carries")
 	}
 	if w.rows(tenantA) != 0 {
 		t.Errorf("%d rows after three forgeries", w.rows(tenantA))
@@ -378,7 +427,7 @@ func TestTheDatabaseHoldsEveryRuleItselfWhateverTheWriter(t *testing.T) {
 		w.clk.Advance(f.at) // time only moves forward: the case that needs a later time is the last
 		return w.tx(w.adm[tenantA], func(tx pgx.Tx) error {
 			ev, err := app.Append(ctx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: "corr_" + f.suffix, WrittenBy: "admin", Actor: f.operator, EventType: "HOLD_DECISION_RECORDED", SchemaVersion: "4.19", ObjectRef: "hld_" + f.suffix,
-				Payload: map[string]any{"hold_ref": "hld_" + f.suffix, "hold_version": v, "decision": f.decision, "reason_hash": "sha256:" + hex.EncodeToString(sum[:]), "evidence_hash": evidence, "policy_version": "synth_policy@1.0"}})
+				Payload: map[string]any{"hold_ref": "hld_" + f.suffix, "hold_version": v, "decision": f.decision, "reason_hash": "sha256:" + hex.EncodeToString(sum[:]), "reason_masked": f.hashOf, "evidence_hash": evidence, "policy_version": "synth_policy@1.0"}})
 			if err != nil {
 				return err
 			}
@@ -389,9 +438,9 @@ func TestTheDatabaseHoldsEveryRuleItselfWhateverTheWriter(t *testing.T) {
 	w.hold(tenantA, "one", held.NotSent, nil)
 	w.hold(tenantA, "two", held.NotSent, func(h *held.Hold) { h.OverrideDisabledReason = "This action is prohibited by policy." })
 	for name, f := range map[string]forged{
-		"words that are not the ones hashed":  {"one", opOne, "REFUSE", words, "Other words entirely.", 0},
-		"the person who asked for it":         {"one", "operator:usr_requester", "REFUSE", words, words, 0},
-		"an override the hold does not offer": {"two", opOne, "OVERRIDE", words, words, 0},
+		"words that are not the ones the event carries": {"one", opOne, "REFUSE", words, "Other words entirely.", 0},
+		"the person who asked for it":                   {"one", "operator:usr_requester", "REFUSE", words, words, 0},
+		"an override the hold does not offer":           {"two", opOne, "OVERRIDE", words, words, 0},
 	} {
 		if err := forge(f); err == nil {
 			t.Errorf("%s: the database stored it", name)
