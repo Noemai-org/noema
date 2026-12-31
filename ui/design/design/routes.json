@@ -5107,7 +5107,7 @@
     },
     {
      "id": "console-stop--settled",
-     "name": "Settled, one held",
+     "name": "Settled (1 held)",
      "url": "/console/stop?show=settled",
      "page": "design/pages/console-stop--settled.html",
      "parts": [

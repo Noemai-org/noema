@@ -13,7 +13,8 @@
     "compare": "node tools/compare.mjs",
     "fit": "node tools/fit.mjs",
     "copy": "node tools/copy.mjs",
-    "check": "npm run types && npm run words -- built && npm run compare -- built"
+    "check": "npm run types && npm run test --silent && npm run words -- built && npm run compare -- built",
+    "test": "node --test tools/design.test.mjs"
   },
   "dependencies": {
     "react": "19.3.1",
