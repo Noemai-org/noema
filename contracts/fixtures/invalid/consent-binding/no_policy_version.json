@@ -1,0 +1,10 @@
+{
+  "agent_key_thumbprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "deployment_ref": "work.deployment:D1",
+  "person_ref": "work.customer:C1",
+  "tenant_ref": "work.tenant:T1",
+  "scopes": [
+    "orders.read"
+  ],
+  "binding_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

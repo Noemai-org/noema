@@ -1166,3 +1166,13 @@ Five new contracts at major 1. They edit no existing schema; they stack on the f
 - **agent-connection-control.v1** is pause, resume, Always ask me or disconnect; only `resume` carries a fresh sign-in proof reference, bound to that one action.
 - **Migration note (AGENT-15).** None: new contracts at major 1. They reference `common.v3`, not a legacy version. Fixtures: `fixtures/{valid,invalid}/` of each name. Regenerated: the Go and Pydantic models, the registry and `tools/codegen/shape_refusals.json`.
 - **Not in this change.** The routes, the Record event of a connection, and the two open points (the subject-to-record mapping and reconnecting after a key change), which are [OPEN] entries in `docs`.
+
+## connection-invitation-request.v1, connection-invitation.v1, consent-binding.v1, agent-connection-record.v1 and connection-event-payload.v1: the v3.4 connect flow (PGE-02; REQ-PGE-003; design v3.4 sections 8.3A to 8.3D)
+
+- **connection-invitation-request.v1** is the operator's body. `bound` names one customer record; `open` names only the enterprise. No handle and no default expiry: the lifetime is a Founder value (design v3.4 section 15).
+- **connection-invitation.v1** stores the link's handle only as a SHA-256 digest. It is `consumed` only with the connection that consumed it, so a GET never spends it. Revoking after use does not disconnect the agent.
+- **consent-binding.v1** is what one consent is bound to: the agent's key thumbprint, deployment, person, enterprise, scopes and policy version, with the digest of them. Any change voids the consent.
+- **agent-connection-record.v1** is one row of Agents, Personal. There is no pairing code, ticket or user-code member. `incomplete` is an explicit unfinished state.
+- **connection-event-payload.v1** is the payload of a connection Record event. A failure carries a fixed reason label, never agent text. Registering the event types in `record-event-versions.json` is a separate record-event version change.
+- **Migration note (AGENT-15):** all five are new at major 1; no existing contract changes. Nothing in them names the sign-in protocol library, and no Trust, Execution or Outcome package reads them yet.
+

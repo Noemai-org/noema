@@ -20,3 +20,54 @@ Overlap: only noema#2091 (same contracts folder, different files). Stacked on it
 ## Pre-work for the next agent
 - Exact next step: the routes under the person origin, test first; the session supplies identity only (INV-12).
 - Do not touch: `confirmation-answer.v1`, `approval-packet*`.
+
+# Session 2026-12-31 18:00 WAT · PGE-02 (design v3.4: the connect flow)
+
+## Audit (AGENTS 3a, 3b)
+
+| Needed (design v3.4 §8.3 to §8.3D) | What `main` has | Missing |
+|---|---|---|
+| Connection invitation (bound/open), opaque handle stored hashed | nothing | contracts here (`connection-invitation-request.v1`, `connection-invitation.v1`); store and routes later |
+| Consent bound to key, deployment, person, enterprise, scope, policy version | nothing | `consent-binding.v1` here |
+| Pairing-free connection record for the operator list | nothing | `agent-connection-record.v1` here |
+| Connection Record events | no event type | `connection-event-payload.v1` here; the event types themselves are a record-event version change (separate PR) |
+| Connection rules (pause, resume, narrow, Always ask me, disconnect, key change) | [noema#2098](https://github.com/Noemai-org/noema/pull/2098), open | stacked below this PR |
+| Authorization server, discovery, client metadata check, PAR, DPoP, session header | nothing | not built; see the spike result |
+| Device Sign-In behind a tenant switch | nothing | not built |
+| Identity from the session only (INV-12) | exists for the console | the person origin routes |
+
+Overlaps (3b): contracts INVENTORY and README are also touched by [noema#2091](https://github.com/Noemai-org/noema/pull/2091) and [noema#2096](https://github.com/Noemai-org/noema/pull/2096); this PR is stacked on #2096 (which merges #2091), so there is no conflict.
+
+## A2305, quoted (docs `DEC-2026-12-28-rulings-a2297-a2332.md`)
+
+> The console's approval token. It comes from the enterprise's identity provider, not from Trust. Noema is not an identity provider. Approving means a fresh step-up sign-in at the enterprise's provider, which is synthetic-idp on the bench. The resulting token is bound to the evidence packet's hash, and Trust only verifies it. IO builds the console's step-up redirect and that binding. The core's edge doesn't accept the provider's ID token as a session. Platform signing-key states may show in every tenant's console: identity, state, age and counts only, never key material.
+
+I do not rule on it. Read against design v3.4 §8.3B, the two point the same way for the enterprise's login (Noema never holds a password), but v3.4 adds a Noema-operated authorization server that issues **agent** tokens in Mode 1. A2305 says Noema "is not an identity provider" and the core's edge does not accept an ID token as a session. The Steward should record whether the Mode 1 agent-token issuer is a confirmation or an amendment of A2305. Building meanwhile on the safer reading: the server issues only agent tokens, never a person session, and no Trust code accepts its tokens until the signing identity is committed.
+
+## Conformance spike (Poppy 1.0 spec text read, not yet run)
+
+Source: the published 1.0 spec, `content/versions/1.0/spec.mdx` of the protocol's repository (fetched as text; not a running server). The checks below are what the spec requires and the test that will prove each; none has run yet. No Poppy type is in any contract.
+
+| Check | What the 1.0 spec says | Fit with v3.4 |
+|---|---|---|
+| Discovery | `/.well-known/poppy.json` over HTTPS; `organization.domain` must equal the serving host; the issuer's `protected_resources` must list that domain; scopes as `auth.scopes` with `scope_hints` | Fits §8.3B. Generated from the pack as data. |
+| Client metadata document | `client_id` is the HTTPS URL it is fetched from; `jwks_uri` and non-loopback `redirect_uris` on the same domain | Fits. A valid document proves domain control only (§8.3B). |
+| Key rotation | delegated keys, signed by a key in `jwks_uri` | Fits §8.3C.4: a rotation verified by the old key keeps the connection. |
+| Direct Sign-In | code grant with PKCE S256; `iss` on the redirect (RFC 9207); `prompt=consent` unless the redirect lands on the opening device | Fits. |
+| PAR | optional in Poppy (`require_pushed_authorization_requests` is the company's choice) | Fits: Noema sets it to true. |
+| Token key binding | DPoP is "if the agent sends proofs"; the spec's own text says a Poppy agent MAY send them | **Differs from v3.4**, which requires a key-bound token. Noema's server will refuse a token request without a DPoP proof; an agent that cannot send one cannot connect. Recorded as [OPEN] below. |
+| Client assertion | `private_key_jwt`; `aud` is the issuer only; `exp` within 5 minutes; ES256 and PS384 | Fits; a Noema server must accept both. |
+| Signed session header | the `Poppy-Session` header, a JWT signed by a delegated key; a company verifies it against the token | Fits §8.3B "must agree"; to be proved by test. |
+| Replay and wrong agent | code is one-time and bound to the client | Fits E54. |
+| Mediated Sign-In, Operations, Browser Control | extensions; the company chooses | Fits §8.3B: absent from the generated file. |
+
+Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4. This is an [OPEN] entry, not a silent change; the safer default (required) stands.
+
+## Tests and status of this slice
+- Contracts only: 5 schemas, 20 fixtures, validator all PASS, 1194 contract tests OK, `go build` OK.
+- Not built: Mode 1 server, Mode 2 validation, consent screen, login-to-record, invitation handling, Record-first activation, operator list, Device Sign-In switch, E50 to E57. The red tests for these need CI as the runner.
+
+## Pre-work for the next agent
+- Exact next step: the adapter interface (one Noema interface; the Poppy library behind `adapters/`), then the invitation store and migration, then the routes.
+- Open questions (owner): A2305 confirm or amend (Steward); the Founder values table (HO to post); one [OPEN] each for an OAuth library, a JWT library, DPoP and client-metadata checks.
+- Do not touch: Trust, Execution, Outcome imports of the adapter.

@@ -1,0 +1,6 @@
+{
+  "failed_without_reason.json": "required",
+  "reason_on_success.json": "not",
+  "free_text_reason.json": "enum",
+  "unknown_event.json": "enum"
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/connection-invitation-request.v1.json",
+  "title": "Connection invitation request",
+  "description": "PGE-02 (REQ-PGE-003; design v3.4 section 8.3A item 2): the operator's body to create an invitation. Closed. `bound` names one customer record (`customer_ref` required); `open` names only the enterprise (`customer_ref` forbidden). The tenant and operator come from the session. Noema sends nothing: the enterprise sends the link from its own system (8.3A). `expires_at` is chosen by the operator inside the tenant's configured bound; no default is carried (AGENT-16).",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "kind": {
+      "enum": [
+        "bound",
+        "open"
+      ]
+    },
+    "customer_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "request_id",
+    "kind",
+    "expires_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "bound"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "customer_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "customer_ref"
+          ]
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}
