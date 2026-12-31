@@ -314,7 +314,9 @@ class TheDefinitionsCarryNoFreeTextAndNoIndustryTerm(unittest.TestCase):
         for name in ALL_NEW:
             with self.subTest(name):
                 self.assertEqual([p for p in strings(defs()[name], name) if p not in exempt], [])
-        self.assertEqual(sorted(p for name in ALL_NEW for p in strings(defs()[name], name) if p in exempt), sorted(exempt))
+        # the exception is the one member, and it is not free: it carries the digit-run pattern of the overlay's answer (carry-over item 3), which is why the walk above no longer meets it as bare text
+        self.assertIn("pattern", defs()["HoldDecisionRecordedPayload"]["properties"]["reason_masked"])
+        self.assertEqual(sorted(p for name in ALL_NEW for p in strings(defs()[name], name) if p in exempt), [])
 
     def test_the_new_definitions_name_no_industry_term_no_pack_id_and_no_currency(self):  # INV-14, A1050
         for name in ALL_NEW:
