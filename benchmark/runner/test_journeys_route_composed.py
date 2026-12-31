@@ -70,6 +70,7 @@ class JourneysRouteIsComposed(unittest.TestCase):
     def test_the_stack_the_journeys_mode_starts_has_the_proxy_overlay(self) -> None:
         overlay = re.search(r"(?m)^\s+BENCH_OVERLAY:\s*(.*)$", WORKFLOW)
         self.assertIsNotNone(overlay, "the workflow names no BENCH_OVERLAY")
+        assert overlay is not None  # narrows the type for mypy
         files = re.findall(r"-f\s+(\S+)", overlay.group(1))
         proxied = [f for f in files if f.startswith("ui/browser-stack/compose.")]
         self.assertEqual(len(proxied), 1, "exactly one UI overlay is expected in the journeys stack")
@@ -78,9 +79,11 @@ class JourneysRouteIsComposed(unittest.TestCase):
         self.assertIsNotNone(conf, "the overlay does not replace the UI's nginx configuration")
         mounted = re.search(r"-\s*\.\./\.\./(ui/browser-stack/\S+\.conf):/etc/nginx/conf\.d/default\.conf", compose)
         self.assertIsNotNone(mounted)
+        assert mounted is not None
         nginx = (ROOT / mounted.group(1)).read_text(encoding="utf-8")
         block = re.search(r"location\s+\^~\s+/v1/\s*\{(.*?)\}", nginx, re.S)
         self.assertIsNotNone(block, "the UI proxy has no /v1/ location")
+        assert block is not None
         self.assertRegex(block.group(1), r"proxy_pass\s+http://core:8080;")  # no URI part: the path reaches the core unchanged
         self.assertNotRegex(block.group(1), r"proxy_pass\s+http://core:8080/\S")
         self.assertRegex(block.group(1), r"proxy_buffering\s+off;")  # the SSE events stream
