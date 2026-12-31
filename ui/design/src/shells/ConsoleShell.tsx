@@ -13,7 +13,7 @@ export type RunStatus = "on" | "finishing" | "settled" | "off" | "not-delivered"
 const RUN: Record<RunStatus, { words: string; dot: Color; act: string; red: boolean; to: string }> = {
   on: { words: "On", dot: "green", act: "Stop everything", red: true, to: url("console-stop") },
   finishing: { words: "Finishing, 3 left", dot: "amber-bright", act: "Stop ordered", red: false, to: url("console-stop--finishing") },
-  settled: { words: "Settled, 1 held", dot: "amber-bright", act: "Lift the stop", red: false, to: url("console-lift") },
+  settled: { words: "Settled (1 held)", dot: "amber-bright", act: "Lift the stop", red: false, to: url("console-lift") },
   off: { words: "Off", dot: "ink", act: "Lift the stop", red: false, to: url("console-lift") },
   "not-delivered": { words: "Stop not delivered", dot: "red", act: "Try the stop again", red: true, to: url("console-stop--finishing") },
   "cannot-be-read": { words: "Can’t be read", dot: "red", act: "Stop everything", red: true, to: url("console-stop") },
