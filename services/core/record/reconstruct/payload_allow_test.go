@@ -782,7 +782,7 @@ func TestTheAllowListNamesNoIndustryAndEveryStringIsCheckedByPattern(t *testing.
 						t.Errorf("%s.%s names %q", et, name, w)
 					}
 				}
-				if sh.kind == "string" && len(sh.pats) == 0 && len(sh.enum) == 0 {
+				if sh.kind == "string" && len(sh.pats) == 0 && len(sh.enum) == 0 && sh.text == textNone { // a text rule is the contract's own digit-run pattern (payload_text_test.go maps each pattern to its rule)
 					t.Errorf("%s.%s is a string with neither a pattern nor an enum", et, name)
 				}
 			}
