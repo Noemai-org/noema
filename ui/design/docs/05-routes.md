@@ -74,15 +74,18 @@ The addresses are proposals: the design doesn’t set any. Change one in `design
 
 | Screen | Address | Piece | States |
 | --- | --- | --- | --- |
-| **Confirmations** `person-home` | `/me` | 7 | `person-home` as it opens<br>`person-home--quiet` Nothing waiting<br>`person-home--down` Unavailable |
+| **Home** `person-home` | `/me` | 7 | `person-home` as it opens<br>`person-home--quiet` Nothing waiting<br>`person-home--down` Unavailable |
+| **Requests** `person-requests` | `/me/requests` | 7 | `person-requests` as it opens<br>`person-requests--done` Done<br>`person-requests--down` Unavailable<br>`person-requests--notdone` Not done<br>`person-requests--progress` In progress<br>`person-requests--quiet` Nothing waiting |
 | **A request for your yes** `person-confirm` | `/me/requests/:requestId` | 7 | `person-confirm` as it opens<br>`person-confirm--twice` A bigger order than usual<br>`person-confirm--strong` Sign in again first<br>`person-confirm--changed` It changed<br>`person-confirm--old` Out of date<br>`person-confirm--answered` Already answered<br>`person-confirm--notyours` Nothing here<br>`person-confirm--access` As a system’s owner<br>`person-confirm--held` Waiting for something else<br>`person-confirm--refused` Refused<br>`person-confirm--someone` Acting for someone else<br>`person-confirm--which` Which one did you mean? |
 | **After you answer** `person-after` | `/me/requests/:requestId/after` | 7 | `person-after` as it opens<br>`person-after--slow` Taking longer<br>`person-after--done` Done<br>`person-after--notdone` It didn’t happen<br>`person-after--notsent` Not sent<br>`person-after--no` You said no |
-| **Activity and receipts** `person-activity` | `/me/activity` | 7 | `person-activity` as it opens<br>`person-activity--empty` Nothing yet |
-| **A receipt** `person-receipt` | `/me/receipts/:receiptId` | 7 | `person-receipt` as it opens<br>`person-receipt--not` It didn’t happen<br>`person-receipt--refused` Refused |
-| **My agents** `person-agents` | `/me/agents` | 7 | `person-agents` as it opens<br>`person-agents--paused` One paused<br>`person-agents--stopped` Stopped by Halden |
+| **Activity** `person-activity` | `/me/activity` | 7 | `person-activity` as it opens<br>`person-activity--empty` Nothing yet |
+| **A receipt** `person-receipt` | `/me/activity/:receiptId` | 7 | `person-receipt` as it opens<br>`person-receipt--not` It didn’t happen<br>`person-receipt--refused` Refused |
+| **Connected agents** `person-agents` | `/me/agents` | 7 | `person-agents` as it opens<br>`person-agents--paused` One paused<br>`person-agents--stopped` Stopped by Halden |
 | **Connect an agent** `person-connect` | `/me/agents/connect` | 7 | `person-connect` as it opens<br>`person-connect--done` Connected<br>`person-connect--unreviewed` Publisher not reviewed |
-| **Act without asking?** `person-alone` | `/me/agents/act-without-asking` | 7 | `person-alone` as it opens |
-| **Security** `person-report` | `/me/report` | 7 | `person-report` as it opens<br>`person-report--sent` Reported |
+| **Permissions** `person-permissions` | `/me/permissions` | 7 | `person-permissions` as it opens<br>`person-permissions--alone` One may act without asking<br>`person-permissions--empty` Nothing given<br>`person-permissions--withdrawn` One withdrawn |
+| **Act without asking?** `person-alone` | `/me/permissions/act-without-asking` | 7 | `person-alone` as it opens |
+| **Profile and security** `person-settings` | `/me/settings` | 7 | `person-settings` as it opens<br>`person-settings--signedout` Signed out elsewhere |
+| **This wasn’t me** `person-report` | `/me/settings/this-wasnt-me` | 7 | `person-report` as it opens<br>`person-report--sent` Reported |
 
 ## Sandbox
 

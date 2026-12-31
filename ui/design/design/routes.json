@@ -5914,7 +5914,7 @@
   },
   {
    "screen": "person-home",
-   "name": "Confirmations",
+   "name": "Home",
    "surface": "person",
    "path": "/me",
    "piece": 7,
@@ -5938,14 +5938,17 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-confirm",
       "person-receipt",
       "person-receipt--refused",
       "person-connect",
-      "person-agents--paused"
+      "person-agents--paused",
+      "person-report"
      ]
     },
     {
@@ -5965,13 +5968,16 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-receipt",
       "person-receipt--refused",
       "person-connect",
-      "person-agents--paused"
+      "person-agents--paused",
+      "person-report"
      ]
     },
     {
@@ -5988,9 +5994,182 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
+     ]
+    }
+   ]
+  },
+  {
+   "screen": "person-requests",
+   "name": "Requests",
+   "surface": "person",
+   "path": "/me/requests",
+   "piece": 7,
+   "who": "The person themselves, signed in with their company’s own sign-in",
+   "words": "design/copy/person.json#person-requests",
+   "states": [
+    {
+     "id": "person-requests",
+     "name": "Normal",
+     "url": "/me/requests",
+     "page": "design/pages/person-requests.html",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Tabs"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-requests--progress",
+      "person-requests--done",
+      "person-requests--notdone",
+      "person-confirm"
+     ]
+    },
+    {
+     "id": "person-requests--done",
+     "name": "Done",
+     "url": "/me/requests?show=done",
+     "page": "design/pages/person-requests--done.html",
+     "parts": [
+      "Initials",
+      "Logo",
+      "Reach",
+      "Tabs"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-requests--progress",
+      "person-requests--done",
+      "person-requests--notdone",
+      "person-receipt"
+     ]
+    },
+    {
+     "id": "person-requests--down",
+     "name": "Unavailable",
+     "url": "/me/requests?show=down",
+     "page": "design/pages/person-requests--down.html",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Tabs"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-requests--progress",
+      "person-requests--done",
+      "person-requests--notdone"
+     ]
+    },
+    {
+     "id": "person-requests--notdone",
+     "name": "Not done",
+     "url": "/me/requests?show=notdone",
+     "page": "design/pages/person-requests--notdone.html",
+     "parts": [
+      "Initials",
+      "Logo",
+      "Reach",
+      "Tabs"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-requests--progress",
+      "person-requests--done",
+      "person-requests--notdone",
+      "person-receipt--refused",
+      "person-after--no"
+     ]
+    },
+    {
+     "id": "person-requests--progress",
+     "name": "In progress",
+     "url": "/me/requests?show=progress",
+     "page": "design/pages/person-requests--progress.html",
+     "parts": [
+      "Button",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Tabs"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-requests--progress",
+      "person-requests--done",
+      "person-requests--notdone",
+      "person-after--slow",
+      "person-confirm--held"
+     ]
+    },
+    {
+     "id": "person-requests--quiet",
+     "name": "Nothing waiting",
+     "url": "/me/requests?show=quiet",
+     "page": "design/pages/person-requests--quiet.html",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo",
+      "Tabs"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-requests--progress",
+      "person-requests--done",
+      "person-requests--notdone"
      ]
     }
    ]
@@ -6020,9 +6199,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--no",
       "person-after"
      ]
@@ -6044,9 +6225,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--no",
       "person-after"
      ]
@@ -6066,9 +6249,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "login-org"
      ]
     },
@@ -6087,9 +6272,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     },
     {
@@ -6107,9 +6294,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     },
     {
@@ -6127,9 +6316,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-receipt"
      ]
     },
@@ -6147,9 +6338,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     },
     {
@@ -6168,9 +6361,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--no",
       "person-home--quiet"
      ]
@@ -6191,9 +6386,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--no"
      ]
     },
@@ -6212,9 +6409,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     },
     {
@@ -6234,9 +6433,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--no",
       "person-after"
      ]
@@ -6257,9 +6458,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--no",
       "person-after"
      ]
@@ -6289,9 +6492,12 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
+      "person-requests--progress",
       "person-after--done"
      ]
     },
@@ -6309,9 +6515,12 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings",
+      "person-requests--progress"
      ]
     },
     {
@@ -6328,11 +6537,13 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-receipt",
-      "person-home--quiet"
+      "person-requests--quiet"
      ]
     },
     {
@@ -6349,11 +6560,13 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-receipt--not",
-      "person-home--quiet"
+      "person-requests--quiet"
      ]
     },
     {
@@ -6370,10 +6583,12 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
-      "person-home--quiet"
+      "person-settings",
+      "person-requests--quiet"
      ]
     },
     {
@@ -6390,17 +6605,20 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
-      "person-home--quiet"
+      "person-settings",
+      "person-requests--quiet",
+      "person-report"
      ]
     }
    ]
   },
   {
    "screen": "person-activity",
-   "name": "Activity and receipts",
+   "name": "Activity",
    "surface": "person",
    "path": "/me/activity",
    "piece": 7,
@@ -6423,9 +6641,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-receipt",
       "person-receipt--refused"
      ]
@@ -6443,9 +6663,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     }
    ]
@@ -6454,7 +6676,7 @@
    "screen": "person-receipt",
    "name": "A receipt",
    "surface": "person",
-   "path": "/me/receipts/:receiptId",
+   "path": "/me/activity/:receiptId",
    "piece": 7,
    "who": "The person themselves, signed in with their company’s own sign-in",
    "words": "design/copy/person.json#person-receipt",
@@ -6462,7 +6684,7 @@
     {
      "id": "person-receipt",
      "name": "Normal",
-     "url": "/me/receipts/7F2C-0941",
+     "url": "/me/activity/7F2C-0941",
      "page": "design/pages/person-receipt.html",
      "parts": [
       "Button",
@@ -6475,15 +6697,18 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
+      "person-settings",
       "person-report"
      ]
     },
     {
      "id": "person-receipt--not",
      "name": "It didn’t happen",
-     "url": "/me/receipts/7F2C-0941?show=not",
+     "url": "/me/activity/7F2C-0941?show=not",
      "page": "design/pages/person-receipt--not.html",
      "parts": [
       "Button",
@@ -6496,15 +6721,18 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
+      "person-settings",
       "person-report"
      ]
     },
     {
      "id": "person-receipt--refused",
      "name": "Refused",
-     "url": "/me/receipts/7F2C-0941?show=refused",
+     "url": "/me/activity/7F2C-0941?show=refused",
      "page": "design/pages/person-receipt--refused.html",
      "parts": [
       "Button",
@@ -6517,8 +6745,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
+      "person-settings",
       "person-report"
      ]
     }
@@ -6526,7 +6757,7 @@
   },
   {
    "screen": "person-agents",
-   "name": "My agents",
+   "name": "Connected agents",
    "surface": "person",
    "path": "/me/agents",
    "piece": 7,
@@ -6549,9 +6780,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-connect",
       "person-agents--paused"
      ]
@@ -6573,10 +6806,13 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-connect",
+      "person-report",
       "person-agents--paused"
      ]
     },
@@ -6597,9 +6833,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     }
    ]
@@ -6629,9 +6867,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-connect--done"
      ]
     },
@@ -6650,9 +6890,11 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
      ]
     },
     {
@@ -6670,9 +6912,127 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report"
+      "person-settings"
+     ]
+    }
+   ]
+  },
+  {
+   "screen": "person-permissions",
+   "name": "Permissions",
+   "surface": "person",
+   "path": "/me/permissions",
+   "piece": 7,
+   "who": "The person themselves, signed in with their company’s own sign-in",
+   "words": "design/copy/person.json#person-permissions",
+   "states": [
+    {
+     "id": "person-permissions",
+     "name": "Normal",
+     "url": "/me/permissions",
+     "page": "design/pages/person-permissions.html",
+     "parts": [
+      "Button",
+      "Choice",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "TextLink"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-permissions--withdrawn",
+      "person-alone"
+     ]
+    },
+    {
+     "id": "person-permissions--alone",
+     "name": "One may act without asking",
+     "url": "/me/permissions?show=alone",
+     "page": "design/pages/person-permissions--alone.html",
+     "parts": [
+      "Button",
+      "Choice",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Notice",
+      "Tag",
+      "TextLink"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-permissions--withdrawn"
+     ]
+    },
+    {
+     "id": "person-permissions--empty",
+     "name": "Nothing given",
+     "url": "/me/permissions?show=empty",
+     "page": "design/pages/person-permissions--empty.html",
+     "parts": [
+      "Button",
+      "Initials",
+      "Logo"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-connect"
+     ]
+    },
+    {
+     "id": "person-permissions--withdrawn",
+     "name": "One withdrawn",
+     "url": "/me/permissions?show=withdrawn",
+     "page": "design/pages/person-permissions--withdrawn.html",
+     "parts": [
+      "Button",
+      "Choice",
+      "Details",
+      "Initials",
+      "Logo",
+      "Mark",
+      "Notice",
+      "TextLink"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-after--slow",
+      "person-permissions--withdrawn"
      ]
     }
    ]
@@ -6681,7 +7041,7 @@
    "screen": "person-alone",
    "name": "Act without asking?",
    "surface": "person",
-   "path": "/me/agents/act-without-asking",
+   "path": "/me/permissions/act-without-asking",
    "piece": 7,
    "who": "The person themselves, signed in with their company’s own sign-in",
    "words": "design/copy/person.json#person-alone",
@@ -6689,7 +7049,7 @@
     {
      "id": "person-alone",
      "name": "Normal",
-     "url": "/me/agents/act-without-asking",
+     "url": "/me/permissions/act-without-asking",
      "page": "design/pages/person-alone.html",
      "parts": [
       "Button",
@@ -6701,8 +7061,76 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
+      "person-settings",
+      "person-permissions--alone"
+     ]
+    }
+   ]
+  },
+  {
+   "screen": "person-settings",
+   "name": "Profile and security",
+   "surface": "person",
+   "path": "/me/settings",
+   "piece": 7,
+   "who": "The person themselves, signed in with their company’s own sign-in",
+   "words": "design/copy/person.json#person-settings",
+   "states": [
+    {
+     "id": "person-settings",
+     "name": "Normal",
+     "url": "/me/settings",
+     "page": "design/pages/person-settings.html",
+     "parts": [
+      "Button",
+      "Choice",
+      "Details",
+      "Initials",
+      "Logo",
+      "Tag",
+      "TextLink"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
+      "person-settings--signedout",
+      "person-report"
+     ]
+    },
+    {
+     "id": "person-settings--signedout",
+     "name": "Signed out elsewhere",
+     "url": "/me/settings?show=signedout",
+     "page": "design/pages/person-settings--signedout.html",
+     "parts": [
+      "Button",
+      "Choice",
+      "Details",
+      "Initials",
+      "Logo",
+      "Notice",
+      "Tag",
+      "TextLink"
+     ],
+     "art": [],
+     "images": [],
+     "goes": [
+      "person-home",
+      "person-requests",
+      "person-agents",
+      "person-permissions",
+      "person-activity",
+      "person-settings",
       "person-report"
      ]
     }
@@ -6710,9 +7138,9 @@
   },
   {
    "screen": "person-report",
-   "name": "Security",
+   "name": "This wasn’t me",
    "surface": "person",
-   "path": "/me/report",
+   "path": "/me/settings/this-wasnt-me",
    "piece": 7,
    "who": "The person themselves, signed in with their company’s own sign-in",
    "words": "design/copy/person.json#person-report",
@@ -6720,7 +7148,7 @@
     {
      "id": "person-report",
      "name": "Normal",
-     "url": "/me/report",
+     "url": "/me/settings/this-wasnt-me",
      "page": "design/pages/person-report.html",
      "parts": [
       "Button",
@@ -6734,16 +7162,18 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-report--sent"
      ]
     },
     {
      "id": "person-report--sent",
      "name": "Reported",
-     "url": "/me/report?show=sent",
+     "url": "/me/settings/this-wasnt-me?show=sent",
      "page": "design/pages/person-report--sent.html",
      "parts": [
       "Button",
@@ -6756,11 +7186,13 @@
      "images": [],
      "goes": [
       "person-home",
+      "person-requests",
       "person-agents",
+      "person-permissions",
       "person-activity",
-      "person-report",
+      "person-settings",
       "person-after--slow",
-      "person-home--quiet"
+      "person-requests--quiet"
      ]
     }
    ]

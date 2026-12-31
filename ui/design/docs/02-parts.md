@@ -23,21 +23,6 @@ All in `src/parts`, all shown in every state at `/parts`. Their looks are the cl
 | `PageHead` | Crumbs, title, one sentence, buttons on the right | `beside` puts a label next to the title |
 | `Section` | A titled part of a page | `text` under the title, `right` for a button |
 | `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
-| `Columns` | Pieces side by side while each has `room` px, and under each other when not | |
 | `Notice` | One thing to know before the rest | amber, red, green, neutral, rust. At most one on a screen, unless the page has two |
 | `Table`, `TwoLines` | Lists | Rows can be links, and a button inside one still works. In a narrow place each row is a card |
 | `Details` | Names and values, side by side | `label` is where the values start. `valueLook` when the values have a style of their own |
@@ -55,7 +40,7 @@ All in `src/parts`, all shown in every state at `/parts`. Their looks are the cl
 
 ## Frames that aren't built yet
 
-- **`PersonShell`, in piece 7.** The bar and column of the person's page: `design/pages/person-home.html`. The Decurrent logo comes first, then the company's name. The four places are Confirmations, My agents, Activity and receipts, and Security. A request for a yes underlines none of the four.
+- **`PersonShell`, in piece 7.** The bar and column of the person's page: `design/pages/person-home.html`. The Decurrent logo comes first, then the company's name. The six places are Home, Requests, Connected agents, Permissions, Activity, and Profile and security. A request for a yes underlines none of the six. On a phone they are behind the menu button.
 - **The account frame, in piece 10.** Words on the left, 640 wide, and artwork on the right, or on top on a phone: `design/pages/account-signin.html`.
 - **The sandbox and the developer portal** each have a frame too. Compare two pages of the same area. What is identical in both is the frame.
 

@@ -76,9 +76,12 @@ There are two kinds of people, and they never share a way in.
 | **Uses** | The console, the sandbox, the developer portal | The person's page |
 | **Signs in with** | An account here, on the `account` screens. We run sign-in, sign-up, password recovery and sessions | The company's own sign-in. We never see that password, and the page has no sign-in screens |
 
-- **"Sign in again"** before a yes, an export or a restart is a fresh sign-in on that same account. It counts for one thing only.
+- **"Sign in again"** before a yes, an export or a restart is a fresh sign-in. It counts for one thing only.
+- **A yes shows who vouched for the person:** the company's own sign-in, or their account here. The company can ask for its own sign-in on any kind of action, and then an account here isn't enough. Vouching only says who somebody is. It never approves anything.
+- **The one who answers is never the one who asked,** or the owner of the agent that asked. When that can't be shown, the yes isn't taken.
 - **Never say** whether an address, a workspace or an invitation exists.
 - **Signing in through the company's own provider** can stand beside the account later. It is never the only way in, and it isn't drawn.
+- **On the person's page,** there is no password, second step or recovery. Profile and security shows who they are, where they're signed in, and "This wasn't me", and links to the company's own page for the rest.
 - **Times and limits,** such as how long a code lasts, are the founder's to set. Read them from settings, and have no value in the code.
 - **The emergency stop** opens while signed out and doesn't depend on any sign-in.
 

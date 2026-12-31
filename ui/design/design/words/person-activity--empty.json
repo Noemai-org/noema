@@ -1,5 +1,5 @@
 {
 "screen": "person-activity--empty",
-"title": "person-activity.nothing-yet-activity-and-receipts",
-"words": "everywhere.halden-group everywhere.confirmations everywhere.my-agents everywhere.activity-and-receipts everywhere.security everywhere.tomas-lindqvist everywhere.activity-and-receipts person-activity.nothing-yet person-activity.when-an-agent-does-something-for"
+"title": "person-activity.nothing-yet-activity",
+"words": "everywhere.halden-group everywhere.home everywhere.requests everywhere.connected-agents everywhere.permissions everywhere.activity everywhere.profile-and-security everywhere.tomas-lindqvist everywhere.activity person-activity.nothing-yet person-activity.when-an-agent-does-something-for"
 }

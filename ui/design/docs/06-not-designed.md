@@ -22,6 +22,11 @@ The support, booking and website facts are listed with the website. Here, `rust`
 - **Very long names and lists.** Proposal: names wrap, numbers never do, and lists load 50 more at a press, as All actions does.
 - **Text messages and exported files.** The emails, a receipt and an evidence pack opened in a browser are drawn. The files themselves aren't.
 - **After Ruth answers an access request.** `person-confirm--access` is Ruth's, but its No and Yes lead to pages drawn for Tomas and the valves order. Link them as drawn, and ask for Ruth's own.
+- **On the console.** The live count of actions at each of the nine stages, the "no data source yet" figure, the list of narrower stops in one place, key rotation, and a test of a past action against a new policy. `console-draft` shows a draft policy only.
+- **Handoffs in SHADOW.** An item there has to say "would have been handed off". No screen shows one.
+- **Loading, out of date and no access** are drawn once, on the Agents screens. Every other list follows that pattern.
+- **In the sandbox.** A second company, and the table that compares what was expected with what happened under its own name. `console-scorecard` has that table.
+- **Choosing which records to leave out, and an end date,** when a person connects an agent.
 - **Languages other than English.**
 
 ## Sizes

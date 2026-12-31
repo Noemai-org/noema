@@ -83,20 +83,29 @@ These come from `data-note` in the pages. Each describes behaviour. None of it i
 | A request for your yes `person-confirm` | Plant 0002, Halden North Your plant. Last order 11 December | Selects this one. Nothing is chosen for you. |
 | A request for your yes `person-confirm` | Plant 0012, Halden North annex Opened in October. You haven’t ordered  | Selects this one. Nothing is chosen for you. |
 | A request for your yes `person-confirm` | None of these Nothing is ordered, and the agent is told only that | Selects this one. Nothing is chosen for you. |
-| Activity and receipts `person-activity` | Any agent | Shows one agent’s work. |
-| Activity and receipts `person-activity` | Show November | Loads November under these. |
+| Activity `person-activity` | Any agent | Shows one agent’s work. |
+| Activity `person-activity` | Show November | Loads November under these. |
 | A receipt `person-receipt` | Download the receipt | Saves the signed file. |
-| My agents `person-agents` | Always ask me | Turned on now. It means every change to your record is asked about, whatever anyone set before. |
-| My agents `person-agents` | Disconnect it | It loses everything at once. Anything already sent is still followed to its end. |
-| My agents `person-agents` | Ask Halden why | Opens Halden’s own help page. |
+| Connected agents `person-agents` | Always ask me | Turned on now. It means every change to your record is asked about, whatever anyone set before. |
+| Connected agents `person-agents` | Disconnect it | It loses everything at once. Anything already sent is still followed to its end. |
+| Connected agents `person-agents` | Ask Halden why | Opens Halden’s own help page. |
 | Connect an agent `person-connect` | Your staff record Your team, desk and office number | Ticks or clears this. |
 | Connect an agent `person-connect` | Your office number and desk | Ticks or clears this. |
 | Connect an agent `person-connect` | Your team’s calendar name | Ticks or clears this. |
 | Connect an agent `person-connect` | Your mobile number It’s how Halden reaches you, and how it knows it’s  | Ticks or clears this. |
 | Connect an agent `person-connect` | Ask Halden to review it | Sends one notice to Halden’s security reviewers. |
-| Security `person-report` | I never said yes to this Order 1,200 valves for Plant 2, today 13:51 | Selects this. |
-| Security `person-report` | Someone may be using my account We’ll sign you out everywhere else too | Selects this. |
-| Security `person-report` | Something else Tell us in a line | Selects this. |
+| Permissions `person-permissions` | Ask me before every change, whatever was agreed before You can turn th | Turns this on or off for every agent that acts for you. |
+| Permissions `person-permissions` | Make it narrower | Opens the same permission with fewer things to choose from. Making it wider needs a fresh sign-in. |
+| Permissions `person-permissions` | See its history | Lists who gave it, each change and each use. |
+| Permissions `person-permissions` | Change the end date | An earlier date applies at once. A later one needs a fresh sign-in. |
+| Profile and security `person-settings` | Go to Halden’s sign-in page | Opens Halden’s own page, where you change how you sign in. |
+| Profile and security `person-settings` | Something needs your answer Always on, in Halden’s own app and by emai | This one can’t be turned off. |
+| Profile and security `person-settings` | Something you agreed to has finished By email | Turns this message on or off. |
+| Profile and security `person-settings` | An agent was paused, or a permission ended By email | Turns this message on or off. |
+| Profile and security `person-settings` | Show earlier | Loads earlier entries under these. |
+| This wasn’t me `person-report` | I never said yes to this Order 1,200 valves for Plant 2, today 13:51 | Selects this. |
+| This wasn’t me `person-report` | Someone may be using my account We’ll sign you out everywhere else too | Selects this. |
+| This wasn’t me `person-report` | Something else Tell us in a line | Selects this. |
 | Every page of its kind | Copy | Copies it. |
 | Run an action `sandbox-run` | Use another | Lists the other things an agent can ask for here: access, a supplier’s address, a safety check. |
 | Requests `sandbox-logs` | Hold the list still | Stops the list moving, and counts what arrives. |

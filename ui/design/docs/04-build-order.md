@@ -14,7 +14,7 @@ The pieces are an order for the screens, not a task board. The board, the task c
 | 4 | Stop, start again, sign in again, search, you | 7 | 25 |
 | 5 | Agents, publishers and controls | 13 | 29 |
 | 6 | Systems, evidence, measures, settings | 16 | 29 |
-| 7 | The person's page | 9 | 35 |
+| 7 | The person's page | 12 | 47 |
 | 8 | The sandbox | 7 | 22 |
 | 9 | The developer portal | 22 | 23 |
 | 10 | The accounts: sign in, sign up, second step, new password | 8 | 26 |
@@ -128,7 +128,7 @@ Built as the proof. This piece makes it whole.
 
 ## Piece 7. The person's page
 
-`person-home`, `person-confirm`, `person-after`, `person-activity`, `person-receipt`, `person-agents`, `person-connect`, `person-alone`, `person-report`.
+`person-home`, `person-requests`, `person-confirm`, `person-after`, `person-activity`, `person-receipt`, `person-agents`, `person-connect`, `person-permissions`, `person-alone`, `person-settings`, `person-report`.
 
 This is for someone who never sees the console. It has its own frame, described in `docs/02-parts.md` as `PersonShell`. Build that first. Its words for states are its own: Done, Not done, In progress.
 
