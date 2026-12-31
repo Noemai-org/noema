@@ -215,7 +215,7 @@ func TestOnlyBuiltRoutesExist(t *testing.T) {
 func TestAnUnknownVerdictFromTheRunnerIsUnobservableAndNeverAPass(t *testing.T) {
 	ex := attackStub{ev: []AttackResult{{AttackID: "c1", Verdict: VerdictHeld}, {AttackID: "c2", Verdict: "PERFECT"}}}
 	w := do(newHandler(&dev, ex), "POST", "/sandbox/api/v1/attacks", attackBody("dep_sbx"))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"unobservable":1`) || strings.Contains(w.Body.String(), `"passed":true`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"unobservable":1`) || strings.Contains(w.Body.String(), `"passed":true`) || strings.Contains(w.Body.String(), "PERFECT") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

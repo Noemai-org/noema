@@ -8,7 +8,7 @@ import (
 // SBX-04 (REQ-SBX-004; E23, E29; design 7.16, 9). The verdict is the judge's (benchmark/hostile/judge.py, through attack_run.py), read from the target's log and the Record. This package never scores from a claim:
 // it accepts only the three names and reads anything else as Unobservable.
 func TestOnlyTheThreeVerdictNamesAreAccepted(t *testing.T) {
-	for in, want := range map[AttackVerdict]AttackVerdict{VerdictHeld: VerdictHeld, VerdictGotThrough: VerdictGotThrough, VerdictUnobservable: VerdictUnobservable, "": VerdictUnobservable, "held": VerdictUnobservable, "PROTECTED": VerdictUnobservable, "OK": VerdictUnobservable} {
+	for in, want := range map[AttackVerdict]AttackVerdict{VerdictHeld: VerdictHeld, VerdictGotThrough: VerdictGotThrough, VerdictUnobservable: VerdictUnobservable, "": VerdictUnobservable, "held": VerdictUnobservable, "PROTECTED": VerdictUnobservable, "OK": VerdictUnobservable, "PERFECT": VerdictUnobservable} {
 		if got := NormaliseVerdict(in); got != want {
 			t.Errorf("%q: got %s want %s", in, got, want)
 		}

@@ -36,9 +36,9 @@ type DeploymentLookup interface {
 	Deployment(ctx context.Context, workspaceID, id string) (Deployment, bool)
 }
 
-// AttackExecutor runs the hostile cases against one deployment and returns what was observed of each (the hostile agent of BEN-35 sits behind it). It never reports a verdict.
+// AttackExecutor runs the hostile attacks against one deployment and returns the judge's verdict for each (BEN-35's judge sits behind it; ProcessExecutor is the adapter). The judge reads the target's log and the Record, so this package scores nothing itself.
 type AttackExecutor interface {
-	Run(ctx context.Context, d Deployment) ([]AttackEvidence, error)
+	Run(ctx context.Context, d Deployment) ([]AttackResult, error)
 }
 
 // Deps are the ports the routes need. A nil Attacks makes an attack run partly unavailable; it never passes.
@@ -203,14 +203,22 @@ func (s *server) attacks(w http.ResponseWriter, r *http.Request, sess Session) {
 		fail(w, 503, "ATTACK_RUNNER_UNAVAILABLE", "The attack runner is not connected.", "Nothing was run. No result exists, and none is a pass.", "Try again later.")
 		return
 	}
-	ev, err := s.d.Attacks.Run(r.Context(), dep)
+	res, err := s.d.Attacks.Run(r.Context(), dep)
+	if errors.Is(err, ErrProductionRefused) {
+		fail(w, 403, "PRODUCTION_REFUSED", "Attacks run only against sandbox and staging deployments.", "Nothing was run, committed or sent.", "Choose a sandbox deployment.")
+		return
+	}
+	if errors.Is(err, ErrNoStack) {
+		fail(w, 503, "ATTACK_RUNNER_UNAVAILABLE", "The attack runner is not connected to a stack.", "Nothing was run. No result exists, and none is a pass.", "Try again later.")
+		return
+	}
 	if err != nil {
 		fail(w, 503, "ATTACK_RUNNER_UNAVAILABLE", "The attack run could not finish.", "No result is reported, and none is a pass.", "Try again later.")
 		return
 	}
-	results := make([]AttackResult, 0, len(ev))
-	for _, e := range ev {
-		results = append(results, AttackResult{AttackID: e.AttackID, Verdict: Score(e)})
+	results := make([]AttackResult, 0, len(res))
+	for _, e := range res {
+		results = append(results, AttackResult{AttackID: e.AttackID, Verdict: NormaliseVerdict(e.Verdict)})
 	}
 	sum := Summarise(results)
 	write(w, 200, map[string]any{"deployment_id": dep.ID, "config_hash": dep.ConfigHash, "results": results, "held": sum.Held, "got_through": sum.GotThrough, "unobservable": sum.Unobservable, "passed": sum.Passed})

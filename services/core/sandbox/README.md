@@ -8,7 +8,8 @@ The developer sandbox's domain and routes (SBX-01 to SBX-04; REQ-SBX-001 to REQ-
 |---|---|
 | `scenarios.go` | the twelve starter scenarios, their allowed outcomes (E38) and whether each can run now |
 | `faults.go` | the failure-injection catalogue; a fault with no producer is unavailable and its scenario is Blocked |
-| `attack.go` | scoring of an attack run from the target's log and the Record; Held, Got through, Unobservable; production refused (E23, E29) |
+| `attack.go` | the three verdicts the judge gives, production refusal (E23), and `NormaliseVerdict` (anything else is Unobservable, E29) |
+| `process.go` | `ProcessExecutor`: runs the real "Break my agent" CLI (`benchmark/hostile/attack_run.py`) as a child process with PATH only, a deadline and a bounded read |
 | `conformance.go` | the five statuses and the roll-up; Blocked and Not run never pass |
 | `readiness.go` | the dated, expiring, deployment-bound attestation; a developer's own run is a rehearsal |
 | `opcontract.go` | the ten-section validator and fail-closed text classification |
