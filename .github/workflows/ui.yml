@@ -1,4 +1,4 @@
-# UI CI (PLT-01). Builds and tests ui/ only. No GitHub Environment is needed: the UI holds no secret.
+# UI CI (PLT-01). Builds and tests ui/ only, without ui/design/: that folder is a design reference nothing in ui/ imports, and ui-design.yml checks it. No GitHub Environment is needed: the UI holds no secret.
 name: ui
 on:
   pull_request:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: changed
-        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/|\.github/workflows/ui\.yml)'
+        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/(?!design/)|\.github/workflows/ui\.yml)'
       - if: steps.changed.outputs.run == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

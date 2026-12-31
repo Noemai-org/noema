@@ -1,0 +1,36 @@
+# The console design's own check (UI-08). ui/design/ is a reference the product never imports, so ui.yml and ui-console.yml skip it and this light job answers for it: its types, and
+# every word of the screens that are built there (`npm run words`, no browser). No secret, no Environment, no Docker, no database. `npm run compare` needs a browser and is run by a person.
+name: ui-design
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  ui-design:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/design/|\.github/workflows/ui-design\.yml)'
+      - if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/design/package-lock.json
+      - if: steps.changed.outputs.run == 'true'
+        working-directory: ui/design
+        run: |
+          npm ci --ignore-scripts
+          npm run types
+          npm run words -- built
+      - if: steps.changed.outputs.run != 'true'
+        run: echo "no design change; nothing to check"
