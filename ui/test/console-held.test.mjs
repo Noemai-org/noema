@@ -131,7 +131,7 @@ test("the popup is an accessible dialog that shows the exact action, target, hol
   assert.match(m, /aria-modal="true"/u);
   assert.match(m, /aria-labelledby="held-title"/u);
   assert.match(m, /id="held-title"[^>]*>Override</u);
-  for (const text of ["Move a bounded amount between two of the enterprise&#x27;s own accounts", "••••1234", "The balance read is older than the freshness limit, so Noema cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) assert.ok(m.includes(text), text);
+  for (const text of ["Move a bounded amount between two of the enterprise&#x27;s own accounts", "••••1234", "The balance read is older than the freshness limit, so Decurrent cannot act on it.", "Latest balance read", "Read taken", "Two minutes ago"]) assert.ok(m.includes(text), text);
   assert.match(m, /<textarea[^>]*required=""/u);
   assert.match(m, /<label[^>]*for="held-reason"[^>]*>Your reason/u);
   assert.match(m, /<button[^>]*>Cancel<\/button>/u);
@@ -145,7 +145,7 @@ test("a refusal asks for a reason; a recorded outcome asks for a reason and what
   assert.match(rec, /type="radio"/u);
   assert.match(rec, /It happened/u);
   assert.match(rec, /It did not happen/u);
-  assert.match(rec, /not a check by Noema/u);
+  assert.match(rec, /not a check by Decurrent/u);
   const re = dialog("sent_result_unknown", "RECHECK");
   assert.doesNotMatch(re, /<textarea|type="radio"/u);
   assert.match(re, /read-only/u);
