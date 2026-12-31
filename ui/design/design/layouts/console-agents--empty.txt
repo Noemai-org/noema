@@ -7,6 +7,6 @@ row "Agents" · 1440×900 · align start  @0,0
     <TopBar> status=running  @224,0
     col "Content" · 1216×466.7 · gap 26 · pad 28 36 56 36  @224,64
       <PageHead> "Agents" text="Who can ask for changes at Halden, what for, and who answers for each one."  @260,92
-      <Empty> "No agents yet" text="Register one to see everything it could do, before it can do anything. Every agent starts OFF." w=1144 words-w=460 art="how-it-works/02-decide-light.svg" 470×300  @260,174.7
+      <Empty> "No agents yet" text="Register one to see everything it could do, before it can do anything. Everything it could ask for starts OFF." w=1144 words-w=460 art="how-it-works/02-decide-light.svg" 470×300  @260,174.7
         col · 134.9×44 · pad 8 0 0 0
           <Button> "Register an agent" kind=primary → console-register

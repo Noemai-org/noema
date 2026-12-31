@@ -1,0 +1,10 @@
+{"screen":"account-second--setup","w":1440,"h":900,"links":["web-home", "account-second--codes", "login-stop"],"words":[
+{"t": "Turn on the second step", "style": "display-s", "color": "ink", "x": 56, "y": 240.2, "w": 432, "h": 43.2, "lines": ["Turn on the second step"], "al": "l"},
+{"t": "Everyone who can open the console has one. Scan this with an authenticator app, then enter the six digits it shows.", "style": "read", "color": "faded", "x": 56, "y": 295.4, "w": 432, "h": 48.0, "lines": ["Everyone who can open the console has one. Scan this with an", "authenticator app, then enter the six digits it shows."], "al": "l"},
+{"t": "QR code", "style": "small", "color": "faded", "x": 98.0, "y": 421.4, "w": 47.9, "h": 18.2, "lines": ["QR code"], "al": "c"},
+{"t": "Can’t scan it?", "style": "ui-strong", "color": "ink", "x": 208, "y": 408.4, "w": 82.5, "h": 20.0, "lines": ["Can’t scan it?"], "al": "l"},
+{"t": "Show the key to type in", "style": "ui-strong", "color": "ink", "x": 208, "y": 434.4, "w": 141.1, "h": 20.0, "lines": ["Show the key to type in"], "al": "l"},
+{"t": "Turn it on", "style": "web-button", "color": "white", "x": 237.3, "y": 627.4, "w": 69.3, "h": 20.4, "lines": ["Turn it on"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

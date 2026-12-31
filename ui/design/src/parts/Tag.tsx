@@ -13,3 +13,10 @@ const MODE_KIND: Record<ModeName, TagKind> = { OFF: "neutral", READ: "neutral", 
 export function Mode({ mode }: { mode: ModeName }) {
   return <Tag kind={MODE_KIND[mode]} mono>{mode}</Tag>;
 }
+
+/** What was decided. Always in capitals, always one of these four, and always from the backend. */
+export type OutcomeName = "EXECUTE" | "REFUSE" | "HOLD" | "HANDOFF";
+
+export function Outcome({ outcome }: { outcome: OutcomeName }) {
+  return <Tag kind="dark" mono>{outcome}</Tag>;
+}

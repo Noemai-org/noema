@@ -1,6 +1,6 @@
-{"screen":"console-stop--unread","w":1440,"h":900,"links":["console-home", "console-actions", "console-agents", "console-policy", "console-systems", "console-receipts", "console-measures", "console-settings", "docs-home", "support-home", "console-search", "console-stop", "console-you", "console-action--unknown", "console-approval"],"words":[
+{"screen":"console-stop--unread","w":1440,"h":900,"links":["console-home", "console-actions", "console-agents", "console-policy", "console-systems", "console-receipts", "console-measures", "console-settings", "docs-home", "support-home", "console-search", "console-stop", "console-you", "console-held-action", "console-approval"],"words":[
 {"t": "Halden Group", "style": "ui-strong", "color": "ink", "x": 24, "y": 70.0, "w": 84.6, "h": 20.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Sandbox, made-up data", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 130.2, "h": 18.2, "lines": ["Sandbox, made-up data"], "al": "l"},
+{"t": "Sandbox", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 48.1, "h": 18.2, "lines": ["Sandbox"], "al": "l"},
 {"t": "Home", "style": "ui-strong", "color": "ink", "x": 51, "y": 143.2, "w": 36.3, "h": 20.0, "lines": ["Home"], "al": "l"},
 {"t": "Actions", "style": "ui", "color": "ink", "x": 51, "y": 180.2, "w": 45.2, "h": 20.0, "lines": ["Actions"], "al": "l"},
 {"t": "Agents", "style": "ui", "color": "ink", "x": 51, "y": 217.3, "w": 42.0, "h": 20.0, "lines": ["Agents"], "al": "l"},
@@ -25,8 +25,8 @@
 {"t": "A purchase order went to the ERP, and it hasn’t answered", "style": "title", "color": "ink", "x": 304, "y": 333.7, "w": 700, "h": 22.9, "lines": ["A purchase order went to the ERP, and it hasn’t answered"], "al": "l"},
 {"t": "Sent once at 13:51:46. We’ve read the ERP once since and the order wasn’t there. The next read is at 14:02:16.", "style": "ui", "color": "ink", "x": 304, "y": 359.7, "w": 700, "h": 20.0, "lines": ["Sent once at 13:51:46. We’ve read the ERP once since and the order wasn’t there. The next read is at 14:02:16."], "al": "l"},
 {"t": "It won’t be sent again by itself. Raising it by hand now could buy the valves twice.", "style": "ui", "color": "faded", "x": 304, "y": 382.7, "w": 700, "h": 20.0, "lines": ["It won’t be sent again by itself. Raising it by hand now could buy the valves twice."], "al": "l"},
-{"t": "10 min", "style": "small", "color": "faded", "x": 1263.3, "y": 359.1, "w": 36.1, "h": 18.2, "lines": ["10 min"], "al": "l"},
-{"t": "Look at it", "style": "ui-strong", "color": "white", "x": 1333.4, "y": 358.2, "w": 56.6, "h": 20.0, "lines": ["Look at it"], "al": "l"},
+{"t": "10 min", "style": "small", "color": "faded", "x": 1275.2, "y": 359.1, "w": 36.1, "h": 18.2, "lines": ["10 min"], "al": "l"},
+{"t": "Open it", "style": "ui-strong", "color": "white", "x": 1345.2, "y": 358.2, "w": 44.8, "h": 20.0, "lines": ["Open it"], "al": "l"},
 {"t": "Give Press 4 longer between safety checks?", "style": "title", "color": "ink", "x": 304, "y": 438.7, "w": 700, "h": 22.9, "lines": ["Give Press 4 longer between safety checks?"], "al": "l"},
 {"t": "The planning agent wants 90 days instead of 30. You’re the named approver, and you don’t share a team with the person who asked.", "style": "ui", "color": "ink", "x": 304, "y": 464.7, "w": 700, "h": 40.0, "lines": ["The planning agent wants 90 days instead of 30. You’re the named approver, and you don’t share a team with the", "person who asked."], "al": "l"},
 {"t": "If you do nothing, the check stays at 30 days.", "style": "ui", "color": "faded", "x": 304, "y": 507.7, "w": 700, "h": 20.0, "lines": ["If you do nothing, the check stays at 30 days."], "al": "l"},

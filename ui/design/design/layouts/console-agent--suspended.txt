@@ -9,7 +9,7 @@ row "One agent" · 1440×900 · align start  @0,0
       <PageHead> "Procurement agent" text="Made by Tallow Works, version 4.2. Raises orders and fixes supplier details for 6 buyers." crumbs=Agents → console-agents / Procurement agent  @260,92
         <Button> "Lift this" kind=primary → console-lift
         beside the title:
-          <Mode> OFF
+          <Tag> "Suspended" kind=red
       <Notice> kind=red "Suspended for everyone" text="By Amara Oyelaran at 14:07, for a security reason. Its unused permissions are cancelled. One order had already been sent, and we’re still following it."  @260,197.9
         <Button> "Follow the order" kind=secondary → console-action--unknown
       <Tabs> on="Overview" Overview → console-agent | What it can really do → console-agent--power | Can it act alone? → console-agent--alone | Stop or change it → console-agent--manage  @260,294

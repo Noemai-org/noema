@@ -13,16 +13,16 @@ The sixteen `contracts/schemas/console-*.v1.json` exist only in pull request 168
 | Every page: name, person, status, stop | `console-session.v1` | |
 | `console-home` | `console-dashboard.v1` | The seven-day drawing, one line for each action |
 | `console-actions` | `console-actions-list.v1` | |
-| `console-action` | `console-action-detail.v1` | Asked, decided and found, field by field. Ten steps. The names of people |
+| `console-action` | `console-action-detail.v1` | Asked, decided and found, field by field. The names of people |
 | `console-approvals`, `console-approval` | `console-approvals-list.v1`, `approval-packet-view.v1`, `confirmation-answer.v1` | Today's value beside the new one. The agent's own note |
-| `console-unresolved`, `console-handoff` | `console-handoff-list.v1` | The two candidates, and "Take it" |
-| `console-settle` | `check_again` in `console-action-detail.v1`. For recording a result by hand, `console-held-action.v1`, `console-held-decision.v1` and `console-held-result.v1` in pull request 2055 | The page's own layout of the evidence. That pull request says the core's side isn't built yet |
-| `console-agent`, `console-readiness` | `console-capabilities.v1`, `console-mode-preview.v1`, `console-mode-change-result.v1` | The mode belongs to a capability there, and to an agent here |
+| `console-handoffs`, `console-handoff` | `console-handoff-list.v1` | Who it went to, and when they were told. The contract says only waiting to be opened, or opened |
+| `console-held`, `console-held-action` | `check_again` in `console-action-detail.v1`, and `console-held-action.v1`, `console-held-decision.v1` and `console-held-result.v1` in pull request 2055 | The table of what was read, and when. That pull request says the core's side isn't built yet |
+| `console-agent`, `console-readiness` | `console-capabilities.v1`, `console-mode-preview.v1`, `console-mode-change-result.v1` | Nothing: both show the mode for each action in a system |
 | `console-measures` | `console-analytics.v1`, `console-measure.v1`, `console-definitions.v1` | |
 | `console-health` | `console-health.v1` | |
 | `console-stop`, `console-lift` | `console-action-start.v1`, `console-action-result.v1`, and the stop in `console-session.v1` | What each part answered |
 
-**No contract found for:** `console-agents` and `console-register` (agents are a file for each tenant today, `agent-key-list.v1`), `console-makers`, `console-policy`, `console-draft`, `console-limits`, `console-systems`, `console-system`, `console-receipts`, `console-receipt`, `console-export`, `console-settings`, `console-setup`, `console-retention`, `console-log`, `console-access`, `console-search`, `console-you`, and `login-stop`, the stop that opens while signed out.
+**No contract found for:** `console-agents` and `console-register` (agents are a file for each tenant today, `agent-key-list.v1`), `console-makers`, `console-policy`, `console-draft`, `console-limits`, `console-systems`, `console-system`, `console-receipts`, `console-receipt`, `console-export`, `console-settings`, `console-setup`, `console-retention`, `console-log`, `console-access`, `console-search`, `console-you`, the eight `account` screens, and `login-stop`, the stop that opens while signed out.
 
 ## The person's page
 
@@ -49,7 +49,7 @@ No portal was found. What its pages could be written from:
 | `docs-api` | `contracts/v1-public-surface.json` and `docs/api/v1-compatibility.md` |
 | `docs-reasons` | `contracts/schemas/errors.v5.json` and the reason catalogues in the packs |
 | `docs-unknown`, `docs-concept` | `outcome-verdict.v1`, `enums.v5` |
-| `docs-verify` | `services/core/cmd/record-verify`, which is a job that reads the database. The page describes a check a customer runs on a receipt, and that wasn't found |
+| `docs-verify` | `services/core/cmd/record-verify`, which is a job that reads the database. The page describes a check anyone can run on a receipt, and that wasn't found |
 | `docs-mcp` | Nothing on `main`. The page says planned and not tested. Keep it so |
 | `docs-quickstart`, `docs-recipe`, `docs-changelog`, `docs-search` | Nothing found. The commands on them are examples |
 
@@ -65,8 +65,13 @@ A screen never reads a backend type. One file per kind of thing turns what the b
 | `NOT_ACHIEVED` | Verified: did not happen |
 | `OUTCOME_UNKNOWN`. Also verdict `UNKNOWN` or `PENDING_EXTERNAL`, or execution `DISPATCHED` or `ACKNOWLEDGED` with no verdict | Sent, result unknown |
 | `REFUSED`, or decision `REJECT` | Refused, nothing sent |
+| `IN_PROGRESS` | In progress |
+| `HANDED_OFF` | Handed off, nothing sent |
+| `EXPIRED` | Expired, nothing sent |
+| `ANSWERED_NO_ACTION` | Answered, nothing to change |
+| A held action whose `execution_state` is `NOT_SENT` or `NOT_COMMITTED` | Held, nothing sent |
 | `WAITING_FOR_A_PERSON`, or decision `CONFIRM`, `CLARIFY` or `ESCALATE` | Waiting for a person |
-| `IN_PROGRESS`, `HANDED_OFF`, `EXPIRED`, `ANSWERED_NO_ACTION`, or decision `WAIT` or `UNKNOWN` | Not drawn. Ask |
+| Decision `WAIT` or `UNKNOWN` | Not drawn. Ask |
 | Verdict `PARTIALLY_ACHIEVED` or `COMPENSATED` | Not drawn. Ask. Never show either as "happened" |
 | Execution `REJECTED_BY_TARGET`, `REJECTED_STALE_VERSION` or `FAILED_TERMINAL` | Not drawn. Ask. Something was sent, so "nothing sent" would be wrong |
 
@@ -74,7 +79,7 @@ A screen never reads a backend type. One file per kind of thing turns what the b
 
 ## Before a screen touches real data
 
-- **Yes and No become real acts.** On the made-up pages an answer is a link, so opening an address looks like a yes. With real data an answer is sent once, and the next page opens only from what came back. The same goes for stop, lift, block, settle and sign.
-- The environment's name, `Sandbox`, comes from the backend and not from the code. No screen shows the `SYNTHETIC` badge that the present pages have: `10-what-the-rules-change.md`.
+- **Yes and No become real acts.** On the made-up pages an answer is a link, so opening an address looks like a yes. With real data an answer is sent once, and the next page opens only from what came back. The same goes for stop, lift, block, override, refuse and record.
+- The environment's name, `Sandbox`, comes from the backend and not from the code. No screen shows the `SYNTHETIC` badge that the present pages have: `10-what-the-rules-ask.md`.
 - Masked numbers arrive masked.
 - An unreadable or half-finished answer shows what is missing. `console-home--partial` is the pattern.

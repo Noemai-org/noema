@@ -116,4 +116,4 @@ col "Write a connector" · 1440×1064  @0,0
         text ui faded "Say what your system can do" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

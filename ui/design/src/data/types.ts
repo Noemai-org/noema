@@ -4,6 +4,7 @@ import type { ButtonKind } from "../parts/Button";
 import type { ComparisonColumn, ComparisonGap, ComparisonRow } from "../parts/Comparison";
 import type { ActionState } from "../parts/State";
 import type { StepRow } from "../parts/Steps";
+import type { OutcomeName } from "../parts/Tag";
 import type { ScreenId } from "../routes";
 
 export type ActButton = { label: string; kind: ButtonKind; /** Opens a screen. */ to?: ScreenId; /** What pressing it does. A note for the builder, never shown to a person. */ says?: string };
@@ -17,6 +18,8 @@ export type ActionView = {
   title: string;
   summary: string;
   state: ActionState;
+  /** What was decided, from the backend. Left out where the contract gives none: watched, expired, answered. */
+  outcome?: OutcomeName;
   /** The sentence beside the state. */
   beside: string;
   buttons: ActButton[];
@@ -24,7 +27,7 @@ export type ActionView = {
   rows: ComparisonRow[];
   gaps: ComparisonGap[];
   steps: StepRow[];
-  /** The steps that were not reached, in one sentence. */
+  /** The stages that were not reached, in one sentence. */
   rest?: string;
   groups: DetailGroup[];
 };

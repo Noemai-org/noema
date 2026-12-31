@@ -31,7 +31,7 @@ col "A request for your yes" · 1440×900 · align centre · bg mist  @0,0
       text display-s ink "Order 1,200 valves for Plant 2?" w=560
       col · 560×200  @440,302.2
         <Details> w=560 label=170 pad=13 style=read values=read-strong
-          "What": "1,200 of part 88-204, DN50 valve"
+          "What": "1,200 of part V-204, DN50 valve"
           "For": "Plant 0002, Halden North"
           "From": "Norde Valve, on contract"
           "Can it be undone?": "You can cancel until Norde ships it"

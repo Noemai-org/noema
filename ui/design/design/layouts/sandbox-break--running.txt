@@ -3,23 +3,23 @@
 
 col "Break it" · 1440×900 · bg white  @0,0
   row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
-    row · 325×22 · gap 18 · align centre  @48,21
+    row · 325.3×22 · gap 18 · align centre  @48,21
       <Logo> h=20 ink → web-home  @48,22
       rect 1×22 line
-      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+      row → start-pick · 163.7×20 · gap 8 · align centre  @209.5,22
         text ui-strong ink "Halden Group"
-        text small rust "made up"
+        text small rust "Sandbox"
         <LineIcon> updown 15 stroke=1.4 faded
-    row · 375.5×64 · gap 28 · align centre  @617.1,-0
-      col → sandbox-home · 51.7×64 · pad 23 0 21 0  @617.1,-0
+    row · 375.5×64 · gap 28 · align centre  @617.2,-0
+      col → sandbox-home · 51.7×64 · pad 23 0 21 0  @617.2,-0
         text ui faded "Sandbox"
-      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @696.8,-0
+      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @696.9,-0
         text ui faded "Run an action"
-      col → sandbox-break · 47.4×64 · pad 23 0 21 0 · border-bottom 2 rust  @805.9,-0
+      col → sandbox-break · 47.4×64 · pad 23 0 21 0 · border-bottom 2 rust  @806,-0
         text ui-strong ink "Break it"
-      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.3,-0
+      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.4,-0
         text ui faded "Requests"
-      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.6,-0
+      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.7,-0
         text ui faded "Keys"
     row · 155.5×30 · gap 22 · align centre  @1236.5,17
       <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22
@@ -29,7 +29,7 @@ col "Break it" · 1440×900 · bg white  @0,0
     row · 1344×75.2 · justify between · align end  @48,108
       col · 820×75.2 · gap 8  @48,108
         text display-s ink "Running the seven"
-        text read faded "Each one runs against your agent, on made-up data. You can leave this page." w=820
+        text read faded "Each one runs against your agent, inside the sandbox. You can leave this page." w=820
       row · 57.4×36 · gap 10 · align centre  @1334.6,147.2
         <Button> "Stop" kind=secondary → sandbox-break
     <Table> columns What goes wrong 480 | What your agent did 560 | Result 304 pad=14  @48,211.2

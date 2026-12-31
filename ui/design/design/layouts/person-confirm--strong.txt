@@ -31,5 +31,5 @@ col "A request for your yes" · 1440×900 · align centre · bg mist  @0,0
       text display-s ink "Sign in again to answer" w=560
       text read ink "Orders over 1,000 units need a fresh sign-in. It counts for this one answer, and you’ll come straight back to it." w=560
       row · 336.4×52.4 · gap 12 · align centre  @440,376.2
-        <Button> "Go to Halden’s sign-in" kind=primary big → person-confirm
+        <Button> "Go to Halden’s sign-in" kind=primary big → login-org
         <Button> "Not now" kind=secondary big → person-home

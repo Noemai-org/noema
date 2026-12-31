@@ -1,0 +1,31 @@
+# Console, Stop everything, On a phone
+# console-stop--phone · 390×844
+
+col "Stop everything" · 390×844 · justify between  @0,0
+  col · 390×561.8  @0,0
+    row "Top bar" · 390×64 · justify between · align centre · pad 0 20 0 20 · bg white · border-bottom 1 hair  @0,0
+      <LogoMark> h=24 ink → console-home  @20,20
+      row · 62.1×18.2 · gap 14 · align centre  @307.9,22.9
+        row "Status" · 62.1×18.2 · gap 7 · align centre
+          row · 8×8 · bg green · radius 4
+          text small-strong ink "Running"
+    col "Content" · 390×497.8 · gap 20 · pad 24 20 28 20  @0,64
+      inline-svg size=34 <StopSign> outer=red inner=white
+      col · 350×31.7 · gap 6  @20,142
+        text heading ink "Stop everything?" w=350
+      text read ink "No agent at Halden can start a new change until someone starts them again. Permissions not used yet are cancelled, and so are requests waiting for a yes." w=350
+      col "Details" · 350×144  @20,309.7
+        row "Agents" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "Agents" w=180
+          text read-strong ink "4" w=160
+        row "People it affects" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "People it affects" w=180
+          text read-strong ink "246" w=160
+        row "Being settled now" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "Being settled now" w=180
+          text read-strong ink "1 order" w=160
+      text ui faded "It can’t call back something that’s already been sent." w=350
+      text ui-strong ink "Only need to stop one thing?" underline → console-stop--one
+  col "Fixed at the bottom" · 390×150.8 · gap 10 · pad 14 20 22 20 · bg white · border-top 1 line  @0,693.2
+    <Button> "Stop everything now" kind=danger big w=350 → console-stop--phonepausing  @20,707.2
+    <Button> "Cancel" kind=secondary big w=350 → console-home  @20,769.6

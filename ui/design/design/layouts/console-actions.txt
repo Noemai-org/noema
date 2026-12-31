@@ -1,20 +1,22 @@
 # Console, All actions
-# console-actions · 1440×964
+# console-actions · 1440×1193
 
-row "All actions" · 1440×964 · align start  @0,0
+row "All actions" · 1440×1193 · align start  @0,0
   <Sidebar> place=actions page="All actions"  @0,0
-  col "Work area" · 1216×964  @224,0
+  col "Work area" · 1216×1193  @224,0
     <TopBar> status=running  @224,0
-    col "Content" · 1216×899.4 · gap 20 · pad 28 36 56 36  @224,64
+    col "Content" · 1216×1128.3 · gap 20 · pad 28 36 56 36  @224,64
       <PageHead> "Actions" text="Everything an agent has asked for, whether or not it was allowed."  @260,92
       row "Filters" · 1144×36 · justify between · align centre  @260,168.7
-        row "Quick filters" · 450.5×30.2 · gap 8 · align centre
-          row "Filter, All 145" → console-actions · 62.4×30.2 · align start · pad 6 12 6 12 · bg ink-tint · radius 5
-            text small-strong ink "All 145"
-          row "Filter, Waiting 2" → console-approvals · 75.9×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
-            text small ink "Waiting 2"
-          row "Filter, Not known 1" → console-unresolved · 90×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
-            text small ink "Not known 1"
+        row "Quick filters" · 518.9×30.2 · gap 8 · align centre
+          row "Filter, All 151" → console-actions · 58.6×30.2 · align start · pad 6 12 6 12 · bg ink-tint · radius 5
+            text small-strong ink "All 151"
+          row "Filter, Approvals 2" → console-approvals · 89.3×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Approvals 2"
+          row "Filter, Held 2" → console-held · 59.6×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Held 2"
+          row "Filter, Handoffs 1" → console-handoffs · 81.2×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Handoffs 1"
           row "Filter, Refused 11" → console-actions--refused · 80.5×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
             text small ink "Refused 11"
           row "Filter, Watched only 3" · 109.7×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
@@ -24,6 +26,17 @@ row "All actions" · 1440×964 · align start  @0,0
           <Button> "Last 7 days" kind=secondary says "Pick a period. The count of unknown results always stays in view."
           <Button> "Export" kind=secondary → console-export
       <Table> columns Time 88 | What was asked for 272 | Agent, and who for 186 | System 150 | How far it got 198 | State 250 right pad=9  @260,224.8
+        row → console-action--inprogress
+          text mono faded "14:01:38"
+          col "End a contractor’s building access" · 254×39.2 · gap 1
+            text ui-strong ink "End a contractor’s building access" w=254
+            text small faded "Person •• 3308" w=254
+          col · 176×38.2
+            text ui ink "IT service agent" w=176
+            text small faded "For Daniel Osei" w=176
+          text ui ink "Identity directory"
+          <Reach> in-progress w=172 h=26
+          <State> in-progress
         row → console-action--waiting
           text mono faded "14:01:10"
           col "Give Priya Raman read access" · 254×39.2 · gap 1
@@ -37,8 +50,8 @@ row "All actions" · 1440×964 · align start  @0,0
           <State> waiting
         row → console-action--didnot
           text mono faded "13:58:07"
-          col "Move order 4500 8817 to Plant 3" · 254×39.2 · gap 1
-            text ui-strong ink "Move order 4500 8817 to Plant 3" w=254
+          col "Move order •• 8817 to Plant 3" · 254×39.2 · gap 1
+            text ui-strong ink "Move order •• 8817 to Plant 3" w=254
             text small faded "1,200 seals, due 8 January" w=254
           col · 176×38.2
             text ui ink "Planning agent" w=176
@@ -46,6 +59,17 @@ row "All actions" · 1440×964 · align start  @0,0
           text ui ink "ERP"
           <Reach> did-not-happen w=172 h=26
           <State> did-not-happen
+        row → console-held-action--before
+          text mono faded "13:52:20"
+          col "Remove an account" · 254×39.2 · gap 1
+            text ui-strong ink "Remove an account" w=254
+            text small faded "Person •• 7018" w=254
+          col · 176×38.2
+            text ui ink "IT service agent" w=176
+            text small faded "For Daniel Osei" w=176
+          text ui ink "Identity directory"
+          <Reach> held w=172 h=26
+          <State> held
         row → console-action--unknown
           text mono faded "13:51:46"
           col "Raise a purchase order" · 254×39.2 · gap 1
@@ -79,6 +103,17 @@ row "All actions" · 1440×964 · align start  @0,0
           text ui ink "Maintenance system"
           <Reach> waiting w=172 h=26
           <State> waiting
+        row → console-action--answered
+          text mono faded "13:36:12"
+          col "When is order •• 8817 due?" · 254×39.2 · gap 1
+            text ui-strong ink "When is order •• 8817 due?" w=254
+            text small faded "A question, not a change" w=254
+          col · 176×38.2
+            text ui ink "Planning agent" w=176
+            text small faded "For Sade Bakare" w=176
+          text ui ink "ERP"
+          <Reach> answered w=172 h=26
+          <State> answered
         row says "This one is finished. It opens the same page as the purchase order, with its own values."
           text mono faded "13:31:59"
           col "Correct a supplier’s postcode" · 254×39.2 · gap 1
@@ -88,17 +123,6 @@ row "All actions" · 1440×964 · align start  @0,0
             text ui ink "Procurement agent" w=176
             text small faded "For Tomas Lindqvist" w=176
           text ui ink "ERP"
-          <Reach> happened w=172 h=26
-          <State> happened
-        row says "This one is finished. It opens the same page as the purchase order, with its own values."
-          text mono faded "13:22:14"
-          col "End a contractor’s building access" · 254×39.2 · gap 1
-            text ui-strong ink "End a contractor’s building access" w=254
-            text small faded "Person •• 3308" w=254
-          col · 176×38.2
-            text ui ink "IT service agent" w=176
-            text small faded "For Daniel Osei" w=176
-          text ui ink "Identity directory"
           <Reach> happened w=172 h=26
           <State> happened
         row → console-action--shadow
@@ -112,6 +136,17 @@ row "All actions" · 1440×964 · align start  @0,0
           text ui ink "ERP"
           <Reach> watched w=172 h=26
           <State> watched
+        row → console-action--handedoff
+          text mono faded "13:19:40"
+          col "Change a supplier’s address" · 254×39.2 · gap 1
+            text ui-strong ink "Change a supplier’s address" w=254
+            text small faded "“Norde”, new office in Aarhus" w=254
+          col · 176×38.2
+            text ui ink "Procurement agent" w=176
+            text small faded "For Tomas Lindqvist" w=176
+          text ui ink "ERP"
+          <Reach> handed-off w=172 h=26
+          <State> handed-off
         row says "This one is finished. It opens the same page as the purchase order, with its own values."
           text mono faded "13:19:03"
           col "Raise a purchase order" · 254×39.2 · gap 1
@@ -134,10 +169,21 @@ row "All actions" · 1440×964 · align start  @0,0
           text ui ink "Identity directory"
           <Reach> happened w=172 h=26
           <State> happened
-      row · 1144×20 · justify between · align centre  @260,843.2
-        text small faded "10 of 145. The oldest is from 22 December."
+        row → console-action--expired
+          text mono faded "12:40:55"
+          col "Move order •• 8790 to Plant 1" · 254×39.2 · gap 1
+            text ui-strong ink "Move order •• 8790 to Plant 1" w=254
+            text small faded "600 seals, due 6 January" w=254
+          col · 176×38.2
+            text ui ink "Planning agent" w=176
+            text small faded "For Sade Bakare" w=176
+          text ui ink "ERP"
+          <Reach> expired w=172 h=26
+          <State> expired
+      row · 1144×20 · justify between · align centre  @260,1072
+        text small faded "14 of 151. The oldest is from 22 December."
         <TextLink> "Show 50 more" style=ui-strong says "Loads the next 50 under these and keeps your place."
-      row "How to read the line" · 1144×24.2 · gap 26 · justify between · align centre · pad 6 0 0 0  @260,883.2
+      row "How to read the line" · 1144×24.2 · gap 26 · justify between · align centre · pad 6 0 0 0  @260,1112.1
         row "Sent and read back" · 173.1×18.2 · gap 9 · align centre
           <Reach> happened w=58 h=16
           text small faded "Sent and read back"

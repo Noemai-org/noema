@@ -1,0 +1,41 @@
+# Console, Approvals, On a phone
+# console-approvals--phone · 390×844
+
+col "Approvals" · 390×844 · justify between  @0,0
+  col · 390×630.2  @0,0
+    row "Top bar" · 390×64 · justify between · align centre · pad 0 20 0 20 · bg white · border-bottom 1 hair  @0,0
+      <LogoMark> h=24 ink → console-home  @20,20
+      row · 152.5×42 · gap 14 · align centre  @217.5,11
+        row "Status" · 62.1×18.2 · gap 7 · align centre
+          row · 8×8 · bg green · radius 4
+          text small-strong ink "Running"
+        row "Stop" → console-stop--phone · 76.4×42 · gap 7 · align centre · pad 11 13 11 11 · bg red · radius 5
+          inline-svg size=16 <StopSign> outer=white inner=red
+          text ui-strong white "Stop"
+    col "Content" · 390×566.2 · gap 20 · pad 24 20 28 20  @0,64
+      col · 350×77.8 · gap 6  @20,88
+        text heading ink "Approvals" w=350
+        text ui faded "2 actions can’t go further until a person answers. One of them is yours." w=350
+      col · 350×168.2 · gap 10  @20,185.8
+        text title ink "Yours to answer"
+        col "Check Press 4 every 90 days" → console-approval--phone · 350×135.2 · gap 14 · pad 18 20 18 20 · radius 8 · border 1.5 ink
+          col · 306×46 · gap 2
+            text read-strong ink "Check Press 4 every 90 days" w=306
+            text ui faded "Now every 30 days" w=306
+          row · 310×39.2 · justify between · align end
+            col · 200×39.2 · gap 1
+              text ui ink "For Sade Bakare" w=200
+              text small faded "Waiting 21 min"
+            <Button> "Decide" kind=primary → console-approval--phone
+      col · 350×168.2 · gap 10  @20,373.9
+        text title ink "Someone else’s"
+        col "Give Priya Raman read access" → console-action--waiting · 350×135.2 · gap 14 · pad 18 20 18 20 · radius 8 · border 1.25 soft-line
+          col · 306×46 · gap 2
+            text read-strong ink "Give Priya Raman read access" w=306
+            text ui faded "Claims Archive, until 12 January" w=306
+          row · 310×39.2 · justify between · align end
+            col · 200×39.2 · gap 1
+              text ui ink "Ruth Adeyemi answers" w=200
+              text small faded "Waiting 30 sec"
+            <Button> "Open" kind=secondary → console-action--waiting
+      text ui faded "Each one is answered on its own. If nobody answers, nothing changes." w=350

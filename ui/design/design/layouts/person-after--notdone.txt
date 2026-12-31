@@ -38,7 +38,7 @@ col "After you answer" · 1440×900 · align centre · bg mist  @0,0
             text mono-small faded "13:51:46"
           col · 224.6×89.6 · gap 4
             text read-strong ink "It isn’t in the ERP" w=210.6
-            text ui faded "Checked four times, and its queue is empty" w=204.6
+            text ui faded "Checked four times, and nothing is on its way" w=204.6
             text mono-small faded "14:22:16"
     row · 359.7×52.4 · gap 12 · align centre  @220,562.2
       <Button> "See the receipt" kind=primary big → person-receipt--not  @220,562.2

@@ -1,10 +1,10 @@
-# Console, Waiting for a yes, Nothing waiting
+# Console, Approvals, Nothing waiting
 # console-approvals--empty · 1440×900
 
-row "Waiting for a yes" · 1440×900 · align start  @0,0
-  <Sidebar> place=actions page="Waiting for a yes" no-counts  @0,0
+row "Approvals" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Approvals" no-counts  @0,0
   col "Work area" · 1216×900  @224,0
     <TopBar> status=running  @224,0
     col "Content" · 1216×466.7 · gap 26 · pad 28 36 56 36  @224,64
-      <PageHead> "Waiting for a yes" text="Nothing is waiting for a person right now."  @260,92
+      <PageHead> "Approvals" text="Nothing is waiting for a person right now."  @260,92
       <Empty> "No one is holding anything up" text="When an agent asks for something that needs your yes, Halden Group sends you a message. It says that something is waiting, and never what it is." w=1144 words-w=460 art="how-it-works/04-wait-light.svg" 470×300  @260,174.7

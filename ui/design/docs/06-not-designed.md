@@ -8,26 +8,27 @@ The support, booking and website facts are listed with the website. Here, `rust`
 
 ## Things the screens say that need a yes
 
-- The sandbox is by invitation, "while we're in early access".
 - "Stop everything" is built to work when other parts of Decurrent are down, and no new change starts then. Nothing has proven it yet.
 - MCP is planned and not tested.
 - The changelog, the command line and its names are examples.
+- How long a code, a link or a session lasts, how many tries there are, and what a password needs. The pages say "a short while" and "make it long" until the founder sets them.
+- The terms someone accepts when they create an account. There is no text yet, so the page has no line for them.
 
 ## Not drawn at all
 
-- **Phones and tablets.** Everything is drawn 1440 wide. Proposals are below.
+- **Phones, beyond the first ones.** The stop, starting again, signing in again, the approvals, the emergency stop and one request on the person's page are drawn at 390. Everything else is drawn at 1440 only. Proposals are below.
+- **Tablets.**
 - **Dark mode.** Don't add one.
 - **Movement.** None is drawn.
 - **Pointing at something, and pressing.** The parts use the plainest version, described in `02-parts.md`.
 - **Very long names and lists.** Proposal: names wrap, numbers never do, and lists load 50 more at a press, as All actions does.
 - **Emails, text messages and exported files.** The screens mention them and none is designed.
 - **After Ruth answers an access request.** `person-confirm--access` is Ruth's, but its No and Yes lead to pages drawn for Tomas and the valves order. Link them as drawn, and ask for Ruth's own.
-- **A page for an address that doesn't exist.** `console-noaccess` is the nearest. Ask for its words.
 - **Languages other than English.**
 
 ## Proposals for smaller screens
 
-**These are proposals. They aren't in the design, and nobody has agreed to them.** The stop and the approvals need a phone layout first, and those get a drawing. For the rest, finish the desktop screens of a piece, and show one screen first.
+**These are proposals for the screens with no phone drawing, and nobody has agreed to them.** Where there is a `phone` state, follow it. For the rest, finish the desktop screens of a piece, and show one screen first.
 
 | Width | Proposal |
 | --- | --- |
@@ -50,7 +51,7 @@ Whatever the width:
 
 ## Not checked when this pack was made
 
-- **Nothing has been opened in a real browser**, because none could run where it was made. One action was drawn with a page renderer instead: every word was present in all six states and sat within 1.5px of the design. That renderer needed a few layout rules rewritten in an equal form, so treat piece 1 as the real test.
+- **Nothing has been opened in a real browser**, because none could run where it was made. One action was drawn with a page renderer instead: every word was present in the six states it had then and sat within 1.5px of the design. It has ten states now, and the words were checked in all ten. That renderer needed a few layout rules rewritten in an equal form, so treat piece 1 as the real test.
 - The picture check in `tools/compare.mjs` has never run from start to finish. Its comparing half was tested on those pictures.
 - To test the pack itself, `person-confirm` and `console-approvals` were also built from it alone, in all ten states. Every word matched. The few differences left in the header and in table buttons come from the page renderer. Those two screens aren't in the pack, because they haven't been seen in a browser.
 - A screen reader, 200% zoom, other browsers and speed.

@@ -1,0 +1,32 @@
+# Account, Second step, Your recovery codes
+# account-second--codes · 1440×900
+
+row "Second step" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×399.5 · gap 22  @56,252.2
+      col · 432×103.2 · gap 12  @56,252.2
+        text display-s ink "Save these now" w=432
+        text read faded "They get you in if you lose your phone. Each one works once, and we can’t show them again." w=432
+      col "Recovery codes" · 432×141.9 · gap 10 · pad 18 20 18 20 · bg mist · radius 8  @56,377.4
+        row · 392×19 · justify between · align start
+          text mono ink "K7QM-X2TD"
+          text mono ink "H4WP-9RCN"
+        row · 392×19 · justify between · align start
+          text mono ink "T8VJ-3BFX"
+          text mono ink "Q6LM-Z7KD"
+        row · 392×19 · justify between · align start
+          text mono ink "D2NC-W5HR"
+          text mono ink "X9PT-4JGV"
+        row · 392×19 · justify between · align start
+          text mono ink "M3RB-K8QW"
+          text mono ink "F7DX-6LCT"
+      row · 228.9×36 · gap 10 · align centre  @56,541.3
+        <Button> "Download them" kind=secondary says "Saves the codes as a text file."
+        <Button> "Copy them" kind=secondary says "Copies the codes."
+      <Button> "I’ve saved them" kind=primary big w=432 → account-pick  @56,599.4
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-rust-tall.svg" 800×900 focus 0.5 0.5

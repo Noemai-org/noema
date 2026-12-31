@@ -1,4 +1,4 @@
-{"screen":"docs-concept","w":1440,"h":1219,"links":["web-home", "docs-home", "docs-search", "docs-api", "support-home", "sandbox-home", "docs-quickstart", "docs-concept", "docs-unknown", "docs-verify", "docs-recipe", "docs-connector", "sandbox-break", "docs-reasons", "docs-mcp", "docs-changelog", "support-new"],"words":[
+{"screen":"docs-concept","w":1440,"h":1219,"links":["web-home", "docs-home", "docs-search", "docs-api", "support-home", "sandbox-home", "docs-quickstart", "docs-concept", "docs-unknown", "docs-verify", "docs-recipe", "docs-connector", "sandbox-break", "docs-reasons", "docs-mcp", "docs-changelog"],"words":[
 {"t": "Docs", "style": "title", "color": "ink", "x": 214.0, "y": 22.5, "w": 37.7, "h": 22.9, "lines": ["Docs"], "al": "l"},
 {"t": "What are you trying to do?", "style": "ui", "color": "stone", "x": 494.2, "y": 24.0, "w": 420, "h": 20.0, "lines": ["What are you trying to do?"], "al": "l"},
 {"t": "/", "style": "mono-small", "color": "stone", "x": 940.2, "y": 25.2, "w": 7.0, "h": 17.5, "lines": ["/"], "al": "l"},

@@ -43,12 +43,12 @@ col "A receipt" · 1440×900 · align centre · bg mist  @0,0
             text mono-small faded "Today, 13:51:46"
           col · 224.6×89.6 · gap 4
             text read-strong ink "It isn’t in the ERP" w=210.6
-            text ui faded "Checked four times, and its queue is empty" w=204.6
+            text ui faded "Checked four times, and nothing is on its way" w=204.6
             text mono-small faded "Today, 14:22:16"
     row · 1000×231 · justify between · align start  @220,512.8
       col · 620×206 · gap 20 · pad 30 32 32 32 · bg white · radius 10  @220,512.8
         <Details> w=556 label=170 pad=12 style=read values=read-strong
-          "What": "1,200 of part 88-204, DN50 valve"
+          "What": "1,200 of part V-204, DN50 valve"
           "What changed": "Nothing"
           "Asked for by": "Procurement agent, for you"
       col · 360×231 · gap 12 · pad 30 32 32 32 · bg white · radius 10  @860,512.8

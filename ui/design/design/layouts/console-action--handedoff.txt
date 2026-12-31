@@ -1,0 +1,86 @@
+# Console, One action, Handed off
+# console-action--handedoff · 1440×925
+
+row "One action" · 1440×925 · align start  @0,0
+  <Sidebar> place=actions page="All actions"  @0,0
+  col "Work area" · 1216×925  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×860.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Change a supplier’s address" text="A new office for “Norde”. Asked for by the procurement agent, for Tomas Lindqvist." crumbs=Actions → console-actions / ACT-399  @260,92
+        <Button> "Open the handoff" kind=primary → console-handoff
+      row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <Tag> "HANDOFF" kind=dark mono
+        <State> handed-off big
+        text read faded "The agent was told that a person has it now"
+      <Comparison> 1144×213.22 columns (none) 150 | Asked for 300 | Decided 340 | Found in the ERP 354  @260,263.9
+        under the names:  | The agent’s words. They carry no authority. | Nothing was authorised. | Nothing was sent, so there’s nothing to read.
+        row: Supplier | “Norde” |  | 
+        row: Address | “the new office in Aarhus” |  | 
+        row: Source | An email the agent was given |  | 
+        in place of a column, at x=468: tone neutral, "Handed to a person", "The supplier couldn’t be settled to one exact record from what was asked."
+        in place of a column, at x=790: tone neutral, "Not sent", "Nothing changed in the ERP."
+      row "Record" · 1144×364.9 · justify between · align start  @260,503.2
+        <Section> "What happened, stage by stage" w=780 gap=12
+          col "Nine stages" · 780×330
+            row "Request" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:19:40" w=74
+                text ui-strong ink "Request" w=100
+                text ui ink "Taken in as data. It grants nothing." w=418
+                col · 126×18.2 · align end
+                  text small faded "Procurement agent"
+            row "Understanding" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:19:40" w=74
+                text ui-strong ink "Understanding" w=100
+                text ui ink "A registered agent, for Tomas Lindqvist. The supplier isn’t certain." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Evidence" · 780×62 · align centre · border-bottom 1 hair
+              rect 4×62 soft-line
+              row "Words" · 770×40 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:19:41" w=74
+                text ui-strong ink "Evidence" w=100
+                text ui ink "The email doesn’t say which record it means, and Tomas can’t change addresses." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Decision" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 amber-bright
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:19:41" w=74
+                text ui-strong ink "Decision" w=100
+                text ui ink "Hand off to the person who looks after supplier records." w=418
+                col · 126×18.2 · align end
+                  text small faded "Policy, suppliers 5"
+            row "Outcome" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 rust
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:19:41" w=74
+                text ui-strong ink "Outcome" w=100
+                text ui ink "Handed to Henrik Vale, with everything we know." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Proof" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 rust
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:19:42" w=74
+                text ui-strong ink "Proof" w=100
+                text ui ink "A signed note that it was handed off and nothing was sent." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Not reached" · 780×48 · gap 16 · align centre
+              rect 4×48 white
+              text ui faded "Approval, grant and action don’t apply. Decurrent sent nothing." w=720
+        col "Details" · 316×172.3 · gap 26
+          col "Who has it" · 316×172.3 · gap 6
+            text ui-strong ink "Who has it"
+            <Details> w=316 label=104 pad=7
+              "Person":
+                col · 90.7×38.2
+                  text ui-strong ink "Henrik Vale"
+                  text small faded "Supplier records"
+              "Told": "13:19:42"
+              "Opened": "Not yet"
+            <TextLink> "Open the handoff" style=ui-strong → console-handoff

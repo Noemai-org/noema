@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { explain } from "../dev/explain";
 import { Icon, Initials, LineIcon, Logo, StopSign, Text } from "../parts";
@@ -14,7 +14,7 @@ export type RunStatus = "running" | "pausing" | "one-unresolved" | "paused" | "n
 const RUN: Record<RunStatus, { words: string; dot: Color; act: string; red: boolean; to: string }> = {
   running: { words: "Running", dot: "green", act: "Stop everything", red: true, to: url("console-stop") },
   pausing: { words: "Pausing, 3 left", dot: "amber-bright", act: "Stop ordered", red: false, to: url("console-stop--finishing") },
-  "one-unresolved": { words: "Paused, 1 unresolved", dot: "amber-bright", act: "Lift the stop", red: false, to: url("console-lift") },
+  "one-unresolved": { words: "Paused, 1 not known", dot: "amber-bright", act: "Lift the stop", red: false, to: url("console-lift") },
   paused: { words: "Paused", dot: "ink", act: "Lift the stop", red: false, to: url("console-lift") },
   "not-delivered": { words: "Stop not delivered", dot: "red", act: "Try the stop again", red: true, to: url("console-stop--finishing") },
   "cannot-be-read": { words: "Can’t be read", dot: "red", act: "Stop everything", red: true, to: url("console-stop") },
@@ -41,14 +41,17 @@ export function ConsoleShell({ place, page, status = "running", counts = true, p
                 <div key={item.key}>
                   <Link to={item.to} className={`${css.place} ${here ? "ui-strong" : "ui"} ${here && !open ? css.here : ""}`} aria-current={here && !open ? "page" : undefined}>
                     <span><Icon name={item.icon as IconName} />{item.name}</span>
-                    {counts && item.key === "actions" && !here ? <span className="small-strong">{COUNTS.needsAPerson}</span> : null}
+                    {counts && item.key === "actions" && !here ? <span className="small-strong">{COUNTS.waitingOnPeople}</span> : null}
                   </Link>
                   {open ? (
                     <div className={css.pages} style={{ marginTop: 1 }}>
                       {item.pages.map((sub) => (
-                        <Link key={sub.name} to={sub.to} className={`${css.page} ${sub.name === page ? `${css.pageHere} ui-strong` : "ui"}`} aria-current={sub.name === page ? "page" : undefined}>
+                        <Fragment key={sub.name}>
+                        {"group" in sub ? <Text as="span" look="small" tone="faded" className={css.group}>{sub.group}</Text> : null}
+                        <Link to={sub.to} className={`${css.page} ${sub.name === page ? `${css.pageHere} ui-strong` : "ui"}`} aria-current={sub.name === page ? "page" : undefined}>
                           {sub.name}{counts && "count" in sub ? <span className={`small-strong ${css.count}`}>{sub.count}</span> : null}
                         </Link>
+                        </Fragment>
                       ))}
                     </div>
                   ) : null}

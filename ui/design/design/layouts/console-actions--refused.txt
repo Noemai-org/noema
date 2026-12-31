@@ -8,13 +8,15 @@ row "All actions" · 1440×900 · align start  @0,0
     col "Content" · 1216×518 · gap 20 · pad 28 36 56 36  @224,64
       <PageHead> "What Decurrent refused" text="11 in the last 7 days. Nothing was sent for any of them."  @260,92
       row "Filters" · 1144×36 · justify between · align centre  @260,168.7
-        row "Quick filters" · 451×30.2 · gap 8 · align centre
-          row "Filter, All 145" → console-actions · 60.8×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
-            text small ink "All 145"
-          row "Filter, Waiting 2" → console-approvals · 75.9×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
-            text small ink "Waiting 2"
-          row "Filter, Not known 1" → console-unresolved · 90×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
-            text small ink "Not known 1"
+        row "Quick filters" · 519.4×30.2 · gap 8 · align centre
+          row "Filter, All 151" → console-actions · 57×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "All 151"
+          row "Filter, Approvals 2" → console-approvals · 89.3×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Approvals 2"
+          row "Filter, Held 2" → console-held · 59.6×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Held 2"
+          row "Filter, Handoffs 1" → console-handoffs · 81.2×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line
+            text small ink "Handoffs 1"
           row "Filter, Refused 11" → console-actions--refused · 82.6×30.2 · align start · pad 6 12 6 12 · bg ink-tint · radius 5
             text small-strong ink "Refused 11"
           row "Filter, Watched only 3" · 109.7×30.2 · align start · pad 6 12 6 12 · radius 5 · border 1.25 soft-line

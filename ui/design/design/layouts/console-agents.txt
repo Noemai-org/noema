@@ -1,16 +1,16 @@
 # Console, Agents
-# console-agents · 1440×900
+# console-agents · 1440×936
 
-row "Agents" · 1440×900 · align start  @0,0
+row "Agents" · 1440×936 · align start  @0,0
   <Sidebar> place=agents page="Agents"  @0,0
-  col "Work area" · 1216×900  @224,0
+  col "Work area" · 1216×936  @224,0
     <TopBar> status=running  @224,0
-    col "Content" · 1216×765.6 · gap 28 · pad 28 36 56 36  @224,64
+    col "Content" · 1216×871.1 · gap 28 · pad 28 36 56 36  @224,64
       <PageHead> "Agents" text="Who can ask for changes at Halden, what for, and who answers for each one."  @260,92
         <Button> "Register an agent" kind=primary → console-register
       <Notice> kind=amber "The procurement agent loses its owner on Friday" text="Kofi Mensah’s access ends on 1 January. Ines Duarte is the backup and hasn’t accepted yet."  @260,176.7
         <Button> "Open it" kind=secondary → console-agent
-      <Table> columns Agent 300 | Who answers for it 210 | What it may ask for 306 | Mode 150 | Last 7 days 178 right pad=14  @260,274.8
+      <Table> columns Agent 280 | Who answers for it 210 | What it may ask for, and the mode of each 500 | Last 7 days 154 right pad=14  @260,274.8
         row → console-agent
           row · 161.9×38.2 · gap 11 · align centre
             <Mark> icon=agent size=30
@@ -20,12 +20,21 @@ row "Agents" · 1440×900 · align start  @0,0
           col · 106.1×38.2
             text ui ink "Kofi Mensah"
             text small red "Access ends Friday"
-          col · 204.2×38.2
-            text ui ink "Raises orders, fixes supplier details"
-            text small faded "For 6 buyers"
-          <Mode> ASSISTED
-          col "52" · 51.7×39.2 · gap 1 · align end
-            text ui-strong ink "52"
+          col · 380.8×84.6 · gap 7
+            row · 302.9×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Raise a purchase order, in the ERP"
+            row · 342.3×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Correct a supplier’s postcode, in the ERP"
+            row · 380.8×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Change a supplier’s contact number, in the ERP"
+          col "53" · 51.7×39.2 · gap 1 · align end
+            text ui-strong ink "53"
             text small faded "2 refused"
         row says "This agent opens the same page as the procurement agent, with its own values."
           row · 138.3×38.2 · gap 11 · align centre
@@ -36,12 +45,17 @@ row "Agents" · 1440×900 · align start  @0,0
           col · 108.7×38.2
             text ui ink "Marta Wilk"
             text small faded "Backup, Henrik Vale"
-          col · 134×38.2
-            text ui ink "Gives and ends access"
-            text small faded "For all staff"
-          <Mode> GOVERNED
-          col "61" · 52.4×39.2 · gap 1 · align end
-            text ui-strong ink "61"
+          col · 354×54 · gap 7
+            row · 243.3×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Give access to a system"
+            row · 354×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> GOVERNED
+              text ui ink "Remove an account, for a confirmed leaver"
+          col "63" · 52.4×39.2 · gap 1 · align end
+            text ui-strong ink "63"
             text small faded "6 refused"
         row says "This agent opens the same page as the procurement agent, with its own values."
           row · 175×38.2 · gap 11 · align centre
@@ -52,12 +66,21 @@ row "Agents" · 1440×900 · align start  @0,0
           col · 110×38.2
             text ui ink "Sade Bakare"
             text small faded "Backup, Ines Duarte"
-          col · 173.3×38.2
-            text ui ink "Moves orders between plants"
-            text small faded "For the planning desk"
-          <Mode> ASSISTED
-          col "23" · 48.8×39.2 · gap 1 · align end
-            text ui-strong ink "23"
+          col · 346.9×84.6 · gap 7
+            row · 346.9×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Move an order between plants, in the ERP"
+            row · 245.5×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Lengthen a safety check"
+            row · 294.3×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> SHADOW
+              text ui ink "Cancel a delivery slot, in the ERP"
+          col "26" · 48.8×39.2 · gap 1 · align end
+            text ui-strong ink "26"
             text small faded "1 refused"
         row says "This agent opens the same page as the procurement agent, with its own values."
           row · 146.5×38.2 · gap 11 · align centre
@@ -68,10 +91,11 @@ row "Agents" · 1440×900 · align start  @0,0
           col · 116.6×38.2
             text ui ink "212 people"
             text small faded "Each one owns theirs"
-          col · 183.5×38.2
-            text ui ink "Changes a person’s own record"
-            text small faded "For that person only"
-          <Mode> ASSISTED
+          col · 279.2×23.5 · gap 7
+            row · 279.2×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> ASSISTED
+              text ui ink "Change a person’s own record"
           col "9" · 51.7×39.2 · gap 1 · align end
             text ui-strong ink "9"
             text small faded "2 refused"
@@ -84,14 +108,15 @@ row "Agents" · 1440×900 · align start  @0,0
           col · 125.8×38.2
             text ui ink "Nobody"
             text small red "It can’t act without one"
-          col · 119.6×38.2
-            text ui ink "Nothing"
-            text small faded "No system connected"
-          <Mode> OFF
+          col · 317×23.5 · gap 7
+            row · 317×23.5 · gap 8 · align centre
+              row · 94×23.5 · align start
+                <Mode> OFF
+              text ui ink "Nothing yet. No system is connected"
           col "0" · 9.3×39.2 · gap 1 · align end
             text ui-strong ink "0"
             text small faded ""
-      <Section> "What the modes mean" w=1144 gap=14  @260,665.1
+      <Section> "A mode belongs to one action in one system, never to an agent" w=1144 gap=14  @260,770.6
         row · 1144×71.6 · gap 36 · align start
           col · 200×51.5 · gap 8
             <Mode> OFF

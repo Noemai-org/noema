@@ -7,11 +7,12 @@ All in `src/parts`, all shown in every state at `/parts`. Values are in their `.
 | `Text` | All words. `look` is the type style, `tone` the colour, `as` the HTML element | Pick `as` for meaning. One `h1` on a page |
 | `Button` | Acts, or goes somewhere with `to` | primary, secondary, danger, danger-line, quiet, white, dark, rust; `big`; `icon`; `disabled`. One primary on a screen |
 | `TextLink` | A link inside words | Always underlined |
-| `State` | How an action stands | The seven in `01-product.md`; `big` once, under a page title |
+| `State` | How an action stands | The twelve in `01-product.md`; `big` once, under a page title |
 | `StateIcon` | The sign alone, as beside a check | Always with words next to it |
-| `Reach` | How far an action got: in from the agent, through the wall, to the system | The same seven. 172×26 in tables, 58×16 in a legend, 150 wide on a person's page |
+| `Reach` | How far an action got: in from the agent, through the wall, to the system | The same twelve. 172×26 in tables, 58×16 in a legend, 150 wide on a person's page |
 | `Tag` | A short label | neutral, green, amber, red, outline, rust, dark |
 | `Mode` | OFF, READ, SHADOW, ASSISTED, GOVERNED | GOVERNED is rust, ASSISTED is outlined, the rest are grey |
+| `Outcome` | What was decided | EXECUTE, REFUSE, HOLD, HANDOFF. In capitals, on dark, beside a big `State`. Left out where the contract gives none |
 | `Initials`, `Mark` | A person is a round tile, an agent or system a square one | Never swap them |
 | `Icon` | The line set, 52 names in `icon-paths.ts` | Decoration beside words. Never alone without an `aria-label` on its button |
 | `LineIcon`, `StopSign`, `Logo`, `LogoMark` | Small signs, and the brand | Don't redraw the logo |
@@ -22,7 +23,7 @@ All in `src/parts`, all shown in every state at `/parts`. Values are in their `.
 | `Details` | Names and values, side by side | `label` is where the values start. `valueLook` when the values have a style of their own |
 | `Tabs` | Views of one thing | They are links, so the address changes |
 | `Comparison` | Asked for, decided, found. The heart of the product | `gaps` fill a column that has nothing to show, and say why |
-| `Steps` | The ten steps, as far as they got | `rest` says which weren't reached. A row with 78 letters or more is taller |
+| `Steps` | The nine stages, as far as they got | `rest` says which weren't reached or don't apply. A row with 74 letters or more is taller |
 | `Field` | A labelled field | hint, error, optional, `options`, `height` for several lines |
 | `Choice`, `Tick` | Radio or checkbox in a box, or a bare tick | The whole box is the press area |
 | `Dialog` | Over the page, with the shade | 560 wide and 132 from the top unless the layout says otherwise. Escape closes it |
@@ -35,6 +36,8 @@ All in `src/parts`, all shown in every state at `/parts`. Values are in their `.
 ## Frames that aren't built yet
 
 - **`PersonShell`, in piece 7.** The bar and column of the person's page: `design/layouts/person-home.txt`. It needs `place` (which of the four links is underlined: `read-strong`, 2px ink), `person`, and `width`, 640 or 1000. A request for a yes underlines none of the four.
+- **The phone frame, in piece 4.** A bar 64 high with the mark, the status and Stop, the page with 20 at each side, and the buttons that matter fixed at the bottom: `design/layouts/console-approval--phone.txt`.
+- **The account frame, in piece 10.** Words on the left, 640 wide, and artwork on the right: `design/layouts/account-signin.txt`.
 - **The sandbox and the developer portal** each have a frame too. Compare two layouts of the same area. What is identical in both is the frame.
 
 ## Pressing, pointing and the keyboard

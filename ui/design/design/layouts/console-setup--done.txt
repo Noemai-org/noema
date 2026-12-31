@@ -9,14 +9,14 @@ row "Setup" · 1440×900 · align start  @0,0
       <PageHead> "Halden Group is set up" text="All 9 steps are done and checked. Come back whenever you add a system or an agent."  @260,92
       row · 1144×462.1 · justify between · align start  @260,178.7
         col "Nine steps" · 310×376.2 · gap 2
-          row "Sign-in" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+          row "Your team" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             inline-svg size=20 state:happened green
-            col · 43.6×20 · gap 1
-              text ui-strong ink "Sign-in"
-          row "Who has left" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            col · 62×20 · gap 1
+              text ui-strong ink "Your team"
+          row "Your people" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             inline-svg size=20 state:happened green
-            col · 76.4×20 · gap 1
-              text ui-strong ink "Who has left"
+            col · 72.6×20 · gap 1
+              text ui-strong ink "Your people"
           row "First system" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             inline-svg size=20 state:happened green
             col · 74.3×20 · gap 1
@@ -41,14 +41,14 @@ row "Setup" · 1440×900 · align start  @0,0
             inline-svg size=20 state:happened green
             col · 39.6×20 · gap 1
               text ui-strong ink "Watch"
-          row "First real action" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+          row "First action" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             inline-svg size=20 state:happened green
-            col · 95.2×20 · gap 1
-              text ui-strong ink "First real action"
+            col · 69.3×20 · gap 1
+              text ui-strong ink "First action"
         col · 760×462.1 · gap 18
           <Art> file="how-it-works/07-verify-light.svg" 760×300 focus 0.5 0.5
           text heading ink "The first action went all the way through"
-          text read faded "A made-up order for 10 filter housings. Asked for, agreed to, sent once, and found in the ERP." w=700
+          text read faded "An order for 10 filter housings. Asked for, agreed to, sent once, and found in the ERP." w=700
           row · 317.7×52.4 · gap 12 · align centre
             <Button> "Open its record" kind=primary big → console-action--verified
             <Button> "Go to Home" kind=secondary big → console-home

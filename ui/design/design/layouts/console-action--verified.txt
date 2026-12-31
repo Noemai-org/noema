@@ -1,38 +1,101 @@
 # Console, One action, Verified: happened
-# console-action--verified · 1440×1416
+# console-action--verified · 1440×1413
 
-row "One action" · 1440×1416 · align start  @0,0
+row "One action" · 1440×1413 · align start  @0,0
   <Sidebar> place=actions page="All actions"  @0,0
-  col "Work area" · 1216×1416  @224,0
+  col "Work area" · 1216×1413  @224,0
     <TopBar> status=running  @224,0
-    col "Content" · 1216×1351.1 · gap 26 · pad 28 36 56 36  @224,64
-      <PageHead> "Raise a purchase order" text="1,200 valves for Plant 2. Asked for by the procurement agent, for Tomas Lindqvist." crumbs=Actions → console-actions / ACT-20418  @260,92
+    col "Content" · 1216×1348.6 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Raise a purchase order" text="1,200 valves for Plant 2. Asked for by the procurement agent, for Tomas Lindqvist." crumbs=Actions → console-actions / ACT-418  @260,92
         <Button> "Copy link" kind=secondary says "Copies a link. It opens only for people who may see this action."
         <Button> "Open the receipt" kind=primary → console-receipt
       row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <Tag> "EXECUTE" kind=dark mono
         <State> happened big
         text read faded "Settled 14:02:17, after 10 minutes unknown"
       <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided and sent, once 340 | Found in the ERP 354  @260,263.9
         under the names:  | The agent’s words. They carry no authority. | One permission, for exactly this. | Our own read, on a separate account.
-        row: Goods | “1,200 valves” | 1,200 of part 88-204, DN50 valve | 1,200 of part 88-204
+        row: Goods | “1,200 valves” | 1,200 of part V-204, DN50 valve | 1,200 of part V-204
         row: For | “Plant 2” | Plant 0002, Halden North | Plant 0002
         row: Supplier | “the usual supplier” | Norde Valve, •• 2210, on contract | Norde Valve, •• 2210
-        row: When | “as soon as you can” | Sent 13:51:46 | Order 4500 8842, posted 13:58:40
+        row: When | “as soon as you can” | Sent 13:51:46 | Order •• 8842, posted 13:58:40
       <Section> "To scale" w=1144 gap=18  @260,551.2
         drawing drawings/the-same-action-to-scale-876d.svg 1144×266
-      row "Record" · 1144×474.9 · justify between · align start  @260,884.1
-        <Section> "What happened, step by step" w=780 gap=12
-          <Steps> w=780  @260,919.1
-            13:47:02 | Request | Taken in as data. It grants nothing. | Procurement agent | bar soft-line
-            13:47:02 | Identity | A registered agent, asking for Tomas Lindqvist. | Decurrent | bar soft-line
-            13:47:03 | Target | “The usual supplier” is one exact record, •• 2210. | Decurrent | bar soft-line
-            13:47:03 | Decision | Over 1,000 units needs the buyer’s own yes. | Policy, plant spares 9 | bar soft-line
-            13:51:44 | Confirm | Tomas saw the goods, plant and supplier, and said yes. | Tomas Lindqvist | bar soft-line
-            13:51:45 | Grant | One permission. Works once, runs out in two minutes. | Decurrent | bar soft-line
-            13:51:45 | Commit | Written down before anything left. | Decurrent | bar ink
-            13:51:46 | Dispatch | Sent. No answer after 30 seconds. | Decurrent | bar ink
-            14:02:16 | Verify | The second read found it. One order, 1,200 valves. | Decurrent | bar rust
-            14:02:17 | Receipt | Signed, and added to the record. | Decurrent | bar rust
+      row "Record" · 1144×472.5 · justify between · align start  @260,884.1
+        <Section> "What happened, stage by stage" w=780 gap=12
+          col "Nine stages" · 780×414
+            row "Request" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:47:02" w=74
+                text ui-strong ink "Request" w=100
+                text ui ink "Taken in as data. It grants nothing." w=418
+                col · 126×18.2 · align end
+                  text small faded "Procurement agent"
+            row "Understanding" · 780×62 · align centre · border-bottom 1 hair
+              rect 4×62 soft-line
+              row "Words" · 770×40 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:47:02" w=74
+                text ui-strong ink "Understanding" w=100
+                text ui ink "A registered agent, for Tomas Lindqvist. “The usual supplier” is one exact record, •• 2210." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Evidence" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:47:03" w=74
+                text ui-strong ink "Evidence" w=100
+                text ui ink "Norde Valve is on contract, and Plant 0002 is open. Read just now." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Decision" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:47:03" w=74
+                text ui-strong ink "Decision" w=100
+                text ui ink "Hold for a person. Over 1,000 units needs the buyer’s own yes." w=418
+                col · 126×18.2 · align end
+                  text small faded "Policy, plant spares 9"
+            row "Approval" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:51:44" w=74
+                text ui-strong ink "Approval" w=100
+                text ui ink "Tomas saw the goods, plant and supplier, and said yes." w=418
+                col · 126×18.2 · align end
+                  text small faded "Tomas Lindqvist"
+            row "Grant" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:51:45" w=74
+                text ui-strong ink "Grant" w=100
+                text ui ink "One permission. Works once, runs out in two minutes." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Action" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 ink
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:51:46" w=74
+                text ui-strong ink "Action" w=100
+                text ui ink "Written down first, then sent once. No answer after 30 seconds." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Outcome" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 rust
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:02:16" w=74
+                text ui-strong ink "Outcome" w=100
+                text ui ink "The second read found it. One order, 1,200 valves." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Proof" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 rust
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:02:17" w=74
+                text ui-strong ink "Proof" w=100
+                text ui ink "A signed receipt, added to the record." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
         col "Details" · 316×472.5 · gap 26
           col "Receipt" · 316×120.1 · gap 6
             text ui-strong ink "Receipt"

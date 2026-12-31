@@ -124,4 +124,4 @@ col "Answers and reasons" · 1440×1081  @0,0
         text ui faded "When the request is broken" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

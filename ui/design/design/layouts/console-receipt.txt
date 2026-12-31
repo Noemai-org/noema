@@ -32,7 +32,7 @@ row "One receipt" · 1440×900 · align start  @0,0
               row · 218×20 · gap 10 · align centre
                 inline-svg size=18 state:happened green
                 text ui-strong ink "The change is there" w=190
-              text ui ink "We read order 4500 8842 in the ERP at 14:02:16" w=380
+              text ui ink "We read order •• 8842 in the ERP at 14:02:16" w=380
           col · 620×64.1 · gap 4
             text ui-strong ink "What this can’t tell you"
             text ui faded "Whether the ERP was right about itself. And if the keys came in the same file as the receipt, you’re trusting whoever sent you both. Get them another way." w=620
@@ -46,7 +46,7 @@ row "One receipt" · 1440×900 · align start  @0,0
             text title ink "Raise a purchase order"
           row "What" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "What" w=104
-            text ui ink "1,200 of part 88-204, for Plant 0002" w=260
+            text ui ink "1,200 of part V-204, for Plant 0002" w=260
           row "Supplier" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "Supplier" w=104
             text ui ink "Norde Valve, •• 2210" w=260
@@ -64,6 +64,6 @@ row "One receipt" · 1440×900 · align start  @0,0
             text ui ink "Once, 13:51:46" w=260
           row "Read back" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "Read back" w=104
-            text ui ink "14:02:16, order 4500 8842" w=260
+            text ui ink "14:02:16, order •• 8842" w=260
           col · 432×72.2 · pad 18 28 28 28 · border-top 1 hair
             <State> happened

@@ -14,7 +14,7 @@ row "Home" · 1440×900 · align start  @0,0
       <Section> "What’s done so far" w=1144 gap=14  @260,520.7
         <Table> columns Step 520 | Checked 300 | By 324 pad=11
           row
-            text ui ink "Your sign-in is linked, and your groups have roles" w=502
+            text ui ink "Your team has accounts, and each person has a role" w=502
             text ui ink "Today, 09:12" w=282
             text ui ink "Marta Wilk" w=306
           row

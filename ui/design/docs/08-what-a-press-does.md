@@ -4,22 +4,26 @@ These come from `says "…"` in the layouts. Each describes behaviour. None of i
 
 | Screen | What is pressed | What it does |
 | --- | --- | --- |
+| Sign in with a code `account-code` | Send a new code | Sends a new code and cancels the old one. The page says the same for every address. |
+| Second step `account-second` | Show the key to type in | Shows the key once, to type into the app. |
+| Second step `account-second` | Download them | Saves the codes as a text file. |
+| Second step `account-second` | Copy them | Copies the codes. |
+| Confirm your email `account-verify` | Send a new code | Sends a new code and cancels the old one. If the address already has an account, the message says so there, never here. |
+| Forgotten password `account-recover` | Send it again | Sends a new link and cancels the old one. |
+| Password and sign-ins `account-security` | Change it | Sends six digits to the new address first. The old address is told. |
+| Password and sign-ins `account-security` | Sign out everywhere else | Signs out every other device at once. |
+| Password and sign-ins `account-security` | Sign it out | Signs that device out at once. |
 | All actions `console-actions` | Agent | Pick one or more agents. The count of unknown results always stays in view. |
 | All actions `console-actions` | Last 7 days | Pick a period. The count of unknown results always stays in view. |
 | All actions `console-actions` | 13:31:59 | This one is finished. It opens the same page as the purchase order, with its own values. |
-| All actions `console-actions` | 13:22:14 | This one is finished. It opens the same page as the purchase order, with its own values. |
 | All actions `console-actions` | 13:19:03 | This one is finished. It opens the same page as the purchase order, with its own values. |
 | All actions `console-actions` | 13:06:27 | This one is finished. It opens the same page as the purchase order, with its own values. |
 | All actions `console-actions` | Show 50 more | Loads the next 50 under these and keeps your place. |
 | One action `console-action` | Copy link | Copies a link. It opens only for people who may see this action. |
-| One action `console-action` | Read the ERP now | Reads the ERP once more and adds the read to the list. It never sends anything. |
 | One action `console-action` | Withdraw it | Takes the request back. Ruth sees that it was withdrawn, and nothing is sent. |
 | One request for a yes `console-approval` | Ask another approver | Sends a notice to the people who hold that role. It gives nobody any new power. |
-| Settle it by hand `console-settle` | Read it now | Reads the ERP once more. It never sends anything. |
-| Choose the right one `console-handoff` | Take it | Puts your name on it, so nobody else starts the same work. |
-| Choose the right one `console-handoff` | Norde Valve | Selects this supplier. |
-| Choose the right one `console-handoff` | Norde Lager | Selects this supplier. |
-| Choose the right one `console-handoff` | Neither | Closes the request with your reason. |
+| One request for a yes `console-approval` | Note, closed | Opens the agent’s note here, marked as not checked, and records that you opened it. |
+| One handoff `console-handoff` | Remind Henrik | Sends Henrik one reminder through Halden’s own messages. |
 | Agents `console-agents` | IT service agent | This agent opens the same page as the procurement agent, with its own values. |
 | Agents `console-agents` | Planning agent | This agent opens the same page as the procurement agent, with its own values. |
 | Agents `console-agents` | Pocket Assistant | This agent opens the same page as the procurement agent, with its own values. |
@@ -47,12 +51,12 @@ These come from `says "…"` in the layouts. Each describes behaviour. None of i
 | One receipt `console-receipt` | Download it | Saves the signed file. It holds no personal details. |
 | Export `console-export` | Download | Saves the signed file. |
 | Measures `console-measures` | Compare two periods | Puts the 30 days before beside each number. |
+| People and roles `console-settings` | Invite someone | Asks for a work email and a role, then sends one invitation. It needs a fresh sign-in. |
 | Setup `console-setup` | Copy a note for them | Copies a short note that says exactly which permission is missing. |
 | Retention and time `console-retention` | Save | Saves both, writes the change to the record, and works out every worst case again. |
 | Stop everything `console-stop` | Try to connect | Asks again. Nothing else changes. |
 | Start again `console-lift` | Ask them | Sends both a notice. It gives nobody any new power. |
 | You `console-you` | Use letter shortcuts | Turn this off if you press keys by accident. |
-| Not for your role `console-noaccess` | Ask for access | Sends one notice to your administrators. It doesn’t change what you can do. |
 | Your page `person-home` | Tomas Lindqvist | Shows who you’re signed in as, and lets you sign out. |
 | A request for your yes `person-confirm` | Tomas Lindqvist | Shows who you’re signed in as, and lets you sign out. |
 | A request for your yes `person-confirm` | Ruth Adeyemi | Shows who you’re signed in as, and lets you sign out. |
@@ -83,7 +87,7 @@ These come from `says "…"` in the layouts. Each describes behaviour. None of i
 | Run an action `sandbox-run` | Copy | Copies it. |
 | Break it `sandbox-break` | Copy | Copies it. |
 | Requests `sandbox-logs` | Hold the list still | Stops the list moving, and counts what arrives. |
-| One request, in full `sandbox-record` | Check every signature | Checks all ten. Shows “Unbroken, 10 of 10”. |
+| One request, in full `sandbox-record` | Check every signature | Checks all nine. Shows “Unbroken, 9 of 9”. |
 | Keys `sandbox-keys` | End it | Asks once. Then the key stops working at once. |
 | Keys `sandbox-keys` | Copy | Copies it. |
 | Docs home `docs-home` | Copy | Copies it. |

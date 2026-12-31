@@ -1,4 +1,4 @@
-{"screen":"docs-changelog","w":1440,"h":900,"links":["web-home", "docs-home", "docs-search", "docs-api", "support-home", "sandbox-home", "docs-quickstart", "docs-concept", "docs-unknown", "docs-verify", "docs-recipe", "docs-connector", "sandbox-break", "docs-reasons", "docs-mcp", "docs-changelog", "support-new"],"words":[
+{"screen":"docs-changelog","w":1440,"h":900,"links":["web-home", "docs-home", "docs-search", "docs-api", "support-home", "sandbox-home", "docs-quickstart", "docs-concept", "docs-unknown", "docs-verify", "docs-recipe", "docs-connector", "sandbox-break", "docs-reasons", "docs-mcp", "docs-changelog"],"words":[
 {"t": "Docs", "style": "title", "color": "ink", "x": 214.0, "y": 22.5, "w": 37.7, "h": 22.9, "lines": ["Docs"], "al": "l"},
 {"t": "What are you trying to do?", "style": "ui", "color": "stone", "x": 494.2, "y": 24.0, "w": 420, "h": 20.0, "lines": ["What are you trying to do?"], "al": "l"},
 {"t": "/", "style": "mono-small", "color": "stone", "x": 940.2, "y": 25.2, "w": 7.0, "h": 17.5, "lines": ["/"], "al": "l"},
@@ -35,7 +35,6 @@
 {"t": "Clearer refusals", "style": "title", "color": "ink", "x": 527, "y": 484.0, "w": 116.0, "h": 22.9, "lines": ["Clearer refusals"], "al": "l"},
 {"t": "Better", "style": "small-strong", "color": "ink", "x": 661.0, "y": 486.3, "w": 36.7, "h": 18.2, "lines": ["Better"], "al": "l"},
 {"t": "“next” is always there, even when the only thing to do is stop.", "style": "read", "color": "ink", "x": 527, "y": 513.5, "w": 590, "h": 24.0, "lines": ["“next” is always there, even when the only thing to do is stop."], "al": "l"},
-{"t": "These entries are examples.", "style": "ui", "color": "faded", "x": 357, "y": 581.5, "w": 164.3, "h": 20.0, "lines": ["These entries are examples."], "al": "l"},
 {"t": "On this page", "style": "ui-strong", "color": "ink", "x": 1200.0, "y": 116, "w": 76.7, "h": 20.0, "lines": ["On this page"], "al": "l"},
 {"t": "December", "style": "ui", "color": "faded", "x": 1200.0, "y": 146.0, "w": 220, "h": 20.0, "lines": ["December"], "al": "l"},
 {"t": "Copy as Markdown", "style": "ui", "color": "ink", "x": 1200.0, "y": 194.0, "w": 112.3, "h": 20.0, "lines": ["Copy as Markdown"], "al": "l"},

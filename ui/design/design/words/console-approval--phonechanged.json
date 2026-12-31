@@ -1,0 +1,17 @@
+{"screen":"console-approval--phonechanged","w":390,"h":844,"links":["console-home", "console-stop--phone", "console-approvals--phone"],"words":[
+{"t": "Running", "style": "small-strong", "color": "ink", "x": 232.5, "y": 22.9, "w": 47.1, "h": 18.2, "lines": ["Running"], "al": "l"},
+{"t": "Stop", "style": "ui-strong", "color": "white", "x": 327.6, "y": 22.0, "w": 29.4, "h": 20.0, "lines": ["Stop"], "al": "l"},
+{"t": "‹", "style": "ui-strong", "color": "faded", "x": 20, "y": 88.0, "w": 4.2, "h": 20.0, "lines": ["‹"], "al": "l"},
+{"t": "Approvals", "style": "small", "color": "faded", "x": 30.2, "y": 88.9, "w": 55.2, "h": 18.2, "lines": ["Approvals"], "al": "l"},
+{"t": "Give Press 4 longer between safety checks?", "style": "heading", "color": "ink", "x": 20, "y": 118.0, "w": 350, "h": 63.4, "lines": ["Give Press 4 longer between", "safety checks?"], "al": "l"},
+{"t": "Asked for by the planning agent, for Sade Bakare, at 13:40", "style": "ui", "color": "faded", "x": 20, "y": 187.5, "w": 350, "h": 20.0, "lines": ["Asked for by the planning agent, for Sade Bakare, at 13:40"], "al": "l"},
+{"t": "This request changed, so it can’t be answered", "style": "ui-strong", "color": "ink", "x": 44, "y": 241.5, "w": 302, "h": 20.0, "lines": ["This request changed, so it can’t be answered"], "al": "l"},
+{"t": "The gap went from 90 days to 180 after you opened it. The agent has to ask again.", "style": "ui", "color": "faded", "x": 44, "y": 263.5, "w": 302, "h": 40.0, "lines": ["The gap went from 90 days to 180 after you", "opened it. The agent has to ask again."], "al": "l"},
+{"t": "Equipment", "style": "ui", "color": "faded", "x": 20, "y": 349.5, "w": 108, "h": 20.0, "lines": ["Equipment"], "al": "l"},
+{"t": "Press 4, Plant 2", "style": "read-strong", "color": "ink", "x": 138, "y": 349.5, "w": 232, "h": 24.0, "lines": ["Press 4, Plant 2"], "al": "l"},
+{"t": "Today", "style": "ui", "color": "faded", "x": 20, "y": 397.5, "w": 108, "h": 20.0, "lines": ["Today"], "al": "l"},
+{"t": "Every 30 days", "style": "read-strong", "color": "ink", "x": 138, "y": 397.5, "w": 232, "h": 24.0, "lines": ["Every 30 days"], "al": "l"},
+{"t": "After your yes", "style": "ui", "color": "faded", "x": 20, "y": 445.5, "w": 108, "h": 20.0, "lines": ["After your yes"], "al": "l"},
+{"t": "Every 90 days", "style": "read-strong", "color": "ink", "x": 138, "y": 445.5, "w": 232, "h": 24.0, "lines": ["Every 90 days"], "al": "l"},
+{"t": "Back to approvals", "style": "web-button", "color": "white", "x": 129.2, "y": 785.6, "w": 131.5, "h": 20.4, "lines": ["Back to approvals"], "al": "l"}
+]}

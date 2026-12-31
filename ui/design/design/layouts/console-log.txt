@@ -13,12 +13,12 @@ row "Who looked" · 1440×900 · align start  @0,0
           text mono faded "14:01:22"
           text ui ink "Amara Oyelaran" w=262
           text ui ink "Opened an agent’s note before answering" w=442
-          text ui ink "ACT-20413" w=236
+          text ui ink "ACT-413" w=236
         row
           text mono faded "13:52:40"
           text ui ink "Tomas Lindqvist" w=262
           text ui ink "Opened an action" w=442
-          text ui ink "ACT-20418" w=236
+          text ui ink "ACT-418" w=236
         row
           text mono faded "11:02:18"
           text ui ink "Ines Duarte" w=262

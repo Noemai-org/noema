@@ -11,4 +11,6 @@
 | `type.json` | Size and weight of each type style, for the checks | Leave it |
 | `built.json` | The screens that are done | `npm run check` |
 
+A state with `phone` in its name is drawn 390 wide. The others are 1440 wide.
+
 `console-action--unknown` is the screen `console-action` in its state `unknown`. Don't edit anything in here except `built.json`.

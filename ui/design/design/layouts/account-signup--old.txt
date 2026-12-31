@@ -1,0 +1,16 @@
+# Account, Create an account, Invitation ended
+# account-signup--old · 1440×900
+
+row "Create an account" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×220.8 · gap 22  @56,341.6
+      col · 432×146.4 · gap 12  @56,341.6
+        text display-s ink "This invitation can’t be used" w=432
+        text read faded "It ran out, or it has been used already. Ask whoever invited you for a new one." w=432
+      <Button> "Go to sign in" kind=primary big w=432 → account-signin  @56,510
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-clay-tall.svg" 800×900 focus 0.5 0.5

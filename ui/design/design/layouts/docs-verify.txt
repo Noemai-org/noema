@@ -87,4 +87,4 @@ col "Check a receipt offline" · 1440×900  @0,0
         text ui faded "When the last line is missing" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

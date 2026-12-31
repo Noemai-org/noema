@@ -1,0 +1,10 @@
+# Console, Handoffs, None yet
+# console-handoffs--empty · 1440×900
+
+row "Handoffs" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Handoffs" no-counts  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×466.7 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Handoffs" text="Requests Decurrent couldn’t finish safely, given to a named person who is allowed to."  @260,92
+      <Empty> "Nothing has been handed off" text="When a request can’t be settled safely, it goes to a named person with everything we know. You’ll see here who has it." w=1144 words-w=460 art="how-it-works/04-wait-light.svg" 470×300  @260,174.7

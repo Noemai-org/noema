@@ -1,0 +1,19 @@
+# Account, Second step, Without your phone
+# account-second--lost · 1440×900
+
+row "Second step" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×376.7 · gap 22  @56,263.6
+      col · 432×103.2 · gap 12  @56,263.6
+        text display-s ink "Use a recovery code" w=432
+        text read faded "You saved a set of these when you turned on the second step. Each one works once." w=432
+      <Field> "Recovery code" placeholder="For example, K7QM-X2TD" w=432  @56,388.8
+      <Button> "Continue" kind=primary big w=432 → account-pick  @56,483.9
+      text ui faded "No codes left? Another person who runs setup at your organisation can reset your second step. They’ll check that it’s you first." w=432
+      <TextLink> "Back" style=ui-strong → account-second  @56,620.3
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-rust-tall.svg" 800×900 focus 0.5 0.5

@@ -7,7 +7,7 @@ row "Export" · 1440×900 · align start  @0,0
     <TopBar> status=running  @224,0
     col "Content" · 1216×720.3 · gap 30 · pad 28 36 56 36  @224,64
       <PageHead> "Take the record with you" text="A signed copy that anyone can check. It never holds more than you can see on screen."  @260,92
-      <Notice> kind=green "145 rows are ready" text="Names are masked for your role, and the file lists what was left out. This export is in the record and in the console log."  @260,178.7
+      <Notice> kind=green "151 rows are ready" text="Names are masked for your role, and the file lists what was left out. This export is in the record and in the console log."  @260,178.7
         <Button> "How to check it" kind=secondary → docs-verify
         <Button> "Download" kind=primary says "Saves the signed file."
       row · 1144×449.5 · justify between · align start  @260,278.8

@@ -30,7 +30,7 @@ row "Measures" · 1440×900 · align start  @0,0
             text ui ink "121" w=122
             text ui ink "Ines Duarte owns the policy" w=566
           row
-            text ui ink "The mode is ASSISTED" w=402
+            text ui ink "The action’s mode is ASSISTED" w=402
             text ui ink "74" w=122
             <TextLink> "Two actions are close to ready" style=ui → console-readiness
           row

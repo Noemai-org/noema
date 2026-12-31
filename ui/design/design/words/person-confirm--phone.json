@@ -1,0 +1,19 @@
+{"screen":"person-confirm--phone","w":390,"h":844,"links":["person-after--no", "person-after"],"words":[
+{"t": "Halden Group", "style": "title", "color": "ink", "x": 20, "y": 20.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
+{"t": "Kept by", "style": "small", "color": "faded", "x": 247.2, "y": 22.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
+{"t": "Procurement agent", "style": "read-strong", "color": "ink", "x": 68, "y": 88.0, "w": 135.2, "h": 24.0, "lines": ["Procurement agent"], "al": "l"},
+{"t": "Made by Tallow Works. Approved by Halden.", "style": "small", "color": "faded", "x": 68, "y": 113.0, "w": 240.4, "h": 18.2, "lines": ["Made by Tallow Works. Approved by Halden."], "al": "l"},
+{"t": "Order 1,200 valves for Plant 2?", "style": "heading", "color": "ink", "x": 20, "y": 151.2, "w": 350, "h": 31.7, "lines": ["Order 1,200 valves for Plant 2?"], "al": "l"},
+{"t": "What", "style": "ui", "color": "faded", "x": 20, "y": 214.9, "w": 80, "h": 20.0, "lines": ["What"], "al": "l"},
+{"t": "1,200 of part V-204, DN50 valve", "style": "read-strong", "color": "ink", "x": 110, "y": 214.9, "w": 260, "h": 24.0, "lines": ["1,200 of part V-204, DN50 valve"], "al": "l"},
+{"t": "For", "style": "ui", "color": "faded", "x": 20, "y": 262.9, "w": 80, "h": 20.0, "lines": ["For"], "al": "l"},
+{"t": "Plant 0002, Halden North", "style": "read-strong", "color": "ink", "x": 110, "y": 262.9, "w": 260, "h": 24.0, "lines": ["Plant 0002, Halden North"], "al": "l"},
+{"t": "From", "style": "ui", "color": "faded", "x": 20, "y": 310.9, "w": 80, "h": 20.0, "lines": ["From"], "al": "l"},
+{"t": "Norde Valve, on contract", "style": "read-strong", "color": "ink", "x": 110, "y": 310.9, "w": 260, "h": 24.0, "lines": ["Norde Valve, on contract"], "al": "l"},
+{"t": "Undone?", "style": "ui", "color": "faded", "x": 20, "y": 358.9, "w": 80, "h": 20.0, "lines": ["Undone?"], "al": "l"},
+{"t": "You can cancel until Norde ships it", "style": "read-strong", "color": "ink", "x": 110, "y": 358.9, "w": 260, "h": 24.0, "lines": ["You can cancel until Norde ships it"], "al": "l"},
+{"t": "Your yes covers this order and nothing else. Decurrent checks it again before anything is sent.", "style": "ui", "color": "faded", "x": 20, "y": 414.9, "w": 350, "h": 40.0, "lines": ["Your yes covers this order and nothing else. Decurrent", "checks it again before anything is sent."], "al": "l"},
+{"t": "No", "style": "web-button", "color": "ink", "x": 94.1, "y": 757.4, "w": 20.8, "h": 20.4, "lines": ["No"], "al": "l"},
+{"t": "Yes, order them", "style": "web-button", "color": "ink", "x": 228.3, "y": 757.4, "w": 114.5, "h": 20.4, "lines": ["Yes, order them"], "al": "l"},
+{"t": "If you do nothing, nothing happens.", "style": "small", "color": "faded", "x": 20, "y": 803.8, "w": 350, "h": 18.2, "lines": ["If you do nothing, nothing happens."], "al": "l"}
+]}

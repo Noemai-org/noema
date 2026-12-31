@@ -1,0 +1,22 @@
+# Account, Create an account, You were invited
+# account-signup--invited · 1440×900
+
+row "Create an account" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×554.1 · gap 22  @56,174.9
+      col · 432×122.4 · gap 12  @56,174.9
+        text display-s ink "Marta Wilk invited you to Halden Group" w=432
+        text read faded "Choose a password and the account is yours." w=432
+      <Details> w=432 label=120 pad=10  @56,319.3
+        "Your role": "Approver"
+        "You can": "Answer what’s named for you"
+        "You can’t": "Change limits, or approve your own requests"
+      <Field> "Work email" value="ines@halden.example" w=432  @56,461.4
+      <Field> "Password" placeholder=" " hint="Make it long. We refuse one that has leaked anywhere else." w=432  @56,556.4
+      <Button> "Create my account" kind=primary big w=432 → account-second--setup  @56,676.6
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-clay-tall.svg" 800×900 focus 0.5 0.5

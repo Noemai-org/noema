@@ -1,0 +1,11 @@
+{"screen":"account-second--lost","w":1440,"h":900,"links":["web-home", "account-pick", "account-second", "login-stop"],"words":[
+{"t": "Use a recovery code", "style": "display-s", "color": "ink", "x": 56, "y": 263.6, "w": 432, "h": 43.2, "lines": ["Use a recovery code"], "al": "l"},
+{"t": "You saved a set of these when you turned on the second step. Each one works once.", "style": "read", "color": "faded", "x": 56, "y": 318.8, "w": 432, "h": 48.0, "lines": ["You saved a set of these when you turned on the second step.", "Each one works once."], "al": "l"},
+{"t": "Recovery code", "style": "ui-strong", "color": "ink", "x": 56, "y": 388.8, "w": 90.6, "h": 20.0, "lines": ["Recovery code"], "al": "l"},
+{"t": "For example, K7QM-X2TD", "style": "read", "color": "stone", "x": 70, "y": 426.9, "w": 173.3, "h": 24.0, "lines": ["For example, K7QM-X2TD"], "al": "l"},
+{"t": "Continue", "style": "web-button", "color": "white", "x": 238.1, "y": 499.9, "w": 67.9, "h": 20.4, "lines": ["Continue"], "al": "l"},
+{"t": "No codes left? Another person who runs setup at your organisation can reset your second step. They’ll check that it’s you first.", "style": "ui", "color": "faded", "x": 56, "y": 558.3, "w": 432, "h": 40.0, "lines": ["No codes left? Another person who runs setup at your organisation can", "reset your second step. They’ll check that it’s you first."], "al": "l"},
+{"t": "Back", "style": "ui-strong", "color": "ink", "x": 56, "y": 620.3, "w": 30.7, "h": 20.0, "lines": ["Back"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

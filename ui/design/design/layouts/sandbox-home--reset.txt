@@ -3,23 +3,23 @@
 
 col "Your sandbox" · 1440×900 · bg white  @0,0
   row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
-    row · 325×22 · gap 18 · align centre  @48,21
+    row · 325.3×22 · gap 18 · align centre  @48,21
       <Logo> h=20 ink → web-home  @48,22
       rect 1×22 line
-      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+      row → start-pick · 163.7×20 · gap 8 · align centre  @209.5,22
         text ui-strong ink "Halden Group"
-        text small rust "made up"
+        text small rust "Sandbox"
         <LineIcon> updown 15 stroke=1.4 faded
-    row · 375.3×64 · gap 28 · align centre  @617.2,-0
-      col → sandbox-home · 53.7×64 · pad 23 0 21 0 · border-bottom 2 rust  @617.2,-0
+    row · 375.3×64 · gap 28 · align centre  @617.3,-0
+      col → sandbox-home · 53.7×64 · pad 23 0 21 0 · border-bottom 2 rust  @617.3,-0
         text ui-strong ink "Sandbox"
-      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @698.9,-0
+      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @699,-0
         text ui faded "Run an action"
-      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @808,-0
+      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @808.1,-0
         text ui faded "Break it"
-      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.2,-0
+      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.3,-0
         text ui faded "Requests"
-      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.5,-0
+      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.6,-0
         text ui faded "Keys"
     row · 155.5×30 · gap 22 · align centre  @1236.5,17
       <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22

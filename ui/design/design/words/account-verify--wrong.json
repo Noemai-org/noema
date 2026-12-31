@@ -1,0 +1,10 @@
+{"screen":"account-verify--wrong","w":1440,"h":900,"links":["web-home", "account-second--setup", "account-signup", "login-stop"],"words":[
+{"t": "Check your email", "style": "display-s", "color": "ink", "x": 56, "y": 282.6, "w": 432, "h": 43.2, "lines": ["Check your email"], "al": "l"},
+{"t": "We sent six digits to the address you gave. Enter them to carry on.", "style": "read", "color": "faded", "x": 56, "y": 337.8, "w": 432, "h": 48.0, "lines": ["We sent six digits to the address you gave. Enter them to carry", "on."], "al": "l"},
+{"t": "That code didn’t match, or it ran out. Ask for a new one.", "style": "small-strong", "color": "red", "x": 79, "y": 486.8, "w": 400, "h": 18.2, "lines": ["That code didn’t match, or it ran out. Ask for a new one."], "al": "l"},
+{"t": "Confirm", "style": "web-button", "color": "white", "x": 241.8, "y": 543.0, "w": 60.4, "h": 20.4, "lines": ["Confirm"], "al": "l"},
+{"t": "Send a new code", "style": "ui-strong", "color": "ink", "x": 56, "y": 601.4, "w": 103.0, "h": 20.0, "lines": ["Send a new code"], "al": "l"},
+{"t": "Use another address", "style": "ui-strong", "color": "ink", "x": 183.0, "y": 601.4, "w": 125.7, "h": 20.0, "lines": ["Use another address"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

@@ -2,8 +2,8 @@ import type { CSSProperties } from "react";
 import { color, type Color } from "../styles/tokens";
 import css from "./State.module.css";
 
-/** How an action ended, or where it is now. These seven and no others. */
-export type ActionState = "happened" | "unknown" | "refused" | "did-not-happen" | "waiting" | "watched" | "committed";
+/** How an action ended, or where it is now. These twelve and no others. */
+export type ActionState = "happened" | "unknown" | "refused" | "did-not-happen" | "waiting" | "watched" | "committed" | "held" | "in-progress" | "handed-off" | "expired" | "answered";
 
 type Look = { words: string; ink: Color; ground: Color; edge?: Color };
 
@@ -15,6 +15,11 @@ export const STATES: Record<ActionState, Look> = {
   waiting: { words: "Waiting for a person", ink: "ink", ground: "white", edge: "control-line" },
   watched: { words: "Watched only, nothing sent", ink: "faded", ground: "ink-tint" },
   committed: { words: "Committed, not sent", ink: "ink", ground: "ink-tint" },
+  held: { words: "Held, nothing sent", ink: "amber", ground: "amber-tint" },
+  "in-progress": { words: "In progress", ink: "ink", ground: "ink-tint" },
+  "handed-off": { words: "Handed off, nothing sent", ink: "ink", ground: "white", edge: "control-line" },
+  expired: { words: "Expired, nothing sent", ink: "faded", ground: "ink-tint" },
+  answered: { words: "Answered, nothing to change", ink: "ink", ground: "ink-tint" },
 };
 
 export function StateIcon({ state, size = 14, tone, ground }: { state: ActionState; size?: number; tone?: Color; ground?: Color }) {
@@ -30,6 +35,11 @@ export function StateIcon({ state, size = 14, tone, ground }: { state: ActionSta
       {state === "waiting" && <path d="M5.4 4.9A2.6 2.6 0 1 1 10.6 4.9A2.6 2.6 0 1 1 5.4 4.9ZM2.75 14C2.75 11.2 5 9.9 8 9.9S13.25 11.2 13.25 14" {...line} />}
       {state === "watched" && <circle cx="8" cy="8" r="6.4" {...line} strokeLinecap="butt" strokeDasharray="2.4 2.4" />}
       {state === "committed" && <><circle cx="8" cy="8" r="6.4" {...line} /><path d="M8 4.4V8L10.4 9.5" {...line} /></>}
+      {state === "held" && <><circle cx="8" cy="8" r="6.4" {...line} /><path d="M6.4 5.7V10.3M9.6 5.7V10.3" {...line} /></>}
+      {state === "in-progress" && <><circle cx="8" cy="8" r="6.4" {...line} opacity={0.3} /><path d="M8 1.6A6.4 6.4 0 0 1 14.4 8" {...line} /><circle cx="8" cy="8" r="2" fill={ink} /></>}
+      {state === "handed-off" && <path d="M1.5 8H10.4M7.4 4.9L10.5 8L7.4 11.1M14 3.2V12.8" {...line} />}
+      {state === "expired" && <><circle cx="8" cy="8" r="6.4" {...line} /><path d="M8 4.4V8H5.2" {...line} /></>}
+      {state === "answered" && <path d="M2 3.2H14V11H7.6L4.6 13.8V11H2Z" {...line} />}
     </svg>
   );
 }

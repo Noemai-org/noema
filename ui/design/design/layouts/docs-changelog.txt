@@ -51,8 +51,8 @@ col "Changelog" · 1440×900  @0,0
           row "Changelog" → docs-changelog · 212×32 · align start · pad 6 10 6 10 · bg mist · radius 5
             text ui-strong ink "Changelog"
     rect 1×832 line
-    row · 1139×613.6 · justify between · align start · pad 0 0 0 56  @301,68
-      col "Page" · 780×613.6 · gap 22 · pad 44 0 80 0  @357,68
+    row · 1139×571.5 · justify between · align start · pad 0 0 0 56  @301,68
+      col "Page" · 780×571.5 · gap 22 · pad 44 0 80 0  @357,68
         col · 760×86.9 · gap 12
           text display-s ink "Changelog" w=760
           text web-lead faded "If something could break you, its first line says so." w=740
@@ -80,10 +80,9 @@ col "Changelog" · 1440×900  @0,0
               text title ink "Clearer refusals"
               <Tag> "Better" kind=neutral
             text read ink "“next” is always there, even when the only thing to do is stop." w=590
-        text ui faded "These entries are examples."
       col "On this page" · 250×216.1 · gap 10 · pad 48 20 40 10  @1190,68
         text ui-strong ink "On this page"
         text ui faded "December" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

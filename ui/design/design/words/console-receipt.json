@@ -1,9 +1,9 @@
 {"screen":"console-receipt","w":1440,"h":900,"links":["console-home", "console-actions", "console-agents", "console-policy", "console-systems", "console-receipts", "console-export", "console-measures", "console-settings", "docs-home", "support-home", "console-search", "console-stop", "console-you", "console-action--verified", "docs-verify"],"words":[
 {"t": "Halden Group", "style": "ui-strong", "color": "ink", "x": 24, "y": 70.0, "w": 84.6, "h": 20.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Sandbox, made-up data", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 130.2, "h": 18.2, "lines": ["Sandbox, made-up data"], "al": "l"},
+{"t": "Sandbox", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 48.1, "h": 18.2, "lines": ["Sandbox"], "al": "l"},
 {"t": "Home", "style": "ui", "color": "ink", "x": 51, "y": 143.2, "w": 35.6, "h": 20.0, "lines": ["Home"], "al": "l"},
 {"t": "Actions", "style": "ui", "color": "ink", "x": 51, "y": 180.2, "w": 45.2, "h": 20.0, "lines": ["Actions"], "al": "l"},
-{"t": "4", "style": "small-strong", "color": "ink", "x": 193.7, "y": 181.2, "w": 8.3, "h": 18.2, "lines": ["4"], "al": "l"},
+{"t": "5", "style": "small-strong", "color": "ink", "x": 194.3, "y": 181.2, "w": 7.7, "h": 18.2, "lines": ["5"], "al": "l"},
 {"t": "Agents", "style": "ui", "color": "ink", "x": 51, "y": 217.3, "w": 42.0, "h": 20.0, "lines": ["Agents"], "al": "l"},
 {"t": "Controls", "style": "ui", "color": "ink", "x": 51, "y": 254.3, "w": 50.8, "h": 20.0, "lines": ["Controls"], "al": "l"},
 {"t": "Systems", "style": "ui", "color": "ink", "x": 51, "y": 291.3, "w": 50.4, "h": 20.0, "lines": ["Systems"], "al": "l"},
@@ -36,7 +36,7 @@
 {"t": "The decision holds up", "style": "ui-strong", "color": "ink", "x": 288, "y": 414.2, "w": 190, "h": 20.0, "lines": ["The decision holds up"], "al": "l"},
 {"t": "The same facts and the same policy give the same answer today", "style": "ui", "color": "ink", "x": 492, "y": 414.2, "w": 380, "h": 20.0, "lines": ["The same facts and the same policy give the same answer today"], "al": "l"},
 {"t": "The change is there", "style": "ui-strong", "color": "ink", "x": 288, "y": 464.2, "w": 190, "h": 20.0, "lines": ["The change is there"], "al": "l"},
-{"t": "We read order 4500 8842 in the ERP at 14:02:16", "style": "ui", "color": "ink", "x": 492, "y": 464.2, "w": 380, "h": 20.0, "lines": ["We read order 4500 8842 in the ERP at 14:02:16"], "al": "l"},
+{"t": "We read order •• 8842 in the ERP at 14:02:16", "style": "ui", "color": "ink", "x": 492, "y": 464.2, "w": 380, "h": 20.0, "lines": ["We read order •• 8842 in the ERP at 14:02:16"], "al": "l"},
 {"t": "What this can’t tell you", "style": "ui-strong", "color": "ink", "x": 260, "y": 519.2, "w": 138.7, "h": 20.0, "lines": ["What this can’t tell you"], "al": "l"},
 {"t": "Whether the ERP was right about itself. And if the keys came in the same file as the receipt, you’re trusting whoever sent you both. Get them another way.", "style": "ui", "color": "faded", "x": 260, "y": 543.3, "w": 620, "h": 40.0, "lines": ["Whether the ERP was right about itself. And if the keys came in the same file as the receipt, you’re", "trusting whoever sent you both. Get them another way."], "al": "l"},
 {"t": "You can run the same four checks on your own machine, with no network.", "style": "ui", "color": "faded", "x": 260, "y": 603.3, "w": 430.0, "h": 20.0, "lines": ["You can run the same four checks on your own machine, with no network."], "al": "l"},
@@ -44,7 +44,7 @@
 {"t": "Receipt 7F2C 0941", "style": "mono", "color": "ink", "x": 1247.8, "y": 302.5, "w": 128.2, "h": 19.0, "lines": ["Receipt 7F2C 0941"], "al": "l"},
 {"t": "Raise a purchase order", "style": "title", "color": "ink", "x": 1000.0, "y": 345.0, "w": 167.8, "h": 22.9, "lines": ["Raise a purchase order"], "al": "l"},
 {"t": "What", "style": "ui", "color": "faded", "x": 1000.0, "y": 390.9, "w": 104, "h": 20.0, "lines": ["What"], "al": "l"},
-{"t": "1,200 of part 88-204, for Plant 0002", "style": "ui", "color": "ink", "x": 1116.0, "y": 390.9, "w": 260, "h": 20.0, "lines": ["1,200 of part 88-204, for Plant 0002"], "al": "l"},
+{"t": "1,200 of part V-204, for Plant 0002", "style": "ui", "color": "ink", "x": 1116.0, "y": 390.9, "w": 260, "h": 20.0, "lines": ["1,200 of part V-204, for Plant 0002"], "al": "l"},
 {"t": "Supplier", "style": "ui", "color": "faded", "x": 1000.0, "y": 428.9, "w": 104, "h": 20.0, "lines": ["Supplier"], "al": "l"},
 {"t": "Norde Valve, •• 2210", "style": "ui", "color": "ink", "x": 1116.0, "y": 428.9, "w": 260, "h": 20.0, "lines": ["Norde Valve, •• 2210"], "al": "l"},
 {"t": "Asked for by", "style": "ui", "color": "faded", "x": 1000.0, "y": 466.9, "w": 104, "h": 20.0, "lines": ["Asked for by"], "al": "l"},
@@ -56,6 +56,6 @@
 {"t": "Sent", "style": "ui", "color": "faded", "x": 1000.0, "y": 581.0, "w": 104, "h": 20.0, "lines": ["Sent"], "al": "l"},
 {"t": "Once, 13:51:46", "style": "ui", "color": "ink", "x": 1116.0, "y": 581.0, "w": 260, "h": 20.0, "lines": ["Once, 13:51:46"], "al": "l"},
 {"t": "Read back", "style": "ui", "color": "faded", "x": 1000.0, "y": 619.0, "w": 104, "h": 20.0, "lines": ["Read back"], "al": "l"},
-{"t": "14:02:16, order 4500 8842", "style": "ui", "color": "ink", "x": 1116.0, "y": 619.0, "w": 260, "h": 20.0, "lines": ["14:02:16, order 4500 8842"], "al": "l"},
+{"t": "14:02:16, order •• 8842", "style": "ui", "color": "ink", "x": 1116.0, "y": 619.0, "w": 260, "h": 20.0, "lines": ["14:02:16, order •• 8842"], "al": "l"},
 {"t": "Verified: happened", "style": "small-strong", "color": "green", "x": 1029.0, "y": 670.0, "w": 107.5, "h": 18.2, "lines": ["Verified: happened"], "al": "l"}
 ]}

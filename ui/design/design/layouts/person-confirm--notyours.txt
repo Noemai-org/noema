@@ -1,4 +1,4 @@
-# Person’s page, A request for your yes, Not yours
+# Person’s page, A request for your yes, Nothing here
 # person-confirm--notyours · 1440×900
 
 col "A request for your yes" · 1440×900 · align centre · bg mist  @0,0
@@ -21,13 +21,8 @@ col "A request for your yes" · 1440×900 · align centre · bg mist  @0,0
     row says "Shows who you’re signed in as, and lets you sign out." · 135.9×30 · gap 10 · align centre  @1256.1,21
       text ui ink "Tomas Lindqvist"
       <Initials> "Tomas Lindqvist" size=30  @1362,21
-  col "Page" · 640×468.6 · gap 28 · pad 52 0 72 0  @400,72
-    col "One request" · 640×344.6 · gap 26 · pad 38 40 40 40 · bg white · radius 10  @400,124
-      row · 311.3×45 · gap 13 · align centre  @440,162
-        <Mark> icon=agent size=40
-        col · 258.3×45 · gap 1
-          text read-strong ink "Procurement agent"
-          text ui faded "Made by Tallow Works. Approved by Halden."
-      text display-s ink "You can’t answer this one" w=560
-      text read ink "It was meant for somebody else, or the link is old. We haven’t shown you what it was about." w=560
-      <Button> "Back to your page" kind=primary big → person-home  @440,376.2
+  col "Page" · 640×440.8 · gap 28 · pad 52 0 72 0  @400,72
+    col "One request" · 640×316.8 · gap 26 · pad 38 40 40 40 · bg white · radius 10  @400,124
+      text display-s ink "There’s nothing here for you to open" w=560
+      text read ink "The page may not exist, or it may not be yours to see. We give the same answer either way. If you expected something, ask whoever sent you the link." w=560
+      <Button> "Back to your page" kind=primary big → person-home  @440,348.4

@@ -32,6 +32,6 @@ row "Stop everything" · 1440×900 · align start  @0,0
       row · 1144×123 · justify between · align centre · pad 24 26 24 26 · bg mist · radius 8  @260,510
         col · 700×75 · gap 4
           text title ink "There’s another way"
-          text read faded "The emergency route needs nothing from this console or from Halden’s sign-in. It takes a security key, and it can only stop." w=700
+          text read faded "The emergency route needs nothing from this console or from your account. It takes a security key, and it can only stop." w=700
         <Button> "Use the emergency stop" kind=danger-line big → login-stop
       text ui faded "If you call us, quote STP-0419."

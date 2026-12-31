@@ -1,4 +1,4 @@
-{"screen":"person-confirm--strong","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report", "person-confirm"],"words":[
+{"screen":"person-confirm--strong","w":1440,"h":900,"links":["person-home", "person-activity", "person-agents", "person-report", "login-org"],"words":[
 {"t": "Halden Group", "style": "title", "color": "ink", "x": 48.0, "y": 24.5, "w": 101.7, "h": 22.9, "lines": ["Halden Group"], "al": "l"},
 {"t": "Kept by", "style": "small", "color": "faded", "x": 182.7, "y": 26.9, "w": 42.1, "h": 18.2, "lines": ["Kept by"], "al": "l"},
 {"t": "Your page", "style": "read", "color": "faded", "x": 539.6, "y": 25.0, "w": 67.0, "h": 24.0, "lines": ["Your page"], "al": "l"},

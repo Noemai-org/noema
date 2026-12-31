@@ -11,6 +11,7 @@
 .page { display: flex; align-items: center; justify-content: space-between; width: 200px; padding: 7px 10px 7px 39px; border-radius: var(--radius-control); text-decoration: none; color: var(--faded); }
 .page:hover { color: var(--ink); }
 .pageHere { background: var(--white); color: var(--ink); }
+.group { padding: 9px 10px 3px 39px; }
 .pages { display: grid; gap: 1px; padding-bottom: 7px; }
 .count { color: var(--ink); }
 .help { display: flex; align-items: center; gap: 11px; padding: 7px 10px; text-decoration: none; color: var(--faded); }

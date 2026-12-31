@@ -54,5 +54,5 @@ row "Readiness" · 1440×900 · align start  @0,0
       row · 1144×78 · justify between · align centre · pad 18 20 18 20 · bg mist · radius 8  @260,703
         col · 760×42 · gap 2
           text ui-strong ink "When all six are in place, a person decides"
-          text ui faded "Ines Duarte moves it to ASSISTED, with a fresh sign-in. Nothing changes by itself. If you do nothing, it stays in SHADOW." w=760
+          text ui faded "Ines Duarte moves this action to ASSISTED, with a fresh sign-in. Nothing changes by itself. If you do nothing, it stays in SHADOW." w=760
         <Button> "Move to ASSISTED" kind=off

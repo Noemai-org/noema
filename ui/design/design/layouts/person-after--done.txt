@@ -23,7 +23,7 @@ col "After you answer" · 1440×900 · align centre · bg mist  @0,0
       <Initials> "Tomas Lindqvist" size=30  @1362,21
   col "Page" · 1000×562.9 · gap 24 · pad 52 0 72 0  @220,72
     text display-s ink "Done. The order is in" w=900
-    text web-lead ink "1,200 valves for Plant 2, order 4500 8842. We looked in the ERP and found it." w=820
+    text web-lead ink "1,200 valves for Plant 2, order •• 8842. We looked in the ERP and found it." w=820
     col · 1000×239.5 · gap 20 · pad 30 32 32 32 · bg white · radius 10  @220,246.9
       col · 936×177.5 · gap 18  @252,276.9
         drawing drawings/the-three-things-on-one-line-0c12.svg 936×90
@@ -38,7 +38,7 @@ col "After you answer" · 1440×900 · align centre · bg mist  @0,0
             text mono-small faded "13:51:46"
           col · 224.6×69.5 · gap 4
             text read-strong ink "We found it in the ERP" w=210.6
-            text ui faded "Order 4500 8842, 1,200 units" w=204.6
+            text ui faded "Order •• 8842, 1,200 units" w=204.6
             text mono-small faded "14:02:16"
     row · 359.7×52.4 · gap 12 · align centre  @220,510.5
       <Button> "See the receipt" kind=primary big → person-receipt  @220,510.5

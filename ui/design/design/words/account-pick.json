@@ -1,0 +1,13 @@
+{"screen":"account-pick","w":1440,"h":900,"links":["web-home", "console-home", "sandbox-home", "docs-home", "account-signin", "login-stop"],"words":[
+{"t": "Where to?", "style": "display-s", "color": "ink", "x": 56, "y": 258.2, "w": 432, "h": 43.2, "lines": ["Where to?"], "al": "l"},
+{"t": "Your account opens two workspaces.", "style": "read", "color": "faded", "x": 56, "y": 313.4, "w": 432, "h": 24.0, "lines": ["Your account opens two workspaces."], "al": "l"},
+{"t": "Halden Group", "style": "read-strong", "color": "ink", "x": 103, "y": 373.4, "w": 368, "h": 24.0, "lines": ["Halden Group"], "al": "l"},
+{"t": "Operations. Last used today", "style": "ui", "color": "faded", "x": 103, "y": 399.4, "w": 368, "h": 20.0, "lines": ["Operations. Last used today"], "al": "l"},
+{"t": "Halden Group, sandbox", "style": "read-strong", "color": "ink", "x": 103, "y": 469.4, "w": 368, "h": 24.0, "lines": ["Halden Group, sandbox"], "al": "l"},
+{"t": "A separate place, with its own record and its own roles", "style": "ui", "color": "faded", "x": 103, "y": 495.4, "w": 368, "h": 20.0, "lines": ["A separate place, with its own record and its own roles"], "al": "l"},
+{"t": "Open it", "style": "web-button", "color": "white", "x": 245.1, "y": 567.4, "w": 53.9, "h": 20.4, "lines": ["Open it"], "al": "l"},
+{"t": "Developer portal", "style": "ui-strong", "color": "ink", "x": 56, "y": 625.8, "w": 102.7, "h": 20.0, "lines": ["Developer portal"], "al": "l"},
+{"t": "Sign out", "style": "ui-strong", "color": "ink", "x": 182.7, "y": 625.8, "w": 51.0, "h": 20.0, "lines": ["Sign out"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

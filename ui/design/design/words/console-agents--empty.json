@@ -1,6 +1,6 @@
 {"screen":"console-agents--empty","w":1440,"h":900,"links":["console-home", "console-actions", "console-agents", "console-makers", "console-policy", "console-systems", "console-receipts", "console-measures", "console-settings", "docs-home", "support-home", "console-search", "console-stop", "console-you", "console-register"],"words":[
 {"t": "Halden Group", "style": "ui-strong", "color": "ink", "x": 24, "y": 70.0, "w": 84.6, "h": 20.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Sandbox, made-up data", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 130.2, "h": 18.2, "lines": ["Sandbox, made-up data"], "al": "l"},
+{"t": "Sandbox", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 48.1, "h": 18.2, "lines": ["Sandbox"], "al": "l"},
 {"t": "Home", "style": "ui", "color": "ink", "x": 51, "y": 143.2, "w": 35.6, "h": 20.0, "lines": ["Home"], "al": "l"},
 {"t": "Actions", "style": "ui", "color": "ink", "x": 51, "y": 180.2, "w": 45.2, "h": 20.0, "lines": ["Actions"], "al": "l"},
 {"t": "Agents", "style": "ui-strong", "color": "ink", "x": 51, "y": 217.3, "w": 43.8, "h": 20.0, "lines": ["Agents"], "al": "l"},
@@ -21,6 +21,6 @@
 {"t": "Agents", "style": "heading", "color": "ink", "x": 260, "y": 92.0, "w": 1144, "h": 31.7, "lines": ["Agents"], "al": "l"},
 {"t": "Who can ask for changes at Halden, what for, and who answers for each one.", "style": "ui", "color": "faded", "x": 260, "y": 128.7, "w": 1124, "h": 20.0, "lines": ["Who can ask for changes at Halden, what for, and who answers for each one."], "al": "l"},
 {"t": "No agents yet", "style": "heading", "color": "ink", "x": 308, "y": 252.9, "w": 460, "h": 31.7, "lines": ["No agents yet"], "al": "l"},
-{"t": "Register one to see everything it could do, before it can do anything. Every agent starts OFF.", "style": "read", "color": "faded", "x": 308, "y": 294.6, "w": 460, "h": 48.0, "lines": ["Register one to see everything it could do, before it can do anything.", "Every agent starts OFF."], "al": "l"},
+{"t": "Register one to see everything it could do, before it can do anything. Everything it could ask for starts OFF.", "style": "read", "color": "faded", "x": 308, "y": 294.6, "w": 460, "h": 48.0, "lines": ["Register one to see everything it could do, before it can do anything.", "Everything it could ask for starts OFF."], "al": "l"},
 {"t": "Register an agent", "style": "ui-strong", "color": "white", "x": 322.0, "y": 368.6, "w": 106.9, "h": 20.0, "lines": ["Register an agent"], "al": "l"}
 ]}

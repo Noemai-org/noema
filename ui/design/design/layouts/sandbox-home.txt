@@ -3,23 +3,23 @@
 
 col "Your sandbox" · 1440×900 · bg white  @0,0
   row "Top" · 1440×64 · justify between · align centre · pad 0 48 0 48 · border-bottom 1 line  @0,0
-    row · 325×22 · gap 18 · align centre  @48,21
+    row · 325.3×22 · gap 18 · align centre  @48,21
       <Logo> h=20 ink → web-home  @48,22
       rect 1×22 line
-      row → start-pick · 163.5×20 · gap 8 · align centre  @209.5,22
+      row → start-pick · 163.7×20 · gap 8 · align centre  @209.5,22
         text ui-strong ink "Halden Group"
-        text small rust "made up"
+        text small rust "Sandbox"
         <LineIcon> updown 15 stroke=1.4 faded
-    row · 375.3×64 · gap 28 · align centre  @617.2,-0
-      col → sandbox-home · 53.7×64 · pad 23 0 21 0 · border-bottom 2 rust  @617.2,-0
+    row · 375.3×64 · gap 28 · align centre  @617.3,-0
+      col → sandbox-home · 53.7×64 · pad 23 0 21 0 · border-bottom 2 rust  @617.3,-0
         text ui-strong ink "Sandbox"
-      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @698.9,-0
+      col → sandbox-run · 81.1×64 · pad 23 0 21 0  @699,-0
         text ui faded "Run an action"
-      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @808,-0
+      col → sandbox-break · 45.2×64 · pad 23 0 21 0  @808.1,-0
         text ui faded "Break it"
-      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.2,-0
+      col → sandbox-logs · 55.3×64 · pad 23 0 21 0  @881.3,-0
         text ui faded "Requests"
-      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.5,-0
+      col → sandbox-keys · 27.9×64 · pad 23 0 21 0  @964.6,-0
         text ui faded "Keys"
     row · 155.5×30 · gap 22 · align centre  @1236.5,17
       <TextLink> "Docs" style=ui-strong → docs-home  @1236.5,22
@@ -29,7 +29,7 @@ col "Your sandbox" · 1440×900 · bg white  @0,0
     row · 1344×75.2 · justify between · align end  @48,108
       col · 820×75.2 · gap 8  @48,108
         text display-s ink "Your sandbox"
-        text read faded "A company that makes industrial parts. All of it is made up, and nothing here reaches anyone real." w=820
+        text read faded "A company that makes industrial parts. Nothing here reaches anyone real." w=820
       row · 150.7×36 · gap 10 · align centre  @1241.3,147.2
         <Button> "Put everything back" kind=secondary → sandbox-home--reset
     col · 1344×192.2 · gap 22 · pad 24 26 26 26 · bg mist · radius 8  @48,211.2
@@ -122,8 +122,8 @@ col "Your sandbox" · 1440×900 · bg white  @0,0
               <Initials> "Amara Oyelaran" size=38
               col · 112×44
                 text read-strong ink "Amara Oyelaran"
-                text ui faded "Operator"
+                text ui faded "Operations"
             row · 214×20 · align start
-              text ui faded "Settles what’s unresolved" w=212
+              text ui faded "Decides what’s held" w=212
             row · 110×36 · justify end · align start
               <Button> "Be Amara" kind=secondary → console-home

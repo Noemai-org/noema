@@ -2,11 +2,11 @@
 # console-approval--changed · 1440×900
 
 row "One request for a yes" · 1440×900 · align start  @0,0
-  <Sidebar> place=actions page="Waiting for a yes"  @0,0
+  <Sidebar> place=actions page="Approvals"  @0,0
   col "Work area" · 1216×900  @224,0
     <TopBar> status=running  @224,0
     col "Content" · 1216×676.3 · gap 26 · pad 28 36 56 36  @224,64
-      <PageHead> "Give Press 4 longer between safety checks?" text="Asked for by the planning agent, for Sade Bakare, at 13:40" crumbs=Waiting for a yes → console-approvals / ACT-20413  @260,92
+      <PageHead> "Give Press 4 longer between safety checks?" text="Asked for by the planning agent, for Sade Bakare, at 13:40" crumbs=Approvals → console-approvals / ACT-413  @260,92
       <Notice> kind=amber "This request changed, so it can’t be answered" text="The gap went from 90 days to 180 after you opened it. The old request no longer counts, and the agent has to ask again."  @260,197.9
         <Button> "Back to the list" kind=secondary → console-approvals
       row "Request" · 1144×390.3 · justify between · align start  @260,294

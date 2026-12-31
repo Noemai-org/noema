@@ -1,0 +1,9 @@
+{"screen":"account-second--wrong","w":1440,"h":900,"links":["web-home", "account-pick", "account-second--lost", "login-stop"],"words":[
+{"t": "One more step", "style": "display-s", "color": "ink", "x": 56, "y": 294.6, "w": 432, "h": 43.2, "lines": ["One more step"], "al": "l"},
+{"t": "Enter the six digits from your authenticator app.", "style": "read", "color": "faded", "x": 56, "y": 349.8, "w": 432, "h": 24.0, "lines": ["Enter the six digits from your authenticator app."], "al": "l"},
+{"t": "That code didn’t match. Wait for the next one and try again.", "style": "small-strong", "color": "red", "x": 79, "y": 474.8, "w": 400, "h": 18.2, "lines": ["That code didn’t match. Wait for the next one and try again."], "al": "l"},
+{"t": "Continue", "style": "web-button", "color": "white", "x": 238.1, "y": 531.0, "w": 67.9, "h": 20.4, "lines": ["Continue"], "al": "l"},
+{"t": "I don’t have my phone", "style": "ui-strong", "color": "ink", "x": 56, "y": 589.4, "w": 132.1, "h": 20.0, "lines": ["I don’t have my phone"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

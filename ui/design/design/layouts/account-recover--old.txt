@@ -1,0 +1,16 @@
+# Account, Forgotten password, Link ended
+# account-recover--old · 1440×900
+
+row "Forgotten password" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×153.6 · gap 22  @56,375.2
+      col · 432×79.2 · gap 12  @56,375.2
+        text display-s ink "That link can’t be used" w=432
+        text read faded "It ran out, or it has been used already." w=432
+      <Button> "Send a new one" kind=primary big w=432 → account-recover  @56,476.4
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-rust-tall.svg" 800×900 focus 0.5 0.5

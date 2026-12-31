@@ -6,26 +6,23 @@ Decurrent is infrastructure for consequential actions in enterprise software: ch
 
 It is neutral across agents, models and systems of record. It isn't an agent, a model, a login provider or a payment product.
 
-## The ten steps
+## The nine stages
 
-**The contract has nine stages, and it wins.** The names below are the ones drawn. `10-what-the-rules-change.md` has the nine.
+Always in this order, always with these names. They are the stages of `console-action-detail.v1`.
 
-Always in this order, always with these names.
-
-| Step | What happens | Bar |
+| Stage | What happens | Bar |
 | --- | --- | --- |
 | Request | Taken in as data. It grants nothing | grey |
-| Identity | Which agent, and which person it asks for | grey |
-| Target | The exact record, not a guess | grey |
+| Understanding | Which agent, which person it asks for, and the one exact record | grey |
+| Evidence | The facts, read just now | grey |
 | Decision | Fixed rules apply the policy | grey |
-| Confirm | A person says yes, if the policy asks for one | grey |
+| Approval | A person says yes, if the policy asks for one | grey |
 | Grant | One permission, for exactly this, used once | grey |
-| Commit | Written down before anything is sent | black |
-| Dispatch | Sent once | black |
-| Verify | We read the system ourselves, on a separate account | rust |
-| Receipt | Signed, and anyone can check it | rust |
+| Action | Written down first, then sent once | black |
+| Outcome | We read the system ourselves, on a separate account | rust |
+| Proof | Signed, and anyone can check it | rust |
 
-A refusal turns its step's bar red. A result nobody knows turns Verify amber.
+A refusal turns its stage's bar red. A result nobody knows turns Outcome amber. A stage that doesn't apply, or wasn't reached, is named in one sentence under the list.
 
 ## How an action can stand
 
@@ -38,17 +35,24 @@ A refusal turns its step's bar red. A result nobody knows turns Verify amber.
 | `waiting` | Waiting for a person | outline |
 | `watched` | Watched only, nothing sent | grey |
 | `committed` | Committed, not sent | grey |
+| `held` | Held, nothing sent | amber |
+| `in-progress` | In progress | grey |
+| `handed-off` | Handed off, nothing sent | outline |
+| `expired` | Expired, nothing sent | grey |
+| `answered` | Answered, nothing to change | grey |
+
+Beside the state, One action, a held action and a handoff also show what was decided: EXECUTE, REFUSE, HOLD or HANDOFF.
 
 The first five are the ones the public pages explain. "Did not happen" is not an error: it's a verified result, so it is never red. Red means refused, or stop.
 
 ## How far an agent may go
 
-OFF, READ, SHADOW, ASSISTED, GOVERNED, in that order and in capitals. SHADOW decides and never sends. ASSISTED asks a person about every change. GOVERNED acts alone inside limits people set.
+OFF, READ, SHADOW, ASSISTED, GOVERNED, in that order and in capitals. SHADOW decides and never sends. ASSISTED asks a person about every change. GOVERNED acts alone inside limits people set. A mode belongs to one action in one system, never to an agent.
 
 ## How the screens speak
 
 - Plain, short sentences. They say what happened, what didn't, and what the person can do.
-- "We" is Decurrent. "Halden" is the made-up customer.
+- "We" is Decurrent. "Halden" is a made-up company.
 - They say what isn't known, and what a check doesn't cover.
 - They never say that harm was prevented, that a result is guaranteed, or that anything is certified.
 - Public pages say what Decurrent is *built to* do. No proof has been published yet.
@@ -57,4 +61,4 @@ OFF, READ, SHADOW, ASSISTED, GOVERNED, in that order and in capitals. SHADOW dec
 
 An agent asks for 1,200 valves for Plant 2, for a buyer called Tomas. The ERP goes quiet, so for ten minutes nobody knows. The second read finds the order.
 
-Follow it: sandbox (Run an action), Tomas's page (A request for your yes), console (One action), receipt 7F2C 0941, then support case CASE-0118. Every number and time is in `VALVES_ORDER` in `src/data/halden.ts`. On the console, now is 14:01 on Tuesday 29 December 2026, in Lagos.
+Follow it: sandbox (Run an action), Tomas's page (A request for your yes), console (One action), then receipt 7F2C 0941. Every number and time is in `VALVES_ORDER` in `src/data/halden.ts`. On the console, now is 14:01 on Tuesday 29 December 2026, in Lagos.

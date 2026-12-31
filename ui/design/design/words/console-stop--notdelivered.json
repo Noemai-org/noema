@@ -1,6 +1,6 @@
 {"screen":"console-stop--notdelivered","w":1440,"h":900,"links":["console-home", "console-actions", "console-agents", "console-policy", "console-systems", "console-receipts", "console-measures", "console-settings", "docs-home", "support-home", "console-search", "console-stop--finishing", "console-you", "login-stop"],"words":[
 {"t": "Halden Group", "style": "ui-strong", "color": "ink", "x": 24, "y": 70.0, "w": 84.6, "h": 20.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Sandbox, made-up data", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 130.2, "h": 18.2, "lines": ["Sandbox, made-up data"], "al": "l"},
+{"t": "Sandbox", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 48.1, "h": 18.2, "lines": ["Sandbox"], "al": "l"},
 {"t": "Home", "style": "ui-strong", "color": "ink", "x": 51, "y": 143.2, "w": 36.3, "h": 20.0, "lines": ["Home"], "al": "l"},
 {"t": "Actions", "style": "ui", "color": "ink", "x": 51, "y": 180.2, "w": 45.2, "h": 20.0, "lines": ["Actions"], "al": "l"},
 {"t": "Agents", "style": "ui", "color": "ink", "x": 51, "y": 217.3, "w": 42.0, "h": 20.0, "lines": ["Agents"], "al": "l"},
@@ -35,7 +35,7 @@
 {"t": "Yes. It keeps reading", "style": "ui", "color": "ink", "x": 618, "y": 446.0, "w": 119.6, "h": 20.0, "lines": ["Yes. It keeps reading"], "al": "l"},
 {"t": "14:07:22", "style": "mono", "color": "ink", "x": 1343.7, "y": 446.5, "w": 60.3, "h": 19.0, "lines": ["14:07:22"], "al": "l"},
 {"t": "There’s another way", "style": "title", "color": "ink", "x": 286, "y": 534.0, "w": 146.4, "h": 22.9, "lines": ["There’s another way"], "al": "l"},
-{"t": "The emergency route needs nothing from this console or from Halden’s sign-in. It takes a security key, and it can only stop.", "style": "read", "color": "faded", "x": 286, "y": 560.9, "w": 700, "h": 48.0, "lines": ["The emergency route needs nothing from this console or from Halden’s sign-in. It takes a security key,", "and it can only stop."], "al": "l"},
+{"t": "The emergency route needs nothing from this console or from your account. It takes a security key, and it can only stop.", "style": "read", "color": "faded", "x": 286, "y": 560.9, "w": 700, "h": 48.0, "lines": ["The emergency route needs nothing from this console or from your account. It takes a security key, and", "it can only stop."], "al": "l"},
 {"t": "Use the emergency stop", "style": "web-button", "color": "red", "x": 1174.5, "y": 561.3, "w": 177.5, "h": 20.4, "lines": ["Use the emergency stop"], "al": "l"},
 {"t": "If you call us, quote STP-0419.", "style": "ui", "color": "faded", "x": 260, "y": 662.9, "w": 176.6, "h": 20.0, "lines": ["If you call us, quote STP-0419."], "al": "l"}
 ]}

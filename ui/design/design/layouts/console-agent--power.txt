@@ -8,8 +8,6 @@ row "One agent" · 1440×900 · align start  @0,0
     col "Content" · 1216×618.3 · gap 26 · pad 28 36 56 36  @224,64
       <PageHead> "Procurement agent" text="Made by Tallow Works, version 4.2. Raises orders and fixes supplier details for 6 buyers." crumbs=Agents → console-agents / Procurement agent  @260,92
         <Button> "Suspend" kind=danger-line → console-agent--suspended
-        beside the title:
-          <Mode> ASSISTED
       <Tabs> on="What it can really do" Overview → console-agent | What it can really do → console-agent--power | Can it act alone? → console-agent--alone | Stop or change it → console-agent--manage  @260,197.9
       text read faded "Several limits can apply at once. This is what’s left when they all do, read from Decurrent just now." w=800
       <Table> columns (none) 250 | What you set 270 | What applies now 270 | Why it’s less 354 pad=13  @260,304
@@ -27,7 +25,7 @@ row "One agent" · 1440×900 · align start  @0,0
           text ui-strong ink "Largest order"
           text ui ink "5,000 units" w=252
           text ui ink "5,000, with the buyer’s yes" w=252
-          text ui faded "It’s ASSISTED, so every order is asked about" w=330
+          text ui faded "This action is ASSISTED, so every order is asked about" w=330
         row
           text ui-strong ink "Supplier’s postcode"
           text ui ink "Any supplier" w=252

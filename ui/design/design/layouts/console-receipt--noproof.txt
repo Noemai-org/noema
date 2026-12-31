@@ -46,7 +46,7 @@ row "One receipt" · 1440×900 · align start  @0,0
             text title ink "Raise a purchase order"
           row "What" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "What" w=104
-            text ui ink "1,200 of part 88-204, for Plant 0002" w=260
+            text ui ink "1,200 of part V-204, for Plant 0002" w=260
           row "Supplier" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "Supplier" w=104
             text ui ink "Norde Valve, •• 2210" w=260

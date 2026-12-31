@@ -8,7 +8,7 @@
 {"t": "Tomas Lindqvist", "style": "ui", "color": "ink", "x": 1256.1, "y": 26.0, "w": 95.9, "h": 20.0, "lines": ["Tomas Lindqvist"], "al": "l"},
 {"t": "TL", "style": "small-strong", "color": "rust-dark", "x": 1369.7, "y": 26.9, "w": 14.7, "h": 18.2, "lines": ["TL"], "al": "l"},
 {"t": "Done. The order is in", "style": "display-s", "color": "ink", "x": 220.0, "y": 124, "w": 900, "h": 43.2, "lines": ["Done. The order is in"], "al": "l"},
-{"t": "1,200 valves for Plant 2, order 4500 8842. We looked in the ERP and found it.", "style": "web-lead", "color": "ink", "x": 220.0, "y": 191.2, "w": 820, "h": 31.7, "lines": ["1,200 valves for Plant 2, order 4500 8842. We looked in the ERP and found it."], "al": "l"},
+{"t": "1,200 valves for Plant 2, order •• 8842. We looked in the ERP and found it.", "style": "web-lead", "color": "ink", "x": 220.0, "y": 191.2, "w": 820, "h": 31.7, "lines": ["1,200 valves for Plant 2, order •• 8842. We looked in the ERP and found it."], "al": "l"},
 {"t": "You said yes", "style": "read-strong", "color": "ink", "x": 252.0, "y": 384.9, "w": 360.4, "h": 24.0, "lines": ["You said yes"], "al": "l"},
 {"t": "To this order only", "style": "ui", "color": "faded", "x": 252.0, "y": 412.9, "w": 290, "h": 20.0, "lines": ["To this order only"], "al": "l"},
 {"t": "13:51:44", "style": "mono-small", "color": "faded", "x": 252.0, "y": 437.0, "w": 55.7, "h": 17.5, "lines": ["13:51:44"], "al": "l"},
@@ -16,7 +16,7 @@
 {"t": "Once, after checking it again", "style": "ui", "color": "faded", "x": 626.4, "y": 412.9, "w": 290, "h": 20.0, "lines": ["Once, after checking it again"], "al": "l"},
 {"t": "13:51:46", "style": "mono-small", "color": "faded", "x": 626.4, "y": 437.0, "w": 55.7, "h": 17.5, "lines": ["13:51:46"], "al": "l"},
 {"t": "We found it in the ERP", "style": "read-strong", "color": "ink", "x": 963.4, "y": 384.9, "w": 210.6, "h": 24.0, "lines": ["We found it in the ERP"], "al": "l"},
-{"t": "Order 4500 8842, 1,200 units", "style": "ui", "color": "faded", "x": 963.4, "y": 412.9, "w": 204.6, "h": 20.0, "lines": ["Order 4500 8842, 1,200 units"], "al": "l"},
+{"t": "Order •• 8842, 1,200 units", "style": "ui", "color": "faded", "x": 963.4, "y": 412.9, "w": 204.6, "h": 20.0, "lines": ["Order •• 8842, 1,200 units"], "al": "l"},
 {"t": "14:02:16", "style": "mono-small", "color": "faded", "x": 963.4, "y": 437.0, "w": 55.7, "h": 17.5, "lines": ["14:02:16"], "al": "l"},
 {"t": "See the receipt", "style": "web-button", "color": "white", "x": 246.0, "y": 526.5, "w": 112.1, "h": 20.4, "lines": ["See the receipt"], "al": "l"},
 {"t": "Back to your page", "style": "web-button", "color": "ink", "x": 422.1, "y": 526.5, "w": 131.6, "h": 20.4, "lines": ["Back to your page"], "al": "l"}

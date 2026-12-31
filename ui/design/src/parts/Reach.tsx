@@ -20,7 +20,11 @@ export function Reach({ state, width: w = 172, height: h = 26, wall = "black", i
       {state === "refused" && <>{run(0, w * 0.33, ink)}<rect x={w * 0.33} y={y - 5.5} width={2.4} height={11} fill={color("red")} />{target(line)}</>}
       {state === "waiting" && <>{run(0, w * 0.45, ink)}<circle cx={w * 0.45 + 4} cy={y} r={3.6} fill={color("white")} stroke={color(ink)} strokeWidth={1.8} />{target(line)}</>}
       {state === "watched" && <>{run(0, g - 4, "stone", "3 3")}{target(line)}</>}
-      {state === "committed" && <>{run(0, g - 3, ink)}{target(line)}</>}
+      {(state === "committed" || state === "held") && <>{run(0, g - 3, ink)}{target(line)}</>}
+      {state === "in-progress" && <>{run(0, g + 14, ink)}{run(g + 14, e, line)}{target(line)}</>}
+      {state === "handed-off" && <>{run(0, w * 0.3, ink)}<path d={`M${w * 0.3 - 1} ${y}V${h - 3}H${w * 0.3 + 13}`} fill="none" stroke={color(ink)} strokeWidth={2} />{target(line)}</>}
+      {state === "expired" && <>{run(0, w * 0.45, "stone")}<rect x={w * 0.45} y={y - 5} width={2} height={10} fill={color("stone")} />{target(line)}</>}
+      {state === "answered" && <>{run(0, w * 0.33, ink)}<circle cx={w * 0.33 + 3} cy={y} r={3} fill={color(ink)} />{target(line)}</>}
     </svg>
   );
 }

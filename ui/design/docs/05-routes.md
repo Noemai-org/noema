@@ -7,11 +7,24 @@ An address that names something unknown shows the nearest designed answer: `cons
 The addresses are proposals: the design doesn’t set any. Change one in `design/routes.json` and `src/routes.ts` together.
 
 
+## Account
+
+| Screen | Address | Piece | States |
+| --- | --- | --- | --- |
+| **Sign in** `account-signin` | `/account/sign-in` | 10 | `account-signin` as it opens<br>`account-signin--wrong` It didn’t match<br>`account-signin--wait` Too many tries<br>`account-signin--ended` Your session ended<br>`account-signin--down` Sign-in isn’t working<br>`account-signin--nothing` Nothing to open |
+| **Sign in with a code** `account-code` | `/account/sign-in/code` | 10 | `account-code` as it opens<br>`account-code--wrong` It didn’t match |
+| **Second step** `account-second` | `/account/second-step` | 10 | `account-second` as it opens<br>`account-second--wrong` It didn’t match<br>`account-second--lost` Without your phone<br>`account-second--setup` Turning it on<br>`account-second--codes` Your recovery codes |
+| **Choose where to go** `account-pick` | `/account/workspaces` | 10 | `account-pick` as it opens |
+| **Create an account** `account-signup` | `/account/create` | 10 | `account-signup` as it opens<br>`account-signup--error` A field needs fixing<br>`account-signup--invited` You were invited<br>`account-signup--old` Invitation ended |
+| **Confirm your email** `account-verify` | `/account/confirm-email` | 10 | `account-verify` as it opens<br>`account-verify--wrong` It didn’t match |
+| **Forgotten password** `account-recover` | `/account/new-password` | 10 | `account-recover` as it opens<br>`account-recover--sent` Link sent<br>`account-recover--new` Choose a new one<br>`account-recover--done` Saved<br>`account-recover--old` Link ended |
+| **Password and sign-ins** `account-security` | `/account/security` | 10 | `account-security` as it opens |
+
 ## Login
 
 | Screen | Address | Piece | States |
 | --- | --- | --- | --- |
-| **Emergency stop** `login-stop` | `/emergency-stop` | 4 | `login-stop` as it opens<br>`login-stop--done` Stopped<br>`login-stop--notdelivered` It hasn’t arrived |
+| **Emergency stop** `login-stop` | `/emergency-stop` | 4 | `login-stop` as it opens<br>`login-stop--done` Stopped<br>`login-stop--notdelivered` It hasn’t arrived<br>`login-stop--phone` On a phone<br>`login-stop--phonedone` On a phone, stopped<br>`login-stop--phonenot` On a phone, not everywhere yet |
 
 ## Console
 
@@ -19,12 +32,13 @@ The addresses are proposals: the design doesn’t set any. Change one in `design
 | --- | --- | --- | --- |
 | **Home** `console-home` | `/console` | 3 | `console-home` as it opens<br>`console-home--first` First day<br>`console-home--quiet` Nothing waiting<br>`console-home--partial` Part of it is unavailable |
 | **All actions** `console-actions` | `/console/actions` | 3 | `console-actions` as it opens<br>`console-actions--refused` Refused only<br>`console-actions--loading` Loading<br>`console-actions--empty` Nothing yet |
-| **One action** `console-action` | `/console/actions/:actionId` | 2 | `console-action--didnot` Verified: did not happen<br>`console-action--shadow` Watched only<br>`console-action--verified` Verified: happened<br>`console-action--unknown` Sent, result unknown<br>`console-action--refused` Refused<br>`console-action--waiting` Waiting for a person |
-| **Waiting for a yes** `console-approvals` | `/console/approvals` | 3 | `console-approvals` as it opens<br>`console-approvals--empty` Nothing waiting |
-| **One request for a yes** `console-approval` | `/console/approvals/:actionId` | 3 | `console-approval` as it opens<br>`console-approval--note` Agent’s note opened<br>`console-approval--changed` It changed while you read<br>`console-approval--own` You’re too close to it<br>`console-approval--yes` You said yes<br>`console-approval--no` You said no |
-| **Unresolved** `console-unresolved` | `/console/unresolved` | 3 | `console-unresolved` as it opens<br>`console-unresolved--empty` All settled |
-| **Settle it by hand** `console-settle` | `/console/unresolved/:actionId/settle` | 3 | `console-settle` as it opens |
-| **Choose the right one** `console-handoff` | `/console/unresolved/:actionId/choose` | 3 | `console-handoff` as it opens |
+| **One action** `console-action` | `/console/actions/:actionId` | 2 | `console-action--didnot` Verified: did not happen<br>`console-action--shadow` Watched only<br>`console-action--verified` Verified: happened<br>`console-action--unknown` Sent, result unknown<br>`console-action--refused` Refused<br>`console-action--waiting` Waiting for a person<br>`console-action--inprogress` In progress<br>`console-action--handedoff` Handed off<br>`console-action--expired` Expired<br>`console-action--answered` Answered, with no action |
+| **Approvals** `console-approvals` | `/console/approvals` | 3 | `console-approvals` as it opens<br>`console-approvals--empty` Nothing waiting<br>`console-approvals--phone` On a phone<br>`console-approvals--phoneempty` On a phone, nothing waiting |
+| **One request for a yes** `console-approval` | `/console/approvals/:actionId` | 3 | `console-approval` as it opens<br>`console-approval--note` Agent’s note opened<br>`console-approval--changed` It changed while you read<br>`console-approval--own` You’re too close to it<br>`console-approval--yes` You said yes<br>`console-approval--no` You said no<br>`console-approval--phone` On a phone<br>`console-approval--phonechanged` On a phone, it changed<br>`console-approval--phoneyes` On a phone, you said yes<br>`console-approval--phoneno` On a phone, you said no |
+| **Held** `console-held` | `/console/held` | 3 | `console-held` as it opens<br>`console-held--empty` Nothing held |
+| **One held action** `console-held-action` | `/console/held/:actionId` | 3 | `console-held-action` as it opens<br>`console-held-action--before` Held before sending<br>`console-held-action--override` Override<br>`console-held-action--refuse` Refuse<br>`console-held-action--overridden` Override recorded<br>`console-held-action--refused` Refused by you<br>`console-held-action--recheck` Re-check now<br>`console-held-action--rechecked` Checked again<br>`console-held-action--record` Record outcome<br>`console-held-action--recorded` Outcome recorded |
+| **Handoffs** `console-handoffs` | `/console/handoffs` | 3 | `console-handoffs` as it opens<br>`console-handoffs--empty` None yet |
+| **One handoff** `console-handoff` | `/console/handoffs/:actionId` | 3 | `console-handoff` as it opens<br>`console-handoff--opened` Opened |
 | **Agents** `console-agents` | `/console/agents` | 5 | `console-agents` as it opens<br>`console-agents--empty` None yet |
 | **One agent** `console-agent` | `/console/agents/:agentId` | 5 | `console-agent` as it opens<br>`console-agent--power` What it can really do<br>`console-agent--alone` Can it act alone?<br>`console-agent--manage` Stop or change it<br>`console-agent--suspended` Suspended |
 | **Register an agent** `console-register` | `/console/agents/register` | 5 | `console-register` as it opens |
@@ -45,19 +59,19 @@ The addresses are proposals: the design doesn’t set any. Change one in `design
 | **Retention and time** `console-retention` | `/console/settings/retention` | 6 | `console-retention` as it opens |
 | **Who looked** `console-log` | `/console/settings/who-looked` | 6 | `console-log` as it opens |
 | **Support access** `console-access` | `/console/settings/support-access` | 6 | `console-access` as it opens<br>`console-access--grant` Letting someone in<br>`console-access--live` Someone is looking |
-| **Stop everything** `console-stop` | `/console/stop` | 4 | `console-stop` as it opens<br>`console-stop--count` Numbers not in yet<br>`console-stop--one` Stop one thing<br>`console-stop--finishing` Pausing<br>`console-stop--settled` Paused, one not known<br>`console-stop--paused` Paused<br>`console-stop--notdelivered` It hasn’t arrived everywhere<br>`console-stop--unread` We can’t read it |
-| **Start again** `console-lift` | `/console/stop/lift` | 4 | `console-lift` as it opens<br>`console-lift--norole` You can’t start them |
-| **Sign in again** `console-reauth` | `/console/sign-in-again` | 4 | `console-reauth` as it opens<br>`console-reauth--approve` For a yes<br>`console-reauth--export` For an export<br>`console-reauth--support` To let support in<br>`console-reauth--lift` To start again<br>`console-reauth--done` Done<br>`console-reauth--failed` It didn’t work |
+| **Stop everything** `console-stop` | `/console/stop` | 4 | `console-stop` as it opens<br>`console-stop--count` Numbers not in yet<br>`console-stop--one` Stop one thing<br>`console-stop--finishing` Pausing<br>`console-stop--settled` Paused, one not known<br>`console-stop--paused` Paused<br>`console-stop--notdelivered` It hasn’t arrived everywhere<br>`console-stop--unread` We can’t read it<br>`console-stop--phone` On a phone<br>`console-stop--phonepausing` On a phone, pausing<br>`console-stop--phonenot` On a phone, not everywhere yet |
+| **Start again** `console-lift` | `/console/stop/lift` | 4 | `console-lift` as it opens<br>`console-lift--norole` You can’t start them<br>`console-lift--phone` On a phone |
+| **Sign in again** `console-reauth` | `/console/sign-in-again` | 4 | `console-reauth` as it opens<br>`console-reauth--approve` For a yes<br>`console-reauth--export` For an export<br>`console-reauth--support` To let support in<br>`console-reauth--lift` To start again<br>`console-reauth--done` Done<br>`console-reauth--failed` It didn’t work<br>`console-reauth--phone` On a phone, for a yes |
 | **Search** `console-search` | `/console/search` | 4 | `console-search` as it opens<br>`console-search--none` Nothing found<br>`console-search--keys` Shortcuts |
 | **You** `console-you` | `/console/you` | 4 | `console-you` as it opens |
-| **Not for your role** `console-noaccess` | `/console/not-for-your-role` | 4 | `console-noaccess` as it opens |
+| **Nothing here** `console-noaccess` | `/console/nothing-here` | 4 | `console-noaccess` as it opens |
 
 ## Person’s page
 
 | Screen | Address | Piece | States |
 | --- | --- | --- | --- |
 | **Your page** `person-home` | `/me` | 7 | `person-home` as it opens<br>`person-home--quiet` Nothing waiting<br>`person-home--down` Unavailable |
-| **A request for your yes** `person-confirm` | `/me/requests/:requestId` | 7 | `person-confirm` as it opens<br>`person-confirm--twice` A bigger order than usual<br>`person-confirm--strong` Sign in again first<br>`person-confirm--changed` It changed<br>`person-confirm--old` Out of date<br>`person-confirm--answered` Already answered<br>`person-confirm--notyours` Not yours<br>`person-confirm--access` As a system’s owner |
+| **A request for your yes** `person-confirm` | `/me/requests/:requestId` | 7 | `person-confirm` as it opens<br>`person-confirm--twice` A bigger order than usual<br>`person-confirm--strong` Sign in again first<br>`person-confirm--changed` It changed<br>`person-confirm--old` Out of date<br>`person-confirm--answered` Already answered<br>`person-confirm--notyours` Nothing here<br>`person-confirm--access` As a system’s owner<br>`person-confirm--phone` On a phone |
 | **After you answer** `person-after` | `/me/requests/:requestId/after` | 7 | `person-after` as it opens<br>`person-after--slow` Taking longer<br>`person-after--done` Done<br>`person-after--notdone` It didn’t happen<br>`person-after--notsent` Not sent<br>`person-after--no` You said no |
 | **Done in your name** `person-activity` | `/me/activity` | 7 | `person-activity` as it opens<br>`person-activity--empty` Nothing yet |
 | **A receipt** `person-receipt` | `/me/receipts/:receiptId` | 7 | `person-receipt` as it opens<br>`person-receipt--not` It didn’t happen<br>`person-receipt--refused` Refused |

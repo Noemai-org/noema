@@ -1,0 +1,35 @@
+# Console, Handoffs
+# console-handoffs · 1440×900
+
+row "Handoffs" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Handoffs"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×378.2 · gap 28 · pad 28 36 56 36  @224,64
+      <PageHead> "Handoffs" text="Requests Decurrent couldn’t finish safely, given to a named person who is allowed to. Nothing was sent for any of them."  @260,92
+      <Table> columns What 330 | Why 330 | Given to 210 | Opened 150 | (none) 124 right pad=14  @260,176.7
+        row → console-handoff
+          col "Change a supplier’s address" · 312×39.2 · gap 1
+            text ui-strong ink "Change a supplier’s address" w=312
+            text small faded "“Norde”, new office in Aarhus" w=312
+          text ui ink "The supplier couldn’t be settled to one exact record" w=300
+          col · 90.7×38.2
+            text ui ink "Henrik Vale"
+            text small faded "Supplier records"
+          col · 84.1×38.2
+            text ui ink "Not yet"
+            text small faded "Told at 13:19:42"
+          <Button> "Open" kind=secondary → console-handoff
+        row → console-handoff--opened
+          col "Change who approves plant spares" · 312×39.2 · gap 1
+            text ui-strong ink "Change who approves plant spares" w=312
+            text small faded "Asked for by the procurement agent" w=312
+          text ui ink "An agent can’t ask for this. A person has to do it" w=300
+          col · 68.2×38.2
+            text ui ink "Ines Duarte"
+            text small faded "Policy"
+          col · 64.9×38.2
+            text ui ink "Yes"
+            text small faded "Today, 11:40"
+          <Button> "Open" kind=secondary → console-handoff--opened
+      text ui faded "A handoff goes to a person, never to a shared list. Decurrent doesn’t assign work. It says who was told, and whether they’ve opened it." w=900

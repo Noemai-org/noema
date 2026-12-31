@@ -11,7 +11,7 @@ row "Stop everything" · 1440×900 · align start  @0,0
         <Button> "Try to connect" kind=secondary says "Asks again. Nothing else changes."
       <Section> "As it was at 14:05:10" w=1144 gap=14  @260,278.8
         col · 1144×230
-          row "A purchase order went to the ERP, and it hasn’t answered" → console-action--unknown · 1144×105 · align centre · pad 18 0 18 0 · border-top 2 ink
+          row "A purchase order went to the ERP, and it hasn’t answered" → console-held-action · 1144×105 · align centre · pad 18 0 18 0 · border-top 2 ink
             col · 44×21 · pad 1 0 0 0
               <Icon> result-unknown 20 ink
             col "Words" · 730×69 · gap 3
@@ -20,7 +20,7 @@ row "Stop everything" · 1440×900 · align start  @0,0
               text ui faded "It won’t be sent again by itself. Raising it by hand now could buy the valves twice." w=700
             row "Act" · 370×36 · gap 20 · justify end · align centre
               text small faded "10 min"
-              <Button> "Look at it" kind=primary → console-action--unknown
+              <Button> "Open it" kind=primary → console-held-action
           row "Give Press 4 longer between safety checks?" → console-approval · 1144×125 · align centre · pad 18 0 18 0 · border-top 1 line
             col · 44×21 · pad 1 0 0 0
               <Icon> approval 20 ink

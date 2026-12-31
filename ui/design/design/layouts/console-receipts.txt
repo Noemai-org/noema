@@ -26,8 +26,8 @@ row "Receipts" · 1440×900 · align start  @0,0
           text ui faded "Today, 14:02:17"
         row → console-receipt--not
           text mono ink "7F2C 0940"
-          col "Move order 4500 8817 to Plant 3" · 412×39.2 · gap 1
-            text ui-strong ink "Move order 4500 8817 to Plant 3" w=412
+          col "Move order •• 8817 to Plant 3" · 412×39.2 · gap 1
+            text ui-strong ink "Move order •• 8817 to Plant 3" w=412
             text small faded "1,200 seals" w=412
           <State> did-not-happen
           text ui faded "Today, 14:00:10"

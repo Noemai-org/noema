@@ -56,12 +56,12 @@ col "Your first order" · 1440×1865  @0,0
         col · 760×86.9 · gap 12
           text display-s ink "Your first order" w=760
           text web-lead faded "Ask for 1,200 valves, say yes as the buyer, and see the order land." w=740
-        row "Open the made-up company" · 780×149.7 · align start
+        row "Open the sandbox company" · 780×149.7 · align start
           col · 52×28
             row · 28×28 · justify centre · align centre · radius 14 · border 1.25 ink
               text ui-strong ink "1"
           col · 728×149.7 · gap 12
-            text title ink "Open the made-up company"
+            text title ink "Open the sandbox company"
             col "Terminal" · 728×114.8 · bg black · radius 8 · clip
               row · 728×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
                 text small on-dark "Terminal"
@@ -144,10 +144,10 @@ col "Your first order" · 1440×1865  @0,0
                   text code clay "  "values""
                   text code on-dark ": "
                   text code white "{"
-                row · 172.3×22.3 · align start
+                row · 164.4×22.3 · align start
                   text code clay "    "goods""
                   text code on-dark ": "
-                  text code white ""88-204","
+                  text code white ""V-204","
                 row · 164.4×22.3 · align start
                   text code clay "    "quantity""
                   text code on-dark ": "
@@ -202,19 +202,19 @@ col "Your first order" · 1440×1865  @0,0
                   text code on-dark "13:51:46  sent once"
                 row · 234.9×22.3 · align start
                   text code amber-bright "13:52:16  sent, result unknown"
-                row · 352.4×22.3 · align start
-                  text code green-bright "14:02:16  verified: happened, order 4500 8842"
+                row · 336.7×22.3 · align start
+                  text code green-bright "14:02:16  verified: happened, order •• 8842"
             text read ink "Follow reads. It never causes anything, so call it as often as you like." w=700
         row · 320.3×52.4 · gap 12 · align centre
           <Button> "Now break it" kind=primary big → sandbox-break
           <Button> "See the receipt" kind=secondary big → console-receipt
       col "On this page" · 250×336.2 · gap 10 · pad 48 20 40 10  @1190,68
         text ui-strong ink "On this page"
-        text ui faded "Open the made-up company" w=220
+        text ui faded "Open the sandbox company" w=220
         text ui faded "Make a key" w=220
         text ui faded "Ask what you may ask for" w=220
         text ui faded "Send the order" w=220
         text ui faded "Follow it" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

@@ -7,7 +7,7 @@ export const COMPANY = { name: "Halden Group", environment: "Sandbox", city: "La
 export const NOW = { day: "Tuesday 29 December", clock: "14:01", exact: "14:01:40" } as const;
 
 export const PEOPLE = {
-  amara: { name: "Amara Oyelaran", role: "Signed in to the console. Security reviewer" },
+  amara: { name: "Amara Oyelaran", role: "Operations. Signed in to the console" },
   tomas: { name: "Tomas Lindqvist", role: "Buyer, Plant 2" },
   sade: { name: "Sade Bakare", role: "Planner" },
   daniel: { name: "Daniel Osei", role: "Asked for Priya’s access" },
@@ -15,17 +15,18 @@ export const PEOPLE = {
   priya: { name: "Priya Raman", role: "Would get read access, •• 0937" },
   marta: { name: "Marta Wilk", role: "IT platform. Owns the IT service agent" },
   kofi: { name: "Kofi Mensah", role: "Owns the procurement agent until Friday 1 January" },
-  ines: { name: "Ines Duarte", role: "Risk owner. Backup for the procurement and planning agents" },
-  henrik: { name: "Henrik Vale", role: "People team. Backup for the IT service agent" },
+  ines: { name: "Ines Duarte", role: "Publishes policy. Backup for the procurement and planning agents" },
+  henrik: { name: "Henrik Vale", role: "Looks after supplier records. Backup for the IT service agent" },
   bisi: { name: "Bisi Adekunle", role: "Uses Pocket Assistant" },
 } as const;
 
+/** A mode belongs to one action in one system, never to an agent. */
 export const AGENTS = {
-  procurement: { name: "Procurement agent", by: "Made by Tallow Works", version: "4.2", mode: "ASSISTED", owner: PEOPLE.kofi.name },
-  it: { name: "IT service agent", by: "Built by Halden IT", mode: "GOVERNED", owner: PEOPLE.marta.name },
-  planning: { name: "Planning agent", by: "Built by Halden Planning", mode: "ASSISTED", owner: PEOPLE.sade.name },
-  pocket: { name: "Pocket Assistant", by: "Made by Fenn Labs", mode: "ASSISTED", owner: "212 people" },
-  night: { name: "Night clerk", by: "Built by Halden IT", mode: "OFF", owner: "Nobody" },
+  procurement: { name: "Procurement agent", by: "Made by Tallow Works", version: "4.2", modes: { "Raise a purchase order": "ASSISTED", "Correct a supplier’s postcode": "ASSISTED", "Change a supplier’s contact number": "ASSISTED" }, owner: PEOPLE.kofi.name },
+  it: { name: "IT service agent", by: "Built by Halden IT", modes: { "Give access to a system": "ASSISTED", "Remove an account": "GOVERNED" }, owner: PEOPLE.marta.name },
+  planning: { name: "Planning agent", by: "Built by Halden Planning", modes: { "Move an order between plants": "ASSISTED", "Lengthen a safety check": "ASSISTED", "Cancel a delivery slot": "SHADOW" }, owner: PEOPLE.sade.name },
+  pocket: { name: "Pocket Assistant", by: "Made by Fenn Labs", modes: { "Change a person’s own record": "ASSISTED" }, owner: "212 people" },
+  night: { name: "Night clerk", by: "Built by Halden IT", modes: {}, owner: "Nobody" },
 } as const;
 
 export const SYSTEMS = {
@@ -36,11 +37,10 @@ export const SYSTEMS = {
 
 export const SUPPLIERS = {
   valve: { name: "Norde Valve", number: "•• 2210", place: "Havnegade 4, Odense" },
-  lager: { name: "Norde Lager", number: "•• 7704", place: "Industrivej 88, Kolding" },
 } as const;
 
 /**
- * The valves order. It runs through the sandbox, Tomas’s page, the console, the receipt, the docs and a support case.
+ * The valves order. It runs through the sandbox, Tomas’s page, the console, the receipt and the docs.
  * These are the only numbers and times for it.
  */
 export const VALVES_ORDER = {
@@ -48,7 +48,6 @@ export const VALVES_ORDER = {
   proposal: "prop_7K2M",
   receipt: "7F2C 0941",
   order: "•• 8842",
-  supportCase: "CASE-0118",
   quantity: "1,200",
   part: "V-204",
   item: "DN50 valve",
@@ -72,4 +71,4 @@ export const VALVES_ORDER = {
 } as const;
 
 /** What the menu counts. */
-export const COUNTS = { needsAPerson: 4, waitingForAYes: 2, unresolved: 2 } as const;
+export const COUNTS = { waitingOnPeople: 5, approvals: 2, held: 2, handoffs: 1 } as const;

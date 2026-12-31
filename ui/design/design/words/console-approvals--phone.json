@@ -1,0 +1,19 @@
+{"screen":"console-approvals--phone","w":390,"h":844,"links":["console-home", "console-stop--phone", "console-approval--phone", "console-action--waiting"],"words":[
+{"t": "Running", "style": "small-strong", "color": "ink", "x": 232.5, "y": 22.9, "w": 47.1, "h": 18.2, "lines": ["Running"], "al": "l"},
+{"t": "Stop", "style": "ui-strong", "color": "white", "x": 327.6, "y": 22.0, "w": 29.4, "h": 20.0, "lines": ["Stop"], "al": "l"},
+{"t": "Approvals", "style": "heading", "color": "ink", "x": 20, "y": 88, "w": 350, "h": 31.7, "lines": ["Approvals"], "al": "l"},
+{"t": "2 actions can’t go further until a person answers. One of them is yours.", "style": "ui", "color": "faded", "x": 20, "y": 125.7, "w": 350, "h": 40.0, "lines": ["2 actions can’t go further until a person answers. One of", "them is yours."], "al": "l"},
+{"t": "Yours to answer", "style": "title", "color": "ink", "x": 20, "y": 185.8, "w": 116.9, "h": 22.9, "lines": ["Yours to answer"], "al": "l"},
+{"t": "Check Press 4 every 90 days", "style": "read-strong", "color": "ink", "x": 40, "y": 236.7, "w": 306, "h": 24.0, "lines": ["Check Press 4 every 90 days"], "al": "l"},
+{"t": "Now every 30 days", "style": "ui", "color": "faded", "x": 40, "y": 262.7, "w": 306, "h": 20.0, "lines": ["Now every 30 days"], "al": "l"},
+{"t": "For Sade Bakare", "style": "ui", "color": "ink", "x": 40, "y": 296.7, "w": 200, "h": 20.0, "lines": ["For Sade Bakare"], "al": "l"},
+{"t": "Waiting 21 min", "style": "small", "color": "faded", "x": 40, "y": 317.7, "w": 79.5, "h": 18.2, "lines": ["Waiting 21 min"], "al": "l"},
+{"t": "Decide", "style": "ui-strong", "color": "white", "x": 292.9, "y": 307.9, "w": 43.1, "h": 20.0, "lines": ["Decide"], "al": "l"},
+{"t": "Someone else’s", "style": "title", "color": "ink", "x": 20, "y": 373.9, "w": 112.8, "h": 22.9, "lines": ["Someone else’s"], "al": "l"},
+{"t": "Give Priya Raman read access", "style": "read-strong", "color": "ink", "x": 40, "y": 424.9, "w": 306, "h": 24.0, "lines": ["Give Priya Raman read access"], "al": "l"},
+{"t": "Claims Archive, until 12 January", "style": "ui", "color": "faded", "x": 40, "y": 450.9, "w": 306, "h": 20.0, "lines": ["Claims Archive, until 12 January"], "al": "l"},
+{"t": "Ruth Adeyemi answers", "style": "ui", "color": "ink", "x": 40, "y": 484.9, "w": 200, "h": 20.0, "lines": ["Ruth Adeyemi answers"], "al": "l"},
+{"t": "Waiting 30 sec", "style": "small", "color": "faded", "x": 40, "y": 505.9, "w": 82.9, "h": 18.2, "lines": ["Waiting 30 sec"], "al": "l"},
+{"t": "Open", "style": "ui-strong", "color": "ink", "x": 302.8, "y": 496.1, "w": 33.2, "h": 20.0, "lines": ["Open"], "al": "l"},
+{"t": "Each one is answered on its own. If nobody answers, nothing changes.", "style": "ui", "color": "faded", "x": 20, "y": 562.1, "w": 350, "h": 40.0, "lines": ["Each one is answered on its own. If nobody answers,", "nothing changes."], "al": "l"}
+]}

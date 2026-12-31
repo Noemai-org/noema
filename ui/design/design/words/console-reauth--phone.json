@@ -1,0 +1,16 @@
+{"screen":"console-reauth--phone","w":390,"h":844,"links":["console-home", "console-stop--phone", "console-approval--phone", "console-approval--phoneyes"],"words":[
+{"t": "Running", "style": "small-strong", "color": "ink", "x": 232.5, "y": 22.9, "w": 47.1, "h": 18.2, "lines": ["Running"], "al": "l"},
+{"t": "Stop", "style": "ui-strong", "color": "white", "x": 327.6, "y": 22.0, "w": 29.4, "h": 20.0, "lines": ["Stop"], "al": "l"},
+{"t": "‹", "style": "ui-strong", "color": "faded", "x": 20, "y": 88.0, "w": 4.2, "h": 20.0, "lines": ["‹"], "al": "l"},
+{"t": "Back", "style": "small", "color": "faded", "x": 30.2, "y": 88.9, "w": 27.5, "h": 18.2, "lines": ["Back"], "al": "l"},
+{"t": "Sign in again to say yes", "style": "heading", "color": "ink", "x": 20, "y": 118.0, "w": 350, "h": 31.7, "lines": ["Sign in again to say yes"], "al": "l"},
+{"t": "A longer safety check", "style": "read-strong", "color": "ink", "x": 38, "y": 185.7, "w": 306, "h": 24.0, "lines": ["A longer safety check"], "al": "l"},
+{"t": "Press 4, Plant 2. Every 90 days instead of 30, until 31 March 2027.", "style": "ui", "color": "faded", "x": 38, "y": 213.7, "w": 306, "h": 40.0, "lines": ["Press 4, Plant 2. Every 90 days instead of 30, until", "31 March 2027."], "al": "l"},
+{"t": "Your password", "style": "ui-strong", "color": "ink", "x": 20, "y": 289.8, "w": 89.9, "h": 20.0, "lines": ["Your password"], "al": "l"},
+{"t": "••••••••••", "style": "read", "color": "ink", "x": 34, "y": 327.8, "w": 55.5, "h": 24.0, "lines": ["••••••••••"], "al": "l"},
+{"t": "Code from your app", "style": "ui-strong", "color": "ink", "x": 20, "y": 382.8, "w": 120.8, "h": 20.0, "lines": ["Code from your app"], "al": "l"},
+{"t": "6 digits", "style": "read", "color": "stone", "x": 34, "y": 420.8, "w": 50.0, "h": 24.0, "lines": ["6 digits"], "al": "l"},
+{"t": "It counts for this one thing, and nothing else.", "style": "ui", "color": "faded", "x": 20, "y": 475.8, "w": 350, "h": 20.0, "lines": ["It counts for this one thing, and nothing else."], "al": "l"},
+{"t": "Sign in and say yes", "style": "web-button", "color": "white", "x": 126.7, "y": 723.2, "w": 136.7, "h": 20.4, "lines": ["Sign in and say yes"], "al": "l"},
+{"t": "Cancel", "style": "web-button", "color": "ink", "x": 169.4, "y": 785.6, "w": 51.2, "h": 20.4, "lines": ["Cancel"], "al": "l"}
+]}

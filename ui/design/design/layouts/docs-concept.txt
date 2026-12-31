@@ -95,4 +95,4 @@ col "One action, end to end" · 1440×1219  @0,0
         text ui faded "Not covered" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

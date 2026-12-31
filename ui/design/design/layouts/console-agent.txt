@@ -1,15 +1,13 @@
 # Console, One agent
-# console-agent · 1440×985
+# console-agent · 1440×1227
 
-row "One agent" · 1440×985 · align start  @0,0
+row "One agent" · 1440×1227 · align start  @0,0
   <Sidebar> place=agents page="Agents"  @0,0
-  col "Work area" · 1216×985  @224,0
+  col "Work area" · 1216×1227  @224,0
     <TopBar> status=running  @224,0
-    col "Content" · 1216×920.6 · gap 26 · pad 28 36 56 36  @224,64
+    col "Content" · 1216×1162.3 · gap 26 · pad 28 36 56 36  @224,64
       <PageHead> "Procurement agent" text="Made by Tallow Works, version 4.2. Raises orders and fixes supplier details for 6 buyers." crumbs=Agents → console-agents / Procurement agent  @260,92
         <Button> "Suspend" kind=danger-line → console-agent--suspended
-        beside the title:
-          <Mode> ASSISTED
       <Tabs> on="Overview" Overview → console-agent | What it can really do → console-agent--power | Can it act alone? → console-agent--alone | Stop or change it → console-agent--manage  @260,197.9
       row "At a glance" · 1144×93.3 · align start · border-top 2 ink  @260,254
         col "Can it act now?" · 286×93.3 · gap 3 · pad 14 20 14 0
@@ -28,7 +26,24 @@ row "One agent" · 1440×985 · align start  @0,0
           text small faded "Who answers for it"
           text title red "Kofi Mensah"
           text small faded "Until Friday" w=240
-      row · 1144×241.2 · justify between · align start  @260,373.3
+      <Section> "What it may ask for" text="Each action has its own mode. The agent itself doesn’t have one." w=1144 gap=8  @260,373.3
+        <Table> columns Action 420 | System 220 | Mode 220 | Who has to agree 284 pad=11
+          row
+            text ui ink "Raise a purchase order" w=402
+            text ui ink "ERP" w=202
+            <Mode> ASSISTED
+            text ui ink "The buyer" w=266
+          row
+            text ui ink "Correct a supplier’s postcode" w=402
+            text ui ink "ERP" w=202
+            <Mode> ASSISTED
+            text ui ink "The buyer" w=266
+          row
+            text ui ink "Change a supplier’s contact number" w=402
+            text ui ink "ERP" w=202
+            <Mode> ASSISTED
+            text ui ink "The supplier, and the buyer" w=266
+      row · 1144×241.2 · justify between · align start  @260,615
         <Section> "Handing it over" w=760 gap=8
           <Table> columns Step 420 | When 188 | (none) 152 right pad=11
             row
@@ -55,7 +70,7 @@ row "One agent" · 1440×985 · align start  @0,0
             "Works for": "6 named buyers"
             "Its key": "In use since 3 December"
             "Registered": "3 December, by Marta Wilk"
-      <Section> "Its last actions" w=1144 gap=10  @260,640.5
+      <Section> "Its last actions" w=1144 gap=10  @260,882.3
         <Table> columns Time 100 | What was asked for 330 | For 190 | How far it got 244 | State 280 right pad=9
           row → console-action--unknown
             text mono faded "13:51:46"

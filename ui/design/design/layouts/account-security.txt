@@ -1,0 +1,40 @@
+# Console, Password and sign-ins
+# account-security · 1440×900
+
+row "Password and sign-ins" · 1440×900 · align start  @0,0
+  <Sidebar> place=settings  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×616.3 · gap 34 · pad 28 36 56 36  @224,64
+      <PageHead> "Password and sign-ins" text="Your own account, for the console, the sandbox and the developer portal."  @260,92
+      <Section> "How you sign in" w=1144 gap=6  @260,182.7
+        col · 1144×210.1
+          row "Password" · 1144×70 · justify between · align centre · pad 14 0 14 0 · border-bottom 1 hair
+            col · 760×42 · gap 2
+              text ui-strong ink "Password"
+              text ui faded "Last changed on 3 December." w=760
+            <Button> "Change it" kind=secondary → account-recover--new
+          row "Second step" · 1144×70 · justify between · align centre · pad 14 0 14 0 · border-bottom 1 hair
+            col · 760×42 · gap 2
+              text ui-strong ink "Second step"
+              text ui faded "On, with an authenticator app. 7 recovery codes left." w=760
+            <Button> "Make new codes" kind=secondary → account-second--codes
+          row "Work email" · 1144×70 · justify between · align centre · pad 14 0 14 0 · border-bottom 1 hair
+            col · 760×42 · gap 2
+              text ui-strong ink "Work email"
+              text ui faded "amara@halden.example" w=760
+            <Button> "Change it" kind=secondary says "Sends six digits to the new address first. The old address is told."
+      <Section> "Where you’re signed in" w=1144 gap=6  @260,455.8
+        right of the title:
+          <Button> "Sign out everywhere else" kind=secondary says "Signs out every other device at once."
+        col · 1144×126.4
+          row "This laptop" · 1144×63.2 · justify between · align centre · pad 12 0 12 0 · border-bottom 1 hair
+            col · 68.4×39.2 · gap 1
+              text ui-strong ink "This laptop"
+              text small faded "Lagos, now"
+            text small-strong green "This one"
+          row "A phone" · 1144×63.2 · justify between · align centre · pad 12 0 12 0 · border-bottom 1 hair
+            col · 111.3×39.2 · gap 1
+              text ui-strong ink "A phone"
+              text small faded "Lagos, today at 13:51"
+            <Button> "Sign it out" kind=secondary says "Signs that device out at once."

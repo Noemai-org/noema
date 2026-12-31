@@ -1,0 +1,19 @@
+{"screen":"account-signup--error","w":1440,"h":900,"links":["web-home", "account-verify", "account-signin", "login-stop"],"words":[
+{"t": "Create a workspace", "style": "display-s", "color": "ink", "x": 56, "y": 186.5, "w": 432, "h": 43.2, "lines": ["Create a workspace"], "al": "l"},
+{"t": "For the team at your organisation who’ll run its agents.", "style": "read", "color": "faded", "x": 56, "y": 241.7, "w": 432, "h": 24.0, "lines": ["For the team at your organisation who’ll run its agents."], "al": "l"},
+{"t": "Your name", "style": "ui-strong", "color": "ink", "x": 56, "y": 287.7, "w": 64.6, "h": 20.0, "lines": ["Your name"], "al": "l"},
+{"t": "Marta Wilk", "style": "read", "color": "ink", "x": 70, "y": 325.7, "w": 72.0, "h": 24.0, "lines": ["Marta Wilk"], "al": "l"},
+{"t": "Organisation", "style": "ui-strong", "color": "ink", "x": 281, "y": 287.7, "w": 79.2, "h": 20.0, "lines": ["Organisation"], "al": "l"},
+{"t": "Halden Group", "style": "read", "color": "ink", "x": 295, "y": 325.7, "w": 93.7, "h": 24.0, "lines": ["Halden Group"], "al": "l"},
+{"t": "Work email", "style": "ui-strong", "color": "ink", "x": 56, "y": 382.7, "w": 68.6, "h": 20.0, "lines": ["Work email"], "al": "l"},
+{"t": "marta@halden", "style": "read", "color": "ink", "x": 70, "y": 420.7, "w": 98.1, "h": 24.0, "lines": ["marta@halden"], "al": "l"},
+{"t": "That address isn’t complete. We need one we can write to.", "style": "small-strong", "color": "red", "x": 79, "y": 462.7, "w": 408, "h": 18.2, "lines": ["That address isn’t complete. We need one we can write to."], "al": "l"},
+{"t": "Password", "style": "ui-strong", "color": "ink", "x": 56, "y": 502.9, "w": 59.6, "h": 20.0, "lines": ["Password"], "al": "l"},
+{"t": "Make it long. We refuse one that has leaked anywhere else.", "style": "small", "color": "faded", "x": 56, "y": 529.9, "w": 432, "h": 18.2, "lines": ["Make it long. We refuse one that has leaked anywhere else."], "al": "l"},
+{"t": "••••••••••••", "style": "read", "color": "ink", "x": 70, "y": 566.1, "w": 66.6, "h": 24.0, "lines": ["••••••••••••"], "al": "l"},
+{"t": "Create it", "style": "web-button", "color": "white", "x": 240.0, "y": 639.1, "w": 64.0, "h": 20.4, "lines": ["Create it"], "al": "l"},
+{"t": "Have an account?", "style": "ui", "color": "faded", "x": 56, "y": 697.5, "w": 106.0, "h": 20.0, "lines": ["Have an account?"], "al": "l"},
+{"t": "Sign in", "style": "ui-strong", "color": "ink", "x": 170.0, "y": 697.5, "w": 41.3, "h": 20.0, "lines": ["Sign in"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

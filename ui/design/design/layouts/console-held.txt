@@ -1,0 +1,30 @@
+# Console, Held
+# console-held · 1440×900
+
+row "Held" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Held"  @0,0
+  col "Work area" · 1216×900  @224,0
+    <TopBar> status=running  @224,0
+    col "Content" · 1216×515.1 · gap 32 · pad 28 36 56 36  @224,64
+      <PageHead> "Held" text="What Decurrent stopped, and what it sent without hearing back. Each one needs a person to decide."  @260,92
+      <Section> "Sent, and the result isn’t known" w=1144 gap=12  @260,180.7
+        <Table> columns What 330 | System 170 | Sent 120 | Read so far 340 | (none) 184 right pad=14
+          row → console-held-action
+            col "Raise a purchase order" · 312×39.2 · gap 1
+              text ui-strong ink "Raise a purchase order" w=312
+              text small faded "1,200 valves for Plant 2" w=312
+            text ui ink "ERP"
+            text mono ink "13:51:46"
+            text ui ink "Once, at 13:57:16. Not there yet. Next read at 14:02:16" w=310
+            <Button> "Open" kind=primary → console-held-action
+      <Section> "Held before anything was sent" w=1144 gap=12  @260,341.9
+        <Table> columns What 330 | System 170 | Held 120 | Why it’s held 340 | (none) 184 right pad=14
+          row → console-held-action--before
+            col "Remove an account" · 312×39.2 · gap 1
+              text ui-strong ink "Remove an account" w=312
+              text small faded "Person •• 7018" w=312
+            text ui ink "Identity directory"
+            text mono ink "13:52:21"
+            text ui ink "The staff system hasn’t confirmed that this person has left" w=310
+            <Button> "Open" kind=secondary → console-held-action--before
+      text ui faded "Something old stays here until a person decides or a read settles it. Waiting never turns it into “done” or “failed”."

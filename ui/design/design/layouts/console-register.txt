@@ -6,7 +6,7 @@ row "Register an agent" · 1440×993 · align start  @0,0
   col "Work area" · 1216×993  @224,0
     <TopBar> status=running  @224,0
     col "Content" · 1216×928.9 · gap 30 · pad 28 36 56 36  @224,64
-      <PageHead> "Register an agent" text="It starts OFF. Nothing you enter here lets it act." crumbs=Agents → console-agents / Register  @260,92
+      <PageHead> "Register an agent" text="Everything it may ask for starts OFF. Nothing you enter here lets it act." crumbs=Agents → console-agents / Register  @260,92
       row · 1144×652.5 · justify between · align start  @260,201.9
         col · 820×652.5 · gap 38
           row "Who does it work for?" · 820×167.2 · align start

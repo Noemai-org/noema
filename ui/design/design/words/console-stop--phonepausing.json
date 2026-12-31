@@ -1,0 +1,20 @@
+{"screen":"console-stop--phonepausing","w":390,"h":844,"links":["console-home"],"words":[
+{"t": "Pausing, 3 left", "style": "small-strong", "color": "ink", "x": 289.5, "y": 22.9, "w": 80.5, "h": 18.2, "lines": ["Pausing, 3 left"], "al": "l"},
+{"t": "Pausing. 3 are left to settle", "style": "heading", "color": "ink", "x": 20, "y": 88, "w": 350, "h": 31.7, "lines": ["Pausing. 3 are left to settle"], "al": "l"},
+{"t": "Ordered by Amara Oyelaran at 14:07:22. No new change can start.", "style": "ui", "color": "faded", "x": 20, "y": 125.7, "w": 350, "h": 40.0, "lines": ["Ordered by Amara Oyelaran at 14:07:22. No new change", "can start."], "al": "l"},
+{"t": "Sent before your stop", "style": "title", "color": "ink", "x": 20, "y": 185.8, "w": 158.5, "h": 22.9, "lines": ["Sent before your stop"], "al": "l"},
+{"t": "Raise a purchase order", "style": "read-strong", "color": "ink", "x": 20, "y": 230.7, "w": 350, "h": 24.0, "lines": ["Raise a purchase order"], "al": "l"},
+{"t": "1,200 valves for Plant 2", "style": "ui", "color": "faded", "x": 20, "y": 255.7, "w": 350, "h": 20.0, "lines": ["1,200 valves for Plant 2"], "al": "l"},
+{"t": "Sent, result unknown", "style": "small-strong", "color": "amber", "x": 49, "y": 289.7, "w": 119.6, "h": 18.2, "lines": ["Sent, result unknown"], "al": "l"},
+{"t": "Next read 14:12:16", "style": "small", "color": "faded", "x": 272.7, "y": 289.7, "w": 97.3, "h": 18.2, "lines": ["Next read 14:12:16"], "al": "l"},
+{"t": "Remove an account", "style": "read-strong", "color": "ink", "x": 20, "y": 347.9, "w": 350, "h": 24.0, "lines": ["Remove an account"], "al": "l"},
+{"t": "Person •• 6644", "style": "ui", "color": "faded", "x": 20, "y": 372.9, "w": 350, "h": 20.0, "lines": ["Person •• 6644"], "al": "l"},
+{"t": "Committed, not sent", "style": "small-strong", "color": "ink", "x": 49, "y": 406.9, "w": 117.0, "h": 18.2, "lines": ["Committed, not sent"], "al": "l"},
+{"t": "Next read 14:07:41", "style": "small", "color": "faded", "x": 269.5, "y": 406.9, "w": 100.5, "h": 18.2, "lines": ["Next read 14:07:41"], "al": "l"},
+{"t": "Correct a supplier’s postcode", "style": "read-strong", "color": "ink", "x": 20, "y": 465.1, "w": 350, "h": 24.0, "lines": ["Correct a supplier’s postcode"], "al": "l"},
+{"t": "Supplier •• 3021", "style": "ui", "color": "faded", "x": 20, "y": 490.1, "w": 350, "h": 20.0, "lines": ["Supplier •• 3021"], "al": "l"},
+{"t": "Sent, result unknown", "style": "small-strong", "color": "amber", "x": 49, "y": 524.2, "w": 119.6, "h": 18.2, "lines": ["Sent, result unknown"], "al": "l"},
+{"t": "Next read 14:08:10", "style": "small", "color": "faded", "x": 267.2, "y": 524.2, "w": 102.8, "h": 18.2, "lines": ["Next read 14:08:10"], "al": "l"},
+{"t": "A stop never calls back something already sent, so we stay with each one until it’s settled.", "style": "ui", "color": "faded", "x": 20, "y": 580.4, "w": 350, "h": 40.0, "lines": ["A stop never calls back something already sent, so we stay", "with each one until it’s settled."], "al": "l"},
+{"t": "Go to Home", "style": "web-button", "color": "ink", "x": 151.2, "y": 785.6, "w": 87.5, "h": 20.4, "lines": ["Go to Home"], "al": "l"}
+]}

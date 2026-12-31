@@ -1,0 +1,23 @@
+# Console, Start again, On a phone
+# console-lift--phone · 390×844
+
+col "Start again" · 390×844 · justify between  @0,0
+  col · 390×602.9  @0,0
+    row "Top bar" · 390×64 · justify between · align centre · pad 0 20 0 20 · bg white · border-bottom 1 hair  @0,0
+      <LogoMark> h=24 ink → console-home  @20,20
+      row · 57.1×18.2 · gap 14 · align centre  @312.9,22.9
+        row "Status" · 57.1×18.2 · gap 7 · align centre
+          row · 8×8 · bg ink · radius 4
+          text small-strong ink "Paused"
+    col "Content" · 390×538.9 · gap 20 · pad 24 20 28 20  @0,64
+      col · 350×31.7 · gap 6  @20,88
+        text heading ink "Start agents again" w=350
+      text ui ink "Old permissions and old yeses don’t come back. Every change asks a person, until the checks on Health have all passed." w=350
+      col · 350×262.1 · gap 10  @20,219.8
+        <Choice> "One agent first" text="The IT service agent. Everything else stays paused." on w=350 type=radio
+        <Choice> "One action first" text="“Give access to a system”, for every agent" w=350 type=radio
+        <Choice> "Everything" text="All 4 agents" w=350 type=radio
+      <Field> "Why it’s safe now" placeholder="Kept with the record" w=350  @20,501.9
+  col "Fixed at the bottom" · 390×150.8 · gap 10 · pad 14 20 22 20 · bg white · border-top 1 line  @0,693.2
+    <Button> "Sign in again to start" kind=primary big w=350 → console-reauth--lift  @20,707.2
+    <Button> "Leave it paused" kind=secondary big w=350 → console-stop--phonepausing  @20,769.6

@@ -8,8 +8,6 @@ row "One agent" · 1440×900 · align start  @0,0
     col "Content" · 1216×822 · gap 34 · pad 28 36 56 36  @224,64
       <PageHead> "Procurement agent" text="Made by Tallow Works, version 4.2. Raises orders and fixes supplier details for 6 buyers." crumbs=Agents → console-agents / Procurement agent  @260,92
         <Button> "Suspend" kind=danger-line → console-agent--suspended
-        beside the title:
-          <Mode> ASSISTED
       <Tabs> on="Stop or change it" Overview → console-agent | What it can really do → console-agent--power | Can it act alone? → console-agent--alone | Stop or change it → console-agent--manage  @260,205.9
       <Section> "Stop it" w=1144 gap=6  @260,270
         col · 1144×156

@@ -1,0 +1,15 @@
+{"screen":"console-lift--phone","w":390,"h":844,"links":["console-home", "console-reauth--lift", "console-stop--phonepausing"],"words":[
+{"t": "Paused", "style": "small-strong", "color": "ink", "x": 327.9, "y": 22.9, "w": 42.1, "h": 18.2, "lines": ["Paused"], "al": "l"},
+{"t": "Start agents again", "style": "heading", "color": "ink", "x": 20, "y": 88, "w": 350, "h": 31.7, "lines": ["Start agents again"], "al": "l"},
+{"t": "Old permissions and old yeses don’t come back. Every change asks a person, until the checks on Health have all passed.", "style": "ui", "color": "ink", "x": 20, "y": 139.7, "w": 350, "h": 60.1, "lines": ["Old permissions and old yeses don’t come back. Every", "change asks a person, until the checks on Health have all", "passed."], "al": "l"},
+{"t": "One agent first", "style": "read-strong", "color": "ink", "x": 67, "y": 233.8, "w": 286, "h": 24.0, "lines": ["One agent first"], "al": "l"},
+{"t": "The IT service agent. Everything else stays paused.", "style": "ui", "color": "faded", "x": 67, "y": 259.8, "w": 286, "h": 40.0, "lines": ["The IT service agent. Everything else stays", "paused."], "al": "l"},
+{"t": "One action first", "style": "read-strong", "color": "ink", "x": 67, "y": 337.8, "w": 286, "h": 24.0, "lines": ["One action first"], "al": "l"},
+{"t": "“Give access to a system”, for every agent", "style": "ui", "color": "faded", "x": 67, "y": 363.8, "w": 286, "h": 20.0, "lines": ["“Give access to a system”, for every agent"], "al": "l"},
+{"t": "Everything", "style": "read-strong", "color": "ink", "x": 67, "y": 421.8, "w": 286, "h": 24.0, "lines": ["Everything"], "al": "l"},
+{"t": "All 4 agents", "style": "ui", "color": "faded", "x": 67, "y": 447.8, "w": 286, "h": 20.0, "lines": ["All 4 agents"], "al": "l"},
+{"t": "Why it’s safe now", "style": "ui-strong", "color": "ink", "x": 20, "y": 501.9, "w": 104.6, "h": 20.0, "lines": ["Why it’s safe now"], "al": "l"},
+{"t": "Kept with the record", "style": "read", "color": "stone", "x": 34, "y": 539.9, "w": 137.2, "h": 24.0, "lines": ["Kept with the record"], "al": "l"},
+{"t": "Sign in again to start", "style": "web-button", "color": "white", "x": 119.4, "y": 723.2, "w": 151.2, "h": 20.4, "lines": ["Sign in again to start"], "al": "l"},
+{"t": "Leave it paused", "style": "web-button", "color": "ink", "x": 137.8, "y": 785.6, "w": 114.4, "h": 20.4, "lines": ["Leave it paused"], "al": "l"}
+]}

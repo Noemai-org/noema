@@ -8,7 +8,7 @@ row "Health" · 1440×951 · align start  @0,0
     col "Content" · 1216×887 · gap 28 · pad 28 36 56 36  @224,64
       <PageHead> "Health" text="Everything agents depend on. If one of these goes wrong, agents start asking a person instead of acting alone."  @260,92
       <Notice> kind=amber "Agents are asking a person about everything" text="Three results are unknown at once in the maintenance system, so nothing acts alone until they’re settled."  @260,176.7
-        <Button> "See the three" kind=secondary → console-unresolved
+        <Button> "See the three" kind=secondary → console-held
       <Table> columns What agents depend on 430 | Now 430 | Checked 284 right pad=12  @260,274.8
         row
           text ui ink "We can read every system"

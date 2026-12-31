@@ -1,0 +1,9 @@
+{"screen":"account-recover--sent","w":1440,"h":900,"links":["web-home", "account-recover", "login-stop"],"words":[
+{"t": "Check your email", "style": "display-s", "color": "ink", "x": 56, "y": 356.4, "w": 432, "h": 43.2, "lines": ["Check your email"], "al": "l"},
+{"t": "If that address has an account, a link is on its way to it. We give the same answer for every address.", "style": "read", "color": "faded", "x": 56, "y": 411.6, "w": 432, "h": 48.0, "lines": ["If that address has an account, a link is on its way to it. We give", "the same answer for every address."], "al": "l"},
+{"t": "It works once, and only for a short while.", "style": "read", "color": "ink", "x": 56, "y": 481.6, "w": 432, "h": 24.0, "lines": ["It works once, and only for a short while."], "al": "l"},
+{"t": "Send it again", "style": "ui-strong", "color": "ink", "x": 56, "y": 527.6, "w": 79.2, "h": 20.0, "lines": ["Send it again"], "al": "l"},
+{"t": "Use another address", "style": "ui-strong", "color": "ink", "x": 159.2, "y": 527.6, "w": 125.7, "h": 20.0, "lines": ["Use another address"], "al": "l"},
+{"t": "Need to stop agents right now?", "style": "ui", "color": "faded", "x": 56, "y": 840.0, "w": 184.0, "h": 20.0, "lines": ["Need to stop agents right now?"], "al": "l"},
+{"t": "Emergency stop", "style": "ui-strong", "color": "ink", "x": 248.0, "y": 840.0, "w": 98.8, "h": 20.0, "lines": ["Emergency stop"], "al": "l"}
+]}

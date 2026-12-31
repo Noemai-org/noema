@@ -10,7 +10,7 @@ row "Home" · 1440×900 · align start  @0,0
       <Notice> kind=amber "We can’t read the maintenance system right now" text="What you see is complete up to 13:44. Anything newer from that system is missing, not zero."  @260,174.7
         <Button> "Open Health" kind=secondary → console-health--dropped
       col "Needs a person" · 1144×335  @260,270.8
-        row "A purchase order went to the ERP, and it hasn’t answered" → console-action--unknown · 1144×105 · align centre · pad 18 0 18 0 · border-top 2 ink
+        row "A purchase order went to the ERP, and it hasn’t answered" → console-held-action · 1144×105 · align centre · pad 18 0 18 0 · border-top 2 ink
           col · 44×21 · pad 1 0 0 0
             <Icon> result-unknown 20 ink
           col "Words" · 730×69 · gap 3
@@ -19,7 +19,7 @@ row "Home" · 1440×900 · align start  @0,0
             text ui faded "It won’t be sent again by itself. Raising it by hand now could buy the valves twice." w=700
           row "Act" · 370×36 · gap 20 · justify end · align centre
             text small faded "10 min"
-            <Button> "Look at it" kind=primary → console-action--unknown
+            <Button> "Open it" kind=primary → console-held-action
         row "Give Press 4 longer between safety checks?" → console-approval · 1144×125 · align centre · pad 18 0 18 0 · border-top 1 line
           col · 44×21 · pad 1 0 0 0
             <Icon> approval 20 ink
@@ -30,13 +30,13 @@ row "Home" · 1440×900 · align start  @0,0
           row "Act" · 370×36 · gap 20 · justify end · align centre
             text small faded "21 min"
             <Button> "Decide" kind=secondary → console-approval
-        row "Which Norde did they mean?" → console-handoff · 1144×105 · align centre · pad 18 0 18 0 · border-top 1 line
+        row "An account removal is held, and nothing has been sent" → console-held-action--before · 1144×105 · align centre · pad 18 0 18 0 · border-top 1 line
           col · 44×21 · pad 1 0 0 0
-            <Icon> two-people 20 ink
+            <Icon> person 20 ink
           col "Words" · 730×69 · gap 3
-            text title ink "Which Norde did they mean?" w=700
-            text ui ink "A supplier’s address is changing, and two suppliers match. Decurrent won’t pick one." w=700
-            text ui faded "Nothing is sent until a person chooses." w=700
+            text title ink "An account removal is held, and nothing has been sent" w=700
+            text ui ink "The staff system hasn’t confirmed that this person has left. Decurrent won’t remove an account on an old fact." w=700
+            text ui faded "Only a person can override it or refuse it. If nobody does, the account stays as it is." w=700
           row "Act" · 370×36 · gap 20 · justify end · align centre
-            text small faded "42 min"
-            <Button> "Take it" kind=secondary → console-handoff
+            text small faded "9 min"
+            <Button> "Decide" kind=secondary → console-held-action--before

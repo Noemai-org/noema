@@ -16,7 +16,7 @@
 {"t": "Once, after checking it again", "style": "ui", "color": "faded", "x": 626.4, "y": 444.7, "w": 290, "h": 20.0, "lines": ["Once, after checking it again"], "al": "l"},
 {"t": "13:51:46", "style": "mono-small", "color": "faded", "x": 626.4, "y": 468.7, "w": 55.7, "h": 17.5, "lines": ["13:51:46"], "al": "l"},
 {"t": "It isn’t in the ERP", "style": "read-strong", "color": "ink", "x": 963.4, "y": 416.7, "w": 210.6, "h": 24.0, "lines": ["It isn’t in the ERP"], "al": "l"},
-{"t": "Checked four times, and its queue is empty", "style": "ui", "color": "faded", "x": 963.4, "y": 444.7, "w": 204.6, "h": 40.0, "lines": ["Checked four times, and its queue", "is empty"], "al": "l"},
+{"t": "Checked four times, and nothing is on its way", "style": "ui", "color": "faded", "x": 963.4, "y": 444.7, "w": 204.6, "h": 40.0, "lines": ["Checked four times, and nothing is", "on its way"], "al": "l"},
 {"t": "14:22:16", "style": "mono-small", "color": "faded", "x": 963.4, "y": 488.7, "w": 55.7, "h": 17.5, "lines": ["14:22:16"], "al": "l"},
 {"t": "See the receipt", "style": "web-button", "color": "white", "x": 246.0, "y": 578.2, "w": 112.1, "h": 20.4, "lines": ["See the receipt"], "al": "l"},
 {"t": "Back to your page", "style": "web-button", "color": "ink", "x": 422.1, "y": 578.2, "w": 131.6, "h": 20.4, "lines": ["Back to your page"], "al": "l"}

@@ -1,12 +1,12 @@
-# Console, Waiting for a yes
+# Console, Approvals
 # console-approvals · 1440×900
 
-row "Waiting for a yes" · 1440×900 · align start  @0,0
-  <Sidebar> place=actions page="Waiting for a yes"  @0,0
+row "Approvals" · 1440×900 · align start  @0,0
+  <Sidebar> place=actions page="Approvals"  @0,0
   col "Work area" · 1216×900  @224,0
     <TopBar> status=running  @224,0
     col "Content" · 1216×507.5 · gap 30 · pad 28 36 56 36  @224,64
-      <PageHead> "Waiting for a yes" text="2 actions can’t go further until a person answers. One of them is yours."  @260,92
+      <PageHead> "Approvals" text="2 actions can’t go further until a person answers. One of them is yours."  @260,92
       <Section> "Yours to answer" w=1144 gap=12  @260,178.7
         <Table> columns What 330 | Asked by 230 | Why you 330 | Waiting 104 | (none) 150 right pad=14
           row → console-approval

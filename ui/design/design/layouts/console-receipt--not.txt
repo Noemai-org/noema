@@ -32,7 +32,7 @@ row "One receipt" · 1440×900 · align start  @0,0
               row · 218×20 · gap 10 · align centre
                 inline-svg size=18 state:happened green
                 text ui-strong ink "The change is not there" w=190
-              text ui ink "We read order 4500 8817 at 14:00:09. It’s still at Plant 2" w=380
+              text ui ink "We read order •• 8817 at 14:00:09. It’s still at Plant 2" w=380
           col · 620×64.1 · gap 4
             text ui-strong ink "What this can’t tell you"
             text ui faded "Whether the ERP was right about itself. And if the keys came in the same file as the receipt, you’re trusting whoever sent you both. Get them another way." w=620
@@ -42,11 +42,11 @@ row "One receipt" · 1440×900 · align start  @0,0
           row · 432×72 · justify between · align centre · pad 26 28 20 28
             <LogoMark> h=26 ink
             text mono ink "Receipt 7F2C 0940"
-          col · 298.9×37 · pad 0 28 14 28
-            text title ink "Move order 4500 8817 to Plant 3"
+          col · 267.9×37 · pad 0 28 14 28
+            text title ink "Move order •• 8817 to Plant 3"
           row "What" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "What" w=104
-            text ui ink "Order 4500 8817 to Plant 0003" w=260
+            text ui ink "Order •• 8817 to Plant 0003" w=260
           row "Asked for by" · 432×38 · gap 12 · align start · pad 9 28 9 28 · border-top 1 hair
             text ui faded "Asked for by" w=104
             text ui ink "Planning agent, for Sade Bakare" w=260

@@ -1,14 +1,15 @@
 # Console, One action, Waiting for a person
-# console-action--waiting · 1440×911
+# console-action--waiting · 1440×929
 
-row "One action" · 1440×911 · align start  @0,0
+row "One action" · 1440×929 · align start  @0,0
   <Sidebar> place=actions page="All actions"  @0,0
-  col "Work area" · 1216×911  @224,0
+  col "Work area" · 1216×929  @224,0
     <TopBar> status=running  @224,0
-    col "Content" · 1216×846.1 · gap 26 · pad 28 36 56 36  @224,64
-      <PageHead> "Give Priya Raman read access" text="Claims Archive. Asked for by the IT service agent, for Daniel Osei." crumbs=Actions → console-actions / ACT-20431  @260,92
+    col "Content" · 1216×864.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Give Priya Raman read access" text="Claims Archive. Asked for by the IT service agent, for Daniel Osei." crumbs=Actions → console-actions / ACT-431  @260,92
         <Button> "Withdraw it" kind=secondary says "Takes the request back. Ruth sees that it was withdrawn, and nothing is sent."
       row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <Tag> "HOLD" kind=dark mono
         <State> waiting big
         text read faded "Asked 30 seconds ago"
       <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided 340 | Found in the directory 354  @260,263.9
@@ -18,15 +19,52 @@ row "One action" · 1440×911 · align start  @0,0
         row: Until | “two weeks” | 12 January 2027, then it ends by itself | 
         row: Now |  | No access | 
         in place of a column, at x=790: tone neutral, "Not sent yet", "Ruth Adeyemi owns the Claims Archive and has to agree."
-      row "Record" · 1144×302.9 · justify between · align start  @260,551.2
-        <Section> "What happened, step by step" w=780 gap=12
-          <Steps> w=780  @260,586.1
-            14:01:10 | Request | Taken in as data. It grants nothing. | IT service agent | bar soft-line
-            14:01:10 | Identity | A registered agent, asking for Daniel Osei. | Decurrent | bar soft-line
-            14:01:11 | Target | “Priya on my team” is one person, •• 0937. | Decurrent | bar soft-line
-            14:01:11 | Decision | Access to this system needs its owner’s yes. | Policy, access 31 | bar soft-line
-            Now | Confirm | Waiting for Ruth Adeyemi. Told at 14:01:12. | Ruth Adeyemi | bar amber-bright
-            not reached: "Five steps not reached. If nobody answers, nothing changes."
+      row "Record" · 1144×320.9 · justify between · align start  @260,551.2
+        <Section> "What happened, stage by stage" w=780 gap=12
+          col "Nine stages" · 780×286
+            row "Request" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:01:10" w=74
+                text ui-strong ink "Request" w=100
+                text ui ink "Taken in as data. It grants nothing." w=418
+                col · 126×18.2 · align end
+                  text small faded "IT service agent"
+            row "Understanding" · 780×62 · align centre · border-bottom 1 hair
+              rect 4×62 soft-line
+              row "Words" · 770×40 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:01:10" w=74
+                text ui-strong ink "Understanding" w=100
+                text ui ink "A registered agent, for Daniel Osei. “Priya on my team” is one person, •• 0937." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Evidence" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:01:11" w=74
+                text ui-strong ink "Evidence" w=100
+                text ui ink "Priya has no access today, and Ruth Adeyemi owns the archive." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Decision" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:01:11" w=74
+                text ui-strong ink "Decision" w=100
+                text ui ink "Access to this system needs its owner’s yes." w=418
+                col · 126×18.2 · align end
+                  text small faded "Policy, access 31"
+            row "Approval" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 amber-bright
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "Now" w=74
+                text ui-strong ink "Approval" w=100
+                text ui ink "Waiting for Ruth Adeyemi. Told at 14:01:12." w=418
+                col · 126×18.2 · align end
+                  text small faded "Ruth Adeyemi"
+            row "Not reached" · 780×48 · gap 16 · align centre
+              rect 4×48 white
+              text ui faded "Four stages not reached. If nobody answers, nothing changes." w=720
         col "Details" · 316×258.3 · gap 26
           col "Who has to agree" · 316×138.3 · gap 6
             text ui-strong ink "Who has to agree"

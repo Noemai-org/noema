@@ -9,14 +9,14 @@ row "Setup" · 1440×900 · align start  @0,0
       <PageHead> "Set up Halden Group" text="2 of 9 steps are done. Each one turns green only when we’ve checked it ourselves."  @260,92
       row · 1144×395.4 · justify between · align start  @260,178.7
         col "Nine steps" · 310×395.4 · gap 2
-          row "Sign-in" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+          row "Your team" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             inline-svg size=20 state:happened green
-            col · 43.6×20 · gap 1
-              text ui-strong ink "Sign-in"
-          row "Who has left" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+            col · 62×20 · gap 1
+              text ui-strong ink "Your team"
+          row "Your people" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             inline-svg size=20 state:happened green
-            col · 76.4×20 · gap 1
-              text ui-strong ink "Who has left"
+            col · 72.6×20 · gap 1
+              text ui-strong ink "Your people"
           row "First system" · 310×59.2 · gap 12 · align start · pad 10 14 10 14 · bg mist · radius 6
             row · 20×20 · justify centre · align centre · bg ink · radius 10
               text small-strong white "3"
@@ -48,11 +48,11 @@ row "Setup" · 1440×900 · align start  @0,0
               text small-strong faded "8"
             col · 38.3×20 · gap 1
               text ui faded "Watch"
-          row "First real action" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
+          row "First action" · 310×40 · gap 12 · align start · pad 10 14 10 14 · radius 6
             row · 20×20 · justify centre · align centre · radius 10 · border 1.25 stone
               text small-strong faded "9"
-            col · 91.1×20 · gap 1
-              text ui faded "First real action"
+            col · 66.1×20 · gap 1
+              text ui faded "First action"
         col · 760×359.4 · gap 20
           text heading ink "Connect the ERP, for reading only"
           text read faded "We’ll check that we can read it, and who else is able to write to it. Writing comes later, on its own step." w=700

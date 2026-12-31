@@ -43,14 +43,14 @@ col "A receipt" · 1440×900 · align centre · bg mist  @0,0
             text mono-small faded "Today, 13:51:46"
           col · 224.6×69.5 · gap 4
             text read-strong ink "We found it in the ERP" w=210.6
-            text ui faded "Order 4500 8842, 1,200 units" w=204.6
+            text ui faded "Order •• 8842, 1,200 units" w=204.6
             text mono-small faded "Today, 14:02:16"
     row · 1000×302 · justify between · align start  @220,492.8
       col · 620×302 · gap 20 · pad 30 32 32 32 · bg white · radius 10  @220,492.8
         <Details> w=556 label=170 pad=12 style=read values=read-strong
-          "What": "1,200 of part 88-204, DN50 valve"
+          "What": "1,200 of part V-204, DN50 valve"
           "From": "Norde Valve"
-          "Order number": "4500 8842"
+          "Order number": "•• 8842"
           "Asked for by": "Procurement agent, for you"
           "Receipt": "7F2C 0941"
       col · 360×231 · gap 12 · pad 30 32 32 32 · bg white · radius 10  @860,492.8

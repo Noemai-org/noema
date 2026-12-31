@@ -1,0 +1,18 @@
+# Account, Forgotten password, Choose a new one
+# account-recover--new · 1440×900
+
+row "Forgotten password" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×374.9 · gap 22  @56,264.6
+      col · 432×43.2 · gap 12  @56,264.6
+        text display-s ink "Choose a new password" w=432
+      <Field> "New password" value="••••••••••••" placeholder=" " hint="Make it long. We refuse one that has leaked anywhere else." w=432  @56,329.8
+      <Field> "The same again" value="••••••••••••" placeholder=" " w=432  @56,450
+      <Button> "Save it" kind=primary big w=432 → account-recover--done  @56,545
+      text ui faded "Saving it signs you out everywhere else."
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-rust-tall.svg" 800×900 focus 0.5 0.5

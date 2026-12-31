@@ -1,35 +1,98 @@
 # Console, One action, Verified: did not happen
-# console-action--didnot · 1440×1083
+# console-action--didnot · 1440×1039
 
-row "One action" · 1440×1083 · align start  @0,0
+row "One action" · 1440×1039 · align start  @0,0
   <Sidebar> place=actions page="All actions"  @0,0
-  col "Work area" · 1216×1083  @224,0
+  col "Work area" · 1216×1039  @224,0
     <TopBar> status=running  @224,0
-    col "Content" · 1216×1018.1 · gap 26 · pad 28 36 56 36  @224,64
-      <PageHead> "Move order 4500 8817 to Plant 3" text="1,200 seals, due 8 January. Asked for by the planning agent, for Sade Bakare." crumbs=Actions → console-actions / ACT-20427  @260,92
+    col "Content" · 1216×974.1 · gap 26 · pad 28 36 56 36  @224,64
+      <PageHead> "Move order •• 8817 to Plant 3" text="1,200 seals, due 8 January. Asked for by the planning agent, for Sade Bakare." crumbs=Actions → console-actions / ACT-427  @260,92
         <Button> "Open the receipt" kind=secondary → console-receipt--not
       row "State" · 1144×40 · gap 16 · align centre  @260,197.9
+        <Tag> "EXECUTE" kind=dark mono
         <State> did-not-happen big
         text read faded "The ERP answered “OK” and changed nothing"
       <Comparison> 1144×261.22 columns (none) 150 | Asked for 300 | Decided and sent, once 340 | Found in the ERP 354  @260,263.9
         under the names:  | The agent’s words. They carry no authority. | One permission, for exactly this. | Our own read, on a separate account.
-        row: Order | “the seals order” | 4500 8817 | 4500 8817
+        row: Order | “the seals order” | •• 8817 | •• 8817
         row: Plant | “move it to 3” | From 0002 to 0003 | Still 0002 (red)
         row: Date | “same date” | 8 January, unchanged | 8 January
         row: When |  | Sent 13:58:07 | Read 13:58:09 and 14:00:09
-      row "Record" · 1144×474.9 · justify between · align start  @260,551.2
-        <Section> "What happened, step by step" w=780 gap=12
-          <Steps> w=780  @260,586.1
-            13:55:20 | Request | Taken in as data. It grants nothing. | Planning agent | bar soft-line
-            13:55:20 | Identity | A registered agent, asking for Sade Bakare. | Decurrent | bar soft-line
-            13:55:20 | Target | One order matches, 4500 8817. | Decurrent | bar soft-line
-            13:55:21 | Decision | Under 5,000 units, and the planner has to agree. | Policy, planning 4 | bar soft-line
-            13:58:05 | Confirm | Sade saw the order and both plants, and said yes. | Sade Bakare | bar soft-line
-            13:58:06 | Grant | One permission. Works once, runs out in two minutes. | Decurrent | bar soft-line
-            13:58:07 | Commit | Written down before anything left. | Decurrent | bar ink
-            13:58:07 | Dispatch | Sent. The ERP answered “OK”. | Decurrent | bar ink
-            14:00:09 | Verify | Two reads, two minutes apart. The plant never changed. | Decurrent | bar rust
-            14:00:10 | Receipt | Signed, saying that it did not happen. | Decurrent | bar rust
+      row "Record" · 1144×430.9 · justify between · align start  @260,551.2
+        <Section> "What happened, stage by stage" w=780 gap=12
+          col "Nine stages" · 780×396
+            row "Request" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:55:20" w=74
+                text ui-strong ink "Request" w=100
+                text ui ink "Taken in as data. It grants nothing." w=418
+                col · 126×18.2 · align end
+                  text small faded "Planning agent"
+            row "Understanding" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:55:20" w=74
+                text ui-strong ink "Understanding" w=100
+                text ui ink "A registered agent, for Sade Bakare. One order matches, •• 8817." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Evidence" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:55:21" w=74
+                text ui-strong ink "Evidence" w=100
+                text ui ink "The order is open, and Plant 0003 has room. Read just now." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Decision" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:55:21" w=74
+                text ui-strong ink "Decision" w=100
+                text ui ink "Hold for a person. The planner has to agree." w=418
+                col · 126×18.2 · align end
+                  text small faded "Policy, planning 4"
+            row "Approval" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:58:05" w=74
+                text ui-strong ink "Approval" w=100
+                text ui ink "Sade saw the order and both plants, and said yes." w=418
+                col · 126×18.2 · align end
+                  text small faded "Sade Bakare"
+            row "Grant" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 soft-line
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:58:06" w=74
+                text ui-strong ink "Grant" w=100
+                text ui ink "One permission. Works once, runs out in two minutes." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Action" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 ink
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "13:58:07" w=74
+                text ui-strong ink "Action" w=100
+                text ui ink "Written down first, then sent once. The ERP answered “OK”." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Outcome" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 rust
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:00:09" w=74
+                text ui-strong ink "Outcome" w=100
+                text ui ink "Two reads, two minutes apart. The plant never changed." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
+            row "Proof" · 780×44 · align centre · border-bottom 1 hair
+              rect 4×44 rust
+              row "Words" · 770×20 · gap 12 · align centre · pad 0 0 0 16
+                text mono faded "14:00:10" w=74
+                text ui-strong ink "Proof" w=100
+                text ui ink "A signed receipt, saying that it did not happen." w=418
+                col · 126×18.2 · align end
+                  text small faded "Decurrent"
         col "Details" · 316×256.5 · gap 26
           col "What this means" · 316×136.5 · gap 6
             text ui-strong ink "What this means"

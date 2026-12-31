@@ -82,10 +82,10 @@ col "Five calls" · 1440×1922  @0,0
                 row · 328.9×22.3 · align start
                   text code white "  ["purchase_order.raise", "order.move"] }"
         row "resolve" · 780×251.2 · justify between · align start · pad 26 0 8 0 · border-top 1 line
-          col · 305×87.7 · gap 6
+          col · 305×107.8 · gap 6
             text heading ink "resolve"
             text read-strong ink "Which record did they mean?"
-            text ui faded "One match, or a person is asked. Never a guess." w=285
+            text ui faded "One exact match, or it goes to a person. Never a guess, and never a list." w=285
           col · 460×217.2 · gap 10
             col "POST /v1/resolve" · 460×92.5 · bg black · radius 8 · clip
               row · 460×36.2 · justify between · align centre · pad 9 22 9 22 · border-bottom 1 panel-line
@@ -102,12 +102,12 @@ col "Five calls" · 1440×1922  @0,0
                 row · 29.9×18.2 · gap 16 · align centre
                   <TextLink> "Copy" style=small-strong white says "Copies it."
               col "Code" · 460×78.5 · pad 16 22 18 22
-                row · 195.8×22.3 · align start
-                  text code white "{ "result": "ask_person","
-                row · 274.1×22.3 · align start
+                row · 172.3×22.3 · align start
+                  text code white "{ "result": "handoff","
+                row · 242.7×22.3 · align start
                   text code clay "  "reason_class""
                   text code on-dark ": "
-                  text code white ""more_than_one" }"
+                  text code white ""not_exact" }"
         row "check" · 780×273.5 · justify between · align start · pad 26 0 8 0 · border-top 1 line
           col · 305×107.8 · gap 6
             text heading ink "check"
@@ -238,4 +238,4 @@ col "Five calls" · 1440×1922  @0,0
         text ui faded "follow" w=220
         space 1×8
         <TextLink> "Copy as Markdown" style=ui says "Copies this page as plain Markdown."
-        <TextLink> "Something’s wrong here" style=ui → support-new
+        <TextLink> "Something’s wrong here" style=ui → support-home

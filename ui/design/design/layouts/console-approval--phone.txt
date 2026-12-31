@@ -1,0 +1,55 @@
+# Console, One request for a yes, On a phone
+# console-approval--phone · 390×915
+
+col "One request for a yes" · 390×915 · justify between  @0,0
+  col · 390×797.8  @0,0
+    row "Top bar" · 390×64 · justify between · align centre · pad 0 20 0 20 · bg white · border-bottom 1 hair  @0,0
+      <LogoMark> h=24 ink → console-home  @20,20
+      row · 152.5×42 · gap 14 · align centre  @217.5,11
+        row "Status" · 62.1×18.2 · gap 7 · align centre
+          row · 8×8 · bg green · radius 4
+          text small-strong ink "Running"
+        row "Stop" → console-stop--phone · 76.4×42 · gap 7 · align centre · pad 11 13 11 11 · bg red · radius 5
+          inline-svg size=16 <StopSign> outer=white inner=red
+          text ui-strong white "Stop"
+    col "Content" · 390×733.8 · gap 20 · pad 24 20 28 20  @0,64
+      col · 350×119.5 · gap 10  @20,88
+        row → console-approvals--phone · 65.4×20 · gap 6 · align centre
+          text ui-strong faded "‹"
+          text small faded "Approvals"
+        col · 350×89.5 · gap 6
+          text heading ink "Give Press 4 longer between safety checks?" w=350
+          text ui faded "Asked for by the planning agent, for Sade Bakare, at 13:40" w=350
+      col "Details" · 350×264  @20,227.5
+        row "Equipment" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "Equipment" w=108
+          text read-strong ink "Press 4, Plant 2" w=232
+        row "Today" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "Today" w=108
+          text read-strong ink "Every 30 days" w=232
+        row "After your yes" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "After your yes" w=108
+          text read-strong ink "Every 90 days" w=232
+        row "Until" · 350×72 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "Until" w=108
+          text read-strong ink "31 March 2027, then back to 30 days" w=232
+        row "Next check due" · 350×48 · gap 10 · align start · pad 12 0 12 0 · border-top 1 hair
+          text ui faded "Next check due" w=108
+          text read-strong ink "5 March, not 4 January" w=232
+      col · 350×63.1 · gap 3  @20,511.5
+        text ui-strong ink "Can it be undone?"
+        text ui ink "Yes, by changing it back. A check that was missed stays missed." w=350
+      col · 350×90.1 · gap 5  @20,594.5
+        text ui-strong ink "Why it’s with you"
+        text ui ink "Any longer gap between safety checks needs an approver who shares no team with the person asking." w=350
+        <TextLink> "Plant safety, version 6" style=ui → console-policy
+      row "Note, closed" says "Opens the agent’s note here, marked as not checked, and records that you opened it." · 350×65.2 · justify between · align centre · pad 13 16 13 16 · radius 6 · border 1.25 control-line  @20,704.6
+        col · 163.1×39.2 · gap 1
+          text ui-strong ink "Show the agent’s own note"
+          text small faded "Nobody has checked it"
+        <LineIcon> down 16 stroke=1.5 ink
+  col "Fixed at the bottom" · 390×116.6 · gap 10 · pad 14 20 22 20 · bg white · border-top 1 line  @0,798.4
+    row · 350×52.4 · gap 12 · align centre  @20,812.4
+      <Button> "No" kind=secondary big w=169 → console-approval--phoneno  @20,812.4
+      <Button> "Yes" kind=secondary big w=169 → console-reauth--phone  @201,812.4
+    text small faded "If you do nothing, the check stays at 30 days." w=350

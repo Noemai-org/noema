@@ -1,0 +1,41 @@
+# Console, Stop everything, On a phone, pausing
+# console-stop--phonepausing · 390×844
+
+col "Stop everything" · 390×844 · justify between  @0,0
+  col · 390×648.4  @0,0
+    row "Top bar" · 390×64 · justify between · align centre · pad 0 20 0 20 · bg white · border-bottom 1 hair  @0,0
+      <LogoMark> h=24 ink → console-home  @20,20
+      row · 95.5×18.2 · gap 14 · align centre  @274.5,22.9
+        row "Status" · 95.5×18.2 · gap 7 · align centre
+          row · 8×8 · bg amber-bright · radius 4
+          text small-strong ink "Pausing, 3 left"
+    col "Content" · 390×584.4 · gap 20 · pad 24 20 28 20  @0,64
+      col · 350×77.8 · gap 6  @20,88
+        text heading ink "Pausing. 3 are left to settle" w=350
+        text ui faded "Ordered by Amara Oyelaran at 14:07:22. No new change can start." w=350
+      col · 350×374.6 · gap 8  @20,185.8
+        text title ink "Sent before your stop"
+        col "Raise a purchase order" · 350×109.2 · gap 10 · pad 14 0 14 0 · border-top 1 hair
+          col · 350×45 · gap 1
+            text read-strong ink "Raise a purchase order" w=350
+            text ui faded "1,200 valves for Plant 2" w=350
+          row · 350×26.2 · justify between · align centre
+            <State> unknown
+            text small faded "Next read 14:12:16"
+        col "Remove an account" · 350×109.2 · gap 10 · pad 14 0 14 0 · border-top 1 hair
+          col · 350×45 · gap 1
+            text read-strong ink "Remove an account" w=350
+            text ui faded "Person •• 6644" w=350
+          row · 350×26.2 · justify between · align centre
+            <State> committed
+            text small faded "Next read 14:07:41"
+        col "Correct a supplier’s postcode" · 350×109.2 · gap 10 · pad 14 0 14 0 · border-top 1 hair
+          col · 350×45 · gap 1
+            text read-strong ink "Correct a supplier’s postcode" w=350
+            text ui faded "Supplier •• 3021" w=350
+          row · 350×26.2 · justify between · align centre
+            <State> unknown
+            text small faded "Next read 14:08:10"
+      text ui faded "A stop never calls back something already sent, so we stay with each one until it’s settled." w=350
+  col "Fixed at the bottom" · 390×88.4 · gap 10 · pad 14 20 22 20 · bg white · border-top 1 line  @0,755.6
+    <Button> "Go to Home" kind=secondary big w=350 → console-home  @20,769.6

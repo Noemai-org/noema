@@ -1,0 +1,24 @@
+# Account, Create an account, A field needs fixing
+# account-signup--error · 1440×900
+
+row "Create an account" · 1440×900 · align start  @0,0
+  col "Left" · 640×900 · justify between · pad 40 56 40 56  @0,0
+    row "Logo" → web-home · 149.4×24 · align start  @56,40
+      <Logo> h=24 ink  @56,40
+    col "Form" · 432×531.1 · gap 22  @56,186.5
+      col · 432×79.2 · gap 12  @56,186.5
+        text display-s ink "Create a workspace" w=432
+        text read faded "For the team at your organisation who’ll run its agents." w=432
+      row · 432×73 · gap 18 · align start  @56,287.7
+        <Field> "Your name" value="Marta Wilk" placeholder=" " w=207
+        <Field> "Organisation" value="Halden Group" placeholder=" " w=207
+      <Field> "Work email" value="marta@halden" placeholder="you@company.com" error="That address isn’t complete. We need one we can write to." w=432  @56,382.7
+      <Field> "Password" value="••••••••••••" placeholder=" " hint="Make it long. We refuse one that has leaked anywhere else." w=432  @56,502.9
+      <Button> "Create it" kind=primary big w=432 → account-verify  @56,623.1
+      row · 155.3×20 · gap 8 · align centre  @56,697.5
+        text ui faded "Have an account?"
+        <TextLink> "Sign in" style=ui-strong → account-signin
+    row · 290.8×20 · gap 8 · align centre  @56,840
+      text ui faded "Need to stop agents right now?"
+      <TextLink> "Emergency stop" style=ui-strong → login-stop  @248,840
+  <Art> file="artwork/one-way-in-clay-tall.svg" 800×900 focus 0.5 0.5

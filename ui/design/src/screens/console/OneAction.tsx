@@ -2,7 +2,7 @@ import { Navigate, useParams, useSearchParams } from "react-router";
 import { ACTION_BY_ID, ACTION_VIEWS, type ActionViewKey } from "../../data/actions";
 import type { ActionView, DetailGroup, DetailRow } from "../../data/types";
 import { explain } from "../../dev/explain";
-import { Button, Comparison, Details, PageHead, Section, State, Steps, Text, TextLink } from "../../parts";
+import { Button, Comparison, Details, Outcome, PageHead, Section, State, Steps, Text, TextLink } from "../../parts";
 import { url } from "../../routes";
 import { ConsoleShell } from "../../shells/ConsoleShell";
 import css from "./OneAction.module.css";
@@ -33,13 +33,14 @@ export function OneActionPage({ view }: { view: ActionView }) {
         ))}
       />
       <div className={css.state}>
+        {view.outcome ? <Outcome outcome={view.outcome} /> : null}
         <State state={view.state} big />
         <Text look="read" tone="faded">{view.beside}</Text>
       </div>
       <Comparison caption="What was asked for, what was decided and what we found" columns={view.columns} rows={view.rows} gaps={view.gaps} />
       {view.id === TO_SCALE ? <Section title="To scale" gap={18}><OrderTimeline settled={view.state === "happened"} /></Section> : null}
       <div className={css.record}>
-        <Section title="What happened, step by step" width={780} gap={12}><Steps rows={view.steps} rest={view.rest} /></Section>
+        <Section title="What happened, stage by stage" width={780} gap={12}><Steps rows={view.steps} rest={view.rest} /></Section>
         <aside className={css.rail}>{view.groups.map((group) => <Group key={group.title} group={group} />)}</aside>
       </div>
     </article>

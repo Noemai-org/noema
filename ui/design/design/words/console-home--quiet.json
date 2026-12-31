@@ -1,6 +1,6 @@
 {"screen":"console-home--quiet","w":1440,"h":900,"links":["console-home", "console-actions", "console-agents", "console-policy", "console-systems", "console-receipts", "console-measures", "console-settings", "docs-home", "support-home", "console-search", "console-stop", "console-you"],"words":[
 {"t": "Halden Group", "style": "ui-strong", "color": "ink", "x": 24, "y": 70.0, "w": 84.6, "h": 20.0, "lines": ["Halden Group"], "al": "l"},
-{"t": "Sandbox, made-up data", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 130.2, "h": 18.2, "lines": ["Sandbox, made-up data"], "al": "l"},
+{"t": "Sandbox", "style": "small", "color": "rust", "x": 24, "y": 90.0, "w": 48.1, "h": 18.2, "lines": ["Sandbox"], "al": "l"},
 {"t": "Home", "style": "ui-strong", "color": "ink", "x": 51, "y": 143.2, "w": 36.3, "h": 20.0, "lines": ["Home"], "al": "l"},
 {"t": "Actions", "style": "ui", "color": "ink", "x": 51, "y": 180.2, "w": 45.2, "h": 20.0, "lines": ["Actions"], "al": "l"},
 {"t": "Agents", "style": "ui", "color": "ink", "x": 51, "y": 217.3, "w": 42.0, "h": 20.0, "lines": ["Agents"], "al": "l"},
@@ -25,12 +25,13 @@
 {"t": "Each line is one action an agent asked for. The black wall is Decurrent.", "style": "ui", "color": "faded", "x": 260, "y": 354.6, "w": 924, "h": 20.0, "lines": ["Each line is one action an agent asked for. The black wall is Decurrent."], "al": "l"},
 {"t": "11 refused, nothing sent", "style": "small-strong", "color": "white", "x": 764, "y": 402.2, "w": 132.2, "h": 18.2, "lines": ["11 refused, nothing sent"], "al": "l"},
 {"t": "3 watched only", "style": "small-strong", "color": "white", "x": 764, "y": 430.2, "w": 86.2, "h": 18.2, "lines": ["3 watched only"], "al": "l"},
-{"t": "2 waiting for a person", "style": "small-strong", "color": "white", "x": 764, "y": 455.2, "w": 122.4, "h": 18.2, "lines": ["2 waiting for a person"], "al": "l"},
-{"t": "129 sent, each one once", "style": "small-strong", "color": "white", "x": 764, "y": 771.7, "w": 135.0, "h": 18.2, "lines": ["129 sent, each one once"], "al": "l"},
-{"t": "145", "style": "figure", "color": "ink", "x": 260, "y": 595.7, "w": 49.3, "h": 37.4, "lines": ["145"], "al": "l"},
-{"t": "asked for,\nby 4 agents", "style": "ui", "color": "faded", "x": 260, "y": 635.7, "w": 68.7, "h": 40.0, "lines": ["asked for,", "by 4 agents"], "al": "l"},
-{"t": "126", "style": "figure", "color": "ink", "x": 1224, "y": 575.7, "w": 48.2, "h": 37.4, "lines": ["126"], "al": "l"},
-{"t": "happened. We read each\none back to be sure", "style": "ui", "color": "faded", "x": 1224, "y": 615.7, "w": 145.5, "h": 40.0, "lines": ["happened. We read each", "one back to be sure"], "al": "l"},
-{"t": "2 did not happen", "style": "small-strong", "color": "ink", "x": 1224, "y": 716.7, "w": 95.4, "h": 18.2, "lines": ["2 did not happen"], "al": "l"},
-{"t": "1 not known yet", "style": "small-strong", "color": "amber", "x": 1224, "y": 750.7, "w": 87.0, "h": 18.2, "lines": ["1 not known yet"], "al": "l"}
+{"t": "4 not sent yet", "style": "small-strong", "color": "white", "x": 764, "y": 457.2, "w": 78.3, "h": 18.2, "lines": ["4 not sent yet"], "al": "l"},
+{"t": "4 ended without a send", "style": "small-strong", "color": "white", "x": 764, "y": 485.2, "w": 133.1, "h": 18.2, "lines": ["4 ended without a send"], "al": "l"},
+{"t": "129 sent, each one once", "style": "small-strong", "color": "white", "x": 764, "y": 803.7, "w": 135.0, "h": 18.2, "lines": ["129 sent, each one once"], "al": "l"},
+{"t": "151", "style": "figure", "color": "ink", "x": 260, "y": 627.7, "w": 39.2, "h": 37.4, "lines": ["151"], "al": "l"},
+{"t": "asked for,\nby 4 agents", "style": "ui", "color": "faded", "x": 260, "y": 667.7, "w": 68.7, "h": 40.0, "lines": ["asked for,", "by 4 agents"], "al": "l"},
+{"t": "126", "style": "figure", "color": "ink", "x": 1224, "y": 607.7, "w": 48.2, "h": 37.4, "lines": ["126"], "al": "l"},
+{"t": "happened. We read each\none back to be sure", "style": "ui", "color": "faded", "x": 1224, "y": 647.7, "w": 145.5, "h": 40.0, "lines": ["happened. We read each", "one back to be sure"], "al": "l"},
+{"t": "2 did not happen", "style": "small-strong", "color": "ink", "x": 1224, "y": 748.7, "w": 95.4, "h": 18.2, "lines": ["2 did not happen"], "al": "l"},
+{"t": "1 not known yet", "style": "small-strong", "color": "amber", "x": 1224, "y": 782.7, "w": 87.0, "h": 18.2, "lines": ["1 not known yet"], "al": "l"}
 ]}
