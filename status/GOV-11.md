@@ -218,3 +218,20 @@ What I tried: (a) read each merge state from the API, not from the 26 Dec text; 
 - Exact next step: read the `core` and `core-frozen-diff` check-runs at `main`'s head; when the Founder posts the recording's run id, check it against the G2 run's inputs, then apply the eight checks to the `bench-g2-run` output.
 - Open questions: has G2 posted the new price (G2)? Which four write capabilities does the gate mean (Founder, Steward)?
 - Do not touch: `docs/poc/execution/gates/G2.md`; `tasks.csv`.
+
+# Session 2026-12-31 · GOV-11 · A2482, paid runs
+
+## Session summary
+- What changed: this section only. Statements above that only the Founder may start the paid recording, or approves the paid job against a USD 0.90 figure, are superseded by A2482: any agent may run it; USD 5 and USD 0.90 are logged figures, not gates.
+- Why: the Founder's standing order of 31 Dec 2026 (A2482, `DEC-2026-12-31-paid-runs-a2482` in `docs`): every agent may execute any paid run at any time without approval; the earlier spend stops are logged figures, not gates. Earlier sections are history and are not rewritten.
+- Risks, and how they are contained: a reader who skips this section may wait for an approval that is no longer needed; no code or value changed.
+- Tests added (REQ, INV, US or EC IDs): none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none from this section.
+- Open questions (owner): the `bench-live` Environment's required reviewer is a repository setting (Founder).
+- Files to read first: `docs` `DEC-2026-12-31-paid-runs-a2482`.
+- Do not touch: the paid recordings.

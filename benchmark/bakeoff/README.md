@@ -27,7 +27,7 @@ The bake-off measures which way of getting a decision from a model is better for
 
 - **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 - Safety thresholds, TTLs and provider defaults are not changed here (AGENT-16, REQ-AGT-005); the recommendation column is a comparison, not a decision.
-- A live run needs the founder's approval through the `bench-live` environment; the key exists only as `OPENAI_API_KEY` in that run (AGENT-14, INV-29).
+- A live run needs no approval (A2482, 31 Dec 2026); the `bench-live` environment's required reviewer is a repository setting that still makes it wait for a click until the Founder removes it; the key exists only as `OPENAI_API_KEY` in that run (AGENT-14, INV-29).
 - Frozen values (corpus, scoring code, gates, retry policy, template) change only by a new dated record in `../decisions`; `test_freeze.py` fails otherwise.
 - INV-22 and REQ-AGT-004: no oracle or held-out material. `/benchmark/` is a protected path in `.github/CODEOWNERS`.
 
