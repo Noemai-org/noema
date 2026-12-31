@@ -1,0 +1,81 @@
+# TST-05 (REQ-TST-008, A2323): proof that the crash-point checks can fail. With a marker file `.plant/<name>` present, this job applies tools/ci/plants/<name>.patch to the
+# core INSIDE THE JOB (production source is never edited in git). The crash tests that are green without a plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must be RED with it. The job
+# The job reports the tests' own result: red with the marker, green without it.
+# A red run of this job with the marker is the evidence, not a defect. Remove the marker and it is green. The patch is checked to apply to the current tree by tools/ci/test_crash_plant.py,
+# so the plant cannot rot. Real SIGKILL, real PostgreSQL 17.11 with pgsodium, the synthetic ledger target; no secret, no provider. SYNTHETIC (AGENT-25).
+name: crash-plant
+on:
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  crash-plant:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        run: |
+          set -eu
+          base="${{ github.event.pull_request.base.sha }}"
+          plant=none
+          # Only a marker that names a plant this job knows (a patch in tools/ci/plants): another workflow's marker, for example chaos.yml's, is not a crash plant and must not fail this job as an unknown plant.
+          ls tools/ci/plants | sed 's/\.patch$//' > "$RUNNER_TEMP/known-plants"
+          if [ -d .plant ]; then plant="$(ls .plant | grep -v '^README' | grep -Fx -f "$RUNNER_TEMP/known-plants" | head -1)"; plant="${plant:-none}"; fi
+          echo "plant=$plant" >> "$GITHUB_OUTPUT"
+          if [ "$plant" != none ]; then echo run=true >> "$GITHUB_OUTPUT"
+          elif git diff --name-only --no-renames "$base" HEAD | grep -qE '^(services/core/(execution|outcome|adapters/outcome_e2e)/|tools/ci/plants/|\.github/workflows/crash-plant\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"
+          else echo run=false >> "$GITHUB_OUTPUT"; fi
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - name: Plant the fault (only when a marker is present)
+        if: steps.scope.outputs.run == 'true' && steps.scope.outputs.plant != 'none'
+        run: |
+          set -eu
+          git apply --check "tools/ci/plants/${{ steps.scope.outputs.plant }}.patch"
+          git apply "tools/ci/plants/${{ steps.scope.outputs.plant }}.patch"
+          git diff --stat
+          echo "PLANTED: ${{ steps.scope.outputs.plant }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build and start the database image
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          set -eu
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name noema-pg-sig -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          docker exec noema-pg-sig pg_isready -U postgres
+      - name: The crash points (the job's result is the tests' result)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: services/core
+        shell: bash
+        run: |
+          set -euo pipefail
+          plant="${{ steps.scope.outputs.plant }}"
+          echo "plant=$plant"
+          # Each plant runs only the check it targets, so a red run is attributable to that check. No plant runs every crash check.
+          e2e='^(TestCrashMatrix|TestCrashAfterVerdictStored)$'
+          ledger=''
+          case "$plant" in
+            none) ledger='^TestAKillInside' ;;
+            recover-resend) e2e='^TestCrashMatrix$/^while_the_request_is_in_flight' ;;
+            verdict-wrong) e2e='^TestCrashMatrix$/^the_target_commits_and_the_response_is_lost' ;;
+            *) echo "unknown plant $plant"; exit 1 ;;
+          esac
+          rc=0
+          go test -race -count=1 -v -timeout 30m -run "$e2e" ./adapters/outcome_e2e/ 2>&1 | tee "$RUNNER_TEMP/crash.txt" || rc=1
+          if [ -n "$ledger" ]; then go test -race -count=1 -v -timeout 20m -run "$ledger" ./execution/ledger/ 2>&1 | tee -a "$RUNNER_TEMP/crash.txt" || rc=1; fi
+          if grep -q -- '--- SKIP' "$RUNNER_TEMP/crash.txt"; then echo "a crash point was skipped"; rc=1; fi
+          if ! grep -q -- '--- PASS' "$RUNNER_TEMP/crash.txt" && [ "$rc" = 0 ]; then echo "no test ran"; rc=1; fi
+          exit "$rc"

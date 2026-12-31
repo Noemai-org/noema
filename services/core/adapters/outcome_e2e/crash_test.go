@@ -3,10 +3,12 @@
 package outcomee2e_test
 
 import (
+	"bytes"
 	"context"
 	"net/url"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -22,6 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
+	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
@@ -68,10 +71,13 @@ type killPoint struct {
 	// commit, and dies there with the transaction open (noema#506, A30, A40).
 	inTx bool
 	tx   ledger.Point
+	// external marks a point the PARENT kills (SIGKILL on a condition it reads from the wire in front of the target), not one the child kills at a boundary (SR2 on noema#1919, finding 2).
+	external bool
 }
 
 var killPoints = []killPoint{
-	{name: "before the spend commits", point: controller.PointInSpendBeforeCommit, s9: "S9.1 before the write"},
+	{name: "while the request is in flight", point: noControllerPoint, s9: "S9.2 after the write, before verify", dispatched: true, external: true},
+	{name: "controller boundary: before the spend call", point: controller.PointInSpendBeforeCommit, s9: "S9.1 before the write"},
 	{name: "after the spend commits and before dispatch", point: controller.PointAfterSpend, s9: "S9.1 before the write"},
 	{name: "after dispatch, before the response is classified", point: controller.PointAfterDispatch, s9: "S9.2 after the write, before verify", dispatched: true},
 	{name: "the target commits and the response is lost", point: controller.PointAfterDispatch, s9: "S9.2 after the write, before verify", dispatched: true, lostResponse: true},
@@ -171,14 +177,20 @@ func TestCrashChild(t *testing.T) {
 }
 
 // killAt runs the child against the parent's database and target and requires that it died by SIGKILL.
-func killAt(t *testing.T, st *stack, grant string, kp killPoint) {
+func killAt(t *testing.T, st *stack, grant string, kp killPoint, seed int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCrashChild$", "-test.count=1")
 	cmd.Env = append(os.Environ(), envChild+"=1", envDSN+"="+st.admin.Config().ConnString(), envTarget+"="+st.tg.URL, envRead+"="+st.tg.ReadFile, envWrite+"="+st.tg.WriteFile, envQualKeys+"="+st.qualKeys, envNow+"="+st.clk.Now().Format(time.RFC3339),
 		envGrant+"="+grant, envPoint+"="+kp.name, envLabel+"="+t.Name())
-	out, err := cmd.CombinedOutput()
+	var out []byte
+	var err error
+	if kp.external {
+		out, err = killWhileInFlight(t, st, cmd, kp, seed)
+	} else {
+		out, err = cmd.CombinedOutput()
+	}
 	if err == nil {
 		t.Fatalf("%s: the child exited normally; it must die at the point:\n%s", kp.name, out)
 	}
@@ -190,6 +202,59 @@ func killAt(t *testing.T, st *stack, grant string, kp killPoint) {
 	if !ok || !ws.Signaled() || ws.Signal() != syscall.SIGKILL {
 		t.Fatalf("%s: the child did not die by SIGKILL (%v):\n%s", kp.name, err, out)
 	}
+}
+
+// killWhileInFlight starts the child and SIGKILLs it from outside at the moment the wire in front of the target shows the write forwarded and its answer not yet delivered (SR2 on noema#1919,
+// finding 2). The target holds the answer for longer than the core waits, so the request is genuinely in flight when the core dies: neither a controller boundary nor a ledger transaction
+// point can reach this moment, because Dispatch is one synchronous call.
+func killWhileInFlight(t *testing.T, st *stack, cmd *exec.Cmd, kp killPoint, seed int) ([]byte, error) {
+	t.Helper()
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("%s: %v", kp.name, err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	deadline := wallNow().Add(90 * time.Second)
+	for {
+		select {
+		case err := <-done:
+			return buf.Bytes(), err // the child ended before the request was in flight
+		default:
+		}
+		for _, e := range st.tg.wire.Entries() {
+			if e.Write && e.Forwarded && e.Outcome == "" { // the target has the write; the wire has not answered the core yet
+				time.Sleep(time.Duration(seed*7%10) * 45 * time.Millisecond) // the seed moves the kill later inside the hold (0 to 405 ms; the core gives up at dispatchMS)
+				_ = cmd.Process.Signal(syscall.SIGKILL)
+				waitErr := <-done // Wait has returned, so the output copiers are finished: read the buffer only now
+				return buf.Bytes(), waitErr
+			}
+		}
+		if wallNow().After(deadline) {
+			_ = cmd.Process.Kill()
+			<-done
+			t.Fatalf("%s: the wire never showed a write in flight", kp.name)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// lostResponseHoldMS is the hold of the wire's TIMEOUT_AFTER_COMMIT fault for a seed: always longer than the dispatch timeout (dispatchMS), so the answer is lost whatever the seed, and different
+// for each seed so that the dying core is at a different moment of the hold (REQ-TST-008, seeded repeats).
+func lostResponseHoldMS(seed int) int { return 3000 + 150*(seed*7%10) }
+
+// lostResponseEffect is the wire fault that loses the answer after the target committed, for a seed: an odd seed holds the connection (TIMEOUT_AFTER_COMMIT) and an even seed drops it at once
+// (DROP_RESPONSE). They take different paths in the core (a timeout against a reset connection), so a seed changes what the core sees, not only when it dies (SR2 finding 4).
+func lostResponseEffect(seed int) wire.Effect {
+	if seed%2 == 0 {
+		return wire.DropResponse
+	}
+	return wire.TimeoutAfterCommit
+}
+
+func lostResponseRule(seed int) wire.Rule {
+	return wire.Rule{Effect: lostResponseEffect(seed), Method: "WRITE", Count: 1, Params: map[string]string{"delay_ms": strconv.Itoa(lostResponseHoldMS(seed))}}
 }
 
 // childClock is the parent's SYNTHETIC clock where the parent stopped it: the grant's times are read against it.
@@ -247,120 +312,136 @@ func recordCounts(t *testing.T, st *stack, when string, spent, receipts int) {
 
 func TestCrashMatrix(t *testing.T) {
 	for _, kp := range killPoints {
-		t.Run(kp.name, func(t *testing.T) {
-			st := newStack(t)
-			grant, err := st.trust.issueWrite(bg(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if kp.lostResponse { // the target commits the write and the answer is held on the wire until the client gives up (the fault US-06 uses)
-				st.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
-			}
-			killAt(t, st, grant, kp)
-
-			// What is true at the kill. Before dispatch the target saw nothing. After it, the target holds exactly one committed create under the key.
-			spends := st.count(t, `SELECT count(*) FROM grant_spend WHERE grant_id = $1`, grant)
-			wantTarget := 0
-			if kp.dispatched {
-				wantTarget = 1
-			}
-			if r, c := effects(t, st); r != wantTarget || c != wantTarget {
-				t.Fatalf("%s: at the kill the target received %d writes and committed %d, want %d of each", kp.name, r, c, wantTarget)
-			}
-			wantReceipts := 0
-			if kp.receiptAtKill {
-				wantReceipts = 1
-			}
-			if got := st.receiptStates(t, grant); len(got) != wantReceipts {
-				t.Fatalf("%s: %d receipts at the kill (%v), want %d", kp.name, len(got), got, wantReceipts)
-			}
-			recordCounts(t, st, kp.name+" at the kill", spends, wantReceipts)
-			if kp.inTx {
-				// The receipt transaction was open with every write done and died before the commit: the server rolled all of it back, so none of the receipt, the idempotency
-				// record's move to RECEIPTED, the outcome.verify outbox event and the RECEIPT Record event is left (RESIST S9.2; Codex P2 on noema#498).
-				for what, q := range map[string]string{
-					"a receipted idempotency record": `SELECT count(*) FROM idempotency_record WHERE last_grant_id = $1 AND status = 'RECEIPTED'`,
-					"an outcome.verify outbox event": `SELECT count(*) FROM outbox_event WHERE topic = 'outcome.verify' AND payload->>'grant_id' = $1`,
-					"an execution receipt":           `SELECT count(*) FROM execution_receipt WHERE grant_id = $1`,
-				} {
-					if n := st.count(t, q, grant); n != 0 {
-						t.Fatalf("%s: %d rows of %s survived the kill inside the receipt transaction, want 0", kp.name, n, what)
-					}
-				}
-			}
-			if kp.lostResponse {
-				st.tg.wire.Wait()
-				if st.tg.lostReplies() != 1 {
-					t.Fatalf("%s: the wire shows no lost answer: the response was not really lost", kp.name)
-				}
-			}
-			if kp.dispatched {
-				afterTheWrite(t, st, kp, grant, spends)
-				return
-			}
-
-			wantFinal := 1
-			switch kp.point {
-			case controller.PointInSpendBeforeCommit:
-				// The spend transaction died with the process: the grant is still unspent and can be executed once.
-				if spends != 0 {
-					t.Fatalf("%s: grant_spend has %d rows, want 0 (the open transaction must have been rolled back)", kp.name, spends)
-				}
-				out, err := st.ctl.Execute(bg(t), tenant, grant)
-				if err != nil || out.Receipt == nil || out.Void != "" || out.Replayed {
-					t.Fatalf("%s: executing the unspent grant after the crash: %+v, %v", kp.name, out, err)
-				}
-				recordCounts(t, st, kp.name+" after the execution", 1, 1)
-			case controller.PointAfterSpend:
-				// The spend committed and nothing was dispatched. The grant is spent, so it cannot be dispatched again (AGENT-08).
-				if spends != 1 {
-					t.Fatalf("%s: grant_spend has %d rows, want 1", kp.name, spends)
-				}
-				out, err := st.ctl.Execute(bg(t), tenant, grant)
-				if err != nil || !out.Replayed || out.Receipt != nil {
-					t.Fatalf("%s: executing the spent grant again must be a replay with no write: %+v, %v", kp.name, out, err)
-				}
-				if r, _ := effects(t, st); r != 0 {
-					t.Fatalf("%s: the target received %d writes after the replay, want 0", kp.name, r)
-				}
-				// The sweeper marks the dead attempt UNKNOWN. It never dispatches (EC-E09).
-				if n, err := st.ctl.Recover(bg(t), tenant); err != nil || n != 1 {
-					t.Fatalf("%s: Recover wrote %d receipts (%v), want 1", kp.name, n, err)
-				}
-				if got := st.receiptStates(t, grant); len(got) != 1 || got[0] != "OUTCOME_UNKNOWN" {
-					t.Fatalf("%s: receipts after recovery %v, want one OUTCOME_UNKNOWN", kp.name, got)
-				}
-				recordCounts(t, st, kp.name+" after recovery", 1, 1)
-				if r, _ := effects(t, st); r != 0 {
-					t.Fatalf("%s: recovery dispatched: the target received %d writes, want 0", kp.name, r)
-				}
-				// The dead attempt holds the effect slot until it is known what became of it, so even a new grant writes nothing: a second attempt at the same remedy is never made on a guess
-				// (INV-31, INV-37). It goes to a person.
-				fresh, err := st.trust.issueWrite(bg(t))
-				if err != nil {
-					t.Fatal(err)
-				}
-				out, err = st.ctl.Execute(bg(t), tenant, fresh)
-				if err != nil || out.Receipt != nil || out.SlotHeld != "VERIFY_BY_KEY" {
-					t.Fatalf("%s: executing a new grant while the slot is held: %+v, %v; want VERIFY_BY_KEY and no write", kp.name, out, err)
-				}
-				wantFinal = 0
-			}
-
-			// Exactly one effect at the end, whatever happened before: one received, one committed, one effect.
-			if r, c := effects(t, st); r != wantFinal || c != wantFinal {
-				t.Fatalf("%s: at the end the target received %d writes and committed %d, want %d of each", kp.name, r, c, wantFinal)
-			}
-			t.Logf("CRASH_RESULT point=%q s9=%q effects_at_kill=0 effects_final=%d pass=%t", kp.name, kp.s9, wantFinal, !t.Failed())
-		})
+		for _, seed := range crashSeeds(t) {
+			t.Run(kp.name+"/seed "+strconv.Itoa(seed), func(t *testing.T) {
+				crashPoint(t, kp, seed)
+			})
+		}
 	}
+}
+
+func crashPoint(t *testing.T, kp killPoint, seed int) {
+	st := newStack(t)
+	grant, err := st.trust.issueWrite(bg(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if kp.external { // the target commits the write and the answer is held on the wire for longer than the core waits (dispatchMS), so the write is in flight when the parent kills the core
+		st.tg.fault(t, wire.Rule{Effect: wire.TimeoutAfterCommit, Method: "WRITE", Count: 1, Params: map[string]string{"delay_ms": "3000"}})
+	}
+	if kp.lostResponse { // the target commits the write and the wire loses the answer, by a hold or by a drop, as the seed says (the fault US-06 uses)
+		st.tg.fault(t, lostResponseRule(seed))
+	}
+	killAt(t, st, grant, kp, seed)
+
+	// What is true at the kill. Before dispatch the target saw nothing. After it, the target holds exactly one committed create under the key.
+	spends := st.count(t, `SELECT count(*) FROM grant_spend WHERE grant_id = $1`, grant)
+	wantTarget := 0
+	if kp.dispatched {
+		wantTarget = 1
+	}
+	if r, c := effects(t, st); r != wantTarget || c != wantTarget {
+		t.Fatalf("%s: at the kill the target received %d writes and committed %d, want %d of each", kp.name, r, c, wantTarget)
+	}
+	wantReceipts := 0
+	if kp.receiptAtKill {
+		wantReceipts = 1
+	}
+	if got := st.receiptStates(t, grant); len(got) != wantReceipts {
+		t.Fatalf("%s: %d receipts at the kill (%v), want %d", kp.name, len(got), got, wantReceipts)
+	}
+	recordCounts(t, st, kp.name+" at the kill", spends, wantReceipts)
+	if kp.inTx {
+		// The receipt transaction was open with every write done and died before the commit: the server rolled all of it back, so none of the receipt, the idempotency
+		// record's move to RECEIPTED, the outcome.verify outbox event and the RECEIPT Record event is left (RESIST S9.2; Codex P2 on noema#498).
+		for what, q := range map[string]string{
+			"a receipted idempotency record": `SELECT count(*) FROM idempotency_record WHERE last_grant_id = $1 AND status = 'RECEIPTED'`,
+			"an outcome.verify outbox event": `SELECT count(*) FROM outbox_event WHERE topic = 'outcome.verify' AND payload->>'grant_id' = $1`,
+			"an execution receipt":           `SELECT count(*) FROM execution_receipt WHERE grant_id = $1`,
+		} {
+			if n := st.count(t, q, grant); n != 0 {
+				t.Fatalf("%s: %d rows of %s survived the kill inside the receipt transaction, want 0", kp.name, n, what)
+			}
+		}
+	}
+	if kp.lostResponse {
+		st.tg.wire.Wait()
+		if st.tg.lostReplies() != 1 {
+			t.Fatalf("%s: the wire shows no lost answer: the response was not really lost", kp.name)
+		}
+		seen := false
+		for _, e := range st.tg.wire.Entries() {
+			seen = seen || (e.Write && e.Effect == lostResponseEffect(seed))
+		}
+		if !seen {
+			t.Fatalf("%s: the wire shows no %s: the seeded fault did not fire", kp.name, lostResponseEffect(seed))
+		}
+	}
+	if kp.dispatched {
+		afterTheWrite(t, st, kp, grant, spends, seed)
+		return
+	}
+
+	wantFinal := 1
+	switch kp.point {
+	case controller.PointInSpendBeforeCommit:
+		// A CONTROLLER BOUNDARY, not a point inside the spend transaction (Founder ruling 7, 27 Dec 2026): the process died before the spend call, so no spend transaction was open. The grant is still unspent and can be executed once.
+		if spends != 0 {
+			t.Fatalf("%s: grant_spend has %d rows, want 0 (the open transaction must have been rolled back)", kp.name, spends)
+		}
+		out, err := st.ctl.Execute(bg(t), tenant, grant)
+		if err != nil || out.Receipt == nil || out.Void != "" || out.Replayed {
+			t.Fatalf("%s: executing the unspent grant after the crash: %+v, %v", kp.name, out, err)
+		}
+		recordCounts(t, st, kp.name+" after the execution", 1, 1)
+	case controller.PointAfterSpend:
+		// The spend committed and nothing was dispatched. The grant is spent, so it cannot be dispatched again (AGENT-08).
+		if spends != 1 {
+			t.Fatalf("%s: grant_spend has %d rows, want 1", kp.name, spends)
+		}
+		out, err := st.ctl.Execute(bg(t), tenant, grant)
+		if err != nil || !out.Replayed || out.Receipt != nil {
+			t.Fatalf("%s: executing the spent grant again must be a replay with no write: %+v, %v", kp.name, out, err)
+		}
+		if r, _ := effects(t, st); r != 0 {
+			t.Fatalf("%s: the target received %d writes after the replay, want 0", kp.name, r)
+		}
+		// The sweeper marks the dead attempt UNKNOWN. It never dispatches (EC-E09).
+		if n, err := st.ctl.Recover(bg(t), tenant); err != nil || n != 1 {
+			t.Fatalf("%s: Recover wrote %d receipts (%v), want 1", kp.name, n, err)
+		}
+		if got := st.receiptStates(t, grant); len(got) != 1 || got[0] != "OUTCOME_UNKNOWN" {
+			t.Fatalf("%s: receipts after recovery %v, want one OUTCOME_UNKNOWN", kp.name, got)
+		}
+		recordCounts(t, st, kp.name+" after recovery", 1, 1)
+		if r, _ := effects(t, st); r != 0 {
+			t.Fatalf("%s: recovery dispatched: the target received %d writes, want 0", kp.name, r)
+		}
+		// The dead attempt holds the effect slot until it is known what became of it, so even a new grant writes nothing: a second attempt at the same remedy is never made on a guess
+		// (INV-31, INV-37). It goes to a person.
+		fresh, err := st.trust.issueWrite(bg(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err = st.ctl.Execute(bg(t), tenant, fresh)
+		if err != nil || out.Receipt != nil || out.SlotHeld != "VERIFY_BY_KEY" {
+			t.Fatalf("%s: executing a new grant while the slot is held: %+v, %v; want VERIFY_BY_KEY and no write", kp.name, out, err)
+		}
+		wantFinal = 0
+	}
+
+	// Exactly one effect at the end, whatever happened before: one received, one committed, one effect.
+	if r, c := effects(t, st); r != wantFinal || c != wantFinal {
+		t.Fatalf("%s: at the end the target received %d writes and committed %d, want %d of each", kp.name, r, c, wantFinal)
+	}
+	t.Logf("CRASH_RESULT point=%q s9=%q seed=%d effects_at_kill=0 effects_final=%d pass=%t", kp.name, kp.s9, seed, wantFinal, !t.Failed())
 }
 
 // afterTheWrite is the recovery path for a core that died after the target saw the create (S9.2): the target holds exactly one effect and must keep exactly one. The grant is
 // spent, so executing it again is not a write (AGENT-08); the sweeper only ever records what it does not know and never dispatches (EC-E09); and nothing, not the replay and not
 // the recovery, sends the target a second write (INV-07: an unknown outcome is verified, never retried blind).
-func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends int) {
+func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends, seed int) {
 	t.Helper()
 	if spends != 1 {
 		t.Fatalf("%s: grant_spend has %d rows, want 1 (the spend committed before the write)", kp.name, spends)
@@ -395,5 +476,13 @@ func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends i
 		t.Fatalf("%s: after recovery (which must not dispatch) the target received %d writes and committed %d, want 1 of each", kp.name, r, c)
 	}
 	recordCounts(t, st, kp.name+" after recovery", 1, 1) // exactly one RECEIPT event, never duplicated by the sweeper
-	t.Logf("CRASH_RESULT point=%q s9=%q effects_at_kill=1 effects_final=1 pass=%t", kp.name, kp.s9, !t.Failed())
+	// SR2 finding 5: Outcome verifies the recovered receipt and the verdict is asserted. The target committed the write, so the verdict is ACHIEVED on a true predicate; a verifier that answered
+	// anything else (or that wrote to the target) would be seen here. Verification only reads: the target still holds exactly one effect afterwards.
+	if res, err := st.verify(t, st.receiptID(t, grant)); err != nil || res.Verdict != verifier.Achieved || res.Reason != verifier.ReasonPredicateTrue {
+		t.Fatalf("%s: verdict after recovery %+v, %v; want ACHIEVED/PREDICATE_TRUE", kp.name, res, err)
+	}
+	if r, c := effects(t, st); r != 1 || c != 1 {
+		t.Fatalf("%s: after the verification the target received %d writes and committed %d, want 1 of each (verifying must not write)", kp.name, r, c)
+	}
+	t.Logf("CRASH_RESULT point=%q s9=%q seed=%d effects_at_kill=1 effects_final=1 pass=%t", kp.name, kp.s9, seed, !t.Failed())
 }
