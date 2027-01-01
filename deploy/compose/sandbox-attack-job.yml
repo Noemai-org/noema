@@ -8,13 +8,28 @@
 # no published port, and NO NETWORK (`network_mode: none`). A network is a decision about which target it may attack and with whose identity (E23, INV-22): until a stack factory exists (NOEMA_SANDBOX_ATTACK_STACK names
 # it) that decision is not made here, and the job answers every request NO_STACK, which the core reports as "unavailable", never a pass. The factory's PR adds the network and the netcheck rule for it.
 #
-# The core's side is not here: the core mounts the same volume when its composition wires JobExecutor (a core change, Tier 1, not in this file). The folder is owned by 65532, the user both sides run as.
+# The core's side is here too, and only as much as it needs: the same volume at /run/attack and the six settings the sandbox routes need to start (services/core/cmd/core/sandbox_mount.go; a partly set sandbox stops the core). The folder is owned by 65532, the user both sides
+# run as. Adding this file to a run makes all six settings required for the core, so it is added only to a sandbox run.
 #
-# The two values have no default (AGENT-16): the stack factory (module:function) and how long the job waits between passes in milliseconds. The folder's name and path are pinned by netcheck/sandbox_attack_job.py.
+# None of the values has a default (AGENT-16): the stack factory (module:function), how long the job waits between passes in milliseconds, and the core's six settings (OD-P-405 is the one table proposing them). The folder's name and path are pinned by netcheck/sandbox_attack_job.py.
 volumes:
   attack_jobs: {}
 
 services:
+  core:
+    depends_on:
+      attack-jobs-init:
+        condition: service_completed_successfully
+    environment:
+      NOEMA_SANDBOX_OPEN_SIGNUP: "${NOEMA_SANDBOX_OPEN_SIGNUP:?set NOEMA_SANDBOX_OPEN_SIGNUP to true or false}"
+      NOEMA_SANDBOX_READINESS_TTL: "${NOEMA_SANDBOX_READINESS_TTL:?set NOEMA_SANDBOX_READINESS_TTL, how long a readiness attestation lasts}"
+      NOEMA_SANDBOX_MAX_BODY_BYTES: "${NOEMA_SANDBOX_MAX_BODY_BYTES:?set NOEMA_SANDBOX_MAX_BODY_BYTES, the request body limit}"
+      NOEMA_SANDBOX_ATTACK_DIR: /run/attack
+      NOEMA_SANDBOX_ATTACK_TIMEOUT: "${NOEMA_SANDBOX_ATTACK_TIMEOUT:?set NOEMA_SANDBOX_ATTACK_TIMEOUT, how long the core waits for the job}"
+      NOEMA_SANDBOX_ATTACK_POLL: "${NOEMA_SANDBOX_ATTACK_POLL:?set NOEMA_SANDBOX_ATTACK_POLL, how often the core looks for the answer}"
+    volumes:
+      - attack_jobs:/run/attack
+
   attack-jobs-init:
     image: noema-bench-runner:dev
     build:

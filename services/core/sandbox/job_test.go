@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -227,5 +228,50 @@ func TestTheNextRunSweepsALateAnswer(t *testing.T) {
 	_, _ = j.Run(context.Background(), Deployment{ID: "d2", Environment: EnvSandbox})
 	if _, err := os.Stat(filepath.Join(dir, "results", first)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the next run must remove a late answer: %v", err)
+	}
+}
+
+// A core restart does not forget the runs it stopped waiting for: the ids are files, so a new executor on the same folder removes a late answer.
+func TestARestartedCoreStillRemovesALateAnswer(t *testing.T) {
+	dir := jobDir(t)
+	got := make(chan string, 1)
+	go func() { got <- waitForRequest(t, dir) }()
+	if _, err := newJob(dir, 100*time.Millisecond).Run(context.Background(), Deployment{ID: "d", Environment: EnvSandbox}); err == nil {
+		t.Fatal("no job, no answer")
+	}
+	name := <-got
+	if err := os.WriteFile(filepath.Join(dir, "results", name), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fresh := newJob(dir, 100*time.Millisecond) // a new process: nothing in memory
+	fresh.Sweep()
+	if _, err := os.Stat(filepath.Join(dir, "results", name)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a restarted core must still remove the late answer: %v", err)
+	}
+}
+
+func TestTheLateFolderIsBoundedAndIgnoresWhatIsNotAnId(t *testing.T) {
+	dir := jobDir(t)
+	late := filepath.Join(dir, "late")
+	if err := os.MkdirAll(late, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxLate; i++ {
+		if err := os.WriteFile(filepath.Join(late, fmt.Sprintf("%032x", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j := newJob(dir, time.Second)
+	j.giveUp(fmt.Sprintf("%032x", maxLate+1))
+	if es, _ := os.ReadDir(late); len(es) != maxLate {
+		t.Fatalf("the late folder is bounded: %d", len(es))
+	}
+	// A name that is not a 32-hex id is never read as a path.
+	victim := filepath.Join(dir, "results", "..x.json")
+	_ = os.WriteFile(filepath.Join(late, "..x"), nil, 0o600)
+	_ = os.WriteFile(victim, []byte("x"), 0o600)
+	j.Sweep()
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatalf("only a 32-hex id names a file to remove: %v", err)
 	}
 }

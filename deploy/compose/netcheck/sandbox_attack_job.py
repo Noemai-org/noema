@@ -12,7 +12,11 @@ VOLUME, FOLDER = "attack_jobs", "/run/attack"
 IMAGE, DOCKERFILE = "noema-bench-runner:dev", "deploy/compose/bench-runner/Dockerfile"
 STACK_VAR, INTERVAL_VAR = "NOEMA_SANDBOX_ATTACK_STACK", "NOEMA_SANDBOX_ATTACK_INTERVAL_MS"
 # The values a test puts in for the two required variables, as Compose would with them set.
-TEST_VALUES = {STACK_VAR: "stack.module:factory", INTERVAL_VAR: "1000"}
+TEST_VALUES = {STACK_VAR: "stack.module:factory", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
+               "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
+# What the overlay adds to the core, and nothing more: the folder, the wait for the folder's owner step, and the six settings.
+CORE = "core"
+CORE_ENV = {"NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536", "NOEMA_SANDBOX_ATTACK_DIR": FOLDER, "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
 COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", TEST_VALUES[STACK_VAR], "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
 JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1"}
 JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False)])
@@ -28,6 +32,7 @@ def load(compose_dir: Path) -> Json:
     text = (compose_dir / OVERLAY).read_text(encoding="utf-8")
     for var, value in TEST_VALUES.items():
         text = text.replace(next(t for t in text.split('"') if t.startswith("${" + var + ":?")), value)
+    assert "${" not in text, "a variable of the overlay is not covered by TEST_VALUES"
     config: Json = yamlload.load(text, OVERLAY)
     return config
 
@@ -39,8 +44,18 @@ def _mount_set(service: Json) -> list[tuple[Any, Any, Any, bool]]:
 def problems(config: Json) -> list[str]:
     services: dict[str, Json] = config["services"]
     bad: list[str] = []
-    if set(services) != {JOB, INIT}:
-        bad.append(f"the sandbox attack job has the services {sorted(services)}; it must have exactly {sorted([JOB, INIT])}")
+    if set(services) != {JOB, INIT, CORE}:
+        bad.append(f"the sandbox attack job has the services {sorted(services)}; it must have exactly {sorted([JOB, INIT, CORE])}")
+    core = services.get(CORE)
+    if core is not None:
+        if set(core) != {"environment", "volumes", "depends_on"}:
+            bad.append(f"{CORE} gets {sorted(core)} from this file; it may get only its environment, the folder and the wait for the folder's owner step")
+        if {k: str(v) for k, v in _env(core).items()} != CORE_ENV:
+            bad.append(f"{CORE} must get exactly the six sandbox settings {sorted(CORE_ENV)}, with the folder path fixed")
+        if core.get("volumes") != [f"{VOLUME}:{FOLDER}"]:
+            bad.append(f"{CORE} must mount {VOLUME} at {FOLDER}, read-write, and nothing else")
+        if core.get("depends_on") != {INIT: {"condition": DONE}}:
+            bad.append(f"{CORE} must wait for {INIT} to finish")
     for name in (JOB, INIT):
         s = services.get(name)
         if s is None:
@@ -56,7 +71,7 @@ def problems(config: Json) -> list[str]:
             bad.append(f"{name} sets {held}; it needs none of them")
         if not s.get("read_only") or s.get("cap_drop") != ["ALL"] or s.get("security_opt") != ["no-new-privileges:true"]:
             bad.append(f"{name} must have a read-only root, no capability and no new privileges")
-        if any(VOLUME in str(v.get("source")) for n, o in services.items() if n not in (JOB, INIT) for v in _mounts(o)):
+        if any(VOLUME in str(v.get("source")) for n, o in services.items() if n not in (JOB, INIT, CORE) for v in _mounts(o)):
             bad.append(f"another service mounts {VOLUME}; only the job and its init step may")
     job, init = services.get(JOB, {}), services.get(INIT, {})
     if job:
@@ -128,7 +143,19 @@ MUTANTS: dict[str, Callable[[Json], Any]] = {
     "the init step gains a capability": _it(INIT, lambda s: s.update(cap_add=["CHOWN", "SYS_ADMIN"])),
     "the init step restarts": _it(INIT, lambda s: s.update(restart="always")),
     "the init step mounts the code": _it(INIT, _mount("../../benchmark", "/repo/benchmark")),
-    "another service mounts the folder": lambda c: c["services"].update(core={"volumes": ["attack_jobs:/run/x"]}),
+    "another service mounts the folder": lambda c: c["services"].update(postgres={"volumes": ["attack_jobs:/run/x"]}),
+    "the core gets the folder read-only": _it(CORE, lambda s: s.update(volumes=["attack_jobs:/run/attack:ro"])),
+    "the core gets a second mount": _it(CORE, lambda s: s["volumes"].append("grant_keys:/run/x")),
+    "the core gets another folder": _it(CORE, lambda s: s.update(volumes=["attack_jobs:/tmp"])),
+    "the core gets a port": _it(CORE, lambda s: s.update(ports=["8080:8080"])),
+    "the core gets a network": _it(CORE, lambda s: s.update(networks=["edge_net"])),
+    "the core gets a secret": _it(CORE, lambda s: s.update(secrets=["noema_core_password"])),
+    "the core gets another setting": _it(CORE, lambda s: s["environment"].update(NOEMA_DB_PASSWORD="x")),
+    "the core loses a setting": _it(CORE, lambda s: s["environment"].pop("NOEMA_SANDBOX_ATTACK_POLL")),
+    "the core is given the folder path elsewhere": _it(CORE, lambda s: s["environment"].update(NOEMA_SANDBOX_ATTACK_DIR="/tmp")),
+    "the core has a default for a setting": _it(CORE, lambda s: s["environment"].update(NOEMA_SANDBOX_ATTACK_TIMEOUT="120s")),
+    "the core does not wait for the folder": _it(CORE, lambda s: s.pop("depends_on")),
+    "the core is given a profile": _it(CORE, lambda s: s.update(profiles=["sandbox"])),
     "a third service appears": lambda c: c["services"].update(extra={"profiles": ["sandbox"]}),
     "the job goes by another name": lambda c: c["services"].update({"runner": c["services"].pop(JOB)}),
 }
