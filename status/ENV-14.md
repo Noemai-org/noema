@@ -67,3 +67,38 @@ The gate record lists four things that must be true: TEN-01 to TEN-08 pass; `/co
 
 ## Addition, 17 Nov (A274): every TEN_RESULT line is checked
 `tools/ci/test_ten_result_grep.py` (run by `safeguards`) fails if any `TEN_RESULT id=TEN-nn` line that the code prints (TEN-01 in `matrix.py`, TEN-02 in two parts, TEN-03, TEN-04, TEN-06) has no workflow `grep` for it with `pass=true`. The `compose` job now writes `make net-matrix` to a file, prints it, and greps the TEN-01 line (the others were checked in noema#604). Removing the TEN-01 grep fails the test (seen). TEN-05 has no line yet (C1's test has not landed): when it does, the test fails until its job greps it.
+
+## Session 2026-12-29 · ENV-14 · G0-N without Tushe (IL)
+
+Instruction: the Architect's A2381, relayed: the Founder has removed Tushe. It is not a committed decision yet, so this section states G0-N as it stands on that instruction and the removals are only proposed (change request [CR-2026-12-29-tushe-removal-g0n](https://github.com/Noemai-org/docs/pull/475), docs). Nothing in the plan or `tasks.csv` is edited.
+
+### G0-N, Noema half, read at `main` `0a18483b6ee69323d6b0342a140602b053eb8445` (all 33 checks green at `49b9a783d`, the last commit that touched `contracts/`; the head's own checks were still running)
+
+| Item | State | Evidence |
+|---|---|---|
+| TEN-01 | Shown | `TEN_RESULT id=TEN-01 seed=none pass=true`, checked by `.github/workflows/compose.yml:64` |
+| TEN-02 (both halves) | Shown | `core.yml:171-172` |
+| TEN-03, TEN-04 | Shown | `mock-race.yml:76-77` (the write target's tests) |
+| TEN-05, the Temporal half | **Shown** (the 14 Nov row "Not shown" is out of date) | `services/core/workflows/ten05_test.go` (noema#657): a workflow sleeps 48 h in the Temporal test environment and the simulated clock follows it; I ran it on this head: `TEN_RESULT id=TEN-05 seed=none clock=SYNTHETIC skipped=48h0m0s pass=true`, PASS in 0.03 s. A second test shows no production file builds the simulated clock. `core.yml:174` greps the line, so a rename cannot pass by not running. No test to build. The first half ("Tushe time per object") goes with Tushe |
+| TEN-06 | Shown | `hostility-proxy.yml:38` |
+| TEN-07, TEN-08, the `/partner` refusal | Proposed for removal | the change request |
+| At least 50 fixtures reproducible | **Shown** | `make bench-reproduce` on this head: 327 cases, two separate processes, two empty directories, manifest digest `sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0` both times, tree digest `0318786cfcc7141fdb02ad09b1892c6ab686acb23ff77b48e4c7f8b52b10b2c1` both times, 1123 files, "PASS: the two runs are byte-identical" (seed 20261020, SYNTHETIC). Run here, not in CI |
+| Codegen matches the contracts | Shown | `python3 -I tools/codegen/generate.py --check`: "codegen OK" on this head; `tools/contracts/validate.py`: PASS |
+| `/contracts` v1 tagged | **Not done: a Founder pushes the tag** | below |
+
+### The tag instruction for the Founder
+
+The PERD names it (PERD milestone M1): tag `contracts-v1.0.0`. No tag exists. On 31 Dec 2026 the last commit on `main` that changed `contracts/` is `463fd389a58ad97b9c3dc968c80bfa6bdfc711bc` (it was `49b9a783dfb9…`, noema#1952, when this was first written, with 33 checks success; newer contract changes have merged since). BO1 has NOT read the checks at `463fd389a`: read them before tagging. Run, from a clone with write access, after confirming nothing newer has changed `contracts/` (`git log origin/main -1 -- contracts` must print that SHA):
+
+```bash
+git fetch origin main
+git log origin/main -1 --format=%H -- contracts
+git tag -a contracts-v1.0.0 463fd389a58ad97b9c3dc968c80bfa6bdfc711bc -m "contracts v1.0.0 (G0-N, M1): frozen at 463fd389a58ad97b9c3dc968c80bfa6bdfc711bc"
+git push origin contracts-v1.0.0
+```
+
+A tag marks the commit; it freezes nothing by itself. If the Founder wants a later commit (for example a green merge head after another `contracts/` change), replace the SHA with the one `git log` prints. Agents do not push tags.
+
+### Pre-work for the next agent
+- The Founder: commit the Tushe removal, push the tag.
+- The Steward: the plan version and `tasks.csv` after the decision record.
