@@ -30,7 +30,9 @@ type SurfaceSeams struct {
 type Surfaces struct {
 	Gateway  *gatewayService
 	Recovery *recoverySurface
-	Waits    *waitSurface // OUT-04
+	// Runner is the write runner the workers run, when it is built; Mode 2's runs take it too (BEN-39 P6b, wire_proposals_compose.go).
+	Runner *orchestrator.WriteRunner
+	Waits  *waitSurface // OUT-04
 	// Gaps is every extra line /readyz names after the plain component names, in a fixed order, as fixed text with no value.
 	Gaps []string
 }
@@ -75,6 +77,7 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if runner != nil {
 		turns = runner
 	}
+	s.Runner = runner
 	rec, _ := c.Ports.Recorder.(*orchestratorRecorder)
 	svc, gaps, err := buildGatewaySurface(ctx, env, clk, ids, c.Records, c.Obs, rec, turns, surfaceRunFailed(logger), loggedPackAdmission(logger, c.Understanding.Packs, c.Understanding.PackAdmission()))
 	if err != nil {

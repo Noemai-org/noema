@@ -192,6 +192,7 @@ func TestTheRecordObserverStartsWithTheProcessAndAFailedReadIsNeverAZero(t *test
 func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
 	t.Parallel()
 	notObserved := map[string]string{
+		"wire_proposals_mount.go":   "Mode 2's edge appender (the agent key list and proposal Record events): not on the §48 hot path; not plumbed",
 		"compose_signing_outage.go": "the signing-outage tracker's own summary append: it reports to nobody on purpose (a tracker that reported to itself would count its own retries as refused work, SEC-24)",
 	}
 	re := regexp.MustCompile(`chain\.Appender\{`)

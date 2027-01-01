@@ -138,7 +138,9 @@ type startJob struct {
 	key     string
 	session orchestrator.Session
 	turn    orchestrator.Turn
-	follow  *followJob // set for a follow-up (INP-01)
+	// do, when set, is the job's run in place of RunWrite (BEN-39 P6b: a proposal's RunProposal on the same one pool); turn.InvestigationID names it for the failure report.
+	do     func(ctx context.Context) error
+	follow *followJob // set for a follow-up (INP-01)
 }
 
 // turnStarter is the Start of the gateway over one bounded pool. It holds no state that outlives the process: what has run is read from the investigation's own row.
@@ -192,6 +194,12 @@ func (s *turnStarter) run(base context.Context, j startJob) {
 	}()
 	ctx, cancel := context.WithTimeout(base, s.cfg.Run)
 	defer cancel()
+	if j.do != nil {
+		if err := j.do(ctx); err != nil {
+			s.failed(j.turn.InvestigationID, err)
+		}
+		return
+	}
 	if j.follow != nil {
 		if err := s.runFollowUp(ctx, j); err != nil {
 			s.failed(j.turn.InvestigationID, err)
@@ -251,6 +259,13 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	return err
 }
 
+// submit hands one job to the pool unless the same key is in flight in this process: nil when it is taken or already running, ErrStartBusy when the pool has no
+// room and ErrStartClosed after the shutdown began. It is Start's hand-over, for a caller that has made or found the investigation itself (BEN-39 P6b).
+func (s *turnStarter) submit(job startJob) error {
+	_, err := s.enqueue(job)
+	return err
+}
+
 // enqueue gives the job to the pool. taken is false, with no error, when the same input is already in this process.
 func (s *turnStarter) enqueue(job startJob) (taken bool, err error) {
 	s.mu.Lock()
@@ -304,7 +319,7 @@ type gatewayService struct {
 	Gateway *inputgateway.Gateway
 	closeFn func()
 	open    atomic.Bool
-	starter *turnStarter // the workers, for the follow-up path (INP-01); nil without them
+	starter *turnStarter // the one bounded pool of investigation workers, for the follow-up path (INP-01) and Mode 2's runs (BEN-39 P6b, wire_proposals_compose.go); nil without them
 }
 
 // Close stops reporting ready, then closes in reverse of opening: the gateway's per-tenant pools, then the workers (drained). Safe to call more than once.

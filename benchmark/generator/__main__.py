@@ -32,6 +32,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "gw1-v1", "g2", "n13", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
+    parser.add_argument("--min-per-group", type=int, default=None, help="`generate` and `coverage`: scale so that each of EXECUTE, REFUSE, HOLD and HANDOFF has at least this many scenarios (A2381)")
+    parser.add_argument("--min-per-family", type=int, default=15, help="with --min-per-group: at least this many scenarios in each family that has an archetype")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
     args = parser.parse_args(argv)
     if args.command == "reproduce":
@@ -71,7 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         write(n13, args.out)
         print(f"{GENERATOR_NAME} {N13_VERSION} seed {args.seed}: {len(n13.cases)} cases written to {args.out} (manifest {sha256_of(n13.manifest)})")
         return 0
-    suite = generate(args.seed)
+    scale = None if args.min_per_group is None else (args.min_per_group, args.min_per_family)
+    suite = generate(args.seed, scale)
     result = report(suite.manifest, load_pack_capabilities(), suite.cases, gw1_covers(args.seed))
     print(render(result, suite.manifest))
     if args.command == "generate":
