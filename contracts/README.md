@@ -1134,6 +1134,14 @@ Four new schemas; no existing file is edited.
 - **When it is written.** By Trust, before the first decision it applies to, once for each config version, reason and pack version. The setting is not changed: when a destination is chosen, GOVERNED is in force again.
 - **Migration note.** Nothing published reads or writes it before this release, so there is nothing to migrate.
 
+## integration-contract.v3 (PCK-07, D7; A1073, A2384; AGENT-15)
+
+`schemas/integration-contract.v3.json` sits beside `integration-contract.v1.json` and `.v2.json`, neither edited (`tools/contracts/test_con10_part1.py` pins their bytes). Task PCK-07 (finding D7); sources: A1073 (the consequence class of every capability), A1072 (neutral member names), A2309 (no case system), the neutrality register. It reads its shared definitions from `common.v3.json`, and v2 is marked legacy (A1383).
+
+- **What it is.** v2 plus a required `capability_classes`: one entry per capability, `{capability_id, consequence_class}` with the class one of `TRANSFERS_VALUE`, `ORIGINATES_VALUE_TRANSFER`, `NO_VALUE_TRANSFER`. A capability with no entry is prohibited; one of class `ORIGINATES_VALUE_TRANSFER` is prohibited and has no adapter and no callable path (BD-08, INV-05, REQ-CAP-002). The schema cannot say that an id appears once, nor that every `WRITE` capability has a class; the loader (`services/core/platform/integrationdoc`) refuses both, and refuses a `WRITE` credential that names a capability that originates a value transfer. The class table lives in the contract and nowhere in core (A2384).
+- **Migration note.** A new major (`schema_version` 3.x): a v1 or v2 document is refused, and v3 refuses a v2 document. Differences from v2, all refusals of what the POC no longer has: `credentials` is one `READ` and at most one `WRITE` (no `CASE_MANAGEMENT`); `listener.signed_events` are `confirmation.recorded` and `outcome.updated` (no `case.created`); `scoped_per_request_to_authenticated_customer` is `scoped_per_request_to_authenticated_principal` and `scoped_to_authenticated_customer` is `scoped_to_authenticated_principal` (A1072); `can_originate_payment` is `can_originate_value_transfer`. No producer writes a v3 document yet, so nothing is migrated. The departures from OD-P-183 item 4 (the credential kinds are no longer all kept) are named in an [OPEN] entry.
+- **Fixtures and models.** `fixtures/{valid,invalid}/integration-contract.v3`: each with its expected keyword. Models come from `make codegen`.
+
 ## reconstruction.v5: the masked form of a disclosed reference (EXP-01; A2318, A331; REQ-AUD-003, REQ-SEC-003; AGENT-15; 28 Dec 2026)
 
 Date: 2026-12-28. Status: [REC] until a decision record adopts it (PERD P.2).

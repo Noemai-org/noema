@@ -1,4 +1,4 @@
-package adapters_test
+package finread_test
 
 // ENV-05 (REQ-ENV-001, REQ-ENV-006; INV-21): the current state of each lifecycle of a payout, folded from its transition log. Delta v1.3 section 3 says the log is read oldest first and a
 // state at a point is "fold the transitions and take toState"; Tushe's response of 7 Oct 2026 section 4.1 says a payout carries three lifecycles that are written independently and "does not
@@ -10,22 +10,22 @@ import (
 
 	"pgregory.net/rapid"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 func TestEachLifecycleTakesTheToStateOfItsLastTransitionAndNeverAnothersState(t *testing.T) {
 	lifecycles := []string{"status", "settlementStatus", "arrivalStatus"}
 	rapid.Check(t, func(t *rapid.T) {
 		n := rapid.IntRange(1, 25).Draw(t, "rows")
-		var items []adapters.PayoutTransition
+		var items []finread.PayoutTransition
 		want := map[string]string{}
 		for i := 0; i < n; i++ {
 			lc := rapid.SampledFrom(lifecycles).Draw(t, "lifecycle")
 			to := rapid.StringMatching(`[a-z_]{1,12}`).Draw(t, "to")
-			items = append(items, adapters.PayoutTransition{Seq: int64(i + 1), Lifecycle: lc, ToState: to})
+			items = append(items, finread.PayoutTransition{Seq: int64(i + 1), Lifecycle: lc, ToState: to})
 			want[lc] = to
 		}
-		got, err := adapters.LifecycleStates(adapters.TransitionPage{Items: items})
+		got, err := finread.LifecycleStates(finread.TransitionPage{Items: items})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestEachLifecycleTakesTheToStateOfItsLastTransitionAndNeverAnothersState(t 
 
 func TestACompletedAndNotArrivedPayoutKeepsBothStates(t *testing.T) {
 	// the 7 Oct response: "completed + not_arrived is a legal, reachable, queryable state": debited but not credited. Neither lifecycle overwrites or implies the other, in either order.
-	for name, items := range map[string][]adapters.PayoutTransition{
+	for name, items := range map[string][]finread.PayoutTransition{
 		"arrival first": {
 			{Seq: 1, Lifecycle: "arrivalStatus", ToState: "not_arrived"},
 			{Seq: 2, Lifecycle: "status", FromState: "processing", ToState: "completed"},
@@ -52,20 +52,20 @@ func TestACompletedAndNotArrivedPayoutKeepsBothStates(t *testing.T) {
 			{Seq: 2, Lifecycle: "arrivalStatus", ToState: "not_arrived"},
 		},
 	} {
-		got, err := adapters.LifecycleStates(adapters.TransitionPage{Items: items})
+		got, err := finread.LifecycleStates(finread.TransitionPage{Items: items})
 		if err != nil || got["status"] != "completed" || got["arrivalStatus"] != "not_arrived" || len(got) != 2 {
 			t.Errorf("%s: got %v, %v; want status completed and arrivalStatus not_arrived", name, got, err)
 		}
 	}
 	// a completed payout whose log has no arrival row has no arrival state: it is not read as arrived, and not as anything else
-	got, err := adapters.LifecycleStates(adapters.TransitionPage{Items: []adapters.PayoutTransition{{Seq: 1, Lifecycle: "status", ToState: "completed"}}})
+	got, err := finread.LifecycleStates(finread.TransitionPage{Items: []finread.PayoutTransition{{Seq: 1, Lifecycle: "status", ToState: "completed"}}})
 	if _, has := got["arrivalStatus"]; err != nil || has || got["status"] != "completed" {
 		t.Errorf("got %v, %v; want only status completed", got, err)
 	}
 }
 
 func TestALogThatIsNotOldestFirstOrNamesNoLifecycleOrStateIsRefusedNotFolded(t *testing.T) {
-	bad := map[string][]adapters.PayoutTransition{
+	bad := map[string][]finread.PayoutTransition{
 		"repeated seq": {{Seq: 1, Lifecycle: "status", ToState: "a"}, {Seq: 1, Lifecycle: "status", ToState: "b"}},
 		"lower seq":    {{Seq: 2, Lifecycle: "status", ToState: "a"}, {Seq: 1, Lifecycle: "status", ToState: "b"}},
 		"no lifecycle": {{Seq: 1, Lifecycle: "", ToState: "a"}},
@@ -74,13 +74,13 @@ func TestALogThatIsNotOldestFirstOrNamesNoLifecycleOrStateIsRefusedNotFolded(t *
 		"negative seq": {{Seq: -3, Lifecycle: "status", ToState: "a"}},
 	}
 	for name, items := range bad {
-		got, err := adapters.LifecycleStates(adapters.TransitionPage{Items: items})
-		var re *adapters.ReadError
-		if err == nil || !errors.As(err, &re) || re.Failure != adapters.ReadMalformed || got != nil {
+		got, err := finread.LifecycleStates(finread.TransitionPage{Items: items})
+		var re *finread.ReadError
+		if err == nil || !errors.As(err, &re) || re.Failure != finread.ReadMalformed || got != nil {
 			t.Errorf("%s: got %v, %v; want a MALFORMED read error and no states", name, got, err)
 		}
 	}
-	if got, err := adapters.LifecycleStates(adapters.TransitionPage{}); err != nil || len(got) != 0 {
+	if got, err := finread.LifecycleStates(finread.TransitionPage{}); err != nil || len(got) != 0 {
 		t.Errorf("an empty log: got %v, %v; want no states and no error (the caller decides what no log means)", got, err)
 	}
 }
