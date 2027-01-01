@@ -1,0 +1,66 @@
+# SEC-24 (A2402; REQ-SEC-005, REQ-AUD-006): the dispatch of the AWS KMS sign-and-verify check in a THROWAWAY AWS account. By hand only (workflow_dispatch), from main only. Runbook: docs/runbooks/kms-real-provider-drill.md
+# (stacked in noema#1691 until it merges: until then the test file is not on main and the job stops with NOT RUN).
+#
+# The two secrets below are NAMED here and DO NOT EXIST YET: the Founder creates them in the Environment `kms-drill` (Environment secrets, never repository secrets) after making the account, the one KMS key, the IAM user limited to
+# Sign and Verify, and the budget alarm. No other job and no other workflow names them or the Environment. No credential is written in the repository. The token has read access to contents and nothing else.
+#   secrets.KMS_DRILL_ACCESS_KEY_ID, secrets.KMS_DRILL_SECRET_ACCESS_KEY
+#   vars.KMS_DRILL_SETTINGS_JSON  the settings document (label NONPRODUCTION-TEST, no secret; its identity and rotation_credentials path is /tmp/kms-drill/credentials.json)
+#   vars.KMS_DRILL_KEY_ID, vars.KMS_DRILL_PUBLIC_KEY_HEX  the Noema key ID in the settings and the key's Ed25519 public half (public values)
+name: g3-kms-drill
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: g3-kms-drill-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  kms-drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: kms-drill
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - name: Refuse anything but main, and anything missing
+        env:
+          KMS_DRILL_ACCESS_KEY_ID: ${{ secrets.KMS_DRILL_ACCESS_KEY_ID }}
+          KMS_DRILL_SECRET_ACCESS_KEY: ${{ secrets.KMS_DRILL_SECRET_ACCESS_KEY }}
+          KMS_DRILL_SETTINGS_JSON: ${{ vars.KMS_DRILL_SETTINGS_JSON }}
+          KMS_DRILL_KEY_ID: ${{ vars.KMS_DRILL_KEY_ID }}
+          KMS_DRILL_PUBLIC_KEY_HEX: ${{ vars.KMS_DRILL_PUBLIC_KEY_HEX }}
+        run: |
+          set -eu
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::NOT RUN: the drill runs from main only"; exit 3; }
+          [ -f services/core/platform/signer/awskms/realprovider_signverify_test.go ] || { echo "::error::NOT RUN: the sign-and-verify test is not on this commit"; exit 3; }
+          for v in KMS_DRILL_ACCESS_KEY_ID KMS_DRILL_SECRET_ACCESS_KEY KMS_DRILL_SETTINGS_JSON KMS_DRILL_KEY_ID KMS_DRILL_PUBLIC_KEY_HEX; do
+            eval "val=\${$v:-}"
+            [ -n "$val" ] || { echo "::error::NOT RUN: $v is not set in the Environment kms-drill"; exit 3; }
+          done
+      - name: Run the sign-and-verify check
+        env:
+          KMS_DRILL_ACCESS_KEY_ID: ${{ secrets.KMS_DRILL_ACCESS_KEY_ID }}
+          KMS_DRILL_SECRET_ACCESS_KEY: ${{ secrets.KMS_DRILL_SECRET_ACCESS_KEY }}
+          KMS_DRILL_SETTINGS_JSON: ${{ vars.KMS_DRILL_SETTINGS_JSON }}
+          NOEMA_KMS_DRILL_KEY_ID: ${{ vars.KMS_DRILL_KEY_ID }}
+          NOEMA_KMS_PUBLIC_KEY_HEX: ${{ vars.KMS_DRILL_PUBLIC_KEY_HEX }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p /tmp/kms-drill
+          trap 'rm -rf /tmp/kms-drill' EXIT
+          printf '%s' "$KMS_DRILL_SETTINGS_JSON" > /tmp/kms-drill/settings.json
+          python3 - <<'PY'
+          import json, os
+          doc = {"access_key_id": os.environ["KMS_DRILL_ACCESS_KEY_ID"], "secret_access_key": os.environ["KMS_DRILL_SECRET_ACCESS_KEY"], "session_token": ""}
+          with open("/tmp/kms-drill/credentials.json", "w") as f:
+              json.dump(doc, f)
+          PY
+          export NOEMA_KMS_SETTINGS=/tmp/kms-drill/settings.json
+          cd services/core
+          go test -tags realprovider -count=1 -timeout 10m -run '^TestRealProviderSignVerify$' -v ./platform/signer/awskms
