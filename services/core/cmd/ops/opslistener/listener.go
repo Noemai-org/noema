@@ -107,6 +107,9 @@ type Config struct {
 	Views ModeViews
 	// BrakeClears verifies an operator's token and clears the tenant's switch or one scope of the brake (A2165, A2268). OPTIONAL, as Modes is and for the same reason: without the operator settings every clear is refused.
 	BrakeClears BrakeClearer
+	// AnchorCorrections verifies a person's token and corrects one wrong anchor of the write-once anchor store (REC-07, A2241). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody
+	// can be known, so there is no route. The correction also needs the Record key and the anchor store, which only a deployment that decides to give them to this process has (see status/REC-07-correction-operator-action.md).
+	AnchorCorrections AnchorCorrector
 }
 
 var (
@@ -184,6 +187,9 @@ func (l *Listener) Handler() http.Handler {
 	}
 	if l.cfg.Handoffs != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
+	}
+	if l.cfg.AnchorCorrections != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/anchor-corrections", l.correctAnchor)
 	}
 	return mux
 }

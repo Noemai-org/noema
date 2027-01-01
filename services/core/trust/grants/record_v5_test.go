@@ -5,6 +5,7 @@ package grants_test
 // (REQ-TRU-001, REQ-SEC-005, AGENT-15). Every key, ID and value here is SYNTHETIC.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -114,5 +115,24 @@ func TestAV5RecordThatNamesCapabilityNotEnabledIsSignedAndVerified(t *testing.T)
 	r.Sig = contracts.CommonV2Sig{KeyId: sig.KeyId, Value: sig.Value}
 	if err := k.VerifyRecordV5(r); err != nil {
 		t.Fatalf("a signed v5 record that names CAPABILITY_NOT_ENABLED did not verify: %v", err)
+	}
+}
+
+// A Decision Record v5 is signed with a context, as v4 is: the signing call takes the caller's context first (SEC-21-2), and a context that has ended signs nothing.
+func TestSignRecordV5TakesTheCallersContextFirst(t *testing.T) {
+	k := keys(t)
+	r := recordV5(t, "escalate_capability_not_enabled.json")
+	sig, err := grants.SignRecordV5(context.Background(), k.Ring, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Sig = contracts.CommonV2Sig{KeyId: sig.KeyId, Value: sig.Value}
+	if err := k.VerifyRecordV5(r); err != nil {
+		t.Fatalf("a record signed with a context did not verify: %v", err)
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := grants.SignRecordV5(ended, k.Ring, recordV5(t, "escalate_capability_not_enabled.json")); err == nil {
+		t.Fatal("a record was signed under a context that had ended")
 	}
 }

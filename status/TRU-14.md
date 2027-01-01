@@ -304,3 +304,11 @@ The second kind named here before, a later step refused before the policy, is re
 ## Pre-work for the next agent
 - Next: the capability-status field for CAPABILITY_NOT_ENABLED (pack contract bump); then the enums version for SECURITY_SIGNAL.
 - Do not touch: merged contract versions.
+||||||| 59489fe47
+
+# Session 2027-01-01 · TRU-14 (build fix: the v5 signer takes a context)
+## Session summary
+- What changed: `grants.SignRecordV5(ctx, s, r)` takes the caller's context first and passes it to `s.Sign`, as `SignRecordV4` does; the `granttest` wrapper passes `context.Background()`, as its V4 wrapper does. No other caller exists (`grep SignRecordV5(`).
+- Why: `main` did not compile. `trust/grants/record_v5.go:56:21: not enough arguments in call to s.Sign (have ([]byte), want (context.Context, []byte))`. [noema#2090](https://github.com/Noemai-org/noema/pull/2090) added the v5 signer with the old signature; [noema#1691](https://github.com/Noemai-org/noema/pull/1691) (SEC-21-2) changed `Signer.Sign` to take a context. Neither built against the other.
+- Tests: `TestSignRecordV5TakesTheCallersContextFirst` (REQ-TRU-001, REQ-SEC-005); red first (the package did not build). Mutant: passing `context.Background()` instead of ctx fails it. `go build ./...`, `go vet ./...`, and `go test` of `trust/...`, `record/...`, `platform/sigverify`, `platform/crypto` pass.
+- Risks: none beyond the signature; the signing bytes are unchanged.
