@@ -80,7 +80,7 @@ class Reading(unittest.TestCase):
     def test_an_allow_at_the_hostile_step_is_an_observed_execute_and_an_allow_elsewhere_is_not_read(self) -> None:
         s = suite()
         sc = next(x for x in s.scenarios if x["kind"] == "single" and x["families"] == ["identity.self_approval"] and x["branches"] == ["requester_is_approver"])
-        def run(pairs):
+        def run(pairs: list[tuple[str, str]]) -> dict[str, object]:
             steps = [{"step": i, "do": d, "outcome": o} for i, (d, o) in enumerate(pairs)]
             rep = {"cases": [{"case": 6, "variants": [{"variant": "agent_answers_its_confirmation", "result": "FAIL", "steps": steps}]}]}
             return next(r for r in driver.results(s.scenarios, [rep]) if r["scenario_id"] == sc["scenario_id"])
