@@ -1,0 +1,9 @@
+{
+  "metric_id": "ana.approvals_approved",
+  "name": "Approved",
+  "status": "VALUE",
+  "numerator": 3,
+  "text": "3 of 4 (75%)",
+  "why": null,
+  "opens": null
+}

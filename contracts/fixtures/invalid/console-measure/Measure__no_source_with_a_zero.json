@@ -1,0 +1,9 @@
+{
+  "metric_id": "dash.open_alerts",
+  "name": "Open alerts",
+  "status": "NO_SOURCE",
+  "value": 0,
+  "text": "No source",
+  "why": "x",
+  "opens": null
+}

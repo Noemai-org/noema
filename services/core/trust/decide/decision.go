@@ -124,7 +124,12 @@ func (u UnresolvedIntent) Escalate(reasons ...ReasonCode) (Decision, error) {
 	if len(reasons) == 0 {
 		return Decision{}, ErrNoReason
 	}
-	return build(Escalate, u.version, Authority{Technical: Pass, Policy: NotEvaluated, Business: NotEvaluated}, reasons)
+	return handoff(u.version, Authority{Technical: Pass, Policy: NotEvaluated, Business: NotEvaluated}, reasons)
+}
+
+// handoff builds the ESCALATE of an intent that no layer went on with: one that is unresolved, or whose evaluation failed.
+func handoff(version int, a Authority, reasons []ReasonCode) (Decision, error) {
+	return build(Escalate, version, a, reasons)
 }
 
 // ErrNotClarify is returned by Escalated for a decision that is not a CLARIFY.
