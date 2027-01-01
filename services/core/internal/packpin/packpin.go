@@ -24,7 +24,7 @@ func Mapping(pack string) string {
 }
 
 func read(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the path is a pack pin file named by the build, not by a request
 	if err != nil {
 		return "", fmt.Errorf("packpin: %w", err)
 	}

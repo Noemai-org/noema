@@ -68,7 +68,7 @@ func stepRefusalKey(r RefusalRequest, step stepScope) (string, error) {
 // unproven is the answer when the Record of a refusal failed: UNKNOWN INTERNAL_ERROR, never a REJECT nobody can prove and never an acceptance.
 func unproven(version int, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
 	if n := len(trace); n > 0 {
-		trace[n-1].Result = decide.StepFailed
+		trace[n-1].Result = decide.StepFailed // #nosec G602 -- n is len(trace) and n > 0 is checked on the line above
 	}
 	return decide.InternalError(version), trace
 }

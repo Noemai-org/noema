@@ -255,7 +255,7 @@ func (h *handler) problem(w http.ResponseWriter, status int, code contracts.Erro
 }
 
 func (h *handler) clearCookie(w http.ResponseWriter, name string, sameSite http.SameSite) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: sameSite})
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: sameSite}) // #nosec G124 -- Secure and HttpOnly are set and SameSite is the caller-passed value; gosec cannot see a parameter
 }
 
 func (h *handler) login(w http.ResponseWriter, _ *http.Request) {

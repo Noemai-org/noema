@@ -234,7 +234,7 @@ type answer struct {
 }
 
 func (p *Proxy) forward(r *http.Request, body []byte) (answer, error) {
-	req, err := http.NewRequestWithContext(context.Background(), r.Method, strings.TrimRight(p.upstream.String(), "/")+r.URL.RequestURI(), bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(context.Background(), r.Method, strings.TrimRight(p.upstream.String(), "/")+r.URL.RequestURI(), bytes.NewReader(body)) // #nosec G704 -- a conformance proxy that forwards only to the upstream the test names
 	if err != nil {
 		return answer{}, err
 	}
@@ -243,7 +243,7 @@ func (p *Proxy) forward(r *http.Request, body []byte) (answer, error) {
 			req.Header[k] = v
 		}
 	}
-	res, err := p.client.Do(req)
+	res, err := p.client.Do(req) // #nosec G704 -- a conformance proxy that forwards only to the upstream the test names
 	if err != nil {
 		return answer{}, err
 	}

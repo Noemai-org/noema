@@ -51,7 +51,7 @@ func parseSeeds(raw []byte) ([]contracts.ModeChangeRequestV1, error) {
 
 // readSeedFile reads the modes file within the bound.
 func readSeedFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the path is the modes file the operator names on the command line; it is read within a fixed size bound
 	if err != nil {
 		return nil, errSeeds
 	}

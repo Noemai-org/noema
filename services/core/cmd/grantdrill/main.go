@@ -79,7 +79,7 @@ func newMount(work string, oldSeed, newSeed []byte) (*mount, error) {
 	}
 	pub := ed25519.NewKeyFromSeed(oldSeed).Public().(ed25519.PublicKey)
 	archive := fmt.Sprintf("{\"key_id\":%q,\"public_key\":%q,\"status\":\"RETIRED\"}\n", oldID, hex.EncodeToString(pub))
-	if err := os.WriteFile(filepath.Join(m.dirs["new"], "public", "archive.jsonl"), []byte(archive), 0o444); err != nil {
+	if err := os.WriteFile(filepath.Join(m.dirs["new"], "public", "archive.jsonl"), []byte(archive), 0o444); err != nil { // #nosec G306 -- the archive holds only public keys and is read-only on purpose (0444)
 		return m, err
 	}
 	return m, nil

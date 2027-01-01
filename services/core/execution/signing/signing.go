@@ -189,7 +189,7 @@ func loadKey(identity, path, id string) (Key, error) {
 	version, _ := strconv.Atoi(m[len(m)-1])
 	// One descriptor serves every check and the read, so a swap of the path after the open cannot change what is read.
 	// O_NOFOLLOW refuses a symbolic link; O_NONBLOCK stops a FIFO from holding the open.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
 	if err != nil {
 		return Key{}, fmt.Errorf("%scannot open %q (a symbolic link is refused): %w", errPrefix, filepath.Base(path), err)
 	}
