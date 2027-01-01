@@ -48,7 +48,9 @@ func (w *world) handler(t *testing.T) http.Handler {
 			}
 			return *w.session, true
 		},
-		View: func(_ context.Context, _, _ string) (confirmpage.View, confirmpage.State, error) { return w.view, w.state, w.viewErr },
+		View: func(_ context.Context, _, _ string) (confirmpage.View, confirmpage.State, error) {
+			return w.view, w.state, w.viewErr
+		},
 		Label: func(k string) (string, bool) {
 			m := map[string]string{"op.cancel_order": "Cancel an order", "reason.you_asked": "You asked your agent to do this.", "label.order": "Order", "label.refund": "Refund"}
 			v, ok := m[k]
@@ -321,5 +323,14 @@ func TestTheHandlerNeedsABrandAndAnHTTPSOrigin(t *testing.T) {
 		if _, err := confirmpage.Handler(c, confirmpage.Ports{}); err == nil {
 			t.Errorf("%+v built", c)
 		}
+	}
+}
+
+// A view for another request than the one in the address is not shown: the page shows what the address names and nothing else.
+func TestAViewForAnotherRequestIsNotShown(t *testing.T) {
+	w := newWorld()
+	w.view.RequestID = "cfr_other"
+	if body := get(w.handler(t), path, nil).Body.String(); hasButtons(body) || strings.Contains(body, "Order A") {
+		t.Fatalf("%s", body)
 	}
 }
