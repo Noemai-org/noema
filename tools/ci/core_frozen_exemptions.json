@@ -49,6 +49,6 @@
   },
   "1996": {
     "ruling": "the Architect's ruling of 31 Dec 2026",
-    "reason": "same class as A1785 and A2127 (the ruling's number is assigned by the Steward); PLT-02 gives the core's tests a free-port helper (services/core/internal/testport) and moves a test in adapters/gwsyn/ledger_stack_test.go onto it; adapters/ is counted as a connector (A1169) and that test cannot compile apart from the helper; this pull request only, not a precedent"
+    "reason": "same class as A1785 and A2127 (the ruling's number is assigned by the Steward); PLT-02 gives the core's tests a free-port helper (services/core/internal/testport) and moves one test in a connector directory onto it; a connector directory is counted as a connector (A1169) and that test cannot compile apart from the helper; this pull request only, not a precedent"
   }
 }
