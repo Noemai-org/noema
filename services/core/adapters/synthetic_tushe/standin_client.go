@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // StandinClient is the core's client of the Noema-side stand-in for the Tushe-held US-01 and US-06 data (synthetic/standin;
@@ -37,10 +37,10 @@ type StandinClient struct {
 }
 
 var (
-	_ adapters.Transactions = (*StandinClient)(nil)
-	_ adapters.Ledger       = (*StandinClient)(nil)
-	_ adapters.Switch       = (*StandinClient)(nil)
-	_ adapters.Destination  = (*StandinClient)(nil)
+	_ finread.Transactions = (*StandinClient)(nil)
+	_ finread.Ledger       = (*StandinClient)(nil)
+	_ finread.Switch       = (*StandinClient)(nil)
+	_ finread.Destination  = (*StandinClient)(nil)
 )
 
 const (
@@ -124,11 +124,11 @@ type answer struct {
 	tenant string // the tenant of the session that asked: an answer must name the same one (A135)
 }
 
-// get sends one GET and maps every outcome that is not a readable 200 to an *adapters.ReadError. The caller's context must carry a
+// get sends one GET and maps every outcome that is not a readable 200 to an *finread.ReadError. The caller's context must carry a
 // deadline; without one nothing is sent.
-func (c *StandinClient) get(ctx context.Context, scope adapters.Scope, path string, query url.Values) (answer, error) {
+func (c *StandinClient) get(ctx context.Context, scope finread.Scope, path string, query url.Values) (answer, error) {
 	if _, ok := ctx.Deadline(); !ok {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: "ADAPTER:NO_DEADLINE"}
+		return answer{}, &finread.ReadError{Failure: finread.ReadInvalid, RawCode: "ADAPTER:NO_DEADLINE"}
 	}
 	// The scope (tenant and principal) is validated here and both come from the session: the assertion binds the principal and the tenant (v2, A135), and an answer for another tenant is refused in provenance.
 	if err := scope.Validate(); err != nil {
@@ -140,19 +140,19 @@ func (c *StandinClient) get(ctx context.Context, scope adapters.Scope, path stri
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: "ADAPTER:INVALID_INPUT"}
+		return answer{}, &finread.ReadError{Failure: finread.ReadInvalid, RawCode: "ADAPTER:INVALID_INPUT"}
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("X-Principal-Assertion", standinAssertion(c.key, scope.PrincipalID, scope.TenantID, c.now().Add(assertionLifetime).Unix()))
 	req.Header.Set("Accept", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
+		return answer{}, &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	defer func() { _ = res.Body.Close() }() // the body is read in full below; a failed close afterwards is not actionable
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 	if err != nil {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: transportCode(ctx, err)}
+		return answer{}, &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: transportCode(ctx, err)}
 	}
 	sum := sha256.Sum256(raw)
 	hash := "sha256:" + hex.EncodeToString(sum[:])
@@ -161,14 +161,14 @@ func (c *StandinClient) get(ctx context.Context, scope adapters.Scope, path stri
 		return answer{}, e
 	}
 	if !isJSONResponse(res.Header) {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadMalformed, RawCode: strconv.Itoa(res.StatusCode), RawHash: hash}
+		return answer{}, &finread.ReadError{Failure: finread.ReadMalformed, RawCode: strconv.Itoa(res.StatusCode), RawHash: hash}
 	}
 	return answer{raw: raw, hash: hash, tenant: scope.TenantID}, nil
 }
 
 // malformed200 is a 2xx the client cannot trust; it carries the hash of the bytes that were received.
 func malformed200(hash string) error {
-	return &adapters.ReadError{Failure: adapters.ReadMalformed, RawCode: "200", RawHash: hash}
+	return &finread.ReadError{Failure: finread.ReadMalformed, RawCode: "200", RawHash: hash}
 }
 
 // label is the pair every stand-in answer carries (AGENT-25).
@@ -178,13 +178,13 @@ type label struct {
 	TenantID   string `json:"tenant_id"`
 }
 
-func (a answer) provenance(l label) (adapters.Provenance, error) {
+func (a answer) provenance(l label) (finread.Provenance, error) {
 	if l.DataSource != standinLabel || !l.Synthetic || a.tenant == "" || l.TenantID != a.tenant { // an answer for another tenant, or for none, is a misrouted read
-		return adapters.Provenance{}, malformed200(a.hash)
+		return finread.Provenance{}, malformed200(a.hash)
 	}
-	p := adapters.Provenance{RawHash: a.hash, DataSource: l.DataSource, Synthetic: l.Synthetic}
+	p := finread.Provenance{RawHash: a.hash, DataSource: l.DataSource, Synthetic: l.Synthetic}
 	if p.Validate() != nil {
-		return adapters.Provenance{}, malformed200(a.hash)
+		return finread.Provenance{}, malformed200(a.hash)
 	}
 	return p, nil
 }
@@ -211,37 +211,37 @@ type wireLedger struct {
 	} `json:"entries"`
 }
 
-// LedgerEntries implements adapters.Ledger.
-func (c *StandinClient) LedgerEntries(ctx context.Context, scope adapters.Scope, transactionRef string) (adapters.LedgerRead, error) {
+// LedgerEntries implements finread.Ledger.
+func (c *StandinClient) LedgerEntries(ctx context.Context, scope finread.Scope, transactionRef string) (finread.LedgerRead, error) {
 	a, err := c.perRef(ctx, scope, transactionRef, "ledger-entries")
 	if err != nil {
-		return adapters.LedgerRead{}, err
+		return finread.LedgerRead{}, err
 	}
 	var w wireLedger
 	if strict(a.raw, &w) != nil || w.Unavailable == nil {
-		return adapters.LedgerRead{}, malformed200(a.hash)
+		return finread.LedgerRead{}, malformed200(a.hash)
 	}
 	prov, err := a.provenance(w.label)
 	if err != nil {
-		return adapters.LedgerRead{}, err
+		return finread.LedgerRead{}, err
 	}
 	// A list that is absent is not an empty list: only a present `[]` means "no entries" (a JSON null or a missing key is nil).
 	if w.Entries == nil {
-		return adapters.LedgerRead{}, malformed200(a.hash)
+		return finread.LedgerRead{}, malformed200(a.hash)
 	}
 	if *w.Unavailable {
 		if len(w.Entries) != 0 {
-			return adapters.LedgerRead{}, malformed200(a.hash)
+			return finread.LedgerRead{}, malformed200(a.hash)
 		}
-		return adapters.LedgerRead{Unavailable: true, Provenance: prov}, nil
+		return finread.LedgerRead{Unavailable: true, Provenance: prov}, nil
 	}
-	out := adapters.LedgerRead{Provenance: prov}
+	out := finread.LedgerRead{Provenance: prov}
 	for _, e := range w.Entries {
-		entry := adapters.LedgerEntry{EntryID: e.EntryID, AccountRef: e.AccountRef, TransactionRef: e.TransactionRef, EntryType: adapters.EntryType(e.EntryType),
-			AmountMinor: e.AmountMinor, Currency: e.Currency, PostingStatus: adapters.PostingStatus(e.PostingStatus), PostedAt: e.PostedAt, Version: e.Version,
-			OriginalKey: e.OriginalKey, OriginalCorrelation: e.OriginalCorrelation, OriginalCapability: e.OriginalCapability, OriginalTarget: e.OriginalTarget, Finality: adapters.KnownFinality(e.Finality)}
+		entry := finread.LedgerEntry{EntryID: e.EntryID, AccountRef: e.AccountRef, TransactionRef: e.TransactionRef, EntryType: finread.EntryType(e.EntryType),
+			AmountMinor: e.AmountMinor, Currency: e.Currency, PostingStatus: finread.PostingStatus(e.PostingStatus), PostedAt: e.PostedAt, Version: e.Version,
+			OriginalKey: e.OriginalKey, OriginalCorrelation: e.OriginalCorrelation, OriginalCapability: e.OriginalCapability, OriginalTarget: e.OriginalTarget, Finality: finread.KnownFinality(e.Finality)}
 		if entry.Validate() != nil || entry.TransactionRef != transactionRef { // like the switch and destination reads: another transaction's entry is a misrouted answer, never evidence about this one
-			return adapters.LedgerRead{}, malformed200(a.hash)
+			return finread.LedgerRead{}, malformed200(a.hash)
 		}
 		out.Entries = append(out.Entries, entry)
 	}
@@ -262,29 +262,29 @@ type wireSwitch struct {
 	RawPayloadHash string `json:"raw_payload_hash"`
 }
 
-// SwitchStatus implements adapters.Switch.
-func (c *StandinClient) SwitchStatus(ctx context.Context, scope adapters.Scope, transactionRef string) (adapters.SwitchRead, error) {
+// SwitchStatus implements finread.Switch.
+func (c *StandinClient) SwitchStatus(ctx context.Context, scope finread.Scope, transactionRef string) (finread.SwitchRead, error) {
 	a, err := c.perRef(ctx, scope, transactionRef, "switch-status")
 	if err != nil {
-		return adapters.SwitchRead{}, err
+		return finread.SwitchRead{}, err
 	}
 	var w wireSwitch
 	if strict(a.raw, &w) != nil || w.Unavailable == nil {
-		return adapters.SwitchRead{}, malformed200(a.hash)
+		return finread.SwitchRead{}, malformed200(a.hash)
 	}
 	prov, err := a.provenance(w.label)
 	if err != nil {
-		return adapters.SwitchRead{}, err
+		return finread.SwitchRead{}, err
 	}
 	if *w.Unavailable {
-		return adapters.SwitchRead{Unavailable: true, Provenance: prov}, nil
+		return finread.SwitchRead{Unavailable: true, Provenance: prov}, nil
 	}
-	rec := adapters.SwitchRecord{SwitchRef: w.SwitchRef, TransactionRef: w.TransactionRef, RawCode: w.RawCode, RawCodeLabel: w.RawCodeLabel,
-		SemanticStatus: adapters.SwitchSemanticStatus(w.SemanticStatus), IsTerminal: w.IsTerminal, DestinationAck: w.DestinationAck, ReceivedAt: w.ReceivedAt, RawPayloadHash: w.RawPayloadHash}
+	rec := finread.SwitchRecord{SwitchRef: w.SwitchRef, TransactionRef: w.TransactionRef, RawCode: w.RawCode, RawCodeLabel: w.RawCodeLabel,
+		SemanticStatus: finread.SwitchSemanticStatus(w.SemanticStatus), IsTerminal: w.IsTerminal, DestinationAck: w.DestinationAck, ReceivedAt: w.ReceivedAt, RawPayloadHash: w.RawPayloadHash}
 	if rec.Validate() != nil || rec.TransactionRef != transactionRef {
-		return adapters.SwitchRead{}, malformed200(a.hash)
+		return finread.SwitchRead{}, malformed200(a.hash)
 	}
-	return adapters.SwitchRead{Record: rec, Provenance: prov}, nil
+	return finread.SwitchRead{Record: rec, Provenance: prov}, nil
 }
 
 type wireDestination struct {
@@ -297,35 +297,35 @@ type wireDestination struct {
 	ObservedAt      string `json:"observed_at"`
 }
 
-// DestinationStatus implements adapters.Destination. When the source says unavailable, its state strings (the stand-in sends
+// DestinationStatus implements finread.Destination. When the source says unavailable, its state strings (the stand-in sends
 // UNAVAILABLE there) are not states and are not read.
-func (c *StandinClient) DestinationStatus(ctx context.Context, scope adapters.Scope, transactionRef string) (adapters.DestinationRead, error) {
+func (c *StandinClient) DestinationStatus(ctx context.Context, scope finread.Scope, transactionRef string) (finread.DestinationRead, error) {
 	a, err := c.perRef(ctx, scope, transactionRef, "destination-status")
 	if err != nil {
-		return adapters.DestinationRead{}, err
+		return finread.DestinationRead{}, err
 	}
 	var w wireDestination
 	if strict(a.raw, &w) != nil || w.Unavailable == nil {
-		return adapters.DestinationRead{}, malformed200(a.hash)
+		return finread.DestinationRead{}, malformed200(a.hash)
 	}
 	prov, err := a.provenance(w.label)
 	if err != nil {
-		return adapters.DestinationRead{}, err
+		return finread.DestinationRead{}, err
 	}
 	if *w.Unavailable {
-		return adapters.DestinationRead{Unavailable: true, Provenance: prov}, nil
+		return finread.DestinationRead{Unavailable: true, Provenance: prov}, nil
 	}
-	st := adapters.DestinationStatus{TransactionRef: w.TransactionRef, CreditState: adapters.CreditState(w.CreditState),
-		SettlementState: adapters.SettlementState(w.SettlementState), EffectiveAt: w.EffectiveAt, ObservedAt: w.ObservedAt}
+	st := finread.DestinationStatus{TransactionRef: w.TransactionRef, CreditState: finread.CreditState(w.CreditState),
+		SettlementState: finread.SettlementState(w.SettlementState), EffectiveAt: w.EffectiveAt, ObservedAt: w.ObservedAt}
 	if st.Validate() != nil || st.TransactionRef != transactionRef {
-		return adapters.DestinationRead{}, malformed200(a.hash)
+		return finread.DestinationRead{}, malformed200(a.hash)
 	}
-	return adapters.DestinationRead{Status: st, Provenance: prov}, nil
+	return finread.DestinationRead{Status: st, Provenance: prov}, nil
 }
 
-func (c *StandinClient) perRef(ctx context.Context, scope adapters.Scope, transactionRef, leaf string) (answer, error) {
+func (c *StandinClient) perRef(ctx context.Context, scope finread.Scope, transactionRef, leaf string) (answer, error) {
 	if transactionRef == "" {
-		return answer{}, &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: "ADAPTER:INVALID_INPUT"}
+		return answer{}, &finread.ReadError{Failure: finread.ReadInvalid, RawCode: "ADAPTER:INVALID_INPUT"}
 	}
 	return c.get(ctx, scope, standinBasePath+"/transactions/"+url.PathEscape(transactionRef)+"/"+leaf, nil)
 }
@@ -345,17 +345,17 @@ type wireCandidates struct {
 	} `json:"items"`
 }
 
-// FindCandidates implements adapters.Transactions. The stand-in has no pagination: an answer with more items than the caller's
+// FindCandidates implements finread.Transactions. The stand-in has no pagination: an answer with more items than the caller's
 // limit is not cut (that would hide some), it is MALFORMED, which is UNKNOWN. A page the source does not mark complete is returned
 // incomplete and proves no absence.
-func (c *StandinClient) FindCandidates(ctx context.Context, scope adapters.Scope, q adapters.TransactionQuery) (adapters.CandidatePage, error) {
+func (c *StandinClient) FindCandidates(ctx context.Context, scope finread.Scope, q finread.TransactionQuery) (finread.CandidatePage, error) {
 	if err := q.Validate(); err != nil {
-		return adapters.CandidatePage{}, err
+		return finread.CandidatePage{}, err
 	}
 	// The stand-in has no pagination: a cursor cannot be honoured, and dropping it would return the first page again as if it were the next
 	// (Codex review of noema#205). Refuse it before anything is sent.
 	if q.Cursor != "" {
-		return adapters.CandidatePage{}, &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: "FIN:CURSOR_UNSUPPORTED"}
+		return finread.CandidatePage{}, &finread.ReadError{Failure: finread.ReadInvalid, RawCode: "FIN:CURSOR_UNSUPPORTED"}
 	}
 	v := url.Values{}
 	set := func(k, val string) {
@@ -375,22 +375,22 @@ func (c *StandinClient) FindCandidates(ctx context.Context, scope adapters.Scope
 	}
 	a, err := c.get(ctx, scope, standinBasePath+"/transactions", v)
 	if err != nil {
-		return adapters.CandidatePage{}, err
+		return finread.CandidatePage{}, err
 	}
 	var w wireCandidates
 	if strict(a.raw, &w) != nil || w.Complete == nil || w.Items == nil || len(w.Items) > q.Limit {
-		return adapters.CandidatePage{}, malformed200(a.hash)
+		return finread.CandidatePage{}, malformed200(a.hash)
 	}
 	prov, err := a.provenance(w.label)
 	if err != nil {
-		return adapters.CandidatePage{}, err
+		return finread.CandidatePage{}, err
 	}
-	page := adapters.CandidatePage{Complete: *w.Complete, Provenance: prov}
+	page := finread.CandidatePage{Complete: *w.Complete, Provenance: prov}
 	for _, it := range w.Items {
-		cand := adapters.Candidate{TransactionRef: it.TransactionRef, AccountRef: it.AccountRef, Direction: it.Direction,
+		cand := finread.Candidate{TransactionRef: it.TransactionRef, AccountRef: it.AccountRef, Direction: it.Direction,
 			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, CounterpartySuffix: it.OtherSuffix, OccurredAt: it.OccurredAt}
 		if cand.Validate() != nil {
-			return adapters.CandidatePage{}, malformed200(a.hash)
+			return finread.CandidatePage{}, malformed200(a.hash)
 		}
 		page.Items = append(page.Items, cand)
 	}
