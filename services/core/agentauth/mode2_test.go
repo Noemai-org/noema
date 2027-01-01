@@ -91,3 +91,12 @@ func TestTheEnterpriseSubjectIsNotARecordUntilTheFlowResolvesIt(t *testing.T) { 
 		t.Fatal("the validated token named a record")
 	}
 }
+
+func TestATokenWithNoBindingIsRefusedEvenWhenNoKeyWasProved(t *testing.T) { // an unbound bearer token is never accepted
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	tok, set, _ := accessToken(t, func(c map[string]any) { delete(c, "cnf") })
+	o := agentauth.TokenOptions{Issuer: issuer, Resource: resource, ClientID: agentID, KeyThumbprint: "", Skew: time.Second}
+	if _, err := agentauth.VerifyEnterpriseToken(tok, set, o, now); !errors.Is(err, agentauth.ErrRefused) {
+		t.Fatalf("%v", err)
+	}
+}
