@@ -2,5 +2,7 @@
   "resume_without_proof.json": "required",
   "pause_with_proof.json": "not",
   "widen.json": "enum",
-  "principal_in_body.json": "additionalProperties"
+  "principal_in_body.json": "additionalProperties",
+  "proof_as_bare_reference.json": "type",
+  "proof_unsigned.json": "required"
 }

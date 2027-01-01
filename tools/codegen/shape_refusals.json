@@ -31,6 +31,8 @@
  "action-graph/unknown_node_kind.json": "enum",
  "action-proposal/principal_in_body.json": "additionalProperties",
  "agent-connection-control/principal_in_body.json": "additionalProperties",
+ "agent-connection-control/proof_as_bare_reference.json": "type",
+ "agent-connection-control/proof_unsigned.json": "required",
  "agent-connection-control/widen.json": "enum",
  "agent-connection-request/no_deployment.json": "required",
  "agent-connection-request/principal_in_body.json": "additionalProperties",

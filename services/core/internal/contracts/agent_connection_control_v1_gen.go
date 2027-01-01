@@ -33,13 +33,13 @@ func (e *AgentConnectionControlV1Action) UnmarshalJSON(b []byte) error {
 // AgentConnectionControlV1 is generated from agent-connection-control.v1.json.
 // PGE-02 (REQ-PGE-003; design v3.3 section 8.6): the body of one control on a card of My agents: pause, resume, Always ask me, or disconnect. Closed. Pause, Always ask me and disconnect only narrow and need no proof. `r...
 type AgentConnectionControlV1 struct {
-	RequestId      CommonV3ClientRequestId        `json:"request_id"`
-	ConnectionRef  CommonV3ResourceRef            `json:"connection_ref"`
-	Action         AgentConnectionControlV1Action `json:"action"`
-	SigninProofRef *CommonV3ResourceRef           `json:"signin_proof_ref,omitempty"`
+	RequestId     CommonV3ClientRequestId        `json:"request_id"`
+	ConnectionRef CommonV3ResourceRef            `json:"connection_ref"`
+	Action        AgentConnectionControlV1Action `json:"action"`
+	SigninProof   *FreshSignInProofV1            `json:"signin_proof,omitempty"`
 }
 
-var AgentConnectionControlV1Shape = objectShape{name: "AgentConnectionControlV1", props: map[string]bool{"request_id": true, "connection_ref": true, "action": true, "signin_proof_ref": true}, required: []string{"request_id", "connection_ref", "action"}, nonNull: map[string]bool{"request_id": true, "connection_ref": true, "action": true, "signin_proof_ref": true}, closed: true}
+var AgentConnectionControlV1Shape = objectShape{name: "AgentConnectionControlV1", props: map[string]bool{"request_id": true, "connection_ref": true, "action": true, "signin_proof": true}, required: []string{"request_id", "connection_ref", "action"}, nonNull: map[string]bool{"request_id": true, "connection_ref": true, "action": true, "signin_proof": true}, closed: true}
 
 func (t *AgentConnectionControlV1) UnmarshalJSON(b []byte) error {
 	raw, err := AgentConnectionControlV1Shape.check(b)
