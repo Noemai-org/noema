@@ -131,3 +131,15 @@ func TestTheBytesCommandPrintsTheExactMessageHashAndLength(t *testing.T) { // SE
 		t.Fatalf("file %q, printed %q", raw, out.String())
 	}
 }
+
+func TestThePubCommandPrintsThePublicHalfOnly(t *testing.T) { // SEC-21 (A2010)
+	dir := t.TempDir()
+	key := write(t, dir, "qualification.ed25519.1.key", seedHex+"\n", 0o400)
+	var out, errb bytes.Buffer
+	if code := run([]string{"pub", "-key", key, "-key-id", "qualification.ed25519.1"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if strings.TrimSpace(out.String()) != pubHex || strings.Contains(out.String()+errb.String(), seedHex) {
+		t.Fatalf("printed %q / %q", out.String(), errb.String())
+	}
+}
