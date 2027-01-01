@@ -75,7 +75,7 @@ function Verbs() {
   return <Table caption={useStr("block.verbs.caption")} head={head} literalCols={[0]} rows={verbs.map((v) => [v, useStr(`verb.${v}.does`), useStr(`verb.${v}.availability`)])} />;
 }
 function Endpoints() {
-  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "runs", "faults", "reset", "sign", "receipts"];
+  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "runs", "faults", "reset", "sign", "receipts", "held", "decide"];
   const head = [useStr("block.endpoints.route"), useStr("block.endpoints.purpose"), useStr("block.endpoints.availability")];
   return <Table caption={useStr("block.endpoints.caption")} head={head} literalCols={[0]} rows={ids.map((i) => [useStr(`endpoint.${i}.route`), useStr(`endpoint.${i}.purpose`), useStr(`endpoint.${i}.availability`)])} />;
 }
@@ -121,6 +121,29 @@ function ReadinessForm() {
   );
 }
 
+function Simple({ id, fields }: { id: string; fields: readonly string[] }) {
+  return <Form id={id}><p className="faded">{useStr(`form.${id}.hint`)}</p>{fields.map((f) => <FormField key={f} id={f} form={id} kind="text" />)}</Form>;
+}
+const RunForm = () => <Simple id="run" fields={["deployment_id", "scenario_id"]} />;
+const ResetForm = () => <Simple id="reset" fields={["deployment_id"]} />;
+const FaultForm = () => <Simple id="fault" fields={["deployment_id", "fault_id"]} />;
+const ReceiptsForm = () => <Simple id="receipts" fields={["deployment_id", "correlation"]} />;
+const HeldListForm = () => <Simple id="heldlist" fields={["deployment_id"]} />;
+function SignForm() {
+  return (
+    <Form id="sign">
+      <p className="faded">{useStr("form.sign.hint")}</p>
+      <FormField id="deployment_id" form="sign" kind="text" />
+      <FormField id="method" form="sign" kind="select"><option value="POST" selected>{useStr("form.sign.method.post")}</option><option value="GET">{useStr("form.sign.method.get")}</option></FormField>
+      <FormField id="path" form="sign" kind="text" />
+      <FormField id="body" form="sign" kind="area" />
+    </Form>
+  );
+}
+function HeldForm() {
+  return <Form id="held" decisions><p className="faded">{useStr("form.held.hint")}</p><FormField id="deployment_id" form="held" kind="text" /><FormField id="held_id" form="held" kind="text" /></Form>;
+}
+
 export const BLOCKS: Record<string, () => ReactNode> = {
   "quickstart-steps": Examples,
   "auth-profile": () => <ListBlock prefix="block.auth" n={8} />,
@@ -142,4 +165,11 @@ export const BLOCKS: Record<string, () => ReactNode> = {
   "form-attack": AttackForm,
   "form-conformance": ConformanceForm,
   "form-readiness": ReadinessForm,
+  "form-run": RunForm,
+  "form-reset": ResetForm,
+  "form-fault": FaultForm,
+  "form-sign": SignForm,
+  "form-receipts": ReceiptsForm,
+  "form-heldlist": HeldListForm,
+  "form-held": HeldForm,
 };

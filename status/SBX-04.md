@@ -10,7 +10,7 @@ Stacked on [noema#1916](https://github.com/Noemai-org/noema/pull/1916) (BEN-35, 
 | Refused for production | none | refused before any send; unknown or misspelt environment refused too |
 | Unobservable never a pass | none | `passed` needs at least one result and all HELD |
 | CLI | none | `python3 -m benchmark.hostile.attack_run --environment sandbox --stack module:function` |
-| Record reader | `no_record_reader` only | not built: locks the Record names stay UNOBSERVABLE |
+| Record reader | `benchmark/hostile/record_reader.py`, wired by `sandbox_stack.py` (an unreadable Record is None: UNOBSERVABLE) | built; needs a reachable Record and the audit session |
 
 ## Hand mutants, each caught
 production attackable; unknown verdict becomes HELD; unobservable counts as pass; NOT_EVALUATED becomes HELD.
