@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"time"
 	"unicode/utf8"
 
@@ -15,10 +12,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/record/payloadguard"
+	"github.com/Noemai-org/noema/services/core/trust/approvalpacket"
 )
 
 // approval_packet_route.go: GET /v1/confirmations/{confirmation_request_id}/packet (CON-12 slice 4; A900; REQ-TRU-015, REQ-UI-001, REQ-SEC-003; INV-12, INV-25; AGENT-13). The approver
-// reads the approval-packet-view.v1 of one stored packet. The tenant and the approver come from the verified session only, and the approver role is required. The stored text is hashed
+// reads the approval-packet-view.v2 of one stored packet. The tenant and the approver come from the verified session only, and the approver role is required. The stored text is hashed
 // again before anything is shown (the approver is never shown a packet that is not the one that was hashed), it must be approval-packet.v1 for this tenant and this request, every
 // code is shown with the pack's own label, and every text member must already be masked: a code with no label, an unmasked text or a packet that fails any check answers
 // INTERNAL_SAFETY_BLOCK with nothing of the packet in it (fail closed). The route reads and writes nothing else.
@@ -33,7 +31,7 @@ const (
 	labelActorKind     = "actor_kind"
 )
 
-// labelMaxChars is the contract's maxLength of a label (approval-packet-view.v1.json), counted in characters. A longer label is refused, never cut (A955).
+// labelMaxChars is the contract's maxLength of a label (approval-packet-view.v2.json), counted in characters. A longer label is refused, never cut (A955).
 const labelMaxChars = 80
 
 // approvalPacketRow is the stored packet: the exact text that was hashed and the hash it was stored with (0053).
@@ -104,20 +102,57 @@ func approvalPacketRoute(c approvalPacketRouteConfig) edge.Route {
 
 var errPacketOfAnotherTenant = errors.New("cmd/core: the stored packet is another tenant's")
 
-var hashForm = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
+// storedPacket is the part of a stored packet the view projects. Versions 2, 3 and 4 name these members alike; approvalpacket.Verify has already read the text under its own major's strict shape,
+// so this read only picks the members out. The value is a pointer: a version 3 or 4 packet that moves no money has none.
+type storedPacket struct {
+	TenantId              contracts.CommonV2TenantId              `json:"tenant_id"`
+	ConfirmationRequestId contracts.CommonV2ConfirmationRequestId `json:"confirmation_request_id"`
+	DecisionId            contracts.CommonV2DecisionId            `json:"decision_id"`
+	ExpiresAt             contracts.CommonV2Timestamp             `json:"expires_at"`
+	Action                struct {
+		CapabilityId contracts.CommonV2PackId `json:"capability_id"`
+		Summary      string                   `json:"summary"`
+		Target       string                   `json:"target"`
+	} `json:"action"`
+	Value *struct {
+		Total      contracts.MoneyV2Money `json:"total"`
+		Derivation []struct {
+			Label string                 `json:"label"`
+			Op    string                 `json:"op"`
+			Part  contracts.MoneyV2Money `json:"part"`
+		} `json:"derivation"`
+	} `json:"value"`
+	Eligibility struct {
+		ReasonCode string `json:"reason_code"`
+	} `json:"eligibility"`
+	Safety struct {
+		SlotStatus    string   `json:"slot_status"`
+		ConnectorTier string   `json:"connector_tier"`
+		RiskSignals   []string `json:"risk_signals"`
+		Delegation    *struct {
+			ActorKind    contracts.EnumsV3ActorKind      `json:"actor_kind"`
+			DelegationId *contracts.CommonV2DelegationId `json:"delegation_id"`
+		} `json:"delegation"`
+	} `json:"safety"`
+	NextStep struct {
+		OnApprove string `json:"on_approve"`
+		OnDecline string `json:"on_decline"`
+	} `json:"next_step"`
+}
 
-// packetView checks the stored packet and projects it. Nothing of the packet is returned unless every check passes.
+// packetView checks the stored packet and projects it. The stored text is read under its own major (2, 3 or 4) by approvalpacket.Verify, which refuses an unknown major, a text that is not the
+// one the stored hash names, a text that is not in canonical form and another tenant's packet; nothing of the packet is returned unless every check passes. A packet with no value has no
+// word in approval-packet-view.v2 (its value is required), so it is refused, never shown with an invented total.
 func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLabels) ([]byte, error) {
-	sum := sha256.Sum256([]byte(row.JSON))
-	if !hashForm.MatchString(row.Hash) || row.Hash != "sha256:"+hex.EncodeToString(sum[:]) {
+	if _, err := approvalpacket.Verify(row.JSON, row.Hash, tenant); err != nil {
+		if errors.Is(err, approvalpacket.ErrPacketTenant) {
+			return nil, errPacketOfAnotherTenant
+		}
 		return nil, errPacketNotServable
 	}
-	var pkt contracts.ApprovalPacketV2
-	if err := json.Unmarshal([]byte(row.JSON), &pkt); err != nil {
+	var pkt storedPacket
+	if err := json.Unmarshal([]byte(row.JSON), &pkt); err != nil || pkt.Value == nil {
 		return nil, errPacketNotServable
-	}
-	if string(pkt.TenantId) != tenant {
-		return nil, errPacketOfAnotherTenant
 	}
 	if string(pkt.ConfirmationRequestId) != requestID {
 		return nil, errPacketNotServable
@@ -129,8 +164,8 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 		}
 		return l, nil
 	}
-	view := contracts.ApprovalPacketViewV1{SchemaVersion: "1.0", ConfirmationRequestId: pkt.ConfirmationRequestId, DecisionId: pkt.DecisionId, PacketHash: contracts.CommonV2Hash(row.Hash),
-		ExpiresAt: pkt.ExpiresAt, NextStep: contracts.ApprovalPacketViewV1NextStep{OnApprove: pkt.NextStep.OnApprove, OnDecline: pkt.NextStep.OnDecline}}
+	view := contracts.ApprovalPacketViewV2{SchemaVersion: "2.0", ConfirmationRequestId: pkt.ConfirmationRequestId, DecisionId: pkt.DecisionId, PacketHash: contracts.CommonV2Hash(row.Hash),
+		ExpiresAt: pkt.ExpiresAt, NextStep: contracts.ApprovalPacketViewV2NextStep{OnApprove: pkt.NextStep.OnApprove, OnDecline: pkt.NextStep.OnDecline}}
 	var err error
 	if view.Action.Capability.Label, err = label(labelCapability, string(pkt.Action.CapabilityId)); err != nil {
 		return nil, err
@@ -139,7 +174,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 	view.Action.Summary, view.Action.Target = pkt.Action.Summary, pkt.Action.Target
 	view.Value.Total = pkt.Value.Total
 	for _, d := range pkt.Value.Derivation {
-		view.Value.Derivation = append(view.Value.Derivation, contracts.ApprovalPacketViewV1ValueDerivationItem{Label: d.Label, Op: contracts.ApprovalPacketViewV1ValueDerivationItemOp(d.Op), Part: d.Part})
+		view.Value.Derivation = append(view.Value.Derivation, contracts.ApprovalPacketViewV2ValueDerivationItem{Label: d.Label, Op: contracts.ApprovalPacketViewV2ValueDerivationItemOp(d.Op), Part: d.Part})
 	}
 	if view.Eligibility.Reason.Label, err = label(labelReason, pkt.Eligibility.ReasonCode); err != nil {
 		return nil, err
@@ -149,24 +184,24 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 		return nil, err
 	}
 	view.Safety.SlotStatus.Code = pkt.Safety.SlotStatus
-	if view.Safety.ConnectorTier.Label, err = label(labelConnectorTier, string(pkt.Safety.ConnectorTier)); err != nil {
+	if view.Safety.ConnectorTier.Label, err = label(labelConnectorTier, pkt.Safety.ConnectorTier); err != nil {
 		return nil, err
 	}
-	view.Safety.ConnectorTier.Code = contracts.ApprovalPacketViewV1SafetyConnectorTierCode(pkt.Safety.ConnectorTier)
-	view.Safety.RiskSignals = []contracts.ApprovalPacketViewV1SafetyRiskSignalsItem{}
+	view.Safety.ConnectorTier.Code = contracts.ApprovalPacketViewV2SafetyConnectorTierCode(pkt.Safety.ConnectorTier)
+	view.Safety.RiskSignals = []contracts.ApprovalPacketViewV2SafetyRiskSignalsItem{}
 	for _, s := range pkt.Safety.RiskSignals {
 		l, err := label(labelRiskSignal, s)
 		if err != nil {
 			return nil, err
 		}
-		view.Safety.RiskSignals = append(view.Safety.RiskSignals, contracts.ApprovalPacketViewV1SafetyRiskSignalsItem{Code: s, Label: l})
+		view.Safety.RiskSignals = append(view.Safety.RiskSignals, contracts.ApprovalPacketViewV2SafetyRiskSignalsItem{Code: s, Label: l})
 	}
 	if d := pkt.Safety.Delegation; d != nil {
 		l, err := label(labelActorKind, string(d.ActorKind))
 		if err != nil {
 			return nil, err
 		}
-		view.Safety.Delegation = &contracts.ApprovalPacketViewV1SafetyDelegation{ActorKind: contracts.ApprovalPacketViewV1SafetyDelegationActorKind{Code: d.ActorKind, Label: l}, DelegationId: d.DelegationId}
+		view.Safety.Delegation = &contracts.ApprovalPacketViewV2SafetyDelegation{ActorKind: contracts.ApprovalPacketViewV2SafetyDelegationActorKind{Code: d.ActorKind, Label: l}, DelegationId: d.DelegationId}
 	}
 	for _, text := range viewTexts(view) {
 		if payloadguard.Mask(text) != text {
@@ -181,7 +216,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 }
 
 // viewTexts are the text members of the view that people read: each must hold no run of more than four digits (AGENT-13). Codes, identifiers and hashes are not text.
-func viewTexts(v contracts.ApprovalPacketViewV1) []string {
+func viewTexts(v contracts.ApprovalPacketViewV2) []string {
 	out := []string{v.Action.Summary, v.Action.Target, v.NextStep.OnApprove, v.NextStep.OnDecline}
 	for _, d := range v.Value.Derivation {
 		out = append(out, d.Label)

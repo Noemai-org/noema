@@ -4,5 +4,7 @@
 //
 // Must never: import trust, outcome or record, call a model or provider, exist for a PROHIBITED capability (BD-08), or infer a Tushe behaviour that has not been shown.
 //
+// This directory holds no connector code of its own: a connector is a package under adapters/<target>/ (A1052). The core's generic ports are in package ports.
+//
 // Built: the reads of the stand-in (synthetic_tushe) and the governed writes, through native connectors (see README.md).
 package adapters

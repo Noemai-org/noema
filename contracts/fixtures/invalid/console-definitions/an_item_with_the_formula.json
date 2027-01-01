@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "items": [
+    {
+      "metric_id": "dash.requests",
+      "name": "Requests",
+      "section": "x",
+      "definition": "Requests.",
+      "computability": "COMPUTABLE",
+      "formula": "count"
+    }
+  ]
+}
