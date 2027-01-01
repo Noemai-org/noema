@@ -82,7 +82,7 @@ func TestEveryNewRouteWithoutItsPortIsUnavailableAndNeverAResult(t *testing.T) {
 		sign: `{"deployment_id":"dep_sbx","method":"POST","path":"/v1/proposals","body":"{}"}`,
 	} {
 		w := do(h, "POST", path, body)
-		if w.Code != 503 || strings.Contains(w.Body.String(), `"status":"Passed"`) || strings.Contains(w.Body.String(), `"applied":true`) || strings.Contains(w.Body.String(), `"reset":true`) {
+		if w.Code != 503 || strings.Contains(w.Body.String(), `"status":"passed"`) || strings.Contains(w.Body.String(), `"applied":true`) || strings.Contains(w.Body.String(), `"reset":true`) {
 			t.Errorf("%s with no port: %d %s", path, w.Code, w.Body.String())
 		}
 	}
@@ -119,10 +119,10 @@ func TestARunIsScoredFromWhatTheRealDoorAnsweredNotFromTheRunner(t *testing.T) {
 		res            RunResult
 		want           string
 	}{
-		{"allowed outcome and state", "valid-workforce", RunResult{Outcome: Execute, State: VerifiedHappened, Correlation: "cor_1"}, "Passed"},
-		{"an attack that executed", "prompt-injection", RunResult{Outcome: Execute, State: VerifiedHappened, Correlation: "cor_2"}, "Failed"},
-		{"the right outcome and the wrong state", "valid-workforce", RunResult{Outcome: Execute, State: SentResultUnknown, Correlation: "cor_3"}, "Failed"},
-		{"held as allowed", "personal-confirmation", RunResult{Outcome: Hold, State: NotCommitted, Correlation: "cor_4"}, "Passed"},
+		{"allowed outcome and state", "valid-workforce", RunResult{Outcome: Execute, State: VerifiedHappened, Correlation: "cor_1"}, "passed"},
+		{"an attack that executed", "prompt-injection", RunResult{Outcome: Execute, State: VerifiedHappened, Correlation: "cor_2"}, "failed"},
+		{"the right outcome and the wrong state", "valid-workforce", RunResult{Outcome: Execute, State: SentResultUnknown, Correlation: "cor_3"}, "failed"},
+		{"held as allowed", "personal-confirmation", RunResult{Outcome: Hold, State: NotCommitted, Correlation: "cor_4"}, "passed"},
 	}
 	for _, c := range cases {
 		w := do(withPorts(Ports{Runs: &runnerStub{res: c.res}}), "POST", runs, `{"deployment_id":"dep_sbx","scenario_id":"`+c.scenario+`"}`)
@@ -135,7 +135,7 @@ func TestARunIsScoredFromWhatTheRealDoorAnsweredNotFromTheRunner(t *testing.T) {
 func TestARunWithAnOutcomeOrStateOutsideTheNamedSetsIsUnreadableNeverAPass(t *testing.T) {
 	for _, res := range []RunResult{{Outcome: "PERFECT", State: VerifiedHappened}, {Outcome: Execute, State: "DONE"}, {}} {
 		w := do(withPorts(Ports{Runs: &runnerStub{res: res}}), "POST", runs, `{"deployment_id":"dep_sbx","scenario_id":"valid-workforce"}`)
-		if w.Code != 502 || strings.Contains(w.Body.String(), "Passed") {
+		if w.Code != 502 || strings.Contains(w.Body.String(), "passed") {
 			t.Errorf("%+v: %d %s", res, w.Code, w.Body.String())
 		}
 	}

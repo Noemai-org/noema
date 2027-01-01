@@ -47,6 +47,7 @@ type Deps struct {
 	Deployments DeploymentLookup
 	Attacks     AttackExecutor
 	Clock       clock.Clock
+	Ports       Ports
 }
 
 type server struct {
@@ -65,6 +66,11 @@ func New(cfg Config, d Deps) http.Handler {
 	mux.HandleFunc("POST "+base+"/attacks", s.guard(s.attacks))
 	mux.HandleFunc("POST "+base+"/conformance/runs", s.guard(s.conformance))
 	mux.HandleFunc("POST "+base+"/readiness/runs", s.guard(s.readiness))
+	mux.HandleFunc("POST "+base+"/runs", s.guard(s.runScenario))
+	mux.HandleFunc("POST "+base+"/reset", s.guard(s.resetData))
+	mux.HandleFunc("POST "+base+"/faults", s.guard(s.applyFault))
+	mux.HandleFunc("POST "+base+"/sign", s.guard(s.signRequest))
+	mux.HandleFunc("GET "+base+"/receipts", s.guard(s.readReceipts))
 	return mux
 }
 
