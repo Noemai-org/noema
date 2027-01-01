@@ -2,7 +2,7 @@
   "invitation_ref": "work.invitation:I1",
   "tenant_ref": "work.tenant:T1",
   "kind": "bound",
-  "customer_ref": "work.customer:C1",
+  "person_ref": "work.person:C1",
   "handle_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "state": "consumed",
   "created_at": "2026-12-31T12:00:00Z",

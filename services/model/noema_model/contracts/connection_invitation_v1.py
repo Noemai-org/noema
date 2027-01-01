@@ -32,7 +32,7 @@ class ConnectionInvitationV1(ContractModel):
     invitation_ref: CommonV3ResourceRef
     tenant_ref: CommonV3ResourceRef
     kind: ConnectionInvitationV1Kind
-    customer_ref: CommonV3ResourceRef | None = Field(default=None)
+    person_ref: CommonV3ResourceRef | None = Field(default=None)
     handle_digest: Annotated[str, StringConstraints(pattern='\\A[0-9a-f]{64}\\Z')]
     state: ConnectionInvitationV1State
     created_at: str
@@ -40,7 +40,7 @@ class ConnectionInvitationV1(ContractModel):
     consumed_at: str | None = Field(default=None)
     consumed_by_connection_ref: CommonV3ResourceRef | None = Field(default=None)
     mismatch_count: Annotated[int, Field(ge=0)]
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['consumed_at', 'consumed_by_connection_ref', 'customer_ref'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['consumed_at', 'consumed_by_connection_ref', 'person_ref'])
 
 
 ConnectionInvitationV1.model_rebuild()

@@ -40,7 +40,7 @@ type ConnectionEventPayloadV1FailureReason string
 
 const (
 	ConnectionEventPayloadV1FailureReasonNoSingleRecord     ConnectionEventPayloadV1FailureReason = "no_single_record"
-	ConnectionEventPayloadV1FailureReasonWrongCustomer      ConnectionEventPayloadV1FailureReason = "wrong_customer"
+	ConnectionEventPayloadV1FailureReasonWrongPerson        ConnectionEventPayloadV1FailureReason = "wrong_person"
 	ConnectionEventPayloadV1FailureReasonAgentNotApproved   ConnectionEventPayloadV1FailureReason = "agent_not_approved"
 	ConnectionEventPayloadV1FailureReasonKeyAlreadyBound    ConnectionEventPayloadV1FailureReason = "key_already_bound"
 	ConnectionEventPayloadV1FailureReasonConsentVoided      ConnectionEventPayloadV1FailureReason = "consent_voided"
@@ -57,7 +57,7 @@ func (e *ConnectionEventPayloadV1FailureReason) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConnectionEventPayloadV1FailureReason: %w", err)
 	}
 	switch v := ConnectionEventPayloadV1FailureReason(s); v {
-	case ConnectionEventPayloadV1FailureReasonNoSingleRecord, ConnectionEventPayloadV1FailureReasonWrongCustomer, ConnectionEventPayloadV1FailureReasonAgentNotApproved, ConnectionEventPayloadV1FailureReasonKeyAlreadyBound, ConnectionEventPayloadV1FailureReasonConsentVoided, ConnectionEventPayloadV1FailureReasonInvitationUnusable, ConnectionEventPayloadV1FailureReasonRecordAppendFailed, ConnectionEventPayloadV1FailureReasonApprovalWithdrawn, ConnectionEventPayloadV1FailureReasonAgentNeverRedeemed, ConnectionEventPayloadV1FailureReasonBrowserClosed:
+	case ConnectionEventPayloadV1FailureReasonNoSingleRecord, ConnectionEventPayloadV1FailureReasonWrongPerson, ConnectionEventPayloadV1FailureReasonAgentNotApproved, ConnectionEventPayloadV1FailureReasonKeyAlreadyBound, ConnectionEventPayloadV1FailureReasonConsentVoided, ConnectionEventPayloadV1FailureReasonInvitationUnusable, ConnectionEventPayloadV1FailureReasonRecordAppendFailed, ConnectionEventPayloadV1FailureReasonApprovalWithdrawn, ConnectionEventPayloadV1FailureReasonAgentNeverRedeemed, ConnectionEventPayloadV1FailureReasonBrowserClosed:
 		*e = v
 		return nil
 	}

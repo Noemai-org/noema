@@ -29,15 +29,15 @@ func (e *ConnectionInvitationRequestV1Kind) UnmarshalJSON(b []byte) error {
 }
 
 // ConnectionInvitationRequestV1 is generated from connection-invitation-request.v1.json.
-// PGE-02 (REQ-PGE-003; design v3.4 section 8.3A item 2): the operator's body to create an invitation. Closed. `bound` names one customer record (`customer_ref` required); `open` names only the enterprise (`customer_ref`...
+// PGE-02 (REQ-PGE-003; design v3.4 section 8.3A item 2): the operator's body to create an invitation. Closed. `bound` names one person's record (`person_ref` required); `open` names only the enterprise (`person_ref` for...
 type ConnectionInvitationRequestV1 struct {
-	RequestId   CommonV3ClientRequestId           `json:"request_id"`
-	Kind        ConnectionInvitationRequestV1Kind `json:"kind"`
-	CustomerRef *CommonV3ResourceRef              `json:"customer_ref,omitempty"`
-	ExpiresAt   string                            `json:"expires_at"`
+	RequestId CommonV3ClientRequestId           `json:"request_id"`
+	Kind      ConnectionInvitationRequestV1Kind `json:"kind"`
+	PersonRef *CommonV3ResourceRef              `json:"person_ref,omitempty"`
+	ExpiresAt string                            `json:"expires_at"`
 }
 
-var ConnectionInvitationRequestV1Shape = objectShape{name: "ConnectionInvitationRequestV1", props: map[string]bool{"request_id": true, "kind": true, "customer_ref": true, "expires_at": true}, required: []string{"request_id", "kind", "expires_at"}, nonNull: map[string]bool{"request_id": true, "kind": true, "customer_ref": true, "expires_at": true}, closed: true}
+var ConnectionInvitationRequestV1Shape = objectShape{name: "ConnectionInvitationRequestV1", props: map[string]bool{"request_id": true, "kind": true, "person_ref": true, "expires_at": true}, required: []string{"request_id", "kind", "expires_at"}, nonNull: map[string]bool{"request_id": true, "kind": true, "person_ref": true, "expires_at": true}, closed: true}
 
 func (t *ConnectionInvitationRequestV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConnectionInvitationRequestV1Shape.check(b)

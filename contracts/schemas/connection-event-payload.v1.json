@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/connection-event-payload.v1.json",
   "title": "Connection event payload",
-  "description": "PGE-02 (REQ-PGE-003; design v3.4 sections 8.3C item 3 and 8.3D): the payload of a connection Record event. Closed. Creation, sign-in result, consent, completion, failure, revocation and key changes are each one `event`. The Record is appended first; if the append fails nothing is connected (PERD 32.4). `failure_reason` is a fixed label from this list and only on CONNECTION_FAILED; it never carries a rule, a limit or text the agent wrote, and the person sees the generic reply, not this. Registering these as Record event types is a record-event version change, a separate pull request.",
+  "description": "PGE-02 (REQ-PGE-003; design v3.4 sections 8.3C item 3 and 8.3D): the payload of a connection Record event. Closed. Creation, sign-in result, consent, completion, failure, revocation and key changes are each one `event`. The Record is appended first; if the append fails nothing is connected (PERD 32.4). `failure_reason` is a fixed label from this list and only on CONNECTION_FAILED; `after` is the fixed value `not_connected`, so no failure reads as connected. It never carries a rule, a limit or text the agent wrote, and the person sees the generic reply, not this. Registering these as Record event types is a record-event version change, a separate pull request.",
   "type": "object",
   "properties": {
     "event": {
@@ -45,7 +45,7 @@
     "failure_reason": {
       "enum": [
         "no_single_record",
-        "wrong_customer",
+        "wrong_person",
         "agent_not_approved",
         "key_already_bound",
         "consent_voided",
@@ -77,8 +77,14 @@
       },
       "then": {
         "required": [
-          "failure_reason"
-        ]
+          "failure_reason",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "const": "not_connected"
+          }
+        }
       },
       "else": {
         "not": {

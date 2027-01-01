@@ -27,7 +27,7 @@ class ConnectionEventPayloadV1FailureReason(StrEnum):
     """ConnectionEventPayloadV1FailureReason Source: connection-event-payload.v1.json#/properties/failure_reason"""
 
     NO_SINGLE_RECORD = 'no_single_record'
-    WRONG_CUSTOMER = 'wrong_customer'
+    WRONG_PERSON = 'wrong_person'
     AGENT_NOT_APPROVED = 'agent_not_approved'
     KEY_ALREADY_BOUND = 'key_already_bound'
     CONSENT_VOIDED = 'consent_voided'

@@ -17,14 +17,14 @@ class ConnectionInvitationRequestV1Kind(StrEnum):
 
 
 class ConnectionInvitationRequestV1(ContractModel):
-    """PGE-02 (REQ-PGE-003; design v3.4 section 8.3A item 2): the operator's body to create an invitation. Closed. `bound` names one customer record (`customer_ref` required); `open` names only the enterprise (`customer_ref`... Source: connection-invitation-request.v1.json"""
+    """PGE-02 (REQ-PGE-003; design v3.4 section 8.3A item 2): the operator's body to create an invitation. Closed. `bound` names one person's record (`person_ref` required); `open` names only the enterprise (`person_ref` for... Source: connection-invitation-request.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     request_id: CommonV3ClientRequestId
     kind: ConnectionInvitationRequestV1Kind
-    customer_ref: CommonV3ResourceRef | None = Field(default=None)
+    person_ref: CommonV3ResourceRef | None = Field(default=None)
     expires_at: str
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['customer_ref'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['person_ref'])
 
 
 ConnectionInvitationRequestV1.model_rebuild()

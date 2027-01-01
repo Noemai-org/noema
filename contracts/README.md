@@ -1169,7 +1169,7 @@ Five new contracts at major 1. They edit no existing schema; they stack on the f
 
 ## connection-invitation-request.v1, connection-invitation.v1, consent-binding.v1, agent-connection-record.v1 and connection-event-payload.v1: the v3.4 connect flow (PGE-02; REQ-PGE-003; design v3.4 sections 8.3A to 8.3D)
 
-- **connection-invitation-request.v1** is the operator's body. `bound` names one customer record; `open` names only the enterprise. No handle and no default expiry: the lifetime is a Founder value (design v3.4 section 15).
+- **connection-invitation-request.v1** is the operator's body. `bound` names one person's record; `open` names only the enterprise. No handle and no default expiry: the lifetime is a Founder value (design v3.4 section 15).
 - **connection-invitation.v1** stores the link's handle only as a SHA-256 digest. It is `consumed` only with the connection that consumed it, so a GET never spends it. Revoking after use does not disconnect the agent.
 - **consent-binding.v1** is what one consent is bound to: the agent's key thumbprint, deployment, person, enterprise, scopes and policy version, with the digest of them. Any change voids the consent.
 - **agent-connection-record.v1** is one row of Agents, Personal. There is no pairing code, ticket or user-code member. `incomplete` is an explicit unfinished state.

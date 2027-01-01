@@ -57,7 +57,7 @@ type ConnectionInvitationV1 struct {
 	InvitationRef           CommonV3ResourceRef         `json:"invitation_ref"`
 	TenantRef               CommonV3ResourceRef         `json:"tenant_ref"`
 	Kind                    ConnectionInvitationV1Kind  `json:"kind"`
-	CustomerRef             *CommonV3ResourceRef        `json:"customer_ref,omitempty"`
+	PersonRef               *CommonV3ResourceRef        `json:"person_ref,omitempty"`
 	HandleDigest            string                      `json:"handle_digest"`
 	State                   ConnectionInvitationV1State `json:"state"`
 	CreatedAt               string                      `json:"created_at"`
@@ -67,7 +67,7 @@ type ConnectionInvitationV1 struct {
 	MismatchCount           int64                       `json:"mismatch_count"`
 }
 
-var ConnectionInvitationV1Shape = objectShape{name: "ConnectionInvitationV1", props: map[string]bool{"invitation_ref": true, "tenant_ref": true, "kind": true, "customer_ref": true, "handle_digest": true, "state": true, "created_at": true, "expires_at": true, "consumed_at": true, "consumed_by_connection_ref": true, "mismatch_count": true}, required: []string{"invitation_ref", "tenant_ref", "kind", "handle_digest", "state", "created_at", "expires_at", "mismatch_count"}, nonNull: map[string]bool{"invitation_ref": true, "tenant_ref": true, "kind": true, "customer_ref": true, "handle_digest": true, "state": true, "created_at": true, "expires_at": true, "consumed_at": true, "consumed_by_connection_ref": true, "mismatch_count": true}, closed: true}
+var ConnectionInvitationV1Shape = objectShape{name: "ConnectionInvitationV1", props: map[string]bool{"invitation_ref": true, "tenant_ref": true, "kind": true, "person_ref": true, "handle_digest": true, "state": true, "created_at": true, "expires_at": true, "consumed_at": true, "consumed_by_connection_ref": true, "mismatch_count": true}, required: []string{"invitation_ref", "tenant_ref", "kind", "handle_digest", "state", "created_at", "expires_at", "mismatch_count"}, nonNull: map[string]bool{"invitation_ref": true, "tenant_ref": true, "kind": true, "person_ref": true, "handle_digest": true, "state": true, "created_at": true, "expires_at": true, "consumed_at": true, "consumed_by_connection_ref": true, "mismatch_count": true}, closed: true}
 
 func (t *ConnectionInvitationV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConnectionInvitationV1Shape.check(b)

@@ -71,3 +71,10 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 - Exact next step: the adapter interface (one Noema interface; the Poppy library behind `adapters/`), then the invitation store and migration, then the routes.
 - Open questions (owner): A2305 confirm or amend (Steward); the Founder values table (HO to post); one [OPEN] each for an OAuth library, a JWT library, DPoP and client-metadata checks.
 - Do not touch: Trust, Execution, Outcome imports of the adapter.
+
+# Session 2027-01-01 · PGE-02 (review fixes on the contracts)
+
+- The `neutrality-guard` (INV-14, A1051) failed on the first head: the word "customer" in two new schemas. Renamed to `person_ref` and "the person's record" in the five schemas and their fixtures; the guard now reports no count above baseline.
+- `connection-event-payload.v1`: a failed event now carries `after: not_connected` (a `const`), so no failure reads as connected; the fixture that said `connected` is now an invalid fixture (`failed_but_says_connected`, keyword `const`), seen failing first.
+- Finding for the Steward: `fresh-sign-in-proof.v1` has an `origin` enum of `console`, `developer`, `website`; it has no person origin, so a Principal's-page resume proof cannot be issued with the right origin until ACC-01 adds one. [OPEN] entry to follow; nothing here invents a value.
+- CONFLICT block on A2305 is in the PR body.

@@ -1,7 +1,7 @@
 {
   "connection_ref": "work.connection:C1",
   "tenant_ref": "work.tenant:T1",
-  "person_ref": "work.customer:C1",
+  "person_ref": "work.person:C1",
   "publisher_ref": "work.publisher:P1",
   "deployment_ref": "work.deployment:D1",
   "agent_key_thumbprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
