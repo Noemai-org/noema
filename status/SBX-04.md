@@ -62,3 +62,9 @@ Still not done (NEEDS): the Compose `sandbox` profile service that runs the job 
 
 ## Compose: the core's folder and CI (1 Jan 2027)
 The overlay now also adds to `core`, and only this: the `attack_jobs` volume at `/run/attack` (read-write, same owner 65532), a wait for `attack-jobs-init`, and the six sandbox settings (`NOEMA_SANDBOX_*`), each `${…:?}` with no default except the fixed folder path. `netcheck/sandbox_attack_job.py` pins that delta (12 more mutants, 52 in all, each caught). The `compose` workflow runs `test_sandbox_attack_job.py` (a test in the file fails if the workflow stops running it). `docker compose -f docker-compose.yml -f sandbox-attack-job.yml --profile dev --profile sandbox config` resolves the merged file and refuses it without the settings. Still NOT run in containers (no daemon here).
+
+## Container evidence (1 Jan 2027, Docker daemon started in this session; stands per the Architect's ruling)
+- noema#2076: the real `ui` image build with `npm run build:app` succeeds and serves `50x.html app.js index.html tokens.css`; the same Dockerfile with `npm run build` fails with `TS5058 developer/tsconfig.json does not exist`.
+- Compose init step: failed with EPERM (chown before chmod of the folder with only CAP_CHOWN); fixed test first (red `SBX-04: red: the init step must set the folder's mode…`, green after). Folder and subfolders come out 65532:65532 0700; 65532 writes on a read-only root, no network, all capabilities dropped.
+- Attack job on `edge_net` with the eight stack values and a read-only sessions file: its only network is `edge_net`; a connect to a public address failed; the sessions file is read-only; with no core running a request got eight UNOBSERVABLE and no pass.
+- NOT run locally: the full core suite (CI runs it). A partial local run showed `pgsodium` schema errors in `adapters/exposure_e2e` and `outcome_e2e`; nothing is claimed from it.

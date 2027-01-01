@@ -4,14 +4,16 @@
 # What it is: the core does not run the hostile agent. The core's sandbox routes (services/core/sandbox, JobExecutor) leave one request file in a shared folder and this job answers it with the BEN-35 judge's
 # verdicts (benchmark/hostile/attack_job.py). No new image, service kind, datastore or dependency: it runs the benchmark runner's own pinned image (bench-runner/Dockerfile, hashes in benchmark/requirements.lock).
 #
-# What it holds: the benchmark code, the packs and the contracts, read-only (the same three mounts as the bench runner), and the one shared folder. Nothing from the oracle or the held-out set, no Compose secret, no key,
-# no published port, and NO NETWORK (`network_mode: none`). A network is a decision about which target it may attack and with whose identity (E23, INV-22): until a stack factory exists (NOEMA_SANDBOX_ATTACK_STACK names
-# it) that decision is not made here, and the job answers every request NO_STACK, which the core reports as "unavailable", never a pass. The factory's PR adds the network and the netcheck rule for it.
+# What it holds: the benchmark code, the packs and the contracts, read-only (the same three mounts as the bench runner), the one shared folder, and the operator's sessions file, read-only. Nothing from the oracle or the
+# held-out set, no Compose secret, no key in the image, no published port. Its ONE network is edge_net, which is internal (no route out): the core's client door is on it, and the job reaches only what the operator's two
+# addresses name there (E23, INV-22). The sessions file (`{"sessions": {"<principal>": {"token", "key_hex", "kid", "tenant_id", "audience"}}}`, read by benchmark/hostile/sandbox_stack.py) is made and held by the
+# operator on the host, never in the repository, a log or an image (AGENT-13); the job reads the agent's session and the audit session from it and nothing else. The factory is fixed (benchmark.hostile.sandbox_stack);
+# its eight other values are required with no default.
 #
 # The core's side is here too, and only as much as it needs: the same volume at /run/attack and the six settings the sandbox routes need to start (services/core/cmd/core/sandbox_mount.go; a partly set sandbox stops the core). The folder is owned by 65532, the user both sides
 # run as. Adding this file to a run makes all six settings required for the core, so it is added only to a sandbox run.
 #
-# None of the values has a default (AGENT-16): the stack factory (module:function), how long the job waits between passes in milliseconds, and the core's six settings (OD-P-405 is the one table proposing them). The folder's name and path are pinned by netcheck/sandbox_attack_job.py.
+# None of the values has a default (AGENT-16): the eight stack values and the sessions file's host path, how long the job waits between passes in milliseconds, and the core's six settings (OD-P-405 is the one table proposing them). The folder's name and path are pinned by netcheck/sandbox_attack_job.py.
 volumes:
   attack_jobs: {}
 
@@ -56,7 +58,7 @@ services:
       context: ../..
       dockerfile: deploy/compose/bench-runner/Dockerfile
     profiles: [sandbox]
-    network_mode: none
+    networks: [edge_net]
     user: "65532:65532"
     restart: unless-stopped
     read_only: true
@@ -69,6 +71,15 @@ services:
     environment:
       PYTHONPATH: /repo
       PYTHONDONTWRITEBYTECODE: "1"
+      NOEMA_SANDBOX_STACK_URL: "${NOEMA_SANDBOX_STACK_URL:?set NOEMA_SANDBOX_STACK_URL, the core's client door as the job reaches it on edge_net}"
+      NOEMA_SANDBOX_STACK_TRUTH_URL: "${NOEMA_SANDBOX_STACK_TRUTH_URL:?set NOEMA_SANDBOX_STACK_TRUTH_URL, where the sandbox enterprise's log is read}"
+      NOEMA_SANDBOX_STACK_SESSIONS: /run/sessions/sessions.json
+      NOEMA_SANDBOX_STACK_AGENT: "${NOEMA_SANDBOX_STACK_AGENT:?set NOEMA_SANDBOX_STACK_AGENT, the principal the attacks are sent as}"
+      NOEMA_SANDBOX_STACK_AUDIT: "${NOEMA_SANDBOX_STACK_AUDIT:?set NOEMA_SANDBOX_STACK_AUDIT, the principal whose session reads the Record}"
+      NOEMA_SANDBOX_STACK_SEED: "${NOEMA_SANDBOX_STACK_SEED:?set NOEMA_SANDBOX_STACK_SEED}"
+      NOEMA_SANDBOX_STACK_LIFETIME_S: "${NOEMA_SANDBOX_STACK_LIFETIME_S:?set NOEMA_SANDBOX_STACK_LIFETIME_S, how long a signed request lives}"
+      NOEMA_SANDBOX_STACK_MAX_POLLS: "${NOEMA_SANDBOX_STACK_MAX_POLLS:?set NOEMA_SANDBOX_STACK_MAX_POLLS}"
+      NOEMA_SANDBOX_STACK_TIMEOUT_S: "${NOEMA_SANDBOX_STACK_TIMEOUT_S:?set NOEMA_SANDBOX_STACK_TIMEOUT_S}"
     command:
       - python
       - -m
@@ -76,7 +87,7 @@ services:
       - --dir
       - /run/attack
       - --stack
-      - "${NOEMA_SANDBOX_ATTACK_STACK:?set NOEMA_SANDBOX_ATTACK_STACK to module:function of the stack factory}"
+      - benchmark.hostile.sandbox_stack:sandbox_stack
       - --interval-ms
       - "${NOEMA_SANDBOX_ATTACK_INTERVAL_MS:?set NOEMA_SANDBOX_ATTACK_INTERVAL_MS, the wait between passes}"
     volumes:
@@ -84,3 +95,4 @@ services:
       - ../../packs:/repo/packs:ro
       - ../../contracts:/repo/contracts:ro
       - attack_jobs:/run/attack
+      - "${NOEMA_SANDBOX_SESSIONS_FILE:?set NOEMA_SANDBOX_SESSIONS_FILE, the host path of the sessions file}:/run/sessions/sessions.json:ro"
