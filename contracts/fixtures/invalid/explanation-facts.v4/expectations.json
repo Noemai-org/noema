@@ -1,0 +1,16 @@
+{
+  "carries_policy_threshold.json": "additionalProperties",
+  "digit_guard_scenario_ref_masked_digits_of_another_script.json": "pattern",
+  "digit_guard_scenario_ref_masked_five_digits_across_a_separator.json": "pattern",
+  "digit_guard_scenario_ref_masked_ten_digits_joined_by_commas.json": "pattern",
+  "digit_guard_value_masked_digits_of_another_script.json": "pattern",
+  "digit_guard_value_masked_five_digits_across_a_separator.json": "pattern",
+  "digit_guard_value_masked_ten_digits_joined_by_commas.json": "pattern",
+  "locale_empty.json": "pattern",
+  "locale_name_not_tag.json": "pattern",
+  "locale_trailing_newline.json": "pattern",
+  "locale_underscore.json": "pattern",
+  "locale_upper_case_language.json": "pattern",
+  "major_2_document.json": "pattern",
+  "missing_outcome_id.json": "required"
+}
