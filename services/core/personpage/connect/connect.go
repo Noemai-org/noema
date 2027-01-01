@@ -139,7 +139,7 @@ type Consent struct {
 	Device                  bool
 	ShowAgentBeforeApproval bool
 	InvitationDigest        string
-	subject                 string
+	Subject                 string
 	At                      time.Time
 }
 
@@ -330,7 +330,7 @@ func (f *Flow) Begin(ctx context.Context, r Request, now time.Time) (Consent, er
 		return Consent{}, f.fail(ctx, r.Tenant, r.Subject, r.Invitation, reason, r.Device, now)
 	}
 	o := offered(r.Offer, f.p.Ceilings(r.Tenant))
-	c := Consent{Person: person, Tenant: r.Tenant, Agent: r.Agent, Entry: r.Entry, Offered: o, PolicyVersion: r.PolicyVersion, Binding: bind(r.Agent, person, r.Tenant, o, r.PolicyVersion), Device: r.Device, ShowAgentBeforeApproval: r.Device, subject: r.Subject, At: now}
+	c := Consent{Person: person, Tenant: r.Tenant, Agent: r.Agent, Entry: r.Entry, Offered: o, PolicyVersion: r.PolicyVersion, Binding: bind(r.Agent, person, r.Tenant, o, r.PolicyVersion), Device: r.Device, ShowAgentBeforeApproval: r.Device, Subject: r.Subject, At: now}
 	if r.Invitation != "" {
 		c.InvitationDigest = Digest(r.Invitation)
 	}
@@ -347,7 +347,7 @@ func (f *Flow) Complete(ctx context.Context, c Consent, choice connection.Choice
 		return connection.Connection{}, errors.Join(ErrConsentVoided, f.fail(ctx, c.Tenant, c.Person, c.InvitationDigest, ReasonConsentVoided, c.Device, now))
 	}
 	r := Request{Tenant: c.Tenant, Entry: c.Entry, Agent: c.Agent, Device: c.Device, PolicyVersion: c.PolicyVersion}
-	r.Subject = c.subject
+	r.Subject = c.Subject
 	person, reason, err := f.check(ctx, r, c.InvitationDigest, now)
 	if err != nil {
 		if reason == "" {
