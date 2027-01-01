@@ -1,0 +1,9 @@
+{
+  "metric_id": "dash.missed_deadlines",
+  "name": "Missed deadlines",
+  "status": "NO_DATA",
+  "value": null,
+  "text": "0",
+  "why": null,
+  "opens": null
+}

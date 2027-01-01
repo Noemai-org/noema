@@ -99,6 +99,7 @@ type wtWorld struct {
 	runner *wtRunner
 	failed *fupFailures
 	puller *noticePuller
+	ahead  bool // the decision of a failed evaluation may stand while the move to ESCALATING could not be kept (A2315)
 }
 
 func newWtWorld(t *testing.T) *wtWorld {
