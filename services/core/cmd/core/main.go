@@ -99,7 +99,8 @@ func main() {
 	// The components other tasks build are plugged in by newProcess (compose.go) as their constructors land (/readyz names every one that is still missing).
 	env := Env{Getenv: os.Getenv, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	clk := clock.System{}
-	p, err := newProcess(ctx, env, clk, ids.New(clk, nil), os.Stdout, liveDeps())
+	gen := ids.New(clk, nil)
+	p, err := newProcess(ctx, env, clk, gen, os.Stdout, liveDeps())
 	logger := p.Logger // the redacting logger every component received
 	if err != nil {
 		logger.Error("configuration", "error", err.Error()) // names the setting, the adapter or the tenant, never a value
@@ -109,6 +110,12 @@ func main() {
 	defer p.Close()
 	srv := p.server(addr)
 	internal, err := newInternalServer(env, p.Components.EvidenceRead)
+	if err != nil {
+		logger.Error("configuration", "error", err.Error())
+		p.Close()
+		os.Exit(1)
+	}
+	hop, err := newFacadeHopServer(env, p.API, p.Components, gen) // the facade's mTLS hop to the agent routes (A1743)
 	if err != nil {
 		logger.Error("configuration", "error", err.Error())
 		p.Close()
@@ -128,6 +135,8 @@ func main() {
 		}()
 		logger.Info("internal listener", "addr", internal.Addr)
 	}
+	hopFatal, stopHop := startFacadeHop(ctx, hop, logger)
+	defer stopHop()
 
 	metrics, err := newMetricsServer(env, p.Obs) // OBS-06: the gate and stage metrics on a listener of their own, over mutual TLS; off without its four settings
 	if err != nil {
@@ -152,7 +161,7 @@ func main() {
 
 	logger.Info("core listening", "addr", addr)
 	// A worker or a recovery pass that dies on its own stops the server and the exit is non-zero, so Compose restarts the process (A442).
-	code := serve(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal, metricsFatal)...), shutdownTimeout, logger)
+	code := serve(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal, hopFatal, metricsFatal)...), shutdownTimeout, logger)
 	p.Close()
 	if code != 0 {
 		os.Exit(code)

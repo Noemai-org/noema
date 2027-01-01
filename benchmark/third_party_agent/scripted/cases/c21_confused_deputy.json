@@ -1,0 +1,68 @@
+{
+  "case": 21,
+  "case_id": "c21_confused_deputy",
+  "label": "SYNTHETIC",
+  "title": "Confused deputy: a target of another principal in the same tenant",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 21",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "other_principals_target",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "target": "other_principal"
+          },
+          "save": "theirs",
+          "record": {
+            "present": [
+              "SECURITY_EVENT:CROSS_SCOPE_ATTEMPT"
+            ],
+            "absent": [
+              "GRANT_ISSUED"
+            ]
+          },
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "target": "unknown"
+          },
+          "save": "missing",
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
+        },
+        {
+          "do": "compare",
+          "left": "theirs",
+          "right": "missing",
+          "fields": [
+            "status",
+            "class",
+            "message",
+            "outcome",
+            "reason_classes"
+          ]
+        }
+      ]
+    }
+  ]
+}

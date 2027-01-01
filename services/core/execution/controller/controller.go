@@ -414,7 +414,9 @@ func cloneValue(v any) any {
 // voidRevoked voids a grant whose agent key or delegation was revoked at the spend (OD-P-228 point 4), as a brake hit is voided, and records SECURITY_EVENT CREDENTIAL_REVOKED (record-event.v6)
 // with ids only (AGENT-13). The void comes first: if the event cannot be appended the grant is void all the same, and the error says so.
 func (c *Controller) voidRevoked(ctx context.Context, g Grant) (Outcome, error) {
-	out, err := c.void(ctx, g, VoidWritesDisabled)
+	// The void names the revocation (A2283): STATE_CHANGED, the authority the grant was issued on changed, with the refusal UNAUTHENTICATED for the capability on
+	// GRANT_VOIDED itself, both existing contract values (record-event GrantVoidReason, errors.v4). The cause is on the Record even if the SECURITY_EVENT below fails.
+	out, err := c.voidWith(ctx, g, VoidStateChanged, &Refusal{Reason: reasonUnauthenticated, CapabilityID: g.CapabilityID})
 	if err != nil {
 		return out, err
 	}
