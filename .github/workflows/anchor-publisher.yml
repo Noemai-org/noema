@@ -1,6 +1,6 @@
 # REC-07, SEC-16 (REQ-AUD-007, REQ-AUD-005, REQ-OPS-003; INV-11; the Founder's order of 30 Dec 2026, F): the anchor publisher, a scheduled job in the Environment `anchor-store`
 # (main-only deployments, the Founder as required reviewer). It builds `record-anchor` (services/core/cmd/record-anchor), verifies the Record against every stored anchor (`verify`),
-# then anchors every tenant's head (`publish-once`, Founder ruling of 1 Jan 2027: check before writing) and prints each tenant's status (`status`). No new network path from deploy/ is added; the job reaches the Record's database and the
+# then anchors every tenant's head (`publish-once`, Founder rulings of 1 Jan 2027: check before writing, except that the first anchor is published first when a listing shows zero) and prints each tenant's status (`status`). No new network path from deploy/ is added; the job reaches the Record's database and the
 # anchor store with the Environment's own fields, and nothing else.
 #
 # Every value is a field of the Environment: none is written here and none has a default (AGENT-16). A missing field stops the run with exit 2 naming the field, which reads as "not
@@ -11,7 +11,7 @@ on:
   schedule:
     - cron: '23 * * * *'
 concurrency:
-  group: anchor-publisher
+  group: anchor-publisher-${{ github.run_id }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -84,6 +84,29 @@ jobs:
               with open(os.path.join(d, name), "w", encoding="utf-8") as f:
                   json.dump(doc, f)
           PY
+      - name: List the store's anchors (the first publish is decided by this count alone)
+        id: listing
+        env:
+          NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
+          NOEMA_ANCHOR_VERIFIER_FILE: ${{ runner.temp }}/anchor-settings/verifier.json
+          NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S: ${{ vars.ANCHOR_RUN_TIMEOUT_S }}
+        run: |
+          set -euo pipefail
+          line="$("$RUNNER_TEMP/record-anchor" store-count)"
+          n="$(printf '%s\n' "$line" | sed -n 's/.*"anchors":\([0-9][0-9]*\).*/\1/p')"
+          test -n "$n"
+          echo "anchors=$n" >> "$GITHUB_OUTPUT"
+      - name: Publish the first anchor (only when the listing shows zero)
+        if: steps.listing.outputs.anchors == '0'
+        env:
+          NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
+          NOEMA_ANCHOR_WRITER_FILE: ${{ runner.temp }}/anchor-settings/writer.json
+          NOEMA_ANCHOR_LIMITS_FILE: ${{ github.workspace }}/packs/fintech/limits/anchor_limits.json
+          NOEMA_ANCHOR_PACK_ID: ${{ vars.ANCHOR_PACK_ID }}
+          NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S: ${{ vars.ANCHOR_RUN_TIMEOUT_S }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/record-anchor" publish-once
       - name: Verify the Record against every stored anchor
         env:
           NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
@@ -93,7 +116,8 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/record-anchor" verify
-      - name: Publish one anchor of every tenant's head
+      - name: Publish one anchor of every tenant's head (after verify)
+        if: steps.listing.outputs.anchors != '0'
         env:
           NOEMA_RECORD_ANCHOR_DSN_FILE: ${{ runner.temp }}/anchor-settings/record.dsn
           NOEMA_ANCHOR_WRITER_FILE: ${{ runner.temp }}/anchor-settings/writer.json

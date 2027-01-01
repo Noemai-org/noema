@@ -60,3 +60,7 @@ A file that is absent, empty, not the document, or missing a value is a refusal 
 ## Works with
 
 [`record/anchor`](../../record/anchor/README.md), [`record/verify`](../../record/verify/README.md), [`record/anchorstatus`](../../record/anchorstatus/README.md), [`cmd/record-verify`](../record-verify/README.md) (the chain-only job, unchanged), migration `0199_record_verification_result.sql` (placeholder number).
+
+## store-count (ruling 5 of 1 Jan 2027)
+
+`record-anchor store-count` lists every tenant's anchors with the verifier's read-only identity and prints one line, `RECORD_ANCHOR_STORE_LISTING` with `anchors` and `tenants`. It exits 0 only when the store was read; a store that could not be read, or no tenant to list, prints no count and exits 2, so "zero" is never said of a store that was not read. The anchor-publisher workflow publishes the first anchor before `verify` only when this count is 0; otherwise it verifies first and publishes after. `verify`'s exit code is never masked.

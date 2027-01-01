@@ -110,6 +110,26 @@ class TheAnchorPublisherWorkflow(unittest.TestCase):
         self.assertRegex(run["run"], r"GITHUB_OUTPUT")
         self.assertNotIn("continue-on-error", run)
 
+    def test_the_listing_step_script_outputs_the_count_for_an_empty_store_a_populated_one_and_fails_for_an_unreadable_one(self) -> None:
+        """Runs the step's own script with a stand-in `record-anchor`, in the three cases (ruling 5: test both the empty and the populated store). SYNTHETIC."""
+        import os
+        import subprocess
+        import tempfile
+        script = STEPS[next(i for i, s in enumerate(STEPS) if "store-count" in s.get("run", ""))]["run"]
+        cases = (('echo \'{"msg":"RECORD_ANCHOR_STORE_LISTING","anchors":0,"tenants":2}\'', 0, "anchors=0"),
+                 ('echo \'{"msg":"RECORD_ANCHOR_STORE_LISTING","anchors":7,"tenants":2}\'', 0, "anchors=7"),
+                 ("exit 2", 2, None), ("echo nothing-parsable", 1, None))
+        for body, want_code, want_output in cases:
+            with tempfile.TemporaryDirectory() as d:
+                exe = pathlib.Path(d) / "record-anchor"
+                exe.write_text("#!/bin/sh\n" + body + "\n")
+                exe.chmod(0o755)
+                out = pathlib.Path(d) / "out"
+                out.write_text("")
+                done = subprocess.run(["bash", "-c", script], env={"PATH": os.environ["PATH"], "RUNNER_TEMP": d, "GITHUB_OUTPUT": str(out)}, capture_output=True, text=True, check=False)
+                self.assertEqual(done.returncode != 0, want_code != 0, (body, done.returncode, done.stderr))
+                self.assertEqual(out.read_text().strip(), want_output or "", body)
+
     def test_verifys_exit_code_is_never_masked_and_it_runs_in_both_cases(self) -> None:
         verify = STEPS[index_of(" verify")]
         self.assertNotIn("if", verify, "verify runs whether the store was empty or not")
