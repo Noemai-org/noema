@@ -25,8 +25,9 @@ class Overlay(unittest.TestCase):
         self.assertEqual(self.rule.problems(self.config), [])
 
     def test_it_is_in_the_sandbox_profile_only_and_no_other_file_starts_it(self) -> None:
-        for s in self.config["services"].values():
-            self.assertEqual(s["profiles"], ["sandbox"])
+        for name, s in self.config["services"].items():
+            if name != "core":  # the core is in no sandbox profile of its own: the overlay only adds the folder and the six settings to it
+                self.assertEqual(s["profiles"], ["sandbox"])
         for path in sorted(COMPOSE.rglob("*.yml")):
             if path.name != OVERLAY:
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"attack-job|attack_jobs", path.name)
@@ -42,6 +43,17 @@ class Overlay(unittest.TestCase):
         text = (COMPOSE / OVERLAY).read_text(encoding="utf-8")
         for var in re.findall(r"\$\{(NOEMA_SANDBOX_[A-Z_]+)[^}]*\}", text):
             self.assertRegex(text, rf"\$\{{{var}:\?")
+
+    def test_the_core_gets_the_folder_and_the_six_settings_and_nothing_else(self) -> None:
+        core = self.config["services"]["core"]
+        self.assertEqual(set(core), {"environment", "volumes", "depends_on"})
+        self.assertEqual(core["volumes"], ["attack_jobs:/run/attack"])
+        self.assertEqual(sorted(core["environment"]), sorted(["NOEMA_SANDBOX_OPEN_SIGNUP", "NOEMA_SANDBOX_READINESS_TTL", "NOEMA_SANDBOX_MAX_BODY_BYTES", "NOEMA_SANDBOX_ATTACK_DIR", "NOEMA_SANDBOX_ATTACK_TIMEOUT", "NOEMA_SANDBOX_ATTACK_POLL"]))
+        self.assertEqual(core["depends_on"], {"attack-jobs-init": {"condition": "service_completed_successfully"}})
+
+    def test_ci_runs_this_test(self) -> None:
+        text = (COMPOSE.parents[1] / ".github" / "workflows" / "compose.yml").read_text(encoding="utf-8")
+        self.assertIn("python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py", text)
 
     def test_each_way_it_can_be_wrong_is_found(self) -> None:
         self.assertGreaterEqual(len(self.rule.MUTANTS), 20)
