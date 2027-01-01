@@ -204,7 +204,7 @@ func TestABoundInvitationOpenedByAnotherSignedInPersonIsRefusedAndAlertsAfterARe
 	ra := req("sub-a", agent("k1"))
 	ra.Entry, ra.Invitation = connect.EntryBoundInvitation, "h1"
 	if _, err := fl.Begin(context.Background(), ra, t0); err != nil {
-		t.Fatalf("the rightful customer was locked out: %v", err)
+		t.Fatalf("the rightful person was locked out: %v", err)
 	}
 }
 
