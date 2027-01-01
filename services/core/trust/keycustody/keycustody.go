@@ -49,7 +49,7 @@ type Inputs struct {
 	ActiveKeyCreated map[string]time.Time
 	// RotationInterval is the longest an active key may be in force (the Founder's value; at least quarterly in SoT §47.4). Zero is a refusal.
 	RotationInterval time.Duration
-	// RotationAlertAfter is how long an active key may be in force before a rotation is due (the Founder's value, the approved 60 days in the bench configuration; configuration, no default). A key older than
+	// RotationAlertAfter is how long an active key may be in force before a rotation is due (the Founder's value, the approved value in the bench configuration; configuration, no default). A key older than
 	// this and not older than RotationInterval (the hard ceiling) raises an alert and holds GOVERNED. Zero means no alert is configured: none is raised and none is guessed.
 	RotationAlertAfter time.Duration
 	// NewestAnchor is when the newest stored anchor of the tenant's chain head was made; AnchorFound is false when there is none; AnchorUnreadable is true when the status could not be read.
