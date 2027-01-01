@@ -46,7 +46,7 @@ services:
     command:
       - python
       - -c
-      - "import os; [(os.makedirs(f'/run/attack/{d}', mode=0o700, exist_ok=True), os.chown(f'/run/attack/{d}', 65532, 65532)) for d in ('requests', 'results', 'rejected')]; os.chown('/run/attack', 65532, 65532); os.chmod('/run/attack', 0o700)"
+      - "import os; [(os.makedirs(f'/run/attack/{d}', mode=0o700, exist_ok=True), os.chown(f'/run/attack/{d}', 65532, 65532)) for d in ('requests', 'results', 'rejected')]; os.chmod('/run/attack', 0o700); os.chown('/run/attack', 65532, 65532)"
     volumes:
       - attack_jobs:/run/attack
 
