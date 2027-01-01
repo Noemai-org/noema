@@ -211,9 +211,9 @@ func (h *handler) sendBrakeResult(w http.ResponseWriter, kind operatoraction.Kin
 		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": string(kind), "result": "REFUSED", "text": "Nothing changed.", "refused": map[string]any{"code": code, "text": refusalText(code)}}, &contracts.ConsoleActionResultV1{})
 		return
 	}
-	text := "Noema is stopped. Nothing new is sent until a person releases it."
+	text := "Decurrent is stopped. Nothing new is sent until a person releases it."
 	if kind == operatoraction.BrakeClear {
-		text = "Noema is released. Nothing that was held is sent again by this."
+		text = "Decurrent is released. Nothing that was held is sent again by this."
 	}
 	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": string(kind), "result": "APPLIED", "text": text, "refused": nil}, &contracts.ConsoleActionResultV1{})
 }
@@ -281,7 +281,7 @@ func (h *handler) answerable(ctx context.Context, id string) (code string, bound
 
 // approvalRefusals are the words of each way the core can refuse an answer. None names a code, a person or a check.
 var approvalRefusals = map[string]string{
-	"NOT_ELIGIBLE":      "Noema did not accept this answer. You may not answer this request, or the approval evidence it needs is missing.",
+	"NOT_ELIGIBLE":      "Decurrent did not accept this answer. You may not answer this request, or the approval evidence it needs is missing.",
 	"ANSWERED_BEFORE":   "This request was answered before. Nothing was changed.",
 	"REQUEST_EXPIRED":   "This request expired before it was answered. Nothing was changed.",
 	"NOT_WAITING":       "This request is not waiting for an answer. Nothing was changed.",
@@ -299,5 +299,5 @@ func (h *handler) sendApprovalResult(w http.ResponseWriter, a coreclient.Answer)
 		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "approval.answer", "result": "REFUSED", "text": "Not recorded.", "refused": map[string]any{"code": code, "text": text}}, &contracts.ConsoleActionResultV1{})
 		return
 	}
-	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "approval.answer", "result": "APPLIED", "text": "Your answer was recorded. Noema checks again before anything is sent.", "refused": nil}, &contracts.ConsoleActionResultV1{})
+	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "approval.answer", "result": "APPLIED", "text": "Your answer was recorded. Decurrent checks again before anything is sent.", "refused": nil}, &contracts.ConsoleActionResultV1{})
 }

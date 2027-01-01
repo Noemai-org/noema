@@ -46,7 +46,7 @@ export function useReturn(f: typeof fetch, csrf: string, ready: boolean, onDone:
     ran.current = true;
     window.history.replaceState(null, "", window.location.pathname);
     if (r.state === "failed") { setOutcome({ kind: "failed" }); return; }
-    setOutcome({ kind: "working", text: "Confirming with Noema" });
+    setOutcome({ kind: "working", text: "Confirming with Decurrent" });
     void confirmAction(f, csrf).then((res) => {
       if (res.status === "ok") {
         const t = resultText(res.value);
@@ -89,11 +89,11 @@ export function StopControl({ f, csrf, on, actions }: { f: typeof fetch; csrf: s
     });
   }, [f, csrf, kind]);
   if (!may) return on ? h("p", { className: "console-note" }, "Only a person with permission can release the stop.") : null;
-  const label = on ? "Release Noema" : "Stop Noema";
+  const label = on ? "Release Decurrent" : "Stop Decurrent";
   const note: ReactNode =
     step.kind === "ask" ? h("div", { className: "console-confirm", role: "group", "aria-label": label },
-      h("p", null, on ? "Release Noema for this tenant? You will be asked to sign in again. Releasing sends nothing that was held: that needs a new decision." : "Stop Noema for this tenant? Nothing new is sent until a person releases it. A stop does not need a fresh sign-in."),
-      h("button", { type: "button", ref: confirmRef, className: on ? "console-button" : "console-button console-button-danger", onClick: go }, on ? "Yes, release Noema" : "Yes, stop Noema"),
+      h("p", null, on ? "Release Decurrent for this tenant? You will be asked to sign in again. Releasing sends nothing that was held: that needs a new decision." : "Stop Decurrent for this tenant? Nothing new is sent until a person releases it. A stop does not need a fresh sign-in."),
+      h("button", { type: "button", ref: confirmRef, className: on ? "console-button" : "console-button console-button-danger", onClick: go }, on ? "Yes, release Decurrent" : "Yes, stop Decurrent"),
       h("button", { type: "button", onClick: () => setStep({ kind: "idle" }) }, "Cancel")) :
     step.kind === "going" ? h("p", { role: "status" }, "Going to your sign-in") :
     step.kind === "refused" ? h("p", { role: "alert" }, `Not done. ${step.text}`) :

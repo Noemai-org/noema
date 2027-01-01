@@ -131,7 +131,7 @@
   "resolution": {
     "verified_resolution_rate": {
       "metric_id": "ana.verified_resolution_rate",
-      "name": "Verified resolution rate",
+      "name": "Verified completion rate",
       "status": "NO_SOURCE",
       "numerator": null,
       "denominator": null,

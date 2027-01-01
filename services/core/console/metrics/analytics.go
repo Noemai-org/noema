@@ -158,7 +158,7 @@ func Analytics(in AnalyticsIn) obj {
 	}
 	handedOff = int64(len(corr))
 	resolution := obj{
-		"verified_resolution_rate": rateNoSource("ana.verified_resolution_rate", "Verified resolution rate", whyNeedsWrite),
+		"verified_resolution_rate": rateNoSource("ana.verified_resolution_rate", "Verified completion rate", whyNeedsWrite),
 		"handoff_rate":             rateNoSource("ana.handoff_rate", "Handoff rate", whyNeedsWrite),
 		"refusal_rate":             rateNoSource("ana.refusal_rate", "Refusal rate", whyNeedsWrite),
 		"unknown_rate":             rateNoSource("ana.unknown_rate", "Unknown-outcome rate", whyNeedsWrite),

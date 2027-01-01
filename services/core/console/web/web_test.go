@@ -339,7 +339,7 @@ func TestOnlyTheBundleAndTheScreenPathsAreServedWithoutASession(t *testing.T) {
 	if res := b.get("/tokens.css"); !strings.Contains(res.Header.Get("Content-Type"), "text/css") {
 		t.Errorf("tokens.css: %s", res.Header.Get("Content-Type"))
 	}
-	if res := b.get("/dashboard"); !strings.Contains(res.Body, "<title>Noema console</title>") || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+	if res := b.get("/dashboard"); !strings.Contains(res.Body, "<title>Decurrent console</title>") || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
 		t.Errorf("/dashboard is not the page: %q", res.Body)
 	}
 }

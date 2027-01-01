@@ -27,7 +27,7 @@ const figure = (page, name) => tile(page, name).locator(".console-figure");
 
 test("the analytics has every section of the specification and the filters of the specification", async ({ page }) => {
   await openAnalytics(page);
-  for (const h of ["Volume", "Resolution", "Autonomy", "Speed", "Why Noema stopped", "Approvals", "Reliability", "Value", "SHADOW", "Version changes"]) await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
+  for (const h of ["Volume", "Resolution", "Autonomy", "Speed", "Why Decurrent stopped", "Approvals", "Reliability", "Value", "SHADOW", "Version changes"]) await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
   const filters = page.getByRole("form", { name: "Filters" });
   for (const f of ["Period", "Capability", "Mode", "Channel", "Reason", "Pack version"]) await expect(filters.getByLabel(f, { exact: true })).toBeVisible();
   await expect(filters.getByLabel("Period")).toHaveValue("LAST_7_DAYS");
@@ -37,12 +37,12 @@ test("the analytics has every section of the specification and the filters of th
 
 test("a figure that no stored fact can give says No source and why, and a rate never hides its denominator", async ({ page }) => {
   await openAnalytics(page);
-  for (const name of ["Verified resolution rate", "Handoff rate", "Refusal rate", "Unknown-outcome rate", "Autonomy rate"]) {
+  for (const name of ["Verified completion rate", "Handoff rate", "Refusal rate", "Unknown-outcome rate", "Autonomy rate"]) {
     await expect(figure(page, name)).toHaveText("No source");
     await expect(tile(page, name)).toContainText("is not stored");
     await expect(figure(page, name)).not.toHaveText(/%|^0$/u);
   }
-  await expect(figure(page, "SHADOW: what Noema would have done")).toHaveText("No source");
+  await expect(figure(page, "SHADOW: what Decurrent would have done")).toHaveText("No source");
   await expect(figure(page, "SHADOW: agreement with staff")).toHaveText("No comparison source");
   // a rate that has a source shows the two numbers it is made of
   const approved = figure(page, "Approvals approved");
@@ -110,9 +110,9 @@ test("a filter asks the backend and the page follows; clearing them asks again",
 test("the export is the current view as CSV, aggregates only, with its definitions", async ({ page }) => {
   await openAnalytics(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Export this view as CSV" }).click()]);
-  expect(download.suggestedFilename()).toBe("noema-analytics.csv");
+  expect(download.suggestedFilename()).toBe("decurrent-analytics.csv");
   const text = readFileSync(await download.path(), "utf8");
-  expect(text.startsWith("# Noema console analytics export")).toBe(true);
+  expect(text.startsWith("# Decurrent console analytics export")).toBe(true);
   for (const needed of ["# aggregates only", "# SYNTHETIC", "# filters: period=LAST_7_DAYS", "# metric_id,name,definition", "metric_id,name,scope,row,value,numerator,denominator,text"]) expect(text).toContain(needed);
   for (const banned of ["inv_", "corr_", "cfr_", "rcp_", "dec_", "usr_", "hof_", "operator:", "ten_"]) expect(text).not.toContain(banned);
   expect(text).toMatch(/^ana\.how_ended,/mu);

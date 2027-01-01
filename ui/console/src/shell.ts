@@ -44,7 +44,7 @@ export function Switch({ s, f, csrf }: { s: Session; f: typeof fetch; csrf: stri
 function Chrome({ s, lost, signOut, failed, f, csrf }: { s: Session; lost: boolean; signOut: () => void; failed: boolean; f: typeof fetch; csrf: string }) {
   return h("header", { className: "console-header" },
     h("div", { className: "console-brand" },
-      h("p", { className: "console-product" }, "Noema console"),
+      h("p", { className: "console-product" }, "Decurrent console"),
       h("p", { className: "console-tenant" }, s.tenant.name),
       s.tenant.synthetic ? h("span", { className: "synthetic-badge" }, "SYNTHETIC") : null),
     h(Switch, { s, f, csrf }),
@@ -133,7 +133,7 @@ export function Console({ f = fetch, path = window.location.pathname }: { f?: ty
       if (path === "/refused") {
         return h(Plain, { title: "This is unavailable" }, h("p", null, "This account cannot use the console. If you think this is wrong, ask your administrator."), h(SignInLink, null));
       }
-      return h(Plain, { title: "Noema console" }, h("p", null, "Sign in with your company account to use the console."), h(SignInLink, null));
+      return h(Plain, { title: "Decurrent console" }, h("p", null, "Sign in with your company account to use the console."), h(SignInLink, null));
     case "ready":
       return h("div", { className: "console-shell" },
         h(Chrome, { s: view.session, lost: view.lost, signOut, failed: signOutFailed, f, csrf: view.csrf }),

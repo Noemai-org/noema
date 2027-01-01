@@ -93,7 +93,7 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, refreshKey }: Pr
     const hasMore = cursor !== null;
     body = items.length === 0
       ? h("section", { className: "console-empty" }, h("h2", null, filter === "UNOPENED" ? "Every handoff has been opened." : "There are no handoffs yet."),
-        h("p", null, filter === "UNOPENED" ? "Nothing is left unopened. Choose All handoffs to see them." : "When Noema stops a matter for a person, it appears here."))
+        h("p", null, filter === "UNOPENED" ? "Nothing is left unopened. Choose All handoffs to see them." : "When Decurrent stops a matter for a person, it appears here."))
       : h("div", null, h(Table, { items, busy, onOpen }),
         hasMore ? h("button", { type: "button", onClick: showMore, disabled: paging }, "Show more") : null);
   }

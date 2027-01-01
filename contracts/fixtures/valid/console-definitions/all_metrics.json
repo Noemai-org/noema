@@ -136,7 +136,7 @@
     },
     {
       "metric_id": "ana.verified_resolution_rate",
-      "name": "Verified resolution rate",
+      "name": "Verified completion rate",
       "section": "Resolution",
       "definition": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim).",
       "computability": "NOT_COMPUTABLE"

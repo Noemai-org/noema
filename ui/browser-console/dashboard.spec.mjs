@@ -122,7 +122,7 @@ test("a role without the screen gets the one plain answer and no link; audit may
 test("the dashboard reflows to a phone without sideways scrolling and keeps the emergency stop in reach", async ({ page }) => {
   await openDashboard(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  await expect(page.getByRole("button", { name: "Stop Noema" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop Decurrent" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await assertAccessible(page);
 });

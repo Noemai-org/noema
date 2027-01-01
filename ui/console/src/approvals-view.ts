@@ -33,7 +33,7 @@ function PacketPanel({ p, approval, canAnswer, busy, onAnswer, onClose }: { p: P
       h("button", { type: "button", className: "console-button", disabled: busy, onClick: () => setAsk("ACCEPT") }, "Approve"),
       h("button", { type: "button", disabled: busy, onClick: () => setAsk("DECLINE") }, "Decline")) : null,
     ask ? h("div", { className: "console-confirm", role: "group", "aria-label": ask === "ACCEPT" ? "Approve" : "Decline" },
-      h("p", null, ask === "ACCEPT" ? "Approve this action? You will be asked to sign in again. Noema checks again before anything is sent." : "Decline this action? You will be asked to sign in again. Nothing will be sent."),
+      h("p", null, ask === "ACCEPT" ? "Approve this action? You will be asked to sign in again. Decurrent checks again before anything is sent." : "Decline this action? You will be asked to sign in again. Nothing will be sent."),
       h("button", { type: "button", ref: confirmRef, className: ask === "ACCEPT" ? "console-button" : "console-button console-button-danger", disabled: busy, onClick: () => onAnswer(ask) }, ask === "ACCEPT" ? "Yes, approve" : "Yes, decline"),
       h("button", { type: "button", onClick: () => setAsk(null) }, "Cancel")) : null,
     h("button", { type: "button", onClick: onClose }, "Close"));
@@ -108,7 +108,7 @@ export function Approvals({ f, csrf, refreshSeconds, canAnswer, refreshKey }: Pr
   } else {
     const items = [...list.items, ...more];
     body = items.length === 0
-      ? h("section", { className: "console-empty" }, h("h2", null, filter === "WAITING" ? "Nothing is waiting for a decision." : "There are no approvals yet."), h("p", null, "When Noema needs a person to approve an action, it appears here."))
+      ? h("section", { className: "console-empty" }, h("h2", null, filter === "WAITING" ? "Nothing is waiting for a decision." : "There are no approvals yet."), h("p", null, "When Decurrent needs a person to approve an action, it appears here."))
       : h("div", null,
         h("div", { className: "console-table-wrap" }, h("table", { className: "console-table" },
           h("caption", null, "Approvals, soonest expiry first for those waiting"),

@@ -2,7 +2,7 @@
 import { createElement as h, useEffect, useState, type ReactNode } from "react";
 import { loadDefinitions, type Definitions } from "./definitions.js";
 
-const WORDS = { COMPUTABLE: "Counted from what Noema stores.", COMPUTABLE_WITH_CAVEAT: "Counted from what Noema stores, with a caveat the figure states.", NOT_COMPUTABLE: "Not counted: no stored fact gives it, so it says No source." } as const;
+const WORDS = { COMPUTABLE: "Counted from what Decurrent stores.", COMPUTABLE_WITH_CAVEAT: "Counted from what Decurrent stores, with a caveat the figure states.", NOT_COMPUTABLE: "Not counted: no stored fact gives it, so it says No source." } as const;
 
 export function DefinitionsScreen({ f }: { f: typeof fetch }) {
   const [d, setD] = useState<Definitions | undefined>();
@@ -25,5 +25,5 @@ export function DefinitionsScreen({ f }: { f: typeof fetch }) {
       h("dl", { className: "console-defs" }, d.items.filter((i) => i.section === s).map((i) => h("div", { key: i.id, className: "console-def" },
         h("dt", { id: i.id, tabIndex: -1 }, i.name), h("dd", null, i.definition, h("br"), h("span", { className: "console-sub" }, WORDS[i.computability]))))))));
   }
-  return h("main", { id: "main" }, h("h1", null, "Definitions"), h("p", { className: "console-sub" }, "Every figure on the dashboard and the analytics is counted as written here. Numbers come from Noema's stored records, never from logs."), body);
+  return h("main", { id: "main" }, h("h1", null, "Definitions"), h("p", { className: "console-sub" }, "Every figure on the dashboard and the analytics is counted as written here. Numbers come from Decurrent's stored records, never from logs."), body);
 }

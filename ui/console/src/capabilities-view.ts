@@ -36,7 +36,7 @@ function Change({ f, csrf, cap, canChange }: { f: typeof fetch; csrf: string; ca
     h("label", { htmlFor: `${id}-mode` }, "Change the mode to"),
     h("select", { id: `${id}-mode`, value: p.mode, onChange: (e) => look((e.target as HTMLSelectElement).value as Mode) }, MODES.map((m) => h("option", { key: m, value: m }, `${modeWord(m)}: ${modeMeaning(m)}`))),
     h("button", { type: "button", onClick: () => look(p.mode), disabled: p.state === "loading" || p.state === "going" }, pv ? "Check again" : "Preview the change"),
-    p.state === "loading" ? h("p", { role: "status" }, "Checking with Noema") : null,
+    p.state === "loading" ? h("p", { role: "status" }, "Checking with Decurrent") : null,
     p.state === "failed" ? h("p", { role: "alert" }, "This is unavailable right now. Nothing was changed.") : null,
     pv ? h("section", { className: "console-preview", "aria-label": "What this change would do" },
       h("h4", null, "What this change would do"),

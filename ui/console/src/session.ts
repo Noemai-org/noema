@@ -103,10 +103,10 @@ export function roleLabel(r: Role): string {
 
 const WILL_SHOW: Record<Screen, string> = {
   dashboard: "what needs attention, today against the same part of the previous period, and the safety strip",
-  analytics: "volume, how requests ended, speed, why Noema stopped, and the value of verified corrections",
+  analytics: "volume, how requests ended, speed, why Decurrent stopped, and the value of verified corrections",
   capabilities: "each capability's mode, what limits it, and the history of changes",
   approvals: "the actions waiting for an answer, with what is known and what is not",
-  handoffs: "the matters Noema handed to a person, and whether they were opened",
+  handoffs: "the matters Decurrent handed to a person, and whether they were opened",
   actions: "each action from the request to the proof",
   health: "connectors, providers, delivery channels, Record verification and keys",
 };

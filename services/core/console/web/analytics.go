@@ -244,7 +244,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 		cw.Flush()
 		out.WriteString("# " + strings.TrimRight(b.String(), "\n") + "\n")
 	}
-	out.WriteString("# Noema console analytics export\n")
+	out.WriteString("# Decurrent console analytics export\n")
 	out.WriteString("# aggregates only: no action, target, operator, approver or free text\n")
 	if sh.Synthetic {
 		out.WriteString("# SYNTHETIC: this tenant is a bench tenant, and its figures are never real results\n")
@@ -298,7 +298,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 	}
 	hd := w.Header()
 	hd.Set("Content-Type", "text/csv; charset=utf-8")
-	hd.Set("Content-Disposition", `attachment; filename="noema-analytics.csv"`)
+	hd.Set("Content-Disposition", `attachment; filename="decurrent-analytics.csv"`)
 	_, _ = w.Write(out.Bytes())
 }
 

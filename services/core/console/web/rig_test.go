@@ -184,7 +184,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	cfg := web.Config{
 		Origin: srv.URL, TenantID: tenant, Clock: clk, Sessions: store, Login: cl, Access: am, Shell: sh,
 		Handoffs: hs, Reasons: fakeWords{"demo.reason.stale": "The evidence was too old to act on."}, PageSize: 25, PageSizeMax: 50,
-		Bundle:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Noema console</title>")}, "app.js": {Data: []byte("export {}")}, "tokens.css": {Data: []byte(":root{}")}},
+		Bundle:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Decurrent console</title>")}, "app.js": {Data: []byte("export {}")}, "tokens.css": {Data: []byte(":root{}")}},
 		Heartbeat: 15, Refresh: 10, SessionAbsolute: absolute, PendingLogin: 2 * time.Minute,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}

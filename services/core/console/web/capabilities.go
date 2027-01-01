@@ -50,7 +50,7 @@ var refusalWords = map[string]string{
 	"UNCHANGED":                  "That is the setting already in force. Nothing changes.",
 	"INVALID_CONFIG":             "That setting is not allowed.",
 	"SEGMENT_UNSUPPORTED":        "A setting for one part of a capability is not supported yet.",
-	"UNAVAILABLE":                "We could not reach Noema's control service. Nothing was changed.",
+	"UNAVAILABLE":                "We could not reach Decurrent's control service. Nothing was changed.",
 	"NOT_WAITING":                approvalRefusalsText("NOT_WAITING"),
 	"REQUEST_EXPIRED":            approvalRefusalsText("REQUEST_EXPIRED"),
 	"NOT_SET_UP":                 approvalRefusalsText("NOT_SET_UP"),
