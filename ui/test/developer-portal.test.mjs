@@ -230,3 +230,13 @@ test("ruling 3 and 9: the word Noema is on no screen, and the vocabulary has no 
   }
   assert.doesNotMatch(allCopyText, /\bpayments?\b/i);
 });
+
+test("DPT-01: the customer image builds only what it ships (the developer portal is its own origin and reads ../contracts, outside the image's build context)", () => {
+  const docker = readFileSync("Dockerfile", "utf8");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.match(docker, /RUN npm run build:app\b/);
+  assert.doesNotMatch(docker, /RUN npm run build\s*$/m);
+  assert.doesNotMatch(pkg.scripts["build:app"], /developer/);
+  assert.match(pkg.scripts.build, /developer\/tsconfig\.json/);
+  for (const line of docker.split("\n").filter((l) => /^COPY\s/.test(l) && !/--from/.test(l))) assert.doesNotMatch(line, /\.\.\//, "a COPY never leaves the context");
+});
