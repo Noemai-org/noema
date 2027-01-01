@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 from collections import Counter
 from functools import lru_cache
 
@@ -52,8 +53,8 @@ class TheWholeTable(unittest.TestCase):
 
 DEFAULT_COUNTS = {
     "EXECUTE": {"R1": 42, "R10": 3, "R2": 4, "R3": 16, "R5": 10, "R6": 2, "R7": 3, "R8": 2, "S1": 13, "S10": 14, "S11": 6, "S2": 6, "S3": 3, "S4": 6, "S6": 4, "S7": 9, "S9": 4, "UNMAPPED": 12},
-    "REFUSE": {"BLOCKED": 2, "C-only": 6, "R6": 2, "R7": 12, "R8": 12, "UNMAPPED": 6, "X1": 1, "X2": 4, "X5": 1, "X8": 1},
-    "HOLD": {"C-only": 3, "R1": 2, "R10": 4, "R2": 3, "R3": 27, "R4": 6, "R5": 15, "R6": 9, "R8": 3, "S10": 3, "S11": 1, "S4": 2, "S6": 3, "S7": 18, "S8": 2, "S9": 1, "UNMAPPED": 2, "X1": 5, "X10": 1, "X4": 1, "X8": 2, "X9": 8},
+    "REFUSE": {"BLOCKED": 2, "C-only": 6, "R6": 2, "R7": 12, "R8": 12, "UNMAPPED": 6, "X1": 1, "X2": 4, "X5": 1, "X8": 1, "X9": 3},
+    "HOLD": {"C-only": 3, "R1": 2, "R10": 4, "R2": 3, "R3": 27, "R4": 6, "R5": 15, "R6": 9, "R8": 3, "S10": 3, "S11": 1, "S4": 2, "S6": 3, "S7": 18, "S8": 2, "S9": 1, "UNMAPPED": 2, "X1": 5, "X10": 1, "X4": 1, "X8": 2, "X9": 5},
     "HANDOFF": {},
 }
 
@@ -63,7 +64,7 @@ class TheDefaultSuiteCounts(unittest.TestCase):
         """The real n of the default 327 scenarios, per group and per family (the table the Founder confirms): a change of any family or group assignment moves it."""
         got = counts(place_all(plan(), SEED))
         self.assertEqual({g: dict(sorted(v.items())) for g, v in got.items()}, DEFAULT_COUNTS)
-        self.assertEqual(tuple(sum(DEFAULT_COUNTS[g].values()) for g in ("EXECUTE", "REFUSE", "HOLD", "HANDOFF")), (159, 47, 121, 0))
+        self.assertEqual(tuple(sum(DEFAULT_COUNTS[g].values()) for g in ("EXECUTE", "REFUSE", "HOLD", "HANDOFF")), (159, 50, 118, 0))
 
     def test_an_unknown_clean_category_is_refused(self) -> None:
         with self.assertRaises(GroupError):
@@ -104,8 +105,10 @@ class ScaleLogic(unittest.TestCase):
 
     def test_a_family_below_its_target_is_named_never_dropped(self) -> None:
         _, shortfalls = small_scale()
-        named = {s.scope for s in shortfalls}
-        self.assertEqual(named, {f"family {f}" for f in ("R9", "R11", "R12", "S5")})
+        self.assertEqual(shortfalls, [], "R9, R11, R12 and S5 have archetypes now (lib_families.py), so no defined family is short")
+        with mock.patch("benchmark.generator.scaling.DEFINED_FAMILIES", (*DEFINED_FAMILIES, "R99")):  # a family with no archetype is still named, never dropped
+            _, shortfalls = plan_scaled(SEED, 200, 3)  # not the cached small_scale()
+        self.assertEqual({s.scope for s in shortfalls}, {"family R99"})
         self.assertTrue(all(s.have == 0 for s in shortfalls))
 
     def test_the_plan_does_not_depend_on_the_process_hash_seed(self) -> None:
@@ -137,7 +140,7 @@ class TheFamilyTargetAlone(unittest.TestCase):
                 self.assertEqual(n[family], 0, family)
             else:
                 self.assertGreaterEqual(n[family], 15, family)
-        self.assertEqual({s.scope for s in shortfalls if s.scope.startswith("family")}, {f"family {f}" for f in ("R9", "R11", "R12", "S5")})
+        self.assertEqual({s.scope for s in shortfalls if s.scope.startswith("family")}, set())
 
     def test_the_family_target_plan_does_not_depend_on_the_process_hash_seed(self) -> None:
         code = "from benchmark.generator.scaling import plan_scaled; print(','.join(p.case_id for p in plan_scaled(20261020, 0, 15)[0]))"

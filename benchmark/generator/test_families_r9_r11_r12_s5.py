@@ -2,14 +2,14 @@
 import unittest
 
 from benchmark.generator.groups import EXECUTE, HOLD, REFUSE, family_of, group_of
-from benchmark.generator.library import BY_CATEGORY
+from benchmark.generator.lib_families import FAMILY_ARCS
 from benchmark.generator.scaling import plan_scaled
 
 FAMILIES = ("R9", "R11", "R12", "S5")
 
 
 def _arcs(family: str) -> list:  # type: ignore[type-arg]
-    return [a for arcs in BY_CATEGORY.values() for a in arcs if family_of(a.key, a.cat, None, frozenset()) == family]
+    return [a for a in FAMILY_ARCS if family_of(a.key, a.cat, None, frozenset()) == family]
 
 
 class TheFourFamilies(unittest.TestCase):

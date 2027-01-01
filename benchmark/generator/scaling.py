@@ -13,6 +13,7 @@ from .archetype import Arc, instantiate
 from .generate import Planned, plan
 from .groups import ATTACK_FAMILIES, DEFINED_FAMILIES, EXECUTE, GROUPS, REFUSE, GroupError, Placed, family_of, group_of, place
 from .lib_attack import ATTACK_ARCS
+from .lib_families import FAMILY_ARCS
 from .lib_handoff import HANDOFF_ARCS
 from .library import BY_CATEGORY
 
@@ -45,7 +46,7 @@ class Shortfall:
 def _archetypes_by_family_group(seed: int) -> dict[tuple[str, str], list[Arc]]:
     """Unmutated archetypes by (family, group), sorted by key. The effects of the first variant decide the family of a host archetype."""
     out: dict[tuple[str, str], list[Arc]] = {}
-    for arcs in (*BY_CATEGORY.values(), list(HANDOFF_ARCS), list(ATTACK_ARCS)):
+    for arcs in (*BY_CATEGORY.values(), list(HANDOFF_ARCS), list(ATTACK_ARCS), list(FAMILY_ARCS)):
         for arc in sorted(arcs, key=lambda a: a.key):
             effects = frozenset(f["effect"] for f in instantiate(arc, seed, 0).faults)
             family = family_of(arc.key, arc.cat, None, effects)
