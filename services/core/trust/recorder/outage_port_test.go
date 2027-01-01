@@ -28,12 +28,12 @@ type failingSigner struct {
 	failFrom atomic.Int64 // 0: never fail; k: the k-th call and every later one fail
 }
 
-func (f *failingSigner) Sign(msg []byte) (string, error) {
+func (f *failingSigner) Sign(ctx context.Context, msg []byte) (string, error) {
 	n := f.calls.Add(1)
 	if k := f.failFrom.Load(); k > 0 && n >= k {
 		return "", errSigningDown
 	}
-	return f.Signer.Sign(msg)
+	return f.Signer.Sign(ctx, msg)
 }
 
 type port struct {

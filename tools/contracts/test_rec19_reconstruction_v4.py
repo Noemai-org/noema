@@ -172,7 +172,7 @@ class ReconstructionV4(unittest.TestCase):
     def test_the_golden_payloads_of_the_view_validate_and_cover_every_event_type(self):
         golden = json.loads(GOLDEN.read_text())
         self.assertEqual(list(golden), ["payloads"])
-        self.assertEqual({p["event_type"] for p in golden["payloads"]}, set(BOUND) | set(V7_ONLY))
+        self.assertEqual({p["event_type"] for p in golden["payloads"]}, (set(BOUND) - {"POLICY_EVALUATED"}) | set(V7_ONLY))  # the view serves v5, which names no POLICY_EVALUATED payload (REQ-UI-001; the Founder's ruling of 27 Dec 2026)
         for p in golden["payloads"]:
             check = v7_errors if p["event_type"] in V7_ONLY else v4_errors
             self.assertEqual(check(p, "PayloadEntry"), [], p["event_type"])

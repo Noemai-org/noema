@@ -3,6 +3,7 @@ package main
 // The public keys the write path verifies grants with, and the one count of what it refuses. REQ-EXE-006, SEC-09, SEC-20; INV-03, AGENT-16. Every value is SYNTHETIC.
 
 import (
+	"context"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -85,8 +86,8 @@ func TestTheWritePathsKeysAcceptOnlyASignatureOfTheLoadedKey(t *testing.T) {
 	}
 	canon := []byte(`{"synthetic":"grant","tenant_id":"ten_aa"}`)
 	msg := crypto.GrantSigningMessage(canon)
-	good, _ := workerRing().Sign(msg)
-	other, _ := sigtest.Synthetic("another", "trust.ed25519.1").Sign(msg)
+	good, _ := workerRing().Sign(context.Background(), msg)
+	other, _ := sigtest.Synthetic("another", "trust.ed25519.1").Sign(context.Background(), msg)
 	verify := func(keyID, sig string) error {
 		return keys.Authorise(sigverify.Signed{Kind: sigverify.GrantV1, Tenant: "ten_aa", KeyID: keyID, Value: sig, Canon: canon})
 	}

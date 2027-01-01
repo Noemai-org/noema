@@ -425,7 +425,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		rec.ReevaluateAt = &at
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
-	if rec.Sig, err = grants.SignRecordV2(w.Signer, rec); err != nil {
+	if rec.Sig, err = grants.SignRecordV2(ctx, w.Signer, rec); err != nil {
 		err = fmt.Errorf("%ssign: %w", errPrefix, err)
 		if w.Outage != nil {
 			err = signoutage.Join(err, w.Outage.Refused(ctx, r.TenantID, signoutage.DecisionRecordSigning))
@@ -611,7 +611,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 		s.TenantID, s.CorrelationID, s.DecisionID, s.IntentHash, s.PolicyID = r.TenantID, r.CorrelationID, decisionID, r.IntentHash, r.PolicyID
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
-		g, err := w.issue(d, s)
+		g, err := w.issue(ctx, d, s)
 		if err != nil {
 			err = fmt.Errorf("%sgrant %d: %w", errPrefix, i, err)
 			if w.Outage != nil && errors.Is(err, grants.ErrSign) {
