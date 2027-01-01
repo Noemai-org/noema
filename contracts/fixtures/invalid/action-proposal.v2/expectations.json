@@ -1,0 +1,7 @@
+{
+  "investigation_ref_not_a_ulid.json": "pattern",
+  "investigation_ref_wrong_prefix.json": "pattern",
+  "investigation_ref_empty.json": "pattern",
+  "principal_in_body.json": "additionalProperties",
+  "nested_param.json": "oneOf"
+}
