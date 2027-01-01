@@ -68,6 +68,21 @@ type RecoveryMessage struct {
 	Decoy bool
 }
 
+// InviteRecord is one invitation as stored: the hash of its link, the workspace it is for, the address and the roles the administrator chose.
+type InviteRecord struct {
+	TokenHash   string
+	WorkspaceID string
+	Email       string
+	Roles       []Role
+	ExpiresAt   time.Time
+}
+
+// InviteMessage is one invitation link handed to the mailer.
+type InviteMessage struct {
+	Email string
+	Token string
+}
+
 // RecoveryReply is the one reply to a recovery request, the same for an address that has an account and one that has not. It carries nothing; the words are in the
 // website's copy file.
 type RecoveryReply struct{}

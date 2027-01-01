@@ -65,7 +65,16 @@ CREATE TABLE account_reset (
   CONSTRAINT account_reset_decoy_is_exactly_the_one_without_an_account CHECK ((account_id IS NULL) = (tenant_id = '_decoy'))
 );
 
-REVOKE ALL ON account, account_session, account_failure, account_proof_spent, account_reset FROM PUBLIC;
+CREATE TABLE account_invite (
+  token_hash   text PRIMARY KEY CHECK (token_hash <> ''),
+  tenant_id    text NOT NULL REFERENCES tenant (tenant_id),
+  email        text NOT NULL CHECK (email <> ''),
+  roles        text[] NOT NULL CHECK (cardinality(roles) BETWEEN 1 AND 4 AND roles <@ ARRAY['administrator', 'ops', 'approver', 'audit']),
+  expires_at   timestamptz NOT NULL
+);
+CREATE INDEX account_invite_tenant_idx ON account_invite (tenant_id);
+
+REVOKE ALL ON account, account_session, account_failure, account_proof_spent, account_reset, account_invite FROM PUBLIC;
 REVOKE ALL ON SEQUENCE account_failure_failure_id_seq FROM PUBLIC;
 
 -- Functions. Each is SECURITY DEFINER, owned by the migrating role that owns the tables, pins search_path and is executable by accounts_rw alone.
@@ -140,6 +149,23 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
   UPDATE public.account_session SET revoked = true WHERE account_id = p_account_id
 $$;
 
+CREATE FUNCTION accounts_session_revoke(p_session_id text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  UPDATE public.account_session SET revoked = true WHERE session_id = p_session_id
+$$;
+
+-- An invitation is for one workspace, one address and the roles an administrator chose. It is used up as it is read.
+CREATE FUNCTION accounts_invite_put(p_token_hash text, p_tenant text, p_email text, p_roles text[], p_expires_at timestamptz)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  INSERT INTO public.account_invite (token_hash, tenant_id, email, roles, expires_at) VALUES (p_token_hash, p_tenant, p_email, p_roles, p_expires_at)
+$$;
+
+CREATE FUNCTION accounts_invite_take(p_token_hash text)
+RETURNS TABLE (tenant_id text, email text, roles text[], expires_at timestamptz)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  DELETE FROM public.account_invite i WHERE i.token_hash = p_token_hash RETURNING i.tenant_id, i.email, i.roles, i.expires_at
+$$;
+
 -- True only for the first use of a proof: the primary key is the rule, so two calls at once cannot both win.
 CREATE FUNCTION accounts_proof_spend(p_proof_id text, p_tenant text, p_at timestamptz)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -166,9 +192,11 @@ $$;
 
 REVOKE ALL ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, timestamptz), accounts_failure_count_since(text, timestamptz), accounts_failure_clear(text),
-  accounts_session_put(text, text, text[], text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text),
+  accounts_session_put(text, text, text[], text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
+  accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
   accounts_proof_spend(text, text, timestamptz), accounts_reset_put(text, text, timestamptz), accounts_reset_take(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION accounts_by_email(text), accounts_by_id(text), accounts_create(text, text, text, text, text[], boolean), accounts_replace_password(text, text),
   accounts_failure_record(text, timestamptz), accounts_failure_count_since(text, timestamptz), accounts_failure_clear(text),
-  accounts_session_put(text, text, text[], text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text),
+  accounts_session_put(text, text, text[], text, timestamptz, timestamptz, boolean, text), accounts_session_by_token(text), accounts_session_by_id(text), accounts_session_revoke_all(text), accounts_session_revoke(text),
+  accounts_invite_put(text, text, text, text[], timestamptz), accounts_invite_take(text),
   accounts_proof_spend(text, text, timestamptz), accounts_reset_put(text, text, timestamptz), accounts_reset_take(text) TO accounts_rw;

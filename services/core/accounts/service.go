@@ -26,15 +26,17 @@ var (
 
 // Deps is everything the service needs. Nothing is read from the environment.
 type Deps struct {
-	Settings  Settings
-	Clock     clock.Clock
-	IDs       *ids.Generator
-	Entropy   io.Reader // nil means crypto/rand
-	Accounts  AccountStore
-	Failures  FailureStore
-	Sessions  SessionStore
-	Spent     SpentStore
-	Resets    ResetStore
+	Settings Settings
+	Clock    clock.Clock
+	IDs      *ids.Generator
+	Entropy  io.Reader // nil means crypto/rand
+	Accounts AccountStore
+	Failures FailureStore
+	Sessions SessionStore
+	Spent    SpentStore
+	Resets   ResetStore
+	// Invites is optional: without it no invitation can be made or accepted.
+	Invites   InviteStore
 	Hasher    PasswordHasher
 	Second    SecondFactor
 	Mailer    Mailer

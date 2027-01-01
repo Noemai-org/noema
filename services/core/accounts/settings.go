@@ -24,6 +24,8 @@ type Settings struct {
 	MaxPasswordLength int
 	// MaxEmailLength is the most characters an address may have, so that a lookup is never asked to work on unbounded input.
 	MaxEmailLength int
+	// InviteLifetime is how long an invitation link works.
+	InviteLifetime time.Duration
 }
 
 // Validate refuses a Settings with any field unset or not positive.
@@ -43,6 +45,8 @@ func (s Settings) Validate() error {
 		return errors.New("accounts: MinPasswordLength is a Founder value and has no default")
 	case s.MaxPasswordLength < s.MinPasswordLength:
 		return errors.New("accounts: MaxPasswordLength is a Founder value, has no default and must not be below MinPasswordLength")
+	case s.InviteLifetime <= 0:
+		return errors.New("accounts: InviteLifetime is a Founder value and has no default")
 	case s.MaxEmailLength <= 0:
 		return errors.New("accounts: MaxEmailLength is a Founder value and has no default")
 	}

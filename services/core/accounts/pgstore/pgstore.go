@@ -197,3 +197,34 @@ func (s *Store) TakeReset(ctx context.Context, tokenHash string) (accounts.Reset
 	}
 	return r, true, nil
 }
+
+// Revoke ends one session.
+func (s *Store) Revoke(ctx context.Context, sessionID string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_session_revoke($1)`, sessionID); err != nil {
+		return fmt.Errorf("pgstore: revoke: %w", err)
+	}
+	return nil
+}
+
+// PutInvite stores an invitation by the hash of its link.
+func (s *Store) PutInvite(ctx context.Context, r accounts.InviteRecord) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_invite_put($1, $2, $3, $4, $5)`, r.TokenHash, r.WorkspaceID, r.Email, strs(r.Roles), r.ExpiresAt); err != nil {
+		return fmt.Errorf("pgstore: invite: %w", err)
+	}
+	return nil
+}
+
+// TakeInvite uses an invitation up as it reads it.
+func (s *Store) TakeInvite(ctx context.Context, tokenHash string) (accounts.InviteRecord, bool, error) {
+	var r accounts.InviteRecord
+	var rs []string
+	err := s.db.QueryRow(ctx, `SELECT tenant_id, email, roles, expires_at FROM accounts_invite_take($1)`, tokenHash).Scan(&r.WorkspaceID, &r.Email, &rs, &r.ExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accounts.InviteRecord{}, false, nil
+	}
+	if err != nil {
+		return accounts.InviteRecord{}, false, fmt.Errorf("pgstore: invite: %w", err)
+	}
+	r.TokenHash, r.Roles = tokenHash, roles(rs)
+	return r, true, nil
+}

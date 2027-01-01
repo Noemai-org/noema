@@ -11,6 +11,8 @@ type AccountStore interface {
 	ByID(ctx context.Context, id string) (Account, bool, error)
 	// ReplacePassword sets the hash, ends every session of the account and clears its failed attempts in one transaction: all three happen or none does.
 	ReplacePassword(ctx context.Context, accountID, hash string) error
+	// Create makes an account. An address already in use is an error.
+	Create(ctx context.Context, a Account) error
 }
 
 // FailureStore counts failed sign-ins for lockout.
@@ -27,6 +29,8 @@ type SessionStore interface {
 	// SessionByID reads a session by its ID. A proof is checked against it, so a proof does not outlive its session.
 	SessionByID(ctx context.Context, sessionID string) (SessionRecord, bool, error)
 	RevokeAll(ctx context.Context, accountID string) error
+	// Revoke ends one session.
+	Revoke(ctx context.Context, sessionID string) error
 }
 
 // SpentStore makes a proof single use. Spend returns true only for the first call with an ID, and it must be atomic: a unique constraint, not a read then a write.
@@ -38,6 +42,12 @@ type SpentStore interface {
 type ResetStore interface {
 	PutReset(ctx context.Context, r ResetRecord) error
 	TakeReset(ctx context.Context, tokenHash string) (ResetRecord, bool, error)
+}
+
+// InviteStore keeps invitations by the hash of their link. TakeInvite uses the invitation up as it reads it.
+type InviteStore interface {
+	PutInvite(ctx context.Context, r InviteRecord) error
+	TakeInvite(ctx context.Context, tokenHash string) (InviteRecord, bool, error)
 }
 
 // PasswordHasher is the seam for the password library (OD-P-363 not decided; argon2id is the recommendation).
@@ -55,4 +65,5 @@ type SecondFactor interface {
 // depends on the mail service. Email delivery is a new dependency (OD-P-364); this is the interface it sits behind.
 type Mailer interface {
 	Queue(ctx context.Context, m RecoveryMessage) error
+	QueueInvite(ctx context.Context, m InviteMessage) error
 }

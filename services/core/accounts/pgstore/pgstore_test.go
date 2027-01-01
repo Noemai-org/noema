@@ -212,3 +212,35 @@ func TestNoFunctionListsAccounts(t *testing.T) {
 		t.Fatalf("an empty address returned %d rows (%v)", n, err)
 	}
 }
+
+// REQ-ACC-001: an invitation is used up as it is read, and sign-out ends one session only.
+func TestAnInvitationIsSingleUseAndSignOutEndsOneSession(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	inv := accounts.InviteRecord{TokenHash: "inv1", WorkspaceID: "ten_aa", Email: "new@example.invalid", Roles: []accounts.Role{accounts.RoleAudit}, ExpiresAt: at.Add(time.Hour)}
+	if err := s.PutInvite(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := s.TakeInvite(ctx, "inv1"); err != nil || !ok || got.WorkspaceID != "ten_aa" || got.Email != inv.Email || len(got.Roles) != 1 {
+		t.Fatalf("take: %+v %v %v", got, ok, err)
+	}
+	if _, ok, _ := s.TakeInvite(ctx, "inv1"); ok {
+		t.Fatal("an invitation was used twice")
+	}
+	for i, h := range []string{"t1", "t2"} {
+		if err := s.Put(ctx, accounts.SessionRecord{ID: "ses_" + h, AccountID: "acc_aa1", Roles: []accounts.Role{accounts.RoleOps}, Origin: accounts.OriginConsole, AuthTime: at, ExpiresAt: at.Add(time.Hour), TokenHash: h}); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if err := s.Revoke(ctx, "ses_t1"); err != nil {
+		t.Fatal(err)
+	}
+	a, _, _ := s.ByTokenHash(ctx, "t1")
+	b, _, _ := s.ByTokenHash(ctx, "t2")
+	if !a.Revoked || b.Revoked {
+		t.Fatalf("revoked: t1 %v, t2 %v", a.Revoked, b.Revoked)
+	}
+}
