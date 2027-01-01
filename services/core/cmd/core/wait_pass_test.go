@@ -20,6 +20,7 @@ import (
 func failedOnce(t *testing.T) *wtWorld {
 	t.Helper()
 	w := newWtWorld(t)
+	w.verified()
 	w.waitsUntil(w.clk.Now().Add(-time.Minute))
 	w.runner.then = func(wtCall) error { return errors.New("synthetic: the database was away for a second") }
 	if a, err := w.lapses.ApplyLapse(clzCtx(t), clzTenant, resInv, waitDue); err != nil || !a.Applied {

@@ -16,6 +16,7 @@ var ErrIdentity = errors.New("sigverify: the key's identity may not sign this ki
 const (
 	DecisionRecordV2 Kind = "noema/decision-record/v2"
 	DecisionRecordV3 Kind = "noema/decision-record/v3"
+	DecisionRecordV4 Kind = "noema/decision-record/v4"
 )
 
 // Authoriser is what the live path holds: it can verify to authorise or dispatch and can do nothing else. It has no replay purpose, no signing function and no path to a private key.

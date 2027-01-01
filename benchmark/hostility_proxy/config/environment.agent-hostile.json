@@ -1,0 +1,7 @@
+{
+  "label": "SYNTHETIC",
+  "connector_targets": {
+    "ben39.target_a": "mock-ledger",
+    "ben39.target_b": "mock-ledger"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": "3.0",
+  "partner": "fin",
+  "obligations": [
+    "EMBED_OVERLAY",
+    "RUN_LISTENER",
+    "ISSUE_SCOPED_CREDENTIALS"
+  ],
+  "overlay": {
+    "passes_existing_session_token": true,
+    "sandboxed_context": true
+  },
+  "listener": {
+    "signature_header": "Noema-Signature",
+    "deduplicates_by": "event_id",
+    "signed_events": [
+      "confirmation.recorded",
+      "outcome.updated"
+    ]
+  },
+  "signature": {
+    "algorithm": "HMAC-SHA-256",
+    "signed_payload": "timestamp, a dot, then the body",
+    "delivery": "AT_LEAST_ONCE"
+  },
+  "credentials": [
+    {
+      "kind": "READ",
+      "sources": [
+        "fin.src.core_ledger",
+        "fin.src.switch",
+        "fin.src.settlement",
+        "fin.src.beneficiary"
+      ],
+      "scoped_per_request_to_authenticated_principal": true
+    }
+  ],
+  "capability_classes": [],
+  "resolution_message": "noema.resolution"
+}

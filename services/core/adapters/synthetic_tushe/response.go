@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // How every read client of this package reads a response: its size bound, its media type, its strict decoding, its hash and its failure (REQ-ENV-005, INV-19).
@@ -93,7 +93,7 @@ func retryAfter(h http.Header) time.Duration {
 }
 
 // readStatusError maps a non-200 read to its failure. A nil result means 200.
-func readStatusError(status int, h http.Header, raw []byte) *adapters.ReadError {
+func readStatusError(status int, h http.Header, raw []byte) *finread.ReadError {
 	e := readStatusErrorCore(status, h, raw)
 	if e != nil {
 		e.RawHash = hashOf(raw) // the bytes received, so the Evidence Layer can hash an error read
@@ -107,22 +107,22 @@ func hashOf(raw []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-func readStatusErrorCore(status int, h http.Header, raw []byte) *adapters.ReadError {
+func readStatusErrorCore(status int, h http.Header, raw []byte) *finread.ReadError {
 	code, _ := errCode(raw)
 	rc := rawCode(status, code)
 	switch {
 	case status == http.StatusOK:
 		return nil
 	case status == http.StatusNotFound:
-		return &adapters.ReadError{Failure: adapters.ReadNotFound, RawCode: rc}
+		return &finread.ReadError{Failure: finread.ReadNotFound, RawCode: rc}
 	case status == http.StatusBadRequest:
-		return &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: rc}
+		return &finread.ReadError{Failure: finread.ReadInvalid, RawCode: rc}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		return &adapters.ReadError{Failure: adapters.ReadUnauthorized, RawCode: rc}
+		return &finread.ReadError{Failure: finread.ReadUnauthorized, RawCode: rc}
 	case status == http.StatusTooManyRequests:
-		return &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: rc, RetryAfter: retryAfter(h)}
+		return &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: rc, RetryAfter: retryAfter(h)}
 	case status >= 500 && status <= 599:
-		return &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: rc}
+		return &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: rc}
 	}
-	return &adapters.ReadError{Failure: adapters.ReadMalformed, RawCode: rc}
+	return &finread.ReadError{Failure: finread.ReadMalformed, RawCode: rc}
 }
