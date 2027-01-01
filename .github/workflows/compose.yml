@@ -50,6 +50,8 @@ jobs:
       - run: python3 -I deploy/compose/netcheck/profiles.py --self-test
       # TRU-22: the overlay that sets a bench tenant's capability modes: what the one-shot holds and reaches, and that no operator setting and no modes file has a default. It needs no running stack.
       - run: python3 -I deploy/compose/netcheck/test_modes_overlay.py
+      # SBX-04: the sandbox profile's attack job overlay (its two services, and what it adds to the core): what they hold and reach, and that none of its values has a default. It needs no running stack.
+      - run: python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py
       # ENV-13: the relay host script refuses a DuckDNS token file that could change the curl configuration line (--check only; changes nothing).
       - run: python3 -I deploy/relay-host/test_setup.py
       - run: make up
