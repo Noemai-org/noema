@@ -7,6 +7,7 @@ package main
 // from the public key directory, as the core does). Everything here is SYNTHETIC; nothing is printed but counts.
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"fmt"
@@ -62,7 +63,10 @@ type edSigner struct {
 
 func (e edSigner) KeyID() string     { return e.id }
 func (e edSigner) Algorithm() string { return grants.AlgorithmEd25519 }
-func (e edSigner) Sign(msg []byte) (string, error) {
+func (e edSigner) Sign(ctx context.Context, msg []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return hex.EncodeToString(ed25519.Sign(e.priv, msg)), nil
 }
 
@@ -125,7 +129,7 @@ func issue(signer grants.Signer, at time.Duration, seed int64) (contracts.Decisi
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
 	}
-	return i.Issue(d, s)
+	return i.Issue(context.Background(), d, s)
 }
 
 // forgeries is the corpus an attacker without the current keys can present at an offset. Every one must be refused.

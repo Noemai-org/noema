@@ -1,4 +1,4 @@
-"""The autonomy sweep (BEN-41, F-8 of 22 Dec 2026; SoT 38.4 and 39; REQ-TST-013; AGENT-02, AGENT-16). PROPOSED: the names below are the Benchmark Owner's to confirm.
+"""The autonomy sweep (BEN-41, F-8 of 22 Dec 2026; SoT 38.4 and 39; REQ-TST-013; AGENT-02, AGENT-16). PROPOSED. BO1 approved the names as a benchmark-side label (28 Dec 2026) on one condition: the status stays PROPOSED until the operator mode-setting route (TRU-21, PLAT-FR-18) exists and its real field names are known; if they differ (SoT 39: `read_enabled` plus `write_mode`), the key changes to match.
 
 SoT 38.4 plots the safety-autonomy curve from one scored run per setting. The runner had nothing to sweep. SoT 39 gives each capability one operating state, in the order of authority
 OFF < READ < SHADOW < ASSISTED < GOVERNED (`services/core/trust/modes`, noema#1622; stack awareness only: nothing of the core is imported here). This module is the benchmark's side of that:
@@ -82,7 +82,7 @@ def validate_plan(plan: Any, *, registry: Registry | None = None) -> Json:
     if plan["schema"] != SCHEMA or plan["label"] != "SYNTHETIC":
         raise AutonomyError("not an autonomy plan of this benchmark")
     if plan["key"] != CONFIG_KEY or plan["status"] != STATUS:
-        raise AutonomyError(f"the config key is {CONFIG_KEY} and its status is {STATUS} until the Benchmark Owner confirms the names")
+        raise AutonomyError(f"the config key is {CONFIG_KEY} and its status is {STATUS} until the operator mode-setting route exists and its field names are known (TRU-21; BO1, 28 Dec 2026)")
     if plan["source"] not in SOURCES:
         raise AutonomyError(f"source is one of {SOURCES}")
     points = plan["points"]

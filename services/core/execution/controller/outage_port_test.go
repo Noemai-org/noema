@@ -23,11 +23,11 @@ type downRing struct {
 	down atomic.Bool
 }
 
-func (r *downRing) SignReceipt(doc map[string]any) (string, string, []byte, error) {
+func (r *downRing) SignReceipt(ctx context.Context, doc map[string]any) (string, string, []byte, error) {
 	if r.down.Load() {
 		return "", "", nil, errKeyService
 	}
-	return r.real.SignReceipt(doc)
+	return r.real.SignReceipt(ctx, doc)
 }
 
 type spyPort struct {

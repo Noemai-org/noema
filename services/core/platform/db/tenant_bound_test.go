@@ -103,7 +103,7 @@ func (w *tenantWorld) signedInsert(t *testing.T, tx pgx.Tx, id string, seq int64
 	var keyID, sig *string
 	var signed []byte
 	if sgn, ok := w.signers[emitter]; ok {
-		k, v, jcs, err := sgn.SignRecordEvent(body)
+		k, v, jcs, err := sgn.SignRecordEvent(context.Background(), body)
 		if err != nil {
 			t.Fatal(err)
 		}

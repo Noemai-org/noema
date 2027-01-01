@@ -5,6 +5,7 @@ package grants_test
 // cannot carry the actor and would read as a person's.
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -21,7 +22,7 @@ func agentStep() grants.Step {
 
 func TestAnAgentGrantSignsTheActorKindTheDelegationAndTheSessionAssurance(t *testing.T) {
 	k := keys(t)
-	g, err := issuer(t, k).IssueStepV2(decision(t, decide.Allow), agentStep())
+	g, err := issuer(t, k).IssueStepV2(context.Background(), decision(t, decide.Allow), agentStep())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func TestAGovernedAgentGrantCarriesItsSlotAndItsActor(t *testing.T) {
 	s := agentStep()
 	sl := slot()
 	s.Slot = &sl
-	g, err := issuer(t, k).IssueStepV2(decision(t, decide.Allow), s)
+	g, err := issuer(t, k).IssueStepV2(context.Background(), decision(t, decide.Allow), s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestAGovernedAgentGrantCarriesItsSlotAndItsActor(t *testing.T) {
 }
 
 func TestAPersonsGrantCarriesNoActor(t *testing.T) {
-	g, err := issuer(t, keys(t)).IssueV2(decision(t, decide.Allow), step(), slot())
+	g, err := issuer(t, keys(t)).IssueV2(context.Background(), decision(t, decide.Allow), step(), slot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,19 +83,19 @@ func TestAPersonsGrantCarriesNoActor(t *testing.T) {
 	sl := slot()
 	s := step()
 	s.Slot = &sl
-	if g, err = issuer(t, keys(t)).IssueStepV2(decision(t, decide.Allow), s); err != nil || g.ActorKind != nil {
+	if g, err = issuer(t, keys(t)).IssueStepV2(context.Background(), decision(t, decide.Allow), s); err != nil || g.ActorKind != nil {
 		t.Fatalf("IssueStepV2 of a person's governed step: actor %v, %v", g.ActorKind, err)
 	}
 }
 
 func TestAnAgentStepIsNeverIssuedAV1Grant(t *testing.T) {
-	if _, err := issuer(t, keys(t)).Issue(decision(t, decide.Allow), agentStep()); !errors.Is(err, grants.ErrStep) {
+	if _, err := issuer(t, keys(t)).Issue(context.Background(), decision(t, decide.Allow), agentStep()); !errors.Is(err, grants.ErrStep) {
 		t.Fatalf("an agent's step was issued a v1 grant, which reads as a person's: %v", err)
 	}
 }
 
 func TestIssueStepV2RefusesAStepThatIsNeitherGovernedNorAnAgents(t *testing.T) {
-	if _, err := issuer(t, keys(t)).IssueStepV2(decision(t, decide.Allow), step()); !errors.Is(err, grants.ErrStep) {
+	if _, err := issuer(t, keys(t)).IssueStepV2(context.Background(), decision(t, decide.Allow), step()); !errors.Is(err, grants.ErrStep) {
 		t.Fatalf("a plain step was issued a v2 grant: %v", err)
 	}
 }
@@ -103,7 +104,7 @@ func TestAnAgentGrantNeedsAWellFormedDelegation(t *testing.T) {
 	for _, ref := range []string{"", "dlg_", "dlg_a", "del_synth01", "dlg_synth 01", "dlg_" + "0123456789012345678901234567890123"} {
 		s := agentStep()
 		s.Agent.DelegationRef = ref
-		if _, err := issuer(t, keys(t)).IssueStepV2(decision(t, decide.Allow), s); !errors.Is(err, grants.ErrStep) {
+		if _, err := issuer(t, keys(t)).IssueStepV2(context.Background(), decision(t, decide.Allow), s); !errors.Is(err, grants.ErrStep) {
 			t.Errorf("delegation %q: %v; want ErrStep", ref, err)
 		}
 	}
