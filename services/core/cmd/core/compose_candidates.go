@@ -103,6 +103,16 @@ func standInReads(env Env, clk clock.Clock) ([]*standinsource.Source, []string, 
 	return standinsource.BuildAll(env.Getenv, clk.Now)
 }
 
+// candidateSourceID is the id the candidate search names its source by (sourceread.Target.Source): the pack's primary evidence source when the deployment names one (A1000, A1250), and the
+// resource kind of the search when it does not. The core holds no source id of its own; the stand-in answers its one search surface whatever the label, and a connector with several answers by it.
+// The fallback is a default of PCK-07 B3, recorded as OD-P-352.
+func candidateSourceID(env Env, resourceKind string) string {
+	if id := env.Getenv(EnvEvidenceSourcePrimary); id != "" {
+		return id
+	}
+	return resourceKind
+}
+
 func firstRead(reads []*standinsource.Source) *standinsource.Source {
 	if len(reads) == 0 {
 		return nil
@@ -165,7 +175,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	}
 	reads := readsByTenant{}
 	for _, src := range append([]*standinsource.Source{in.Read}, in.MoreReads...) {
-		reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
+		reader, err := candidates_api.New(candidates_api.Config{Source: src.CandidateSearch(), SourceID: candidateSourceID(in.Env, data.resourceKind), Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
 		if err != nil {
 			return out, inputsFail("the candidates read cannot be built", err)
 		}
