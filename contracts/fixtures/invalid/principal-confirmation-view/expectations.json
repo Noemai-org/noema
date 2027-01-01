@@ -7,5 +7,7 @@
   "not_single_use.json": "const",
   "digest_not_hex.json": "pattern",
   "no_values.json": "minItems",
-  "reason_is_a_sentence.json": "pattern"
+  "reason_is_a_sentence.json": "pattern",
+  "value_five_digits.json": "pattern",
+  "value_digits_with_separators.json": "pattern"
 }
