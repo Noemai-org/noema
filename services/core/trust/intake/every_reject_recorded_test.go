@@ -101,7 +101,7 @@ func rejectCases() []rejCase {
 	governed := func(_ *spy, p *rejPorts, _ *intake.Request) {
 		p.governed = intake.GovernedAnswer{Governed: true, Disposition: finality.Reject, ReasonCode: rejPack}
 	}
-	noMode := func(_ *spy, p *rejPorts, _ *intake.Request) { p.noMode = true }
+	// A2410: a capability with no mode setting is an ESCALATE (CAPABILITY_NOT_ENABLED), not a REJECT, so modeGate left the table of REJECT places below and its two cases moved to mode_not_set_test.go, which asserts the recorded ESCALATE.
 	answered := func(status intake.ConfirmationStatus) func(*spy, *rejPorts, *intake.Request) {
 		return func(_ *spy, p *rejPorts, _ *intake.Request) {
 			p.conf = intake.Confirmation{Status: status, RequestID: "cfr_synth0001"}
@@ -121,8 +121,6 @@ func rejectCases() []rejCase {
 		{"a policy rule refuses, with no turn", rejPack, decide.T11Policy, refusedBy(rejPack), true},
 		{"the governed gate refuses", rejPack, decide.T11Policy, governed, false},
 		{"the governed gate refuses, with no turn", rejPack, decide.T11Policy, governed, true},
-		{"the capability has no mode setting", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, noMode, false},
-		{"the capability has no mode setting, with no turn", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, noMode, true},
 		{"the approver declined", "DECLINED_BY_APPROVER", decide.T13Confirmation, answered(intake.ConfirmationDeclined), false},
 		{"a late ACCEPT is refused", "NOT_AUTHORIZED", decide.T13Confirmation, answered(intake.ConfirmationRefused), false},
 	}
@@ -364,7 +362,7 @@ func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 			})
 		}
 	}
-	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "modeGate": 1, "t13Declined": 1, "t13Refused": 1, "t13AgentIneligible": 1}; !reflect.DeepEqual(places, want) {
+	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1, "t13AgentIneligible": 1}; !reflect.DeepEqual(places, want) {
 		t.Errorf("a REJECT is built in %v, want %v: give the new place its own case", places, want)
 	}
 }

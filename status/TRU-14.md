@@ -311,3 +311,11 @@ The second kind named here before, a later step refused before the policy, is re
 ## Pre-work for the next agent
 - Exact next step: the chain writer admitting major 7 (`record/chain/version.go` `typesOf`, a signing label, a migration above main's highest) needs an [OPEN] entry in docs/open-decisions.md (not yet written: docs repository); the capability-mode Trust gate (OFF or not enabled to ESCALATE with CAPABILITY_NOT_ENABLED) uses `recordIsV5`.
 - Do not touch: merged contract versions.
+
+# Session 2027-01-01 22:00 WAT · TRU-14 (the capability-mode Trust gate, A2410)
+
+## Session summary
+- What changed: `intake/steps_modes.go` `modeGate`: a write whose plan has a capability with no mode setting in the tenant's own capability-mode record is now an ESCALATE (a HANDOFF, A2043) with CAPABILITY_NOT_ENABLED at T11 (which accepts ESCALATE, PERD 23.3), recorded as a decision-record.v5 before anything is returned (EC-E16). It was a REJECT with CAPABILITY_MODE_NOT_SET (A2285); that code stays in the closed list for records already written. `orchestrator/portadapters/trust/recorder.go` reads the decision ID through `Result.DecisionID()` (it read the v2 record only).
+- Deliberate changes of existing tests (they encoded the opposite behaviour; recorded, none weakened): `intake/mode_not_set_test.go` (three assertions: outcome ESCALATE, reason CAPABILITY_NOT_ENABLED), `intake/every_reject_recorded_test.go` (two rows and the `modeGate` entry leave the REJECT table; the recorded ESCALATE is asserted in `mode_not_set_test.go`), `cmd/core/mode_not_set_test.go` (the whole turn ends ESCALATING with a 5.0 record, a DECISION_MADE naming the reason, no confirmation, nothing written, the chain verifies). New row in `intake/handoff_matter_test.go` (every ESCALATE place has a row; the target is confirmed).
+- Tests: REQ-TRU-017, REQ-TRU-010, INV-03, INV-25. Go suites `./trust/... ./orchestrator/... ./cmd/...` pass locally.
+- Risks: a consumer that treated this refusal as a REJECT sees a handoff instead (the console shows it, A2043); the Recorder's mode gate at T15 is unchanged and still refuses a grant for a capability with no setting.

@@ -25,12 +25,15 @@ func (m *modesFake) HasMode(_ context.Context, tenantID, capabilityID string) (b
 	return m.set[capabilityID], m.err
 }
 
+// A2410 (ruling 14 of 31 Dec 2026), a deliberate change of the A2285 tests in this file: a capability nobody enabled is no longer a REJECT with CAPABILITY_MODE_NOT_SET but an ESCALATE (a HANDOFF, A2043)
+// with CAPABILITY_NOT_ENABLED, read from the tenant's own capability-mode record. The questions asked, the step (T11), the three layers of authority and the record-first rule are what they were; only
+// the outcome and the reason changed, in each assertion below. The old code stays in the closed list for the records already written.
 func TestA2285AWriteWithNoModeSettingIsRefusedAtT11WithTheClosedReason(t *testing.T) {
 	m := &modesFake{}
 	ev, _ := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible}})
 	ev.svc.Modes = m
 	d, trace := run(t, ev, decide.T11Policy)
-	stopped(t, "no setting", d, trace, decide.T11Policy, decide.Reject, []string{ReasonModeNotSet}, passed())
+	stopped(t, "no setting", d, trace, decide.T11Policy, decide.Escalate, []string{decide.ReasonCapabilityNotEnabled}, passed())
 	if want := [][2]string{{ev.req.Session.TenantID, gCap}}; !reflect.DeepEqual(m.asked, want) {
 		t.Errorf("asked %v, want %v: the session's tenant and the plan's capability", m.asked, want)
 	}
@@ -117,7 +120,7 @@ func TestA2285EveryStepOfThePlanNeedsAModeSetting(t *testing.T) {
 		ev.svc.Governed, ev.svc.Ports.Planner = nil, twoStepPlan{order}
 		ev.svc.Modes = &modesFake{set: map[string]bool{gCap: true}}
 		d, trace := run(t, ev, decide.T11Policy)
-		stopped(t, order[0]+" first", d, trace, decide.T11Policy, decide.Reject, []string{ReasonModeNotSet}, passed())
+		stopped(t, order[0]+" first", d, trace, decide.T11Policy, decide.Escalate, []string{decide.ReasonCapabilityNotEnabled}, passed())
 	}
 }
 
@@ -148,14 +151,14 @@ func TestA2285TheRefusalIsRecordedBeforeItIsReturned(t *testing.T) {
 		return ev.run(tctx(t), steps), f
 	}
 	res, f := evaluate(nil)
-	if res.Decision.Outcome() != decide.Reject || res.DecisionID != "dec_synth0011" || len(res.GrantIDs) != 0 {
-		t.Fatalf("%s %v ID %q grants %v, want a recorded REJECT with no grant", res.Decision.Outcome(), codes13(res.Decision), res.DecisionID, res.GrantIDs)
+	if res.Decision.Outcome() != decide.Escalate || res.DecisionID != "dec_synth0011" || len(res.GrantIDs) != 0 {
+		t.Fatalf("%s %v ID %q grants %v, want a recorded ESCALATE with no grant", res.Decision.Outcome(), codes13(res.Decision), res.DecisionID, res.GrantIDs)
 	}
 	if len(f.recReqs) != 1 {
 		t.Fatalf("Record called %d times, want once", len(f.recReqs))
 	}
 	r := f.recReqs[0]
-	if got := codes13(r.Decision); !reflect.DeepEqual(got, []string{ReasonModeNotSet}) || !r.Decision.HasCompleteBasis() || r.TurnID != "" || len(r.Steps) != 0 || r.PlanHash != "" {
+	if got := codes13(r.Decision); !reflect.DeepEqual(got, []string{decide.ReasonCapabilityNotEnabled}) || !r.Decision.HasCompleteBasis() || r.TurnID != "" || len(r.Steps) != 0 || r.PlanHash != "" {
 		t.Errorf("recorded %v, complete basis %v, turn %q, %d steps, plan %q", got, r.Decision.HasCompleteBasis(), r.TurnID, len(r.Steps), r.PlanHash)
 	}
 	if res, _ := evaluate(errFault); res.Decision.Outcome() != decide.Unknown || res.DecisionID != "" {
