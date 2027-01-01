@@ -96,10 +96,8 @@ class Command(unittest.TestCase):
         self.assertEqual(self.run_cli()[0], 2)
 
     def test_an_unreachable_api_is_three(self) -> None:
-        self.http.shutdown()
-        self.http.server_close()
+        self.base = "http://127.0.0.1:9"
         self.assertEqual(self.run_cli()[0], 3)
-        self.setUp()
 
     def test_the_command_cannot_name_an_environment(self) -> None:
         self.assertEqual(self.run_cli("--environment", "production")[0], 2)
