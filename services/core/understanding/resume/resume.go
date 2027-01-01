@@ -58,6 +58,24 @@ var investigationRe = regexp.MustCompile(`\Ainv_([0-9A-Za-z]{2,32})\z`)
 // and the answer is the same ErrNotFound (a record that cannot be written is named beside it, never instead of it); only then is the state asked, and an ended investigation is ErrTerminal. The
 // session's principal and tenant come from the verified session alone (INV-12).
 func (r Resolver) Open(ctx context.Context, s understanding.Session, actor, conversationRef string) (intentstore.Admitted, error) {
+	return r.open(ctx, s, "", actor, conversationRef)
+}
+
+// OpenForAgent is Open for an agent's follow-up (ING-21; ruling 2 of 1 Jan 2027): the same order and the same single answer, and the stored intent must name the session's own principal
+// AND the session's own agent (`principal.agent_id`). Another agent's investigation, another principal's, and a customer's (which names no agent) all end as ErrNotFound with a security event
+// (REQ-INP-004); the ownership check comes before the state, so none of them learns whether the investigation has ended. An agent session with no agent is ErrNotFound with no read.
+func (r Resolver) OpenForAgent(ctx context.Context, s understanding.AgentSession, actor, conversationRef string) (intentstore.Admitted, error) {
+	if r.Reader == nil || r.States == nil || r.Denials == nil {
+		return intentstore.Admitted{}, errIncomplete
+	}
+	if s.AgentID == "" {
+		return intentstore.Admitted{}, ErrNotFound
+	}
+	return r.open(ctx, s.Session, s.AgentID, actor, conversationRef)
+}
+
+// open is the one resolution: agentID is "" for a customer's follow-up and the session's agent for an agent's.
+func (r Resolver) open(ctx context.Context, s understanding.Session, agentID, actor, conversationRef string) (intentstore.Admitted, error) {
 	if r.Reader == nil || r.States == nil || r.Denials == nil {
 		return intentstore.Admitted{}, errIncomplete
 	}
@@ -76,7 +94,7 @@ func (r Resolver) Open(ctx context.Context, s understanding.Session, actor, conv
 	if prior.TenantID != s.TenantID || prior.CorrelationID != chain {
 		return intentstore.Admitted{}, ErrNotFound
 	}
-	if principalOf(prior.JSON) != s.PrincipalID {
+	if principal, agent := ownersOf(prior.JSON); principal != s.PrincipalID || agent != agentID {
 		if err := r.Denials.Denied(ctx, s.TenantID, actor, chain); err != nil {
 			return intentstore.Admitted{}, fmt.Errorf("%w: %w: %w", ErrNotFound, ErrRecord, err)
 		}
@@ -92,15 +110,16 @@ func (r Resolver) Open(ctx context.Context, s understanding.Session, actor, conv
 	return prior, nil
 }
 
-// principalOf is the principal the stored document names, or "" when it names none.
-func principalOf(doc []byte) string {
+// ownersOf is the principal and the agent the stored document names: "" for a member it does not carry (a customer's intent names no agent).
+func ownersOf(doc []byte) (principal, agent string) {
 	var d struct {
 		Principal struct {
 			PrincipalID string `json:"principal_id"`
+			AgentID     string `json:"agent_id"`
 		} `json:"principal"`
 	}
 	if json.Unmarshal(doc, &d) != nil {
-		return ""
+		return "", ""
 	}
-	return d.Principal.PrincipalID
+	return d.Principal.PrincipalID, d.Principal.AgentID
 }
