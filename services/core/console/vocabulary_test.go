@@ -38,7 +38,7 @@ func TestNoConsoleStringSaysNoema(t *testing.T) {
 				return true
 			}
 			switch {
-			case strings.HasPrefix(s, "X-Noema-"), strings.Contains(s, "Noemai-org"), strings.Contains(s, "noema-"), strings.HasPrefix(s, "NOEMA_"):
+			case strings.HasPrefix(s, "X-Noema-"), strings.Contains(s, "Noemai-org"), strings.Contains(s, "noema-"), strings.HasPrefix(s, "NOEMA_"), strings.HasPrefix(s, "__Host-noema_"), strings.HasPrefix(s, "noema.console."):
 				return true
 			}
 			t.Errorf("%s: the string %q would name Noema to a person; say Decurrent", fset.Position(lit.Pos()), s)

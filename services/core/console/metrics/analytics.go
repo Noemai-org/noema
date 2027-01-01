@@ -219,7 +219,7 @@ func Analytics(in AnalyticsIn) obj {
 	// speed
 	speed := speedOf(in, v, curT, curP)
 
-	// why Noema stopped
+	// why Decurrent stopped
 	why := func(outcome, id, name string) obj {
 		var rows []row
 		for _, d := range v.decisions {
@@ -230,9 +230,9 @@ func Analytics(in AnalyticsIn) obj {
 		return breakdown(id, name, "decisions", rows, nil)
 	}
 	whyStopped := obj{
-		"handoff":       why(read.HandoffOutcome, "ana.why_stopped.handoff", "Why Noema stopped: handoff"),
-		"refusal":       why("REJECT", "ana.why_stopped.refusal", "Why Noema stopped: refusal"),
-		"clarification": why("CLARIFY", "ana.why_stopped.clarification", "Why Noema stopped: clarification"),
+		"handoff":       why(read.HandoffOutcome, "ana.why_stopped.handoff", "Why Decurrent stopped: handoff"),
+		"refusal":       why("REJECT", "ana.why_stopped.refusal", "Why Decurrent stopped: refusal"),
+		"clarification": why("CLARIFY", "ana.why_stopped.clarification", "Why Decurrent stopped: clarification"),
 	}
 
 	// approvals
@@ -328,7 +328,7 @@ func Analytics(in AnalyticsIn) obj {
 		"filters":    filtersEcho(in), "available": available(in),
 		"volume": volume, "resolution": resolution, "autonomy": autonomy, "speed": speed, "why_stopped": whyStopped, "approvals": approvals, "reliability": rel,
 		"value":    valueOf(in, v),
-		"shadow":   obj{"would_have": noSource("ana.shadow.would_have", "SHADOW: what Noema would have done", "No SHADOW decision is stored yet."), "agreement_with_staff": noSourceWords("ana.shadow.agreement_with_staff", "SHADOW: agreement with staff", "The enterprise has not supplied the real outcomes to compare with.", "No comparison source")},
+		"shadow":   obj{"would_have": noSource("ana.shadow.would_have", "SHADOW: what Decurrent would have done", "No SHADOW decision is stored yet."), "agreement_with_staff": noSourceWords("ana.shadow.agreement_with_staff", "SHADOW: agreement with staff", "The enterprise has not supplied the real outcomes to compare with.", "No comparison source")},
 		"versions": versionsOf(in, v),
 	}
 	body["list_version"] = listVersion(body)

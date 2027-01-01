@@ -86,7 +86,7 @@ func ApprovalWords(s ApprovalState) string {
 	case ApprovalExpired:
 		return "Expired before anyone answered"
 	case CheckingAgain:
-		return "Approved: Noema is checking again"
+		return "Approved: Decurrent is checking again"
 	case Sent:
 		return "Approved: sent, waiting for the result check"
 	case Verified:
@@ -212,20 +212,20 @@ func StagesOf(f ActionFacts) [9]Stage {
 		s[i] = Stage{Kind: kind, State: state, At: at, Text: text}
 	}
 	if f.StartedAt != nil {
-		set(0, "REQUEST", done, f.StartedAt, "Noema received the request.")
+		set(0, "REQUEST", done, f.StartedAt, "Decurrent received the request.")
 	} else {
 		set(0, "REQUEST", notReached, nil, "No record of the request yet.")
 	}
 	switch {
 	case f.GateRefusedAt != nil:
-		set(1, "UNDERSTANDING", failed, f.GateRefusedAt, "Noema could not accept what was asked.")
+		set(1, "UNDERSTANDING", failed, f.GateRefusedAt, "Decurrent could not accept what was asked.")
 	case f.UnderstoodAt != nil:
-		set(1, "UNDERSTANDING", done, f.UnderstoodAt, "Noema understood the request and checked it.")
+		set(1, "UNDERSTANDING", done, f.UnderstoodAt, "Decurrent understood the request and checked it.")
 	default:
-		set(1, "UNDERSTANDING", notReached, nil, "Noema has not understood the request yet.")
+		set(1, "UNDERSTANDING", notReached, nil, "Decurrent has not understood the request yet.")
 	}
 	if f.EvidenceAt != nil {
-		set(2, "EVIDENCE", done, f.EvidenceAt, "Noema read the evidence it needed.")
+		set(2, "EVIDENCE", done, f.EvidenceAt, "Decurrent read the evidence it needed.")
 	} else {
 		set(2, "EVIDENCE", notReached, nil, "No evidence has been read yet.")
 	}
@@ -252,7 +252,7 @@ func StagesOf(f ActionFacts) [9]Stage {
 	case f.GrantVoidAt != nil:
 		set(5, "GRANT", failed, f.GrantVoidAt, "The permission to act was withdrawn before it was used.")
 	case f.GrantAt != nil:
-		set(5, "GRANT", done, f.GrantAt, "Noema issued a single-use permission to act.")
+		set(5, "GRANT", done, f.GrantAt, "Decurrent issued a single-use permission to act.")
 	case f.DecisionAt != nil && (f.ApprovalResponse == "DECLINE" || f.DecisionOutcome == "REJECT" || f.DecisionOutcome == "ESCALATE"):
 		set(5, "GRANT", notApplicable, nil, "No permission to act was issued.")
 	default:
@@ -294,17 +294,17 @@ func StagesOf(f ActionFacts) [9]Stage {
 func decisionWords(f ActionFacts) string {
 	switch f.DecisionOutcome {
 	case "ALLOW":
-		return "Noema decided the action was safe to take."
+		return "Decurrent decided the action was safe to take."
 	case "CONFIRM":
-		return "Noema decided a person must approve first."
+		return "Decurrent decided a person must approve first."
 	case "ESCALATE":
-		return "Noema decided to hand this to a person."
+		return "Decurrent decided to hand this to a person."
 	case "REJECT":
-		return "Noema decided not to act."
+		return "Decurrent decided not to act."
 	case "CLARIFY":
-		return "Noema decided to ask a question first."
+		return "Decurrent decided to ask a question first."
 	case "WAIT":
-		return "Noema decided to wait for more information."
+		return "Decurrent decided to wait for more information."
 	}
-	return "Noema made a decision."
+	return "Decurrent made a decision."
 }
