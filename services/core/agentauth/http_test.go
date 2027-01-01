@@ -263,3 +263,32 @@ func TestAnUnconfiguredAuthorityRefusesToServe(t *testing.T) { // AGENT-16
 		t.Fatal("served with no configured lifetimes")
 	}
 }
+
+func TestAValidAssertionPlusAClientSecretIsRefused(t *testing.T) { // the agent authenticates with its key only
+	h := newHarness(t)
+	f := h.parForm(t, func(f url.Values) { f.Set("client_secret", "x") })
+	if code, _ := h.post(t, "/par", f, h.proof(t, "/par", h.dpop)); code != 400 {
+		t.Fatalf("%d", code)
+	}
+}
+
+func TestADPoPProofCannotBeUsedTwice(t *testing.T) { // RFC 9449 section 11.1
+	h := newHarness(t)
+	p := h.proof(t, "/par", h.dpop)
+	if code, _ := h.post(t, "/par", h.parForm(t, nil), p); code != 201 {
+		t.Fatalf("first: %d", code)
+	}
+	if code, _ := h.post(t, "/par", h.parForm(t, nil), p); code != 400 {
+		t.Fatalf("a replayed proof gave %d", code)
+	}
+}
+
+func TestAScopeTheEnterpriseDoesNotOfferIsRefused(t *testing.T) { // E51
+	h := newHarness(t)
+	for _, s := range []string{"orders:delete", "orders:read poppy:browser-sign-in", ""} {
+		f := h.parForm(t, func(f url.Values) { f.Set("scope", s) })
+		if code, _ := h.post(t, "/par", f, h.proof(t, "/par", h.dpop)); code != 400 {
+			t.Fatalf("scope %q gave %d", s, code)
+		}
+	}
+}
