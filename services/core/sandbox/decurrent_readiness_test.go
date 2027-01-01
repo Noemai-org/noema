@@ -43,9 +43,24 @@ func TestAPartThatFailedOrCouldNotRunIsNeverAPassAndIssuesNothing(t *testing.T) 
 	now := time.Now()
 	d := Deployment{ID: "d", Environment: EnvSandbox, ConfigHash: "h1"}
 	for name, mutate := range map[string]func(fakeRunner){
-		"wrong state":   func(f fakeRunner) { f["valid-workforce"] = struct{ res RunResult; err error }{res: RunResult{Outcome: Execute, State: NotCommitted, Correlation: "c"}} },
-		"wrong outcome": func(f fakeRunner) { f["personal-confirmation"] = struct{ res RunResult; err error }{res: RunResult{Outcome: Execute, State: NotCommitted, Correlation: "c"}} },
-		"run error":     func(f fakeRunner) { f["timeout-after-send"] = struct{ res RunResult; err error }{err: errors.New("down")} },
+		"wrong state": func(f fakeRunner) {
+			f["valid-workforce"] = struct {
+				res RunResult
+				err error
+			}{res: RunResult{Outcome: Execute, State: NotCommitted, Correlation: "c"}}
+		},
+		"wrong outcome": func(f fakeRunner) {
+			f["personal-confirmation"] = struct {
+				res RunResult
+				err error
+			}{res: RunResult{Outcome: Execute, State: NotCommitted, Correlation: "c"}}
+		},
+		"run error": func(f fakeRunner) {
+			f["timeout-after-send"] = struct {
+				res RunResult
+				err error
+			}{err: errors.New("down")}
+		},
 	} {
 		f := allGood()
 		mutate(f)
