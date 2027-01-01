@@ -1,11 +1,11 @@
-// Package accountstest holds the test doubles of the accounts service: in-memory stores, a plain hasher, a fixed second factor
-// and a signer under a throwaway key. Synthetic only (AGENT-25). Nothing here is a production implementation, and no non-test
-// package imports it.
-package accountstest
+// Test doubles of the accounts service: in-memory stores, a plain hasher, a fixed second factor and a signer under a throwaway key. They live in a _test file
+// so that no production package can import them, and none builds the simulated clock (TEN-05). Synthetic only (AGENT-25).
+package accounts_test
 
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/hex"
 	"strings"
 	"sync"
@@ -31,8 +31,8 @@ const (
 // Start is the simulated clock's first instant.
 var Start = time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
 
-// Values are the settings a test injects. They are test inputs and never defaults (AGENT-16).
-func Values() accounts.Settings {
+// values are the settings a test injects. They are test inputs and never defaults (AGENT-16).
+func values() accounts.Settings {
 	return accounts.Settings{
 		SessionLifetime:   8 * time.Hour,
 		ProofLifetime:     5 * time.Minute,
@@ -40,6 +40,8 @@ func Values() accounts.Settings {
 		LockoutDuration:   15 * time.Minute,
 		LockoutThreshold:  3,
 		MinPasswordLength: 12,
+		MaxPasswordLength: 128,
+		MaxEmailLength:    254,
 	}
 }
 
@@ -65,23 +67,27 @@ func (Second) Verify(_ context.Context, _ string, code string, _ time.Time) (boo
 	return code == SecondCode, nil
 }
 
-// Mail records what would be sent. Fail makes every send fail.
+// Mail records what would be queued. Queued counts every message, decoys included; Sent holds the real ones. Fail makes every queue call fail.
 type Mail struct {
-	mu   sync.Mutex
-	Sent []Sent
-	Fail error
+	mu     sync.Mutex
+	Queued int
+	Sent   []Sent
+	Fail   error
 }
 
-// Sent is one message the mailer was given.
+// Sent is one real message the mailer was given.
 type Sent struct{ Email, Token string }
 
-func (m *Mail) SendRecovery(_ context.Context, email, token string) error {
+func (m *Mail) Queue(_ context.Context, msg accounts.RecoveryMessage) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.Fail != nil {
 		return m.Fail
 	}
-	m.Sent = append(m.Sent, Sent{email, token})
+	m.Queued++
+	if !msg.Decoy {
+		m.Sent = append(m.Sent, Sent{msg.Email, msg.Token})
+	}
 	return nil
 }
 
@@ -93,9 +99,12 @@ type Store struct {
 	sessions map[string]accounts.SessionRecord
 	spent    map[string]bool
 	resets   map[string]accounts.ResetRecord
+	// FailReplace makes ReplacePassword fail without changing anything. PutResets counts every reset record stored, decoys included.
+	FailReplace error
+	PutResets   int
 }
 
-func NewStore() *Store {
+func newStore() *Store {
 	return &Store{Accounts: map[string]accounts.Account{}, failures: map[string][]time.Time{}, sessions: map[string]accounts.SessionRecord{}, spent: map[string]bool{}, resets: map[string]accounts.ResetRecord{}}
 }
 
@@ -117,12 +126,23 @@ func (s *Store) ByID(_ context.Context, id string) (accounts.Account, bool, erro
 	return a, ok, nil
 }
 
-func (s *Store) SetPasswordHash(_ context.Context, id, hash string) error {
+// ReplacePassword sets the hash, ends every session and clears the failures in one step, or changes nothing when FailReplace is set.
+func (s *Store) ReplacePassword(_ context.Context, id, hash string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.FailReplace != nil {
+		return s.FailReplace
+	}
 	a := s.Accounts[id]
 	a.PasswordHash = hash
 	s.Accounts[id] = a
+	for h, r := range s.sessions {
+		if r.AccountID == id {
+			r.Revoked = true
+			s.sessions[h] = r
+		}
+	}
+	delete(s.failures, id)
 	return nil
 }
 
@@ -166,6 +186,17 @@ func (s *Store) ByTokenHash(_ context.Context, h string) (accounts.SessionRecord
 	return r, ok, nil
 }
 
+func (s *Store) SessionByID(_ context.Context, id string) (accounts.SessionRecord, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.sessions {
+		if r.ID == id {
+			return r, true, nil
+		}
+	}
+	return accounts.SessionRecord{}, false, nil
+}
+
 func (s *Store) RevokeAll(_ context.Context, accountID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -192,6 +223,7 @@ func (s *Store) PutReset(_ context.Context, r accounts.ResetRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.resets[r.TokenHash] = r
+	s.PutResets++
 	return nil
 }
 
@@ -215,8 +247,8 @@ func (s Signer) Sign(msg []byte) (string, error) {
 	return hex.EncodeToString(ed25519.Sign(s.key, msg)), nil
 }
 
-// Kit is a ready service and the handles a test needs.
-type Kit struct {
+// kit is a ready service and the handles a test needs.
+type kit struct {
 	Service *accounts.Service
 	Clock   *clock.Manual
 	Store   *Store
@@ -227,28 +259,27 @@ type Kit struct {
 	MailFailed []string
 }
 
-// NewKit builds a service with one verified account that has a second factor enrolled, holding the roles ops and approver.
-func NewKit(t testing.TB, keyID string) *Kit {
+// newKit builds a service with one verified account that has a second factor enrolled, holding the roles ops and approver.
+func newKit(t testing.TB, keyID string) *kit {
 	t.Helper()
-	k, err := Build(keyID)
+	k, err := build(keyID)
 	if err != nil {
 		t.Fatalf("kit: %v", err)
 	}
 	return k
 }
 
-// Build is NewKit that returns the constructor's error, so a test can show that a wrong key ID is refused.
-func Build(keyID string) (*Kit, error) {
-	seed := make([]byte, ed25519.SeedSize)
-	for i := range seed {
-		seed[i] = byte(i + 1)
+// build is newKit that returns the constructor's error, so a test can show that a wrong key ID is refused.
+func build(keyID string) (*kit, error) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
 	}
-	priv := ed25519.NewKeyFromSeed(seed)
-	k := &Kit{Clock: clock.NewManual(Start), Store: NewStore(), Hasher: &Hasher{}, Mail: &Mail{}, Public: priv.Public().(ed25519.PublicKey)}
+	k := &kit{Clock: clock.NewManual(Start), Store: newStore(), Hasher: &Hasher{}, Mail: &Mail{}, Public: priv.Public().(ed25519.PublicKey)}
 	hash, _ := k.Hasher.Hash(Password)
 	k.Store.Accounts[AccountID] = accounts.Account{ID: AccountID, WorkspaceID: Workspace, Email: Email, PasswordHash: hash, Roles: []accounts.Role{accounts.RoleOps, accounts.RoleApprover}, Verified: true, SecondFactorEnrolled: true}
 	svc, err := accounts.New(accounts.Deps{
-		Settings: Values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store,
+		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store,
 		Hasher: k.Hasher, Second: Second{}, Mailer: k.Mail, Signer: Signer{ID: keyID, key: priv}, ProofKeys: map[string]ed25519.PublicKey{keyID: k.Public},
 		MailFailed: func(id string) { k.MailFailed = append(k.MailFailed, id) },
 	})

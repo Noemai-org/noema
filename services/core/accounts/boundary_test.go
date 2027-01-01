@@ -62,3 +62,25 @@ func TestNoPowerImportsAccounts(t *testing.T) {
 		}
 	}
 }
+
+// TEN-05, INV-21: the simulated clock and a fixed-seed key are built only in test files, so nothing in production can import them.
+func TestNoTestDoubleInProductionFiles(t *testing.T) {
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, rerr := os.ReadFile(p)
+		if rerr != nil {
+			return rerr
+		}
+		for _, banned := range []string{"clock.NewManual", "clock.Manual", "NewKeyFromSeed"} {
+			if strings.Contains(string(src), banned) {
+				t.Errorf("%s uses %s", p, banned)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
