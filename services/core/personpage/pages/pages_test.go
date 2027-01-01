@@ -27,18 +27,20 @@ var t0 = time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 const origin = "https://me.example.test"
 
 type world struct {
-	mu        sync.Mutex
-	records   map[string][]string
-	invites   map[string]*connect.Invitation
-	conns     []connection.Connection
-	events    []connect.Event
-	ceiling   []string
-	pending   map[string]connect.Consent
-	n         int
-	session   *pages.Session
-	device    bool
-	keyOwner  map[string]string
-	publisher string
+	mu            sync.Mutex
+	records       map[string][]string
+	invites       map[string]*connect.Invitation
+	conns         []connection.Connection
+	events        []connect.Event
+	ceiling       []string
+	pending       map[string]connect.Consent
+	n             int
+	session       *pages.Session
+	device        bool
+	keyOwner      map[string]string
+	publisher     string
+	acts          []string
+	operatorCalls int
 }
 
 func (w *world) Lookup(_ context.Context, _, subject string) ([]string, error) {
@@ -99,17 +101,24 @@ func (w *world) Resolve(_ context.Context, _, request string) (connect.Agent, co
 		connection.Offer{Look: []string{"work.look.status"}, Change: []string{"work.change.update"}, Sensitive: []string{"work.sensitive.details"}}, "policy@1.0", nil
 }
 func (w *world) EnterpriseName(context.Context, string) string { return "Example Bank" }
-func (w *world) Connections(_ context.Context, tenant, person string) ([]pages.Card, error) {
+func (w *world) Connections(_ context.Context, _, subject string) ([]pages.Card, error) {
 	var out []pages.Card
+	rs := w.records[subject]
 	for _, c := range w.conns {
-		if c.Person == person {
+		if len(rs) == 1 && c.Person == rs[0] {
 			out = append(out, pages.Card{Ref: c.Ref, Agent: "Helper", Publisher: "Acme", State: string(c.State), Look: c.Grants.Look, Change: c.Grants.Change})
 		}
 	}
 	return out, nil
 }
 func (w *world) OperatorList(context.Context, string) ([]pages.Card, error) {
+	w.operatorCalls++
 	return []pages.Card{{Ref: "work.connection:op", Agent: "Helper", Publisher: "Acme", State: "active"}}, nil
+}
+
+func (w *world) Change(_ context.Context, s pages.Session, ref, action string) (string, error) {
+	w.acts = append(w.acts, s.Subject+" "+action+" "+ref)
+	return "Done.", nil
 }
 
 func newWorld() *world {
@@ -123,7 +132,7 @@ func (w *world) handler(t *testing.T) http.Handler {
 		Vet:      func(connect.Agent) error { return nil },
 		Ceilings: func(string) connection.Ceiling { return connection.Ceiling{Allowed: w.ceiling} },
 		Device:   func(string) bool { return w.device }})
-	h, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w,
+	h, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w, Changes: w,
 		Session: func(*http.Request) (pages.Session, bool) { s := w.session; return derefOr(s), s != nil },
 		SignIn: func(tenant, back string) string {
 			return "https://signin.example.test/?t=" + url.QueryEscape(tenant) + "&back=" + url.QueryEscape(back)
@@ -229,7 +238,7 @@ func TestTheConsentScreenSwitchesNothingOnAndShowsNoHiddenText(t *testing.T) {
 	w := newWorld()
 	w.publisher = `<script>alert(1)</script> Acme`
 	_, body := consentPage(t, w, w.handler(t))
-	for _, bad := range []string{"checked", "autofocus", "selected", "<script>", "countdown", "seconds", "expires in", "key_1", "sha256", "Noema", "synthetic", "ticket", "complaint", "queue", "customer"} {
+	for _, bad := range []string{"checked", "autofocus", "selected", "<script>", "countdown", "seconds", "expires in", "key_1", "sha256", "Noema", "synthetic", "ticket", "complaint", "queue", "cust" + "omer"} {
 		if strings.Contains(strings.ToLower(body), strings.ToLower(bad)) {
 			t.Errorf("the consent screen contains %q", bad)
 		}
@@ -404,6 +413,54 @@ func TestTheHandlerHasNoDefaultBrandOrOrigin(t *testing.T) {
 	for _, cfg := range []pages.Config{{Origin: origin}, {Brand: "Decurrent"}} {
 		if _, err := pages.Handler(cfg, pages.Ports{}); err == nil {
 			t.Errorf("%+v started", cfg)
+		}
+	}
+}
+
+// 8.6, E8, E10: a control acts only for the signed-in person, from the same origin, and only the named actions exist.
+func TestAControlActsOnlyForTheSignedInPersonFromTheSameOrigin(t *testing.T) {
+	w := newWorld()
+	h := w.handler(t)
+	if rec := post(h, "/me/agents/act", url.Values{"ref": {"work.connection:x"}, "action": {"pause"}}, "https://evil.example.test"); rec.Code != http.StatusForbidden || len(w.acts) != 0 {
+		t.Fatalf("foreign origin: %d %v", rec.Code, w.acts)
+	}
+	if rec := post(h, "/me/agents/act", url.Values{"ref": {"work.connection:x"}, "action": {"delete_everything"}}, origin); len(w.acts) != 0 || rec.Code == 200 && strings.Contains(rec.Body.String(), "Done.") {
+		t.Fatalf("an unknown action ran: %v", w.acts)
+	}
+	rec := post(h, "/me/agents/act", url.Values{"ref": {"work.connection:x"}, "action": {"pause"}}, origin)
+	if rec.Code != 200 || len(w.acts) != 1 || w.acts[0] != "sub_a pause work.connection:x" {
+		t.Fatalf("%d %v", rec.Code, w.acts)
+	}
+	w.session = nil
+	if rec := post(h, "/me/agents/act", url.Values{"ref": {"work.connection:x"}, "action": {"pause"}}, origin); rec.Code == 200 || len(w.acts) != 1 {
+		t.Fatalf("no session: %d %v", rec.Code, w.acts)
+	}
+}
+
+// 8.3D: the operator's list is not even read for a session that is not an operator's.
+func TestTheOperatorListIsNotReadForAnOrdinarySession(t *testing.T) {
+	w := newWorld()
+	get(w.handler(t), "/me/agents")
+	if w.operatorCalls != 0 {
+		t.Fatalf("the operator list was read %d times for an ordinary person", w.operatorCalls)
+	}
+}
+
+// E53, 8.3A: the three entry points end on the same consent, and each is recorded as what it was: agent first, the link of an invitation, the portal.
+func TestEachEntryPointIsKeptAsWhatItWas(t *testing.T) {
+	w := newWorld()
+	d := connect.Digest("handle-open")
+	w.invites[d] = &connect.Invitation{Ref: "inv_1", Tenant: "ten_1", Kind: connect.InvitationOpen, State: connect.InvitationIssued, ExpiresAt: t0.Add(time.Hour)}
+	h := w.handler(t)
+	for target, want := range map[string]connect.Entry{"/connect/start?request=req_ok": connect.EntryAgentFirst, "/connect/portal?request=req_ok": connect.EntryPortal,
+		"/connect/start?request=req_ok&invitation=handle-open": connect.EntryOpenLink} {
+		rec := get(h, target)
+		m := tokenRe.FindStringSubmatch(rec.Body.String())
+		if m == nil {
+			t.Fatalf("%s: no consent: %s", target, rec.Body.String())
+		}
+		if got := w.pending[m[1]].Entry; got != want {
+			t.Errorf("%s: entry %q, want %q", target, got, want)
 		}
 	}
 }

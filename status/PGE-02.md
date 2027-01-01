@@ -112,3 +112,14 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 
 ## Pre-work for the next agent
 - Exact next step: the invitation store and its migration (number taken at merge), then the person routes.
+
+# Session 2027-01-01 (evening WAT) · PGE-02 · the person's pages
+
+## Session summary
+- What changed: `personpage/pages` (connect start, invitation, consent, Device Sign-In behind the tenant switch, My agents with the operator list for operator sessions, the controls); the connect flow's `Consent.Subject` is exported so a stored consent keeps it.
+- Tests added: 13 in `pages_test.go` (E52 to E57 at the route, E8, E26), red commit `8a022ce95`; hand mutants 15, all caught but two equivalent ones.
+- Parked, needs the Steward or the Founder: the database login of the person origin. The store of invitations, consents and connections needs a power of its own (`person_rw`) with one login per tenant, like `console_read` (migration 0230 and `deploy/compose/postgres/init.sh`). `deploy/` is Tier 1 and outside this card's allowlist, so no migration was written. Proposed shape: migration 0245 (above main's highest 0239 and the claims to 0244; taken at merge, A2237) with `connection_invitation`, `agent_connection`, `agent_key_binding`, SECURITY DEFINER functions owned by `record_append`, and a commit function that calls the Record append in the same transaction.
+
+## Pre-work for the next agent
+- Exact next step: the decision on `person_rw`; then the migration and `personpage/store` over `connect.Invites`, `connect.Store` and `pages.Pending`; then the server wiring.
+- Do not touch: `personpage/connect` rules (tested), `record-event` 4.20 (noema#2127).
