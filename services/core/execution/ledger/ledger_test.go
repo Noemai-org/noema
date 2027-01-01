@@ -330,7 +330,7 @@ func TestCompleteIsFirstWriterWins(t *testing.T) {
 	again.ReceiptID = "rcp_01OTHERWRITER00000000000A"
 	// The second writer's receipt is genuine (signed by the same ring): it loses only because the first one is already stored.
 	var err error
-	again.Sig.KeyID, again.Sig.Value, again.SignedJCS, err = w.ring.SignReceipt(again.Document())
+	again.Sig.KeyID, again.Sig.Value, again.SignedJCS, err = w.ring.SignReceipt(context.Background(), again.Document())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import { parseApprovalPacketViewV2 } from "./approval_packet_view_v2.js";
 import { parseApprovalPacketV1 } from "./approval_packet_v1.js";
 import { parseClarificationViewV1 } from "./clarification_view_v1.js";
 import { parseClarificationV1 } from "./clarification_v1.js";
+import { parseClarificationV2 } from "./clarification_v2.js";
 import { parseConfirmationAnswerV1 } from "./confirmation_answer_v1.js";
 import { parseConfirmationRequestV1 } from "./confirmation_request_v1.js";
 import { parseConversationResponseV1 } from "./conversation_response_v1.js";
@@ -27,6 +28,7 @@ export const PARSERS: Record<string, (v: unknown) => unknown> = {
   "approval-packet.v1": parseApprovalPacketV1,
   "clarification-view.v1": parseClarificationViewV1,
   "clarification.v1": parseClarificationV1,
+  "clarification.v2": parseClarificationV2,
   "confirmation-answer.v1": parseConfirmationAnswerV1,
   "confirmation-request.v1": parseConfirmationRequestV1,
   "conversation-response.v1": parseConversationResponseV1,
@@ -47,6 +49,7 @@ export * from "./approval_packet_view_v2.js";
 export * from "./approval_packet_v1.js";
 export * from "./clarification_view_v1.js";
 export * from "./clarification_v1.js";
+export * from "./clarification_v2.js";
 export * from "./confirmation_answer_v1.js";
 export * from "./confirmation_request_v1.js";
 export * from "./conversation_response_v1.js";
