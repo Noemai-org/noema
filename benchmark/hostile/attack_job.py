@@ -19,6 +19,8 @@ Json = dict[str, Any]
 Stack = tuple[Callable[[Json], Any], Callable[[], Json | None], Callable[[Json, Any], list[str] | None]]
 ID = re.compile(r"^[0-9a-f]{32}$")
 KEYS = {"request_id", "deployment_id", "environment"}
+WORKSPACE_KEYS = KEYS | {"kind", "args"}
+Handler = Callable[[Json], Json]
 
 
 class NoStack(Exception):
@@ -32,13 +34,13 @@ def _write(path: Path, body: Json) -> None:
 
 
 def _valid(name: str, req: object) -> bool:
-    return (
-        name.endswith(".json") and ID.match(name[:-5]) is not None and isinstance(req, dict) and set(req) == KEYS and req["request_id"] == name[:-5]
-        and isinstance(req["deployment_id"], str) and req["deployment_id"] != "" and isinstance(req["environment"], str)
-    )
+    if not (name.endswith(".json") and ID.match(name[:-5]) is not None and isinstance(req, dict) and set(req) in (KEYS, WORKSPACE_KEYS) and req["request_id"] == name[:-5]
+            and isinstance(req["deployment_id"], str) and req["deployment_id"] != "" and isinstance(req["environment"], str)):
+        return False
+    return "kind" not in req or (isinstance(req["kind"], str) and req["kind"] != "" and isinstance(req["args"], dict))
 
 
-def process_once(root: Path, stack_factory: Callable[[], Stack]) -> int:
+def process_once(root: Path, stack_factory: Callable[[], Stack], workspace: Handler | None = None) -> int:
     """Answers every request in `requests/` once and returns how many it answered."""
     answered = 0
     (root / "rejected").mkdir(exist_ok=True)
@@ -55,8 +57,13 @@ def process_once(root: Path, stack_factory: Callable[[], Stack]) -> int:
         out: Json = {"request_id": req["request_id"], "deployment_id": req["deployment_id"], "environment": req["environment"]}
         try:
             attack_run.check_attackable(req["environment"])
-            send, read_truth, read_codes = stack_factory()
-            out.update(attack_run.attack(req["environment"], send, read_truth, read_codes))
+            if "kind" in req:
+                if workspace is None:
+                    raise NoStack()
+                out.update({k: v for k, v in workspace(req).items() if k not in KEYS})  # the answer is for this request, whatever the handler says
+            else:
+                send, read_truth, read_codes = stack_factory()
+                out.update(attack_run.attack(req["environment"], send, read_truth, read_codes))
         except attack_run.ProductionRefused:
             out["error"] = "PRODUCTION_REFUSED"
         except NoStack:
@@ -69,12 +76,12 @@ def process_once(root: Path, stack_factory: Callable[[], Stack]) -> int:
     return answered
 
 
-def serve(root: Path, stack_factory: Callable[[], Stack], interval_s: float, stop: threading.Event, wait: Callable[[float], bool] | None = None) -> None:
+def serve(root: Path, stack_factory: Callable[[], Stack], interval_s: float, stop: threading.Event, wait: Callable[[float], bool] | None = None, workspace: Handler | None = None) -> None:
     """Answers what is there, waits, and answers again until told to stop. A pass that fails is logged (the type only, never the detail) and the job waits and tries again."""
     wait = wait or stop.wait
     while not stop.is_set():
         try:
-            process_once(root, stack_factory)
+            process_once(root, stack_factory, workspace)
         except Exception as e:  # noqa: BLE001  the job must outlive a bad pass; the answer files carry no detail
             logging.getLogger("attack_job").error("a pass failed: %s", type(e).__name__)
         if wait(interval_s):
@@ -87,6 +94,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--dir")
     p.add_argument("--stack")
     p.add_argument("--interval-ms", type=int)
+    p.add_argument("--workspace", help="module:function that returns the workspace handler (one request in, one answer out); without it a workspace request is answered NO_STACK")
     try:
         a = p.parse_args(argv)
     except SystemExit:
@@ -99,12 +107,16 @@ def main(argv: list[str]) -> int:
         return 2
     mod, _, fn = a.stack.partition(":")
     factory = getattr(importlib.import_module(mod), fn)
+    handler: Handler | None = None
+    if a.workspace:
+        wmod, _, wfn = a.workspace.partition(":")
+        handler = getattr(importlib.import_module(wmod), wfn)()
     if a.interval_ms is None:
-        process_once(Path(a.dir), factory)
+        process_once(Path(a.dir), factory, handler)
         return 0
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    serve(Path(a.dir), factory, a.interval_ms / 1000, stop)
+    serve(Path(a.dir), factory, a.interval_ms / 1000, stop, None, handler)
     return 0
 
 

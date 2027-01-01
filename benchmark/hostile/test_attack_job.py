@@ -141,7 +141,11 @@ class Workspace(unittest.TestCase):
     def test_production_is_refused_before_the_handler_is_asked(self) -> None:
         self.put(environment="production")
         calls: list[Any] = []
-        attack_job.process_once(self.dir, fixture_stack, lambda r: calls.append(r) or {})
+        def record(r: Any) -> Any:
+            calls.append(r)
+            return {}
+
+        attack_job.process_once(self.dir, fixture_stack, record)
         self.assertEqual(self.result()["error"], "PRODUCTION_REFUSED")
         self.assertEqual(calls, [])
 
@@ -164,6 +168,7 @@ class Workspace(unittest.TestCase):
         self.assertEqual(self.result(), {"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox", "reset": True})
 
     def test_half_a_workspace_request_is_set_aside(self) -> None:
+        bad: dict[str, Any]
         for bad in ({"kind": "reset"}, {"args": {}}, {"kind": 3, "args": {}}, {"kind": "reset", "args": []}, {"kind": "", "args": {}}):
             body = {"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox", **bad}
             (self.dir / "requests" / f"{RID}.json").write_text(json.dumps(body))
