@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // The client of the Noema-side stand-in (synthetic/standin), as the Evidence Layer needs it (noema#174 comment): read-only, a
-// deadline on every call, *adapters.ReadError with a Failure and a RawCode the layer can tell apart, the SHA-256 of the wire
+// deadline on every call, *finread.ReadError with a Failure and a RawCode the layer can tell apart, the SHA-256 of the wire
 // bytes, the stand-in's label passed through, and an identity minted from the authenticated session only (INV-12).
 // SYNTHETIC. Field names are the stand-in's reading of PERD 34.4, not Tushe's.
 
@@ -107,7 +107,7 @@ func sdl(t *testing.T, d time.Duration) context.Context {
 	return ctx
 }
 
-var sScope = adapters.Scope{TenantID: "ten_aa", PrincipalID: "usr_aa"}
+var sScope = finread.Scope{TenantID: "ten_aa", PrincipalID: "usr_aa"}
 
 const (
 	ledgerBody = `{"data_source":"stand-in","synthetic":true,"tenant_id":"ten_aa","unavailable":false,"entries":[{"entry_id":"le_1_1","account_ref":"acc_usr_aa","transaction_ref":"tx:1","entry_type":"DEBIT","amount_minor":500000,"currency":"NGN","posting_status":"POSTED","posted_at":"2026-10-01T09:30:00+01:00","version":1}]}` + "\n"
@@ -132,18 +132,18 @@ func TestEachReadReturnsTheDecodedAnswerWithTheHashOfTheWireBytesAndTheLabel(t *
 	if err != nil || len(l.Entries) != 1 || l.Entries[0].AmountMinor != 500000 || l.Unavailable {
 		t.Fatalf("ledger: %+v %v", l, err)
 	}
-	if l.Provenance != (adapters.Provenance{RawHash: sha(ledgerBody), DataSource: "stand-in", Synthetic: true}) {
+	if l.Provenance != (finread.Provenance{RawHash: sha(ledgerBody), DataSource: "stand-in", Synthetic: true}) {
 		t.Fatalf("ledger provenance: %+v", l.Provenance)
 	}
 	s, err := c.SwitchStatus(ctx, sScope, "tx:1")
-	if err != nil || s.Record.SemanticStatus != adapters.SwitchTimedOut || s.Record.IsTerminal || s.Provenance.RawHash != sha(switchBody) {
+	if err != nil || s.Record.SemanticStatus != finread.SwitchTimedOut || s.Record.IsTerminal || s.Provenance.RawHash != sha(switchBody) {
 		t.Fatalf("switch: %+v %v", s, err)
 	}
 	d, err := c.DestinationStatus(ctx, sScope, "tx:1")
-	if err != nil || d.Status.CreditState != adapters.CreditPending || d.Provenance.RawHash != sha(destBody) {
+	if err != nil || d.Status.CreditState != finread.CreditPending || d.Provenance.RawHash != sha(destBody) {
 		t.Fatalf("destination: %+v %v", d, err)
 	}
-	p, err := c.FindCandidates(ctx, sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+	p, err := c.FindCandidates(ctx, sScope, finread.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
 	if err != nil || len(p.Items) != 1 || !p.Complete || p.Provenance.RawHash != sha(candBody) || p.Provenance.DataSource != "stand-in" {
 		t.Fatalf("candidates: %+v %v", p, err)
 	}
@@ -167,11 +167,11 @@ func TestAnUnavailableBodyIsUnavailableNeverEmpty(t *testing.T) {
 	}
 }
 
-func sFail(t *testing.T, err error) *adapters.ReadError {
+func sFail(t *testing.T, err error) *finread.ReadError {
 	t.Helper()
-	var re *adapters.ReadError
+	var re *finread.ReadError
 	if !errors.As(err, &re) {
-		t.Fatalf("want *adapters.ReadError, got %v", err)
+		t.Fatalf("want *finread.ReadError, got %v", err)
 	}
 	return re
 }
@@ -181,17 +181,17 @@ func TestEveryStatusMapsToAFailureTheEvidenceLayerCanTellApart(t *testing.T) {
 		status  int
 		code    string
 		retry   string
-		failure adapters.ReadFailure
+		failure finread.ReadFailure
 		raw     string
 	}{
-		{503, "STANDIN_NOT_LOADED", "", adapters.ReadUnavailable, "503:STANDIN_NOT_LOADED"},
-		{500, "INTERNAL", "", adapters.ReadUnavailable, "500:INTERNAL"},
-		{429, "RATE_LIMITED", "7", adapters.ReadUnavailable, "429:RATE_LIMITED"},
-		{404, "NOT_FOUND", "", adapters.ReadNotFound, "404:NOT_FOUND"},
-		{400, "BAD_REQUEST", "", adapters.ReadInvalid, "400:BAD_REQUEST"},
-		{401, "UNAUTHORIZED", "", adapters.ReadUnauthorized, "401:UNAUTHORIZED"},
-		{405, "", "", adapters.ReadMalformed, "405"},
-		{302, "", "", adapters.ReadMalformed, "302"},
+		{503, "STANDIN_NOT_LOADED", "", finread.ReadUnavailable, "503:STANDIN_NOT_LOADED"},
+		{500, "INTERNAL", "", finread.ReadUnavailable, "500:INTERNAL"},
+		{429, "RATE_LIMITED", "7", finread.ReadUnavailable, "429:RATE_LIMITED"},
+		{404, "NOT_FOUND", "", finread.ReadNotFound, "404:NOT_FOUND"},
+		{400, "BAD_REQUEST", "", finread.ReadInvalid, "400:BAD_REQUEST"},
+		{401, "UNAUTHORIZED", "", finread.ReadUnauthorized, "401:UNAUTHORIZED"},
+		{405, "", "", finread.ReadMalformed, "405"},
+		{302, "", "", finread.ReadMalformed, "302"},
 	}
 	for _, tc := range cases {
 		t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
@@ -227,7 +227,7 @@ func TestACallWithoutADeadlineIsRefusedAndSendsNothing(t *testing.T) {
 	f := newFakeStandin(t)
 	c := newStandinClient(t, f)
 	_, err := c.LedgerEntries(context.Background(), sScope, "tx:1")
-	if re := sFail(t, err); re.Failure != adapters.ReadInvalid || re.RawCode != "ADAPTER:NO_DEADLINE" {
+	if re := sFail(t, err); re.Failure != finread.ReadInvalid || re.RawCode != "ADAPTER:NO_DEADLINE" {
 		t.Fatalf("got %+v", re)
 	}
 	if len(f.seen) != 0 {
@@ -239,7 +239,7 @@ func TestATimeoutIsUnavailableAndSaysTimeout(t *testing.T) {
 	f := newFakeStandin(t)
 	f.on("/standin/v1/transactions/tx:1/ledger-entries", func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	_, err := newStandinClient(t, f).LedgerEntries(sdl(t, 200*time.Millisecond), sScope, "tx:1")
-	if re := sFail(t, err); re.Failure != adapters.ReadUnavailable || re.RawCode != "TIMEOUT" {
+	if re := sFail(t, err); re.Failure != finread.ReadUnavailable || re.RawCode != "TIMEOUT" {
 		t.Fatalf("got %+v", re)
 	}
 }
@@ -266,7 +266,7 @@ func TestAnAnswerTheClientCannotTrustIsMalformedNeverKnown(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			})
 			_, err := newStandinClient(t, f).LedgerEntries(sdl(t, 5*time.Second), sScope, "tx:1")
-			if re := sFail(t, err); re.Failure != adapters.ReadMalformed {
+			if re := sFail(t, err); re.Failure != finread.ReadMalformed {
 				t.Fatalf("got %+v, want MALFORMED", re)
 			}
 		})
@@ -279,7 +279,7 @@ func TestALedgerEntryOfAnotherTransactionIsMalformed(t *testing.T) {
 	f.body("/standin/v1/transactions/tx:1/ledger-entries", 200, strings.Replace(ledgerBody, `"transaction_ref":"tx:1"`, `"transaction_ref":"tx:2"`, 1))
 	l, err := newStandinClient(t, f).LedgerEntries(sdl(t, 5*time.Second), sScope, "tx:1")
 	re := sFail(t, err)
-	if re.Failure != adapters.ReadMalformed || re.RawHash != sha(strings.Replace(ledgerBody, `"transaction_ref":"tx:1"`, `"transaction_ref":"tx:2"`, 1)) || len(l.Entries) != 0 {
+	if re.Failure != finread.ReadMalformed || re.RawHash != sha(strings.Replace(ledgerBody, `"transaction_ref":"tx:1"`, `"transaction_ref":"tx:2"`, 1)) || len(l.Entries) != 0 {
 		t.Fatalf("got %+v entries=%d, want MALFORMED with the wire hash and no entries", re, len(l.Entries))
 	}
 }
@@ -322,13 +322,13 @@ func TestAnIncompleteScopeSendsNothing(t *testing.T) {
 	f := newFakeStandin(t)
 	c := newStandinClient(t, f)
 	ctx := sdl(t, 5*time.Second)
-	if _, err := c.LedgerEntries(ctx, adapters.Scope{TenantID: "ten_aa"}, "tx:1"); sFail(t, err).Failure != adapters.ReadInvalid {
+	if _, err := c.LedgerEntries(ctx, finread.Scope{TenantID: "ten_aa"}, "tx:1"); sFail(t, err).Failure != finread.ReadInvalid {
 		t.Fatal("no principal must be refused")
 	}
-	if _, err := c.SwitchStatus(ctx, sScope, ""); sFail(t, err).Failure != adapters.ReadInvalid {
+	if _, err := c.SwitchStatus(ctx, sScope, ""); sFail(t, err).Failure != finread.ReadInvalid {
 		t.Fatal("no transaction must be refused")
 	}
-	if _, err := c.FindCandidates(ctx, sScope, adapters.TransactionQuery{}); sFail(t, err).Failure != adapters.ReadInvalid {
+	if _, err := c.FindCandidates(ctx, sScope, finread.TransactionQuery{}); sFail(t, err).Failure != finread.ReadInvalid {
 		t.Fatal("an unbounded query must be refused")
 	}
 	if len(f.seen) != 0 {
@@ -340,7 +340,7 @@ func TestCandidateFiltersAreSentAndAnAnswerOverTheLimitIsNotTruncated(t *testing
 	f := newFakeStandin(t)
 	f.body("/standin/v1/transactions", 200, candBody)
 	c := newStandinClient(t, f)
-	q := adapters.TransactionQuery{AccountRef: "acc_usr_aa", From: "2026-10-01T00:00:00Z", To: "2026-10-02T00:00:00Z", AmountMinMinor: 100, AmountMaxMinor: 900000, Counterparty: "ben_1", Limit: 10}
+	q := finread.TransactionQuery{AccountRef: "acc_usr_aa", From: "2026-10-01T00:00:00Z", To: "2026-10-02T00:00:00Z", AmountMinMinor: 100, AmountMaxMinor: 900000, Counterparty: "ben_1", Limit: 10}
 	if _, err := c.FindCandidates(sdl(t, 5*time.Second), sScope, q); err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +353,7 @@ func TestCandidateFiltersAreSentAndAnAnswerOverTheLimitIsNotTruncated(t *testing
 	f.body("/standin/v1/transactions", 200, two)
 	q.Limit = 1
 	_, err := c.FindCandidates(sdl(t, 5*time.Second), sScope, q)
-	if re := sFail(t, err); re.Failure != adapters.ReadMalformed {
+	if re := sFail(t, err); re.Failure != finread.ReadMalformed {
 		t.Fatalf("got %+v", re)
 	}
 }
@@ -396,12 +396,12 @@ func TestACredentialFileThatIsMissingOrEmptyIsRefusedAtConstruction(t *testing.T
 func TestAMissingListIsMalformedNotEmpty(t *testing.T) {
 	f := newFakeStandin(t)
 	f.body("/standin/v1/transactions", 200, `{"data_source":"stand-in","synthetic":true,"tenant_id":"ten_aa","complete":true}`)
-	_, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
-	if re := sFail(t, err); re.Failure != adapters.ReadMalformed {
+	_, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, finread.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+	if re := sFail(t, err); re.Failure != finread.ReadMalformed {
 		t.Fatalf("got %+v, want MALFORMED", re)
 	}
 	f.body("/standin/v1/transactions", 200, `{"data_source":"stand-in","synthetic":true,"tenant_id":"ten_aa","complete":true,"items":[]}`)
-	page, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+	page, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, finread.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
 	if err != nil || !page.ProvesAbsence() {
 		t.Fatalf("a present empty list on a complete page is a real absence: %+v %v", page, err)
 	}
@@ -412,8 +412,8 @@ func TestAMissingListIsMalformedNotEmpty(t *testing.T) {
 func TestAnUnsupportedCursorIsRefusedAndNothingIsSent(t *testing.T) {
 	f := newFakeStandin(t)
 	f.body("/standin/v1/transactions", 200, candBody)
-	_, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10, Cursor: "c2"})
-	if re := sFail(t, err); re.Failure != adapters.ReadInvalid || re.RawCode != "FIN:CURSOR_UNSUPPORTED" {
+	_, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, finread.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10, Cursor: "c2"})
+	if re := sFail(t, err); re.Failure != finread.ReadInvalid || re.RawCode != "FIN:CURSOR_UNSUPPORTED" {
 		t.Fatalf("got %+v, want INVALID FIN:CURSOR_UNSUPPORTED", re)
 	}
 	if len(f.seen) != 0 {
@@ -430,8 +430,8 @@ func TestACandidateWithAnUnknownDirectionOrABadTimeInAnAnswerIsMalformed(t *test
 		t.Run(name, func(t *testing.T) {
 			f := newFakeStandin(t)
 			f.body("/standin/v1/transactions", 200, body)
-			_, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
-			if re := sFail(t, err); re.Failure != adapters.ReadMalformed {
+			_, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, finread.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+			if re := sFail(t, err); re.Failure != finread.ReadMalformed {
 				t.Fatalf("got %+v, want MALFORMED", re)
 			}
 		})
@@ -506,7 +506,7 @@ func TestAnAnswerForAnotherTenantIsMalformed(t *testing.T) {
 				f := newFakeStandin(t)
 				f.body("/standin/v1/transactions/tx:1/"+name, 200, body)
 				re := sFail(t, read(newStandinClient(t, f)))
-				if re.Failure != adapters.ReadMalformed || re.RawHash != sha(body) {
+				if re.Failure != finread.ReadMalformed || re.RawHash != sha(body) {
 					t.Fatalf("got %+v, want MALFORMED with the wire hash", re)
 				}
 			})
@@ -574,7 +574,7 @@ func TestAQueryWithNoCounterpartySendsNoCounterpartyParameter(t *testing.T) {
 	f := newFakeStandin(t)
 	f.body("/standin/v1/transactions", 200, candBody)
 	c := newStandinClient(t, f)
-	q := adapters.TransactionQuery{AccountRef: "acc_usr_aa", From: "2026-10-01T00:00:00Z", To: "2026-10-02T00:00:00Z", Limit: 10}
+	q := finread.TransactionQuery{AccountRef: "acc_usr_aa", From: "2026-10-01T00:00:00Z", To: "2026-10-02T00:00:00Z", Limit: 10}
 	if _, err := c.FindCandidates(sdl(t, 5*time.Second), sScope, q); err != nil {
 		t.Fatal(err)
 	}
@@ -588,9 +588,9 @@ func TestAMB03TheOtherPartysAccountSuffixIsTakenOnlyWhenItIsStated(t *testing.T)
 	for stated, want := range map[string]string{``: "", `"counterparty_account_last4":"3334",`: "3334", `"counterparty_account_last4":"0123456789",`: "refused"} {
 		f := newFakeStandin(t)
 		f.body("/standin/v1/transactions", 200, strings.Replace(candBody, `"counterparty":`, stated+`"counterparty":`, 1))
-		page, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+		page, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, finread.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
 		if want == "refused" {
-			if re := sFail(t, err); re.Failure != adapters.ReadMalformed || strings.Contains(err.Error(), "0123456789") {
+			if re := sFail(t, err); re.Failure != finread.ReadMalformed || strings.Contains(err.Error(), "0123456789") {
 				t.Errorf("%s: %v; want MALFORMED that repeats nothing", stated, err)
 			}
 			continue
