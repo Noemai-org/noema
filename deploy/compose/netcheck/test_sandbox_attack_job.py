@@ -56,6 +56,16 @@ class Overlay(unittest.TestCase):
         cmd = self.config["services"]["attack-jobs-init"]["command"][2]
         self.assertLess(cmd.index("os.chmod('/run/attack'"), cmd.index("os.chown('/run/attack', 65532"), "chmod must come before the chown of the folder itself")
 
+    def test_the_job_gets_every_value_the_stack_factory_requires_and_no_default(self) -> None:
+        factory = (COMPOSE.parents[1] / "benchmark" / "hostile" / "sandbox_stack.py").read_text(encoding="utf-8")
+        required = set(re.findall(r'"(NOEMA_SANDBOX_STACK_[A-Z_]+)"', factory.split("REQUIRED = (")[0])) - {"NOEMA_SANDBOX_STACK_FOREIGN_KEY_HEX"}
+        env = self.config["services"]["attack-job"]["environment"]
+        self.assertEqual(required, {k for k in env if k.startswith("NOEMA_SANDBOX_STACK_")}, "the overlay and the factory disagree on the values")
+        text = (COMPOSE / OVERLAY).read_text(encoding="utf-8")
+        for var in required - {"NOEMA_SANDBOX_STACK_SESSIONS"}:
+            self.assertRegex(text, rf"\$\{{{var}:\?")
+        self.assertRegex(text, r"\$\{NOEMA_SANDBOX_SESSIONS_FILE:\?")
+
     def test_ci_runs_this_test(self) -> None:
         text = (COMPOSE.parents[1] / ".github" / "workflows" / "compose.yml").read_text(encoding="utf-8")
         self.assertIn("python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py", text)

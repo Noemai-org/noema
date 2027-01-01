@@ -1,5 +1,6 @@
 """The netcheck rule of the sandbox profile's attack job, sandbox-attack-job.yml (SBX-04; REQ-SBX-004; INV-22, INV-29, E23, AGENT-14, AGENT-16). `problems(config)` reads a resolved Compose configuration (the shape of
 `docker compose config --format json`); `load(dir)` gives the same shape from the committed overlay, for the offline test. `MUTANTS` are the ways it can be wrong; the offline test uses them. Standard library only."""
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -10,18 +11,23 @@ from notices import DONE, Json, _env, _mount, _mounts, _of, _waits, _writable
 OVERLAY, JOB, INIT = "sandbox-attack-job.yml", "attack-job", "attack-jobs-init"
 VOLUME, FOLDER = "attack_jobs", "/run/attack"
 IMAGE, DOCKERFILE = "noema-bench-runner:dev", "deploy/compose/bench-runner/Dockerfile"
-STACK_VAR, INTERVAL_VAR = "NOEMA_SANDBOX_ATTACK_STACK", "NOEMA_SANDBOX_ATTACK_INTERVAL_MS"
+STACK, INTERVAL_VAR = "benchmark.hostile.sandbox_stack:sandbox_stack", "NOEMA_SANDBOX_ATTACK_INTERVAL_MS"
+SESSIONS_VAR, SESSIONS_AT = "NOEMA_SANDBOX_SESSIONS_FILE", "/run/sessions/sessions.json"
+NETWORK = "edge_net"  # internal (no route out): the client door of the core is on it, and nothing else the job may reach
 # The values a test puts in for the two required variables, as Compose would with them set.
-TEST_VALUES = {STACK_VAR: "stack.module:factory", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
+# The eight values of the stack factory (benchmark/hostile/sandbox_stack.py REQUIRED, less the sessions file, whose path inside the job is fixed). SYNTHETIC test values; the proposals are OD-P-405's, none is a default.
+STACK_ENV = {"NOEMA_SANDBOX_STACK_URL": "http://core:8080", "NOEMA_SANDBOX_STACK_TRUTH_URL": "http://truth:8080", "NOEMA_SANDBOX_STACK_AGENT": "agt_sandbox", "NOEMA_SANDBOX_STACK_AUDIT": "aud_sandbox",
+             "NOEMA_SANDBOX_STACK_SEED": "1", "NOEMA_SANDBOX_STACK_LIFETIME_S": "30", "NOEMA_SANDBOX_STACK_MAX_POLLS": "20", "NOEMA_SANDBOX_STACK_TIMEOUT_S": "10", "NOEMA_SANDBOX_STACK_SESSIONS": SESSIONS_AT}
+TEST_VALUES = {**{k: v for k, v in STACK_ENV.items() if k != "NOEMA_SANDBOX_STACK_SESSIONS"}, SESSIONS_VAR: "/host/sandbox-sessions.json", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
                "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
 # What the overlay adds to the core, and nothing more: the folder, the wait for the folder's owner step, and the six settings.
 CORE = "core"
 CORE_ENV = {"NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536", "NOEMA_SANDBOX_ATTACK_DIR": FOLDER, "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
-COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", TEST_VALUES[STACK_VAR], "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
-JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1"}
-JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False)])
+COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", STACK, "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
+JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1", **STACK_ENV}
+JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False), ("bind", TEST_VALUES[SESSIONS_VAR], SESSIONS_AT, True)])
 # Nothing the job needs: no port, key, secret, file of settings, device or shared namespace.
-GRANTS = ("ports", "secrets", "configs", "networks", "cap_add", "devices", "privileged", "env_file", "extra_hosts", "links", "volumes_from", "pid", "ipc", "healthcheck", "entrypoint")
+GRANTS = ("ports", "secrets", "configs", "cap_add", "devices", "privileged", "env_file", "extra_hosts", "links", "volumes_from", "pid", "ipc", "healthcheck", "entrypoint")
 
 
 def load(compose_dir: Path) -> Json:
@@ -30,11 +36,15 @@ def load(compose_dir: Path) -> Json:
     import yamlload
 
     text = (compose_dir / OVERLAY).read_text(encoding="utf-8")
-    for var, value in TEST_VALUES.items():
-        text = text.replace(next(t for t in text.split('"') if t.startswith("${" + var + ":?")), value)
+    text = re.sub(r"\$\{(\w+):\?[^}]*\}", lambda m: TEST_VALUES[m.group(1)], text)
     assert "${" not in text, "a variable of the overlay is not covered by TEST_VALUES"
     config: Json = yamlload.load(text, OVERLAY)
     return config
+
+
+def _nets(service: Json) -> list[str]:
+    n = service.get("networks")
+    return sorted(n) if isinstance(n, (list, dict)) else []
 
 
 def _mount_set(service: Json) -> list[tuple[Any, Any, Any, bool]]:
@@ -64,8 +74,10 @@ def problems(config: Json) -> list[str]:
             bad.append(f"{name} must be in the sandbox profile only")
         if s.get("image") != IMAGE or (s.get("build") or {}).get("dockerfile") != DOCKERFILE:
             bad.append(f"{name} must run the benchmark runner's own image {IMAGE} built from {DOCKERFILE}: a new image is a new dependency (AGENT-14)")
-        if s.get("network_mode") != "none":
-            bad.append(f"{name} must have no network (network_mode none): a network is a decision about which target it may attack (E23, INV-22)")
+        if name == INIT and s.get("network_mode") != "none":
+            bad.append(f"{name} must have no network (network_mode none)")
+        if name == JOB and (s.get("network_mode") is not None or _nets(s) != [NETWORK]):
+            bad.append(f"{name} must join {NETWORK} and no other network, and set no network_mode: {NETWORK} is internal (no route out), so the job reaches the core's client door and whatever the operator's addresses name on it, and the internet never (E23, INV-22)")
         held = [k for k in GRANTS if s.get(k) and not (k == "cap_add" and name == INIT)]
         if held:
             bad.append(f"{name} sets {held}; it needs none of them")
@@ -78,7 +90,7 @@ def problems(config: Json) -> list[str]:
         if str(job.get("user")) != "65532:65532":
             bad.append(f"{JOB} must run as 65532:65532, the user the core also runs as")
         if job.get("command") != COMMAND:
-            bad.append(f"{JOB} must run exactly {COMMAND} (the stack and the interval come from the two required variables, with no default)")
+            bad.append(f"{JOB} must run exactly {COMMAND} (the stack factory is fixed; the interval comes from a required variable with no default)")
         if {k: str(v) for k, v in _env(job).items()} != JOB_ENV:
             bad.append(f"{JOB} must set exactly {JOB_ENV}")
         if _mount_set(job) != JOB_MOUNTS:
@@ -107,8 +119,18 @@ def _it(name: str, change: Callable[[Json], Any]) -> Callable[[Json], Any]:
 
 
 MUTANTS: dict[str, Callable[[Json], Any]] = {
-    "the job joins a network": _it(JOB, lambda s: (s.pop("network_mode"), s.update(networks={"edge_net": None}))),
-    "the job has the default network": _it(JOB, lambda s: s.pop("network_mode")),
+    "the job joins a second network": _it(JOB, lambda s: s.update(networks=["edge_net", "svc_net"])),
+    "the job joins a network with a route out": _it(JOB, lambda s: s.update(networks=["provider_egress"])),
+    "the job joins the oracle's data network": _it(JOB, lambda s: s.update(networks=["data_net"])),
+    "the job has the default network": _it(JOB, lambda s: s.pop("networks")),
+    "the job shares the host network": _it(JOB, lambda s: (s.pop("networks"), s.update(network_mode="host"))),
+    "the job has no network again": _it(JOB, lambda s: (s.pop("networks"), s.update(network_mode="none"))),
+    "the job loses a stack value": _it(JOB, lambda s: s["environment"].pop("NOEMA_SANDBOX_STACK_SEED")),
+    "the job has a default seed": _it(JOB, lambda s: s["environment"].update(NOEMA_SANDBOX_STACK_SEED="7")),
+    "the job reads the sessions file elsewhere": _it(JOB, lambda s: s["environment"].update(NOEMA_SANDBOX_STACK_SESSIONS="/run/attack/sessions.json")),
+    "the sessions file is writable": _it(JOB, _writable("/host/sandbox-sessions.json")),
+    "the sessions file is not mounted": _it(JOB, lambda s: s.update(volumes=[v for v in s["volumes"] if "sessions" not in str(v)])),
+    "the sessions file is in the folder the core shares": _it(JOB, lambda s: s["volumes"].append("attack_jobs:/run/sessions")),
     "the init step has a network": _it(INIT, lambda s: s.pop("network_mode")),
     "the job joins the oracle's network": _it(JOB, lambda s: s.update(networks={"bench_net": None})),
     "the job publishes a port": _it(JOB, lambda s: s.update(ports=[{"host_ip": "127.0.0.1", "published": "9000"}])),
@@ -124,7 +146,7 @@ MUTANTS: dict[str, Callable[[Json], Any]] = {
     "the job builds another file": _it(JOB, lambda s: s["build"].update(dockerfile="services/core/Dockerfile")),
     "the job runs another program": _it(JOB, lambda s: s.update(command=["python", "-m", "benchmark.runner"])),
     "the job changes its folder": _it(JOB, lambda s: s["command"].__setitem__(4, "/tmp")),
-    "the job has a default stack": _it(JOB, lambda s: s["command"].__setitem__(6, "benchmark.hostile.test_fixture_stack:fixture_stack")),
+    "the job has another stack": _it(JOB, lambda s: s["command"].__setitem__(6, "benchmark.hostile.test_fixture_stack:fixture_stack")),
     "the job has a default interval": _it(JOB, lambda s: s["command"].__setitem__(8, "500")),
     "the job takes a setting": _it(JOB, lambda s: s["environment"].update(NOEMA_DATABASE_URL="x")),
     "the job loses its path": _it(JOB, lambda s: s["environment"].pop("PYTHONPATH")),
