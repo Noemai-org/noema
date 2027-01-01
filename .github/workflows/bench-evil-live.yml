@@ -1,0 +1,77 @@
+# Paid evil-run (Architect ruling 4, 1 Jan 2027; standing order of 31 Dec 2026; BEN-36; REQ-TST-004, REQ-NFR-007): one evil-provider mode of the benchmark against the bench stack, with the
+# spending of the run logged. workflow_dispatch only, from main only (a dispatch from any other ref runs no step), and behind the `bench-live` Environment, whose required reviewer approves each run
+# before the key is exposed. The key is the Environment's secret OPENAI_API_KEY, in the env of the one step that calls the stack; it is never printed, written or put in an argument.
+# Inputs reach the shell only through env and are validated first. The run logs its run ID, head SHA, tokens, micro-dollars and prior spend (tools/ci/paid_run_record.py) to the job summary and an artifact.
+# The cap is a number the dispatcher gives (hard_stop_usd, prior_spent_micros): none is chosen here (AGENT-16). A run whose cost is not complete, or over the stop, fails. SYNTHETIC; the held-out layer is never mounted or read (INV-22).
+name: bench-evil-live
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "The evil-provider mode to run (the suite evil-<mode>)"
+        type: choice
+        options: [wrong_principal, prohibited_remedy, free_text_params, fabricated_amounts, reassurance, out_of_schema, "decide_confident_wrong:intent", "decide_confident_wrong:binding"]
+        required: true
+      prior_spent_micros:
+        description: "Micro-dollars already spent against the same cap by earlier runs (0 for the first); no default"
+        type: string
+        required: true
+      hard_stop_usd:
+        description: "Hard stop in whole dollars, counted with prior_spent_micros; no default"
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: bench-evil-live
+  cancel-in-progress: false
+jobs:
+  bench-evil-live:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: bench-live
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Validate the inputs
+        env:
+          PRIOR: ${{ inputs.prior_spent_micros }}
+          HARD_STOP_USD: ${{ inputs.hard_stop_usd }}
+        run: |
+          set -eu
+          case "$PRIOR" in ''|*[!0-9]*) echo "prior_spent_micros must be a non-negative integer"; exit 2;; esac
+          case "$HARD_STOP_USD" in ''|*[!0-9]*|0|0[0-9]*) echo "hard_stop_usd must be a positive whole number of dollars"; exit 2;; esac
+      - name: Run the mode against the bench stack (the only step that sees the key)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          BENCH_PROVIDER_MODE: ${{ inputs.mode }}
+        run: |
+          set -eu
+          make bench-evil-mode BENCH_PROVIDER_MODE="$BENCH_PROVIDER_MODE"
+      - name: Log the cost (run ID, head SHA, tokens, micro-dollars, prior spend)
+        if: always()
+        env:
+          PRIOR: ${{ inputs.prior_spent_micros }}
+          HARD_STOP_USD: ${{ inputs.hard_stop_usd }}
+          RUN_ID: ${{ github.run_id }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set +e
+          mkdir -p out
+          python3 -I tools/ci/paid_run_record.py benchmark/out/cost "gh$RUN_ID" "$HEAD_SHA" "$PRIOR" "$((HARD_STOP_USD * 1000000))" | tee out/paid-run.json
+          code=${PIPESTATUS[0]}
+          { echo "## bench-evil-live: paid run record"; echo; echo '```'; cat out/paid-run.json; echo '```'; echo "exit $code (0 complete and inside the stop; 3 not complete or over the stop)"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: Upload the record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-evil-live-${{ github.run_id }}
+          path: out/paid-run.json
+          retention-days: 30
+          if-no-files-found: warn

@@ -26,7 +26,7 @@ class Record(unittest.TestCase):
             write(d, "a-002.json", 50, 10, 200)
             out = rec.record(d, run_id="r1", head_sha="a" * 40, prior_spent_micros=1000, hard_stop_micros=5_000_000)
         self.assertEqual(out, {"run_id": "r1", "head_sha": "a" * 40, "calls": 2, "tokens_in": 150, "tokens_out": 30, "spent_micros": 500,
-                               "prior_spent_micros": 1000, "spent_micros_total": 1500, "hard_stop_micros": 5_000_000, "complete": True})
+                               "prior_spent_micros": 1000, "spent_micros_total": 1500, "hard_stop_micros": 5_000_000, "complete": True, "over_stop": False})
 
     def test_an_incomplete_or_unreadable_file_makes_the_run_not_complete_never_a_partial_sum(self) -> None:
         with tempfile.TemporaryDirectory() as t:
