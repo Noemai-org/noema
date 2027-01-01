@@ -43,7 +43,7 @@ func newHarness(t *testing.T) *harness {
 		return "token-for-" + g.Person, 10 * time.Minute, nil
 	}
 	h.auth = &agentauth.Authority{
-		Server: h.srvd, Issuer: issuer, Domain: "example.test", Name: "Example", Ops: ops(),
+		Server: h.srvd, Issuer: issuer, Domain: "example.test", Name: "Example", Ops: ops(), Channels: chans(),
 		Resolve: func(_ context.Context, id string) (agentauth.Client, agentauth.KeySet, error) {
 			if id != agentID {
 				return agentauth.Client{}, nil, agentauth.ErrRefused

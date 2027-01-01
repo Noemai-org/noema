@@ -29,6 +29,8 @@ type Authority struct {
 	Domain string
 	Name   string
 	Ops    []Operation
+	// Channels are the channels the pack offers (Poppy 3.1). No default: with none, discovery is not served.
+	Channels []Channel
 	// Resolve fetches and checks the agent's metadata document and its key set. The fetch follows no redirect and only public HTTPS addresses (the caller's port).
 	Resolve func(ctx context.Context, clientID string) (Client, KeySet, error)
 	Replay  *ReplayCache
@@ -73,7 +75,7 @@ func (a *Authority) discovery(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "", http.StatusMethodNotAllowed)
 		return
 	}
-	raw, err := Discovery(a.Issuer, a.Domain, a.Name, a.Ops)
+	raw, err := Discovery(a.Issuer, a.Domain, a.Name, a.Ops, a.Channels)
 	if err != nil {
 		http.Error(w, "", http.StatusInternalServerError)
 		return

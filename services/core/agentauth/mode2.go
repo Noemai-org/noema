@@ -26,8 +26,14 @@ func CheckEnterpriseDiscovery(host string, raw []byte) (Enterprise, error) {
 			Domain string `json:"domain"`
 		} `json:"organization"`
 		Auth struct {
-			Issuer string `json:"issuer"`
+			Issuer string                     `json:"issuer"`
+			Scopes map[string]json.RawMessage `json:"scopes"`
+			Hints  map[string]map[string]any  `json:"scope_hints"`
 		} `json:"auth"`
+		Agent    json.RawMessage `json:"agent"`
+		APIs     json.RawMessage `json:"apis"`
+		Web      json.RawMessage `json:"web"`
+		Versions []string        `json:"supported_versions"`
 	}
 	if len(raw) > 256<<10 || json.Unmarshal(raw, &d) != nil {
 		return Enterprise{}, ErrRefused
@@ -36,7 +42,65 @@ func CheckEnterpriseDiscovery(host string, raw []byte) (Enterprise, error) {
 	if err != nil || d.Version != "1.0" || host == "" || d.Org.Domain != host || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil || strings.HasSuffix(d.Auth.Issuer, "/") {
 		return Enterprise{}, errors.New("agentauth: the enterprise's discovery file is not acceptable")
 	}
+	if !hasBody(d.Agent) && !hasBody(d.APIs) && !hasBody(d.Web) {
+		return Enterprise{}, errors.New("agentauth: the enterprise's discovery file offers no channel")
+	}
+	if slices.Contains(d.Versions, d.Version) {
+		return Enterprise{}, errors.New("agentauth: the enterprise's discovery file lists its own version as another version")
+	}
+	for scope := range d.Auth.Scopes {
+		h, ok := d.Auth.Hints[scope]
+		if _, c := h["changes"]; !ok || !c {
+			return Enterprise{}, errors.New("agentauth: a scope has no hint that says whether it changes anything")
+		}
+		if _, p := h["personal_data"]; !p {
+			return Enterprise{}, errors.New("agentauth: a scope has no hint that says whether it touches personal data")
+		}
+	}
 	return Enterprise{Domain: d.Org.Domain, Issuer: d.Auth.Issuer}, nil
+}
+
+func hasBody(r json.RawMessage) bool {
+	t := strings.TrimSpace(string(r))
+	return t != "" && t != "null" && t != "[]" && t != "{}" && t != "false"
+}
+
+// CheckEnterpriseMetadata checks the two documents Poppy 3.2 says must point at each other: the company's protected-resource metadata (RFC 9728, at its root) and its server's
+// metadata (RFC 8414). The resource is exactly https://<domain>; the server is named by the first and is its own issuer; the second lists the resource; refresh tokens and revocation
+// exist; and the server takes pushed authorization requests, because the agent is checked before a person sees a page (design v3.4 8.3B).
+func CheckEnterpriseMetadata(e Enterprise, resourceMeta, serverMeta []byte) error {
+	var r struct {
+		Resource string   `json:"resource"`
+		Servers  []string `json:"authorization_servers"`
+	}
+	var s struct {
+		Issuer    string   `json:"issuer"`
+		Resources []string `json:"protected_resources"`
+		Grants    []string `json:"grant_types_supported"`
+		Revoke    string   `json:"revocation_endpoint"`
+		PAR       string   `json:"pushed_authorization_request_endpoint"`
+	}
+	if len(resourceMeta) > 256<<10 || len(serverMeta) > 256<<10 || json.Unmarshal(resourceMeta, &r) != nil || json.Unmarshal(serverMeta, &s) != nil {
+		return ErrRefused
+	}
+	res := "https://" + e.Domain
+	switch {
+	case e.Domain == "" || r.Resource != res:
+		return errors.New("agentauth: the resource is not exactly the company's domain")
+	case !slices.Contains(r.Servers, e.Issuer):
+		return errors.New("agentauth: the company does not name its server")
+	case s.Issuer != e.Issuer:
+		return errors.New("agentauth: the server's issuer differs from the discovery file's")
+	case !slices.Contains(s.Resources, res):
+		return errors.New("agentauth: the server does not list the company")
+	case !slices.Contains(s.Grants, "refresh_token"):
+		return errors.New("agentauth: the server has no refresh grant")
+	case s.Revoke == "":
+		return errors.New("agentauth: the server has no revocation endpoint")
+	case s.PAR == "":
+		return errors.New("agentauth: the server takes no pushed authorization requests")
+	}
+	return nil
 }
 
 // TokenOptions are what an enterprise access token is checked against. Skew is a configured value; zero refuses.

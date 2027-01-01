@@ -15,7 +15,7 @@ import (
 const resource = "https://api.example.test"
 
 func TestTheEnterprisesDiscoveryMustNameItsOwnHostAndOurResource(t *testing.T) { // E50, Poppy 3.2
-	doc := `{"protocol_version":"1.0","organization":{"name":"Example","domain":"example.test"},"auth":{"issuer":"https://auth.example.test"}}`
+	doc := `{"protocol_version":"1.0","organization":{"name":"Example","domain":"example.test"},"auth":{"issuer":"https://auth.example.test"},"apis":[{"type":"openapi"}]}`
 	got, err := agentauth.CheckEnterpriseDiscovery("example.test", []byte(doc))
 	if err != nil || got.Issuer != "https://auth.example.test" {
 		t.Fatalf("%v %+v", err, got)
