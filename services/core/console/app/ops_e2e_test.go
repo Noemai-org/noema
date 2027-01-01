@@ -226,6 +226,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 		Freezes: noFreezes{}, Qualifications: noQualifications{}, CorrelationIDs: func() (string, error) { return gen.ID("corr") }, HeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 16384, MaxCertValidity: 24 * time.Hour,
 		Modes: &modeRoute{verifier: ver, store: store}, BrakeClears: &brakeClears{verifier: ver, brakes: &controlplane.Switch{Logins: cpLogins{"ten_aa": admin}, Appender: app, Timeout: 10 * time.Second, Clock: clk}}, Views: views, Handoffs: w.handoffOpener(t, ver),
+		Held: w.heldRoute(t, ver), HeldReasonMax: heldReasonMax,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -41,7 +41,7 @@ func (r RecordEvents) Received(ctx context.Context, tx pgx.Tx, e ReceivedEvent) 
 	ev := chain.Event{TenantID: e.TenantID, CorrelationID: e.CorrelationID, WrittenBy: emitter, Actor: e.ApproverKind + ":" + e.ApproverID, EventType: "CONFIRMATION_RECEIVED", ObjectRef: e.RequestID}
 	payload := receivedPayload(e)
 	if e.Approval != nil {
-		approval, err := r.approval(e, ev.Actor)
+		approval, err := r.approval(ctx, e, ev.Actor)
 		if err != nil {
 			return err
 		}

@@ -262,3 +262,38 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
 - Do not touch: the signatures of the three functions without a new read.
+
+# Session 2026-12-31 17:00 WAT · TRU-14 (enums.v7: CAPABILITY_NOT_ENABLED and SECURITY_SIGNAL)
+
+## Session summary
+- What changed: new `contracts/schemas/enums.v7.json`, enums.v6 plus two core reason codes at the end of `CoreReasonCode`: `CAPABILITY_NOT_ENABLED` (the HANDOFF reason, A2410) and `SECURITY_SIGNAL` (A2381; proven REFUSE, unresolved HOLD). Fixtures, inventory row and migration note, `state-registry.md` (the enum-drift check), `legacy-versions.json` and `LEGACY.md` (v6 is excused, not legacy), regenerated Go and Python models and the shape-refusal table. The two older "newest enums" assertions (`test_a2285`, `test_a2315`) now name v7: the same check, moved to the new newest; no assertion was removed.
+- Why: Founder ruling 14 (31 Dec 2026): CAPABILITY_NOT_ENABLED is read from the tenant's existing capability-mode record, so there is no `capability-descriptor.v4` and no `pack.v4`.
+- Tests: `tools/contracts/test_enums_v7.py` (REQ-TRU-010, REQ-TRU-001): v7 is v6 plus exactly the two words, v6 pinned by hash, v6 refuses them, v7 refuses other words, inventory note. Red first (5 failures before the schema), green after. Hand mutants run, each fails: a renamed word; an extra value in another list. The whole `tools/contracts` suite passes (1199 tests, 1 skipped), `validate.py` clean, codegen `--check` clean.
+- Not done: no contract reads v7. `decision-record.v5` (so Trust can write the two words) is the next PR, then the Trust change that reads the tenant's capability-mode record (an OFF or not-enabled mode becomes ESCALATE with CAPABILITY_NOT_ENABLED; existing tests that assert REJECT for that case change deliberately, test first). The "at most one value added to the tenant mode" is not needed yet: the existing OFF mode is read; I add a value only if a test shows OFF cannot say "not enabled".
+
+## Pre-work for the next agent
+- Next: decision-record.v5 reading enums.v7 (copy the pattern of d3a778e64); then the Trust gate.
+- Do not touch: enums.v1 to v6 (pinned).
+
+# Session 2026-12-31 18:00 WAT · TRU-14 (decision-record.v5)
+
+## Session summary
+- What changed: new `decision-record.v5.json` = v4 with the major 5 and every enums reference on `enums.v7.json`, so a record may carry CAPABILITY_NOT_ENABLED (ESCALATE) and SECURITY_SIGNAL. Fixtures (v4's, moved to 5.x, plus one for the new reason and a major-4 refusal), inventory row and note, `decision-record.v4` excused in `legacy-versions.json` and `LEGACY.md`, regenerated models, shape-refusal table. Stacked on the enums.v7 PR.
+- Tests: `tools/contracts/test_decision_record_v5.py` (REQ-TRU-001, REQ-TRU-010): v4 pinned by hash, v5 is v4 plus the major and the enums version only, v5 accepts the two reasons and v4 refuses them, v5 refuses a 4.x record and an unknown word. Red first (5 failures), green after. Hand mutants run, both fail: the version pattern left at 4; one enums reference left at v6. Whole `tools/contracts` suite passes (1204, 1 skipped).
+- Not done: the signing label of a v5 record (`grants/record_v4.go` signs v4 under its own label; a v5 label is the next PR), the Trust change that records the two reasons.
+
+## Pre-work for the next agent
+- Next: sign and verify a v5 record (a new label, as v4 had), then the Trust gate for CAPABILITY_NOT_ENABLED (the tenant's capability-mode record).
+
+# Session 2027-01-01 07:00 WAT · TRU-14 (the signing label for a v5 record)
+## Session summary
+- What changed: `crypto.DecisionRecordLabelV5` (`noema/decision-record/v5`), `sigverify.DecisionRecordV5`, `grants.SignRecordV5` and `Verifier.VerifyRecordV5` and `VerifyRecordV5At`, the `granttest` wrappers. Same Trust Ed25519 key, own label; a v2, v3 or v4 label never verifies as v5.
+- Tests (REQ-TRU-001, REQ-SEC-005, AGENT-15): `trust/grants/record_v5_test.go` (6), red first (the build failed with `SignRecordV5` undefined). Hand mutants run, each fails a test: signing under the v4 label; accepting major 4 in place of 5.
+- Not done, with the reason: the recorder still writes `decision-record.v2` only. Writing a v5 record with CAPABILITY_NOT_ENABLED also needs `record-event.v7`, because the DECISION_MADE payload of `record-event.v6` lists its reason codes inline (`CAPABILITY_MODE_NOT_SET` is there, `CAPABILITY_NOT_ENABLED` is not), and a reader for v5 in the stored-decision replay path (`trust/recorder/inputkey.go` reads v2 only). That is one more contract major, so it is a Founder decision, not a side edit (AGENTS §14).
+
+# Session 2027-01-01 · TRU-14 (build fix: the v5 signer takes a context)
+## Session summary
+- What changed: `grants.SignRecordV5(ctx, s, r)` takes the caller's context first and passes it to `s.Sign`, as `SignRecordV4` does; the `granttest` wrapper passes `context.Background()`, as its V4 wrapper does. No other caller exists (`grep SignRecordV5(`).
+- Why: `main` did not compile. `trust/grants/record_v5.go:56:21: not enough arguments in call to s.Sign (have ([]byte), want (context.Context, []byte))`. [noema#2090](https://github.com/Noemai-org/noema/pull/2090) added the v5 signer with the old signature; [noema#1691](https://github.com/Noemai-org/noema/pull/1691) (SEC-21-2) changed `Signer.Sign` to take a context. Neither built against the other.
+- Tests: `TestSignRecordV5TakesTheCallersContextFirst` (REQ-TRU-001, REQ-SEC-005); red first (the package did not build). Mutant: passing `context.Background()` instead of ctx fails it. `go build ./...`, `go vet ./...`, and `go test` of `trust/...`, `record/...`, `platform/sigverify`, `platform/crypto` pass.
+- Risks: none beyond the signature; the signing bytes are unchanged.

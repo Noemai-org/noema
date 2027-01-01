@@ -5,6 +5,7 @@ package signing_test
 // existing tag "noema/record-event/v1\n" byte for byte as before, so every stored v3, v4 and v5 row still verifies. SYNTHETIC keys and bodies (AGENT-25).
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"testing"
@@ -28,7 +29,7 @@ func recordBody(version string) map[string]any {
 func TestAV6RecordEventIsSignedUnderItsOwnLabel(t *testing.T) {
 	r, _ := ring(t, 1)
 	for _, v := range []string{"6.0", "6.1", "6.12"} {
-		_, sigHex, jcs, err := r.SignRecordEvent(recordBody(v))
+		_, sigHex, jcs, err := r.SignRecordEvent(context.Background(), recordBody(v))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +47,7 @@ func TestEveryOtherRecordEventIsSignedUnderTheExistingLabelByteForByte(t *testin
 	r, _ := ring(t, 1)
 	priv := ed25519.NewKeyFromSeed(syntheticSeed(1))
 	for _, v := range []string{"3.0", "4.0", "4.6", "5.0", ""} {
-		_, sigHex, jcs, err := r.SignRecordEvent(recordBody(v))
+		_, sigHex, jcs, err := r.SignRecordEvent(context.Background(), recordBody(v))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +64,7 @@ func TestEveryOtherRecordEventIsSignedUnderTheExistingLabelByteForByte(t *testin
 // The same bytes signed under the two labels give two different signatures, and neither verifies under the other's label.
 func TestTheTwoLabelsGiveDifferentSignaturesOverTheSameBytes(t *testing.T) {
 	r, _ := ring(t, 1)
-	_, sig6, jcs, err := r.SignRecordEvent(recordBody("6.0"))
+	_, sig6, jcs, err := r.SignRecordEvent(context.Background(), recordBody("6.0"))
 	if err != nil {
 		t.Fatal(err)
 	}
