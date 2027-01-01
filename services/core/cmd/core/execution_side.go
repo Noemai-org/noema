@@ -71,6 +71,8 @@ type executionSeams struct {
 	Bindings    orchestrator.Bindings      // the Trust adapter
 	Tripwires   map[string]tripwireRules   // what each tenant's packs say of the tripwire (EXE-13); a tenant with no entry has none
 	Log         *slog.Logger               // optional; must run through the redactor
+	// AgentKeys is the agent key list the E8 spend reads (BEN-39 P4, A1674, A1677): the composition's seeded Reloader, or nil when Mode 2 is not configured.
+	AgentKeys controller.AgentKeys
 	// Circuits are the limits of the served packs' circuits (CAP-01, A1580): with them every Controller gates E6 with one circuit per tenant and capability, recorded as core-execution.
 	// Nil, when no served pack gives circuit limits, consults no circuit, as before.
 	Circuits *circuitLimits
@@ -188,7 +190,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 			return side, fmt.Errorf("cmd/core: the mode gate of tenant %s: %w", t, err)
 		}
 		quals := &qualstore.Reader{Pool: pool, Verifier: s.QualKeys} // REQ-EXE-010: read at bind, at E7 and once more in the spend
-		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, Modes: modeGate, Quals: quals}
+		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, Modes: modeGate, Quals: quals, AgentKeys: s.AgentKeys}
 		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
 		slots[t] = store
 		var binder controller.Binder = store
