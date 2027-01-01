@@ -58,6 +58,8 @@ func full() Components {
 		EvidenceRead: &fakeRead{},
 		// The Outcome watch (A1191): its sweep is part of the slice too.
 		OutcomeWatch: &outcomeWatch{},
+		// The node's own write as Trust reads it (A2250): Mode 2's builder needs it, and /readyz names it when it is absent.
+		ownCapability: func(string, string) string { return "" },
 	}
 }
 
