@@ -178,6 +178,14 @@ BEGIN
   RETURN QUERY SELECT c.connection_ref, c.state, c.always_ask, c.version, c.grants, c.exclude_refs, c.expires_at FROM public.agent_connection c WHERE c.tenant_id = v AND c.person = p_person ORDER BY c.created_at, c.connection_ref;
 END $$;
 
+CREATE FUNCTION public.person_connections_all_t()
+RETURNS TABLE (o_ref text, o_person text, o_state text, o_always_ask boolean, o_version integer, o_grants jsonb, o_excludes jsonb, o_expires timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE v text := public.person_guard();
+BEGIN
+  RETURN QUERY SELECT c.connection_ref, c.person, c.state, c.always_ask, c.version, c.grants, c.exclude_refs, c.expires_at FROM public.agent_connection c WHERE c.tenant_id = v ORDER BY c.created_at, c.connection_ref;
+END $$;
+
 CREATE FUNCTION public.person_connection_save_t(p_ref text, p_expected integer, p_state text, p_always_ask boolean, p_grants jsonb, p_excludes jsonb, p_expires timestamptz) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v text := public.person_guard();
@@ -190,7 +198,7 @@ END $$;
 DO $$ DECLARE f text; BEGIN
   FOREACH f IN ARRAY ARRAY['person_invitation_issue_t(text, text, text, text, timestamptz)', 'person_invitation_get_t(text)', 'person_invitation_mismatch_t(text)',
                            'person_pending_put_t(text, text, jsonb, timestamptz)', 'person_pending_take_t(text, timestamptz)', 'person_key_owner_t(text)',
-                           'person_connection_commit_t(text, text, text, boolean, integer, jsonb, jsonb, timestamptz, text, text, timestamptz)', 'person_connections_of_t(text)',
+                           'person_connection_commit_t(text, text, text, boolean, integer, jsonb, jsonb, timestamptz, text, text, timestamptz)', 'person_connections_of_t(text)', 'person_connections_all_t()',
                            'person_connection_save_t(text, integer, text, boolean, jsonb, jsonb, timestamptz)'] LOOP
     EXECUTE 'ALTER FUNCTION public.' || f || ' OWNER TO record_append';
     EXECUTE 'REVOKE ALL ON FUNCTION public.' || f || ' FROM PUBLIC';

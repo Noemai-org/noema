@@ -316,3 +316,33 @@ func (s *Store) Save(ctx context.Context, ev connect.Event, c connection.Connect
 	})
 	return saved, err
 }
+
+// AllConnections lists every connection of this tenant, for the operator's list (8.3D). It is the operator session's to read: the pages call it only for that session.
+func (s *Store) AllConnections(ctx context.Context) ([]connection.Connection, error) {
+	var out []connection.Connection
+	err := tx(ctx, s.Pool, func(t pgx.Tx) error {
+		rows, err := t.Query(ctx, `SELECT o_ref, o_person, o_state, o_always_ask, o_version, o_grants, o_excludes, o_expires FROM person_connections_all_t()`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c connection.Connection
+			var state string
+			var grants, excludes []byte
+			if err := rows.Scan(&c.Ref, &c.Person, &state, &c.AlwaysAsk, &c.Version, &grants, &excludes, &c.ExpiresAt); err != nil {
+				return err
+			}
+			c.State = connection.State(state)
+			if err := json.Unmarshal(grants, &c.Grants); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(excludes, &c.ExcludeRefs); err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}

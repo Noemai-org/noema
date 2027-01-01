@@ -210,3 +210,21 @@ func TestWithNoConsentLifetimeNothingIsKept(t *testing.T) {
 		t.Fatalf("a consent was kept with no lifetime: %q %v", tok, err)
 	}
 }
+
+// 8.3D: the operator's list is every connection of this tenant and of no other.
+func TestTheOperatorListIsEveryConnectionOfThisTenantOnly(t *testing.T) {
+	w := newWorld(t)
+	if err := w.a.Commit(ctx(t), completed("cnx_one1", "usr_1"), conn("cnx_one1", "usr_1"), "", "key_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.a.Commit(ctx(t), completed("cnx_two2", "usr_2"), conn("cnx_two2", "usr_2"), "", "key_2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.b.Commit(ctx(t), connect.Event{Name: "CONNECTION_COMPLETED", Tenant: "ten_bb", Connection: "cnx_thr3", Who: "usr_3", Before: "pending", After: "connected", At: w.clk.Now()}, conn("cnx_thr3", "usr_3"), "", "key_3"); err != nil {
+		t.Fatal(err)
+	}
+	all, err := w.a.AllConnections(ctx(t))
+	if err != nil || len(all) != 2 || all[0].Person == all[1].Person {
+		t.Fatalf("%+v %v", all, err)
+	}
+}
