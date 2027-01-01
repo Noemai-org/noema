@@ -252,12 +252,12 @@ var heldRefusalText = map[string]string{
 }
 
 // heldRecordedText is what a recorded decision says. It claims only what the core did: it recorded the decision. An override sent nothing and a fresh Trust decision must follow (INV-03, INV-17); a recorded
-// outcome is the operator's own statement, never Noema's proof (INV-04).
+// outcome is the operator's own statement, never Decurrent's proof (INV-04).
 var heldRecordedText = map[string]string{
-	"OVERRIDE":       "Your override is recorded. Noema must decide again before anything is sent; this sent nothing.",
+	"OVERRIDE":       "Your override is recorded. Decurrent must decide again before anything is sent; this sent nothing.",
 	"REFUSE":         "Your refusal is recorded. Nothing was sent by this.",
 	"RECHECK":        "Your re-check is recorded. Nothing was sent by this.",
-	"RECORD_OUTCOME": "Your note is recorded as what you saw. It is your statement, not Noema's proof.",
+	"RECORD_OUTCOME": "Your note is recorded as what you saw. It is your statement, not Decurrent's proof.",
 }
 
 // sendHeldResult answers the confirmation of a decision with console-held-result.v2: recorded, or refused with a code of the closed set and the console's words for it.
