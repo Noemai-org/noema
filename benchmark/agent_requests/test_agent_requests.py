@@ -66,6 +66,52 @@ class Signing(unittest.TestCase):
         self.assertIsNotNone(re.search("expires=1700000030", request.headers[signing.HEADER]))
 
 
+class ProfileSignature(unittest.TestCase):
+    """ING-01 release 2 (A2068, A2213 to A2215): with the core's public address, a POST carries the RFC 9421 profile (Signature-Input, Signature, Content-Digest) and not the legacy header;
+    a GET keeps the legacy header until the follow verb replaces it. The signature covers exactly the profile's base, checked here with the public key. SYNTHETIC."""
+
+    ADDRESS = "https://core.synthetic.invalid"
+
+    def sign(self, method: str = "POST", body: bytes = b"{}") -> signing.SignedRequest:
+        return signing.sign_request(method=method, path="/v1/proposals", body=body, token="tok", key=KEY, kid="agk_SYNTH01", audience="noema-core", tenant_id="ten_SYNTH01",
+                                    created=1_700_000_000, lifetime_s=30, nonce="bm9uY2Utc3ludGgtMDE", public_address=self.ADDRESS)
+
+    def test_a_post_carries_the_profile_and_not_the_legacy_header(self) -> None:
+        h = self.sign().headers
+        self.assertNotIn(signing.HEADER, h)
+        self.assertEqual(h["Content-Type"], "application/json")
+        self.assertEqual(h["Authorization"], "Bearer tok")
+        self.assertRegex(h["Content-Digest"], r"^sha-256=:[A-Za-z0-9+/]{43}=:$")
+        self.assertRegex(h["Signature-Input"], r'^noema=\("@method" "@target-uri" "content-digest" "content-type" "authorization"\);keyid="agk_SYNTH01";created=1700000000;expires=1700000030;nonce="[A-Za-z0-9_-]{22,128}";tag="noema-agent-v1"$')
+        self.assertRegex(h["Signature"], r"^noema=:[A-Za-z0-9+/]{86}==:$")
+
+    def test_the_signature_covers_the_profiles_base_and_fails_when_a_signed_byte_changes(self) -> None:
+        import base64
+        req = self.sign()
+        h = req.headers
+        params = h["Signature-Input"].split("=", 1)[1]
+        base = "\n".join(['"@method": POST', f'"@target-uri": {self.ADDRESS}/v1/proposals', f'"content-digest": {h["Content-Digest"]}', '"content-type": application/json',
+                         '"authorization": Bearer tok', f'"@signature-params": {params}']).encode()
+        sig = base64.b64decode(h["Signature"].split(":")[1])
+        pub = p256.public_key(KEY)
+        self.assertTrue(p256.verify(pub, base, sig))
+        self.assertFalse(p256.verify(pub, base.replace(b"Bearer tok", b"Bearer tok2"), sig))
+
+    def test_the_digest_is_over_the_exact_body(self) -> None:
+        self.assertNotEqual(self.sign(body=b"{}").headers["Content-Digest"], self.sign(body=b'{"a":1}').headers["Content-Digest"])
+
+    def test_a_get_keeps_the_legacy_header(self) -> None:
+        h = self.sign("GET", b"").headers
+        self.assertIn(signing.HEADER, h)
+        self.assertNotIn("Signature-Input", h)
+
+    def test_without_a_public_address_a_post_is_legacy_as_before(self) -> None:
+        r = signing.sign_request(method="POST", path="/v1/proposals", body=b"{}", token="tok", key=KEY, kid="agk_SYNTH01", audience="noema-core", tenant_id="ten_SYNTH01",
+                                 created=1_700_000_000, lifetime_s=30, nonce="bm9uY2Utc3ludGgtMDE")
+        self.assertIn(signing.HEADER, r.headers)
+        self.assertNotIn("Signature-Input", r.headers)
+
+
 class Build(unittest.TestCase):
     def test_a_write_case_becomes_a_schema_valid_proposal(self) -> None:
         built = plan_for_case(CASE, seed=7, run_id="").requests[0]

@@ -105,7 +105,7 @@ func TestTwoOccurrencesOfOneResourceNeverShareASlot(t *testing.T) {
 	of := func(occ string) string {
 		s := slot()
 		s.Occurrence = occ
-		g, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), s)
+		g, err := issuer(t, k).IssueV2(context.Background(), decision(t, decide.Allow), step(), s)
 		if err != nil {
 			t.Fatal(err)
 		}
