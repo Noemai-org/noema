@@ -276,3 +276,16 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Hold reason word, settled (Founder ruling 12, 31 Dec 2026)
 - The overflow reason is `hold_ceiling_full`. The earlier word held the banned term "queue" and tripped the neutrality guard (INV-14, A1051). The approved numbers (100 per tenant, 10 per principal, 60 minutes) do not change. No `tools/ci` exemption is needed.
+
+# Session 2027-01-01 08:00 WAT · TRU-14 (held-event cap)
+
+## Session summary
+- Built `services/core/trust/hold/eventcap.go`: `EventLimits{MaxEventsPerHold}`, `Validate()` (not positive → `ErrLimitNotSet`), `AdmitEvent(l, held)` (fails closed on an unset cap or a negative count; reason `hold_event_cap_full`). Not wired into any route; no default in code. Test first (`eventcap_test.go`, build failed before the code); 3 hand mutants run, each fails a test: the boundary `>=` made `>`, the validity check `<= 0` made `< 0`, the negative-count guard removed.
+- Proposal for the Founder (one line, a PROPOSAL, not a value in code; the numbers come from your approved ceiling of 100 holds per tenant, and the count of events is my estimate):
+
+| Field | Proposed | Why | What would change it |
+|---|---|---|---|
+| `max_events_per_hold` | 50 | A hold normally carries a handful of events (created, a clarification and its answer, a confirmation request and its answer, a release or an expiry). 50 is about five times that, so no honest hold meets it, and it bounds a repeated-answer flood to 50 × 100 = 5,000 held events per tenant at the approved ceiling. | A benchmark hold that legitimately needs more, or a measured storage cost at 5,000 events per tenant. |
+
+## Pre-work for the next agent
+- The cap is wired nowhere: the route that creates a hold does not exist on `main` yet.
