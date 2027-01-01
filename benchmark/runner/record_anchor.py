@@ -4,7 +4,7 @@ The runner anchors the Record twice, at the start of a run and at its end, by ca
 store identity; the runner holds no store credential and no database login. The two anchors carry the run ID with `-start` and `-end`. What happened is written to `record-anchors.json` in the run's output,
 as states and counts only, never what the command printed:
 
-- ANCHORED: the command exited 0 (every tenant with a head was anchored in the write-once store).
+- ANCHORED: the command exited 0 and its result line reports at least one anchor published (every tenant with a head was anchored in the write-once store).
 - MISSED: it exited 1 (an anchor was not stored; the command has raised the alert).
 - NOT_ANCHORED: it could not run, was refused (a setting, a bad run ID), timed out or exited with anything else. Unknown is never a pass.
 - NOT_CONFIGURED: the run was given no command, so no anchor was made. The file says so; it is never ANCHORED.
@@ -73,6 +73,8 @@ class RunBoundaryAnchors:
                 except (ValueError, TypeError):
                     counts = {}
         state = {0: "ANCHORED", 1: "MISSED"}.get(done.returncode, "NOT_ANCHORED")
+        if state == "ANCHORED" and counts.get("published", 0) < 1:
+            state = "NOT_ANCHORED"  # exit 0 with no tenant anchored, or no result line, proves no anchor (INV-11): unknown is never a pass
         return {"state": state, "exit_code": done.returncode, **counts}
 
     def write(self, out: Path) -> None:
