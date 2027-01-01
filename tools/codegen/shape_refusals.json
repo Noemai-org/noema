@@ -555,6 +555,8 @@
  "explanation-facts.v2/voice_without_audio_ref.json": "required",
  "explanation-facts.v3/carries_policy_threshold.json": "additionalProperties",
  "explanation-facts.v3/missing_outcome_id.json": "required",
+ "explanation-facts.v4/carries_policy_threshold.json": "additionalProperties",
+ "explanation-facts.v4/missing_outcome_id.json": "required",
  "explanation-facts/action_verdict_done.json": "enum",
  "explanation-facts/carries_policy_threshold.json": "additionalProperties",
  "explanation-facts/fact_status_ambiguous.json": "enum",
