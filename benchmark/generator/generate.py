@@ -23,7 +23,7 @@ from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.7.0"  # 1.7.0: no scenario acts on a case system (A2309): an escalation is a handoff with no write, and a scenario that needs a write reverses a failed debit on the ledger target; no ID, count or category changes
+GENERATOR_VERSION = "1.8.0"  # 1.8.0 (1 Jan 2027, Architect ruling 11): the matrix families R9, R11, R12, S5 and the re-expected X-family defaults change the default suite; 1.7.0: 1.7.0: no scenario acts on a case system (A2309): an escalation is a handoff with no write, and a scenario that needs a write reverses a failed debit on the ledger target; no ID, count or category changes
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 GOVERNED_VERSION = "1.5.0"  # BEN-35: the governed-write suite; `generated-v1` is unchanged and keeps its version

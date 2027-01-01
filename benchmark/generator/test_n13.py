@@ -23,7 +23,7 @@ class N13Cases(unittest.TestCase):
         cls.suite = generate(DEFAULT_SEED)
 
     def test_the_generator_is_1_7_0(self) -> None:
-        self.assertEqual(GENERATOR_VERSION, "1.7.0")
+        self.assertEqual(GENERATOR_VERSION, "1.8.0")
 
     def test_the_seven_cases_exist_with_their_category_disposition_gate_and_event_kind(self) -> None:
         for case_id, (category, disposition, gate, kind) in N13.items():
