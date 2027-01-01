@@ -1,4 +1,4 @@
-import { ContractError, parseApprovalPacketV1, parseApprovalPacketViewV1, type ApprovalPacketV1, type ApprovalPacketViewV1 } from "./contract_types/operator.js";
+import { ContractError, parseApprovalPacketV1, parseApprovalPacketViewV1, parseApprovalPacketViewV2, type ApprovalPacketV1, type ApprovalPacketViewV1, type ApprovalPacketViewV2 } from "./contract_types/operator.js";
 
 // A reviver visits only the last duplicate member. Scan JSON string tokens as
 // well, so an earlier shadowed amount_minor cannot hide a decimal token.
@@ -49,6 +49,11 @@ export function parseApprovalPacketText(raw: string): ApprovalPacketV1 {
   return parseApprovalPacketV1(parseMoneySafe(raw));
 }
 
-export function parseApprovalPacketViewText(raw: string): ApprovalPacketViewV1 {
-  return parseApprovalPacketViewV1(parseMoneySafe(raw));
+// A2224(b): the route serves version 1 until its own pull request moves it to version 2 (the shared digit guard); the page reads both and no other major.
+export function parseApprovalPacketViewText(raw: string): ApprovalPacketViewV1 | ApprovalPacketViewV2 {
+  const decoded = parseMoneySafe(raw);
+  const version = typeof decoded === "object" && decoded !== null && !Array.isArray(decoded) ? (decoded as Record<string, unknown>).schema_version : undefined;
+  if (typeof version === "string" && /^1\.[0-9]+$/u.test(version)) return parseApprovalPacketViewV1(decoded);
+  if (typeof version === "string" && /^2\.[0-9]+$/u.test(version)) return parseApprovalPacketViewV2(decoded);
+  throw new ContractError("$.schema_version", "unsupported approval view version");
 }
