@@ -42,6 +42,7 @@ class Session:
     tenant_id: str
     audience: str
     principal_id: str | None = None
+    public_address: str | None = None  # the core's own origin: with it a POST is signed under the RFC 9421 profile (A2214)
 
 
 @dataclass
@@ -114,7 +115,7 @@ class StructuredRequestDriver:
 
     def _send(self, session: Session, method: str, path: str, body: bytes) -> Reply:
         request = signing.sign_request(method=method, path=path, body=body, token=session.token, key=session.key, kid=session.kid, audience=session.audience, tenant_id=session.tenant_id,
-                                       created=self.now(), lifetime_s=self.lifetime_s, nonce=signing.b64url(secrets.token_bytes(16)))
+                                       created=self.now(), lifetime_s=self.lifetime_s, nonce=signing.b64url(secrets.token_bytes(16)), public_address=session.public_address)
         return self.transport(request)
 
     def _post_and_follow(self, session: Session, built: Built, index: int) -> RequestResult:

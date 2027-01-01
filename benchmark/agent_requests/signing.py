@@ -60,8 +60,34 @@ class SignedRequest:
     body: bytes
 
 
-def sign_request(*, method: str, path: str, body: bytes, token: str, key: int, kid: str, audience: str, tenant_id: str, created: int, lifetime_s: int, nonce: str) -> SignedRequest:
-    """One signed request. `lifetime_s` is the caller's (a value inside the core's freshness window is the Founder's setting); the signature covers the exact body bytes and the exact token."""
+PROFILE_TAG = "noema-agent-v1"
+PROFILE_COMPONENTS = ("@method", "@target-uri", "content-digest", "content-type", "authorization")
+
+
+def content_digest(body: bytes) -> str:
+    """RFC 9530 section 2: one sha-256 member over the exact body bytes."""
+    return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode("ascii") + ":"
+
+
+def profile_params(kid: str, created: int, expires: int, nonce: str) -> str:
+    """RFC 9421 section 2.3: the inner list of the profile's components and its parameters (ING-01 release 2; A2213 to A2215); what Signature-Input carries and @signature-params signs."""
+    inner = "(" + " ".join(f'"{c}"' for c in PROFILE_COMPONENTS) + ")"
+    return inner + f';keyid="{kid}";created={created};expires={expires};nonce="{nonce}";tag="{PROFILE_TAG}"'
+
+
+def sign_request(*, method: str, path: str, body: bytes, token: str, key: int, kid: str, audience: str, tenant_id: str, created: int, lifetime_s: int, nonce: str,
+                 public_address: str | None = None) -> SignedRequest:
+    """One signed request. `lifetime_s` is the caller's (a value inside the core's freshness window is the Founder's setting); the signature covers the exact body bytes and the exact token.
+    With `public_address` (the core's own origin, the one its verifier builds @target-uri from, A2214) a POST is signed under the RFC 9421 profile; a GET keeps the legacy header until the
+    follow verb replaces it; without an address every request is legacy, as before."""
+    if method == "POST" and public_address:
+        digest = content_digest(body)
+        params = profile_params(kid, created, created + lifetime_s, nonce)
+        base = "\n".join([f'"@method": {method}', f'"@target-uri": {public_address}{path}', f'"content-digest": {digest}', '"content-type": application/json',
+                          f'"authorization": Bearer {token}', f'"@signature-params": {params}']).encode("ascii")
+        sig = base64.b64encode(p256.sign(key, base)).decode("ascii")
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Content-Digest": digest, "Signature-Input": f"noema={params}", "Signature": f"noema=:{sig}:"}
+        return SignedRequest(method, path, headers, body)
     scope = Scope(audience, tenant_id, method, path, sha256_tag(body), sha256_tag(token.encode()), kid, created, created + lifetime_s, nonce)
     headers = {"Authorization": f"Bearer {token}", HEADER: header_value(scope, key)}
     if method == "POST":

@@ -1,6 +1,6 @@
 """ING-driver (A2294, A2323): `python -m benchmark.agent_requests.run --url U --sessions FILE --cases-dir DIR --seed N --run-id ID --out FILE [--now UNIX] [--max-polls N]`.
 Runs every case file in DIR as structured agent requests (no model) and writes the report. DIR holds case files only: a path that names the oracle or the held-out set is refused, and only `*.json` directly
-in DIR are read (INV-22). FILE (sessions) is `{"sessions": {"<principal_id>": {"token", "key_hex", "kid", "tenant_id", "audience"}}}`: held by the operator, never written to the report (AGENT-13).
+in DIR are read (INV-22). FILE (sessions) is `{"sessions": {"<principal_id>": {"token", "key_hex", "kid", "tenant_id", "audience", optional "public_address"}}}`: held by the operator, never written to the report (AGENT-13).
 Exit 0 when the run was ok (not refused for its credentials, no request lost, no server error, something sent) and every scenario was sent; 3 when it was not ok; 4 when it was ok but some scenarios were not
 sent (the report names why), unless `--allow-partial` says a partial run is wanted; 2 on bad input. SYNTHETIC."""
 import argparse
@@ -19,7 +19,7 @@ Json = dict[str, Any]
 
 def load_sessions(path: Path) -> dict[str, Session]:
     raw = json.loads(path.read_text(encoding="utf-8"))["sessions"]
-    sessions = {principal: Session(token=s["token"], key=int(s["key_hex"], 16), kid=s["kid"], tenant_id=s["tenant_id"], audience=s["audience"], principal_id=principal) for principal, s in raw.items()}
+    sessions = {principal: Session(token=s["token"], key=int(s["key_hex"], 16), kid=s["kid"], tenant_id=s["tenant_id"], audience=s["audience"], principal_id=principal, public_address=s.get("public_address")) for principal, s in raw.items()}
     check_sessions(sessions)
     return sessions
 

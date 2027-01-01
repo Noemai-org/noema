@@ -74,7 +74,7 @@ class ProfileSignature(unittest.TestCase):
 
     def sign(self, method: str = "POST", body: bytes = b"{}") -> signing.SignedRequest:
         return signing.sign_request(method=method, path="/v1/proposals", body=body, token="tok", key=KEY, kid="agk_SYNTH01", audience="noema-core", tenant_id="ten_SYNTH01",
-                                    created=1_700_000_000, lifetime_s=30, nonce="bm9uY2Utc3ludGgtMDE", public_address=self.ADDRESS)
+                                    created=1_700_000_000, lifetime_s=30, nonce="bm9uY2Utc3ludGgtMDEyMw", public_address=self.ADDRESS)
 
     def test_a_post_carries_the_profile_and_not_the_legacy_header(self) -> None:
         h = self.sign().headers
