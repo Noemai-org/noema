@@ -25,7 +25,7 @@ func ops() []agentauth.Operation {
 }
 
 func TestDiscoveryIsGeneratedFromTheApprovedOperationsAndNothingElse(t *testing.T) { // E50, E51
-	raw, err := agentauth.Discovery("https://auth.example.test", "example.test", "Example", ops())
+	raw, err := agentauth.Discovery("https://auth.example.test", "example.test", "Example", ops(), chans())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,9 +57,9 @@ func TestDiscoveryIsGeneratedFromTheApprovedOperationsAndNothingElse(t *testing.
 }
 
 func TestDiscoveryIsDeterministic(t *testing.T) {
-	a, _ := agentauth.Discovery("https://auth.example.test", "example.test", "Example", ops())
+	a, _ := agentauth.Discovery("https://auth.example.test", "example.test", "Example", ops(), chans())
 	rev := []agentauth.Operation{ops()[1], ops()[0]}
-	b, _ := agentauth.Discovery("https://auth.example.test", "example.test", "Example", rev)
+	b, _ := agentauth.Discovery("https://auth.example.test", "example.test", "Example", rev, chans())
 	if string(a) != string(b) {
 		t.Fatal("the same operations in another order gave another file")
 	}
@@ -72,14 +72,14 @@ func TestDiscoveryRefusesAnIssuerOrDomainThatIsNotHTTPSOrDoesNotMatch(t *testing
 		"empty domain":           {"https://auth.example.test", ""},
 		"domain with scheme":     {"https://auth.example.test", "https://example.test"},
 	} {
-		if _, err := agentauth.Discovery(c[0], c[1], "Example", ops()); err == nil {
+		if _, err := agentauth.Discovery(c[0], c[1], "Example", ops(), chans()); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
-	if _, err := agentauth.Discovery("https://auth.example.test", "example.test", "Example", []agentauth.Operation{{Scope: "poppy:browser-sign-in", Hint: "x", Changes: "none"}}); err == nil {
+	if _, err := agentauth.Discovery("https://auth.example.test", "example.test", "Example", []agentauth.Operation{{Scope: "poppy:browser-sign-in", Hint: "x", Changes: "none"}}, chans()); err == nil {
 		t.Fatal("the browser sign-in scope was offered")
 	}
-	if _, err := agentauth.Discovery("https://auth.example.test", "example.test", "Example", nil); err == nil {
+	if _, err := agentauth.Discovery("https://auth.example.test", "example.test", "Example", nil, chans()); err == nil {
 		t.Fatal("a file with no operation was generated")
 	}
 }
@@ -349,3 +349,5 @@ func TestAnAddressOnAnIPLiteralOrAPrivateNameIsRefusedEvenWhenEveryAddressMatche
 		}
 	}
 }
+
+func chans() []agentauth.Channel { return []agentauth.Channel{agentauth.ChannelAPIs} }
