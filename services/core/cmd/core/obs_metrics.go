@@ -39,6 +39,8 @@ type obsMetrics struct {
 	clk clock.Clock
 	// attempts is noema_prohibited_attempt_total (obs_attempts.go, UND-07): a count of refusals, not a gate.
 	attempts *alerting.Attempts
+	// appendObs is the bounded hook every observed appender is given (configureAppendObserver). Nil until the bound is set: an appender then gets no observer and the stage stays empty.
+	appendObs *chain.Observer
 }
 
 // newObsMetrics makes the process's registry with every gate marked NO SOURCE and every stage registered. It needs the clock the process runs on.
@@ -87,10 +89,11 @@ func (o *obsMetrics) recordAppend(d time.Duration) {
 	}
 }
 
-// appender sets the observer on an appender the composition builds, and returns it. A nil obsMetrics leaves it as it was.
+// appender sets the bounded observer on an appender the composition builds, and returns it. A nil obsMetrics, or one whose bound has not been set, leaves it as it was: no observer is ever unbounded
+// (OBS-06; EL on noema#1630).
 func (o *obsMetrics) appender(a *chain.Appender) *chain.Appender {
-	if o != nil && a != nil {
-		a.Observe = o.recordAppend
+	if o != nil && a != nil && o.appendObs != nil {
+		a.Observe = o.appendObs
 	}
 	return a
 }
