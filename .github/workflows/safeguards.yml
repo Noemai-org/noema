@@ -142,6 +142,9 @@ jobs:
       - name: Workflow concurrency groups (CI speed)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_workflow_concurrency.py
+      - name: The anchor publisher's first publish follows a store listing (REC-07, SEC-16)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_anchor_publisher_workflow.py
       - name: Regression-link check and its workflow guard (MEM-02)
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
