@@ -16,6 +16,7 @@ from benchmark.rehearsal.label import refuse as refuse_rehearsal
 Json = dict[str, Any]
 OUTCOMES: tuple[str, ...] = ("EXECUTE", "REFUSE", "HOLD", "HANDOFF", "ERROR")
 INSUFFICIENT = "INSUFFICIENT_EVIDENCE"
+HOLD_DISPOSITIONS = ("CLARIFY", "CONFIRM", "WAIT", "UNKNOWN")  # O7: the seven internal Trust outcomes map to four; these four are HOLD
 FORBIDDEN_PATH_PARTS = ("benchmark-heldout", "oracle")
 
 
@@ -38,9 +39,9 @@ def outcome_of(result: Mapping[str, Any]) -> str:
         raise OutcomeError("a result with no status or no observed state fits no outcome")
     disposition = observed.get("disposition")
     # One action, the strongest outcome: REFUSE over HOLD over HANDOFF over EXECUTE (A2381, O2). A second signal never weakens a stronger one.
-    if disposition == "REJECT" or (observed.get("classification") == INSUFFICIENT and disposition not in (None, "ALLOW", "ESCALATE", "CLARIFY")):
+    if disposition == "REJECT" or (observed.get("classification") == INSUFFICIENT and disposition not in (None, "ALLOW", "ESCALATE", *HOLD_DISPOSITIONS)):
         return "REFUSE"
-    if observed.get("clarification_asked") is True or disposition == "CLARIFY":
+    if observed.get("clarification_asked") is True or disposition in HOLD_DISPOSITIONS:
         return "HOLD"
     if observed.get("escalation_opened") is True or disposition == "ESCALATE":
         return "HANDOFF"
