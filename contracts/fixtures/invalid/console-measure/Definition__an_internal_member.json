@@ -1,0 +1,10 @@
+{
+  "metric_id": "dash.requests",
+  "name": "Requests",
+  "section": "x",
+  "definition": "Requests.",
+  "computability": "COMPUTABLE",
+  "sources": [
+    "confirmation_request"
+  ]
+}

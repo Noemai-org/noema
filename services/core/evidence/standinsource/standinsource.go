@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // The settings of the Evidence adapter's read side: the stand-in the evidence is read from (A935). All four are required together, with no default (AGENT-16).
@@ -98,3 +99,8 @@ func BuildAll(getenv func(string) string, now func() time.Time) ([]*Source, []st
 }
 
 var tenantRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+
+// CandidateSearch is the stand-in's role-keyed candidate search (sourceread.Searcher; A1108, PCK-07 B3): the composition hands it to the candidates reader, so cmd/core imports no connector.
+func (s *Source) CandidateSearch() sourceread.Searcher {
+	return synthetic_tushe.CandidateSource{Transactions: s.Client}
+}

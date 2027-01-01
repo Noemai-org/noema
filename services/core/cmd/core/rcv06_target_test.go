@@ -108,6 +108,26 @@ func rcvFreeAddr(t *testing.T) string {
 	return ""
 }
 
+// rcvFreeAddrs takes n loopback addresses that differ: every listener stays open until all n are read, so the operating system cannot hand the same port out twice (REL-03, noema#1987). A port
+// can still be taken by another process between the close and the use; that window is the caller's.
+func rcvFreeAddrs(t *testing.T, n int) []string {
+	t.Helper()
+	listeners := make([]net.Listener, 0, n)
+	addrs := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listeners = append(listeners, l)
+		addrs = append(addrs, l.Addr().String())
+	}
+	for _, l := range listeners {
+		_ = l.Close()
+	}
+	return addrs
+}
+
 // rcvAddrInUse reports whether a target's log says one of its listeners lost the race for its address.
 func rcvAddrInUse(log string) bool { return strings.Contains(log, "address already in use") }
 
@@ -161,7 +181,8 @@ func rcvStartTargetOnce(t *testing.T, module, tenant string) (*rcvTarget, string
 	tg := &rcvTarget{ReadFile: write("read", "synthetic-read-"+tag), WriteFile: write("write", "synthetic-write-"+tag), benchCred: "synthetic-bench-" + tag, log: &rcvLog{}}
 	benchFile := write("bench", tg.benchCred)
 	dsnFile := write("dsn", dsn)
-	runtime, bench := rcvFreeAddr(t), rcvFreeAddr(t)
+	pair := rcvFreeAddrs(t, 2)
+	runtime, bench := pair[0], pair[1]
 	tg.URL, tg.benchURL = "http://"+runtime, "http://"+bench
 	prefix := strings.ToUpper(strings.TrimPrefix(filepath.Base(module), "mock_"))
 	cmd := exec.Command(bin)
