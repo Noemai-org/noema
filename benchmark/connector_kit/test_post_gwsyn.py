@@ -1,5 +1,5 @@
 """BEN-36 (REQ-CAP-002, INV-05, INV-07, INV-29, AGENT-08, AGENT-21; SEC-21, EXE-15): the gwsyn qualification post sends the kit's unsigned records once each, for the one bench tenant, and never reports a refused,
-failed or timed-out post as success. A stand-in HTTP route stands for the ops route here; the REAL ops process is in `test_post_gwsyn_ops.py`. SYNTHETIC."""
+failed or timed-out post as success. A stand-in HTTP route stands for the ops route here; the REAL ops process is in `test_post_record_ops.py`. SYNTHETIC."""
 import copy
 import http.server
 import json

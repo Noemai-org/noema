@@ -1,5 +1,5 @@
 """BEN-36 (SEC-21, EXE-15; REQ-CAP-002, REQ-OPS-006, INV-05, INV-07, INV-29, AGENT-08, AGENT-21): the gwsyn qualification post against the REAL ops process on this branch, over a real PostgreSQL with every migration
-(0050 included) and the repository's own bench steps (`ops_bench_stack.py`). The ops process holds the test-only Ed25519 qualification key; this file holds none. A stored record is checked here under the PUBLIC key the
+(0050 included) and the repository's own bench steps (`tools/ops_bench/ops_bench_stack.py`). The ops process holds the test-only Ed25519 qualification key; this file holds none. A stored record is checked here under the PUBLIC key the
 ops process published, by `openssl` (a verifier that shares no code with the signer). No signer and no store is a stand-in. Needs go, openssl, the PostgreSQL server binaries and, as root, the `runuser` command; where
 they are missing the tests are SKIPPED with the reason, never faked. SYNTHETIC."""
 import json
@@ -14,8 +14,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from benchmark.connector_kit import ops_bench_stack, post_gwsyn, qualify_gwsyn
-from benchmark.connector_kit.ops_bench_stack import KEY_ID, TENANT, OpsStack
+from benchmark.connector_kit import post_gwsyn, qualify_gwsyn
+from tools.ops_bench import ops_bench_stack
+from tools.ops_bench.ops_bench_stack import KEY_ID, TENANT, OpsStack
 from benchmark.connector_kit.provision import post_record
 
 Json = dict[str, Any]
