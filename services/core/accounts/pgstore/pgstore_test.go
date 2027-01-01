@@ -1,0 +1,214 @@
+package pgstore_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/accounts"
+	"github.com/Noemai-org/noema/services/core/accounts/pgstore"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/platform/db"
+)
+
+func TestMain(m *testing.M) { testpg.Main(m) }
+
+var at = time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
+
+// fixture: a migrated database, two tenants, a pool that logs in as accounts_rw and the admin pool. Synthetic data only.
+func fixture(t *testing.T) (*pgstore.Store, *pgxpool.Pool, *pgxpool.Pool) {
+	t.Helper()
+	admin, dsn := testpg.NewMigratedDatabase(t, "accounts-pgstore", func(c context.Context, p *pgxpool.Pool) error {
+		_, err := db.Migrate(c, p, migrations.FS)
+		return err
+	})
+	for _, id := range []string{"ten_aa", "ten_bb"} {
+		if _, err := admin.Exec(context.Background(), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1) ON CONFLICT DO NOTHING`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["role"] = "accounts_rw"
+	rw, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rw.Close)
+	s, err := pgstore.New(rw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, rw, admin
+}
+
+func account(id, tenant, email string) accounts.Account {
+	return accounts.Account{ID: id, WorkspaceID: tenant, Email: email, PasswordHash: "test-hash-not-a-secret", Roles: []accounts.Role{accounts.RoleOps}, Verified: true}
+}
+
+// REQ-ACC-001: an address finds its one account, whatever the case of the address; an unknown address finds nothing.
+func TestByEmailFindsOneAccountByDigest(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "Ada@Example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, account("acc_bb1", "ten_bb", "bob@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.ByEmail(ctx, "ada@EXAMPLE.invalid")
+	if err != nil || !ok || got.ID != "acc_aa1" || got.WorkspaceID != "ten_aa" || len(got.Roles) != 1 {
+		t.Fatalf("by email: %+v %v %v", got, ok, err)
+	}
+	if _, ok, _ := s.ByEmail(ctx, "nobody@example.invalid"); ok {
+		t.Fatal("an unknown address found an account")
+	}
+	if err := s.Create(ctx, account("acc_aa2", "ten_bb", "ADA@example.invalid")); err == nil {
+		t.Fatal("an address is in use once, across every workspace")
+	}
+}
+
+// E24, INV-03: a proof is spent once, even when two callers try at the same moment.
+func TestAProofIsSpentOnceUnderConcurrency(t *testing.T) {
+	s, _, _ := fixture(t)
+	var first atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := s.Spend(context.Background(), "fsp_one", "ten_aa", at)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				first.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if first.Load() != 1 {
+		t.Fatalf("%d callers spent the same proof", first.Load())
+	}
+}
+
+// REQ-ACC-001: a recovery link is used up as it is read; a decoy reads as an empty account and is also used up; an unknown link is not found.
+func TestARecoveryLinkIsSingleUseAndADecoyNeverNamesAnAccount(t *testing.T) {
+	s, _, _ := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	exp := at.Add(time.Hour)
+	if err := s.PutReset(ctx, accounts.ResetRecord{TokenHash: "real", AccountID: "acc_aa1", ExpiresAt: exp}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutReset(ctx, accounts.ResetRecord{TokenHash: "decoy", ExpiresAt: exp}); err != nil {
+		t.Fatal(err)
+	}
+	if r, ok, err := s.TakeReset(ctx, "real"); err != nil || !ok || r.AccountID != "acc_aa1" {
+		t.Fatalf("first take: %+v %v %v", r, ok, err)
+	}
+	if _, ok, _ := s.TakeReset(ctx, "real"); ok {
+		t.Fatal("a link was used twice")
+	}
+	if r, ok, _ := s.TakeReset(ctx, "decoy"); !ok || r.AccountID != "" {
+		t.Fatalf("a decoy must read with no account: %+v %v", r, ok)
+	}
+	if _, ok, _ := s.TakeReset(ctx, "never-stored"); ok {
+		t.Fatal("an unknown link was found")
+	}
+}
+
+// REQ-ACC-001: the new password, the end of every session and the reset of the failures are one transaction.
+func TestReplacePasswordEndsSessionsAndClearsFailuresTogether(t *testing.T) {
+	s, _, admin := fixture(t)
+	ctx := context.Background()
+	if err := s.Create(ctx, account("acc_aa1", "ten_aa", "ada@example.invalid")); err != nil {
+		t.Fatal(err)
+	}
+	rec := accounts.SessionRecord{ID: "ses_1", AccountID: "acc_aa1", Roles: []accounts.Role{accounts.RoleOps}, Origin: accounts.OriginConsole, AuthTime: at, ExpiresAt: at.Add(time.Hour), TokenHash: "th1"}
+	if err := s.Put(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Record(ctx, "acc_aa1", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplacePassword(ctx, "acc_aa1", "new-test-hash"); err != nil {
+		t.Fatal(err)
+	}
+	if r, ok, _ := s.ByTokenHash(ctx, "th1"); !ok || !r.Revoked {
+		t.Fatalf("the session stayed live: %+v %v", r, ok)
+	}
+	if n, _ := s.CountSince(ctx, "acc_aa1", at.Add(-time.Hour)); n != 0 {
+		t.Fatalf("%d failures remain", n)
+	}
+	if a, _, _ := s.ByID(ctx, "acc_aa1"); a.PasswordHash != "new-test-hash" {
+		t.Fatal("the password did not change")
+	}
+	// A missing account changes nothing and is an error.
+	if err := s.ReplacePassword(ctx, "acc_zz9", "x"); err == nil {
+		t.Fatal("replacing the password of no account must fail")
+	}
+	var n int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM account_session WHERE NOT revoked`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("live sessions: %d %v", n, err)
+	}
+}
+
+// REQ-SEC-004, INV-12, OD-P-402: accounts_rw holds no privilege on any table, so a statement that is not one of the functions is refused; no other runtime role may run a function.
+func TestAccountsRWReachesTheFunctionsAndNothingElse(t *testing.T) {
+	_, rw, admin := fixture(t)
+	ctx := context.Background()
+	for _, q := range []string{`SELECT * FROM account`, `SELECT * FROM account_session`, `SELECT * FROM account_reset`, `DELETE FROM account_failure`,
+		`SELECT * FROM decision_record`, `SELECT * FROM execution_receipt`, `SELECT * FROM record_event`, `SELECT * FROM tenant_login`} {
+		_, err := rw.Exec(ctx, q)
+		var pe *pgconn.PgError
+		if !errors.As(err, &pe) || pe.Code != "42501" {
+			t.Errorf("accounts_rw ran %q: %v", q, err)
+		}
+	}
+	for _, role := range []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_verify", "record_emitter", "console_read", "evidence_verify"} {
+		tx, err := admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{role}.Sanitize()); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, `SELECT accounts_by_email('x@example.invalid')`)
+		_ = tx.Rollback(ctx)
+		var pe *pgconn.PgError
+		if !errors.As(err, &pe) || pe.Code != "42501" {
+			t.Errorf("%s ran an accounts function: %v", role, err)
+		}
+	}
+}
+
+// INV-12, REQ-SEC-004: a lookup by address returns one row for that address, never a list; the functions return no other account.
+func TestNoFunctionListsAccounts(t *testing.T) {
+	s, rw, _ := fixture(t)
+	ctx := context.Background()
+	for i, e := range []string{"a@example.invalid", "b@example.invalid", "c@example.invalid"} {
+		if err := s.Create(ctx, account("acc_aa"+string(rune('1'+i)), "ten_aa", e)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := rw.QueryRow(ctx, `SELECT count(*) FROM accounts_by_email('a@example.invalid')`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a lookup returned %d rows (%v)", n, err)
+	}
+	if err := rw.QueryRow(ctx, `SELECT count(*) FROM accounts_by_email('')`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("an empty address returned %d rows (%v)", n, err)
+	}
+}

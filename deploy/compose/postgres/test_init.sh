@@ -7,7 +7,7 @@ pg_bin="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/post
 work="$(mktemp -d)"
 trap '"$pg_bin/pg_ctl" -D "$work/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 mkdir -p "$work/secrets"
-for n in noema_core_password temporal_password noema_migrator_password noema_verify_password noema_verify_result_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+for n in noema_core_password temporal_password noema_migrator_password noema_verify_password noema_verify_result_password accounts_rw_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, one file per tenant and emitter.
 mkdir -p "$work/secrets/emitter_logins"
 echo "synthetic-emitter-ten_aa-core-edge" > "$work/secrets/emitter_logins/ten_aa__core-edge"
@@ -144,4 +144,12 @@ if NOEMA_SECRETS_DIR="$work/secrets_dup" sh "$here/init.sh" 2>&1 | grep -q "evid
 # The result writer's secret must differ from every other login's, the verifier's above all (A2240): init.sh refuses a shared one before it touches the cluster.
 mkdir "$work/secrets_dup2"; cp -r "$work/secrets"/. "$work/secrets_dup2"/; cp "$work/secrets/noema_verify_password" "$work/secrets_dup2/noema_verify_result_password"
 if NOEMA_SECRETS_DIR="$work/secrets_dup2" sh "$here/init.sh" 2>&1 | grep -q "noema_verify_result_password"; then :; else echo "init.sh accepted a result writer secret equal to the verifier's"; exit 1; fi
+# After 0240 (OD-P-402): the accounts login holds no privilege on any table, executes the accounts functions, and is refused everything else; its secret must differ from every other login's.
+as_ac() { PGPASSWORD="synthetic-accounts_rw_password" psql -X -q -tA -U accounts_rw -d noema -c "$1" 2>&1; }
+[ "$(as_ac "select count(*) from accounts_by_email('nobody@example.invalid')")" = "0" ] || { echo "accounts_rw cannot run accounts_by_email"; exit 1; }
+for stmt in "select * from account" "select * from account_session" "select * from decision_record" "select * from record_event" "select * from tenant_login" "select * from tenant" "create temp table t(i int)"; do
+  if as_ac "$stmt" | grep -q "^ERROR"; then :; else echo "accounts_rw was allowed: $stmt"; exit 1; fi
+done
+mkdir "$work/secrets_dup3"; cp -r "$work/secrets"/. "$work/secrets_dup3"/; cp "$work/secrets/noema_verify_password" "$work/secrets_dup3/accounts_rw_password"
+if NOEMA_SECRETS_DIR="$work/secrets_dup3" sh "$here/init.sh" 2>&1 | grep -q "accounts_rw_password"; then :; else echo "init.sh accepted an accounts secret equal to another login's"; exit 1; fi
 echo "init.sh: ok"

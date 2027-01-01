@@ -31,7 +31,7 @@ type SessionStore interface {
 
 // SpentStore makes a proof single use. Spend returns true only for the first call with an ID, and it must be atomic: a unique constraint, not a read then a write.
 type SpentStore interface {
-	Spend(ctx context.Context, proofID string, at time.Time) (first bool, err error)
+	Spend(ctx context.Context, proofID, workspaceID string, at time.Time) (first bool, err error)
 }
 
 // ResetStore keeps recovery links by the hash of their token. TakeReset returns a record once and removes it in the same step.

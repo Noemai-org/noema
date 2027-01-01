@@ -14,10 +14,15 @@ import (
 // registryTables hold a tenant_id as their key, or are provisioning data that a SECURITY DEFINER function alone reads and writes (exposure_envelope and tenant_pack_set, A920), and are reviewed by hand: `tenant_login` is read only by the SECURITY DEFINER *_login_tenant functions. `tenant` is NOT
 // here any more: migration 0030 (noema#716) forces row-level security on it with a policy bound to the login's tenant, so it is held to the same rule as every tenant table.
 var registryTables = map[string]string{
-	"tenant_login":      "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
-	"exposure_envelope": "the per-tenant, per-unit limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
-	"tenant_pack_set":   "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
-	"tenant_class":      "whether a tenant is real or synthetic (TRU-22, migration 0203): written by tenant_class_set(), which only the migrating role may call, and read by capability_mode_tenant_class_t(), SECURITY DEFINER, which answers the admin login's own tenant; no power role holds a privilege on it",
+	"tenant_login":        "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
+	"exposure_envelope":   "the per-tenant, per-unit limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
+	"tenant_pack_set":     "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
+	"account":             "the accounts service's tables (migration 0240, OD-P-402): no role holds a privilege on them; the accounts_* SECURITY DEFINER functions alone read and write them, and accounts_rw alone executes those",
+	"account_session":     "see account",
+	"account_failure":     "see account",
+	"account_proof_spent": "see account",
+	"account_reset":       "see account",
+	"tenant_class":        "whether a tenant is real or synthetic (TRU-22, migration 0203): written by tenant_class_set(), which only the migrating role may call, and read by capability_mode_tenant_class_t(), SECURITY DEFINER, which answers the admin login's own tenant; no power role holds a privilege on it",
 }
 
 // powerReadOnlyTables are the tables a power login may SELECT and nothing more: the ledger reads its own tenant's kill switch (`tenant`, its rows bound to the login's tenant by 0030)

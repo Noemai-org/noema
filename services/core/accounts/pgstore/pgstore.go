@@ -1,0 +1,199 @@
+// Package pgstore implements the accounts service's store ports on PostgreSQL, through the accounts_* SECURITY DEFINER functions of migration 0240 and nothing else
+// (ACC-01 slice 3; REQ-ACC-001, REQ-ACC-002, REQ-SEC-004; OD-P-402). The login it connects as is accounts_rw: it holds no privilege on any table, so a statement that is not one of those
+// functions is refused by the database. One Store value implements every port the service needs.
+package pgstore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Noemai-org/noema/services/core/accounts"
+)
+
+// Querier is the part of a pgx pool or connection the store uses.
+type Querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Store is the accounts service's view of the database.
+type Store struct{ db Querier }
+
+// New returns a Store over a connection that logs in as accounts_rw.
+func New(db Querier) (*Store, error) {
+	if db == nil {
+		return nil, errors.New("pgstore: a connection is required")
+	}
+	return &Store{db: db}, nil
+}
+
+func roles(in []string) []accounts.Role {
+	out := make([]accounts.Role, len(in))
+	for i, r := range in {
+		out[i] = accounts.Role(r)
+	}
+	return out
+}
+
+func strs(in []accounts.Role) []string {
+	out := make([]string, len(in))
+	for i, r := range in {
+		out[i] = string(r)
+	}
+	return out
+}
+
+const accountCols = `account_id, tenant_id, email, password_hash, roles, verified, second_factor_enrolled`
+
+func (s *Store) account(ctx context.Context, q string, arg string) (accounts.Account, bool, error) {
+	var a accounts.Account
+	var rs []string
+	err := s.db.QueryRow(ctx, q, arg).Scan(&a.ID, &a.WorkspaceID, &a.Email, &a.PasswordHash, &rs, &a.Verified, &a.SecondFactorEnrolled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accounts.Account{}, false, nil
+	}
+	if err != nil {
+		return accounts.Account{}, false, fmt.Errorf("pgstore: account: %w", err)
+	}
+	a.Roles = roles(rs)
+	return a, true, nil
+}
+
+// ByEmail finds the account an address belongs to, by its digest. The address is compared lower-cased.
+func (s *Store) ByEmail(ctx context.Context, email string) (accounts.Account, bool, error) {
+	return s.account(ctx, `SELECT `+accountCols+` FROM accounts_by_email($1)`, email)
+}
+
+// ByID finds an account by its ID.
+func (s *Store) ByID(ctx context.Context, id string) (accounts.Account, bool, error) {
+	return s.account(ctx, `SELECT `+accountCols+` FROM accounts_by_id($1)`, id)
+}
+
+// Create makes an account. An address already in use is a unique violation the caller turns into its one refusal.
+func (s *Store) Create(ctx context.Context, a accounts.Account) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_create($1, $2, $3, $4, $5, $6)`, a.ID, a.WorkspaceID, a.Email, a.PasswordHash, strs(a.Roles), a.Verified); err != nil {
+		return fmt.Errorf("pgstore: create: %w", err)
+	}
+	return nil
+}
+
+// ReplacePassword sets the hash, ends every session and clears the failures in one transaction (the function is one).
+func (s *Store) ReplacePassword(ctx context.Context, accountID, hash string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_replace_password($1, $2)`, accountID, hash); err != nil {
+		return fmt.Errorf("pgstore: replace password: %w", err)
+	}
+	return nil
+}
+
+// Record notes one failed sign-in.
+func (s *Store) Record(ctx context.Context, accountID string, at time.Time) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_failure_record($1, $2)`, accountID, at); err != nil {
+		return fmt.Errorf("pgstore: failure: %w", err)
+	}
+	return nil
+}
+
+// CountSince counts the failed sign-ins since a time.
+func (s *Store) CountSince(ctx context.Context, accountID string, since time.Time) (int, error) {
+	var n int
+	if err := s.db.QueryRow(ctx, `SELECT accounts_failure_count_since($1, $2)`, accountID, since).Scan(&n); err != nil {
+		return 0, fmt.Errorf("pgstore: failures: %w", err)
+	}
+	return n, nil
+}
+
+// Clear forgets an account's failed sign-ins.
+func (s *Store) Clear(ctx context.Context, accountID string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_failure_clear($1)`, accountID); err != nil {
+		return fmt.Errorf("pgstore: clear: %w", err)
+	}
+	return nil
+}
+
+// Put stores a session. Only the token's hash is stored.
+func (s *Store) Put(ctx context.Context, r accounts.SessionRecord) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_session_put($1, $2, $3, $4, $5, $6, $7, $8)`,
+		r.ID, r.AccountID, strs(r.Roles), string(r.Origin), r.AuthTime, r.ExpiresAt, r.SecondFactor, r.TokenHash); err != nil {
+		return fmt.Errorf("pgstore: session: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) session(ctx context.Context, q, arg string) (accounts.SessionRecord, bool, error) {
+	var r accounts.SessionRecord
+	var rs []string
+	var origin string
+	err := s.db.QueryRow(ctx, q, arg).Scan(&r.ID, &r.AccountID, &r.WorkspaceID, &rs, &origin, &r.AuthTime, &r.ExpiresAt, &r.SecondFactor, &r.Revoked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accounts.SessionRecord{}, false, nil
+	}
+	if err != nil {
+		return accounts.SessionRecord{}, false, fmt.Errorf("pgstore: session: %w", err)
+	}
+	r.Roles, r.Origin = roles(rs), accounts.Origin(origin)
+	return r, true, nil
+}
+
+// ByTokenHash finds a session by the hash of its token.
+func (s *Store) ByTokenHash(ctx context.Context, tokenHash string) (accounts.SessionRecord, bool, error) {
+	r, ok, err := s.session(ctx, `SELECT * FROM accounts_session_by_token($1)`, tokenHash)
+	r.TokenHash = tokenHash
+	return r, ok, err
+}
+
+// SessionByID finds a session by its ID.
+func (s *Store) SessionByID(ctx context.Context, sessionID string) (accounts.SessionRecord, bool, error) {
+	return s.session(ctx, `SELECT * FROM accounts_session_by_id($1)`, sessionID)
+}
+
+// RevokeAll ends every session of an account.
+func (s *Store) RevokeAll(ctx context.Context, accountID string) error {
+	if _, err := s.db.Exec(ctx, `SELECT accounts_session_revoke_all($1)`, accountID); err != nil {
+		return fmt.Errorf("pgstore: revoke: %w", err)
+	}
+	return nil
+}
+
+// Spend marks a proof used. It is true for the first caller only: the table's primary key is the rule.
+func (s *Store) Spend(ctx context.Context, proofID, workspaceID string, at time.Time) (bool, error) {
+	var first bool
+	if err := s.db.QueryRow(ctx, `SELECT accounts_proof_spend($1, $2, $3)`, proofID, workspaceID, at).Scan(&first); err != nil {
+		return false, fmt.Errorf("pgstore: spend: %w", err)
+	}
+	return first, nil
+}
+
+// PutReset stores a recovery link's hash. An empty account ID stores a decoy.
+func (s *Store) PutReset(ctx context.Context, r accounts.ResetRecord) error {
+	var id *string
+	if r.AccountID != "" {
+		id = &r.AccountID
+	}
+	if _, err := s.db.Exec(ctx, `SELECT accounts_reset_put($1, $2, $3)`, r.TokenHash, id, r.ExpiresAt); err != nil {
+		return fmt.Errorf("pgstore: reset: %w", err)
+	}
+	return nil
+}
+
+// TakeReset uses a recovery link up as it reads it. A decoy reads as an empty account.
+func (s *Store) TakeReset(ctx context.Context, tokenHash string) (accounts.ResetRecord, bool, error) {
+	var id *string
+	var r accounts.ResetRecord
+	err := s.db.QueryRow(ctx, `SELECT account_id, expires_at FROM accounts_reset_take($1)`, tokenHash).Scan(&id, &r.ExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accounts.ResetRecord{}, false, nil
+	}
+	if err != nil {
+		return accounts.ResetRecord{}, false, fmt.Errorf("pgstore: reset: %w", err)
+	}
+	r.TokenHash = tokenHash
+	if id != nil {
+		r.AccountID = *id
+	}
+	return r, true, nil
+}

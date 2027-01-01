@@ -20,10 +20,15 @@ var allTenantReaders = map[string]map[string]bool{
 // used only by cmd/migrate and the operator's provisioning). They carry no row security by that ruling: no runtime role holds a privilege on them (reviewedGrants) and every
 // function that touches them is reviewed (reviewedRegistryTouches). The matrix does not attack the migration login on them.
 var ownerRegistry = map[string]string{
-	"tenant_class":      "whether a tenant is real or synthetic; written by tenant_class_set(), read through capability_mode_tenant_class_t() (migration 0203)",
-	"tenant_login":      "login to tenant and power; read by the *_login_tenant() definers by session_user",
-	"exposure_envelope": "per-tenant exposure limit; provisioned by the migration login, read through exposure_read() and exposure_reserve()",
-	"tenant_pack_set":   "packs bound to a tenant; written by bind_tenant_pack(), read through tenant_pack_set_of_login()",
+	"tenant_class":        "whether a tenant is real or synthetic; written by tenant_class_set(), read through capability_mode_tenant_class_t() (migration 0203)",
+	"tenant_login":        "login to tenant and power; read by the *_login_tenant() definers by session_user",
+	"exposure_envelope":   "per-tenant exposure limit; provisioned by the migration login, read through exposure_read() and exposure_reserve()",
+	"tenant_pack_set":     "packs bound to a tenant; written by bind_tenant_pack(), read through tenant_pack_set_of_login()",
+	"account":             "the enterprise team's accounts (migration 0240, OD-P-402): read and written only by the accounts_* functions, executable by accounts_rw alone",
+	"account_session":     "sessions of those accounts, by the token's hash (migration 0240)",
+	"account_failure":     "failed sign-ins for the lockout window (migration 0240)",
+	"account_proof_spent": "fresh sign-in proofs used once (migration 0240)",
+	"account_reset":       "recovery links by the token's hash; a decoy row has the tenant _decoy (migration 0240)",
 }
 
 // reviewedGrants: every tenant table, and for each role the privileges it holds (S select, I insert, U update, D delete, T truncate, R references, G trigger). The owner roles
@@ -81,6 +86,11 @@ var reviewedGrants = map[string]map[string]string{
 	"refusal_window":             {"record_append": "SIUD"}, // 0226: the owner of the functions alone; Trust counts through them
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
+	"account":                    {},
+	"account_session":            {},
+	"account_failure":            {},
+	"account_proof_spent":        {},
+	"account_reset":              {},
 	"tenant_login":               {"record_append": "SIUDTRG"},
 	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0235)
 	"wait_time":                  {"orchestrator_rw": "SI"},
@@ -102,6 +112,12 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0203): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
 	"refusal_window_bounds":       {executors: "record_append", guard: "no login may call it: only the owner of refusal_count_t and refusal_window_close_t, which pass the tenant of the Trust login (decision_login_tenant); the FORCE policies admit no other tenant (migration 0226)", test: "platform/db/refusal_limit_test.go: TestA2156TheTablesOfTheLimitHaveTheExactPrivileges"},
+	"accounts_by_email":           {executors: "", guard: "the only executor, accounts_rw (not in grantRoles, proven by TestAccountsRWReachesTheFunctionsAndNothingElse), is not a tenant login and is given no tenant to read: a lookup returns the one row of its key (an address digest, an account, a session or a token hash); the service takes the tenant from the authenticated session (INV-12)", test: "accounts/pgstore/pgstore_test.go: TestNoFunctionListsAccounts"},
+	"accounts_by_id":              {executors: "", guard: "the only executor, accounts_rw (not in grantRoles, proven by TestAccountsRWReachesTheFunctionsAndNothingElse), is not a tenant login and is given no tenant to read: a lookup returns the one row of its key (an address digest, an account, a session or a token hash); the service takes the tenant from the authenticated session (INV-12)", test: "accounts/pgstore/pgstore_test.go: TestNoFunctionListsAccounts"},
+	"accounts_session_by_id":      {executors: "", guard: "the only executor, accounts_rw (not in grantRoles, proven by TestAccountsRWReachesTheFunctionsAndNothingElse), is not a tenant login and is given no tenant to read: a lookup returns the one row of its key (an address digest, an account, a session or a token hash); the service takes the tenant from the authenticated session (INV-12)", test: "accounts/pgstore/pgstore_test.go: TestReplacePasswordEndsSessionsAndClearsFailuresTogether"},
+	"accounts_session_by_token":   {executors: "", guard: "the only executor, accounts_rw (not in grantRoles, proven by TestAccountsRWReachesTheFunctionsAndNothingElse), is not a tenant login and is given no tenant to read: a lookup returns the one row of its key (an address digest, an account, a session or a token hash); the service takes the tenant from the authenticated session (INV-12)", test: "accounts/pgstore/pgstore_test.go: TestReplacePasswordEndsSessionsAndClearsFailuresTogether"},
+	"accounts_create":             {executors: "", guard: "the only executor, accounts_rw (not in grantRoles, proven by TestAccountsRWReachesTheFunctionsAndNothingElse), is not a tenant login and is given no tenant to read: a lookup returns the one row of its key (an address digest, an account, a session or a token hash); the service takes the tenant from the authenticated session (INV-12)", test: "accounts/pgstore/pgstore_test.go: TestByEmailFindsOneAccountByDigest"},
+	"accounts_proof_spend":        {executors: "", guard: "the only executor, accounts_rw (not in grantRoles, proven by TestAccountsRWReachesTheFunctionsAndNothingElse), is not a tenant login and is given no tenant to read: a lookup returns the one row of its key (an address digest, an account, a session or a token hash); the service takes the tenant from the authenticated session (INV-12)", test: "accounts/pgstore/pgstore_test.go: TestAProofIsSpentOnceUnderConcurrency"},
 }
 
 // reviewedRegistryTouches: every function whose body names tenant_login, exposure_envelope, tenant_pack_set or tenant_class.

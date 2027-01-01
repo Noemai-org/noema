@@ -258,7 +258,7 @@ func bootstrapSigning(t testing.TB, pool *pgxpool.Pool, dbName string) {
 
 // clusterRoles are the NOLOGIN group roles that deploy/compose/postgres/init.sh creates. A migration never creates a role (the
 // migrating role cannot), so the test cluster creates them once, as init.sh does, before any database is migrated.
-var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_verify_result", "record_emitter", "noema_migrator", "console_read"}
+var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_verify_result", "record_emitter", "accounts_rw", "noema_migrator", "console_read"}
 
 // clusterLoginRoles are the LOGIN roles that init.sh creates and that belong to no group: the nightly evidence recompute's read-only login
 // (EVD-03, D9). They are created here with no password because the test cluster authenticates by trust, as it does for VerifierLogin.

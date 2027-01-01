@@ -65,7 +65,7 @@ func (s *Service) FreshSignIn(ctx context.Context, r FreshRequest) (contracts.Fr
 	if err != nil {
 		return contracts.FreshSignInProofV1{}, err
 	}
-	sig, err := s.d.Signer.Sign(msg)
+	sig, err := s.d.Signer.Sign(ctx, msg)
 	if err != nil {
 		return contracts.FreshSignInProofV1{}, fmt.Errorf("accounts: sign: %w", err)
 	}
@@ -122,7 +122,7 @@ func (s *Service) VerifyProof(ctx context.Context, p contracts.FreshSignInProofV
 	if err1 != nil || err2 != nil || now.Before(issued) || !now.Before(expires) {
 		return ErrRefused
 	}
-	first, err := s.d.Spent.Spend(ctx, p.ProofId, now)
+	first, err := s.d.Spent.Spend(ctx, p.ProofId, string(p.WorkspaceId), now)
 	if err != nil {
 		return fmt.Errorf("accounts: spend: %w", err)
 	}

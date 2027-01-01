@@ -209,7 +209,7 @@ func (s *Store) RevokeAll(_ context.Context, accountID string) error {
 	return nil
 }
 
-func (s *Store) Spend(_ context.Context, proofID string, _ time.Time) (bool, error) {
+func (s *Store) Spend(_ context.Context, proofID, _ string, _ time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.spent[proofID] {
@@ -243,7 +243,7 @@ type Signer struct {
 
 func (s Signer) KeyID() string   { return s.ID }
 func (Signer) Algorithm() string { return "ed25519" }
-func (s Signer) Sign(msg []byte) (string, error) {
+func (s Signer) Sign(_ context.Context, msg []byte) (string, error) {
 	return hex.EncodeToString(ed25519.Sign(s.key, msg)), nil
 }
 
