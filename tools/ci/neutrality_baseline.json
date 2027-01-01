@@ -307,31 +307,6 @@
  "packs/schemas/tel/recredit_bundle.v1.json": {
   "term:credit": 2
  },
- "services/core/adapters/fin.go": {
-  "term:CREDIT": 2,
-  "term:DEBIT": 1,
-  "term:REVERSAL": 4,
-  "term:beneficiary": 1,
-  "term:credit": 25,
-  "term:fin": 5,
-  "term:ledger": 25,
-  "term:settlement": 38
- },
- "services/core/adapters/fin_test.go": {
-  "term:NGN": 2,
-  "term:REFUND": 1,
-  "term:REVERSAL": 2,
-  "term:credit": 16,
-  "term:debit": 1,
-  "term:fin": 1,
-  "term:ledger": 15,
-  "term:settlement": 29
- },
- "services/core/adapters/tushe_fold_test.go": {
-  "term:credit": 1,
-  "term:debit": 1,
-  "term:settlement": 1
- },
  "services/core/cmd/brakehelper/main.go": {
   "workflow_term:case": 5
  },
@@ -538,9 +513,6 @@
  },
  "services/core/edge/session/session_test.go": {
   "term:customer": 3
- },
- "services/core/evidence/candidates_api/reader.go": {
-  "forbidden_import": 1
  },
  "services/core/evidence/candidates_api/reader_test.go": {
   "term:beneficiary": 3,
