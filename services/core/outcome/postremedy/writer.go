@@ -215,7 +215,7 @@ func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, now time.Time, r OpenReq
 	}
 	// A1217 (migration 0067): the writer computed closes_at once, from the pack's window, and wrote both times in the event; the database takes neither a window nor an instant and copies both from it.
 	if _, err := tx.Exec(ctx, `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6)`,
-		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, eventID); err != nil {
+		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, eventID); err != nil { // #nosec G115 -- SlotEpoch is checked 1..MaxInt32 in the request check above
 		return OpenResult{}, refusal(err)
 	}
 	res := OpenResult{WatchID: id, EventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}
@@ -228,7 +228,7 @@ func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, now time.Time, r OpenReq
 		return res, nil
 	}
 	// the original landed before the watch opened: the incident opens at once and the watch closes with a late success, so that no later step can give the room back
-	row := watchRow{WatchID: id, DecisionID: r.DecisionID, SlotKey: r.SlotKey, SlotEpoch: int32(r.SlotEpoch), GrantID: r.GrantID, State: stateOpen, OpenedEventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}
+	row := watchRow{WatchID: id, DecisionID: r.DecisionID, SlotKey: r.SlotKey, SlotEpoch: int32(r.SlotEpoch), GrantID: r.GrantID, State: stateOpen, OpenedEventID: eventID, OpensAt: in.opens, ClosesAt: in.closes} // #nosec G115 -- SlotEpoch is checked 1..MaxInt32 in the request check above
 	late := CloseRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WatchID: id, Late: &LateSuccess{FindingID: readID, FindingEventID: readEventID, Unit: r.FirstRead.Unit, Magnitude: r.FirstRead.Magnitude}}
 	closed, err := w.closeIn(ctx, tx, late, row, now, lateProof{unit: r.FirstRead.Unit, magnitude: r.FirstRead.Magnitude, hash: readHash})
 	if err != nil {

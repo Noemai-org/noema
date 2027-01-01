@@ -66,7 +66,7 @@ func InputHash(in DecisionInput) (string, error) {
 	})
 	h := sha256.New()
 	lp := func(s string) {
-		h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(s))))
+		h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(s)))) // #nosec G115 -- the length prefix of an in-memory string; the encoding is pinned by the golden tests and no input nears 2^32
 		h.Write([]byte(s))
 	}
 	lp(inputHashDomain)

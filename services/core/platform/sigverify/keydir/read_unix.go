@@ -29,7 +29,7 @@ func readPublic(path string, limit int) ([]byte, error) {
 	if !ok || st == nil {
 		return nil, errors.New("the owner of the file cannot be read")
 	}
-	if st.Uid != uint32(os.Geteuid()) && st.Uid != 0 {
+	if int64(st.Uid) != int64(os.Geteuid()) && st.Uid != 0 {
 		return nil, errors.New("the file is owned by another user")
 	}
 	if info.Mode().Perm()&0o022 != 0 {

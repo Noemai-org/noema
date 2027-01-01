@@ -135,7 +135,7 @@ func (s *FindingStore) write(ctx context.Context, tx pgx.Tx, w effectfinding.Wri
 	}
 	if w.Slot != nil {
 		if _, err := tx.Exec(ctx, `SELECT effect_slot_record_effect_finding($1, $2, $3, $4, $5, $6)`,
-			w.ReadID, w.Slot.Key, int32(w.Slot.Epoch), string(w.Slot.State), w.Slot.AsOf.UTC(), stored.EventID); err != nil {
+			w.ReadID, w.Slot.Key, int32(w.Slot.Epoch), string(w.Slot.State), w.Slot.AsOf.UTC(), stored.EventID); err != nil { // #nosec G115 -- Slot.Epoch is checked 1..MaxInt32 at the top of this function
 			return effectfinding.Recorded{}, fmt.Errorf("%sthe slot finding: %w", errPrefix, err)
 		}
 	}
@@ -145,7 +145,7 @@ func (s *FindingStore) write(ctx context.Context, tx pgx.Tx, w effectfinding.Wri
 		if w.Slot == nil || w.Slot.State != effectfinding.SlotEffectConfirmed {
 			return effectfinding.Recorded{}, fmt.Errorf("%sa settle rests on an EFFECT_CONFIRMED slot finding only", errPrefix)
 		}
-		if _, err := tx.Exec(ctx, `SELECT effect_slot_settle($1, $2, $3)`, w.Slot.Key, int32(w.Slot.Epoch), w.ReadID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT effect_slot_settle($1, $2, $3)`, w.Slot.Key, int32(w.Slot.Epoch), w.ReadID); err != nil { // #nosec G115 -- Slot.Epoch is checked 1..MaxInt32 at the top of this function
 			return effectfinding.Recorded{}, fmt.Errorf("%sthe settle of the slot: %w", errPrefix, err)
 		}
 	}
