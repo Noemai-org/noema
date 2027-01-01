@@ -1,0 +1,83 @@
+# The soak run (BEN-36; REQ-TST-012, INV-31, INV-32, A957, A964, A1014, A1015): `make bench-soak` on the GW1 stack plus benchmark/governed/soak_overlay.yml (the bench tenant bound to the bench pack, the scripted provider).
+# workflow_dispatch only: no push, schedule or pull_request trigger. It reads no secret and calls no model provider (no paid or live run; no model harness is selected here, A362/A875/A1233). The target's bench credential is file-mounted
+# inside the stack and named to the soak by path only. SYNTHETIC. A run below 3000 writes is a DRY RUN and says so; the bound appears only when every write completed with no failure (soak.py).
+name: bench-soak
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "The soak's seed (an integer; no default)"
+        type: string
+        required: true
+      n:
+        description: "Writes to drive. Below 3000 the run is a DRY RUN and is not evidence of the bound."
+        type: string
+        required: true
+      max_body_bytes:
+        description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default: no value is approved in the repository."
+        type: string
+        required: true
+      session_dir:
+        description: "Directory inside the runner that holds one token file per bench principal (never an argument value)"
+        type: string
+        required: true
+      agent_key_file:
+        description: "File inside the runner holding the synthetic agent's P-256 signing key as hex (never an argument value)"
+        type: string
+        required: true
+      agent_kid:
+        description: "The key id the bench tenant's key list names for that key"
+        type: string
+        required: true
+      audience:
+        description: "The audience the core signs for"
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: bench-soak-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
+      SOAK_SEED: ${{ inputs.seed }}
+      SOAK_N: ${{ inputs.n }}
+      SOAK_SESSION_DIR: ${{ inputs.session_dir }}
+      SOAK_AGENT_KEY_FILE: ${{ inputs.agent_key_file }}
+      SOAK_AGENT_KID: ${{ inputs.agent_kid }}
+      SOAK_AUDIENCE: ${{ inputs.audience }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Validate the inputs (they reach the shell only through the environment)
+        run: |
+          set -eu
+          case "$SOAK_SEED" in ''|*[!0-9]*) echo "::error::seed must be an integer"; exit 2 ;; esac
+          case "$SOAK_N" in ''|*[!0-9]*) echo "::error::n must be an integer"; exit 2 ;; esac
+          case "$BENCH_MAX_BODY_BYTES" in ''|*[!0-9]*) echo "::error::max_body_bytes must be an integer"; exit 2 ;; esac
+          case "$SOAK_SESSION_DIR" in /*) ;; *) echo "::error::session_dir must be an absolute path"; exit 2 ;; esac
+          case "$SOAK_SESSION_DIR" in *[!A-Za-z0-9_./-]*) echo "::error::session_dir has a character that is not allowed"; exit 2 ;; esac
+          case "$SOAK_AGENT_KEY_FILE" in /*) ;; *) echo "::error::agent_key_file must be an absolute path"; exit 2 ;; esac
+          case "$SOAK_AGENT_KEY_FILE" in *[!A-Za-z0-9_./-]*) echo "::error::agent_key_file has a character that is not allowed"; exit 2 ;; esac
+          case "$SOAK_AGENT_KID$SOAK_AUDIENCE" in ''|*[!A-Za-z0-9_.:-]*) echo "::error::agent_kid and audience take letters, digits and _ . : - only"; exit 2 ;; esac
+          if [ "$SOAK_N" -lt 3000 ]; then echo "DRY RUN: n=$SOAK_N is below 3000; this run is not evidence of the bound" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Install the pinned benchmark dependencies
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - name: Run the soak on the GW1 stack with the bench tenant
+        run: |
+          set -eu
+          export PATH="/tmp/venv/bin:$PATH"
+          make bench-soak
+      - name: Stop the stack
+        if: always()
+        run: make bench-down

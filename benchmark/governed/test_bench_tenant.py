@@ -30,11 +30,12 @@ class BenchTenant(unittest.TestCase):
             check_bindings([(TENANT, "fin@1")])
         check_bindings([(TENANT, "gwsyn@1"), ("ten_alpha", "fin@1"), ("ten_alpha", "gwsynx@1")])
 
-    def test_no_deployment_or_provisioning_file_uses_the_tenant_or_the_pack_yet(self) -> None:
+    def test_only_the_soak_wiring_uses_the_tenant_or_the_pack(self) -> None:
         out = subprocess.run(["git", "ls-files", "-z", "--", "deploy", "services", ".github", "Makefile"], cwd=ROOT, capture_output=True, check=True).stdout.decode()
         paths = [p for p in out.split("\0") if p and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
-        # The tenant is used nowhere. The pack's name is allowed only where A1164 allows it: V's connector and C1's loader test.
+        # A964: no deployment, service, workflow or Makefile names the bench tenant or the pack; the soak's wiring lives in benchmark/governed (soak_bindings.py, soak_overlay.yml), outside these paths.
+        # The pack's name is otherwise allowed only where A1164 allows it: V's connector and C1's loader test.
         self.assertEqual([p for p in paths if TENANT.encode() in (ROOT / p).read_bytes() or (b"gwsyn" in (ROOT / p).read_bytes() and not may_name(p))], [])
 
 

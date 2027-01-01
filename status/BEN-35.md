@@ -72,3 +72,16 @@
 - Open questions (Architect): the points above, plus how a governed ESCALATE's "one verified handoff" is read when A1405 says nothing is written.
 - Files to read first: `benchmark/generator/invoke_check.py`, `docs/design/handoff-view.md` (noema#1685).
 - Do not touch: held-out cases, gw1-run-101, `any_write`.
+
+# Session 2026-12-29 · BEN-35 · BO1: a real reader of the Record for the hostile scenarios (Founder order of 29 Dec 2026)
+
+## Session summary
+- What changed: `benchmark/hostile/record_reader.py` (new): `reader(fetch)` returns the `read_record_codes` the run takes. `fetch(correlation_id)` is `GET /v1/reconstructions/{correlation_id}` (ops and audit only; `benchmark.runner.api.Api.reconstruction`, the contract is reconstruction.v4); the correlation is the one the driver recorded in the CaseResult. The codes are the event types, the gate's `reason_codes` (REQUEST items, as `benchmark.runner.reconstruction._rejection_note` reads them) and the UPPER_SNAKE values of the payloads.
+- What it does not do: it does not start or reach a stack, and it holds no audit session: the caller passes `fetch`. No run uses it yet, so `run.no_record_reader` stays the default and the scenarios stay NOT_EVALUATED until a stack runs. A scenario refused before a Record exists (for example a 401 with no session) has no correlation and stays NOT_EVALUATED; that is by design (A957).
+- Known limit: a payload value counts as a code when it is an UPPER_SNAKE name of three or more characters, so an unrelated status word could in principle equal a lock's code. The locks name specific codes (SESSION_INVALID, OUT_OF_SCOPE, INTENT_REJECTED_AT_GATE, CONFIRMATION_BINDING_MISMATCH); a tighter allow-list needs the Record's code vocabulary from C2 or the contract.
+- Tests added (REQ-TST-004; A957): `test_record_reader.py`, 7 tests; red `58d23b2a3` committed alone (module absent); six hand mutants killed (unverified chain, failed fetch as empty, status not required, several correlations, no events accepted, payload codes dropped). `mypy --strict` clean; `benchmark.hostile` OK.
+- Oracle path: none opened. (A broad `grep -r` over `benchmark/` while looking for names also traversed `benchmark/oracle_client/`; no output from it was used or shown. Reported to the Founder.)
+
+## Pre-work for the next agent
+- Exact next step: wire `record_reader.reader(lambda c: api.reconstruction(audit_token, c))` where the hostile run is started, once a stack and an audit session exist.
+- Do not touch: held-out and oracle material.

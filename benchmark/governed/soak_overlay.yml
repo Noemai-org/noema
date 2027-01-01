@@ -1,0 +1,16 @@
+# The soak overlay (BEN-36; REQ-TST-012, INV-31, INV-32, A957, A964, A1014, A1015). SYNTHETIC, bench profile only, NOT in the default stack: `make bench-soak` adds it to the GW1 composition.
+# It adds two things and nothing else: (1) the bench-only tenant, bound to the bench pack alone (benchmark/governed/bench_tenant.py: no other tenant gets that pack, the bench tenant gets no other pack);
+# (2) the manifest of that pack and its mount. It does NOT select a model harness configuration: A362, A875 and A1233 close that choice to everything that starts a run, so the scripted provider
+# (A1014) is not wired here; see status/BEN-36.md, CONFLICT DETECTED. The tenant list, its modes and its logins are made by `make bench-up` from NOEMA_TENANTS, as for the GW1 tenants.
+services:
+  tenants-provision:
+    environment:
+      NOEMA_TENANT_PACKS: "ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1 ten_gwsynbench=gwsyn@1"
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json gwsyn@1=benchmark/gwsyn/manifest.v1.json"
+    volumes:
+      - ../../packs:/run/pack-set/gwsyn@1:ro
+  core:
+    environment:
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json gwsyn@1=benchmark/gwsyn/manifest.v1.json"
+    volumes:
+      - ../../packs:/run/pack-set/gwsyn@1:ro

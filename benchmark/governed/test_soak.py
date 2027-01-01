@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from benchmark.governed.injection_fake import Injects
 from benchmark.governed.soak import MIN_WRITES, Write, main, render, soak, writes
 from benchmark.governed.trips import GATES
 from benchmark.runner.reread import ReadyTimeout
@@ -161,7 +162,7 @@ class Command(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
             out = Path(folder) / "report.md"
             code = main(["--seed", "1", "--n", "3000", "--readyz-url", "http://synthetic.invalid/readyz", "--ready-timeout-s", "0", "--api-url", "http://synthetic.invalid", "--session-dir", folder, "--out", str(out)],
-                        status=lambda: 503, observer=lambda *_: {})
+                        status=lambda: 503, observer=lambda *_: {}, subjects=object(), agent=object(), injection=Injects())
             self.assertEqual(code, 1)
             self.assertFalse(out.exists())
 
