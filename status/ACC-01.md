@@ -84,3 +84,31 @@ Every value below is a proposal with no external source. `values()` in `doubles_
 - Tests added (REQ-ACC-001, REQ-ACC-002, E24, INV-21): proof refused after its session is revoked or gone; over-long address and password; atomic recovery (a failed write leaves the session and the password); equal work for known, unknown and unverified addresses; a decoy link is never accepted; no test double in a production file.
 - Red seen failing: local only, commit `52ff53cfd`; red not observed in CI. Hand mutants caught: session check removed, decoy skips the store, length limit removed.
 - `TestTEN05TheSimulatedClockIsBuiltOnlyInTestFiles`, `go vet`, `gofmt`, `go test -race ./accounts/` and `tools/lint/run.py` pass locally. gitleaks not run.
+
+## Session 2027-01-01 · WEB · slices 3 to 6 (Postgres, routes, invitations, argon2id, production wiring)
+## Session summary
+- What changed ([noema#2093](https://github.com/Noemai-org/noema/pull/2093), base now `main`; [noema#2085](https://github.com/Noemai-org/noema/pull/2085) has merged):
+  - `migrations/0240_accounts.sql` (a placeholder number above main's 0239; the merging PR renumbers, A34): six accounts tables held by no role, and the `accounts_*` SECURITY DEFINER functions, executable by `accounts_rw` only (OD-P-402, approved for a draft build).
+  - `accounts/pgstore`: every store port over the functions. `accounts/httpapi`: the routes under `/accounts/v1/`, the `__Host-` cookies, CSRF double-submit, origin allow-list, bounded JSON bodies, one refusal answer, and a fail-closed limiter. `accounts/invite.go`: invitations and sign-out. `accounts/argon2hasher`: argon2id from `golang.org/x/crypto` (already in go.mod) behind `PasswordHasher` (OD-P-363, draft build).
+  - `cmd/core/compose_accounts.go`: the production wiring. Three settings switch it on (`NOEMA_ACCOUNTS_SETTINGS_FILE`, `NOEMA_ACCOUNTS_DSN_FILE`, `NOEMA_ACCOUNTS_PUBLIC_KEY_DIR`); with none the core is unchanged. Every Founder value is in the settings file, none has a default, an unknown field is refused. The signer (a managed key service) and the mailer (OD-P-364) are seams: while either is missing the routes are not mounted and `/readyz` names "accounts: signer" or "accounts: mailer". The second factor is a verifier that accepts no code (no library approved), so an enrolled account cannot sign in.
+  - `deploy/compose`: the `accounts_rw` login and secret in `init.sh`, `secrets_local.sh`, `docker-compose.yml`, `test_init.sh`.
+- Tests (REQ-ACC-001, REQ-ACC-002, REQ-SEC-004, INV-12, BD-05, AGENT-16, E18, E24): store tests against PostgreSQL 16 (digest lookup, proof spent once under concurrency, single-use recovery and invite, decoys, atomic password replace, `accounts_rw` reaches only the functions); route tests (CSRF, origin, body bound, cookies, one refusal); argon2 tests; the composition tests in `cmd/core/compose_accounts_test.go` (nothing configured, partial settings, a missing or misspelt Founder value, the signer and mailer gaps, a foreign origin refused).
+- Red seen failing: the composition tests are commit `red: the accounts composition tests` (they do not build before `compose_accounts.go`). Local only; red not observed in CI (queue rule, A770).
+- Hand mutants caught: session check removed; decoy skips the store; length limit removed; CSRF compare disabled; session cookie HttpOnly off; routes mounted despite a gap (4 failures).
+- Passing locally: `go vet`, `gofmt`, `go test -race ./accounts/...`, `go test ./platform/db -run 'TestEveryTenantTable|TestEverySecurityDefiner|TestEveryFunctionThat|TestNoMigration'` on PostgreSQL 16, `python3 -I tools/lint/run.py`, `TestTEN05`, the `TestAccounts*` tests of `cmd/core`.
+- NOT RUN here: `deploy/compose/postgres/test_init.sh` (this container's PostgreSQL has no `pgsodium`; CI does), the `pgsodium` tests of `platform/db`, and `govulncheck` (`vuln.go.dev` is blocked by the network policy). No safety claim is made for the new use of `golang.org/x/crypto` until `cd services/core && govulncheck ./...` is run by someone whose network allows it.
+- Debt entries: none new. Conflicts raised: none.
+
+## Founder values (every one is a field of the settings file; no default in code)
+| Value | Where | Note |
+|---|---|---|
+| session, proof, recovery, invite lifetimes; lockout duration and threshold | `accounts.Settings` | see the table of the first session |
+| minimum and maximum password length, maximum address length | `accounts.Settings` | bounds work before a hash |
+| allowed origins, maximum body bytes, trusted proxy header | `httpapi.Config` | |
+| sign-in and recovery limiter: window, maximum, maximum keys | `httpapi.Config` | fails closed when the key table is full |
+| argon2id memory, iterations, parallelism, salt and key bytes | `argon2hasher.Params` | refused at zero |
+
+## Pre-work for the next agent
+- Exact next step: the Steward records `accounts.ed25519.N` (OD-P-368); the Founder picks the key service (the signer) and the mail tool (OD-P-364, OD-P-365); the wiring then needs only `AccountsSeams` filled in `liveDeps`. Renumber `0240` at merge.
+- Files to read first: `cmd/core/compose_accounts.go`, `accounts/README.md`, `accounts/pgstore/README.md`, `accounts/httpapi/README.md`.
+- Do not touch: `services/core/trust/`, `console-session.v1.json`.
