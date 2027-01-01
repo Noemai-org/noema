@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 )
 
 // SweepReport is what one sweep did. Closed holds each watch it closed (or found closed by a racing closer: the same close, as a replay); LateSuccessFound and IncidentOnWatch name the due watches it left
@@ -24,7 +25,7 @@ func (w *Writer) SweepDue(ctx context.Context, tenantID string, limit int) (Swee
 	if err := w.ready(ctx); err != nil {
 		return SweepReport{}, err
 	}
-	if !tenantRe.MatchString(tenantID) || limit < 1 {
+	if !tenantRe.MatchString(tenantID) || limit < 1 || limit > math.MaxInt32 {
 		return SweepReport{}, fmt.Errorf("%w: the tenant or the limit of a sweep", ErrRequest)
 	}
 	open, err := w.listOpen(ctx, limit)
@@ -73,7 +74,7 @@ func (w *Writer) SweepDue(ctx context.Context, tenantID string, limit int) (Swee
 // listOpen reads the open watches of the calling login's tenant through post_remedy_watch_list_open, earliest close first.
 func (w *Writer) listOpen(ctx context.Context, limit int) ([]watchRow, error) {
 	rows, err := w.Pool.Query(ctx, `SELECT post_remedy_watch_id, decision_id, slot_key, slot_epoch, grant_id, opens_at, closes_at, state, result, closed_at, incident_id, opened_event_id, closed_event_id, evidence_hash
-		FROM post_remedy_watch_list_open($1)`, int32(limit))
+		FROM post_remedy_watch_list_open($1)`, int32(limit)) // #nosec G115 -- limit is checked 1..MaxInt32 in SweepDue before this call
 	if err != nil {
 		return nil, refusal(err)
 	}

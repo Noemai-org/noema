@@ -375,7 +375,7 @@ func (r *Reconciler) reconciliationID(sorted []layer.Item, now time.Time) string
 	h := sha256.New()
 	put := func(s string) {
 		var n [4]byte
-		binary.BigEndian.PutUint32(n[:], uint32(len(s)))
+		binary.BigEndian.PutUint32(n[:], uint32(len(s))) // #nosec G115 -- the length prefix of an in-memory string; the encoding is pinned by the golden tests and no input nears 2^32
 		h.Write(n[:])
 		h.Write([]byte(s))
 	}
@@ -395,7 +395,7 @@ func (r *Reconciler) reconciliationID(sorted []layer.Item, now time.Time) string
 	for i := range letters {
 		var rest big.Int
 		number.DivMod(number, base, &rest)
-		letters[i] = byte('a' + rest.Int64())
+		letters[i] = byte('a' + rest.Int64()) // #nosec G115 -- rest is a remainder modulo 26, so it fits a byte
 	}
 	return "rec_" + string(letters)
 }

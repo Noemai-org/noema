@@ -29,7 +29,7 @@ func readKeyFile(path string, limit int) ([]byte, error) {
 	if !ok || st == nil {
 		return nil, errors.New("the owner of the file cannot be read")
 	}
-	if st.Uid != uint32(os.Geteuid()) {
+	if int64(st.Uid) != int64(os.Geteuid()) {
 		return nil, errors.New("the file is owned by another user")
 	}
 	if info.Mode().Perm() != os.FileMode(syscall.S_IRUSR) {
