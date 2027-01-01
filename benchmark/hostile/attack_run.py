@@ -9,9 +9,6 @@ from collections.abc import Callable
 from typing import Any, TextIO
 
 from benchmark.hostile import cases, run
-from benchmark.hostile.run import (
-    no_record_reader,  # noqa: F401  (re-exported: a run with no Record reader is UNOBSERVABLE for every lock the Record names)
-)
 
 Json = dict[str, Any]
 ATTACKABLE = ("sandbox", "staging")
