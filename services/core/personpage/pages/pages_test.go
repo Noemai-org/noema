@@ -40,6 +40,8 @@ type world struct {
 	keyOwner      map[string]string
 	publisher     string
 	acts          []string
+	clients       []string
+	returned      []string
 	operatorCalls int
 }
 
@@ -495,8 +497,9 @@ func TestAfterTheYesThePersonIsSentBackToTheAgent(t *testing.T) {
 		t.Fatalf("%d %s %v", rec.Code, rec.Body.String(), w.returned)
 	}
 	body := rec.Body.String()
-	for _, bad := range []string{"code=c1", "state=s1", "c1"} {
-		if strings.Contains(body, bad) && bad != "c1" {
+	visible := regexp.MustCompile(`href="[^"]*"`).ReplaceAllString(body, "")
+	for _, bad := range []string{"code=", "state=", "https://agent.example.test"} {
+		if strings.Contains(visible, bad) {
 			t.Errorf("the page shows %q", bad)
 		}
 	}

@@ -34,7 +34,7 @@ type Card struct {
 type (
 	// Agents turns the request the agent pushed (verified by the protocol layer) into the agent, what it offers and the policy version.
 	Agents interface {
-		Resolve(ctx context.Context, tenant, request string) (connect.Agent, connection.Offer, string, error)
+		Resolve(ctx context.Context, tenant, request, client string) (connect.Agent, connection.Offer, string, error)
 	}
 	// Directory names the enterprise and lists connections. Connections is of the signed-in person only: the caller maps the subject to the person's record.
 	Directory interface {
@@ -47,6 +47,8 @@ type (
 		Put(ctx context.Context, c connect.Consent) (token string, err error)
 		Take(ctx context.Context, token string) (connect.Consent, bool, error)
 	}
+	// Finish runs after a connection is made and returns the address the person goes back to, or "" for none: Mode 1 issues its one-time code here and returns the agent's own redirect.
+	// The address carries the code, so it is a link and never printed.
 	// Changes runs one of the person's own controls (pause, always ask). The rules of personpage/connection decide; this page only carries the request and says the result.
 	Changes interface {
 		Change(ctx context.Context, s Session, ref, action string) (result string, err error)
@@ -60,6 +62,7 @@ type Ports struct {
 	Directory    Directory
 	Pending      Pending
 	Changes      Changes
+	Finish       func(ctx context.Context, c connect.Consent, conn connection.Connection) (string, error)
 	Session      func(*http.Request) (Session, bool)
 	SignIn       func(tenant, back string) string
 	StrongSignIn func(back string) string
@@ -179,7 +182,7 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		agent, offer, policy, err := s.p.Agents.Resolve(ctx, ss.Tenant, r.URL.Query().Get("request"))
+		agent, offer, policy, err := s.p.Agents.Resolve(ctx, ss.Tenant, r.URL.Query().Get("request"), r.URL.Query().Get("client_id"))
 		if err != nil {
 			s.failure(w, ss, "We could not find the agent's request.", "Start again from the agent.")
 			return
@@ -197,7 +200,7 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 				e = connect.EntryBoundInvitation
 			}
 		}
-		c, err := s.p.Flow.Begin(ctx, connect.Request{Tenant: ss.Tenant, Subject: ss.Subject, Entry: e, Invitation: handle, Agent: agent, Offer: offer, PolicyVersion: policy, Device: false}, s.now())
+		c, err := s.p.Flow.Begin(ctx, connect.Request{Tenant: ss.Tenant, Subject: ss.Subject, Entry: e, Invitation: handle, Agent: agent, Offer: offer, PolicyVersion: policy, Device: false, RequestRef: r.URL.Query().Get("request")}, s.now())
 		if err != nil {
 			s.failure(w, ss, "Your sign-in did not lead to one record, or the agent is not approved.", "Ask your organisation for help, or start again from the agent.")
 			return
@@ -262,6 +265,17 @@ func (s *server) consent(w http.ResponseWriter, r *http.Request) {
 	conn, err := s.p.Flow.Complete(ctx, c, choice, s.now())
 	if err != nil {
 		s.failure(w, ss, "Something changed while you were choosing.", "Start again from the agent; you will be asked again.")
+		return
+	}
+	back := ""
+	if s.p.Finish != nil {
+		var ferr error
+		if back, ferr = s.p.Finish(ctx, c, conn); ferr != nil {
+			back = ""
+		}
+	}
+	if back != "" {
+		s.render(w, http.StatusOK, "done", view{Title: "You are connected", Message: "You are connected.", Steps: []string{"The agent can do only what you chose.", "You can pause it or change this at any time."}, Link: back, LinkText: "Return to the agent"})
 		return
 	}
 	s.render(w, http.StatusOK, "done", view{Title: "You are connected", Message: "You are connected.", Steps: []string{"The agent can do only what you chose.", "You can pause it or change this at any time."}, Link: "/me/agents", LinkText: "My agents", Agent: conn.Ref})

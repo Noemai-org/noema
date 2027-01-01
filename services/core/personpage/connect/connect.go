@@ -120,6 +120,8 @@ type Request struct {
 	Offer         connection.Offer
 	PolicyVersion string
 	Device        bool
+	// RequestRef is the reference the agent gave its request (the pushed request of Mode 1); it is carried to the consent so the return can be made, and is never shown.
+	RequestRef string
 }
 
 // Binding is what one consent is bound to, and the digest of it.
@@ -140,6 +142,7 @@ type Consent struct {
 	ShowAgentBeforeApproval bool
 	InvitationDigest        string
 	Subject                 string
+	RequestRef              string
 	At                      time.Time
 }
 
@@ -330,7 +333,7 @@ func (f *Flow) Begin(ctx context.Context, r Request, now time.Time) (Consent, er
 		return Consent{}, f.fail(ctx, r.Tenant, r.Subject, r.Invitation, reason, r.Device, now)
 	}
 	o := offered(r.Offer, f.p.Ceilings(r.Tenant))
-	c := Consent{Person: person, Tenant: r.Tenant, Agent: r.Agent, Entry: r.Entry, Offered: o, PolicyVersion: r.PolicyVersion, Binding: bind(r.Agent, person, r.Tenant, o, r.PolicyVersion), Device: r.Device, ShowAgentBeforeApproval: r.Device, Subject: r.Subject, At: now}
+	c := Consent{Person: person, Tenant: r.Tenant, Agent: r.Agent, Entry: r.Entry, Offered: o, PolicyVersion: r.PolicyVersion, Binding: bind(r.Agent, person, r.Tenant, o, r.PolicyVersion), Device: r.Device, ShowAgentBeforeApproval: r.Device, Subject: r.Subject, RequestRef: r.RequestRef, At: now}
 	if r.Invitation != "" {
 		c.InvitationDigest = Digest(r.Invitation)
 	}
