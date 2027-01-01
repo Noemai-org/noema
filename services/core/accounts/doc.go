@@ -5,7 +5,7 @@
 //
 // Everything outside the package is a port: stores, the password hasher, the second factor, the mailer and the signer. No authentication library is approved yet
 // (OD-P-363), so none is imported; the ports are what a library will sit behind. Every limit is a Founder value read from Settings, with no default in code (AGENT-16).
-// Time comes only from the injected clock (INV-21). The person's page does not use this package: it uses the enterprise's own provider (A2305).
+// Time comes only from the injected clock (INV-21). The Principal's page does not use this package: it uses the enterprise's own provider (A2305).
 //
 // May import: platform/clock, platform/crypto, platform/ids, platform/signer, internal/contracts. Must never: import trust, execution, outcome, record, evidence or
 // the orchestrator; load Trust's key; read a request body for identity (INV-12).

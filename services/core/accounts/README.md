@@ -4,7 +4,7 @@ Date: 2026-12-31 · Status: slice 2 of ACC-01, the service logic and its ports, 
 
 ## What this is for
 
-The accounts service of the enterprise's own team: sign-in, sessions bound to one origin, the fresh-sign-in proof and password recovery. It is a package inside the core service (design v3.2 section 12B), not a third deployable. It says who a person is and never approves anything, never sees a decision and never mints a grant (BD-05, AGENT-22). The person's page does not use it; that page uses the enterprise's own sign-in provider (A2305).
+The accounts service of the enterprise's own team: sign-in, sessions bound to one origin, the fresh-sign-in proof and password recovery. It is a package inside the core service (design v3.2 section 12B), not a third deployable. It says who a person is and never approves anything, never sees a decision and never mints a grant (BD-05, AGENT-22). The Principal's page does not use it; that page uses the enterprise's own sign-in provider (A2305).
 
 ## Tasks and requirements
 
