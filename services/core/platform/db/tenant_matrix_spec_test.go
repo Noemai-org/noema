@@ -29,6 +29,7 @@ var ownerRegistry = map[string]string{
 	"account_failure":     "failed sign-ins for the lockout window (migration 0240)",
 	"account_proof_spent": "fresh sign-in proofs used once (migration 0240)",
 	"account_reset":       "recovery links by the token's hash; a decoy row has the tenant _decoy (migration 0240)",
+	"account_invite":      "invitations by the link's hash (migration 0240)",
 }
 
 // reviewedGrants: every tenant table, and for each role the privileges it holds (S select, I insert, U update, D delete, T truncate, R references, G trigger). The owner roles
