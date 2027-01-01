@@ -13,7 +13,7 @@ import (
 // its owner alone) and reads at most limit bytes. One descriptor serves every check and the read, so a swap of the path after the open cannot change what is read. A public key is not
 // secret, but whoever can write it chooses what Execution accepts, so the group and the world may not (INV-03). The error never holds the content.
 func readPublic(path string, limit int) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
 	if err != nil {
 		return nil, errors.New("cannot open the file (a symbolic link is refused)")
 	}

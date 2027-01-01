@@ -194,7 +194,7 @@ func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]
 }
 
 func secret(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the path is a file the operator names in the service's own configuration, never taken from a request
 	if err != nil {
 		return "", errors.New("native: a credential file cannot be read") // the path is not printed
 	}

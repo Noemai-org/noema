@@ -140,7 +140,7 @@ var errAsked = errors.New("a token is for one -tenant and either -action=handoff
 
 // settingHashes is what a token must carry for each setting of the file, in its order.
 func settingHashes(tenant, path string) ([]string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the path is the modes file the operator names on the command line
 	if err != nil {
 		return nil, errors.New("the modes file cannot be read")
 	}

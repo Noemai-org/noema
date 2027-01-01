@@ -101,7 +101,7 @@ func keygen(args []string, out io.Writer) error {
 
 // writeNew creates a file that must not exist, with the given mode.
 func writeNew(path string, data []byte, mode os.FileMode) (err error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 -- the path is a file of the SYNTHETIC identity provider the operator names; created with O_EXCL so an existing file or link is refused
 	if err != nil {
 		return fmt.Errorf("keygen: %w", err)
 	}

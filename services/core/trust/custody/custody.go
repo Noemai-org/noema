@@ -138,7 +138,7 @@ func publish(dir, id string, pub ed25519.PublicKey) error {
 		_ = tmp.Close()
 		return fmt.Errorf("the public file of %s cannot be written", id)
 	}
-	if err := tmp.Chmod(publicFileMode); err != nil {
+	if err := tmp.Chmod(publicFileMode); err != nil { // #nosec G302 -- the public file of a key, readable by the verifiers on purpose (publicFileMode); it holds no private key
 		_ = tmp.Close()
 		return fmt.Errorf("the public file of %s cannot be made read-only", id)
 	}
@@ -165,7 +165,7 @@ func putInPlace(tmpName, path, id, want string) error {
 
 // readExisting reads a regular public file without following a link; the content is at most one key and a newline.
 func readExisting(path string) (string, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
 	if err != nil {
 		return "", err
 	}

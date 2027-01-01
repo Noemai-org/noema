@@ -15,7 +15,7 @@ const keyFileMode = os.FileMode(syscall.S_IRUSR)
 // readKeyFile opens path without following a link and without blocking on a special file, checks the open descriptor (a regular file, owned by the effective user, mode 0400, no larger than limit bytes) and
 // reads it. One descriptor serves every check and the read, so a swap of the path after the open cannot change what is read. The error never holds the file's content.
 func readKeyFile(path string, limit int) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
 	if err != nil {
 		return nil, errors.New("cannot open the file (a symbolic link is refused)")
 	}
