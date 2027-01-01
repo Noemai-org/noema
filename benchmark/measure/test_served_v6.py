@@ -1,6 +1,7 @@
 """EXP-01 (A2382; REQ-AUD-003, REQ-UI-001, INV-02, INV-10): the measure readers accept the body the core now serves, reconstruction.v6 (major 6, no POLICY_EVALUATED timeline entry), and refuse
 a major-6 body that holds the entry v5 and v6 refuse. A body of major 1 (recorded before the change) is still read as reconstruction.v4. SYNTHETIC data only (AGENT-25)."""
 import copy
+from typing import Any
 import unittest
 
 from benchmark.measure.evidence_gates import _valid_body
@@ -8,7 +9,7 @@ from benchmark.measure.panel import PanelError, panel_data
 from benchmark.measure.testdata import WRITE_PATH, body
 
 
-def served() -> dict:
+def served() -> dict[str, Any]:
     """The write path as the core serves it now: major 6, and no timeline entry for the policy evaluation."""
     b = copy.deepcopy(body(WRITE_PATH))
     b["schema_version"] = "6.0"

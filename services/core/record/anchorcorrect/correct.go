@@ -60,7 +60,7 @@ type Request struct {
 // the document the signature covers.
 type Signer interface {
 	Newest() signing.Key
-	SignJCS(tag signing.Tag, jcs []byte) (signing.Signed, error)
+	SignJCS(ctx context.Context, tag signing.Tag, jcs []byte) (signing.Signed, error)
 }
 
 // Recorder appends the Record event of a correction, before anything is stored (PERD 32.4: if the append fails, nothing is dispatched). RecordWriter is the production adapter.
@@ -115,7 +115,7 @@ func (c Corrector) Correct(ctx context.Context, actor Actor, req Request) (Resul
 	if _, err := c.Reader.Get(ctx, doc.WrongKey, doc.WrongVersionID); err != nil {
 		return Result{}, ErrNoSuchAnchor
 	}
-	signed, err := c.Signer.SignJCS(signing.AnchorCorrectionTag, signable)
+	signed, err := c.Signer.SignJCS(ctx, signing.AnchorCorrectionTag, signable)
 	if err != nil {
 		return Result{}, errors.New("anchorcorrect: the correction could not be signed")
 	}

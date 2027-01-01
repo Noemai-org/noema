@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "label": "SYNTHETIC",
+  "rotation_interval_days": 60,
+  "source": "Founder choice A2146 (bench setup file only; a real tenant supplies its own, and the code has no default; the ceiling is 90 days)"
+}

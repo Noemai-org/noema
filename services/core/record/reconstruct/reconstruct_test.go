@@ -269,18 +269,18 @@ func (b body) section(kind string) []struct {
 }
 
 // checkCitations: every item and timeline line cites an event of the body, and every event is in the timeline, in
-// chain order (REQ-AUD-003: each element cites its record_event_id; built only from Record events), except POLICY_EVALUATED: its payload holds core
-// reason codes, so the reader leaves it out of the timeline (EXP-01, A2382; reconstruction.v5 and v6 refuse such an entry).
+// chain order (REQ-AUD-003: each element cites its record_event_id; built only from Record events).
 func checkCitations(t *testing.T, b body, want []chain.Stored) {
 	t.Helper()
-	var onTimeline []chain.Stored
-	for i, w := range want {
-		if i < len(b.Events) && b.Events[i].EventType != "POLICY_EVALUATED" {
-			onTimeline = append(onTimeline, w)
+	// The timeline has one line for each event except POLICY_EVALUATED, which the view serves in the POLICY section and not as a line (option (b), REQ-UI-001, INV-02).
+	var lined []int
+	for i, e := range b.Events {
+		if e.EventType != "POLICY_EVALUATED" {
+			lined = append(lined, i)
 		}
 	}
-	if len(b.Events) != len(want) || len(b.Timeline) != len(onTimeline) {
-		t.Fatalf("%d events and %d timeline lines, want %d events and %d timeline lines", len(b.Events), len(b.Timeline), len(want), len(onTimeline))
+	if len(b.Events) != len(want) || len(b.Timeline) != len(lined) {
+		t.Fatalf("%d events and %d timeline lines, want %d events and %d lines (one for each but POLICY_EVALUATED)", len(b.Events), len(b.Timeline), len(want), len(lined))
 	}
 	in := map[string]bool{}
 	for i, e := range b.Events {
@@ -289,9 +289,9 @@ func checkCitations(t *testing.T, b body, want []chain.Stored) {
 		}
 		in[e.EventID] = true
 	}
-	for i, l := range b.Timeline {
-		if l.RecordEventID != onTimeline[i].EventID {
-			t.Fatalf("timeline line %d is %s, want %s in chain order", i, l.RecordEventID, onTimeline[i].EventID)
+	for n, i := range lined {
+		if b.Timeline[n].RecordEventID != want[i].EventID {
+			t.Fatalf("timeline line %d is %s, want %s in chain order", n, b.Timeline[n].RecordEventID, want[i].EventID)
 		}
 	}
 	kinds := []string{"WHO", "REQUEST", "AMBIGUITY", "RESOLUTION", "OBSERVED_STATE", "POLICY", "AUTHORITY", "DECISION", "ACTION",

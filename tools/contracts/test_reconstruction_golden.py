@@ -46,7 +46,7 @@ class GoldenReconstruction(unittest.TestCase):
                 for item in section["items"]:
                     self.assertIn(item["record_event_id"], events, name)
                     self.assertEqual(item["object_ref"], events[item["record_event_id"]]["object_ref"], name)
-            # One entry per event, in chain order, except POLICY_EVALUATED: its payload holds core reason codes, so the reader leaves it out (EXP-01, A2382; reconstruction.v5 and v6 refuse such an entry).
+            # reconstruction.v5 names no POLICY_EVALUATED timeline entry (its payload holds core reason codes, REQ-UI-001); every other event has one, in order.
             self.assertEqual([t["record_event_id"] for t in body["timeline"]], [i for i, e in events.items() if e["event_type"] != "POLICY_EVALUATED"], name)
 
     def test_every_event_hash_recomputes_in_python_from_genesis(self):
