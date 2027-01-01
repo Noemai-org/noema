@@ -91,6 +91,8 @@ def _contract_of(body: dict[str, Any]) -> str:
     (A1260: what the core serves the audit principal until its reader serves v6), and v3 for one without."""
     if str(body.get("schema_version", "")).startswith("6."):
         return "reconstruction.v6"
+    if str(body.get("schema_version", "")).startswith("5."):
+        return "reconstruction.v5"  # A1681: a body that announces major 5 is read against v5 (the Mode 2 span's golden), as before main's v6 line was added
     return "reconstruction.v4" if "payloads" in body else "reconstruction.v3"
 
 
