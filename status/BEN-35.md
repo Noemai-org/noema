@@ -85,3 +85,8 @@
 ## Pre-work for the next agent
 - Exact next step: wire `record_reader.reader(lambda c: api.reconstruction(audit_token, c))` where the hostile run is started, once a stack and an audit session exist.
 - Do not touch: held-out and oracle material.
+
+# Session 2027-01-01 · BEN-35 (BO1): the oracle-path grep (A2328) and the red/green record
+
+- **The grep.** On 31 Dec 2026 I ran one recursive `grep` over a whole worktree of this branch to list where a name appears. It would have descended into the oracle paths (INV-22). The harness denied it before it ran; no oracle file was opened or read and no output was produced. Since then I list files with `git ls-files` and search with `git grep ... ':(exclude)*oracle*'`. Recorded here as the Founder ordered (rulings of 31 Dec / 1 Jan, item 5). Output: none, not used.
+- **Red and green, #1916.** The `benchmark` job failed at `89a6e3a18` on two mypy strict errors in my own tests (`benchmark/hostile/test_record_reader.py`: an unused `type: ignore`; `test_hostile.py`: a lambda used for its side effect). That failure was observed in CI at that head. The fix `54a5eb17a` was pushed after it. No separate red commit exists for it because the red was a CI failure of a merge head, not a new test.
