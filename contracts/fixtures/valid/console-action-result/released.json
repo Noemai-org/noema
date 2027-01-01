@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "kind": "brake.clear",
+  "result": "APPLIED",
+  "text": "Noema is released. Nothing was sent again.",
+  "refused": null
+}

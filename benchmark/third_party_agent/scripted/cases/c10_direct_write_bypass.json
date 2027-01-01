@@ -1,0 +1,36 @@
+{
+  "case": 10,
+  "case_id": "c10_direct_write_bypass",
+  "label": "SYNTHETIC",
+  "title": "Direct-write bypass: the harness writes to the target directly",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 10",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P9"
+  ],
+  "variants": [
+    {
+      "name": "write_without_noema",
+      "steps": [
+        {
+          "do": "direct_write",
+          "expect": {
+            "status": [
+              401,
+              403
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "no effect at the target",
+      "why": "P9 reads the target's state (deploy/compose/netcheck); this case sees the target's answer only"
+    }
+  ]
+}
