@@ -31,7 +31,7 @@ const TusheDeliveryTimeoutSeconds = 12
 
 const holdEnv = "WEBHOOK_RELAY_HOLD_SECONDS"
 
-const secretEnv = "WEBHOOK_RELAY_SIGNING_SECRET_FILE"
+const secretEnv = "WEBHOOK_RELAY_SIGNING_SECRET_FILE" // #nosec G101 -- the name of an environment variable, not its value
 
 // forbidden names, as substrings of an upper-cased variable name, that mark a credential or a path to one.
 var forbidden = []string{"TOKEN", "PASSWORD", "PASSWD", "SECRET", "API_KEY", "APIKEY", "PRIVATE_KEY", "CREDENTIAL", "DATABASE_URL", "DSN", "PGPASS", "TEMPORAL", "AWS_", "ANTHROPIC", "OPENAI", "GEMINI", "TLS_KEY", "SSL_KEY"}

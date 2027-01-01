@@ -128,7 +128,7 @@ func (s *Server) DataHandler() http.Handler { return http.HandlerFunc(s.serveDat
 func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	w.Write([]byte(`{"error":"` + msg + `"}` + "\n")) //nolint:errcheck
+	_, _ = w.Write([]byte(`{"error":"` + msg + `"}` + "\n")) // the client may have gone
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -538,5 +538,5 @@ func (s *Server) finish(c *call, resp *upstreamResponse, body []byte) {
 	}
 	out.Set("Content-Length", itoa(len(body)))
 	c.w.WriteHeader(resp.status)
-	c.w.Write(body) //nolint:errcheck
+	_, _ = c.w.Write(body) // the client may have gone; nothing more to do
 }
