@@ -174,6 +174,20 @@ class Parse(unittest.TestCase):
                 for leaked in ("Jane", "Example", "4111"):
                     self.assertNotIn(leaked, message)
 
+    def test_a_contract_error_never_echoes_an_upper_snake_value_that_holds_a_long_digit_run(self) -> None:  # A1602, AGENT-13, AGENTS 7: no digit run over four in a public log
+        """A value shaped like an enum name passes the quote rule, and a name such as ACCT_4111222233334444 is an account number in capitals. A reason code is a fixed enum with no run of
+        five digits, so such a value is withheld whole, in the contract error and in the rejection note."""
+        for value in ("ACCT_4111222233334444", "X12345678901", "PROVIDER_UNAVAILABLE_00000"):
+            with self.subTest(value):
+                with self.assertRaises(ReconstructionError) as caught:
+                    parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", value]))
+                message = str(caught.exception)
+                self.assertIn("the reconstruction breaks its contract", message)
+                self.assertIn("<non-enum value>", message)
+                for leaked in ("4111", "12345678901", "00000"):
+                    self.assertNotIn(leaked, message)
+        self.assertEqual("", reconstruction._rejection_note([{"facts": {"reason_codes": ["ACCT_4111222233334444"]}}]))
+
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
