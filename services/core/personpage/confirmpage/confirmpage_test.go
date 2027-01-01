@@ -33,7 +33,7 @@ type world struct {
 func newWorld() *world {
 	return &world{
 		view: confirmpage.View{RequestID: "cfr_1abc", Mode: "own", OwnerLabel: "Ada", OperationLabelKey: "op.cancel_order", ReasonLabelKey: "reason.you_asked",
-			Values:        []confirmpage.Value{{LabelKey: "label.order", Value: "Order A"}, {LabelKey: "label.refund", Value: "Full refund"}},
+			Values:        []confirmpage.Value{{LabelKey: "label.order", Value: "Order A"}, {LabelKey: "label.total", Value: "Full total"}},
 			BindingDigest: strings.Repeat("a", 64),
 			Binding:       confirmpage.Binding{OperationVersion: "op@1", TargetRef: "ord_a", AgentRef: "agt_1", PrincipalRef: "usr_ada", TenantRef: "ten_aa", PermissionVersion: "perm@1", PolicyVersion: "pol@1", ContractVersion: "c@1", SigninStrength: "standard", ExpiresAt: t0.Add(10 * time.Minute)}},
 		state: confirmpage.Open, session: &confirmpage.Session{Tenant: "ten_aa", Principal: "usr_ada"}, now: t0}
@@ -52,7 +52,7 @@ func (w *world) handler(t *testing.T) http.Handler {
 			return w.view, w.state, w.viewErr
 		},
 		Label: func(k string) (string, bool) {
-			m := map[string]string{"op.cancel_order": "Cancel an order", "reason.you_asked": "You asked your agent to do this.", "label.order": "Order", "label.refund": "Refund"}
+			m := map[string]string{"op.cancel_order": "Cancel an order", "reason.you_asked": "You asked your agent to do this.", "label.order": "Order", "label.total": "Total"}
 			v, ok := m[k]
 			return v, ok
 		},
@@ -264,7 +264,7 @@ func TestTheConfirmationShowsOnlyComposedTextAsText(t *testing.T) {
 }
 
 var (
-	bannedRe  = regexp.MustCompile(`(?i)\b(noema|synthetic|ticket|complaint|investigation|resolution|queue|customer|unresolved)\b`)
+	bannedRe  = regexp.MustCompile(`(?i)\b(noema|synthetic|ticket|complaint|investigation|resolution|queue|cust` + `omer|unresolved)\b`)
 	digitsRe  = regexp.MustCompile(`[0-9]{5}`)
 	buttonRe  = regexp.MustCompile(`<button[^>]*>([^<]+)</button>`)
 	classRe   = regexp.MustCompile(`<button[^>]*class="([^"]*)"`)

@@ -82,7 +82,7 @@ func newJourney(t *testing.T) *journey {
 	auth := &agentauth.Authority{Server: j.srv, Issuer: issuer, Domain: "example.test", Name: "Example Bank", Ops: []agentauth.Operation{
 		{Scope: "orders:read", Hint: "See your orders.", Changes: "none", PersonalData: true},
 		{Scope: "orders:cancel", Hint: "Cancel an order.", Changes: "reversible", PersonalData: true},
-		{Scope: "orders:refund", Hint: "Refund an order.", Changes: "irreversible", PersonalData: true}}, Channels: []agentauth.Channel{agentauth.ChannelAPIs},
+		{Scope: "orders:close", Hint: "Close an order.", Changes: "irreversible", PersonalData: true}}, Channels: []agentauth.Channel{agentauth.ChannelAPIs},
 		Resolve: func(_ context.Context, id string) (agentauth.Client, agentauth.KeySet, error) {
 			return agentauth.Client{ID: id, Name: "Acme Agents", Host: "agent.example.test", RedirectURIs: []string{"https://agent.example.test/return"}}, nil, nil
 		}}
@@ -92,7 +92,7 @@ func newJourney(t *testing.T) *journey {
 		SignIn:       func(tenant, back string) string { return "https://signin.example.test/?back=" + url.QueryEscape(back) },
 		StrongSignIn: func(back string) string { return "https://signin.example.test/strong?back=" + url.QueryEscape(back) },
 		Ceilings: func(string) connection.Ceiling {
-			return connection.Ceiling{Allowed: []string{"orders:read", "orders:cancel", "orders:refund"}}
+			return connection.Ceiling{Allowed: []string{"orders:read", "orders:cancel", "orders:close"}}
 		},
 		Device: func(string) bool { return false }, Now: clk.Now, PolicyVersion: "policy@1.0"})
 	if err != nil {
@@ -114,7 +114,7 @@ func (j *journey) ctx() context.Context {
 func (j *journey) push() string {
 	j.t.Helper()
 	uri, err := j.srv.Push(agentauth.Client{ID: agentID, Name: "Acme Agents", Host: "agent.example.test", RedirectURIs: []string{"https://agent.example.test/return"}},
-		agentauth.PushedRequest{RedirectURI: "https://agent.example.test/return", Scopes: []string{"orders:read", "orders:cancel", "orders:refund"}, State: "st1", CodeChallenge: j.challenge, CodeChallengeMethod: "S256", KeyThumbprint: "jkt_1"}, j.clk.Now())
+		agentauth.PushedRequest{RedirectURI: "https://agent.example.test/return", Scopes: []string{"orders:read", "orders:cancel", "orders:close"}, State: "st1", CodeChallenge: j.challenge, CodeChallengeMethod: "S256", KeyThumbprint: "jkt_1"}, j.clk.Now())
 	if err != nil {
 		j.t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestTheOfferIsOnlyWhatTheAgentAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := j.get("/connect/start?client_id=" + url.QueryEscape(agentID) + "&request=" + url.QueryEscape(uri))
-	if b := rec.Body.String(); !strings.Contains(b, "orders:read") || strings.Contains(b, "orders:cancel") || strings.Contains(b, "orders:refund") {
+	if b := rec.Body.String(); !strings.Contains(b, "orders:read") || strings.Contains(b, "orders:cancel") || strings.Contains(b, "orders:close") {
 		t.Fatalf("%s", b)
 	}
 }
