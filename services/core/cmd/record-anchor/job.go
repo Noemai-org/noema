@@ -62,27 +62,36 @@ func (o out) line(v any) error {
 }
 
 func usage(errw io.Writer) int {
-	_, _ = fmt.Fprintln(errw, "usage: record-anchor publish | publish-once | verify | status (every setting is read from the environment and file-mounted files; see README.md)")
+	_, _ = fmt.Fprintln(errw, "usage: record-anchor publish | publish-once | publish-boundary <run-id> | verify | status | store-count (every setting is read from the environment and file-mounted files; see README.md)")
 	return exitNotKnown
 }
 
 // run is the command. It prints identifiers, counts and enums to stdout and fixed sentences to errw: never an error's text, a finding's description, a store value, event content or the
 // connection string. It returns the exit code.
 func run(args []string, env func(string) string, readFile func(string) ([]byte, error), stdout, errw io.Writer, d deps, clk clock.Clock) int {
-	if len(args) != 1 {
+	// publish-boundary alone takes an argument, the run's ID; every other verb takes none.
+	if len(args) == 0 || len(args) > 2 || (len(args) == 2) != (args[0] == "publish-boundary") {
 		return usage(errw)
 	}
 	o := out{stdout}
 	var code int
 	switch args[0] {
 	case "publish":
-		code = publish(env, readFile, o, errw, d, clk, true)
+		code = publish(env, readFile, o, errw, d, clk, true, "")
 	case "publish-once":
-		code = publish(env, readFile, o, errw, d, clk, false)
+		code = publish(env, readFile, o, errw, d, clk, false, "")
+	case "publish-boundary":
+		if !anchor.ValidRunID(args[1]) { // checked before any setting is read, so a bad one reads and stores nothing
+			_, _ = fmt.Fprintln(errw, "record-anchor: the run ID must be 1 to 64 letters, digits, - or _")
+			return exitNotKnown
+		}
+		code = publish(env, readFile, o, errw, d, clk, false, args[1])
 	case "verify":
 		code = verifyRun(env, readFile, o, errw, d, clk)
 	case "status":
 		code = statusRun(env, readFile, o, errw, d, clk)
+	case "store-count":
+		code = storeCount(env, readFile, o, errw, d, clk)
 	default:
 		return usage(errw)
 	}
@@ -196,7 +205,8 @@ func (r *recorder) AnchorMissed(_ context.Context, m anchor.Missed) error {
 
 func (r *recorder) Anchor(kind, result string) { r.total[kind+"/"+result]++ }
 
-func publish(env func(string) string, readFile func(string) ([]byte, error), o out, errw io.Writer, d deps, clk clock.Clock, loop bool) int {
+// publish runs the publisher: a loop of scheduled ticks, one scheduled tick, or (boundaryRunID set) one RUN_BOUNDARY anchor of every tenant's head for that run (REQ-AUD-007).
+func publish(env func(string) string, readFile func(string) ([]byte, error), o out, errw io.Writer, d deps, clk clock.Clock, loop bool, boundaryRunID string) int {
 	dsnValue, err := dsn(env, readFile)
 	if err != nil {
 		return refuse(errw, err)
@@ -237,9 +247,12 @@ func publish(env func(string) string, readFile func(string) ([]byte, error), o o
 	rec := &recorder{inner: writer, o: o, total: map[string]int{}}
 	pub := &anchor.Publisher{Heads: db, Store: rec, Clock: clk, Alerts: rec, Metrics: rec, Config: cfg, Wait: d.wait}
 	var runErr error
-	if loop {
+	switch {
+	case loop:
 		runErr = pub.Run(ctx)
-	} else {
+	case boundaryRunID != "":
+		_, runErr = pub.Boundary(ctx, boundaryRunID)
+	default:
 		_, runErr = pub.Tick(ctx)
 	}
 	return finishPublish(o, errw, rec, runErr, loop, clk)
@@ -471,4 +484,66 @@ func statusRun(env func(string) string, readFile func(string) ([]byte, error), o
 		return exitNotKnown
 	}
 	return code
+}
+
+// ---- store-count ------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+type storeListingDoc struct {
+	Msg     string `json:"msg"`
+	Anchors int    `json:"anchors"`
+	Tenants int    `json:"tenants"`
+}
+
+// storeCount lists the anchors of every tenant in the store with the verifier's read-only identity and prints the count, so that the first publish (which has nothing to verify against)
+// can be told from a populated store by a listing and never by a guess (REC-07, ruling 5 of 1 Jan 2027). A store that could not be read, or no tenant to list, prints no count and exits
+// as not known: "zero" is said only of a store that was read and held none. It writes nothing and stores no result.
+func storeCount(env func(string) string, readFile func(string) ([]byte, error), o out, errw io.Writer, d deps, clk clock.Clock) int {
+	dsnValue, err := dsn(env, readFile)
+	if err != nil {
+		return refuse(errw, err)
+	}
+	store, err := storeSettings(env, readFile, envVerifierFile)
+	if err != nil {
+		return refuse(errw, err)
+	}
+	timeout, err := runTimeout(env)
+	if err != nil {
+		return refuse(errw, err)
+	}
+	reader, err := d.reader(store, clk)
+	if err != nil {
+		_, _ = fmt.Fprintln(errw, "record-anchor: the store client could not be built from the verifier settings")
+		return exitNotKnown
+	}
+	base, stop := d.base()
+	defer stop()
+	ctx, cancel := context.WithTimeout(base, timeout)
+	defer cancel()
+	db, closeDB, err := d.open(ctx, dsnValue)
+	if err != nil {
+		_, _ = fmt.Fprintln(errw, openFailure(err))
+		return exitNotKnown
+	}
+	defer closeDB()
+	tenants, err := db.Tenants(ctx)
+	if err != nil || len(tenants) == 0 {
+		_, _ = fmt.Fprintln(errw, "record-anchor: the tenants could not be listed, or there are none"+sqlState(err))
+		return exitNotKnown
+	}
+	sort.Strings(tenants)
+	checker := anchor.Checker{Reader: reader, Clock: clk}
+	total := 0
+	for _, id := range tenants {
+		versions, err := checker.List(ctx, id)
+		if err != nil {
+			_, _ = fmt.Fprintln(errw, "record-anchor: the store could not be listed")
+			return exitNotKnown
+		}
+		total += len(versions)
+	}
+	if err := o.line(storeListingDoc{Msg: "RECORD_ANCHOR_STORE_LISTING", Anchors: total, Tenants: len(tenants)}); err != nil {
+		_, _ = fmt.Fprintln(errw, "record-anchor: the result could not be written")
+		return exitNotKnown
+	}
+	return exitOK
 }

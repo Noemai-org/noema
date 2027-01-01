@@ -216,6 +216,36 @@ func (p *Publisher) Tick(ctx context.Context) ([]Published, error) {
 	return out, errors.Join(errs...)
 }
 
+// Boundary anchors every tenant's head once as RUN_BOUNDARY with the run's ID (REQ-AUD-007: "at every benchmark-run boundary"), the way Tick anchors as SCHEDULED: a tenant that never
+// wrote is skipped, a tenant whose anchor is missed is alerted and counted, never reported as anchored, and does not stop the others (the errors are joined), and a tenant list that cannot be
+// read is a missed anchor for all tenants. The run ID is checked before any head is read or anything is stored. A caller anchors the start and the end of a run with two IDs (one object
+// is written once per tenant, sequence, kind and run ID; the store is write-once).
+func (p *Publisher) Boundary(ctx context.Context, runID string) ([]Published, error) {
+	if err := p.ready(ctx); err != nil {
+		return nil, err
+	}
+	if err := checkKind(KindRunBoundary, runID); err != nil {
+		return nil, fmt.Errorf("%s%w", errPrefix, err)
+	}
+	tenants, err := p.Heads.Tenants(ctx)
+	if err != nil {
+		return nil, p.missed(ctx, Missed{Kind: KindRunBoundary}, fmt.Errorf("list the tenants: %w", err))
+	}
+	var out []Published
+	var errs []error
+	for _, id := range tenants {
+		got, err := p.Publish(ctx, id, KindRunBoundary, runID)
+		switch {
+		case err == nil:
+			out = append(out, got)
+		case errors.Is(err, ErrNoHead):
+		default:
+			errs = append(errs, err)
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
 // Run ticks every Config.Interval until ctx ends. A configuration that cannot run is refused before the first tick, so a zero or negative interval can never spin. A tick that misses a
 // tenant's anchor has raised its alert; the loop carries on and tries again at the next tick, and the missed anchors are returned joined with the reason the run ended, never discarded.
 // A tick that cannot run at all (the publisher is not ready) is not a missed anchor: Run ends with that error rather than waiting and failing again, silently, at every tick.

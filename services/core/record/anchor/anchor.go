@@ -43,6 +43,9 @@ type Document struct {
 }
 
 // checkKind refuses a kind and run ID that do not go together: a run boundary names its run, a scheduled anchor has none.
+// ValidRunID reports whether s is a run ID a run-boundary anchor may carry: 1 to 64 letters, digits, - or _.
+func ValidRunID(s string) bool { return runRe.MatchString(s) }
+
 func checkKind(kind Kind, runID string) error {
 	switch kind {
 	case KindScheduled:

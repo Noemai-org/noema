@@ -402,3 +402,83 @@ func TestRunEndsWithTheMissedAnchorsAndTheReasonItEnded(t *testing.T) {
 		t.Fatalf("err %v, want both the end of the run and the missed anchors", err)
 	}
 }
+
+// REQ-AUD-007: "Chain heads are anchored on a schedule and at every benchmark-run boundary". Boundary anchors every tenant's head as RUN_BOUNDARY with the run's ID, the same
+// way Tick does for SCHEDULED: a tenant that never wrote is skipped, a missed tenant is alerted and does not stop the others, and a bad run ID is refused before any put.
+func TestBoundaryAnchorsEveryTenantsHeadAsARunBoundaryWithTheRunID(t *testing.T) {
+	r := newRig(t)
+	r.h.heads["ten_Bbbb2222"] = Head{Seq: 3, Hash: hash(3)}
+	r.h.heads["ten_Cccc3333"] = Head{Seq: 9, Hash: hash(9)}
+	got, err := r.p.Boundary(tctx(t), "run-42")
+	if err != nil || len(got) != 3 || r.f.count() != 3 {
+		t.Fatalf("err %v published %d stored %d", err, len(got), r.f.count())
+	}
+	for _, p := range got {
+		if p.Document.Kind != KindRunBoundary || p.Document.RunID != "run-42" || !strings.HasSuffix(p.Key, "-RUN_BOUNDARY-run-42.json") || p.VersionID == "" {
+			t.Fatalf("published %+v", p)
+		}
+	}
+	if r.m.counts["RUN_BOUNDARY/ANCHORED"] != 3 || r.m.counts["SCHEDULED/ANCHORED"] != 0 || len(r.a.missed) != 0 {
+		t.Fatalf("metrics %v alerts %v", r.m.counts, r.a.missed)
+	}
+}
+
+func TestBoundaryAtTheStartAndAtTheEndOfARunAreTwoAnchorsOfTheTwoHeads(t *testing.T) {
+	r := newRig(t)
+	start, err := r.p.Boundary(tctx(t), "run-7-start")
+	if err != nil || len(start) != 1 || start[0].Document.Seq != 7 {
+		t.Fatalf("start %v %+v", err, start)
+	}
+	r.h.heads[testTenant] = Head{Seq: 12, Hash: hash(12)}
+	end, err := r.p.Boundary(tctx(t), "run-7-end")
+	if err != nil || len(end) != 1 || end[0].Document.Seq != 12 || end[0].Key == start[0].Key {
+		t.Fatalf("end %v %+v", err, end)
+	}
+	if r.f.count() != 2 {
+		t.Fatalf("stored %d, want one anchor for each boundary", r.f.count())
+	}
+}
+
+func TestBoundaryWithAMissedTenantRaisesTheAlertAndNeverReportsItAnchored(t *testing.T) {
+	r := newRig(t)
+	r.h.heads["ten_Bbbb2222"] = Head{Seq: 3, Hash: hash(3)}
+	r.p.Config.Attempts = 1
+	r.f.failPuts = 1
+	got, err := r.p.Boundary(tctx(t), "run-1")
+	if !errors.Is(err, ErrMissed) || len(got) != 1 || len(r.a.missed) != 1 || r.a.missed[0].Kind != KindRunBoundary {
+		t.Fatalf("err %v published %d alerts %v", err, len(got), r.a.missed)
+	}
+	if r.m.counts["RUN_BOUNDARY/MISSED"] != 1 || r.m.counts["RUN_BOUNDARY/ANCHORED"] != 1 {
+		t.Fatalf("metrics %v", r.m.counts)
+	}
+}
+
+func TestBoundaryRefusesABadRunIDBeforeAnyPutOrAnyHeadRead(t *testing.T) {
+	for _, id := range []string{"", "../run", "run 1", strings.Repeat("a", 65)} {
+		r := newRig(t)
+		if got, err := r.p.Boundary(tctx(t), id); err == nil || len(got) != 0 || r.f.count() != 0 || len(r.a.missed) != 0 {
+			t.Fatalf("run ID %q: err %v published %d stored %d alerts %v", id, err, len(got), r.f.count(), r.a.missed)
+		}
+	}
+}
+
+func TestBoundaryWhenTheTenantsCannotBeListedIsAMissedAnchorForAll(t *testing.T) {
+	r := newRig(t)
+	r.h.err = errors.New("db down")
+	got, err := r.p.Boundary(tctx(t), "run-1")
+	if !errors.Is(err, ErrMissed) || len(got) != 0 || len(r.a.missed) != 1 || r.a.missed[0].Kind != KindRunBoundary {
+		t.Fatalf("err %v published %d alerts %v", err, len(got), r.a.missed)
+	}
+}
+
+func TestBoundarySkipsATenantThatNeverWroteAndNeedsADeadline(t *testing.T) {
+	r := newRig(t)
+	r.h.heads["ten_Nnnn0000"] = Head{}
+	delete(r.h.heads, "ten_Nnnn0000")
+	if got, err := r.p.Boundary(tctx(t), "run-1"); err != nil || len(got) != 1 {
+		t.Fatalf("%v %d", err, len(got))
+	}
+	if _, err := r.p.Boundary(context.Background(), "run-1"); err == nil {
+		t.Fatal("anchored with no deadline")
+	}
+}
