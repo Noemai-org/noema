@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
@@ -22,25 +22,25 @@ import (
 
 var (
 	epoch = time.Date(2026, 11, 11, 9, 0, 0, 0, time.UTC) // SYNTHETIC
-	scope = adapters.Scope{TenantID: "ten_aa", PrincipalID: "usr_ab12"}
+	scope = finread.Scope{TenantID: "ten_aa", PrincipalID: "usr_ab12"}
 	hash  = "sha256:" + strings.Repeat("ab", 32)
-	prov  = adapters.Provenance{RawHash: hash, DataSource: "stand-in", Synthetic: true}
+	prov  = finread.Provenance{RawHash: hash, DataSource: "stand-in", Synthetic: true}
 )
 
 // portScope is the session's scope as the source port takes it.
 var portScope = sourceread.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}
 
 type ports struct {
-	ledger  func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error)
-	sw      func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error)
-	dest    func(context.Context, adapters.Scope, string) (adapters.DestinationRead, error)
+	ledger  func(context.Context, finread.Scope, string) (finread.LedgerRead, error)
+	sw      func(context.Context, finread.Scope, string) (finread.SwitchRead, error)
+	dest    func(context.Context, finread.Scope, string) (finread.DestinationRead, error)
 	calls   []string
-	scopes  []adapters.Scope
+	scopes  []finread.Scope
 	budgets []time.Time
 	fault   func(ctx context.Context, call int) error // asked first at each call, by its number; an error is the port's answer
 }
 
-func (p *ports) note(ctx context.Context, name string, s adapters.Scope) error {
+func (p *ports) note(ctx context.Context, name string, s finread.Scope) error {
 	p.calls = append(p.calls, name)
 	p.scopes = append(p.scopes, s)
 	if d, ok := ctx.Deadline(); ok {
@@ -51,19 +51,19 @@ func (p *ports) note(ctx context.Context, name string, s adapters.Scope) error {
 	}
 	return nil
 }
-func (p *ports) LedgerEntries(ctx context.Context, s adapters.Scope, ref string) (out adapters.LedgerRead, err error) {
+func (p *ports) LedgerEntries(ctx context.Context, s finread.Scope, ref string) (out finread.LedgerRead, err error) {
 	if err := p.note(ctx, "ledger", s); err != nil {
 		return out, err
 	}
 	return p.ledger(ctx, s, ref)
 }
-func (p *ports) SwitchStatus(ctx context.Context, s adapters.Scope, ref string) (out adapters.SwitchRead, err error) {
+func (p *ports) SwitchStatus(ctx context.Context, s finread.Scope, ref string) (out finread.SwitchRead, err error) {
 	if err := p.note(ctx, "switch", s); err != nil {
 		return out, err
 	}
 	return p.sw(ctx, s, ref)
 }
-func (p *ports) DestinationStatus(ctx context.Context, s adapters.Scope, ref string) (out adapters.DestinationRead, err error) {
+func (p *ports) DestinationStatus(ctx context.Context, s finread.Scope, ref string) (out finread.DestinationRead, err error) {
 	if err := p.note(ctx, "destination", s); err != nil {
 		return out, err
 	}
@@ -83,22 +83,22 @@ func (r *recorder) Record(_ context.Context, o layer.Observation) (layer.Item, e
 	return layer.Item{EvidenceID: "evr_" + o.Source[len(o.Source)-4:]}, nil
 }
 
-func entry(id string, status adapters.PostingStatus) adapters.LedgerEntry {
-	return adapters.LedgerEntry{EntryID: id, AccountRef: "acc_1", TransactionRef: "TX1", EntryType: adapters.EntryDebit, AmountMinor: 5000, Currency: "NGN",
+func entry(id string, status finread.PostingStatus) finread.LedgerEntry {
+	return finread.LedgerEntry{EntryID: id, AccountRef: "acc_1", TransactionRef: "TX1", EntryType: finread.EntryDebit, AmountMinor: 5000, Currency: "NGN",
 		PostingStatus: status, PostedAt: "2026-11-11T08:00:00Z", Version: 1}
 }
 
 func healthy() *ports {
 	return &ports{
-		ledger: func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
-			return adapters.LedgerRead{Entries: []adapters.LedgerEntry{entry("e1", adapters.PostingPosted)}, Provenance: prov}, nil
+		ledger: func(context.Context, finread.Scope, string) (finread.LedgerRead, error) {
+			return finread.LedgerRead{Entries: []finread.LedgerEntry{entry("e1", finread.PostingPosted)}, Provenance: prov}, nil
 		},
-		sw: func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error) {
-			return adapters.SwitchRead{Record: adapters.SwitchRecord{SwitchRef: "sw_1", TransactionRef: "TX1", RawCode: "00", RawCodeLabel: adapters.LabelSynthetic,
-				SemanticStatus: adapters.SwitchSuccess, IsTerminal: true, DestinationAck: true, ReceivedAt: "2026-11-11T08:00:05Z", RawPayloadHash: hash}, Provenance: prov}, nil
+		sw: func(context.Context, finread.Scope, string) (finread.SwitchRead, error) {
+			return finread.SwitchRead{Record: finread.SwitchRecord{SwitchRef: "sw_1", TransactionRef: "TX1", RawCode: "00", RawCodeLabel: finread.LabelSynthetic,
+				SemanticStatus: finread.SwitchSuccess, IsTerminal: true, DestinationAck: true, ReceivedAt: "2026-11-11T08:00:05Z", RawPayloadHash: hash}, Provenance: prov}, nil
 		},
-		dest: func(context.Context, adapters.Scope, string) (adapters.DestinationRead, error) {
-			return adapters.DestinationRead{Status: adapters.DestinationStatus{TransactionRef: "TX1", CreditState: adapters.CreditCredited, SettlementState: adapters.SettlementSettled,
+		dest: func(context.Context, finread.Scope, string) (finread.DestinationRead, error) {
+			return finread.DestinationRead{Status: finread.DestinationStatus{TransactionRef: "TX1", CreditState: finread.CreditCredited, SettlementState: finread.SettlementSettled,
 				EffectiveAt: "2026-11-11T08:00:10Z", ObservedAt: "2026-11-11T08:59:00Z"}, Provenance: prov}, nil
 		},
 	}
@@ -163,18 +163,18 @@ func TestEveryAnswerIsRecordedWithTheSessionsScopeAndThePacksDescriptor(t *testi
 func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 	cases := map[string]func(*ports){
 		"a pending posting": func(p *ports) {
-			p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
-				return adapters.LedgerRead{Entries: []adapters.LedgerEntry{entry("e1", adapters.PostingPending)}, Provenance: prov}, nil
+			p.ledger = func(context.Context, finread.Scope, string) (finread.LedgerRead, error) {
+				return finread.LedgerRead{Entries: []finread.LedgerEntry{entry("e1", finread.PostingPending)}, Provenance: prov}, nil
 			}
 		},
 		"an empty answer": func(p *ports) {
-			p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
-				return adapters.LedgerRead{Provenance: prov}, nil
+			p.ledger = func(context.Context, finread.Scope, string) (finread.LedgerRead, error) {
+				return finread.LedgerRead{Provenance: prov}, nil
 			}
 		},
 		"a switch success that is not terminal": func(p *ports) {
 			inner := p.sw
-			p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+			p.sw = func(c context.Context, s finread.Scope, r string) (finread.SwitchRead, error) {
 				got, err := inner(c, s, r)
 				got.Record.IsTerminal = false
 				return got, err
@@ -182,25 +182,25 @@ func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 		},
 		"a switch status that is unknown": func(p *ports) {
 			inner := p.sw
-			p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+			p.sw = func(c context.Context, s finread.Scope, r string) (finread.SwitchRead, error) {
 				got, err := inner(c, s, r)
-				got.Record.SemanticStatus = adapters.SwitchUnknown
+				got.Record.SemanticStatus = finread.SwitchUnknown
 				return got, err
 			}
 		},
 		"a credit that is pending": func(p *ports) {
 			inner := p.dest
-			p.dest = func(c context.Context, s adapters.Scope, r string) (adapters.DestinationRead, error) {
+			p.dest = func(c context.Context, s finread.Scope, r string) (finread.DestinationRead, error) {
 				got, err := inner(c, s, r)
-				got.Status.CreditState = adapters.CreditPending
+				got.Status.CreditState = finread.CreditPending
 				return got, err
 			}
 		},
 		"a reversal that is pending (A31)": func(p *ports) {
 			inner := p.dest
-			p.dest = func(c context.Context, s adapters.Scope, r string) (adapters.DestinationRead, error) {
+			p.dest = func(c context.Context, s finread.Scope, r string) (finread.DestinationRead, error) {
 				got, err := inner(c, s, r)
-				got.Status.SettlementState = adapters.SettlementReversalPending
+				got.Status.SettlementState = finread.SettlementReversalPending
 				return got, err
 			}
 		},
@@ -243,16 +243,16 @@ func TestAPortThatFailsIsAnItemNotAnErrorAndTheOtherPortsAreStillRead(t *testing
 		wantHash string
 	}
 	for name, f := range map[string]failure{
-		"a timeout":               {&adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "TIMEOUT"}, contracts.EnumsV1FactStatusUNAVAILABLE, true, ""},
-		"a 503 with a body":       {&adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "503:UNAVAILABLE", RawHash: hash}, contracts.EnumsV1FactStatusUNAVAILABLE, false, hash},
-		"a refused credential":    {&adapters.ReadError{Failure: adapters.ReadUnauthorized, RawCode: "403:FORBIDDEN", RawHash: hash}, contracts.EnumsV1FactStatusUNAUTHORIZED, false, hash},
-		"a record not found":      {&adapters.ReadError{Failure: adapters.ReadNotFound, RawCode: "404:NOT_FOUND", RawHash: hash}, contracts.EnumsV1FactStatusUNKNOWN, false, hash},
-		"a malformed answer":      {&adapters.ReadError{Failure: adapters.ReadMalformed, RawCode: "FIN:schema", RawHash: hash}, contracts.EnumsV1FactStatusUNKNOWN, false, hash},
+		"a timeout":               {&finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "TIMEOUT"}, contracts.EnumsV1FactStatusUNAVAILABLE, true, ""},
+		"a 503 with a body":       {&finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "503:UNAVAILABLE", RawHash: hash}, contracts.EnumsV1FactStatusUNAVAILABLE, false, hash},
+		"a refused credential":    {&finread.ReadError{Failure: finread.ReadUnauthorized, RawCode: "403:FORBIDDEN", RawHash: hash}, contracts.EnumsV1FactStatusUNAUTHORIZED, false, hash},
+		"a record not found":      {&finread.ReadError{Failure: finread.ReadNotFound, RawCode: "404:NOT_FOUND", RawHash: hash}, contracts.EnumsV1FactStatusUNKNOWN, false, hash},
+		"a malformed answer":      {&finread.ReadError{Failure: finread.ReadMalformed, RawCode: "FIN:schema", RawHash: hash}, contracts.EnumsV1FactStatusUNKNOWN, false, hash},
 		"an error nobody foresaw": {errors.New("synthetic: surprise"), contracts.EnumsV1FactStatusUNKNOWN, true, ""},
 	} {
 		p, rec := healthy(), &recorder{}
-		p.sw = func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error) {
-			return adapters.SwitchRead{}, f.err
+		p.sw = func(context.Context, finread.Scope, string) (finread.SwitchRead, error) {
+			return finread.SwitchRead{}, f.err
 		}
 		items, err := run(t, reader(p, rec))
 		if err != nil || len(items) != 3 {
@@ -273,11 +273,11 @@ func TestAPortThatFailsIsAnItemNotAnErrorAndTheOtherPortsAreStillRead(t *testing
 
 func TestAnAnswerThatSaysUnavailableIsUnavailableAndNeverAnEmptyAnswer(t *testing.T) {
 	p, rec := healthy(), &recorder{}
-	p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
-		return adapters.LedgerRead{Unavailable: true, Provenance: prov}, nil
+	p.ledger = func(context.Context, finread.Scope, string) (finread.LedgerRead, error) {
+		return finread.LedgerRead{Unavailable: true, Provenance: prov}, nil
 	}
-	p.dest = func(context.Context, adapters.Scope, string) (adapters.DestinationRead, error) {
-		return adapters.DestinationRead{Unavailable: true}, nil // no usable provenance: no hash and an explicit no-bytes
+	p.dest = func(context.Context, finread.Scope, string) (finread.DestinationRead, error) {
+		return finread.DestinationRead{Unavailable: true}, nil // no usable provenance: no hash and an explicit no-bytes
 	}
 	if _, err := run(t, reader(p, rec)); err != nil {
 		t.Fatal(err)
@@ -294,15 +294,15 @@ func TestAnAnswerTheReaderCannotUseIsUnknownAndKeepsNoPayload(t *testing.T) {
 	cases := map[string]func(*ports){
 		"an unlabelled provenance": func(p *ports) {
 			inner := p.ledger
-			p.ledger = func(c context.Context, s adapters.Scope, r string) (adapters.LedgerRead, error) {
+			p.ledger = func(c context.Context, s finread.Scope, r string) (finread.LedgerRead, error) {
 				got, err := inner(c, s, r)
-				got.Provenance = adapters.Provenance{RawHash: hash}
+				got.Provenance = finread.Provenance{RawHash: hash}
 				return got, err
 			}
 		},
 		"a switch record for another transaction": func(p *ports) {
 			inner := p.sw
-			p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+			p.sw = func(c context.Context, s finread.Scope, r string) (finread.SwitchRead, error) {
 				got, err := inner(c, s, r)
 				got.Record.TransactionRef = "TX2"
 				return got, err
@@ -310,7 +310,7 @@ func TestAnAnswerTheReaderCannotUseIsUnknownAndKeepsNoPayload(t *testing.T) {
 		},
 		"a destination time that does not parse": func(p *ports) {
 			inner := p.dest
-			p.dest = func(c context.Context, s adapters.Scope, r string) (adapters.DestinationRead, error) {
+			p.dest = func(c context.Context, s finread.Scope, r string) (finread.DestinationRead, error) {
 				got, err := inner(c, s, r)
 				got.Status.EffectiveAt = "yesterday"
 				return got, err
@@ -418,10 +418,10 @@ func TestWhenTheRecordRefusesNothingFurtherIsRead(t *testing.T) {
 
 // A706, A692, A665 (REQ-EVD, INV-19): the ledger payload carries version_token, the maximum entry version as a decimal string, and complete.
 func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
-	ledgerPayload := func(t *testing.T, read adapters.LedgerRead) map[string]any {
+	ledgerPayload := func(t *testing.T, read finread.LedgerRead) map[string]any {
 		t.Helper()
 		p, rec := healthy(), &recorder{}
-		p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) { return read, nil }
+		p.ledger = func(context.Context, finread.Scope, string) (finread.LedgerRead, error) { return read, nil }
 		if _, err := run(t, reader(p, rec)); err != nil {
 			t.Fatal(err)
 		}
@@ -432,15 +432,15 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 		return m
 	}
 	t.Run("the maximum is numeric, not lexical", func(t *testing.T) {
-		a, b, c := entry("e1", adapters.PostingPosted), entry("e2", adapters.PostingPosted), entry("e3", adapters.PostingPosted)
+		a, b, c := entry("e1", finread.PostingPosted), entry("e2", finread.PostingPosted), entry("e3", finread.PostingPosted)
 		a.Version, b.Version, c.Version = 3, 12, 9
-		m := ledgerPayload(t, adapters.LedgerRead{Entries: []adapters.LedgerEntry{a, b, c}, Provenance: prov})
+		m := ledgerPayload(t, finread.LedgerRead{Entries: []finread.LedgerEntry{a, b, c}, Provenance: prov})
 		if m["version_token"] != "12" || m["complete"] != true {
 			t.Errorf("version_token %#v complete %#v; want \"12\", true", m["version_token"], m["complete"])
 		}
 	})
 	t.Run("an empty ledger stays an absence with no token", func(t *testing.T) {
-		m := ledgerPayload(t, adapters.LedgerRead{Provenance: prov})
+		m := ledgerPayload(t, finread.LedgerRead{Provenance: prov})
 		if tok, has := m["version_token"]; has {
 			t.Errorf("empty ledger carries version_token %#v; want none (INV-19)", tok)
 		}
@@ -450,8 +450,8 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 	})
 	t.Run("an unavailable read has no payload and so no token", func(t *testing.T) {
 		p, rec := healthy(), &recorder{}
-		p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
-			return adapters.LedgerRead{Unavailable: true, Provenance: prov}, nil
+		p.ledger = func(context.Context, finread.Scope, string) (finread.LedgerRead, error) {
+			return finread.LedgerRead{Unavailable: true, Provenance: prov}, nil
 		}
 		if _, err := run(t, reader(p, rec)); err != nil {
 			t.Fatal(err)
@@ -466,9 +466,9 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 func TestATimedOutSwitchAnswerIsKnown(t *testing.T) {
 	p, rec := healthy(), &recorder{}
 	inner := p.sw
-	p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+	p.sw = func(c context.Context, s finread.Scope, r string) (finread.SwitchRead, error) {
 		got, err := inner(c, s, r)
-		got.Record.SemanticStatus, got.Record.IsTerminal, got.Record.DestinationAck = adapters.SwitchTimedOut, false, false
+		got.Record.SemanticStatus, got.Record.IsTerminal, got.Record.DestinationAck = finread.SwitchTimedOut, false, false
 		return got, err
 	}
 	if _, err := run(t, withFinality(reader(p, rec))); err != nil {
@@ -482,12 +482,12 @@ func TestATimedOutSwitchAnswerIsKnown(t *testing.T) {
 // A1342 (v2 of the entry): the four members of the original write ride on the sealed row of the entry that holds them, each only when the source held it, and every other row is as before.
 func TestTheOriginalWriteMembersRideOnTheirOwnRowOnly(t *testing.T) {
 	p, rec := healthy(), &recorder{}
-	failed := entry("e1", adapters.PostingPosted)
+	failed := entry("e1", finread.PostingPosted)
 	failed.OriginalKey, failed.OriginalCorrelation, failed.OriginalCapability, failed.OriginalTarget = "idk_v1_"+strings.Repeat("ab", 32), "corr_abc123", "zz.cap.original", "zz.thing:TX1"
-	partial := entry("e2", adapters.PostingPosted)
+	partial := entry("e2", finread.PostingPosted)
 	partial.OriginalKey = failed.OriginalKey
-	p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
-		return adapters.LedgerRead{Entries: []adapters.LedgerEntry{failed, partial, entry("e3", adapters.PostingPosted)}, Provenance: prov}, nil
+	p.ledger = func(context.Context, finread.Scope, string) (finread.LedgerRead, error) {
+		return finread.LedgerRead{Entries: []finread.LedgerEntry{failed, partial, entry("e3", finread.PostingPosted)}, Provenance: prov}, nil
 	}
 	if _, err := run(t, reader(p, rec)); err != nil {
 		t.Fatal(err)

@@ -82,7 +82,8 @@ func r4StartSource(t *testing.T, start time.Time) *r4Source {
 		return p
 	}
 	s := &r4Source{TokenFile: write("runtime", "synthetic-res04-runtime-token-not-a-secret-02"), KeyFile: write("key", "synthetic-res04-principal-key-not-a-secret-03")}
-	data, control := rcvFreeAddr(t), rcvFreeAddr(t)
+	pair := rcvFreeAddrs(t, 2)
+	data, control := pair[0], pair[1]
 	s.URL, s.control = "http://"+data, "http://"+control
 	logs := &rcvLog{}
 	cmd := exec.Command(r4Bin)
