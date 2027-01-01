@@ -5,6 +5,7 @@ package grants_test
 // the request's own domain label, with Trust's Ed25519 key. Every member is covered, and a signature of any other Trust kind never stands in for it.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -30,7 +31,7 @@ func requestBody() grants.ConfirmationRequestBody {
 func TestAConfirmationRequestBodyIsSignedByTrustAndVerifies(t *testing.T) {
 	r := edRing(t)
 	body := requestBody()
-	sig, err := grants.SignConfirmationRequestBody(r, body)
+	sig, err := grants.SignConfirmationRequestBody(context.Background(), r, body)
 	if err != nil || sig.KeyId != "trust.ed25519.2" || len(sig.Value) != 128 {
 		t.Fatalf("sign: %+v %v", sig, err)
 	}
@@ -44,7 +45,7 @@ func TestAConfirmationRequestBodyIsSignedByTrustAndVerifies(t *testing.T) {
 func TestEveryMemberOfAConfirmationRequestBodyIsCoveredByTheSignature(t *testing.T) {
 	r := edRing(t)
 	body := requestBody()
-	sig, err := grants.SignConfirmationRequestBody(r, body)
+	sig, err := grants.SignConfirmationRequestBody(context.Background(), r, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestEveryMemberOfAConfirmationRequestBodyIsCoveredByTheSignature(t *testing
 func TestAConfirmationRequestBodyWithoutAValidSignatureIsRefused(t *testing.T) {
 	r := edRing(t)
 	body := requestBody()
-	good, err := grants.SignConfirmationRequestBody(r, body)
+	good, err := grants.SignConfirmationRequestBody(context.Background(), r, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestAConfirmationRequestBodyWithoutAValidSignatureIsRefused(t *testing.T) {
 }
 
 func TestOnlyTrustsEd25519SignerSignsAConfirmationRequestBody(t *testing.T) {
-	if _, err := grants.SignConfirmationRequestBody(nil, requestBody()); err == nil {
+	if _, err := grants.SignConfirmationRequestBody(context.Background(), nil, requestBody()); err == nil {
 		t.Error("a nil signer signed")
 	}
 	for name, s := range map[string]grants.Signer{
@@ -114,7 +115,7 @@ func TestOnlyTrustsEd25519SignerSignsAConfirmationRequestBody(t *testing.T) {
 		"execution":        sigtest.NewRing(t, "exe", "core-execution.ed25519.1"),
 		"HMAC":             hmacNamed{},
 	} {
-		if _, err := grants.SignConfirmationRequestBody(s, requestBody()); err == nil {
+		if _, err := grants.SignConfirmationRequestBody(context.Background(), s, requestBody()); err == nil {
 			t.Errorf("%s signed a confirmation request body", name)
 		}
 	}
@@ -126,7 +127,7 @@ func TestOnlyTrustsEd25519SignerSignsAConfirmationRequestBody(t *testing.T) {
 	} {
 		bad := requestBody()
 		mutate(&bad)
-		if _, err := grants.SignConfirmationRequestBody(edRing(t), bad); err == nil {
+		if _, err := grants.SignConfirmationRequestBody(context.Background(), edRing(t), bad); err == nil {
 			t.Errorf("a body with %s was signed", name)
 		}
 	}
@@ -152,7 +153,7 @@ func TestTheKindMemberOfAConfirmationRequestBodyIsSigned(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sig, err := r.Sign(crypto.ConfirmationRequestSigningMessage(canon))
+		sig, err := r.Sign(context.Background(), crypto.ConfirmationRequestSigningMessage(canon))
 		if err != nil {
 			t.Fatal(err)
 		}
