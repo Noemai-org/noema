@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  COPY, PART_STATES, SCREENS, SURFACES, TOKEN_NAMES, MissingKey, copyOf, checkWords, renderScreen, shown, withCount,
+  COPY, hasDigitRun, PART_STATES, SCREENS, SURFACES, TOKEN_NAMES, MissingKey, copyOf, checkWords, renderScreen, shown, withCount,
   ActingForBanner, ActivityRow, AgentCard, BrakeBar, ConfirmationPacket, ConsentGroup, Panel, ReceiptLine, StageList, StateMessage, StopPanel, Table, TargetPick, Button,
 } from "../build/shared/index.js";
 
@@ -30,7 +30,7 @@ test("E40 E41 E42: the words check passes the copy files and catches each rule",
   assert.deepEqual(mutant("Open the ticket"), ["E41"]);
   assert.deepEqual(mutant("Welcome to " + "Noe" + "ma"), ["brand"]);
   assert.deepEqual(mutant("Account 1234 5678 9"), ["E42"]);
-  assert.deepEqual(mutant("Opened at 09:15:42 on 2026-12-31"), []);
+  assert.deepEqual(mutant("Opened at 09:15:42"), ["E42"], "a time of day is a run under the shared rule");
 });
 
 test("the copy lookup refuses a missing key and never an empty page", () => {
@@ -189,4 +189,10 @@ test("E48: under the alternate copy the fixed-by-safety items still hold, and th
 test("ReceiptLine, ActingForBanner and the parts that stand alone render their inputs", () => {
   assert.ok(html(h(ReceiptLine, { reference: "REC-4410", when: "today", label: "Receipt", href: "/r" })).includes("REC-4410"));
   assert.ok(html(h(ActingForBanner, { lead: "Acting for", reference: "u***12", href: "/p", leave: "Stop" })).includes("u***12"));
+});
+
+test("E42: the digit rule of the words check gives the verdict of every shared vector (the one of tools/contracts/digit_run.py and the Record guard)", () => {
+  const file = JSON.parse(readFileSync(new URL("../../contracts/fixtures/digit_run_vectors.json", import.meta.url), "utf8"));
+  assert.ok(file.vectors.length >= 100);
+  for (const v of file.vectors) assert.equal(hasDigitRun(v.input), v.refused, v.name);
 });

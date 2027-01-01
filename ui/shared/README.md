@@ -9,5 +9,5 @@ One tokens file, one parts library, one copy mechanism and one screen registry, 
 | 4. Copy | `src/copy/<surface>.ts`, `src/copy.ts` | one file per surface; `copy.t(surface, key)`; a missing key is an error |
 | Registry | `src/registry.ts`, `src/screens/` | route, name, permission, parts, copy keys, states: one entry and one screen file add a screen |
 
-Build: `npm run build` in `ui/` (`tsc -p shared/tsconfig.json`). Tests: `test/shared-layer.test.mjs` (E34, E40 to E42, E46 to E49). Logo: `assets/logo/` (ported by copy from `ui/design/public/logo/`, never redrawn).
+Build: `npm run build` in `ui/` (`tsc -p shared/tsconfig.json`). Tests: `test/shared-layer.test.mjs` (E34, E40 to E42, E46 to E49). Logo: the four files are in `ui/shared/assets/logo/` (ported by copy from `ui/design/public/logo/`, never redrawn); the Brand part links them at `/logo/<file>` (`BRAND_ASSETS` in `src/frame.ts`), so each surface's build copies that folder to `/logo/`.
 Requirements: REQ-UI-003. Do not import from `ui/design`.
