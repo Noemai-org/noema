@@ -29,9 +29,11 @@ type JobExecutor struct {
 const maxAnswer = 1 << 20
 
 type jobRequest struct {
-	RequestID    string `json:"request_id"`
-	DeploymentID string `json:"deployment_id"`
-	Environment  string `json:"environment"`
+	RequestID    string         `json:"request_id"`
+	DeploymentID string         `json:"deployment_id"`
+	Environment  string         `json:"environment"`
+	Kind         string         `json:"kind,omitempty"`
+	Args         map[string]any `json:"args,omitempty"`
 }
 
 type jobAnswer struct {
@@ -79,27 +81,69 @@ func (j *JobExecutor) Sweep() {
 
 // Run leaves a request and waits for its answer. A refused environment writes nothing. On a deadline the request is withdrawn so it does not run late.
 func (j *JobExecutor) Run(ctx context.Context, d Deployment) ([]AttackResult, error) {
-	if err := CheckAttackable(d); err != nil {
+	raw, want, err := j.exchange(ctx, d, "", nil)
+	if err != nil {
 		return nil, err
 	}
+	return j.accept(raw, want)
+}
+
+// Call leaves a workspace request (kind and its arguments) and waits for the job's answer, the same way. It returns the answer's members other than the identifying ones; an error word in the answer is an error here, never a result.
+func (j *JobExecutor) Call(ctx context.Context, d Deployment, kind string, args map[string]any) (map[string]json.RawMessage, error) {
+	raw, want, err := j.exchange(ctx, d, kind, args)
+	if err != nil {
+		return nil, err
+	}
+	var a map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, errors.New("sandbox: the job's answer is not for this request")
+	}
+	for k, v := range map[string]string{"request_id": want.RequestID, "deployment_id": want.DeploymentID, "environment": want.Environment} {
+		var got string
+		if json.Unmarshal(a[k], &got) != nil || got != v {
+			return nil, errors.New("sandbox: the job's answer is not for this request")
+		}
+		delete(a, k)
+	}
+	if e, ok := a["error"]; ok {
+		var code string
+		_ = json.Unmarshal(e, &code)
+		switch code {
+		case "PRODUCTION_REFUSED":
+			return nil, ErrProductionRefused
+		case "NO_STACK":
+			return nil, ErrNoStack
+		}
+		return nil, fmt.Errorf("sandbox: the job refused the request (%s)", code)
+	}
+	return a, nil
+}
+
+func (j *JobExecutor) exchange(ctx context.Context, d Deployment, kind string, args map[string]any) ([]byte, jobRequest, error) {
+	if err := CheckAttackable(d); err != nil {
+		return nil, jobRequest{}, err
+	}
 	if j.Dir == "" || j.Timeout <= 0 || j.Poll <= 0 || j.Clock == nil {
-		return nil, errors.New("sandbox: the job executor has no directory, deadline, poll interval or clock")
+		return nil, jobRequest{}, errors.New("sandbox: the job executor has no directory, deadline, poll interval or clock")
 	}
 	j.Sweep()
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return nil, err
+		return nil, jobRequest{}, err
 	}
 	id := hex.EncodeToString(b[:])
-	body, _ := json.Marshal(jobRequest{RequestID: id, DeploymentID: d.ID, Environment: string(d.Environment)})
+	want := jobRequest{RequestID: id, DeploymentID: d.ID, Environment: string(d.Environment)}
+	sent := want
+	sent.Kind, sent.Args = kind, args
+	body, _ := json.Marshal(sent)
 	req := filepath.Join(j.Dir, "requests", id+".json")
 	tmp := filepath.Join(j.Dir, "requests", ".tmp-"+id+".json")
 	if err := os.WriteFile(tmp, body, 0o600); err != nil {
-		return nil, fmt.Errorf("sandbox: the request could not be written: %w", err)
+		return nil, jobRequest{}, fmt.Errorf("sandbox: the request could not be written: %w", err)
 	}
 	if err := os.Rename(tmp, req); err != nil {
 		_ = os.Remove(tmp)
-		return nil, fmt.Errorf("sandbox: the request could not be written: %w", err)
+		return nil, jobRequest{}, fmt.Errorf("sandbox: the request could not be written: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
 	defer cancel()
@@ -107,15 +151,15 @@ func (j *JobExecutor) Run(ctx context.Context, d Deployment) ([]AttackResult, er
 	for {
 		if raw, err := readBounded(ans); err == nil {
 			_ = os.Remove(ans)
-			return j.accept(raw, jobRequest{RequestID: id, DeploymentID: d.ID, Environment: string(d.Environment)})
+			return raw, want, nil
 		} else if !errors.Is(err, os.ErrNotExist) {
 			j.giveUp(id)
-			return nil, fmt.Errorf("sandbox: the answer could not be read: %w", err)
+			return nil, jobRequest{}, fmt.Errorf("sandbox: the answer could not be read: %w", err)
 		}
 		select {
 		case <-ctx.Done():
 			j.giveUp(id)
-			return nil, fmt.Errorf("sandbox: the attack job did not answer in time: %w", ctx.Err())
+			return nil, jobRequest{}, fmt.Errorf("sandbox: the attack job did not answer in time: %w", ctx.Err())
 		case <-j.Clock.After(j.Poll):
 		}
 	}

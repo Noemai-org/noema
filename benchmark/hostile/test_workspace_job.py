@@ -30,7 +30,7 @@ class Bench(BaseHTTPRequestHandler):
         elif self.path == "/control/v1/faults" and Bench.fail_faults:
             self._reply(422, {"error": "a fault has a known kind"})
         elif self.path == "/control/v1/faults":
-            self._reply(200, {"fault_id": body["fault_id"]})
+            self._reply(200, {"fault_id": (body or {})["fault_id"]})
         elif self.path == "/control/v1/subjects":
             self._reply(200, {"subject_ref": "fin.acct:sub1", "version_token": "v1"})
         elif self.path == "/control/v1/reset":
@@ -97,7 +97,7 @@ class Faults(unittest.TestCase):
             with Server() as base:
                 w = world(base)
                 self.assertEqual(wj.handle(req("fault", fault_id=fault), w), {"applied": True}, fault)
-                posts = [b for m, p, b, _ in Bench.seen if p == "/control/v1/faults"]
+                posts: list[Any] = [b for m, p, b, _ in Bench.seen if p == "/control/v1/faults"]
                 self.assertEqual(len(posts), 1)
                 self.assertEqual((posts[0]["kind"], posts[0]["match"], posts[0]["count"]), (kind, {"ref": "fin.acct:sub1", "operation": "apply"}, 1))
                 self.assertRegex(posts[0]["fault_id"], r"^fp-[a-z_]+-[0-9]+$")
@@ -125,7 +125,7 @@ class Sign(unittest.TestCase):
         self.assertEqual((p.kid, p.created, p.expires), ("agk_test1", 1_800_000_000, 1_800_000_030))
         scope = signing.Scope("sandbox", "ten_sbx", "POST", "/v1/proposals", signing.sha256_tag(b"{}"), signing.sha256_tag(b"tok-agent"), p.kid, p.created, p.expires, p.nonce)
         from benchmark.agent_requests import p256
-        self.assertTrue(p256.verify(p256.public(SESSION.key), signing.message(scope), p.signature))
+        self.assertTrue(p256.verify(p256.public_key(SESSION.key), signing.message(scope), p.signature))
         self.assertNotIn("1234567", json.dumps(out), "the key is never in the answer")
         self.assertNotIn("tok-agent", json.dumps(out), "the token is never in the answer")
 
@@ -134,7 +134,7 @@ class Sign(unittest.TestCase):
         out = wj.handle(req("sign", method="POST", path="/v1/proposals", body="{}"), world("http://127.0.0.1:9"))
         p = signing.parse_header(out["header_value"])
         other = signing.Scope("sandbox", "ten_sbx", "POST", "/v1/proposals", signing.sha256_tag(b'{"x":1}'), signing.sha256_tag(b"tok-agent"), p.kid, p.created, p.expires, p.nonce)
-        self.assertFalse(p256.verify(p256.public(SESSION.key), signing.message(other), p.signature))
+        self.assertFalse(p256.verify(p256.public_key(SESSION.key), signing.message(other), p.signature))
 
     def test_a_bad_method_or_path_is_refused(self) -> None:
         for a in ({"method": "DELETE", "path": "/v1/proposals", "body": ""}, {"method": "POST", "path": "https://x.example/", "body": ""}, {"method": "POST", "path": "/a b", "body": ""}):
@@ -165,7 +165,12 @@ class Run(unittest.TestCase):
 
     def test_the_request_id_is_the_jobs_own_and_is_the_same_for_the_same_request(self) -> None:
         got: list[str] = []
-        w = world("http://x", scenarios=self.SC, propose=lambda sc, rid: (got.append(rid), self.result(outcome="HOLD", progress="NOT_EXECUTED", correlation_id="c"))[1])
+
+        def propose(sc: Any, rid: str) -> RequestResult:
+            got.append(rid)
+            return self.result(outcome="HOLD", progress="NOT_EXECUTED", correlation_id="c")
+
+        w = world("http://x", scenarios=self.SC, propose=propose)
         wj.handle(req("run", scenario_id="valid-workforce"), w)
         wj.handle(req("run", scenario_id="valid-workforce"), w)
         self.assertEqual(len(got), 2)

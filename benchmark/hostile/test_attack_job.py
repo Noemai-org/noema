@@ -106,6 +106,72 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class Workspace(unittest.TestCase):
+    """SBX-02: a request that carries a kind and its args is a workspace request. It is answered by the workspace handler, under the same identity and production rules as an attack run."""
+
+    def setUp(self) -> None:
+        self._t = tempfile.TemporaryDirectory()
+        self.dir = Path(self._t.name)
+        (self.dir / "requests").mkdir()
+        (self.dir / "results").mkdir()
+
+    def tearDown(self) -> None:
+        self._t.cleanup()
+
+    def put(self, **over: Any) -> None:
+        body = {"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox", "kind": "reset", "args": {}, **over}
+        (self.dir / "requests" / f"{RID}.json").write_text(json.dumps(body))
+
+    def result(self) -> Any:
+        return json.loads((self.dir / "results" / f"{RID}.json").read_text())
+
+    def test_the_handlers_answer_is_merged_into_the_answer_for_this_request(self) -> None:
+        self.put(kind="fault", args={"fault_id": "lagging_reads"})
+        seen: list[Any] = []
+
+        def handler(req: Any) -> Any:
+            seen.append(req)
+            return {"applied": True}
+
+        attack_job.process_once(self.dir, fixture_stack, handler)
+        self.assertEqual(self.result(), {"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox", "applied": True})
+        self.assertEqual(seen[0]["kind"], "fault")
+        self.assertEqual(seen[0]["args"], {"fault_id": "lagging_reads"})
+
+    def test_production_is_refused_before_the_handler_is_asked(self) -> None:
+        self.put(environment="production")
+        calls: list[Any] = []
+        attack_job.process_once(self.dir, fixture_stack, lambda r: calls.append(r) or {})
+        self.assertEqual(self.result()["error"], "PRODUCTION_REFUSED")
+        self.assertEqual(calls, [])
+
+    def test_a_job_with_no_workspace_handler_answers_no_stack_and_a_failing_one_answers_without_detail(self) -> None:
+        self.put()
+        attack_job.process_once(self.dir, fixture_stack, None)
+        self.assertEqual(self.result()["error"], "NO_STACK")
+        self.put()
+
+        def boom_handler(req: Any) -> Any:
+            raise RuntimeError("secret detail that must not leave the job")
+
+        attack_job.process_once(self.dir, fixture_stack, boom_handler)
+        self.assertEqual(self.result()["error"], "RUNNER_FAILED")
+        self.assertNotIn("secret", json.dumps(self.result()))
+
+    def test_a_handler_cannot_overwrite_the_identifying_members(self) -> None:
+        self.put()
+        attack_job.process_once(self.dir, fixture_stack, lambda r: {"request_id": "x" * 32, "deployment_id": "other", "environment": "staging", "reset": True})
+        self.assertEqual(self.result(), {"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox", "reset": True})
+
+    def test_half_a_workspace_request_is_set_aside(self) -> None:
+        for bad in ({"kind": "reset"}, {"args": {}}, {"kind": 3, "args": {}}, {"kind": "reset", "args": []}, {"kind": "", "args": {}}):
+            body = {"request_id": RID, "deployment_id": "dep_sbx", "environment": "sandbox", **bad}
+            (self.dir / "requests" / f"{RID}.json").write_text(json.dumps(body))
+            attack_job.process_once(self.dir, fixture_stack, lambda r: {})
+            self.assertFalse((self.dir / "results" / f"{RID}.json").exists(), bad)
+            (self.dir / "rejected" / f"{RID}.json").unlink()
+
+
 class Serve(unittest.TestCase):
     """The job in the sandbox profile stays up: it answers what is left, waits for the interval and answers again, and stops when it is told to."""
 

@@ -55,7 +55,7 @@ type Signer interface {
 type Receipt struct {
 	ID    string    `json:"id"`
 	Kind  string    `json:"kind"`
-	State ExecState `json:"state"`
+	State ExecState `json:"state,omitempty"`
 }
 
 // ReceiptReader reads the receipts of one correlation. It cannot write.
