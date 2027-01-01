@@ -262,3 +262,13 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
 - Do not touch: the signatures of the three functions without a new read.
+
+# Session 2027-01-01 08:00 WAT · TRU-14 (a refusal outranks the kill switch)
+## Session summary
+- What changed: `services/core/trust/intake/gates.go` (T3 no longer stops at once when the switch is on: it asks the questions of T4, T5 and T6, passes when one would refuse, and stops with WRITES_DISABLED when none would or when a question cannot be read), `intake.go` (`killSwitchTrace`), new test file `precedence_a2381_test.go` (5 tests, the red copy from `scratchpad/g2/precedence_a2381_test.go.keep` plus two), and the DB test fixture `orchestrator/portadapters/trust/kill_switch_recorded_db_test.go` (deliberate change, below).
+- Why: Founder ruling of 29 Dec 2026 (A2381): REFUSE outranks HOLD. The kill switch is a HOLD; a prohibited capability, an out-of-scope node and a role the node does not allow are refusals.
+- Tests (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-03, INV-16, EC-E16): red first (3 cases failed with UNKNOWN WRITES_DISABLED where REJECT was wanted). Hand mutants, each fails a test: T3 never asks (always stops); an unreadable question counted as a refusal; the T6 belt removed (`switchOff`). Not one existing test was weakened. `go test ./trust/... ./orchestrator/... ./cmd/... ./record/... ./platform/...` pass against a local PostgreSQL 16.
+- Deliberate change to an existing test, not a weakening: `TestA2161AWriteUnderTheKillSwitch...` prohibited the capability always and expected UNKNOWN under the switch, which is the opposite of A2381. Its fixture now prohibits the capability only while the switch is off (so the turn is still decided differently once it is off), and answers T5 and T6 with yes, because the intake now asks them with the switch on. A new DB test, `TestA2381AProhibitedCapabilityIsRefusedAndRecordedAsARejectUnderTheKillSwitch`, shows the always-prohibited case is now one recorded REJECT (DECISION_MADE and TRUST_REFUSED, PROHIBITED_CAPABILITY, no grant).
+- Trace: the switch's stop is still reported at T3, as the existing tests require; a refusal found while the switch is on ends at T4, T5 or T6 as it does without the switch.
+- Risks: an unwired T4 to T6 port now answers "no refusal" and the switch holds (a hold, never a write). A panicking port still ends as INTERNAL_ERROR at T3, a failure that writes nothing.
+- Not done: the same order for the other holds (OPERATOR_STOP, SECURITY_SIGNAL) has no code to attach to yet.
