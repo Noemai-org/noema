@@ -67,7 +67,7 @@ func (k *Keys) SignRecordV4(r contracts.DecisionRecordV4) (contracts.CommonV1Sig
 }
 
 func (k *Keys) SignRecordV5(r contracts.DecisionRecordV5) (contracts.CommonV1Sig, error) {
-	return grants.SignRecordV5(k.Ring, r)
+	return grants.SignRecordV5(context.Background(), k.Ring, r)
 }
 
 // VerifyRecordV4 checks a Decision Record v4.
