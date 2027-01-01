@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
+	"regexp"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -24,39 +24,6 @@ type JobExecutor struct {
 	Timeout time.Duration
 	Poll    time.Duration
 	Clock   clock.Clock
-
-	mu   sync.Mutex
-	late map[string]struct{} // ids this executor stopped waiting for: an answer that lands after the deadline is removed, never read later
-}
-
-// maxLate bounds the memory of ids that timed out; the oldest are not tracked past it (a plain bound, not a safety value).
-const maxLate = 1024
-
-func (j *JobExecutor) giveUp(id string) {
-	_ = os.Remove(filepath.Join(j.Dir, "requests", id+".json"))
-	_ = os.Remove(filepath.Join(j.Dir, "results", id+".json"))
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.late == nil {
-		j.late = map[string]struct{}{}
-	}
-	if len(j.late) < maxLate {
-		j.late[id] = struct{}{}
-	}
-}
-
-// Sweep removes the answers (and requests) of runs this executor stopped waiting for. Run calls it first, so a result written after the core's timeout is removed the next time anything runs.
-func (j *JobExecutor) Sweep() {
-	j.mu.Lock()
-	ids := make([]string, 0, len(j.late))
-	for id := range j.late {
-		ids = append(ids, id)
-	}
-	j.mu.Unlock()
-	for _, id := range ids {
-		_ = os.Remove(filepath.Join(j.Dir, "requests", id+".json"))
-		_ = os.Remove(filepath.Join(j.Dir, "results", id+".json"))
-	}
 }
 
 const maxAnswer = 1 << 20
@@ -73,6 +40,41 @@ type jobAnswer struct {
 	Environment  string          `json:"environment"`
 	Error        string          `json:"error"`
 	Results      *[]AttackResult `json:"results"`
+}
+
+// maxLate bounds the folder of ids that timed out (a plain bound, not a safety value). The ids are kept on disk, in Dir/late, so a core restart does not forget them.
+const maxLate = 1024
+
+var hexID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func (j *JobExecutor) giveUp(id string) {
+	_ = os.Remove(filepath.Join(j.Dir, "requests", id+".json"))
+	_ = os.Remove(filepath.Join(j.Dir, "results", id+".json"))
+	late := filepath.Join(j.Dir, "late")
+	if err := os.MkdirAll(late, 0o700); err != nil {
+		return
+	}
+	if es, err := os.ReadDir(late); err == nil && len(es) >= maxLate {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(late, id), nil, 0o600)
+}
+
+// Sweep removes the answers (and requests) of runs this executor, or an earlier process of it, stopped waiting for. Run calls it first, so a result written after the core's timeout is removed the next time anything runs,
+// also after a restart: the ids are files in Dir/late. Anything in that folder that is not a 32-hex id is ignored.
+func (j *JobExecutor) Sweep() {
+	es, err := os.ReadDir(filepath.Join(j.Dir, "late"))
+	if err != nil {
+		return
+	}
+	for _, e := range es {
+		id := e.Name()
+		if e.IsDir() || !hexID.MatchString(id) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(j.Dir, "requests", id+".json"))
+		_ = os.Remove(filepath.Join(j.Dir, "results", id+".json"))
+	}
 }
 
 // Run leaves a request and waits for its answer. A refused environment writes nothing. On a deadline the request is withdrawn so it does not run late.
