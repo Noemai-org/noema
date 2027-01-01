@@ -1,0 +1,15 @@
+{
+  "carries_a_saving.json": "additionalProperties",
+  "a_rate_with_no_denominator.json": "type",
+  "a_period_that_is_a_number_of_days.json": "enum",
+  "a_filter_nobody_defined.json": "additionalProperties",
+  "a_channel_product.json": "oneOf",
+  "money_with_no_currency.json": "required",
+  "money_as_a_decimal.json": "type",
+  "a_value_section_with_no_rows.json": "minItems",
+  "a_speed_with_a_zero_for_missing.json": "type",
+  "a_section_missing.json": "required",
+  "a_reason_key_with_a_dot.json": "pattern",
+  "a_text_with_a_card_number.json": "pattern",
+  "a_marker_with_a_person.json": "additionalProperties"
+}
