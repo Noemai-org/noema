@@ -1,6 +1,7 @@
 package signing_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"fmt"
@@ -76,7 +77,7 @@ func receiptDoc() map[string]any {
 // exactly that, and the key ID names the identity and the version (D4).
 func TestASignatureVerifiesOverTheDomainTagAndTheCanonicalBytes(t *testing.T) {
 	r, _ := ring(t, 1)
-	s, err := r.Sign(signing.ReceiptTag, receiptDoc())
+	s, err := r.Sign(context.Background(), signing.ReceiptTag, receiptDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestASignatureVerifiesOverTheDomainTagAndTheCanonicalBytes(t *testing.T) {
 // passing as another's; any changed byte of the document or the signature fails.
 func TestASignatureDoesNotVerifyAsAnotherTypeAnotherKeyOrAnotherDocument(t *testing.T) {
 	r, _ := ring(t, 1)
-	s, err := r.Sign(signing.ReceiptTag, receiptDoc())
+	s, err := r.Sign(context.Background(), signing.ReceiptTag, receiptDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestASignatureDoesNotVerifyAsAnotherTypeAnotherKeyOrAnotherDocument(t *test
 // D5, REQ-SEC-005: two keys are active during a rotation and the signer always uses the newest; a third is refused.
 func TestTheSignerUsesTheNewestKeyAndAtMostTwoAreActive(t *testing.T) {
 	r, _ := ring(t, 2, 3)
-	s, err := r.Sign(signing.ReceiptTag, receiptDoc())
+	s, err := r.Sign(context.Background(), signing.ReceiptTag, receiptDoc())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +276,7 @@ func TestOnlyCanonicalDocumentsWithoutADuplicateMemberOrASigAreSigned(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.SignJCS(signing.ReceiptTag, canon); err != nil {
+	if _, err := r.SignJCS(context.Background(), signing.ReceiptTag, canon); err != nil {
 		t.Fatalf("a canonical document was refused: %v", err)
 	}
 	bad := map[string]string{
@@ -291,22 +292,22 @@ func TestOnlyCanonicalDocumentsWithoutADuplicateMemberOrASigAreSigned(t *testing
 		"empty":                        ``,
 	}
 	for name, doc := range bad {
-		if _, err := r.SignJCS(signing.ReceiptTag, []byte(doc)); err == nil {
+		if _, err := r.SignJCS(context.Background(), signing.ReceiptTag, []byte(doc)); err == nil {
 			t.Errorf("%s: the document was signed", name)
 		}
 	}
 	// A repeated member is refused for its own reason, with a message that says so (D8): jsonb would keep only the last.
 	for _, doc := range []string{`{"a":1,"a":2}`, `{"a":{"b":1,"b":2}}`, `{"a":1,"a":1}`} {
-		if _, err := r.SignJCS(signing.ReceiptTag, []byte(doc)); err == nil || !strings.Contains(err.Error(), "appears more than once") {
+		if _, err := r.SignJCS(context.Background(), signing.ReceiptTag, []byte(doc)); err == nil || !strings.Contains(err.Error(), "appears more than once") {
 			t.Errorf("%s: want a refusal that names the repeated member, got %v", doc, err)
 		}
 	}
 	withSig := receiptDoc()
 	withSig["sig"] = map[string]any{"key_id": keyID(1), "value": strings.Repeat("0", 128)}
-	if _, err := r.Sign(signing.ReceiptTag, withSig); err == nil {
+	if _, err := r.Sign(context.Background(), signing.ReceiptTag, withSig); err == nil {
 		t.Error("a map that already carries sig was signed")
 	}
-	if _, err := r.Sign(signing.Tag("noema/other/v1\n"), receiptDoc()); err == nil {
+	if _, err := r.Sign(context.Background(), signing.Tag("noema/other/v1\n"), receiptDoc()); err == nil {
 		t.Error("an unknown domain tag was accepted")
 	}
 }
@@ -314,8 +315,8 @@ func TestOnlyCanonicalDocumentsWithoutADuplicateMemberOrASigAreSigned(t *testing
 // Ed25519 is deterministic: the same key and document give the same signature, so a replayed receipt is byte for byte the same.
 func TestSigningIsDeterministic(t *testing.T) {
 	r, _ := ring(t, 1)
-	a, err1 := r.Sign(signing.ReceiptTag, receiptDoc())
-	b, err2 := r.Sign(signing.ReceiptTag, receiptDoc())
+	a, err1 := r.Sign(context.Background(), signing.ReceiptTag, receiptDoc())
+	b, err2 := r.Sign(context.Background(), signing.ReceiptTag, receiptDoc())
 	if err1 != nil || err2 != nil || a.Value != b.Value || a.KeyID != b.KeyID {
 		t.Fatalf("two signatures of one document differ: %v %v", err1, err2)
 	}
@@ -355,7 +356,7 @@ func TestAVerdictSignatureVerifiesOnlyUnderTheVerdictTag(t *testing.T) {
 	r := ringOf(t, "core-outcome", 1) // SEC-21-2: only Outcome's identity signs a verdict, so the ring is Outcome's
 	pub := r.PublicKeys()["core-outcome.ed25519.1"]
 	doc := map[string]any{"schema_version": "1.0", "verdict_id": "ver_synth01", "tenant_id": "ten_synth01", "verdict": "ACHIEVED"}
-	s, err := r.Sign(signing.OutcomeVerdictTag, doc)
+	s, err := r.Sign(context.Background(), signing.OutcomeVerdictTag, doc)
 	if err != nil {
 		t.Fatalf("the verdict tag is refused: %v", err)
 	}

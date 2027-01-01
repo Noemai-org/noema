@@ -20,7 +20,7 @@ import (
 
 type stubSigner struct{}
 
-func (stubSigner) SignRecordEvent(map[string]any) (string, string, []byte, error) {
+func (stubSigner) SignRecordEvent(context.Context, map[string]any) (string, string, []byte, error) {
 	return "core-workflows.ed25519.1", "00", nil, nil
 }
 
@@ -38,7 +38,7 @@ func outageEnv(dir string, kv map[string]string) Env {
 func outageLogin(tenant string) string { return synthDSN("orchestrator_rw__" + tenant) }
 
 func buildOutage(t *testing.T, env Env, signer interface {
-	SignRecordEvent(map[string]any) (string, string, []byte, error)
+	SignRecordEvent(context.Context, map[string]any) (string, string, []byte, error)
 }) (*signingOutagePort, func(), error) {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)) // SYNTHETIC
