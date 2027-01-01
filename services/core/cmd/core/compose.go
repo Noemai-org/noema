@@ -219,6 +219,7 @@ func missing(c Components, api http.Handler) []string {
 		{"messages route", c.Messages != nil},
 		{"evidence read", c.EvidenceRead != nil},
 		{"outcome watch", c.OutcomeWatch != nil},
+		{"own capability", c.ownCapability != nil}, // A2250: Mode 2's builder reads a node's own write through it; unbuilt, /readyz says so (no exempt list)
 	}
 	var names []string
 	for _, p := range parts {
