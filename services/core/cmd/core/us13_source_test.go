@@ -46,7 +46,8 @@ func us13StartSource(t *testing.T, now time.Time, words us13Words) *us13Source {
 	}
 	secret := func(name string) string { return strings.TrimPrefix(us18Hash(t.Name()+name), "sha256:") } // SYNTHETIC, made here
 	token, key := write("runtime", secret("runtime")), write("principal", secret("principal"))
-	data, control := rcvFreeAddr(t), rcvFreeAddr(t)
+	pair := rcvFreeAddrs(t, 2)
+	data, control := pair[0], pair[1]
 	s := &us13Source{control: "http://" + control, bench: secret("bench"), words: words,
 		settings: envMap{standinsource.EnvURL: "http://" + data, standinsource.EnvTenantID: clzTenant, standinsource.EnvRuntimeTokenFile: token, standinsource.EnvPrincipalKeyFile: key}}
 	logs := &rcvLog{}

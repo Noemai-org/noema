@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 )
 
@@ -23,25 +23,25 @@ func TestClassifyErrorMapsEveryAdapterFailure(t *testing.T) {
 // mutants of TestTheClassifierTableCatchesEveryMutant must each produce at least one.
 func classifierFailures(classify func(error) layer.ReadClass) []string {
 	var failures []string
-	re := func(f adapters.ReadFailure, raw string, after time.Duration) error {
-		return &adapters.ReadError{Failure: f, RawCode: raw, RetryAfter: after}
+	re := func(f finread.ReadFailure, raw string, after time.Duration) error {
+		return &finread.ReadError{Failure: f, RawCode: raw, RetryAfter: after}
 	}
 	cases := map[string]struct {
 		err  error
 		want layer.ReadClass
 	}{
 		"no error":                   {nil, layer.ReadOK},
-		"a timeout":                  {re(adapters.ReadUnavailable, "TIMEOUT", 0), layer.ReadTimeout},
-		"a 503":                      {re(adapters.ReadUnavailable, "503", 0), layer.ReadServerError},
-		"a 500 with a code":          {re(adapters.ReadUnavailable, "500:INTERNAL", 0), layer.ReadServerError},
-		"a 429":                      {re(adapters.ReadUnavailable, "429", 2*time.Second), layer.ReadRateLimited},
-		"a 429 without Retry-After":  {re(adapters.ReadUnavailable, "429", 0), layer.ReadRateLimited},
-		"a reset connection":         {re(adapters.ReadUnavailable, "CONNECTION_RESET", 0), layer.ReadServerError},
-		"no response":                {re(adapters.ReadUnavailable, "NO_RESPONSE", 0), layer.ReadServerError},
-		"not found":                  {re(adapters.ReadNotFound, "404", 0), layer.ReadNotFound},
-		"an invalid query":           {re(adapters.ReadInvalid, "400", 0), layer.ReadMalformed},
-		"a refused credential":       {re(adapters.ReadUnauthorized, "403", 0), layer.ReadOutOfScope},
-		"a body the adapter rejects": {re(adapters.ReadMalformed, "200", 0), layer.ReadMalformed},
+		"a timeout":                  {re(finread.ReadUnavailable, "TIMEOUT", 0), layer.ReadTimeout},
+		"a 503":                      {re(finread.ReadUnavailable, "503", 0), layer.ReadServerError},
+		"a 500 with a code":          {re(finread.ReadUnavailable, "500:INTERNAL", 0), layer.ReadServerError},
+		"a 429":                      {re(finread.ReadUnavailable, "429", 2*time.Second), layer.ReadRateLimited},
+		"a 429 without Retry-After":  {re(finread.ReadUnavailable, "429", 0), layer.ReadRateLimited},
+		"a reset connection":         {re(finread.ReadUnavailable, "CONNECTION_RESET", 0), layer.ReadServerError},
+		"no response":                {re(finread.ReadUnavailable, "NO_RESPONSE", 0), layer.ReadServerError},
+		"not found":                  {re(finread.ReadNotFound, "404", 0), layer.ReadNotFound},
+		"an invalid query":           {re(finread.ReadInvalid, "400", 0), layer.ReadMalformed},
+		"a refused credential":       {re(finread.ReadUnauthorized, "403", 0), layer.ReadOutOfScope},
+		"a body the adapter rejects": {re(finread.ReadMalformed, "200", 0), layer.ReadMalformed},
 		"a failure nobody foresaw":   {re("SOMETHING_NEW", "?", 0), layer.ReadMalformed},
 		"an error that is not one":   {errors.New("boom"), layer.ReadMalformed},
 		// A deadline that expires inside a call is a timeout, whether the adapter wrapped it or not (review of noema#174, AGENT-11).
@@ -55,7 +55,7 @@ func classifierFailures(classify func(error) layer.ReadClass) []string {
 		}
 	}
 	// A wrapped read error is still the read error.
-	wrapped := errors.Join(errors.New("context"), &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "503"})
+	wrapped := errors.Join(errors.New("context"), &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "503"})
 	if got := classify(wrapped); got != layer.ReadServerError {
 		failures = append(failures, fmt.Sprintf("a wrapped 503: class = %s", got))
 	}
@@ -66,8 +66,8 @@ func classifierFailures(classify func(error) layer.ReadClass) []string {
 // was never seen red). Each mutant is the real classifier with one mapping broken; the table must go red on every one of them. A mutant that
 // survives means the table does not pin that mapping.
 func TestTheClassifierTableCatchesEveryMutant(t *testing.T) {
-	readErr := func(err error) *adapters.ReadError {
-		var re *adapters.ReadError
+	readErr := func(err error) *finread.ReadError {
+		var re *finread.ReadError
 		if errors.As(err, &re) {
 			return re
 		}
@@ -75,19 +75,19 @@ func TestTheClassifierTableCatchesEveryMutant(t *testing.T) {
 	}
 	mutants := map[string]func(error) layer.ReadClass{
 		"a refused credential is read as OK": func(err error) layer.ReadClass {
-			if re := readErr(err); re != nil && re.Failure == adapters.ReadUnauthorized {
+			if re := readErr(err); re != nil && re.Failure == finread.ReadUnauthorized {
 				return layer.ReadOK
 			}
 			return layer.ClassifyError(err)
 		},
 		"a refused credential is no longer out of scope": func(err error) layer.ReadClass {
-			if re := readErr(err); re != nil && re.Failure == adapters.ReadUnauthorized {
+			if re := readErr(err); re != nil && re.Failure == finread.ReadUnauthorized {
 				return layer.ReadMalformed
 			}
 			return layer.ClassifyError(err)
 		},
 		"a 429 without Retry-After is a server error": func(err error) layer.ReadClass {
-			if re := readErr(err); re != nil && re.Failure == adapters.ReadUnavailable && re.RetryAfter == 0 && re.RawCode == "429" {
+			if re := readErr(err); re != nil && re.Failure == finread.ReadUnavailable && re.RetryAfter == 0 && re.RawCode == "429" {
 				return layer.ReadServerError
 			}
 			return layer.ClassifyError(err)
@@ -99,7 +99,7 @@ func TestTheClassifierTableCatchesEveryMutant(t *testing.T) {
 			return layer.ClassifyError(err)
 		},
 		"not found is read as OK": func(err error) layer.ReadClass {
-			if re := readErr(err); re != nil && re.Failure == adapters.ReadNotFound {
+			if re := readErr(err); re != nil && re.Failure == finread.ReadNotFound {
 				return layer.ReadOK
 			}
 			return layer.ClassifyError(err)
@@ -169,9 +169,9 @@ func TestBodyOfTakesTheAdaptersHashAndSaysNoBytesWhenThereIsNone(t *testing.T) {
 		wantHash string
 		noBytes  bool
 	}{
-		"a non-2xx body":                     {&adapters.ReadError{Failure: adapters.ReadNotFound, RawCode: "404", RawHash: h}, h, false},
-		"a wrapped adapter error":            {fmt.Errorf("case read: %w", &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "503", RawHash: h}), h, false},
-		"an adapter timeout (no bytes)":      {&adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "TIMEOUT"}, "", true},
+		"a non-2xx body":                     {&finread.ReadError{Failure: finread.ReadNotFound, RawCode: "404", RawHash: h}, h, false},
+		"a wrapped adapter error":            {fmt.Errorf("case read: %w", &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "503", RawHash: h}), h, false},
+		"an adapter timeout (no bytes)":      {&finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "TIMEOUT"}, "", true},
 		"a deadline inside a call":           {context.DeadlineExceeded, "", true},
 		"an error nobody foresaw (no bytes)": {errors.New("boom"), "", true},
 		"a nil error":                        {nil, "", false},
@@ -188,7 +188,7 @@ func TestBodyOfTakesTheAdaptersHashAndSaysNoBytesWhenThereIsNone(t *testing.T) {
 // in the adapter, and the classifier must treat it as an error nobody foresaw (MALFORMED, so UNKNOWN, never KNOWN) and say no bytes arrived, not panic. errors.As finds the
 // typed nil and returns true, so a classifier that reads the failure through it dereferences nil.
 func TestATypedNilReadErrorIsAnUnforeseenFailureAndNeverAPanic(t *testing.T) {
-	var typedNil *adapters.ReadError
+	var typedNil *finread.ReadError
 	var err error = typedNil
 	wrapped := fmt.Errorf("case read: %w", err)
 	for name, e := range map[string]error{"a typed nil": err, "a wrapped typed nil": wrapped} {

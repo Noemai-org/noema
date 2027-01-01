@@ -40,8 +40,15 @@ type Controller struct {
 	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// Alerts is told when the recovery sweeper closed an attempt that had no receipt (a process died, or the receipt could not be signed because the key service was down: SEC-24, A2018). Nil: no alert.
+	Alerts RecoveryAlerter
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
 	Metrics *Metrics
+}
+
+// RecoveryAlerter is the alert of A2018: one call for each attempt the sweeper closed with OUTCOME_UNKNOWN, made after the receipt is stored. It receives identifiers and nothing else.
+type RecoveryAlerter interface {
+	AttemptRecovered(tenantID, grantID string)
 }
 
 func (c *Controller) at(p Point) error {
@@ -299,7 +306,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 
 	// E11: the signed receipt, the idempotency record and the Record event in one transaction.
-	rc, err := c.receipt(g, receiptID, tenantID, key, g.CapabilityID, spend.Attempt, dispatchedAt, result, state, stepParams) // logical_action of the receipt is a pack ID (execution-receipt.v1), not the key's action
+	rc, err := c.receipt(ctx, g, receiptID, tenantID, key, g.CapabilityID, spend.Attempt, dispatchedAt, result, state, stepParams) // logical_action of the receipt is a pack ID (execution-receipt.v1), not the key's action
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -407,7 +414,9 @@ func cloneValue(v any) any {
 // voidRevoked voids a grant whose agent key or delegation was revoked at the spend (OD-P-228 point 4), as a brake hit is voided, and records SECURITY_EVENT CREDENTIAL_REVOKED (record-event.v6)
 // with ids only (AGENT-13). The void comes first: if the event cannot be appended the grant is void all the same, and the error says so.
 func (c *Controller) voidRevoked(ctx context.Context, g Grant) (Outcome, error) {
-	out, err := c.void(ctx, g, VoidWritesDisabled)
+	// The void names the revocation (A2283): STATE_CHANGED, the authority the grant was issued on changed, with the refusal UNAUTHENTICATED for the capability on
+	// GRANT_VOIDED itself, both existing contract values (record-event GrantVoidReason, errors.v4). The cause is on the Record even if the SECURITY_EVENT below fails.
+	out, err := c.voidWith(ctx, g, VoidStateChanged, &Refusal{Reason: reasonUnauthenticated, CapabilityID: g.CapabilityID})
 	if err != nil {
 		return out, err
 	}
@@ -434,14 +443,14 @@ func (c *Controller) voidWith(ctx context.Context, g Grant, reason VoidReason, r
 }
 
 // receipt builds and signs the Execution Receipt. The receipt never says succeeded.
-func (c *Controller) receipt(g Grant, receiptID, tenantID, key, action string, attempt int64, at time.Time, r TransportResult, state ExecutionState, stepParams map[string]any) (Receipt, error) {
+func (c *Controller) receipt(ctx context.Context, g Grant, receiptID, tenantID, key, action string, attempt int64, at time.Time, r TransportResult, state ExecutionState, stepParams map[string]any) (Receipt, error) {
 	rc := Receipt{ReceiptID: receiptID, GrantID: g.GrantID, TenantID: tenantID, CorrelationID: g.CorrelationID, IdempotencyKey: key,
 		LogicalAction: action, Attempt: attempt, DispatchedAt: at.UTC().Format(time.RFC3339Nano), TransportResult: string(r.Class), RawCode: r.RawCode, State: state, StepParams: stepParams}
 	if state == StateAcknowledged {
 		ack := r.ExternalAck
 		rc.ExternalAck = &ack
 	}
-	return c.sign(rc)
+	return c.sign(ctx, rc)
 }
 
 // Document is the receipt as it is signed and stored, without the signature (contracts/schemas/execution-receipt.v1.json).
@@ -471,11 +480,11 @@ func (c *Controller) stepParams(step PlanStep) (map[string]any, error) {
 	return DiscloseParams(step.Params, bound)
 }
 
-func (c *Controller) sign(rc Receipt) (Receipt, error) {
+func (c *Controller) sign(ctx context.Context, rc Receipt) (Receipt, error) {
 	if c.Receipts == nil {
 		return rc, fmt.Errorf("%sno receipt signer", errPrefix)
 	}
-	keyID, sig, signed, err := c.Receipts.SignReceipt(rc.Document())
+	keyID, sig, signed, err := c.Receipts.SignReceipt(ctx, rc.Document())
 	if err != nil {
 		return rc, fmt.Errorf("%ssign receipt: %w", errPrefix, err)
 	}
