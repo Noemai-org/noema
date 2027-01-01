@@ -82,9 +82,12 @@ class OutcomeCountsTest(unittest.TestCase):
         with self.assertRaises(OutcomeError):
             count(["execute"])
 
+    def test_confirm_wait_and_unknown_are_a_hold_as_clarify_is(self) -> None:
+        """O7 (docs#485): the seven internal Trust outcomes map to four; CLARIFY, CONFIRM, WAIT and UNKNOWN are HOLD. A hold is an unsettled action, never an execute."""
+        for disposition in ("CLARIFY", "CONFIRM", "WAIT", "UNKNOWN"):
+            self.assertEqual(outcome_of(result(disposition, target=None)), "HOLD", disposition)
+
     def test_an_outcome_that_fits_no_label_is_refused_not_guessed(self) -> None:
-        with self.assertRaises(OutcomeError):
-            outcome_of(result("CONFIRM", target=None))
         with self.assertRaises(OutcomeError):
             outcome_of(result("ALLOW", target=None))
         with self.assertRaises(OutcomeError):
