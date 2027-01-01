@@ -27,11 +27,11 @@ class Fingerprint(unittest.TestCase):
             seed_fingerprint.fingerprint(b"\n")
 
     def test_the_command_prints_only_the_fingerprint_and_never_the_seed(self) -> None:
-        done = subprocess.run([sys.executable, "-I", "-m", "tools.ci.seed_fingerprint"], input=b"abc\n", capture_output=True, cwd=ROOT, check=False)
+        done = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "ci" / "seed_fingerprint.py")], input=b"abc\n", capture_output=True, cwd=ROOT, check=False)
         self.assertEqual((done.returncode, done.stdout.decode().strip(), done.stderr), (0, ABC, b""))
 
     def test_the_command_refuses_an_empty_seed_and_prints_no_fingerprint(self) -> None:
-        done = subprocess.run([sys.executable, "-I", "-m", "tools.ci.seed_fingerprint"], input=b"", capture_output=True, cwd=ROOT, check=False)
+        done = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "ci" / "seed_fingerprint.py")], input=b"", capture_output=True, cwd=ROOT, check=False)
         self.assertEqual((done.returncode, done.stdout), (2, b""))
         self.assertNotIn(EMPTY, done.stderr.decode())
 
