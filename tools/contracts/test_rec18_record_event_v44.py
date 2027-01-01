@@ -65,6 +65,7 @@ HELPERS = {"ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "Veri
 ALL_NEW = set(NEW) | set(SERVED) | {UNION} | HELPERS | {"GrantVoidedPayload"}  # GrantVoidedPayload joined at 4.5 (A1154)
 ALL_NEW |= {"CircuitStateChangedPayload", "CircuitState", "CircuitChangeReason"}  # joined at 4.8 (A1548; test_cap01_record_event_v48.py); names only
 ALL_NEW |= {"TripwireFiredPayload"}  # joined at 4.9 (A1768; test_exe13_record_event_v49.py); names only
+ALL_NEW |= {"HoldDecisionRecordedPayload", "HoldRef", "HoldVersion"}  # joined at 4.19 (O9; test_ui08_record_event_v419.py); names only
 ALL_NEW |= {"PolicyEvaluatedPayload"}  # joined at 4.10 (A1593; test_tru08_record_event_v410.py); names only
 ALL_NEW |= {"TrustRefusedPayload"}  # joined at 4.11 (A205; test_tru14_record_event_v411.py); names only
 ALL_NEW |= {"SlaEvaluatedPayload"}  # joined at 4.12 (A1862; test_tru06_record_event_v412.py); names only
@@ -110,8 +111,8 @@ class TheEarlierContentIsUnchanged(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_the_event_type_list_is_not_touched(self):  # no event type is added by a payload minor; 4.9 (A1768) adds one new type, TRIPWIRE_FIRED, and 4.11 (A205) one, TRUST_REFUSED; 4.13 (A1891) one, HANDOFF_OPENED; 4.14 (A2303) one, POLICY_NO_RULE_MATCHED, last
-        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 77)
-        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED"])
+        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 78)
+        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED"])  # 4.19 (O9) appends the last
         self.assertEqual(defs("v5")["RecordEventType"]["enum"], defs()["RecordEventType"]["enum"])
 
 
@@ -307,9 +308,15 @@ class TheDefinitionsCarryNoFreeTextAndNoIndustryTerm(unittest.TestCase):
                 for index, value in enumerate(node):
                     yield from strings(value, f"{path}/{index}")
 
+        # The one named exception (O9 of docs#485, the Founder's value of 31 Dec 2026): the operator's reason, masked by the standard redactor and capped at 500 characters, is carried in the Record event
+        # beside the hash of the unmasked words, so the Record alone proves who gave what reason. It is the only free text of a person in a payload, and it is exempt by its exact path, not by its name.
+        exempt = {"HoldDecisionRecordedPayload/properties/reason_masked"}
         for name in ALL_NEW:
             with self.subTest(name):
-                self.assertEqual(list(strings(defs()[name], name)), [])
+                self.assertEqual([p for p in strings(defs()[name], name) if p not in exempt], [])
+        # the exception is the one member, and it is not free: it carries the digit-run pattern of the overlay's answer (carry-over item 3), which is why the walk above no longer meets it as bare text
+        self.assertIn("pattern", defs()["HoldDecisionRecordedPayload"]["properties"]["reason_masked"])
+        self.assertEqual(sorted(p for name in ALL_NEW for p in strings(defs()[name], name) if p in exempt), [])
 
     def test_the_new_definitions_name_no_industry_term_no_pack_id_and_no_currency(self):  # INV-14, A1050
         for name in ALL_NEW:

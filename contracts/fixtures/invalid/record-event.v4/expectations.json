@@ -252,5 +252,13 @@
   "PolicyNoRuleMatchedPayload__a_version_without_its_policy.json": "pattern",
   "PolicyNoRuleMatchedPayload__carries_an_empty_rule_list.json": "additionalProperties",
   "PolicyNoRuleMatchedPayload__carries_a_reason.json": "additionalProperties",
-  "PolicyNoRuleMatchedPayload__carries_the_outcome.json": "additionalProperties"
+  "PolicyNoRuleMatchedPayload__carries_the_outcome.json": "additionalProperties",
+  "HoldDecisionRecordedPayload__a_decision_outside_the_set.json": "enum",
+  "HoldDecisionRecordedPayload__a_reason_that_is_not_a_hash.json": "pattern",
+  "HoldDecisionRecordedPayload__an_outcome_called_verified.json": "enum",
+  "HoldDecisionRecordedPayload__another_kind_of_id.json": "pattern",
+  "HoldDecisionRecordedPayload__carries_an_allowed_flag.json": "additionalProperties",
+  "HoldDecisionRecordedPayload__carries_the_operators_words.json": "additionalProperties",
+  "HoldDecisionRecordedPayload__no_version.json": "required",
+  "HoldDecisionRecordedPayload__a_reason_beyond_the_cap.json": "maxLength"
 }

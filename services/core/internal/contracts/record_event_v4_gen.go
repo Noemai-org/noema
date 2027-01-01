@@ -1037,6 +1037,90 @@ func (t *RecordEventV4HandoffOpenedPayload) UnmarshalJSON(b []byte) error {
 // The reference of a handoff: hof_ and a ULID-compatible body, the shape of WatchId. One handoff has one reference, opaque to every reader; it names no person and no destination ([REC]: PERD 32.3 names no prefix for it).
 type RecordEventV4HandoffRef string
 
+// RecordEventV4HoldDecisionRecordedPayload is generated from record-event.v4.json#$defs/HoldDecisionRecordedPayload.
+// The payload of a HOLD_DECISION_RECORDED event: an authorised operator's one decision on a held action (UI-08; REQ-TRU-017, REQ-TRU-007, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12, INV-17; AGENT-08, AGENT-13; O9 of do...
+type RecordEventV4HoldDecisionRecordedPayload struct {
+	HoldRef       RecordEventV4HoldRef                              `json:"hold_ref"`
+	HoldVersion   RecordEventV4HoldVersion                          `json:"hold_version"`
+	Decision      RecordEventV4HoldDecisionRecordedPayloadDecision  `json:"decision"`
+	ReasonHash    CommonV1Hash                                      `json:"reason_hash"`
+	ReasonMasked  *string                                           `json:"reason_masked,omitempty"`
+	EvidenceHash  CommonV1Hash                                      `json:"evidence_hash"`
+	PolicyVersion string                                            `json:"policy_version"`
+	Observed      *RecordEventV4HoldDecisionRecordedPayloadObserved `json:"observed,omitempty"`
+}
+
+var RecordEventV4HoldDecisionRecordedPayloadShape = objectShape{name: "RecordEventV4HoldDecisionRecordedPayload", props: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "reason_masked": true, "evidence_hash": true, "policy_version": true, "observed": true}, required: []string{"hold_ref", "hold_version", "decision", "reason_hash", "evidence_hash", "policy_version"}, nonNull: map[string]bool{"hold_ref": true, "hold_version": true, "decision": true, "reason_hash": true, "reason_masked": true, "evidence_hash": true, "policy_version": true, "observed": true}, closed: true}
+
+func (t *RecordEventV4HoldDecisionRecordedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4HoldDecisionRecordedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4HoldDecisionRecordedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4HoldDecisionRecordedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4HoldDecisionRecordedPayload(a)
+	return nil
+}
+
+// RecordEventV4HoldDecisionRecordedPayloadDecision is generated from record-event.v4.json#$defs/HoldDecisionRecordedPayload/properties/decision.
+// What the operator decided.
+type RecordEventV4HoldDecisionRecordedPayloadDecision string
+
+const (
+	RecordEventV4HoldDecisionRecordedPayloadDecisionOVERRIDE      RecordEventV4HoldDecisionRecordedPayloadDecision = "OVERRIDE"
+	RecordEventV4HoldDecisionRecordedPayloadDecisionREFUSE        RecordEventV4HoldDecisionRecordedPayloadDecision = "REFUSE"
+	RecordEventV4HoldDecisionRecordedPayloadDecisionRECHECK       RecordEventV4HoldDecisionRecordedPayloadDecision = "RECHECK"
+	RecordEventV4HoldDecisionRecordedPayloadDecisionRECORDOUTCOME RecordEventV4HoldDecisionRecordedPayloadDecision = "RECORD_OUTCOME"
+)
+
+func (e *RecordEventV4HoldDecisionRecordedPayloadDecision) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4HoldDecisionRecordedPayloadDecision: %w", err)
+	}
+	switch v := RecordEventV4HoldDecisionRecordedPayloadDecision(s); v {
+	case RecordEventV4HoldDecisionRecordedPayloadDecisionOVERRIDE, RecordEventV4HoldDecisionRecordedPayloadDecisionREFUSE, RecordEventV4HoldDecisionRecordedPayloadDecisionRECHECK, RecordEventV4HoldDecisionRecordedPayloadDecisionRECORDOUTCOME:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4HoldDecisionRecordedPayloadDecision: %q is not one of its values", s)
+}
+
+// RecordEventV4HoldDecisionRecordedPayloadObserved is generated from record-event.v4.json#$defs/HoldDecisionRecordedPayload/properties/observed.
+// For RECORD_OUTCOME only: what the operator says they saw. An attestation, never a verdict.
+type RecordEventV4HoldDecisionRecordedPayloadObserved string
+
+const (
+	RecordEventV4HoldDecisionRecordedPayloadObservedHAPPENED     RecordEventV4HoldDecisionRecordedPayloadObserved = "HAPPENED"
+	RecordEventV4HoldDecisionRecordedPayloadObservedDIDNOTHAPPEN RecordEventV4HoldDecisionRecordedPayloadObserved = "DID_NOT_HAPPEN"
+)
+
+func (e *RecordEventV4HoldDecisionRecordedPayloadObserved) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4HoldDecisionRecordedPayloadObserved: %w", err)
+	}
+	switch v := RecordEventV4HoldDecisionRecordedPayloadObserved(s); v {
+	case RecordEventV4HoldDecisionRecordedPayloadObservedHAPPENED, RecordEventV4HoldDecisionRecordedPayloadObservedDIDNOTHAPPEN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4HoldDecisionRecordedPayloadObserved: %q is not one of its values", s)
+}
+
+// RecordEventV4HoldRef is generated from record-event.v4.json#$defs/HoldRef.
+// The reference of a held action: hld_ and a ULID-compatible body, the shape of WatchId. One hold has one reference, opaque to every reader; it names no person, no target and no reason (UI-08, O9 of docs#485).
+type RecordEventV4HoldRef string
+
+// RecordEventV4HoldVersion is generated from record-event.v4.json#$defs/HoldVersion.
+// The version of a held action as the operator was shown it: an opaque string the core makes from the hold's action, reason, evidence and policy version (O4: a hold whose state changed is void). 16 to 128 URL-safe chara...
+type RecordEventV4HoldVersion string
+
 // RecordEventV4IncidentId is generated from record-event.v4.json#$defs/IncidentId.
 // The id of an incident: inc_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).
 type RecordEventV4IncidentId string
@@ -1553,6 +1637,7 @@ const (
 	RecordEventV4RecordEventTypeTRUSTREFUSED               RecordEventV4RecordEventType = "TRUST_REFUSED"
 	RecordEventV4RecordEventTypeHANDOFFOPENED              RecordEventV4RecordEventType = "HANDOFF_OPENED"
 	RecordEventV4RecordEventTypePOLICYNORULEMATCHED        RecordEventV4RecordEventType = "POLICY_NO_RULE_MATCHED"
+	RecordEventV4RecordEventTypeHOLDDECISIONRECORDED       RecordEventV4RecordEventType = "HOLD_DECISION_RECORDED"
 )
 
 func (e *RecordEventV4RecordEventType) UnmarshalJSON(b []byte) error {
@@ -1561,7 +1646,7 @@ func (e *RecordEventV4RecordEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV4RecordEventType: %w", err)
 	}
 	switch v := RecordEventV4RecordEventType(s); v {
-	case RecordEventV4RecordEventTypeINPUTRECEIVED, RecordEventV4RecordEventTypeINPUTDEDUPLICATED, RecordEventV4RecordEventTypeSESSIONVALIDATED, RecordEventV4RecordEventTypeINTENTPROPOSED, RecordEventV4RecordEventTypeINTENTADMITTED, RecordEventV4RecordEventTypeINTENTREJECTEDATGATE, RecordEventV4RecordEventTypeLEXICONAPPLIED, RecordEventV4RecordEventTypeCANDIDATESRESOLVED, RecordEventV4RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV4RecordEventTypeCLARIFICATIONANSWERED, RecordEventV4RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV4RecordEventTypeEVIDENCEREAD, RecordEventV4RecordEventTypeEVIDENCEREFRESHED, RecordEventV4RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV4RecordEventTypeSTATERECONCILED, RecordEventV4RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV4RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV4RecordEventTypeSLAEVALUATED, RecordEventV4RecordEventTypePOLICYEVALUATED, RecordEventV4RecordEventTypeDECISIONMADE, RecordEventV4RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV4RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV4RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV4RecordEventTypePLANCREATED, RecordEventV4RecordEventTypeGRANTISSUED, RecordEventV4RecordEventTypeGRANTVOIDED, RecordEventV4RecordEventTypeREVALIDATIONPASSED, RecordEventV4RecordEventTypeREVALIDATIONFAILED, RecordEventV4RecordEventTypeGRANTSPENT, RecordEventV4RecordEventTypeDISPATCHATTEMPTED, RecordEventV4RecordEventTypeRECEIPT, RecordEventV4RecordEventTypeCIRCUITSTATECHANGED, RecordEventV4RecordEventTypeVERIFICATIONREAD, RecordEventV4RecordEventTypeVERDICT, RecordEventV4RecordEventTypeWATCHCREATED, RecordEventV4RecordEventTypeWATCHCHECKED, RecordEventV4RecordEventTypeWATCHCLOSED, RecordEventV4RecordEventTypeRECOVERYREQUESTED, RecordEventV4RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV4RecordEventTypeCALLBACKDELIVERED, RecordEventV4RecordEventTypeCALLBACKFAILED, RecordEventV4RecordEventTypeEXPLANATIONRENDERED, RecordEventV4RecordEventTypeEXPLANATIONBLOCKED, RecordEventV4RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV4RecordEventTypeINVESTIGATIONRESUMED, RecordEventV4RecordEventTypeOPSALERTRAISED, RecordEventV4RecordEventTypePOLICYPUBLISHED, RecordEventV4RecordEventTypePACKLOADED, RecordEventV4RecordEventTypeKILLSWITCHCHANGED, RecordEventV4RecordEventTypeKEYROTATED, RecordEventV4RecordEventTypeSECURITYEVENT, RecordEventV4RecordEventTypePROVIDERFAILOVER, RecordEventV4RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV4RecordEventTypeAUDIORETAINED, RecordEventV4RecordEventTypeCONFIGCHANGED, RecordEventV4RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV4RecordEventTypeRESOLUTIONPOSTED, RecordEventV4RecordEventTypeEFFECTSLOTRESERVED, RecordEventV4RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV4RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV4RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV4RecordEventTypeEFFECTSLOTRELEASED, RecordEventV4RecordEventTypeAPPROVALPACKETISSUED, RecordEventV4RecordEventTypeAPPROVALGRANTED, RecordEventV4RecordEventTypeAPPROVALEXPIRED, RecordEventV4RecordEventTypeEXPOSURERESERVED, RecordEventV4RecordEventTypeEXPOSURERELEASED, RecordEventV4RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV4RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV4RecordEventTypeINCIDENTOPENED, RecordEventV4RecordEventTypeCONNECTORQUALIFIED, RecordEventV4RecordEventTypeEXPOSURERECORDED, RecordEventV4RecordEventTypeWORKORDERISSUED, RecordEventV4RecordEventTypeTRIPWIREFIRED, RecordEventV4RecordEventTypeTRUSTREFUSED, RecordEventV4RecordEventTypeHANDOFFOPENED, RecordEventV4RecordEventTypePOLICYNORULEMATCHED:
+	case RecordEventV4RecordEventTypeINPUTRECEIVED, RecordEventV4RecordEventTypeINPUTDEDUPLICATED, RecordEventV4RecordEventTypeSESSIONVALIDATED, RecordEventV4RecordEventTypeINTENTPROPOSED, RecordEventV4RecordEventTypeINTENTADMITTED, RecordEventV4RecordEventTypeINTENTREJECTEDATGATE, RecordEventV4RecordEventTypeLEXICONAPPLIED, RecordEventV4RecordEventTypeCANDIDATESRESOLVED, RecordEventV4RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV4RecordEventTypeCLARIFICATIONANSWERED, RecordEventV4RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV4RecordEventTypeEVIDENCEREAD, RecordEventV4RecordEventTypeEVIDENCEREFRESHED, RecordEventV4RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV4RecordEventTypeSTATERECONCILED, RecordEventV4RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV4RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV4RecordEventTypeSLAEVALUATED, RecordEventV4RecordEventTypePOLICYEVALUATED, RecordEventV4RecordEventTypeDECISIONMADE, RecordEventV4RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV4RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV4RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV4RecordEventTypePLANCREATED, RecordEventV4RecordEventTypeGRANTISSUED, RecordEventV4RecordEventTypeGRANTVOIDED, RecordEventV4RecordEventTypeREVALIDATIONPASSED, RecordEventV4RecordEventTypeREVALIDATIONFAILED, RecordEventV4RecordEventTypeGRANTSPENT, RecordEventV4RecordEventTypeDISPATCHATTEMPTED, RecordEventV4RecordEventTypeRECEIPT, RecordEventV4RecordEventTypeCIRCUITSTATECHANGED, RecordEventV4RecordEventTypeVERIFICATIONREAD, RecordEventV4RecordEventTypeVERDICT, RecordEventV4RecordEventTypeWATCHCREATED, RecordEventV4RecordEventTypeWATCHCHECKED, RecordEventV4RecordEventTypeWATCHCLOSED, RecordEventV4RecordEventTypeRECOVERYREQUESTED, RecordEventV4RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV4RecordEventTypeCALLBACKDELIVERED, RecordEventV4RecordEventTypeCALLBACKFAILED, RecordEventV4RecordEventTypeEXPLANATIONRENDERED, RecordEventV4RecordEventTypeEXPLANATIONBLOCKED, RecordEventV4RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV4RecordEventTypeINVESTIGATIONRESUMED, RecordEventV4RecordEventTypeOPSALERTRAISED, RecordEventV4RecordEventTypePOLICYPUBLISHED, RecordEventV4RecordEventTypePACKLOADED, RecordEventV4RecordEventTypeKILLSWITCHCHANGED, RecordEventV4RecordEventTypeKEYROTATED, RecordEventV4RecordEventTypeSECURITYEVENT, RecordEventV4RecordEventTypePROVIDERFAILOVER, RecordEventV4RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV4RecordEventTypeAUDIORETAINED, RecordEventV4RecordEventTypeCONFIGCHANGED, RecordEventV4RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV4RecordEventTypeRESOLUTIONPOSTED, RecordEventV4RecordEventTypeEFFECTSLOTRESERVED, RecordEventV4RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV4RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV4RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV4RecordEventTypeEFFECTSLOTRELEASED, RecordEventV4RecordEventTypeAPPROVALPACKETISSUED, RecordEventV4RecordEventTypeAPPROVALGRANTED, RecordEventV4RecordEventTypeAPPROVALEXPIRED, RecordEventV4RecordEventTypeEXPOSURERESERVED, RecordEventV4RecordEventTypeEXPOSURERELEASED, RecordEventV4RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV4RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV4RecordEventTypeINCIDENTOPENED, RecordEventV4RecordEventTypeCONNECTORQUALIFIED, RecordEventV4RecordEventTypeEXPOSURERECORDED, RecordEventV4RecordEventTypeWORKORDERISSUED, RecordEventV4RecordEventTypeTRIPWIREFIRED, RecordEventV4RecordEventTypeTRUSTREFUSED, RecordEventV4RecordEventTypeHANDOFFOPENED, RecordEventV4RecordEventTypePOLICYNORULEMATCHED, RecordEventV4RecordEventTypeHOLDDECISIONRECORDED:
 		*e = v
 		return nil
 	}
