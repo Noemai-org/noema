@@ -6,6 +6,7 @@ package main
 // answer. Nothing signs here.
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -48,7 +49,7 @@ func TestTheRequestVerifierReadsTrustsPublicKeyDirectoryAndVerifiesWhatTrustSign
 		t.Fatal(err)
 	}
 	body := requestVerifierBody()
-	sig, err := grants.SignConfirmationRequestBody(s, body)
+	sig, err := grants.SignConfirmationRequestBody(context.Background(), s, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func TestTheRequestVerifierNeedsBothSettingsAndRefusesWhenTheDirectoryCannotBeRe
 		t.Fatal(err)
 	}
 	body := requestVerifierBody()
-	sig, _ := grants.SignConfirmationRequestBody(s, body)
+	sig, _ := grants.SignConfirmationRequestBody(context.Background(), s, body)
 	if err := v.VerifyConfirmationRequestBody(body, sig); err == nil {
 		t.Fatal("a signature verified with no key directory")
 	}
@@ -92,7 +93,7 @@ func TestTheRequestVerifierReadsTheDirectoryAtTheFirstUseAndDoesNotCacheAFailure
 		t.Fatal(err)
 	}
 	body := requestVerifierBody()
-	sig, _ := grants.SignConfirmationRequestBody(s, body)
+	sig, _ := grants.SignConfirmationRequestBody(context.Background(), s, body)
 	if err := v.VerifyConfirmationRequestBody(body, sig); err == nil {
 		t.Fatal("verified before the directory existed")
 	}

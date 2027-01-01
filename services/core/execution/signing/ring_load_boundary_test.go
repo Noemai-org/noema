@@ -55,6 +55,40 @@ func TestTheLoadRingWalkFindsASeededCallAndAllowsACompositionRoot(t *testing.T) 
 	}
 }
 
+// EL's P2 on noema#1692: the walk matches the import's resolved path, not the identifier `signing`, so an alias, a dot import and a function value are found too.
+func TestTheLoadRingWalkResolvesAnAliasADotImportAndAFunctionValue(t *testing.T) {
+	const imp = "github.com/Noemai-org/noema/services/core/execution/signing"
+	cases := map[string]string{
+		"alias":     "package x\n\nimport s \"" + imp + "\"\n\nfunc f() { _, _ = s.LoadRing(\"core-outcome\", \"\", s.Options{}) }\n",
+		"value":     "package x\n\nimport \"" + imp + "\"\n\nvar f = signing.LoadRing\n",
+		"dot":       "package x\n\nimport . \"" + imp + "\"\n\nfunc f() { _, _ = LoadRing(\"core-outcome\", \"\", Options{}) }\n",
+		"unrelated": "package x\n\ntype signing struct{}\n\nfunc (signing) LoadRing() {}\n\nfunc f() { signing{}.LoadRing() }\n",
+	}
+	root := t.TempDir()
+	for name, src := range cases {
+		if err := os.MkdirAll(filepath.Join(root, "outcome", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "outcome", name, "x.go"), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]bool{}
+	for _, c := range loadRingCallers(t, root) {
+		got[filepath.Base(filepath.Dir(c))] = true
+	}
+	for _, name := range []string{"alias", "value", "dot"} {
+		if !got[name] {
+			t.Errorf("%s: a use of the ring loader was not found", name)
+		}
+	}
+	if got["unrelated"] {
+		t.Error("a method named LoadRing on an unrelated type was flagged")
+	}
+}
+
+const signingImportPath = "github.com/Noemai-org/noema/services/core/execution/signing"
+
 // loadRingCallers returns the non-test files under root, outside cmd/ and execution/signing, that call signing.LoadRing.
 func loadRingCallers(t *testing.T, root string) []string {
 	t.Helper()
@@ -78,16 +112,42 @@ func loadRingCallers(t *testing.T, root string) []string {
 		if dir == "cmd" || strings.HasPrefix(dir, "cmd/") || dir == "execution/signing" || strings.HasPrefix(dir, "execution/signing/") {
 			return nil
 		}
+		local, dot := "", false
+		for _, spec := range f.Imports {
+			if strings.Trim(spec.Path.Value, "\"`") != signingImportPath {
+				continue
+			}
+			switch {
+			case spec.Name == nil:
+				local = "signing"
+			case spec.Name.Name == ".":
+				dot = true
+			case spec.Name.Name != "_":
+				local = spec.Name.Name
+			}
+		}
+		if local == "" && !dot {
+			return nil
+		}
+		selectors := map[*ast.Ident]bool{}
+		found := false
 		ast.Inspect(f, func(n ast.Node) bool {
-			if call, ok := n.(*ast.CallExpr); ok {
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "LoadRing" {
-					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "signing" {
-						callers = append(callers, filepath.ToSlash(p))
-					}
+			switch v := n.(type) {
+			case *ast.SelectorExpr:
+				selectors[v.Sel] = true
+				if x, ok := v.X.(*ast.Ident); ok && v.Sel.Name == "LoadRing" && local != "" && x.Name == local {
+					found = true
+				}
+			case *ast.Ident:
+				if dot && v.Name == "LoadRing" && !selectors[v] {
+					found = true
 				}
 			}
 			return true
 		})
+		if found {
+			callers = append(callers, filepath.ToSlash(p))
+		}
 		return nil
 	})
 	if err != nil {
