@@ -263,17 +263,17 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func main() {
 	s, err := loadSettings(os.Getenv)
 	if err != nil {
-		os.Stderr.WriteString(err.Error() + "\n")
+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
 		os.Exit(2)
 	}
 	engage, err := tlsEngager(s)
 	if err != nil {
-		os.Stderr.WriteString(err.Error() + "\n")
+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
 		os.Exit(2)
 	}
 	ln, err := net.Listen("tcp", s.listen)
 	if err != nil {
-		os.Stderr.WriteString("brakehelper: cannot listen\n")
+		_, _ = os.Stderr.WriteString("brakehelper: cannot listen\n")
 		os.Exit(2)
 	}
 	srv := &http.Server{Handler: newServer(s, engage), ReadHeaderTimeout: s.headerTimeout, ReadTimeout: s.readTimeout, WriteTimeout: s.callTimeout + s.readTimeout, MaxHeaderBytes: maxHeaderBytes}
@@ -286,7 +286,7 @@ func main() {
 		_ = srv.Shutdown(ctx)
 	}()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		os.Stderr.WriteString("brakehelper: stopped\n")
+		_, _ = os.Stderr.WriteString("brakehelper: stopped\n")
 		os.Exit(1)
 	}
 }
