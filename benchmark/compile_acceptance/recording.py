@@ -120,6 +120,13 @@ class Recorder:
         self._rows.append({"recording_id": rid, "case_id": self.case_id, "request_sha256": digest, "status": status, "failure": failure, "failure_class": klass, "error": error, "cost_micros": cost_micros, "reported_model_id": reported})
         return rid
 
+    def call_lines(self) -> list[str]:
+        """One redacted line per call for the job log (B, run 52559644722): the status, the failure label and class, the three validated error fields and the cost. No body, no message, no key (AGENT-13)."""
+        def dash(v: Any) -> str:
+            return "-" if v is None else str(v)
+        return [f"call {r['recording_id']} {r['case_id']} status={dash(r['status'])} failure={dash(r['failure'])} class={r['failure_class']} "
+                f"error={'/'.join(dash((r['error'] or {}).get(k)) for k in _ERROR_FIELDS)} cost_micros={r['cost_micros']}" for r in self._rows]
+
     def write_manifest(self, pin: dict[str, Any]) -> Path:
         self._dir.mkdir(parents=True, exist_ok=True)
         manifest = {

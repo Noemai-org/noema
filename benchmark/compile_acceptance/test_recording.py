@@ -22,6 +22,19 @@ def recorder(root: Path) -> Recorder:
 
 
 class Writing(unittest.TestCase):
+    def test_the_job_log_summary_of_each_call_has_the_status_and_class_and_the_validated_error_fields_only(self) -> None:
+        # B (A2405 run 52559644722): the artifact of a failed run could not be read, so the log itself names what each call came back as. Redacted: no body, no message, no key (AGENT-13).
+        with tempfile.TemporaryDirectory() as tmp:
+            r = recorder(Path(tmp))
+            r.case_id = "G-A"
+            body = json.dumps({"error": {"type": "invalid_request_error", "code": "model_not_found", "param": "model", "message": "SECRET-LOOKING TEXT sk-abc"}}).encode()
+            r.record_call(url="https://api.example.invalid/v1/responses", request=REQUEST, status=404, reply=body, failure=None, projected_micros=2313, cost_micros=2313)
+            r.record_call(url="https://api.example.invalid/v1/responses", request=REQUEST, status=None, reply=None, failure="TIMEOUT", projected_micros=100, cost_micros=100)
+            lines = r.call_lines()
+            self.assertEqual(lines[0], "call rec-0001 G-A status=404 failure=- class=REJECTED error=invalid_request_error/model_not_found/model cost_micros=2313")
+            self.assertEqual(lines[1], "call rec-0002 G-A status=- failure=TIMEOUT class=TIMEOUT error=-/-/- cost_micros=100")
+            self.assertNotIn("SECRET", "".join(lines))
+
     def test_a_call_is_one_file_with_the_hash_of_the_request_bytes_and_the_parsed_bodies(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             r = recorder(Path(tmp))
