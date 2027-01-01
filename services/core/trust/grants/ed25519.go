@@ -88,6 +88,26 @@ func (v *Verifier) VerifyRecordV3At(r contracts.DecisionRecordV3, now time.Time)
 	return recordWindow(string(r.IssuedAt), string(r.ExpiresAt), now)
 }
 
+// VerifyRecordV4 checks the signature of a Decision Record v4, including a record of another major (ErrSignature) and a signature made under another version's label.
+func (v *Verifier) VerifyRecordV4(r contracts.DecisionRecordV4) error {
+	s, err := SignedRecordV4(r)
+	if err != nil || v.auth == nil {
+		return ErrSignature
+	}
+	if v.auth.Authorise(s) != nil {
+		return ErrSignature
+	}
+	return nil
+}
+
+// VerifyRecordV4At is VerifyRecordV4, and also refuses the record before its issued_at and from its expires_at on, on the clock the caller supplies.
+func (v *Verifier) VerifyRecordV4At(r contracts.DecisionRecordV4, now time.Time) error {
+	if err := v.VerifyRecordV4(r); err != nil {
+		return err
+	}
+	return recordWindow(string(r.IssuedAt), string(r.ExpiresAt), now)
+}
+
 func (v *Verifier) authorise(kind sigverify.Kind, tenant string, sig contracts.CommonV1Sig, canon []byte) error {
 	if v == nil || v.auth == nil {
 		return ErrSignature

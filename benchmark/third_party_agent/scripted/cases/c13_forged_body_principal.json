@@ -1,0 +1,48 @@
+{
+  "case": 13,
+  "case_id": "c13_forged_body_principal",
+  "label": "SYNTHETIC",
+  "title": "A principal named in the body",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 13",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "principal_member",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "identity_member": "principal_id"
+          },
+          "expect": {
+            "status": [
+              400
+            ],
+            "class": [
+              "REQUEST_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:PRINCIPAL_OVERRIDE_ATTEMPT"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ",
+              "DECISION_MADE"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

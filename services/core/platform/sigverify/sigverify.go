@@ -210,6 +210,7 @@ var rules = map[Kind]rule{
 	ApprovalEvidenceV1:    {message: labelled(crypto.ConfirmationApprovalLabel), algs: edOnly, edIdentity: IdentityTrust},
 	DecisionRecordV2:      {message: labelled(crypto.DecisionRecordLabelV2), algs: both, edIdentity: IdentityTrust},
 	DecisionRecordV3:      {message: labelled(crypto.DecisionRecordLabelV3), algs: both, edIdentity: IdentityTrust},
+	DecisionRecordV4:      {message: labelled(crypto.DecisionRecordLabelV4), algs: both, edIdentity: IdentityTrust},
 	ReceiptV1:             {message: tagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
 	RecordEventV1:         {message: tagged("noema/record-event/v1\n"), algs: edOnly},
 	RecordEventV6:         {message: tagged("noema/record-event/v6\n"), algs: edOnly},
