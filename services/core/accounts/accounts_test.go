@@ -43,6 +43,7 @@ func TestSettingsHaveNoDefaults(t *testing.T) {
 		"MinPasswordLength": func(s *accounts.Settings) { s.MinPasswordLength = 0 },
 		"MaxPasswordLength": func(s *accounts.Settings) { s.MaxPasswordLength = 0 },
 		"MaxEmailLength":    func(s *accounts.Settings) { s.MaxEmailLength = 0 },
+		"InviteLifetime":    func(s *accounts.Settings) { s.InviteLifetime = 0 },
 	} {
 		s := values()
 		mutate(&s)
@@ -428,5 +429,80 @@ func TestADecoyRecoveryLinkIsNeverAccepted(t *testing.T) {
 	}
 	if k.Store.PutResets != 1 {
 		t.Fatalf("no decoy record stored: %d", k.Store.PutResets)
+	}
+}
+
+// REQ-ACC-001, E18: signing out ends that session at once and leaves the account's other sessions.
+func TestSignOutEndsOnlyThatSession(t *testing.T) {
+	k := newKit(t, accountsKey)
+	a := signIn(t, k, accounts.OriginConsole)
+	b := signIn(t, k, accounts.OriginDeveloper)
+	if err := k.Service.SignOut(ctx, a.Token, accounts.OriginConsole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Service.Session(ctx, a.Token, accounts.OriginConsole); !errors.Is(err, accounts.ErrRefused) {
+		t.Fatalf("the session outlived sign-out: %v", err)
+	}
+	if _, err := k.Service.Session(ctx, b.Token, accounts.OriginDeveloper); err != nil {
+		t.Fatalf("another session ended: %v", err)
+	}
+	if err := k.Service.SignOut(ctx, "not-a-token", accounts.OriginConsole); !errors.Is(err, accounts.ErrRefused) {
+		t.Fatalf("an unknown token signed out: %v", err)
+	}
+}
+
+// REQ-ACC-001, INV-12: only an administrator invites; the invitation is single use, expires, carries the roles the administrator chose in their own workspace, and the message is queued.
+func TestAnInvitationCreatesOneAccountOnce(t *testing.T) {
+	k := newKit(t, accountsKey)
+	admin := signIn(t, k, accounts.OriginConsole)
+	if _, err := k.Service.Invite(ctx, admin.Token, accounts.OriginConsole, "new.person@example.invalid", []accounts.Role{accounts.RoleAudit}); !errors.Is(err, accounts.ErrRefused) {
+		t.Fatalf("an account without the administrator role invited: %v", err)
+	}
+	a := k.Store.Accounts[AccountID]
+	a.Roles = append(a.Roles, accounts.RoleAdministrator)
+	k.Store.Accounts[AccountID] = a
+	admin = signIn(t, k, accounts.OriginConsole)
+	if _, err := k.Service.Invite(ctx, admin.Token, accounts.OriginConsole, "new.person@example.invalid", nil); !errors.Is(err, accounts.ErrRefused) {
+		t.Fatalf("an invitation with no role: %v", err)
+	}
+	if _, err := k.Service.Invite(ctx, admin.Token, accounts.OriginConsole, "new.person@example.invalid", []accounts.Role{accounts.RoleAudit}); err != nil {
+		t.Fatal(err)
+	}
+	if len(k.Mail.Invites) != 1 {
+		t.Fatalf("%d invitation messages queued", len(k.Mail.Invites))
+	}
+	token := k.Mail.Invites[0].Token
+	if err := k.Service.AcceptInvite(ctx, token, "a-long-enough-password"); err != nil {
+		t.Fatal(err)
+	}
+	made, found, _ := k.Store.ByEmail(ctx, "new.person@example.invalid")
+	if !found || made.WorkspaceID != Workspace || len(made.Roles) != 1 || made.Roles[0] != accounts.RoleAudit || made.Verified != true {
+		t.Fatalf("the account made: %+v %v", made, found)
+	}
+	if err := k.Service.AcceptInvite(ctx, token, "a-long-enough-password"); !errors.Is(err, accounts.ErrRefused) {
+		t.Fatalf("an invitation was used twice: %v", err)
+	}
+}
+
+// An invitation that expired, or whose password is outside the limits, makes no account; a short password does not use the invitation up.
+func TestAnInvitationExpiresAndItsPasswordIsChecked(t *testing.T) {
+	k := newKit(t, accountsKey)
+	a := k.Store.Accounts[AccountID]
+	a.Roles = append(a.Roles, accounts.RoleAdministrator)
+	k.Store.Accounts[AccountID] = a
+	admin := signIn(t, k, accounts.OriginConsole)
+	if _, err := k.Service.Invite(ctx, admin.Token, accounts.OriginConsole, "late@example.invalid", []accounts.Role{accounts.RoleOps}); err != nil {
+		t.Fatal(err)
+	}
+	token := k.Mail.Invites[0].Token
+	if err := k.Service.AcceptInvite(ctx, token, "short"); !errors.Is(err, accounts.ErrPasswordLength) {
+		t.Fatalf("a short password: %v", err)
+	}
+	k.Clock.Advance(values().InviteLifetime + time.Second)
+	if err := k.Service.AcceptInvite(ctx, token, "a-long-enough-password"); !errors.Is(err, accounts.ErrRefused) {
+		t.Fatalf("an expired invitation: %v", err)
+	}
+	if _, found, _ := k.Store.ByEmail(ctx, "late@example.invalid"); found {
+		t.Fatal("an expired invitation made an account")
 	}
 }

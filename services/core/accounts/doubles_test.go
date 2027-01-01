@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +38,7 @@ func values() accounts.Settings {
 		SessionLifetime:   8 * time.Hour,
 		ProofLifetime:     5 * time.Minute,
 		RecoveryLifetime:  30 * time.Minute,
+		InviteLifetime:    72 * time.Hour,
 		LockoutDuration:   15 * time.Minute,
 		LockoutThreshold:  3,
 		MinPasswordLength: 12,
@@ -69,10 +71,11 @@ func (Second) Verify(_ context.Context, _ string, code string, _ time.Time) (boo
 
 // Mail records what would be queued. Queued counts every message, decoys included; Sent holds the real ones. Fail makes every queue call fail.
 type Mail struct {
-	mu     sync.Mutex
-	Queued int
-	Sent   []Sent
-	Fail   error
+	mu      sync.Mutex
+	Queued  int
+	Sent    []Sent
+	Invites []Sent
+	Fail    error
 }
 
 // Sent is one real message the mailer was given.
@@ -99,13 +102,14 @@ type Store struct {
 	sessions map[string]accounts.SessionRecord
 	spent    map[string]bool
 	resets   map[string]accounts.ResetRecord
+	invites  map[string]accounts.InviteRecord
 	// FailReplace makes ReplacePassword fail without changing anything. PutResets counts every reset record stored, decoys included.
 	FailReplace error
 	PutResets   int
 }
 
 func newStore() *Store {
-	return &Store{Accounts: map[string]accounts.Account{}, failures: map[string][]time.Time{}, sessions: map[string]accounts.SessionRecord{}, spent: map[string]bool{}, resets: map[string]accounts.ResetRecord{}}
+	return &Store{Accounts: map[string]accounts.Account{}, failures: map[string][]time.Time{}, sessions: map[string]accounts.SessionRecord{}, spent: map[string]bool{}, resets: map[string]accounts.ResetRecord{}, invites: map[string]accounts.InviteRecord{}}
 }
 
 func (s *Store) ByEmail(_ context.Context, email string) (accounts.Account, bool, error) {
@@ -279,7 +283,7 @@ func build(keyID string) (*kit, error) {
 	hash, _ := k.Hasher.Hash(Password)
 	k.Store.Accounts[AccountID] = accounts.Account{ID: AccountID, WorkspaceID: Workspace, Email: Email, PasswordHash: hash, Roles: []accounts.Role{accounts.RoleOps, accounts.RoleApprover}, Verified: true, SecondFactorEnrolled: true}
 	svc, err := accounts.New(accounts.Deps{
-		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store,
+		Settings: values(), Clock: k.Clock, IDs: ids.New(k.Clock, nil), Accounts: k.Store, Failures: k.Store, Sessions: k.Store, Spent: k.Store, Resets: k.Store, Invites: k.Store,
 		Hasher: k.Hasher, Second: Second{}, Mailer: k.Mail, Signer: Signer{ID: keyID, key: priv}, ProofKeys: map[string]ed25519.PublicKey{keyID: k.Public},
 		MailFailed: func(id string) { k.MailFailed = append(k.MailFailed, id) },
 	})
@@ -288,4 +292,51 @@ func build(keyID string) (*kit, error) {
 	}
 	k.Service = svc
 	return k, nil
+}
+
+func (s *Store) Create(_ context.Context, a accounts.Account) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, o := range s.Accounts {
+		if strings.EqualFold(o.Email, a.Email) {
+			return errors.New("address in use")
+		}
+	}
+	s.Accounts[a.ID] = a
+	return nil
+}
+
+func (s *Store) Revoke(_ context.Context, sessionID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for h, r := range s.sessions {
+		if r.ID == sessionID {
+			r.Revoked = true
+			s.sessions[h] = r
+		}
+	}
+	return nil
+}
+
+func (s *Store) PutInvite(_ context.Context, r accounts.InviteRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.invites[r.TokenHash] = r
+	return nil
+}
+
+func (s *Store) TakeInvite(_ context.Context, tokenHash string) (accounts.InviteRecord, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.invites[tokenHash]
+	delete(s.invites, tokenHash)
+	return r, ok, nil
+}
+
+// Invites counts the messages the mailer was given for an invitation.
+func (m *Mail) QueueInvite(_ context.Context, msg accounts.InviteMessage) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Invites = append(m.Invites, Sent{msg.Email, msg.Token})
+	return nil
 }
