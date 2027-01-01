@@ -140,7 +140,7 @@ func push(t *testing.T, s *agentauth.Server, c agentauth.Client, r agentauth.Pus
 }
 
 func goodRequest() agentauth.PushedRequest {
-	return agentauth.PushedRequest{RedirectURI: "https://agent.example/oauth/callback", Scopes: []string{"orders:read"}, State: "st1", CodeChallenge: challenge("verifier-one-verifier-one-verifier-one-12"), CodeChallengeMethod: "S256", KeyThumbprint: "jkt-A"}
+	return agentauth.PushedRequest{RedirectURI: "https://agent.example/oauth/callback", Scopes: []string{"orders:read"}, State: "st1", CodeChallenge: challenge("verifier-one-verifier-one-verifier-one-verifier-12"), CodeChallengeMethod: "S256", KeyThumbprint: "jkt-A"}
 }
 
 func TestPARIsRequiredAndCheckedBeforeAnyPage(t *testing.T) { // E50: a blocked agent never reaches the enterprise's login
@@ -209,7 +209,7 @@ func TestACodeRedeemsOnceForTheRightAgentKeyAndVerifier(t *testing.T) { // E54
 	if err != nil {
 		t.Fatal(err)
 	}
-	good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}
+	good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}
 	wrongAgent := good
 	wrongAgent.ClientID = "https://other.example/agent.json"
 	if _, err := s.Redeem(code, wrongAgent, t0); !errors.Is(err, agentauth.ErrRefused) {
@@ -225,7 +225,7 @@ func TestTheRightRedemptionWorksOnceAndAReplayFails(t *testing.T) { // E54
 	s, ru := ready(t)
 	p, _ := s.Open(ru, "https://agent.example/agent.json", t0)
 	code, _ := s.IssueCode(p, "work.person:P1", t0)
-	good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}
+	good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}
 	g, err := s.Redeem(code, good, t0.Add(10*time.Second))
 	if err != nil || g.Person != "work.person:P1" || g.KeyThumbprint != "jkt-A" || len(g.Scopes) != 1 {
 		t.Fatalf("%v %+v", err, g)
@@ -246,12 +246,12 @@ func TestEveryOtherMismatchRefusesAndBurnsTheCode(t *testing.T) { // E54
 		s, ru := ready(t)
 		p, _ := s.Open(ru, "https://agent.example/agent.json", t0)
 		code, _ := s.IssueCode(p, "work.person:P1", t0)
-		r := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}
+		r := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}
 		mod(&r)
 		if _, err := s.Redeem(code, r, t0); !errors.Is(err, agentauth.ErrRefused) {
 			t.Fatalf("%s: %v", name, err)
 		}
-		good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}
+		good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}
 		if _, err := s.Redeem(code, good, t0); !errors.Is(err, agentauth.ErrRefused) {
 			t.Fatalf("%s: the code stayed usable after a bad attempt: %v", name, err)
 		}
@@ -262,7 +262,7 @@ func TestAnExpiredCodeIsRefused(t *testing.T) {
 	s, ru := ready(t)
 	p, _ := s.Open(ru, "https://agent.example/agent.json", t0)
 	code, _ := s.IssueCode(p, "work.person:P1", t0)
-	good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}
+	good := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}
 	if _, err := s.Redeem(code, good, t0.Add(2*time.Minute)); !errors.Is(err, agentauth.ErrRefused) {
 		t.Fatalf("%v", err)
 	}
@@ -286,11 +286,11 @@ func TestTwoAgentsTwoCodesNeverCross(t *testing.T) { // E57
 	pb, _ := s.Open(rub, b.ID, t0)
 	ca, _ := s.IssueCode(pa, "work.person:A", t0)
 	cb, _ := s.IssueCode(pb, "work.person:B", t0)
-	ga, err := s.Redeem(ca, agentauth.Redemption{ClientID: a.ID, RedirectURI: ra.RedirectURI, Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}, t0)
+	ga, err := s.Redeem(ca, agentauth.Redemption{ClientID: a.ID, RedirectURI: ra.RedirectURI, Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}, t0)
 	if err != nil || ga.Person != "work.person:A" {
 		t.Fatalf("%v %+v", err, ga)
 	}
-	if _, err := s.Redeem(cb, agentauth.Redemption{ClientID: a.ID, RedirectURI: ra.RedirectURI, Verifier: "verifier-one-verifier-one-verifier-one-12", KeyThumbprint: "jkt-A"}, t0); !errors.Is(err, agentauth.ErrRefused) {
+	if _, err := s.Redeem(cb, agentauth.Redemption{ClientID: a.ID, RedirectURI: ra.RedirectURI, Verifier: "verifier-one-verifier-one-verifier-one-verifier-12", KeyThumbprint: "jkt-A"}, t0); !errors.Is(err, agentauth.ErrRefused) {
 		t.Fatalf("agent A redeemed agent B's code: %v", err)
 	}
 }
@@ -325,5 +325,27 @@ func TestAKeyRotationSignedByTheOldKeyIsKeptAnyOtherIsBroken(t *testing.T) { // 
 	}
 	if got := agentauth.ClassifyKeyChange("jkt-A", "jkt-A", verified); got != agentauth.KeyUnchanged {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestAVerifierOutsideTheLengthTheStandardAllowsIsRefused(t *testing.T) { // RFC 7636: 43 to 128 characters
+	for _, v := range []string{"short", strings.Repeat("a", 129)} {
+		s, ru := ready(t)
+		p, _ := s.Open(ru, "https://agent.example/agent.json", t0)
+		code, _ := s.IssueCode(p, "work.person:P1", t0)
+		r := agentauth.Redemption{ClientID: "https://agent.example/agent.json", RedirectURI: "https://agent.example/oauth/callback", Verifier: v, KeyThumbprint: "jkt-A"}
+		if _, err := s.Redeem(code, r, t0); !errors.Is(err, agentauth.ErrRefused) {
+			t.Fatalf("%d characters: %v", len(v), err)
+		}
+	}
+}
+
+func TestAnAddressOnAnIPLiteralOrAPrivateNameIsRefusedEvenWhenEveryAddressMatches(t *testing.T) { // Poppy 1.0 section 3: never connect to a loopback, private or link-local address
+	for _, host := range []string{"127.0.0.1", "10.0.0.5", "169.254.1.1", "localhost", "[::1]", "printer.local"} {
+		id := "https://" + host + "/agent.json"
+		doc := strings.ReplaceAll(metadata, "agent.example", host)
+		if _, err := agentauth.CheckClientMetadata(id, []byte(doc)); err == nil {
+			t.Fatalf("%s accepted", host)
+		}
 	}
 }
