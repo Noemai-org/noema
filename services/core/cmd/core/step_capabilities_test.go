@@ -23,7 +23,7 @@ func noDeliverers() ([]string, error) { return nil, nil }
 
 // tierA records, through the control plane's own function, a SYNTHETIC tier A qualification of the connector command behind a governed write of the shipped pack. Without one the mode gate holds the write at SHADOW, whatever
 // the tenant set.
-func tierA(t *testing.T, adm *pgxpool.Pool, capability string) {
+func tierA(t *testing.T, adm *pgxpool.Pool, tenant, capability string) {
 	t.Helper()
 	descs, ok := decPack(t).DescriptorsV3()
 	if !ok {
@@ -35,7 +35,7 @@ func tierA(t *testing.T, adm *pgxpool.Pool, capability string) {
 		}
 		lag := int64(120)
 		signer, _ := rcvQualKeys(t)
-		raw, err := signer.Seal(contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: string(d.AdapterBinding.ConnectorRef), Command: string(d.AdapterBinding.Command), Tier: contracts.ConnectorQualificationRecordV1TierA,
+		raw, err := signer.Seal(deadline(t), tenant, contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: string(d.AdapterBinding.ConnectorRef), Command: string(d.AdapterBinding.Command), Tier: contracts.ConnectorQualificationRecordV1TierA,
 			QualifiedAt: contracts.CommonV1Timestamp(apiEpoch.Add(-time.Hour).UTC().Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp("2099-01-01T00:00:00Z"),
 			AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},
 			MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("c", 64))})

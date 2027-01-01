@@ -37,11 +37,14 @@ func writeBuildEnv(t *testing.T, withModes bool) envMap {
 		}
 	}
 	e := full()
-	e[EnvDSNDir], e[EnvKeyDir], e[EnvQualificationKeyDir] = filepath.Join(root, "dsn"), filepath.Join(root, "keys"), filepath.Join(root, "qual")
+	e[EnvDSNDir], e[EnvKeyDir], e[EnvQualificationKeyDir], e[EnvQualificationPublicKeyDir] = filepath.Join(root, "dsn"), filepath.Join(root, "keys"), filepath.Join(root, "qual"), filepath.Join(root, "qualpub")
+	if err := os.MkdirAll(filepath.Join(root, "qualpub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(filepath.Join(root, "dsn", "ten_aa"), "postgres://synthetic:synthetic@127.0.0.1:1/synthetic", 0o400) // a pool connects lazily: nothing listens here
 	secret := strings.Repeat("ab", 32)
 	write(filepath.Join(root, "keys", "admin.ed25519.1.key"), secret, 0o400)
-	write(filepath.Join(root, "qual", "qualification.hmac.1.key"), strings.Repeat("cd", 32), 0o400)
+	write(filepath.Join(root, "qual", "qualification.ed25519.1.key"), strings.Repeat("cd", 32), 0o400) // a SYNTHETIC Ed25519 seed of the identity `qualification` (A2010); ops publishes its public half into qualpub
 	ca, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)

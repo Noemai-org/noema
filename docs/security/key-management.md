@@ -6,7 +6,7 @@ Date: 2026-12-22 · Status: as-built for SEC-20 (P2 slice 2). Derived and non-no
 
 Trust signs Decision Grants, confirmation requests and Decision Records with **Ed25519**, under key IDs `trust.ed25519.<N>`. Execution and Outcome hold **Trust's public keys only** and verify. There is no HMAC signing and no live HMAC verification anywhere in the grant path (the old `grant.hmac.N` keys, `NOEMA_GRANT_KEY_DIR` and `grants.Keys` are removed). Old HMAC-signed material verifies read-only for replay and audit through `platform/sigverify` (`PurposeReplay`) and never to authorise or dispatch.
 
-It does not cover the other signing identities: `core-execution` (receipts), `core-outcome` (verdicts), `core-trust`, `core-edge`, `core-workflows`, `core-evidence`, `core-explainer` and `admin` (Record events; migration 0013 verifies them in the database, which is unchanged by SEC-20). The connector qualification record is signed with its own HMAC ring (`qualsig`, A1024); SEC-20 does not touch it (open question for the Founder in `status/SEC-20.md`).
+It does not cover the other signing identities: `core-execution` (receipts), `core-outcome` (verdicts), `core-trust`, `core-edge`, `core-workflows`, `core-evidence`, `core-explainer` and `admin` (Record events; migration 0013 verifies them in the database, which is unchanged by SEC-20). The connector qualification record is signed with Ed25519 by its own identity, `qualification` (A2010): see "The connector qualification signer" below. SEC-20 did not touch it.
 
 ## The honest limit
 
@@ -74,10 +74,30 @@ Date: 2026-12-24 · as-built for SEC-21-1 to SEC-21-3.
 | Execution | `core-execution.ed25519.<N>` | receipts (`noema/receipt/v1`) and its own Record events | `cmd/core` (`signing.LoadRing`) | `sigverify` kind `ReceiptV1`; the database (migration 0013, unchanged) |
 | Outcome | `core-outcome.ed25519.<N>` | verdicts (`noema/outcome-verdict/v1`) and its own Record events | `cmd/core` | `sigverify` kind `OutcomeVerdictV1` |
 | Each Record emitter | `<emitter>.ed25519.<N>` (`core-trust`, `core-edge`, `core-workflows`, `core-evidence`, `core-explainer`, `admin`) | its own Record events (`RecordEventV1`; major 6 is `RecordEventV6`, A1680) | `cmd/core`, `cmd/ops` | `record/verify` (the key belongs to the emitter that wrote the event) and the database |
+| Connector qualification (`cmd/ops`) | `qualification.ed25519.<N>` (was `qualification.hmac.<N>`, HMAC; the old ring is read-only) | connector qualification records (`noema/connector-qualification/v2`, `signing.QualificationTag`), only the identity `qualification` | `cmd/ops` (`signing.LoadRing`, then `qualsig/sign`) | `qualsig` over `sigverify` kind `ConnectorQualificationV2` with public keys only; in replay, kind `ConnectorQualificationV1` for old HMAC records; no database check (migration 0050 ties columns, 0013 is unchanged) |
 
 All of them sign through one interface, `platform/signer.Signer` (`grants.Signer` is that interface). `execution/signing.SignWith` is the one signing path for a ring's key and for a key service: it requires a key ID `<identity>.ed25519.<N>`, the Ed25519 algorithm, an identity that owns the kind (a receipt is `core-execution`'s, a verdict `core-outcome`'s; any emitter signs its own Record event) and a 128-character lower-case hex value back. A signer that errors, is wrong or returns anything else signs nothing, so there is no receipt, verdict or Record event. Each power opens only its own private key: no package outside `cmd/` calls `signing.LoadRing` (lint rule `signing-ring-load`, `execution/signing/ring_load_boundary_test.go`), and an identity cannot sign another's kind even if its ring is handed over (`cmd/core/own_key_only_test.go`).
 
 The key IDs keep the `core-` identities that the signing keys already carry in `signing_key` (migration 0013) and in every stored Record event; renaming them to `execution.ed25519.<N>` would orphan every stored signature. Recorded as a CONFLICT in `status/SEC-21.md`.
+
+## The connector qualification signer (SEC-21 qualsig, A2010)
+
+Date: 2026-12-25 · as-built. A connector qualification record (the tier of a connector command) is signed with **Ed25519**, key IDs `qualification.ed25519.<N>`. The ring already followed the `<identity>.<algorithm>.<N>` convention (`qualification.hmac.<N>`), so the new IDs follow it too and no stored name is orphaned (A2011 keeps the `core-` names for Record events and receipts; it does not apply to this ring).
+
+| What | Where | Who may read it |
+|---|---|---|
+| Private seeds | `NOEMA_QUALIFICATION_KEY_DIR`: `qualification.ed25519.<N>.key`, 64 lower-case hex, mode 0400, regular file, owned by the ops user | the ops process only (`cmd/ops` calls `signing.LoadRing`; `qualsig/sign` is importable only from `cmd/ops`; the core refuses to start if it is given this setting) |
+| Active public keys | `NOEMA_QUALIFICATION_PUBLIC_KEY_DIR`: `qualification.ed25519.<N>.pub`, 64 hex, not writable by group or world | the core (`qualsig` through `platform/sigverify/keydir`) |
+| Archive of retired and revoked public keys | `NOEMA_QUALIFICATION_PUBLIC_KEY_DIR/archive.jsonl`, the format of Trust's archive above | the same; replay and audit |
+| The overlap | `NOEMA_QUALIFICATION_KEY_MAX_ACTIVE`, both processes, no default | the composition |
+
+The signed bytes name the tenant (`tenant_id` is signed, not stored), so a record sealed for one tenant verifies for no other. Only the identity `qualification` signs the kind; its key signs nothing else. An old HMAC-signed record (`qualification.hmac.<N>`) is verified only in the read-only replay path and authorises nothing; the live core treats it as no qualification, so the command is tier C until the kit's record is posted again (`qualified_at` later than the old row's; the table is insert-only).
+
+**Rotation** (each step safe to stop after): (1) make a seed (`python3 -c 'import secrets; print(secrets.token_hex(32))'`, never printed or logged), write it as `qualification.ed25519.<N+1>.key`, mode 0400, in the ops signing directory, and its public half as `qualification.ed25519.<N+1>.pub` in the core's public directory; set `NOEMA_QUALIFICATION_KEY_MAX_ACTIVE=2` for both; (2) restart the core, then the ops process (the core must see the new public key before ops signs with it); the newest key signs; (3) re-post records you want under the new key (a record under the old key stays valid until the old key retires); (4) append the old key to `archive.jsonl` as `RETIRED` and delete its `.key`; the overlap goes back to 1. A record under a retired key authorises nothing and replays.
+
+**Revocation or compromise:** a key that may have been misused is appended to the archive as `REVOKED` with `compromised_since`; every record under it authorises nothing at once and the commands are tier C until they are posted again under a new key. Engage the kill switch first if a record may have raised a tier it should not have; list the rows signed under the key (`sig.key_id` is in the stored bytes) and re-qualify each from a fresh kit run. Never reuse a seed or a key ID.
+
+**The drill:** `go test -race ./execution/connector/qualsig -run TestTheRotationDrillRejectsNoValidQualificationAndAcceptsNoForgery -v` runs the four states (two keys active in the overlap; older retired, authorise; older retired, replay; older revoked) over 20 records, half of them forged by another key: 0 valid records rejected, 0 forged or not-allowed records accepted.
 
 ## A managed key service (SEC-24, as built; no provider is chosen)
 
@@ -97,4 +117,3 @@ Date: 2026-12-24 · All values SYNTHETIC. Built and tested against an in-process
 
 - Whether `KEY_ROTATED` is to be written for `trust.ed25519.<N>` and how (a `KeyRegistry` over the public directory satisfies `keyannounce.KeyRegistry`; no caller wires the announcer today). No event kind was invented.
 - Whether the in-database verification of migration 0013 stays (SoT §47.4: a Founder question, recorded as a CONFLICT by the Integration Owner). Grants and Decision Records are not verified in the database.
-- The connector qualification HMAC ring (`qualsig`) is outside this change.

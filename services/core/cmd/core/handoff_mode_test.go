@@ -104,7 +104,7 @@ func TestA1891AMatterAboutNoCapabilityFollowsTheTenantsMode(t *testing.T) {
 		t.Run(write, func(t *testing.T) {
 			w := newEndWorld(t)
 			setHandoff(t, w.adm, w.rec, endTenant, endCorrelation, 0, toConsole)
-			tierA(t, w.adm, r4Governed(t))
+			tierA(t, w.adm, endTenant, r4Governed(t))
 			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, r4Governed(t), write); err != nil {
 				t.Fatal(err)
 			}

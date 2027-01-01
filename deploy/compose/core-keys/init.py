@@ -5,7 +5,12 @@ is a value of 64 lower-case hexadecimal characters with at most one trailing new
 step runs once, as root, in a container with no network: for each `<secret name>=<absolute path>` of CORE_KEYS_FILES it reads the file secret from CORE_KEYS_SRC, writes the value to the path at mode
 0400 owned by CORE_KEYS_UID:CORE_KEYS_GID (the core's user, never root), and checks the file by reading it as that user. Every value is checked before anything is written; the values must be
 different from one another; a directory that holds anything but the files this step writes is refused (the loader reads every key file in its directory). Any problem exits non-zero and leaves no
-file behind. It prints only file names, never a value. SYNTHETIC local values."""
+file behind. It prints only file names, never a value. SYNTHETIC local values.
+
+CORE_KEYS_OWN_DIRS (optional, A2010): space-separated absolute directories this step gives to the target user at mode 0755, the way grant-keys-init does GRANT_PUBLIC_OUT. A named volume is created
+owned by root, so the non-root process that publishes public keys into one (the ops process, the qualification keys) cannot write there until it is given the directory. Only the directory
+changes owner; nothing is written into it, no file in it is touched, and no private key goes there. Each must be an existing real directory (no link, not `/`, no `..`, listed once, never a directory
+of a key file); any problem is refused before a key is written."""
 import os
 import re
 import stat
@@ -61,6 +66,18 @@ def read_as(path: str, uid: int, gid: int) -> bytes | None:
     return data if os.waitstatus_to_exitcode(status) == 0 else None
 
 
+def own_dirs(key_dirs: set[str]) -> list[str]:
+    found: list[str] = []
+    for path in os.environ.get("CORE_KEYS_OWN_DIRS", "").split():
+        parts = path.split("/")
+        if not path.startswith("/") or path == "/" or path.endswith("/") or ".." in parts or "" in parts[1:] or path in found or path in key_dirs:
+            fail("an entry of CORE_KEYS_OWN_DIRS is not a distinct absolute directory outside the key directories")
+        if os.path.islink(path) or not os.path.isdir(path):
+            fail("an entry of CORE_KEYS_OWN_DIRS is not an existing directory")
+        found.append(path)
+    return found
+
+
 def spec() -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for item in os.environ.get("CORE_KEYS_FILES", "").split():
@@ -90,6 +107,7 @@ def main() -> None:
     expected: dict[str, set[str]] = {}
     for _, path in files:
         expected.setdefault(os.path.dirname(path), set()).add(os.path.basename(path))
+    owned = own_dirs(set(expected))
     for directory, names in expected.items():
         try:
             entries = os.listdir(directory)
@@ -119,6 +137,10 @@ def main() -> None:
         if read_as(path, uid, gid) != values[name] + b"\n":
             fail(f"{os.path.basename(path)} cannot be read as user {uid}")
         print(f"core-keys-init: {os.path.basename(path)} written, mode 0400, owner {uid}, readable by that user")
+    for directory in owned:
+        os.chown(directory, uid, gid)
+        os.chmod(directory, 0o755)
+        print(f"core-keys-init: the directory {os.path.basename(directory)} is owned by {uid}, mode 0755")
 
 
 if __name__ == "__main__":

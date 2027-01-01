@@ -6,6 +6,7 @@ package outcomee2e_test
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -422,19 +423,21 @@ func provision(t testing.TB, operator, exec *pgxpool.Pool, step controller.PlanS
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "qualification.hmac.1.key"), []byte(strings.Repeat("b2", 32)+"\n"), 0o400); err != nil {
+	qring := sigtest.NewRing(t, "outcome-e2e-qualification", "qualification.ed25519.1") // SYNTHETIC Ed25519 key of the identity `qualification` (A2010); the HMAC ring it replaces is gone
+	// The crash matrix's child process loads the verifying key from this directory (qualsig.Load): the public key of the ring, as the keydir format names it (`qualification.ed25519.<N>.pub`, 64 hex).
+	if err := os.WriteFile(filepath.Join(dir, "qualification.ed25519.1.pub"), []byte(hex.EncodeToString(qring.Public("qualification.ed25519.1"))+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	signer, err := sign.Load(dir, 1)
+	signer, err := sign.New(qring, qring.Public("qualification.ed25519.1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	verify, err := qualsig.Load(dir, 1)
+	verify, err := qualsig.NewVerifier(qring.Registry(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	lag, now := int64(120), wallNow().UTC()
-	sealed, err := signer.Seal(contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: step.ConnectorRef, Command: step.ConnectorCommand, Tier: contracts.ConnectorQualificationRecordV1TierA,
+	sealed, err := signer.Seal(ctx, tenant, contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: step.ConnectorRef, Command: step.ConnectorCommand, Tier: contracts.ConnectorQualificationRecordV1TierA,
 		QualifiedAt: contracts.CommonV1Timestamp(now.Add(-2 * clockLag).Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp(now.Add(2 * clockLag).Format(time.RFC3339)),
 		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},
 		MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("c", 64))})

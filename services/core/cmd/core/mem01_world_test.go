@@ -114,7 +114,7 @@ func memEnv(t *testing.T, trustKeys string, tg *rcvTarget) Env {
 		EnvReadTimeoutMS: "10000", EnvCurrenciesFile: ccCurrencies(),
 		EnvTrustDBTimeout: "10000", EnvTrustReconcileTimeout: "10000", EnvPayloadMaxBytes: "1048576", EnvPlanTextMaxBytes: "256",
 		"NOEMA_TRUST_GRANT_LIFETIME_MS": "600000", "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000", "NOEMA_TRUST_TX_TIMEOUT_MS": "10000", EnvTrustKeyDir: trustKeys, EnvTrustKeyMaxActive: "1",
-		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
+		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvPublicKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
 	}
 	governedTargetsOf(t, e)
@@ -160,7 +160,7 @@ func newMemWorld(t *testing.T) *memWorld {
 
 	adminLogin := testpg.EmitterLogin(t, admin, dsn, memTenant, "admin")
 	governedModes(t, adminLogin, packCapabilities(t)...)
-	tierA(t, adminLogin, memCapability())
+	tierA(t, adminLogin, memTenant, memCapability())
 	trustKeys, trustRing := memTrustRing(t, admin)
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)

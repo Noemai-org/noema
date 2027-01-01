@@ -270,6 +270,9 @@ const (
 	GrantLabelV2             = "noema/decision-grant/v2"
 	IntentObjectLabelV4      = "noema/intent-object/v4"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
+	// ConnectorQualificationLabel is the label of the OLD HMAC form of a connector qualification record's signature (A1024). It is verified read-only, for replay and audit, and signs nothing: the
+	// Ed25519 form has its own tag (execution/signing.QualificationTag, A2010).
+	ConnectorQualificationLabel = "noema/connector-qualification/v1"
 	// ConfirmationApprovalLabel is the label of an approval's evidence in CONFIRMATION_RECEIVED (TRU-15; record-event.v4 minor 4.14, ConfirmationApproval).
 	ConfirmationApprovalLabel = "noema/confirmation-approval/v1"
 	// DecisionRecordLabelV2 and DecisionRecordLabelV3 are the labels of a Decision Record's signature (rulings A5, A13, A942, A889). The signed bytes are the label, a 0x00 byte and the JCS

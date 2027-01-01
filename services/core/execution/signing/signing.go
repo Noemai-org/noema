@@ -37,6 +37,9 @@ const (
 	RecordEventTag    Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
+	// QualificationTag is the label of a connector qualification record's Ed25519 signature (A2010): its own tag, signed by the identity `qualification` alone. The HMAC form it replaces used the label
+	// noema/connector-qualification/v1 (platform/crypto.ConnectorQualificationLabel), which only the read-only replay path still verifies.
+	QualificationTag Tag = "noema/connector-qualification/v2\n"
 	// AnchorCorrectionTag is the label of a correction anchor (REC-07, A2241; ruling A2243): core-record signs it, so a signature over a correction can never be replayed as an event, a receipt or a verdict (D6).
 	AnchorCorrectionTag Tag = "noema/anchor-correction/v1\n"
 
@@ -47,7 +50,7 @@ const (
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag || t == QualificationTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
@@ -312,6 +315,43 @@ func (r *Ring) sign(ctx context.Context, tag Tag, canon []byte) (Signed, error) 
 	return signCanon(ctx, ringSigner{r.Newest()}, tag, canon)
 }
 
+// tagSigner is the platform/signer.Signer of a ring's newest key, BOUND to one tag (A2390b): it signs a message only if the message begins with that tag, so it cannot sign another kind of document, a raw
+// message or a Record event, whatever a caller passes it. Only Ring.SignerFor builds one, and only for the identity that owns the tag. It holds the key as the unexported ringSigner does and prints none.
+type tagSigner struct {
+	ringSigner
+	tag Tag
+}
+
+// Sign signs msg under the newest key if, and only if, msg begins with the signer's tag and carries more than the tag; any other message, an empty one included, is refused and gives no signature.
+func (t tagSigner) Sign(ctx context.Context, msg []byte) (string, error) {
+	if !bytes.HasPrefix(msg, []byte(t.tag)) || len(msg) == len(t.tag) {
+		return "", errors.New(errPrefix + "the signer is bound to another tag: no signature")
+	}
+	return t.ringSigner.Sign(ctx, msg)
+}
+
+func (t tagSigner) redacted() string {
+	return "signing.tagSigner{" + t.k.ID() + ", key material redacted}"
+}
+
+// Format, String and GoString print no key material.
+func (t tagSigner) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, t.redacted()) }
+func (t tagSigner) String() string             { return t.redacted() }
+func (t tagSigner) GoString() string           { return t.redacted() }
+
+// SignerFor returns the signer of the ring's newest key bound to tag (A2390b). It is for the one caller that needs a platform/signer.Signer of a key it may not hold (the key-hiding Key is not one): it is
+// refused for an unknown tag, for a tag no identity owns (a Record event is signed by the emitter's own ring) and for a ring whose identity does not own the tag.
+func (r *Ring) SignerFor(tag Tag) (signer.Signer, error) {
+	if !tag.known() {
+		return nil, errors.New(errPrefix + "unknown domain tag")
+	}
+	k := r.Newest()
+	if owner, owned := tagOwners[tag]; !owned || k.identity != owner {
+		return nil, errors.New(errPrefix + "the ring's identity does not own this kind of document")
+	}
+	return tagSigner{ringSigner: ringSigner{k}, tag: tag}, nil
+}
+
 // SignWith signs a document under the key of any Signer: a ring (through its unexported signer) and a key service sign through this one path (SEC-21-2). The message is the tag followed by the RFC 8785
 // bytes of the document (D6). The Signer's key ID must be <identity>.ed25519.<N> and its algorithm Ed25519, the identity must own the tag (a receipt is core-execution's, a verdict is core-outcome's; a
 // Record event may be signed by any emitter's own key), and what the Signer returns must be 128 lower-case hex characters. Anything else is an error and no signature: a key service that is down gives
@@ -337,7 +377,7 @@ func SignJCSWith(ctx context.Context, s signer.Signer, tag Tag, jcs []byte) (Sig
 
 // tagOwners names the one identity that signs a kind. A tag with no entry (a Record event) is signed by any emitter's own key: that is by design (each emitter signs its own events), so the rule
 // that the signer is the event's emitter is NOT enforced here. It rests on record/verify (K1, identity equals emitter) and on the database's in-database check of the append (EL P3 on noema#1691).
-var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome", ReceiptDigestTag: "core-execution", OutcomeVerdictDigestTag: "core-outcome"}
+var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome", QualificationTag: "qualification", ReceiptDigestTag: "core-execution", OutcomeVerdictDigestTag: "core-outcome"}
 
 func signCanon(ctx context.Context, s signer.Signer, tag Tag, canon []byte) (Signed, error) {
 	if err := ctx.Err(); err != nil {

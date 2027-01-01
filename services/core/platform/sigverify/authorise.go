@@ -5,6 +5,9 @@ import "errors"
 // IdentityTrust is the signing identity of grants, confirmation requests and Decision Records: their keys are trust.ed25519.<N> (SoT §47.4).
 const IdentityTrust = "trust"
 
+// IdentityQualification is the signing identity of connector qualification records: their keys are qualification.ed25519.<N> (A2010). Only this identity signs the kind.
+const IdentityQualification = "qualification"
+
 // ErrIdentity is returned when a key of one identity signs a kind that belongs to another: only Trust signs grants, confirmation requests and Decision Records (SoT §47.4).
 var ErrIdentity = errors.New("sigverify: the key's identity may not sign this kind")
 

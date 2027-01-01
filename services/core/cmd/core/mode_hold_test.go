@@ -48,7 +48,7 @@ func (w *endWorld) decidedIn(t *testing.T, handoffRef string) (mode string) {
 
 func TestA2121AStoredGovernedWithNoDestinationRunsInAssistedAndTheRecordSaysSoOnce(t *testing.T) {
 	w := newEndWorld(t)
-	tierA(t, w.adm, r4Governed(t))
+	tierA(t, w.adm, endTenant, r4Governed(t))
 	if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_synthetic_1', now())`, r4Governed(t)); err != nil {
 		t.Fatal(err)
 	}
