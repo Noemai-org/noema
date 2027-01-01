@@ -248,6 +248,7 @@ jobs:
           python3 -I tools/ci/test_g1_record_access.py
           python3 -I tools/ci/test_g3_scanners.py
           python3 -I tools/ci/test_reduce_compile_recordings_workflow.py
+          python3 -I tools/ci/test_seed_fingerprint.py
       # A2323 (noema#1921): the G3 scanner steps are shown red with the fault each one targets planted in a throwaway repository, and green without it, against the real pinned gitleaks. Never skipped: without GITLEAKS the secret tests error.
       - name: G3 scanner steps fail on their planted faults (A2323)
         if: github.event.action != 'edited'
