@@ -6,56 +6,56 @@ import (
 	"unicode/utf8"
 )
 
-// RequestRecovery starts a password recovery. The reply is the same for an address that has an account and one that has not, and the work the caller can see is the
-// same. A link is made and sent only for a verified account. A failure to store or send it is reported through MailFailed and never to the caller.
+// RequestRecovery starts a password recovery. The reply is the same for an address that has an account and one that has not, and so is the work: every request stores one
+// reset record and queues one message, and for an address with no verified account both are decoys that can never be used and are never sent. The mailer only queues, so the
+// mail service's speed does not show. A failure to store or queue is reported through MailFailed and never to the caller.
 func (s *Service) RequestRecovery(ctx context.Context, email string) (RecoveryReply, error) {
+	if email == "" || utf8.RuneCountInString(email) > s.d.Settings.MaxEmailLength {
+		return RecoveryReply{}, nil
+	}
 	acc, found, err := s.d.Accounts.ByEmail(ctx, email)
 	if err != nil {
 		return RecoveryReply{}, fmt.Errorf("accounts: read: %w", err)
 	}
-	if !found || !acc.Verified {
-		return RecoveryReply{}, nil
-	}
+	real := found && acc.Verified
 	token, err := s.token()
 	if err != nil {
 		return RecoveryReply{}, err
 	}
-	rec := ResetRecord{TokenHash: hashToken(token), AccountID: acc.ID, ExpiresAt: s.d.Clock.Now().Add(s.d.Settings.RecoveryLifetime)}
+	accountID, to := "", ""
+	if real {
+		accountID, to = acc.ID, acc.Email
+	}
+	rec := ResetRecord{TokenHash: hashToken(token), AccountID: accountID, ExpiresAt: s.d.Clock.Now().Add(s.d.Settings.RecoveryLifetime)}
 	if err := s.d.Resets.PutReset(ctx, rec); err != nil {
-		s.d.MailFailed(acc.ID)
+		s.d.MailFailed(accountID)
 		return RecoveryReply{}, nil
 	}
-	if err := s.d.Mailer.SendRecovery(ctx, acc.Email, token); err != nil {
-		s.d.MailFailed(acc.ID)
+	if err := s.d.Mailer.Queue(ctx, RecoveryMessage{Email: to, Token: token, Decoy: !real}); err != nil {
+		s.d.MailFailed(accountID)
 	}
 	return RecoveryReply{}, nil
 }
 
-// CompleteRecovery sets a new password with a recovery link. The link is single use and expires; a password that is too short is refused before the link is used. A
-// successful recovery ends every session of the account, clears its failed attempts and nothing else is kept.
+// CompleteRecovery sets a new password with a recovery link. The link is single use and expires; a password outside the length limits is refused before the link is used. The
+// new password, the end of every session and the reset of the failed attempts are one transaction, so a failure changes nothing.
 func (s *Service) CompleteRecovery(ctx context.Context, token, newPassword string) error {
-	if utf8.RuneCountInString(newPassword) < s.d.Settings.MinPasswordLength {
-		return ErrWeakPassword
+	if n := utf8.RuneCountInString(newPassword); n < s.d.Settings.MinPasswordLength || n > s.d.Settings.MaxPasswordLength {
+		return ErrPasswordLength
 	}
 	rec, found, err := s.d.Resets.TakeReset(ctx, hashToken(token))
 	if err != nil {
 		return fmt.Errorf("accounts: reset: %w", err)
 	}
-	if !found || !s.d.Clock.Now().Before(rec.ExpiresAt) {
+	if !found || rec.AccountID == "" || !s.d.Clock.Now().Before(rec.ExpiresAt) {
 		return ErrRefused
 	}
 	hash, err := s.d.Hasher.Hash(newPassword)
 	if err != nil {
 		return fmt.Errorf("accounts: hasher: %w", err)
 	}
-	if err := s.d.Accounts.SetPasswordHash(ctx, rec.AccountID, hash); err != nil {
+	if err := s.d.Accounts.ReplacePassword(ctx, rec.AccountID, hash); err != nil {
 		return fmt.Errorf("accounts: password: %w", err)
-	}
-	if err := s.d.Sessions.RevokeAll(ctx, rec.AccountID); err != nil {
-		return fmt.Errorf("accounts: sessions: %w", err)
-	}
-	if err := s.d.Failures.Clear(ctx, rec.AccountID); err != nil {
-		return fmt.Errorf("accounts: failures: %w", err)
 	}
 	return nil
 }

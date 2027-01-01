@@ -60,6 +60,14 @@ type ResetRecord struct {
 	ExpiresAt time.Time
 }
 
+// RecoveryMessage is one recovery link handed to the mailer. A decoy is made for an address that has no verified account, so that the caller's request does the same
+// work either way; the mailer's worker drops a decoy and never sends it.
+type RecoveryMessage struct {
+	Email string
+	Token string
+	Decoy bool
+}
+
 // RecoveryReply is the one reply to a recovery request, the same for an address that has an account and one that has not. It carries nothing; the words are in the
 // website's copy file.
 type RecoveryReply struct{}
@@ -68,6 +76,6 @@ var (
 	// ErrRefused is the one answer for sign-in, session and proof refusals. It never says which check failed, so it never says whether an address, an account or a
 	// session exists (design 6).
 	ErrRefused = errors.New("accounts: refused")
-	// ErrWeakPassword is a new password shorter than MinPasswordLength. The link is not used up.
-	ErrWeakPassword = errors.New("accounts: password is too short")
+	// ErrPasswordLength is a new password shorter than MinPasswordLength or longer than MaxPasswordLength. The recovery link is not used up.
+	ErrPasswordLength = errors.New("accounts: password length is not allowed")
 )

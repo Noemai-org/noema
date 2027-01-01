@@ -14,11 +14,11 @@ The accounts service of the enterprise's own team: sign-in, sessions bound to on
 
 ## What is done
 
-- `Settings`: six Founder values, all required, none with a default (`Validate` refuses the zero value).
+- `Settings`: eight Founder values, all required, none with a default (`Validate` refuses the zero value).
 - `SignIn`, `Session`: a session bound to one origin (E18); one answer, `ErrRefused`, for an unknown address, a wrong password, a locked account, a missing second factor, another origin, an ended session and an unknown token; the same password work is done whether or not the account exists.
 - `FreshSignIn`, `VerifyProof`: a proof bound to one session, one origin and one action hash, signed under `accounts.ed25519.N`, single use (E24). `New` refuses any signer that is not an accounts identity, so Trust's key can never sign one.
-- `RequestRecovery`, `CompleteRecovery`: one reply for found and not found; a single-use, expiring link; a short password refused before the link is used; every session ended on success.
-- Ports: `AccountStore`, `FailureStore`, `SessionStore`, `SpentStore`, `ResetStore`, `PasswordHasher`, `SecondFactor`, `Mailer`, and `signer.Signer`. `accountstest` holds in-memory doubles for tests only.
+- `RequestRecovery`, `CompleteRecovery`: one reply for found and not found, and the same work: every request stores one reset record and queues one message (a decoy for an unknown or unverified address, never sent). A single-use, expiring link; a password outside the length limits is refused before the link is used; the new password, the end of every session and the reset of the failures are one transaction (`ReplacePassword`). A proof is also checked against its session, so it does not outlive it.
+- Ports: `AccountStore`, `FailureStore`, `SessionStore`, `SpentStore`, `ResetStore`, `PasswordHasher`, `SecondFactor`, `Mailer` (it only queues), and `signer.Signer`. The in-memory doubles are in `doubles_test.go`, a test file, so no production package can import them and none builds the simulated clock (TEN-05).
 - `boundary_test.go`: the package imports no power, and no power imports it.
 
 ## What is not done
@@ -27,7 +27,7 @@ The accounts service of the enterprise's own team: sign-in, sessions bound to on
 - HTTP routes, cookies, CSRF and per-route rate limits; wire error codes (no code of `errors.v1.json` fits yet; adding one is a contract change).
 - A password library and a second-factor library (OD-P-363; argon2id from `golang.org/x/crypto` is the recommendation, to be proposed in an [OPEN] entry with a vulnerability scan), a mail tool and the key file backend of the signer.
 - Trust-side acceptance of a proof: none exists and none may ship until the Steward records the signing identity `accounts.ed25519.N`.
-- A recovery request does a little more work for an existing account (it stores a link and sends mail) than for an unknown address. The routes slice must send the mail after replying, so the timing is the same.
+- Timing: the service does the same port calls for a known and an unknown address. The store's own latency for a hit and a miss on `ByEmail` is the store's to keep equal (the Postgres slice). A link is used up when taken; if the password write then fails the person asks again.
 
 ## Blockers and constraints
 

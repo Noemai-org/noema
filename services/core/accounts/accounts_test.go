@@ -349,7 +349,7 @@ func TestOverLongInputsAreRefusedBeforeAnyWork(t *testing.T) {
 		return string(b)
 	}
 	v := values()
-	if _, err := k.Service.SignIn(ctx, accounts.SignInRequest{Email: accountstestEmail(), Password: long(v.MaxPasswordLength + 1), Code: SecondCode, Origin: accounts.OriginConsole}); !errors.Is(err, accounts.ErrRefused) {
+	if _, err := k.Service.SignIn(ctx, accounts.SignInRequest{Email: Email, Password: long(v.MaxPasswordLength + 1), Code: SecondCode, Origin: accounts.OriginConsole}); !errors.Is(err, accounts.ErrRefused) {
 		t.Fatalf("long password: %v", err)
 	}
 	if _, err := k.Service.SignIn(ctx, accounts.SignInRequest{Email: long(v.MaxEmailLength+1) + "@example.invalid", Password: Password, Code: SecondCode, Origin: accounts.OriginConsole}); !errors.Is(err, accounts.ErrRefused) {
@@ -371,8 +371,6 @@ func TestOverLongInputsAreRefusedBeforeAnyWork(t *testing.T) {
 		t.Fatalf("the link must survive a refused password: %v", err)
 	}
 }
-
-func accountstestEmail() string { return Email }
 
 // REQ-ACC-001: the new password, the end of every session and the reset of the failures happen in one step; if it fails nothing changes.
 func TestRecoveryIsAtomic(t *testing.T) {

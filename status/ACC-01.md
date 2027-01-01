@@ -41,7 +41,7 @@ Overlap check (3b): open PRs touching `contracts/schemas/` were not listed one b
 
 ## Session 2026-12-31 (second) · WEB · slice 2, the accounts package
 ## Session summary
-- What changed: `services/core/accounts/` (settings, types, ports, sign-in, sessions, fresh-sign-in proof, recovery, README, boundary test), `accountstest` doubles, the CODEOWNERS line. Stacked on [noema#2085](https://github.com/Noemai-org/noema/pull/2085).
+- What changed: `services/core/accounts/` (settings, types, ports, sign-in, sessions, fresh-sign-in proof, recovery, README, boundary test), the doubles (now in `doubles_test.go`), the CODEOWNERS line. Stacked on [noema#2085](https://github.com/Noemai-org/noema/pull/2085).
 - Why: design v3.2 sections 6 and 12B; slice order of the Founder's message of 31 Dec 2026.
 - Risks, and how they are contained: the stores are specified atomic but only tested in memory (a real store and its migration are the next slice); no Trust code accepts a proof (needs the Steward's decision entry for `accounts.ed25519.N`).
 - Tests added (REQ-ACC-001, REQ-ACC-002, INV-12, E18, E24, BD-05): settings, sign-in shape, same answer and same work for unknown and wrong, lockout and its end, second factor, origin binding and expiry, proof issue, signature over label and canonical body, nine proof refusals, key-identity refusal, recovery (reply, single use, expiry, sessions ended, mail failure hidden, unverified account), and two import-boundary tests.
@@ -57,7 +57,7 @@ Overlap check (3b): open PRs touching `contracts/schemas/` were not listed one b
 - `go vet`, `gofmt`, `go test -race ./accounts/...` and `python3 -I tools/lint/run.py` pass locally. gitleaks not run.
 
 ## Founder values proposed (AGENT-16): one table, no default in code
-Every value below is a proposal with no external source. `accountstest.Values` uses them only as test inputs.
+Every value below is a proposal with no external source. `values()` in `doubles_test.go` uses them only as test inputs.
 
 | Setting | Proposed | Why |
 |---|---|---|
@@ -67,6 +67,8 @@ Every value below is a proposal with no external source. `accountstest.Values` u
 | `LockoutThreshold` | 5 failures | one account, counted in the window below |
 | `LockoutDuration` | 15 minutes | the window in which failures count and the time a locked account stays locked |
 | `MinPasswordLength` | 12 characters | a length rule only, no composition rules |
+| `MaxPasswordLength` | 128 characters | only a bound on the work a hash does; no external source |
+| `MaxEmailLength` | 254 characters | only a bound on a lookup; no external source |
 | Sign-in rate limit (routes slice) | 10 attempts per minute per address and per source | a limit the routes enforce; not in this package |
 | Second-factor code lifetime (when the library is chosen) | set by the library's standard | no value proposed until a library is |
 
@@ -75,3 +77,10 @@ Every value below is a proposal with no external source. `accountstest.Values` u
 - Open questions (Founder): the values above; the Steward's decision entry for `accounts.ed25519.N`.
 - Files to read first: `services/core/accounts/README.md`, design v3.2 sections 6 and 12B.
 - Do not touch: `services/core/trust/`, `console-session.v1.json`.
+
+## Session 2026-01-01 · WEB · review fixes on [noema#2093](https://github.com/Noemai-org/noema/pull/2093) (SR: NOT READY)
+## Session summary
+- What changed: the test doubles moved from a non-test package into `doubles_test.go` (no production file builds `clock.Manual` or a fixed-seed key, TEN-05 and INV-21; the random test key replaces the fixed seed); a proof is checked against its session (`SessionByID`: not revoked, not ended, same origin, same account); `MaxPasswordLength` and `MaxEmailLength` are Founder values checked before any lookup or hashing; recovery is one transaction (`ReplacePassword`); a recovery request does the same port calls for a known and an unknown address (decoy record and decoy message).
+- Tests added (REQ-ACC-001, REQ-ACC-002, E24, INV-21): proof refused after its session is revoked or gone; over-long address and password; atomic recovery (a failed write leaves the session and the password); equal work for known, unknown and unverified addresses; a decoy link is never accepted; no test double in a production file.
+- Red seen failing: local only, commit `52ff53cfd`; red not observed in CI. Hand mutants caught: session check removed, decoy skips the store, length limit removed.
+- `TestTEN05TheSimulatedClockIsBuiltOnlyInTestFiles`, `go vet`, `gofmt`, `go test -race ./accounts/` and `tools/lint/run.py` pass locally. gitleaks not run.

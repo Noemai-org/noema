@@ -34,7 +34,7 @@ type ProofCheck struct {
 // FreshSignIn checks the password again (and the second factor, for an enrolled account) on a live session and issues a signed, single-use proof bound to that
 // session, that origin and that one action hash. The service signs who the person is and which action; it never decides anything about the action.
 func (s *Service) FreshSignIn(ctx context.Context, r FreshRequest) (contracts.FreshSignInProofV1, error) {
-	if !actionHashRe.MatchString(r.ActionHash) {
+	if !actionHashRe.MatchString(r.ActionHash) || !s.lengthsOK("", r.Password) {
 		return contracts.FreshSignInProofV1{}, ErrRefused
 	}
 	rec, err := s.live(ctx, r.Token, r.Origin)
@@ -107,6 +107,13 @@ func (s *Service) VerifyProof(ctx context.Context, p contracts.FreshSignInProofV
 		return ErrRefused
 	}
 	if !c.Origin.valid() || string(p.SessionId) != c.SessionID || string(p.Origin) != string(c.Origin) || c.ActionHash == "" || string(p.ActionHash) != c.ActionHash {
+		return ErrRefused
+	}
+	sess, found, err := s.d.Sessions.SessionByID(ctx, c.SessionID)
+	if err != nil {
+		return fmt.Errorf("accounts: session: %w", err)
+	}
+	if !found || sess.Revoked || !s.d.Clock.Now().Before(sess.ExpiresAt) || sess.Origin != c.Origin || sess.AccountID != p.AccountId {
 		return ErrRefused
 	}
 	issued, err1 := time.Parse(time.RFC3339, string(p.IssuedAt))

@@ -5,11 +5,12 @@ import (
 	"time"
 )
 
-// AccountStore reads accounts and writes a password hash. It is the only way the package reaches an account.
+// AccountStore reads accounts and replaces a password. It is the only way the package reaches an account.
 type AccountStore interface {
 	ByEmail(ctx context.Context, email string) (Account, bool, error)
 	ByID(ctx context.Context, id string) (Account, bool, error)
-	SetPasswordHash(ctx context.Context, id, hash string) error
+	// ReplacePassword sets the hash, ends every session of the account and clears its failed attempts in one transaction: all three happen or none does.
+	ReplacePassword(ctx context.Context, accountID, hash string) error
 }
 
 // FailureStore counts failed sign-ins for lockout.
@@ -23,6 +24,8 @@ type FailureStore interface {
 type SessionStore interface {
 	Put(ctx context.Context, r SessionRecord) error
 	ByTokenHash(ctx context.Context, tokenHash string) (SessionRecord, bool, error)
+	// SessionByID reads a session by its ID. A proof is checked against it, so a proof does not outlive its session.
+	SessionByID(ctx context.Context, sessionID string) (SessionRecord, bool, error)
 	RevokeAll(ctx context.Context, accountID string) error
 }
 
@@ -48,7 +51,8 @@ type SecondFactor interface {
 	Verify(ctx context.Context, accountID, code string, at time.Time) (bool, error)
 }
 
-// Mailer delivers a recovery link. Email delivery is a new dependency and an [OPEN] entry; this is the interface it sits behind.
+// Mailer takes a recovery link for delivery. Queue must only write to an outbox and return: the delivery, and its latency, happen in a worker, so a caller's timing never
+// depends on the mail service. Email delivery is a new dependency (OD-P-364); this is the interface it sits behind.
 type Mailer interface {
-	SendRecovery(ctx context.Context, email, token string) error
+	Queue(ctx context.Context, m RecoveryMessage) error
 }

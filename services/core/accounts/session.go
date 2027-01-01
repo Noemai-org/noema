@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -24,7 +25,7 @@ type Issued struct {
 
 // SignIn checks the password and the second factor and starts a session bound to one origin. Every refusal is ErrRefused.
 func (s *Service) SignIn(ctx context.Context, r SignInRequest) (Issued, error) {
-	if !r.Origin.valid() {
+	if !r.Origin.valid() || !s.lengthsOK(r.Email, r.Password) {
 		return Issued{}, ErrRefused
 	}
 	now := s.d.Clock.Now()
@@ -90,4 +91,9 @@ func (s *Service) Session(ctx context.Context, token string, origin Origin) (con
 		return contracts.AccountSessionV1{}, err
 	}
 	return view(rec, s.d.Clock.Now()), nil
+}
+
+// lengthsOK is false for an address or a password past the Founder's maximum. It is checked before any lookup or hashing.
+func (s *Service) lengthsOK(email, password string) bool {
+	return utf8.RuneCountInString(email) <= s.d.Settings.MaxEmailLength && utf8.RuneCountInString(password) <= s.d.Settings.MaxPasswordLength
 }
