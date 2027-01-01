@@ -1,0 +1,615 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-26T09:15:00Z",
+  "list_version": "lv_fedcba9876543210",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "period": {
+    "label": "Last 7 days",
+    "from": "2026-12-20T00:00:00Z",
+    "to": "2026-12-27T00:00:00Z",
+    "observed_to": "2026-12-26T09:15:00Z",
+    "previous_from": "2026-12-13T00:00:00Z",
+    "previous_to": "2026-12-19T09:15:00Z",
+    "clock_note": "Times from the Record use the system clock; times of decisions and approvals use the database clock. On a bench both are SYNTHETIC."
+  },
+  "comparison": {
+    "basis": "Compared with the same part of the previous period",
+    "from": "2026-12-13T00:00:00Z",
+    "to": "2026-12-19T09:15:00Z"
+  },
+  "filters": {
+    "period": "LAST_7_DAYS",
+    "capability": "tst.cap.example_write",
+    "mode": "GOVERNED",
+    "channel": "text",
+    "reason": "reasonkeyone",
+    "pack_version": "1.0.0"
+  },
+  "available": {
+    "periods": [
+      {
+        "value": "TODAY",
+        "label": "Today"
+      },
+      {
+        "value": "LAST_7_DAYS",
+        "label": "Last 7 days"
+      },
+      {
+        "value": "LAST_30_DAYS",
+        "label": "Last 30 days"
+      }
+    ],
+    "capabilities": [
+      {
+        "capability_id": "tst.cap.example_write",
+        "label": "Reverse a payment"
+      }
+    ],
+    "channels": [
+      {
+        "value": "text",
+        "label": "Text"
+      },
+      {
+        "value": "voice",
+        "label": "Voice"
+      },
+      {
+        "value": "proposal",
+        "label": "Proposal"
+      }
+    ],
+    "reasons": [
+      {
+        "key": "reasonkeyone",
+        "label": "The request needs a person to decide"
+      }
+    ],
+    "pack_versions": [
+      "1.0.0"
+    ]
+  },
+  "volume": {
+    "requests": {
+      "name": "Requests",
+      "current": {
+        "metric_id": "dash.requests",
+        "name": "Requests",
+        "status": "VALUE",
+        "value": 12345,
+        "text": "12,345",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.requests",
+        "name": "Requests",
+        "status": "VALUE",
+        "value": 11000,
+        "text": "11,000",
+        "why": null,
+        "opens": null
+      },
+      "change": "Up 1,345"
+    },
+    "by_capability_and_channel": {
+      "metric_id": "ana.requests_by_capability_channel",
+      "name": "Requests by capability and channel",
+      "status": "VALUE",
+      "unit": "requests",
+      "total": 242,
+      "rows": [
+        {
+          "label": "Reverse a payment, Text",
+          "count": 200,
+          "share": "83%"
+        },
+        {
+          "label": "Reverse a payment, Voice",
+          "count": 30,
+          "share": "12%"
+        },
+        {
+          "label": "No capability, Text",
+          "count": 12,
+          "share": "5%"
+        }
+      ],
+      "text": "242 requests",
+      "why": null
+    },
+    "how_ended": {
+      "metric_id": "ana.how_ended",
+      "name": "How requests ended",
+      "status": "VALUE",
+      "unit": "requests",
+      "total": 242,
+      "rows": [
+        {
+          "label": "Verified resolution",
+          "count": 150,
+          "share": "62%"
+        },
+        {
+          "label": "Handed off",
+          "count": 40,
+          "share": "17%"
+        },
+        {
+          "label": "Refused",
+          "count": 20,
+          "share": "8%"
+        },
+        {
+          "label": "Open: waiting for an approval",
+          "count": 12,
+          "share": "5%"
+        },
+        {
+          "label": "Open: outcome unknown",
+          "count": 5,
+          "share": "2%"
+        },
+        {
+          "label": "Answered without an action",
+          "count": 15,
+          "share": "6%"
+        }
+      ],
+      "text": "242 requests",
+      "why": null
+    },
+    "per_day": {
+      "metric_id": "ana.requests_per_day",
+      "name": "Requests per day",
+      "status": "VALUE",
+      "unit": "requests",
+      "points": [
+        {
+          "start": "2026-12-25T00:00:00Z",
+          "count": 100
+        },
+        {
+          "start": "2026-12-26T00:00:00Z",
+          "count": 142
+        }
+      ],
+      "markers": [
+        {
+          "at": "2026-12-24T10:00:00Z",
+          "kind": "POLICY",
+          "text": "Policy version changed"
+        },
+        {
+          "at": "2026-12-25T14:00:00Z",
+          "kind": "MODE",
+          "text": "Reverse a payment: mode changed to Assisted"
+        }
+      ],
+      "text": "242 requests",
+      "why": null
+    }
+  },
+  "resolution": {
+    "verified_resolution_rate": {
+      "metric_id": "ana.verified_resolution_rate",
+      "name": "Verified resolution rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "handoff_rate": {
+      "metric_id": "ana.handoff_rate",
+      "name": "Handoff rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "refusal_rate": {
+      "metric_id": "ana.refusal_rate",
+      "name": "Refusal rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "unknown_rate": {
+      "metric_id": "ana.unknown_rate",
+      "name": "Unknown-outcome rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "answered_without_action": {
+      "metric_id": "ana.answered_no_action",
+      "name": "Answered without an action",
+      "status": "VALUE",
+      "value": 15,
+      "text": "15",
+      "why": null,
+      "opens": null
+    },
+    "handoff_decisions": {
+      "metric_id": "ana.handoff_decisions",
+      "name": "Handoff decisions",
+      "status": "VALUE",
+      "value": 40,
+      "text": "40",
+      "why": null,
+      "opens": null
+    }
+  },
+  "autonomy": {
+    "autonomy_rate": {
+      "metric_id": "ana.autonomy_rate",
+      "name": "Autonomy rate",
+      "status": "NO_SOURCE",
+      "numerator": null,
+      "denominator": null,
+      "text": "No source",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
+      "opens": null
+    },
+    "completed_without_person": {
+      "name": "Completed without a person",
+      "current": {
+        "metric_id": "ana.completed_without_person",
+        "name": "Completed without a person",
+        "status": "VALUE",
+        "value": 90,
+        "text": "90",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "ana.completed_without_person",
+        "name": "Completed without a person",
+        "status": "VALUE",
+        "value": 80,
+        "text": "80",
+        "why": null,
+        "opens": null
+      },
+      "change": "Up 10"
+    },
+    "completed_with_approval": {
+      "metric_id": "ana.completed_with_approval",
+      "name": "Completed with approval",
+      "status": "VALUE",
+      "value": 60,
+      "text": "60",
+      "why": null,
+      "opens": null
+    },
+    "handed_off": {
+      "metric_id": "ana.handed_off",
+      "name": "Handed off",
+      "status": "VALUE",
+      "value": 40,
+      "text": "40",
+      "why": null,
+      "opens": null
+    },
+    "per_day": {
+      "metric_id": "ana.completed_without_person_per_day",
+      "name": "Completed without a person per day",
+      "status": "VALUE",
+      "unit": "actions",
+      "points": [
+        {
+          "start": "2026-12-25T00:00:00Z",
+          "count": 40
+        },
+        {
+          "start": "2026-12-26T00:00:00Z",
+          "count": 50
+        }
+      ],
+      "markers": [
+        {
+          "at": "2026-12-24T10:00:00Z",
+          "kind": "POLICY",
+          "text": "Policy version changed"
+        },
+        {
+          "at": "2026-12-25T14:00:00Z",
+          "kind": "MODE",
+          "text": "Reverse a payment: mode changed to Assisted"
+        }
+      ],
+      "text": "90 actions",
+      "why": null
+    },
+    "by_capability": {
+      "metric_id": "ana.autonomy_by_capability",
+      "name": "Completed without a person, by capability",
+      "status": "VALUE",
+      "unit": "actions",
+      "total": 90,
+      "rows": [
+        {
+          "label": "Reverse a payment",
+          "count": 90,
+          "share": "100%"
+        }
+      ],
+      "text": "90 actions",
+      "why": null
+    }
+  },
+  "speed": {
+    "request_to_decision": {
+      "metric_id": "ana.speed.request_to_decision",
+      "name": "Request to decision",
+      "status": "VALUE",
+      "median_seconds": 12,
+      "p95_seconds": 95,
+      "sample": 150,
+      "still_open": 17,
+      "text": "Median 0 min, 95th percentile 1 min",
+      "why": null,
+      "clock_note": "Request time is the system clock; decision time is the database clock."
+    },
+    "decision_to_verified": {
+      "metric_id": "ana.speed.decision_to_verified",
+      "name": "Decision to verified outcome",
+      "status": "VALUE",
+      "median_seconds": 240,
+      "p95_seconds": 1800,
+      "sample": 150,
+      "still_open": 5,
+      "text": "Median 4 min, 95th percentile 30 min",
+      "why": null,
+      "clock_note": null
+    },
+    "approval_wait": {
+      "metric_id": "ana.speed.approval_wait",
+      "name": "Approval wait",
+      "status": "VALUE",
+      "median_seconds": 600,
+      "p95_seconds": 7200,
+      "sample": 60,
+      "still_open": 12,
+      "text": "Median 10 min, 95th percentile 120 min",
+      "why": null,
+      "clock_note": null
+    },
+    "handoff_wait_to_open": {
+      "metric_id": "ana.speed.handoff_wait_to_open",
+      "name": "Handoff wait to open",
+      "status": "VALUE",
+      "median_seconds": 300,
+      "p95_seconds": 3600,
+      "sample": 30,
+      "still_open": 10,
+      "text": "Median 5 min, 95th percentile 60 min",
+      "why": null,
+      "clock_note": null
+    }
+  },
+  "why_stopped": {
+    "handoff": {
+      "metric_id": "ana.why_stopped.handoff",
+      "name": "Why Noema stopped: handoff",
+      "status": "VALUE",
+      "unit": "decisions",
+      "total": 40,
+      "rows": [
+        {
+          "label": "The request needs a person to decide",
+          "count": 30,
+          "share": "75%"
+        },
+        {
+          "label": "Reason not available",
+          "count": 10,
+          "share": "25%"
+        }
+      ],
+      "text": "40 decisions",
+      "why": null
+    },
+    "refusal": {
+      "metric_id": "ana.why_stopped.refusal",
+      "name": "Why Noema stopped: refusal",
+      "status": "VALUE",
+      "unit": "decisions",
+      "total": 20,
+      "rows": [
+        {
+          "label": "The payment is not the customer's own",
+          "count": 20,
+          "share": "100%"
+        }
+      ],
+      "text": "20 decisions",
+      "why": null
+    },
+    "clarification": {
+      "metric_id": "ana.why_stopped.clarification",
+      "name": "Why Noema stopped: clarification",
+      "status": "NO_DATA",
+      "unit": "decisions",
+      "total": null,
+      "rows": [],
+      "text": "No data",
+      "why": null
+    }
+  },
+  "approvals": {
+    "approved": {
+      "metric_id": "ana.approvals_approved",
+      "name": "Approvals approved",
+      "status": "VALUE",
+      "numerator": 50,
+      "denominator": 70,
+      "text": "50 of 70 (71%)",
+      "why": null,
+      "opens": null
+    },
+    "declined": {
+      "metric_id": "ana.approvals_declined",
+      "name": "Approvals declined",
+      "status": "VALUE",
+      "numerator": 8,
+      "denominator": 70,
+      "text": "8 of 70 (11%)",
+      "why": null,
+      "opens": null
+    },
+    "expired": {
+      "metric_id": "ana.approvals_expired",
+      "name": "Approvals expired",
+      "status": "VALUE",
+      "numerator": 12,
+      "denominator": 70,
+      "text": "12 of 70 (17%)",
+      "why": null,
+      "opens": null
+    }
+  },
+  "reliability": {
+    "unknown_resolution": {
+      "metric_id": "ana.reliability.unknown_resolution",
+      "name": "Unknown outcomes and how they later resolved",
+      "status": "VALUE",
+      "unit": "receipts",
+      "total": 14,
+      "rows": [
+        {
+          "label": "Later verified",
+          "count": 7,
+          "share": "50%"
+        },
+        {
+          "label": "Not achieved",
+          "count": 2,
+          "share": "14%"
+        },
+        {
+          "label": "Still unknown",
+          "count": 5,
+          "share": "36%"
+        }
+      ],
+      "text": "14 receipts",
+      "why": null
+    },
+    "connector_failures": {
+      "metric_id": "ana.reliability.connector_failures",
+      "name": "Connector failures",
+      "status": "VALUE",
+      "unit": "receipts",
+      "total": 3,
+      "rows": [
+        {
+          "label": "Reverse a payment: failed",
+          "count": 3,
+          "share": "100%"
+        }
+      ],
+      "text": "3 receipts",
+      "why": null
+    },
+    "stale_evidence": {
+      "metric_id": "ana.reliability.stale_evidence",
+      "name": "Stale evidence",
+      "status": "VALUE",
+      "numerator": 6,
+      "denominator": 260,
+      "text": "6 of 260 (2%)",
+      "why": null,
+      "opens": null
+    },
+    "provider_failover": {
+      "metric_id": "ana.reliability.provider_failover",
+      "name": "AI provider failovers",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "The Record view that shows event types without their contents is not built yet.",
+      "opens": null
+    }
+  },
+  "value": {
+    "metric_id": "ana.value.verified_corrected_amount",
+    "exposure_metric_id": "ana.value.current_exposure",
+    "status": "VALUE",
+    "rows": [
+      {
+        "currency": "USD",
+        "verified_corrected_minor": 12345678,
+        "current_exposure_minor": 250000,
+        "limit": {
+          "amount_minor": 1000000,
+          "currency": "USD"
+        },
+        "text": "USD: 12,345,678 minor units verified"
+      },
+      {
+        "currency": "NGN",
+        "verified_corrected_minor": 5000000,
+        "current_exposure_minor": 0,
+        "limit": null,
+        "text": "NGN: 5,000,000 minor units verified"
+      }
+    ],
+    "text": "2 currencies",
+    "why": null,
+    "other_units": "Other units (items, hours) are not money and are not shown."
+  },
+  "shadow": {
+    "would_have": {
+      "metric_id": "ana.shadow.would_have",
+      "name": "SHADOW: what Noema would have done",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "No SHADOW decision is stored yet.",
+      "opens": null
+    },
+    "agreement_with_staff": {
+      "metric_id": "ana.shadow.agreement_with_staff",
+      "name": "SHADOW: agreement with staff",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No comparison source",
+      "why": "The enterprise has not supplied the real outcomes.",
+      "opens": null
+    }
+  },
+  "versions": {
+    "metric_id": "ana.version_changes",
+    "status": "VALUE",
+    "markers": [
+      {
+        "at": "2026-12-24T10:00:00Z",
+        "kind": "POLICY",
+        "text": "Policy version changed"
+      },
+      {
+        "at": "2026-12-25T14:00:00Z",
+        "kind": "MODE",
+        "text": "Reverse a payment: mode changed to Assisted"
+      }
+    ],
+    "text": "2 changes",
+    "why": null
+  }
+}

@@ -3,6 +3,7 @@ package confirm
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 )
 
@@ -47,6 +48,9 @@ type Expected struct {
 }
 
 // The causes. Every one wraps ErrEvidence.
+// jtiForm is the form of a once-only id the column accepts (migration 0075).
+var jtiForm = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
+
 var (
 	ErrEvidence              = errors.New("confirm: the approval evidence is not authorised")
 	ErrEvidencePolicy        = fmt.Errorf("%w: the pack's evidence policy is missing a part", ErrEvidence)
@@ -98,7 +102,7 @@ func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, exp E
 	if exp.TenantID == "" || exp.ApproverID == "" || ap.TenantID != exp.TenantID || ap.SubjectID != exp.ApproverID {
 		return "", ErrEvidenceSubject
 	}
-	if req.Requirement == requirementSelf {
+	if req.Requirement == RequirementSelf {
 		if exp.ApproverID != req.RequesterID {
 			return "", ErrEvidenceSubject
 		}
@@ -111,7 +115,7 @@ func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, exp E
 	if exp.PacketHash == "" || ap.PacketHash != exp.PacketHash {
 		return "", ErrEvidencePacket
 	}
-	if ap.JTI == "" {
+	if !jtiForm.MatchString(ap.JTI) { // the same character set and length as the column confirmation_answer.approval_jti, so a token that verifies can always be stored
 		return "", ErrEvidenceJTI
 	}
 	if ap.AuthTime.IsZero() || !ap.AuthTime.After(requestedAt) {

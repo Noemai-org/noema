@@ -101,6 +101,8 @@ func TestAnAnswerAnUnresolvedIntentCannotHaveMovesNothing(t *testing.T) {
 		"a question nobody recorded":    {Outcome: contracts.EnumsV1DecisionOutcomeCLARIFY},
 		"a handoff nobody recorded":     {Outcome: contracts.EnumsV1DecisionOutcomeESCALATE},
 		"a question of a malformed one": {ID: "dec AA11", Outcome: contracts.EnumsV1DecisionOutcomeCLARIFY},
+		"a refusal nobody recorded":     {Outcome: contracts.EnumsV1DecisionOutcomeREJECT},
+		"a refusal of a malformed one":  {ID: "dec AA11", Outcome: contracts.EnumsV1DecisionOutcomeREJECT},
 	} {
 		for _, kind := range []string{"read", "write"} {
 			f := happy()
