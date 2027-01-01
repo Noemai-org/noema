@@ -83,7 +83,7 @@ func skipDir(rel string) bool {
 
 func (l *linter) load() error {
 	coreDir := filepath.Join(l.root, "services", "core")
-	if mod, err := os.ReadFile(filepath.Join(coreDir, "go.mod")); err == nil {
+	if mod, err := os.ReadFile(filepath.Join(coreDir, "go.mod")); err == nil { // #nosec G304 -- the path is the core directory the lint was given, plus a constant file name
 		for _, line := range strings.Split(string(mod), "\n") {
 			if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
 				l.modulePath = strings.TrimSpace(rest)

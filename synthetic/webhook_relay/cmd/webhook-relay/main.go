@@ -109,7 +109,7 @@ func healthcheck() int {
 		return 1
 	}
 	c := http.Client{Timeout: 2 * time.Second}
-	resp, err := c.Get("http://127.0.0.1:" + port + "/healthz")
+	resp, err := c.Get("http://127.0.0.1:" + port + "/healthz") // #nosec G704 -- the health probe goes to the loopback address on the port the relay itself was given
 	if err != nil {
 		return 1
 	}
@@ -145,7 +145,7 @@ func initCredentials(args []string) error {
 	if _, err := rand.Read(b); err != nil {
 		return err
 	}
-	return os.WriteFile(*path, []byte("whsec_"+base64.StdEncoding.EncodeToString(b)), 0o444)
+	return os.WriteFile(*path, []byte("whsec_"+base64.StdEncoding.EncodeToString(b)), 0o444) // #nosec G306 -- a SYNTHETIC signing secret file made read-only (0444) on purpose; it is test-only and never a real secret
 }
 
 // initPullToken gives the core its pull token as a file only its user can read. It writes it again at every start, because the secret it comes from can be replaced.

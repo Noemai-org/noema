@@ -43,7 +43,7 @@ func New(key []byte) (*Mapper, error) {
 func (m *Mapper) round(i int, r uint64) uint64 {
 	mac := hmac.New(sha256.New, m.key)
 	var buf [9]byte
-	buf[0] = byte(i)
+	buf[0] = byte(i) // #nosec G115 -- i is a round number of a few passes, far below 256
 	binary.BigEndian.PutUint64(buf[1:], r)
 	mac.Write([]byte("hostility-proxy/numbers/v1\x00"))
 	mac.Write(buf[:])

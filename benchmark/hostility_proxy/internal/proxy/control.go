@@ -57,7 +57,7 @@ func controlJSON(w http.ResponseWriter, status int, v any) {
 	if err != nil {
 		b = []byte(`{"error":"could not encode the response"}`)
 	}
-	w.Write(append(b, '\n')) //nolint:errcheck
+	_, _ = w.Write(append(b, '\n')) // the client may have gone
 }
 
 func (s *Server) planBody() map[string]any {
