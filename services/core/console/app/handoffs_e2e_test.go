@@ -36,7 +36,7 @@ func newE2E(t *testing.T) *e2e {
 
 func openBody(ref string) string { return `{"kind":"handoff.open","handoff_ref":"` + ref + `"}` }
 
-// open walks the whole way a person's page does and returns the confirmation's answer.
+// open walks the whole way a principal's page does and returns the confirmation's answer.
 func (b *consoleBrowser) open(ref, person string) (int, contracts.ConsoleActionResultV1, string) {
 	b.t.Helper()
 	_, cb, status, raw := b.through(openBody(ref), person, true)

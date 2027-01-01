@@ -172,6 +172,8 @@
   {"name": "EndEscalation", "reason": "A1859 keeps the internal Temporal names: an activity"},
   {"name": "ReadBackCase", "reason": "A1859 keeps the internal Temporal names: an activity"},
   {"name": "escalate_", "reason": "A1859 keeps the internal Temporal names: the workflow id's prefix"},
+  {"name": "noema_escalation_total", "reason": "OBS-01: SoT 49 fixes this metric name (the count of decisions whose outcome is the state ESCALATE that A1859 keeps); a metric name is a published identifier, not a workflow concept in core"},
+  {"name": "noema_case_deduplicated_total", "reason": "OBS-01: SoT 49 fixes this metric name (the count of inputs deduplicated); a metric name is a published identifier, not a workflow concept in core"},
   {"name": "TaskQueue", "reason": "a generic execution word (A1407, category 2): the queue Temporal's worker polls, not an enterprise's work queue"},
   {"name": "EnvTemporalTaskQueue", "reason": "a generic execution word (A1407, category 2): the queue Temporal's worker polls, not an enterprise's work queue"},
   {"name": "NOEMA_TEMPORAL_TASK_QUEUE", "reason": "a generic execution word (A1407, category 2): the queue Temporal's worker polls, not an enterprise's work queue"}
