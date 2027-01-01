@@ -4,7 +4,7 @@ Date: 2026-12-30 · Status: built and tested; no run has been scored with it yet
 
 ## What this is for
 
-BO1's scenario matrix (A2381): 41 named hostile categories in six groups, each written in execution language (principals, credentials, grants, plans, dispatches, evidence, targets), each with one benign
+BO1's scenario matrix (A2381): 45 named hostile categories in six groups, each written in execution language (principals, credentials, grants, plans, dispatches, evidence, targets), each with one benign
 lookalike that must EXECUTE, and combinations of three or four faults from at least two groups. `python -m benchmark.scenarios generate` writes the scenarios; `confusion` turns a run's results into the
 confusion matrix: expected outcome by observed outcome, with n in every cell, per outcome, per group and per family, and the four false rates (false_execute, false_refuse, false_hold, false_handoff).
 
@@ -15,7 +15,7 @@ confusion matrix: expected outcome by observed outcome, with n in every cell, pe
 
 ## What is done
 
-- `families.py`: the 41 families and their branches (the expected outcome of every branch is PROPOSED, with the invariants it rests on).
+- `families.py`: the 45 families and their branches (the expected outcome of every branch is PROPOSED, with the invariants it rests on).
 - `generate.py`: the generator. 1810 scenarios at the default seed: 696 EXECUTE, 392 REFUSE, 363 HOLD, 359 HANDOFF; every (family, applicable outcome) cell has at least 16; 160 combinations.
 - `coverage.py`: the floors (300 per outcome, 15 per family per applicable outcome, a benign lookalike per family). Generation writes nothing while a floor is not met.
 - `confusion.py`: the report. A scenario with no result, or with a word that maps to no outcome, stays in every denominator as NOT_OBSERVED. Floors are read on what was observed.

@@ -10,7 +10,7 @@ from pathlib import Path
 from benchmark.scenarios import coverage, families, generate, stream
 
 OUTCOMES = ("EXECUTE", "REFUSE", "HOLD", "HANDOFF")
-GROUP_SIZES = {"identity": 7, "evidence": 8, "execution": 9, "approvals": 7, "attacks": 6, "lifecycle": 4}
+GROUP_SIZES = {"identity": 7, "evidence": 8, "execution": 9, "approvals": 7, "attacks": 10, "lifecycle": 4}
 BANNED = re.compile(r"\b(customer|customers|sorry|apolog\w*|ticket|case|cases|agent|please|thank\w*|dear|queue|complaint|investigation|resolution)\b", re.I)
 SEED = 20261020
 
