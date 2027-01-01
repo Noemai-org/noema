@@ -26,6 +26,7 @@ import (
 const (
 	errPrefix    = "recorder: "
 	schemaV      = "2.0"
+	schemaV5     = "5.0" // decision-record.v5 (TRU-14, A2410): the record of a decision that names CAPABILITY_NOT_ENABLED or SECURITY_SIGNAL
 	schemaVModes = "2.1" // decision-record.v2 minor 2.1 (A2285): the reason CAPABILITY_MODE_NOT_SET
 	emitter      = "core-trust"
 	timeLayout   = "2006-01-02T15:04:05.000Z"
@@ -200,10 +201,20 @@ type NewClarification struct {
 	OfferedRefs []string
 }
 
+// DecisionID is the ID of the decision that was written or returned, whichever version its record is.
+func (r Result) DecisionID() string {
+	if r.RecordV5 != nil {
+		return string(r.RecordV5.DecisionId)
+	}
+	return string(r.Record.DecisionId)
+}
+
 // Result is what was written.
 type Result struct {
 	Record contracts.DecisionRecordV2
-	Grants []contracts.DecisionGrantV1
+	// RecordV5 is the record when it names a reason that exists from enums.v7 (CAPABILITY_NOT_ENABLED, SECURITY_SIGNAL; TRU-14, A2410): decision-record.v5, with Record left zero.
+	RecordV5 *contracts.DecisionRecordV5
+	Grants   []contracts.DecisionGrantV1
 	// GrantsV2 are the decision-grant.v2 grants of the governed steps (A1116, A1086): a step carrying a Slot is issued one and no v1 grant. A write's grants are Grants and GrantsV2 together, one per step.
 	GrantsV2 []contracts.DecisionGrantV2
 	// ConfirmationRequestID is the cfr_ ID the writer minted for Request.ConfirmationRequest; empty when none was asked for, and empty when a stored decision of the same input was
@@ -365,37 +376,80 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if early {
 		basisSnapshot, basisPolicy, basisFreshness = nil, nil, nil // the three required keys hold null: an outcome reached before the evaluation claims none (A574, A577)
 	}
-	rec := contracts.DecisionRecordV2{
-		SchemaVersion: recordVersion(d), TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
-		DecisionId: contracts.CommonV1DecisionId(decisionID), IntentId: contracts.CommonV1IntentId(r.IntentID), IntentHash: r.IntentHash,
-		Outcome: contracts.EnumsV1DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodes(d),
-		Authority: contracts.DecisionRecordV2Authority{Technical: contracts.EnumsV1AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV1AuthorityResult(d.Authority().Policy),
-			Business: contracts.EnumsV1AuthorityResult(d.Authority().Business)},
-		EvidenceSnapshotId: basisSnapshot, PolicyVersion: basisPolicy, PackVersion: basis.PackVersion,
-		EvidenceFreshness: basisFreshness, EvaluatedAt: stamp(time.Unix(basis.EvaluatedAt, 0)), IssuedAt: stamp(now), ExpiresAt: stamp(now.Add(w.RecordLifetime)),
-	}
+	var (
+		rec       contracts.DecisionRecordV2
+		recV5     *contracts.DecisionRecordV5
+		raw       []byte
+		sigKeyID  string
+		sigValue  string
+		reevalAt  *contracts.CommonV1Timestamp
+		evaluated = stamp(time.Unix(basis.EvaluatedAt, 0))
+	)
 	if d.Outcome() == decide.Wait {
 		at := stamp(time.Unix(d.ReevaluateAt(), 0))
-		rec.ReevaluateAt = &at
+		reevalAt = &at
 	}
-	rec.Clarification = clarification // nil for every outcome but CLARIFY
-	if rec.Sig, err = grants.SignRecordV2(ctx, w.Signer, rec); err != nil {
-		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
-	}
-	raw, err := json.Marshal(rec)
-	if err != nil {
-		return Result{}, fmt.Errorf("%smarshal: %w", errPrefix, err)
-	}
-	var checked contracts.DecisionRecordV2
-	if err := checked.UnmarshalJSON(raw); err != nil {
-		return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v2: %w", ErrRequest, err)
+	if recordIsV5(d) {
+		var reevalAt2 *contracts.CommonV2Timestamp
+		if reevalAt != nil {
+			t := contracts.CommonV2Timestamp(*reevalAt)
+			reevalAt2 = &t
+		}
+		snap2 := (*contracts.CommonV2SnapshotId)(basisSnapshot)
+		v5 := contracts.DecisionRecordV5{
+			SchemaVersion: schemaV5, TenantId: contracts.CommonV2TenantId(r.TenantID), CorrelationId: contracts.CommonV2CorrelationId(r.CorrelationID),
+			DecisionId: contracts.CommonV2DecisionId(decisionID), IntentId: contracts.CommonV2IntentId(r.IntentID), IntentHash: contracts.CommonV2Hash(r.IntentHash),
+			Outcome: contracts.EnumsV7DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodesV5(d),
+			Authority: contracts.DecisionRecordV5Authority{Technical: contracts.EnumsV7AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV7AuthorityResult(d.Authority().Policy),
+				Business: contracts.EnumsV7AuthorityResult(d.Authority().Business)},
+			EvidenceSnapshotId: snap2, PolicyVersion: basisPolicy, PackVersion: basis.PackVersion,
+			EvidenceFreshness: freshnessV5(basis, basisFreshness != nil), EvaluatedAt: contracts.CommonV2Timestamp(evaluated), IssuedAt: contracts.CommonV2Timestamp(stamp(now)), ExpiresAt: contracts.CommonV2Timestamp(stamp(now.Add(w.RecordLifetime))),
+			ReevaluateAt: reevalAt2,
+		}
+		sig, err := grants.SignRecordV5(ctx, w.Signer, v5)
+		if err != nil {
+			return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
+		}
+		v5.Sig = contracts.CommonV2Sig{KeyId: sig.KeyId, Value: sig.Value}
+		if raw, err = json.Marshal(v5); err != nil {
+			return Result{}, fmt.Errorf("%smarshal: %w", errPrefix, err)
+		}
+		var checked contracts.DecisionRecordV5
+		if err := checked.UnmarshalJSON(raw); err != nil {
+			return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v5: %w", ErrRequest, err)
+		}
+		recV5, sigKeyID, sigValue = &v5, sig.KeyId, sig.Value
+	} else {
+		rec = contracts.DecisionRecordV2{
+			SchemaVersion: recordVersion(d), TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
+			DecisionId: contracts.CommonV1DecisionId(decisionID), IntentId: contracts.CommonV1IntentId(r.IntentID), IntentHash: r.IntentHash,
+			Outcome: contracts.EnumsV1DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodes(d),
+			Authority: contracts.DecisionRecordV2Authority{Technical: contracts.EnumsV1AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV1AuthorityResult(d.Authority().Policy),
+				Business: contracts.EnumsV1AuthorityResult(d.Authority().Business)},
+			EvidenceSnapshotId: basisSnapshot, PolicyVersion: basisPolicy, PackVersion: basis.PackVersion,
+			EvidenceFreshness: basisFreshness, EvaluatedAt: stamp(time.Unix(basis.EvaluatedAt, 0)), IssuedAt: stamp(now), ExpiresAt: stamp(now.Add(w.RecordLifetime)),
+		}
+		rec.ReevaluateAt = reevalAt
+		rec.Clarification = clarification // nil for every outcome but CLARIFY
+		if rec.Sig, err = grants.SignRecordV2(ctx, w.Signer, rec); err != nil {
+			return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
+		}
+		raw, err = json.Marshal(rec)
+		if err != nil {
+			return Result{}, fmt.Errorf("%smarshal: %w", errPrefix, err)
+		}
+		var checked contracts.DecisionRecordV2
+		if err := checked.UnmarshalJSON(raw); err != nil {
+			return Result{}, fmt.Errorf("%w: the record does not satisfy decision-record.v2: %w", ErrRequest, err)
+		}
+		sigKeyID, sigValue = rec.Sig.KeyId, rec.Sig.Value
 	}
 	versions, err := json.Marshal(policyVersions(basis))
 	if err != nil {
 		return Result{}, err
 	}
 	actor := emitter // no authenticated person causes a decision event; a person's identity comes only from the session, never from a request field (INV-12)
-	decisionMade := map[string]any{"decision_id": decisionID, "decision_outcome": string(d.Outcome()), "reason_codes": reasonStrings(d), "sig_key_id": rec.Sig.KeyId}
+	decisionMade := map[string]any{"decision_id": decisionID, "decision_outcome": string(d.Outcome()), "reason_codes": reasonStrings(d), "sig_key_id": sigKeyID}
 	if !early { // an early decision binds no policy (A574)
 		decisionMade["policy_id"], decisionMade["policy_version"] = r.PolicyID, policy
 	}
@@ -448,7 +502,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value, confirmation_request_id, turn_id, principal_id)
 		VALUES ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7, $8, $9, $10, $11)`,
-		decisionID, r.TenantID, string(raw), string(d.Outcome()), string(r.IntentHash), string(versions), rec.Sig.KeyId, rec.Sig.Value, rests, turn, principal); err != nil {
+		decisionID, r.TenantID, string(raw), string(d.Outcome()), string(r.IntentHash), string(versions), sigKeyID, sigValue, rests, turn, principal); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == pgUniqueViolation && pg.ConstraintName == questionRoundKey {
 			return Result{}, ErrRoundAsked
@@ -535,7 +589,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
 		return Result{}, err
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
+	res := Result{Record: rec, RecordV5: recV5, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
 	reserved := false
 	for i, s := range r.Steps {
 		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {
@@ -811,4 +865,35 @@ func refusalReason(named string) string {
 		return confirm.RefusalBindingMismatch
 	}
 	return named
+}
+
+// recordIsV5 reports whether the decision names a reason that exists only from enums.v7: its record is decision-record.v5, and every other record is what it was (AGENT-15).
+func recordIsV5(d decide.Decision) bool {
+	for _, c := range d.Reasons() {
+		if c.String() == decide.ReasonCapabilityNotEnabled || c.String() == decide.ReasonSecuritySignal {
+			return true
+		}
+	}
+	return false
+}
+
+func reasonCodesV5(d decide.Decision) []contracts.DecisionRecordV5ReasonCodesItem {
+	out := []contracts.DecisionRecordV5ReasonCodesItem{}
+	for _, c := range d.Reasons() {
+		out = append(out, contracts.DecisionRecordV5ReasonCodesItem(c.String()))
+	}
+	return out
+}
+
+// freshnessV5 is the evidence freshness of a v5 record: null for an early outcome that claimed none (A574, A577), the list otherwise.
+func freshnessV5(b decide.Basis, evaluated bool) *[]contracts.DecisionRecordV5EvidenceFreshnessItem {
+	if !evaluated {
+		return nil
+	}
+	out := []contracts.DecisionRecordV5EvidenceFreshnessItem{}
+	for _, f := range b.EvidenceFreshness {
+		out = append(out, contracts.DecisionRecordV5EvidenceFreshnessItem{Source: contracts.CommonV2PackId(f.Source), AgeSeconds: f.AgeSeconds,
+			EffectiveLimitSeconds: contracts.CommonV2PositiveInt(f.EffectiveLimitSeconds), LimitSetBy: contracts.EnumsV7LimitSetBy(f.LimitSetBy)})
+	}
+	return &out
 }
