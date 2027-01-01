@@ -1,0 +1,4 @@
+{
+  "no_items.json": "minItems",
+  "an_item_with_the_formula.json": "additionalProperties"
+}

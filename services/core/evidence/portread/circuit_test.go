@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -112,20 +112,20 @@ func TestARefusedReadIsNeverMadeAndIsUnavailableEvidence(t *testing.T) {
 
 func TestAReadThatWasMadeIsSettledByWhatItSaysAboutTheSource(t *testing.T) {
 	for name, c := range map[string]struct {
-		read func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error)
+		read func(context.Context, finread.Scope, string) (finread.SwitchRead, error)
 		want string
 	}{
-		"a timeout counts (A1548)": {func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error) {
-			return adapters.SwitchRead{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "TIMEOUT"}
+		"a timeout counts (A1548)": {func(context.Context, finread.Scope, string) (finread.SwitchRead, error) {
+			return finread.SwitchRead{}, &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "TIMEOUT"}
 		}, ":fail"},
-		"an answer that says unavailable": {func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error) {
-			return adapters.SwitchRead{Unavailable: true, Provenance: prov}, nil
+		"an answer that says unavailable": {func(context.Context, finread.Scope, string) (finread.SwitchRead, error) {
+			return finread.SwitchRead{Unavailable: true, Provenance: prov}, nil
 		}, ":fail"},
-		"a record not found is an answer": {func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error) {
-			return adapters.SwitchRead{}, &adapters.ReadError{Failure: adapters.ReadNotFound, RawCode: "404:NOT_FOUND", RawHash: hash}
+		"a record not found is an answer": {func(context.Context, finread.Scope, string) (finread.SwitchRead, error) {
+			return finread.SwitchRead{}, &finread.ReadError{Failure: finread.ReadNotFound, RawCode: "404:NOT_FOUND", RawHash: hash}
 		}, ":ok"},
-		"our own invalid request is given back": {func(context.Context, adapters.Scope, string) (adapters.SwitchRead, error) {
-			return adapters.SwitchRead{}, &adapters.ReadError{Failure: adapters.ReadInvalid, RawCode: "FIN:ref"}
+		"our own invalid request is given back": {func(context.Context, finread.Scope, string) (finread.SwitchRead, error) {
+			return finread.SwitchRead{}, &finread.ReadError{Failure: finread.ReadInvalid, RawCode: "FIN:ref"}
 		}, ":released"},
 	} {
 		p, rec, cs := healthy(), &recorder{}, allKnown()
@@ -213,7 +213,7 @@ func TestAReadTheCallerCancelsDoesNotCountAgainstTheSource(t *testing.T) {
 				}
 				end()
 				<-ctx.Done()
-				return &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "TIMEOUT"}
+				return &finread.ReadError{Failure: finread.ReadUnavailable, RawCode: "TIMEOUT"}
 			}
 			r := guarded(p, rec, cs)
 			if c.how == "stays" {
@@ -228,7 +228,7 @@ func TestAReadTheCallerCancelsDoesNotCountAgainstTheSource(t *testing.T) {
 	ctx, end := endOfCaller(t, "hangs up")
 	p, rec, cs := healthy(), &recorder{}, allKnown()
 	answer := p.sw
-	p.sw = func(ctx context.Context, s adapters.Scope, ref string) (adapters.SwitchRead, error) {
+	p.sw = func(ctx context.Context, s finread.Scope, ref string) (finread.SwitchRead, error) {
 		end()
 		return answer(ctx, s, ref)
 	}
