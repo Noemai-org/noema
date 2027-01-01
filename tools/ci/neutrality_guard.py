@@ -40,6 +40,11 @@ A1189 adds two narrow mechanisms, neither of which can hide new code:
                 paths, or (A1204) a file that cannot be edited, marked `locked`: `merged_migration` (a services/core/migrations/*.sql file, forward-only) or `published_contract` (a contracts/schemas/*.json file
                 already issued). There is no whole-file exemption. Another term, or a count above the entry, in the same file is a finding. The run fails when a path is not a test file, a reason is empty, a count is not a positive integer,
                 a non-test path is not locked or is not where its lock says, or the file holds fewer than `count` (the entry is stale: lower it).
+  exempt_restated_members  a list of {path, member, contract, term, count, reason} (ruling of 27 Dec 2026, Interim). A NON-test source file of the core or the model service that restates a member of an
+                already-published contract (contracts/schemas/<name>.json holds `member` as a property name) cannot rename it: the contract is merged and is never edited (AGENT-15, A2309). The entry removes at most `count`
+                `workflow_term` findings of the one `term` (a word of the member's name) from that one file. It is not a whole-file exemption and not a general one: another word, or a count above the entry, is a finding. The
+                run fails when the contract or its member is missing, the term is not a word of the member, the file does not name the member as a quoted string, the file holds fewer than `count` hits (the entry is
+                stale: lower it), a reason is empty or a count is not a positive integer.
   exempt_imports  a list of {package, import, reason} (A1225, A949): the files of one package (services/core/<dir>, that directory only) may import the connector layer by that one import path. Another import path in the
                 package, or the same path in another package, is a finding; an empty reason, or an entry no file of the package uses, fails the run.
   seeded_roots  {root: reason}. A root newly added to the scan is recorded in the baseline once, at today's counts: growth is allowed under it only while the old baseline holds nothing under it.
@@ -375,11 +380,15 @@ def scan(root: Path, config: dict) -> list:
     """The findings after the exemptions of the config (A1189, A1204): `exempt_terms` by file, term and count; a test file, or a file that cannot be edited (`locked`)."""
     findings = _raw_scan(root, config)
     budget = {(e["path"], e["term"]): e["count"] for e in config.get("exempt_terms", []) if _valid_entry(e)}
+    restated = {(e["path"], e["term"]): e["count"] for e in config.get("exempt_restated_members", []) if not _restated_problems(root, e, None)}
     kept = []
     for f in findings:
         key = (f.path, f.detail)
         if f.kind == "term" and budget.get(key, 0) > 0:
             budget[key] -= 1
+            continue
+        if f.kind == "workflow_term" and restated.get(key, 0) > 0:
+            restated[key] -= 1
             continue
         kept.append(f)
     return kept
@@ -421,7 +430,65 @@ def exemption_problems(root: Path, config: dict) -> list:
         have = sum(1 for f in raw if f.kind == "term" and f.path == e["path"] and f.detail == e.get("term"))
         if have < e["count"]:
             problems.append(f"exempt_terms {label}: stale, the file holds {have} and the entry exempts {e['count']}; lower it")
+    for e in config.get("exempt_restated_members", []):
+        if raw is None:
+            raw = _raw_scan(root, config)
+        problems += _restated_problems(root, e, raw)
     return problems
+
+
+def _property_names(node) -> set:
+    """Every property name of a JSON Schema document: the keys of each `properties` object, at any depth."""
+    names = set()
+    if isinstance(node, dict):
+        props = node.get("properties")
+        if isinstance(props, dict):
+            names.update(k for k in props if isinstance(k, str))
+        for v in node.values():
+            names |= _property_names(v)
+    elif isinstance(node, list):
+        for v in node:
+            names |= _property_names(v)
+    return names
+
+
+def _restated_problems(root: Path, e: dict, raw) -> list:
+    """Why one `exempt_restated_members` entry is wrong; `raw` is the unexempted findings (None: judge the entry's form and its contract only, which is what the scan needs)."""
+    label = f"{e.get('path')} / {e.get('member')} / {e.get('term')}"
+    out = []
+    path, member, contract, term = e.get("path"), e.get("member"), e.get("contract"), e.get("term")
+    if not all(isinstance(v, str) and v for v in (path, member, contract, term)):
+        return [f"exempt_restated_members {label}: a path, a member, a contract and a term are required"]
+    if is_test_file(path) or not path.startswith(("services/core/", "services/model/")) or not path.endswith((".go", ".py")) or path.startswith("services/core/migrations/"):
+        out.append(f"exempt_restated_members {label}: the path must be a non-test .go or .py file of services/core or services/model (a test file or a locked file has its own exemption)")
+    if not (contract.startswith("contracts/schemas/") and contract.endswith(".json") and "/" not in contract[len("contracts/schemas/"):]):
+        out.append(f"exempt_restated_members {label}: the contract must be a file directly in contracts/schemas/")
+    else:
+        try:
+            doc = json.loads((root / contract).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            doc = None
+        if doc is None or member not in _property_names(doc):
+            out.append(f"exempt_restated_members {label}: {contract} does not hold the property {member}")
+    if term.lower() not in [w for w in member.lower().split("_") if w]:
+        out.append(f"exempt_restated_members {label}: the term must be a word of the member's name")
+    if not isinstance(e.get("reason"), str) or not e["reason"].strip():
+        out.append(f"exempt_restated_members {label}: a written reason is required")
+    if not isinstance(e.get("count"), int) or isinstance(e.get("count"), bool) or e["count"] <= 0:
+        out.append(f"exempt_restated_members {label}: count must be a positive integer")
+        return out
+    if not out:
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        if text.count(f'"{member}"') + text.count(f"`{member}`") < 1:
+            out.append(f"exempt_restated_members {label}: the file does not name the member as a quoted string, so it is not a restatement of it")
+    if raw is not None and not out:
+        have = sum(1 for f in raw if f.kind == "workflow_term" and f.path == path and f.detail == term)
+        if have < e["count"]:
+            out.append(f"exempt_restated_members {label}: stale, the file holds {have} and the entry exempts {e['count']}; lower it")
+    return out
 
 
 def _import_exempt(config: dict, rel: str, imp: str) -> bool:

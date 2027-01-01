@@ -125,3 +125,12 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 
 ## Pre-work for the next agent
 - Exact next step: the review of this head, then the release pull request noema#1830.
+
+---
+
+# Session 2026-12-28 · TRU-15 (IO findings pass)
+
+## Session summary
+- Fixed EL P2 (route read the literal "SELF"; now `confirm.RequirementSelf`), SR2 note (one rule for the token id: `jtiForm` in `trust/confirm/evidence.go` is the character set and length of the column in 0075), SR2 note (the policy loader enforces the schema's maximum of `max_age_seconds`, 86400).
+- Red commits: `68594d56a` (`TestEveryWrongApprovalIsRefusedWithItsCause` jti cases: first failure `got "STEP_UP", <nil>; want ... no once-only id`; `TestADocumentThatIsPresentButCannotBeReadIsAnError` over-age: `loaded {MaxAge:24h0m1s ...}`), `4f05ac588` (`TestTheSelfRequirementNameIsOneConstant`: `undefined: confirm.RequirementSelf`). Run locally, red not observed in CI: queue (A770).
+- Not done, not IO's: a CHECK in the migration that ties a non-SELF ACCEPT to a non-null `approval_jti` (EL P2): the table does not hold the requirement, so it needs a design decision and changed SQL, which needs a new independent C2 read; the migration number is taken at merge time (A1952); the Architect's order that this PR is closed or rebuilt, carried by #1830 (A2269).
