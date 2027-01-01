@@ -57,6 +57,10 @@ var reviewedGrants = map[string]map[string]string{
 	"grant_mode_binding":         {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"grant_spend":                {"trust_rw": "S", "execution_rw": "SI", "outcome_rw": "S", "noema_migrator": "S"},
 	"handoff_opened":             {"outcome_rw": "S", "record_append": "SI"},
+	"agent_connection":           {"record_append": "SIU"}, // 0245: written only through the person_* functions of the edge login
+	"agent_key_binding":          {"record_append": "SIU"},
+	"connection_invitation":      {"record_append": "SIU"},
+	"pending_consent":            {"record_append": "SIU"},
 	"handoff_setting":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "SI"},
 	"handoff_verified":           {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "SI", "orchestrator_rw": "S", "record_append": "S"},
 	"idempotency_record":         {"trust_rw": "S", "execution_rw": "SIU", "outcome_rw": "S"},
@@ -112,6 +116,7 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"capability_mode_pack_count_t":     {how: "login_tenant", executors: "record_emitter"},
 	"capability_mode_pack_set_t":       {how: "login_tenant", executors: "record_emitter"},
 	"console_login_tenant":             {how: "session_user", executors: "record_append"},
+	"edge_login_tenant":                {how: "session_user", executors: "record_append"},
 	"console_shell_t":                  {how: "login_tenant", executors: "record_append"},
 	"console_exposure_limits_t":        {how: "login_tenant", executors: "record_append"},
 	"console_versions_t":               {how: "login_tenant", executors: "record_append"},

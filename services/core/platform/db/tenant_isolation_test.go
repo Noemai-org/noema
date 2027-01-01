@@ -178,6 +178,7 @@ func TestTheBoundPolicyMatcherRefusesALoosenedPolicy(t *testing.T) {
 
 // A table of the schema with no tenant_id is outside the catalog query above, so it is named here with the reason it holds no tenant data; a new one fails until reviewed.
 var tablesWithNoTenantID = map[string]string{
+	"agent_key_claim":  "a key thumbprint once, across every tenant, and nothing else (migration 0245): it lets a key bound anywhere be refused everywhere without naming a tenant or a person",
 	"emitter_registry": "the platform's emitter names and what each may do (migration 0056): the same for every tenant; the per-tenant bindings stay in tenant_login",
 	"schema_migration": "the migration ledger: file names and checksums, no tenant data",
 	"signing_key":      "the public keys of the core's own emitter identities (migration 0013): key material, no tenant data",

@@ -5,6 +5,8 @@ package db_test
 // binding and the connection happen together or not at all. A real PostgreSQL. All data is SYNTHETIC.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -33,16 +35,22 @@ func newPersonWorld(t *testing.T) *personWorld {
 
 var now = time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 
-func (w *personWorld) invite(t *testing.T, tenant, digest string) {
+func dig(handle string) string {
+	h := sha256.Sum256([]byte(handle))
+	return hex.EncodeToString(h[:])
+}
+
+func (w *personWorld) invite(t *testing.T, tenant, handle string) {
 	t.Helper()
-	if _, err := w.admin.Exec(ctx(t), `SELECT person_invitation_issue_t($1, $2, 'open', '', $3)`, "inv_"+digest, digest, now.Add(time.Hour)); err == nil {
+	digest := dig(handle)
+	if _, err := w.admin.Exec(ctx(t), `SELECT person_invitation_issue_t($1, $2, 'open', '', $3)`, "inv_"+handle, digest, now.Add(time.Hour)); err == nil {
 		t.Fatal("the migrating role issued an invitation: only the edge login may")
 	}
 	pool := w.edgeA
 	if tenant == "ten_b" {
 		pool = w.edgeB
 	}
-	if _, err := pool.Exec(ctx(t), `SELECT person_invitation_issue_t($1, $2, 'open', '', $3)`, "inv_"+digest, digest, now.Add(time.Hour)); err != nil {
+	if _, err := pool.Exec(ctx(t), `SELECT person_invitation_issue_t($1, $2, 'open', '', $3)`, "inv_"+handle, digest, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -105,11 +113,11 @@ func TestAConsentIsTakenOnceInItsLifetimeAndOnlyByItsTenant(t *testing.T) {
 // 8.3C.3, .5, .6: the final step uses the invitation once, binds the key once across tenants, and leaves nothing behind when any part fails.
 func TestTheFinalStepIsAtomicAndSingleUse(t *testing.T) {
 	w := newPersonWorld(t)
-	w.invite(t, "ten_a", "dig1")
-	if err := commit(t, w.edgeA, "cnx_1", "rec_1", "key_1", "dig1"); err != nil {
+	w.invite(t, "ten_a", "handle-1")
+	if err := commit(t, w.edgeA, "cnx_1", "rec_1", "key_1", dig("handle-1")); err != nil {
 		t.Fatal(err)
 	}
-	if err := commit(t, w.edgeA, "cnx_2", "rec_2", "key_2", "dig1"); err == nil {
+	if err := commit(t, w.edgeA, "cnx_2", "rec_2", "key_2", dig("handle-1")); err == nil {
 		t.Fatal("an invitation was used twice")
 	}
 	var n int
