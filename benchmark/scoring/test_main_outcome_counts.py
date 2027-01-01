@@ -43,7 +43,7 @@ class WiredOutcomeCountsTest(unittest.TestCase):
 
     def test_a_result_that_fits_no_outcome_exits_two_and_writes_nothing_never_a_zero_report(self) -> None:
         def odd(results: list[dict[str, Any]]) -> None:
-            results[4]["observed"]["disposition"] = "CONFIRM"
+            results[4]["observed"]["disposition"] = "ALLOW"; results[4]["observed"]["resolved_target"] = None
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_tree(root, odd)
