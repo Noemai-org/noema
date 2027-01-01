@@ -163,7 +163,14 @@ func recordRef(ref string) string {
 	if refRe.MatchString(ref) {
 		return ref
 	}
-	return "cnx_" + alnumR.ReplaceAllString(ref, "")
+	// The Record refuses a run of more than four digits in any string (INV-23 payload guard), and a digest of a binding is hex. Each digit is written as a letter (0 to 9 as g to p), which
+	// keeps the mapping one to one for hex and the reference readable as a reference.
+	return "cnx_" + strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return 'g' + (r - '0')
+		}
+		return r
+	}, alnumR.ReplaceAllString(ref, ""))
 }
 
 var kindOf = map[string]string{

@@ -86,13 +86,15 @@ func newJourney(t *testing.T) *journey {
 		Resolve: func(_ context.Context, id string) (agentauth.Client, agentauth.KeySet, error) {
 			return agentauth.Client{ID: id, Name: "Acme Agents", Host: "agent.example.test", RedirectURIs: []string{"https://agent.example.test/return"}}, nil, nil
 		}}
-	h, err := server.New(server.Config{Brand: "Decurrent", Origin: origin, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: 15 * time.Minute}}, server.Deps{
+	h, err := server.New(server.Config{Brand: "Decurrent", Origin: origin, CallTimeout: 10 * time.Second, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: 15 * time.Minute}}, server.Deps{
 		Store: j.st, Auth: auth, Facts: facts{"sub_1": {"rec_1"}, "sub_2": {"rec_2"}},
 		Session:      func(*http.Request) (pages.Session, bool) { s := j.session; return *s, s != nil },
 		SignIn:       func(tenant, back string) string { return "https://signin.example.test/?back=" + url.QueryEscape(back) },
 		StrongSignIn: func(back string) string { return "https://signin.example.test/strong?back=" + url.QueryEscape(back) },
-		Ceilings:     func(string) connection.Ceiling { return connection.Ceiling{Allowed: []string{"orders:read", "orders:cancel", "orders:refund"}} },
-		Device:       func(string) bool { return false }, Now: clk.Now})
+		Ceilings: func(string) connection.Ceiling {
+			return connection.Ceiling{Allowed: []string{"orders:read", "orders:cancel", "orders:refund"}}
+		},
+		Device: func(string) bool { return false }, Now: clk.Now, PolicyVersion: "policy@1.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +103,12 @@ func newJourney(t *testing.T) *journey {
 	sum := sha256.Sum256([]byte(j.verifier))
 	j.challenge = base64.RawURLEncoding.EncodeToString(sum[:])
 	return j
+}
+
+func (j *journey) ctx() context.Context {
+	c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	j.t.Cleanup(cancel)
+	return c
 }
 
 func (j *journey) push() string {
@@ -148,7 +156,7 @@ func (j *journey) start(uri string) string {
 func TestTheModeOneJourneyConnectsOnceWithOnlyWhatWasTicked(t *testing.T) {
 	j := newJourney(t)
 	tok := j.start(j.push())
-	rec := j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"work.look.orders:read"}})
+	rec := j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"orders:read"}})
 	m := hrefRe.FindStringSubmatch(rec.Body.String())
 	if rec.Code != 200 || m == nil {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -161,7 +169,7 @@ func TestTheModeOneJourneyConnectsOnceWithOnlyWhatWasTicked(t *testing.T) {
 	if err != nil || g.Person != "rec_1" {
 		t.Fatalf("%+v %v", g, err)
 	}
-	cs, err := j.st.ConnectionsOf(context.Background(), "rec_1")
+	cs, err := j.st.ConnectionsOf(j.ctx(), "rec_1")
 	if err != nil || len(cs) != 1 || len(cs[0].Grants.Look) != 1 || len(cs[0].Grants.Change) != 0 || len(cs[0].Grants.Sensitive) != 0 {
 		t.Fatalf("%+v %v", cs, err)
 	}
@@ -191,14 +199,14 @@ func TestASecondBrowserAndASecondUseConnectNothing(t *testing.T) {
 	j := newJourney(t)
 	tok := j.start(j.push())
 	j.session = &pages.Session{Tenant: "ten_aa", Subject: "sub_2"}
-	if rec := j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"work.look.orders:read"}}); hrefRe.MatchString(rec.Body.String()) {
+	if rec := j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"orders:read"}}); hrefRe.MatchString(rec.Body.String()) {
 		t.Fatal("another person's browser adopted the consent")
 	}
 	j.session = &pages.Session{Tenant: "ten_aa", Subject: "sub_1"}
-	if rec := j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"work.look.orders:read"}}); hrefRe.MatchString(rec.Body.String()) {
+	if rec := j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"orders:read"}}); hrefRe.MatchString(rec.Body.String()) {
 		t.Fatal("a burned consent connected")
 	}
-	if cs, _ := j.st.ConnectionsOf(context.Background(), "rec_1"); len(cs) != 0 {
+	if cs, _ := j.st.ConnectionsOf(j.ctx(), "rec_1"); len(cs) != 0 {
 		t.Fatalf("%d connections", len(cs))
 	}
 }
@@ -207,7 +215,7 @@ func TestASecondBrowserAndASecondUseConnectNothing(t *testing.T) {
 func TestMyAgentsPausesTheConnectionAndRecordsIt(t *testing.T) {
 	j := newJourney(t)
 	tok := j.start(j.push())
-	j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"work.look.orders:read"}})
+	j.post("/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"orders:read"}})
 	body := j.get("/me/agents").Body.String()
 	ref := regexp.MustCompile(`name="ref" value="([^"]+)"`).FindStringSubmatch(body)
 	if ref == nil || !strings.Contains(body, "Pause this agent for me") {
@@ -216,8 +224,22 @@ func TestMyAgentsPausesTheConnectionAndRecordsIt(t *testing.T) {
 	if rec := j.post("/me/agents/act", url.Values{"ref": {ref[1]}, "action": {"pause"}}); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	cs, _ := j.st.ConnectionsOf(context.Background(), "rec_1")
+	cs, _ := j.st.ConnectionsOf(j.ctx(), "rec_1")
 	if len(cs) != 1 || cs[0].State != connection.StatePausedByYou {
 		t.Fatalf("%+v", cs)
+	}
+}
+
+// A deadline on every call: with no call timeout the server is not built.
+func TestWithNoCallTimeoutTheServerIsNotBuilt(t *testing.T) {
+	if _, err := server.New(server.Config{Brand: "Decurrent", Origin: origin}, server.Deps{}); err == nil {
+		t.Fatal("built with nothing")
+	}
+	j := newJourney(t)
+	_ = j
+	_, err := server.New(server.Config{Brand: "Decurrent", Origin: origin, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: time.Minute}}, server.Deps{Store: j.st, Auth: &agentauth.Authority{Server: j.srv}, Facts: facts{}, Session: func(*http.Request) (pages.Session, bool) { return pages.Session{}, false },
+		SignIn: func(string, string) string { return "" }, Ceilings: func(string) connection.Ceiling { return connection.Ceiling{} }, Now: time.Now, PolicyVersion: "p"})
+	if err == nil {
+		t.Fatal("built with no call timeout")
 	}
 }
