@@ -975,14 +975,14 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {
-		rw.Stop()
+		_ = rw.Stop() // cleanup on a path that already returns its own error
 		closeSurfaces()
 		closeComponents()
 		return p, err
 	}
 	stopObserver, err := startRecordObserver(ctx, env, d.Obs, c, logger) // OBS-06: the scheduled Record observer; an invalid interval stops the process, an absent one leaves the gate NO SOURCE
 	if err != nil {
-		rw.Stop()
+		_ = rw.Stop() // cleanup on a path that already returns its own error
 		closeSurfaces()
 		closeComponents()
 		return p, err
