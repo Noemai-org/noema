@@ -1,6 +1,7 @@
 package grants_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
@@ -21,7 +22,7 @@ func approvalFacts() grants.ApprovalEvidence {
 // TRU-15 (REQ-TRU-009, INV-12, INV-25): the signature covers every fact and every member that says whose answer to which request it is, so none can change and it cannot be moved.
 func TestApprovalEvidenceVerifiesOnlyAsItWasSigned(t *testing.T) {
 	k := granttest.New(t, "approval")
-	sig, err := grants.SignApprovalEvidence(k, approvalFacts())
+	sig, err := grants.SignApprovalEvidence(context.Background(), k, approvalFacts())
 	if err != nil || k.V.VerifyApprovalEvidence(approvalFacts(), sig) != nil {
 		t.Fatalf("the signer's own evidence: %v, %v", err, k.V.VerifyApprovalEvidence(approvalFacts(), sig))
 	}
@@ -53,7 +54,7 @@ func TestApprovalEvidenceVerifiesOnlyAsItWasSigned(t *testing.T) {
 
 func TestOnlyTrustsSignerSignsApprovalEvidence(t *testing.T) {
 	for name, s := range map[string]grants.Signer{"no signer": nil, "a Record emitter's key": sigtest.Synthetic("approval", "core-trust.ed25519.1")} {
-		if sig, err := grants.SignApprovalEvidence(s, approvalFacts()); err == nil || sig != (contracts.CommonV1Sig{}) {
+		if sig, err := grants.SignApprovalEvidence(context.Background(), s, approvalFacts()); err == nil || sig != (contracts.CommonV1Sig{}) {
 			t.Errorf("%s: got %+v, %v; want no signature", name, sig, err)
 		}
 	}
@@ -62,7 +63,7 @@ func TestOnlyTrustsSignerSignsApprovalEvidence(t *testing.T) {
 // The signed bytes are those the contract states (record-event.v4 ConfirmationApproval), written out here by hand: the label, a zero byte and the JCS form of exactly these members, the key id with them.
 func TestTheSignedBytesOfApprovalEvidenceAreTheContracts(t *testing.T) {
 	k := granttest.New(t, "approval")
-	sig, err := grants.SignApprovalEvidence(k, approvalFacts())
+	sig, err := grants.SignApprovalEvidence(context.Background(), k, approvalFacts())
 	if err != nil {
 		t.Fatal(err)
 	}
