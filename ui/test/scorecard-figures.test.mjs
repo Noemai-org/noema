@@ -18,7 +18,7 @@ test("no benchmark screen says synthetic, and both carry the Brand part and a De
   for (const html of [inspector(fixture), latency(fixture)]) {
     assert.doesNotMatch(html, /synthetic/iu);
     assert.match(html, /<title>[^<]*Decurrent<\/title>/u);
-    assert.match(html, /class="brand"[^>]*>[^<]*Decurrent/u);
+    assert.match(html, /class="ds-brand"[^>]*>.*class="ds-brand-name"[^>]*>Decurrent</u); // the shared Brand part (11B), not a copy of it
     assert.doesNotMatch(html, /noema/iu);
   }
 });
