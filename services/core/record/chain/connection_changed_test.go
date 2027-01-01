@@ -3,7 +3,7 @@ package chain
 import "testing"
 
 func connectionChanged() Event {
-	return Event{TenantID: "ten_synth01", CorrelationID: "corr_synth01", WrittenBy: "core-edge", Actor: "customer:usr_synth_1", EventType: "CONNECTION_CHANGED",
+	return Event{TenantID: "ten_synth01", CorrelationID: "corr_synth01", WrittenBy: "core-edge", Actor: StoredKind(KindEndUser) + ":usr_synth_1", EventType: "CONNECTION_CHANGED",
 		ObjectRef: "cnx_synth0001", SchemaVersion: "4.20"}
 }
 
@@ -28,7 +28,7 @@ func TestOnlyTheEdgeWritesAConnectionChange(t *testing.T) {
 	for name, mutate := range map[string]func(*Event){
 		"trust": func(e *Event) { e.WrittenBy = "core-trust" }, "execution": func(e *Event) { e.WrittenBy = "core-execution" }, "outcome": func(e *Event) { e.WrittenBy = "core-outcome" },
 		"admin": func(e *Event) { e.WrittenBy = "admin" }, "an operator": func(e *Event) { e.Actor = "operator:op_synth_7" }, "an agent": func(e *Event) { e.Actor = "agent:ag_synth_1" },
-		"a person with no name": func(e *Event) { e.Actor = "customer:" },
+		"an end user with no name": func(e *Event) { e.Actor = StoredKind(KindEndUser) + ":" },
 	} {
 		ev := connectionChanged()
 		mutate(&ev)

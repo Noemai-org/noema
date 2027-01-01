@@ -27,6 +27,7 @@ LATER_DEFS += ["TrustRefusedNoIntentPayload", "TrustRefusedSummaryPayload", "Tru
 HELPER_DEFS += ["ConfirmationApproval", "ApprovalSignature", "ShownText"]  # minor 4.14, used by its payloads
 HELPER_DEFS += ["CircuitState", "CircuitChangeReason"]  # minor 4.8 (A1548; test_cap01_record_event_v48.py), with CircuitStateChangedPayload above; names only, no assertion changed
 LATER_DEFS += ["PolicyNoRuleMatchedPayload"]  # minor 4.14 (A2303; test_a2303_policy_no_rule_matched.py); names only
+LATER_DEFS += ["ConnectionChangedPayload"]  # minor 4.20 (PGE-02; test_pge02_record_event_v420.py); names only
 LATER_DEFS += ["HoldDecisionRecordedPayload"]  # minor 4.19 (O9; test_ui08_record_event_v419.py); names only
 HELPER_DEFS += ["HoldRef", "HoldVersion"]  # minor 4.19, used by its payload
 HELPER_DEFS += ["HandoffRef"]  # minor 4.13 (A1891; test_exe18_record_event_v413.py)
@@ -53,8 +54,8 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
         rest = {key: value for key, value in V4.items() if key != "description"}
         rest["$defs"] = {name: definition for name, definition in V4["$defs"].items() if name not in NEW_DEFS + LATER_DEFS + HELPER_DEFS}
         types = rest["$defs"]["RecordEventType"]["enum"]
-        self.assertEqual(types[-5:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED"])  # minors 4.9 (A1768), 4.11 (A205), 4.13 (A1891) and 4.14 (A2303) append one type each and change no other (test_exe13_record_event_v49.py, test_tru14_record_event_v411.py)
-        rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-5])
+        self.assertEqual(types[-6:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED", "CONNECTION_CHANGED"])  # minors 4.9 (A1768), 4.11 (A205), 4.13 (A1891) and 4.14 (A2303) append one type each and change no other (test_exe13_record_event_v49.py, test_tru14_record_event_v411.py)
+        rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-6])
         for name, value in (("SecurityKind", "TRIPWIRE_RULES_REFUSED"), ("GrantVoidReason", "CIRCUIT_OPEN")):  # minor 4.14 appends one value to each (test_g2_record_event_v414.py)
             values = rest["$defs"][name]["enum"]
             self.assertEqual(values[-1], value)

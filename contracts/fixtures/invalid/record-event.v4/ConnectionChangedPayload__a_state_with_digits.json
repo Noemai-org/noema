@@ -1,0 +1,7 @@
+{
+  "event": "CONNECTION_COMPLETED",
+  "connection_ref": "cnx_synth0001",
+  "invitation_ref": "inv_synth0001",
+  "before": "invited",
+  "after": "state0123456789"
+}

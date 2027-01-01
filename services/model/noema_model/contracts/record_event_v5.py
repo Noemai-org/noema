@@ -73,6 +73,35 @@ class RecordEventV5ConfirmationReceivedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['approval'])
 
 
+class RecordEventV5ConnectionChangedPayloadEvent(StrEnum):
+    """What changed. Source: record-event.v5.json#$defs/ConnectionChangedPayload/properties/event"""
+
+    INVITATION_CREATED = 'INVITATION_CREATED'
+    INVITATION_CONSUMED = 'INVITATION_CONSUMED'
+    INVITATION_REVOKED = 'INVITATION_REVOKED'
+    CONNECTION_SIGNIN_RESULT = 'CONNECTION_SIGNIN_RESULT'
+    CONNECTION_CONSENTED = 'CONNECTION_CONSENTED'
+    CONNECTION_COMPLETED = 'CONNECTION_COMPLETED'
+    CONNECTION_FAILED = 'CONNECTION_FAILED'
+    CONNECTION_REVOKED = 'CONNECTION_REVOKED'
+    CONNECTION_KEY_CHANGED = 'CONNECTION_KEY_CHANGED'
+
+
+class RecordEventV5ConnectionChangedPayloadFailureReason(StrEnum):
+    """For CONNECTION_FAILED only: one fixed reason, never a description. Source: record-event.v5.json#$defs/ConnectionChangedPayload/properties/failure_reason"""
+
+    NO_SINGLE_RECORD = 'no_single_record'
+    WRONG_PERSON = 'wrong_person'
+    AGENT_NOT_APPROVED = 'agent_not_approved'
+    KEY_ALREADY_BOUND = 'key_already_bound'
+    CONSENT_VOIDED = 'consent_voided'
+    INVITATION_UNUSABLE = 'invitation_unusable'
+    RECORD_APPEND_FAILED = 'record_append_failed'
+    APPROVAL_WITHDRAWN = 'approval_withdrawn'
+    AGENT_NEVER_REDEEMED = 'agent_never_redeemed'
+    BROWSER_CLOSED = 'browser_closed'
+
+
 class RecordEventV5ConnectorQualifiedPayloadTier(StrEnum):
     """RecordEventV5ConnectorQualifiedPayloadTier Source: record-event.v5.json#$defs/ConnectorQualifiedPayload/properties/tier"""
 
@@ -423,6 +452,7 @@ class RecordEventV5RecordEventType(StrEnum):
     HANDOFF_OPENED = 'HANDOFF_OPENED'
     POLICY_NO_RULE_MATCHED = 'POLICY_NO_RULE_MATCHED'
     HOLD_DECISION_RECORDED = 'HOLD_DECISION_RECORDED'
+    CONNECTION_CHANGED = 'CONNECTION_CHANGED'
 
 
 class RecordEventV5RevalidationFailedPayload(ContractModel):
@@ -560,6 +590,19 @@ class RecordEventV5WorkOrderIssuedPayloadTier(StrEnum):
     """RecordEventV5WorkOrderIssuedPayloadTier Source: record-event.v5.json#$defs/WorkOrderIssuedPayload/properties/tier"""
 
     C = 'C'
+
+
+class RecordEventV5ConnectionChangedPayload(ContractModel):
+    """The payload of a CONNECTION_CHANGED event: one change to an agent's connection to a person (PGE-02; REQ-AUD-001, REQ-PGE-003; INV-12, INV-25; AGENT-13; design v3.4 sections 8.3C item 3 and 8.3D; the Architect's order ... Source: record-event.v5.json#$defs/ConnectionChangedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    event: RecordEventV5ConnectionChangedPayloadEvent
+    connection_ref: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,6}_[0-9A-Za-z_]{2,64}\\Z')]
+    invitation_ref: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,6}_[0-9A-Za-z_]{2,64}\\Z')] | None = Field(default=None)
+    before: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z_]{0,39}\\Z')] | None = Field(default=None)
+    after: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z_]{0,39}\\Z')] | None = Field(default=None)
+    failure_reason: RecordEventV5ConnectionChangedPayloadFailureReason | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['after', 'before', 'failure_reason', 'invitation_ref'])
 
 
 class RecordEventV5ConnectorQualifiedPayload(ContractModel):
@@ -919,6 +962,7 @@ RecordEventV5ApprovalSignature.model_rebuild()
 RecordEventV5CircuitStateChangedPayload.model_rebuild()
 RecordEventV5ConfirmationApproval.model_rebuild()
 RecordEventV5ConfirmationReceivedPayload.model_rebuild()
+RecordEventV5ConnectionChangedPayload.model_rebuild()
 RecordEventV5ConnectorQualifiedPayload.model_rebuild()
 RecordEventV5DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV5EffectFindingPayload.model_rebuild()

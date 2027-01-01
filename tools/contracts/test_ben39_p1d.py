@@ -1063,6 +1063,70 @@ V5_ADDITIVE_MINORS = (
   ],
   "additionalProperties": false
 }''')),
+    ("4.20", "PGE-02, A1828", "/description", "text", " Minor 4.20 (PGE-02, design v3.4 sections 8.3C and 8.3D, the Architect's order of 1 Jan 2027, Interim; AGENT-15, additive) adds the event type CONNECTION_CHANGED and its payload ConnectionChangedPayload: one change to an agent's connection to a person, written by the edge. No earlier definition changes and an event of an earlier minor stays valid."),
+    ("4.20", "PGE-02, A1828", "/$defs/RecordEventType/enum", "item", "CONNECTION_CHANGED"),
+    ("4.20", "PGE-02, A1828", "/$defs/ConnectionChangedPayload", "member", json.loads(r'''{
+  "description": "The payload of a CONNECTION_CHANGED event: one change to an agent's connection to a person (PGE-02; REQ-AUD-001, REQ-PGE-003; INV-12, INV-25; AGENT-13; design v3.4 sections 8.3C item 3 and 8.3D; the Architect's order of 1 Jan 2027). Minor 4.20 of record-event.v4 (AGENT-15). Written by the edge, for the person who signed in with the enterprise's own sign-in (the actor) or as the service for a failure or a key change. The Record is appended first; if the append fails nothing is connected (PERD 32.4). The payload repeats connection-event-payload.v1 without the tenant, the person and the time, which the event already carries. It holds references, a state word before and after and a fixed failure reason: no name, email, code, key or free text. A connection that failed ends as after not_connected.",
+  "type": "object",
+  "properties": {
+    "event": {
+      "description": "What changed.",
+      "type": "string",
+      "enum": [
+        "INVITATION_CREATED",
+        "INVITATION_CONSUMED",
+        "INVITATION_REVOKED",
+        "CONNECTION_SIGNIN_RESULT",
+        "CONNECTION_CONSENTED",
+        "CONNECTION_COMPLETED",
+        "CONNECTION_FAILED",
+        "CONNECTION_REVOKED",
+        "CONNECTION_KEY_CHANGED"
+      ]
+    },
+    "connection_ref": {
+      "description": "The connection the change belongs to.",
+      "type": "string",
+      "pattern": "^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$"
+    },
+    "invitation_ref": {
+      "description": "The invitation the change belongs to, when there is one.",
+      "type": "string",
+      "pattern": "^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$"
+    },
+    "before": {
+      "description": "The state word before the change.",
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{0,39}$"
+    },
+    "after": {
+      "description": "The state word after the change.",
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{0,39}$"
+    },
+    "failure_reason": {
+      "description": "For CONNECTION_FAILED only: one fixed reason, never a description.",
+      "type": "string",
+      "enum": [
+        "no_single_record",
+        "wrong_person",
+        "agent_not_approved",
+        "key_already_bound",
+        "consent_voided",
+        "invitation_unusable",
+        "record_append_failed",
+        "approval_withdrawn",
+        "agent_never_redeemed",
+        "browser_closed"
+      ]
+    }
+  },
+  "required": [
+    "event",
+    "connection_ref"
+  ],
+  "additionalProperties": false
+}''')),
     ("4.19", "O9, A1828", "/$defs/HoldRef", "member", json.loads(r'''{
     "description": "The reference of a held action: hld_ and a ULID-compatible body, the shape of WatchId. One hold has one reference, opaque to every reader; it names no person, no target and no reason (UI-08, O9 of docs#485).",
     "type": "string",

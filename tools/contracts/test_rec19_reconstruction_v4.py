@@ -36,6 +36,7 @@ BOUND = {
     "TRIPWIRE_FIRED": "TripwireFiredPayload",  # minor 4.9 (A1768)
     "POLICY_EVALUATED": "PolicyEvaluatedPayload",  # minor 4.10 (A1593)
     "POLICY_NO_RULE_MATCHED": "PolicyNoRuleMatchedPayload",  # minor 4.14 (A2303)
+    "CONNECTION_CHANGED": "ConnectionChangedPayload",  # minor 4.20 (PGE-02)
     "HOLD_DECISION_RECORDED": "HoldDecisionRecordedPayload",  # minor 4.19 (O9)
     "HANDOFF_OPENED": "HandoffOpenedPayload",  # minor 4.13 (A1891)
     "TRUST_REFUSED": "TrustRefusedServedPayload",  # minor 4.11 (A205); the union of its three forms at 4.15 (A2156)

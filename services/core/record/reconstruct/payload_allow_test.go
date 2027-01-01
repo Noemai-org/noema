@@ -340,7 +340,7 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 33 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: POLICY_NO_RULE_MATCHED at 4.14 (A2303); 32 to 33: HOLD_DECISION_RECORDED at 4.19 (O9)
+	if n := len(payloadAllow); n != 34 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: POLICY_NO_RULE_MATCHED at 4.14 (A2303); 32 to 33: HOLD_DECISION_RECORDED at 4.19 (O9)
 		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 33", n)
 	}
 }
@@ -412,6 +412,7 @@ func validPayloads() map[string]map[string]any {
 		"SLA_EVALUATED":          {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
 		"HANDOFF_OPENED":         {"handoff_ref": "hof_synth0001"},
 		"POLICY_NO_RULE_MATCHED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1"},
+		"CONNECTION_CHANGED":     {"event": "CONNECTION_COMPLETED", "connection_ref": "cnx_synth0001", "invitation_ref": "inv_synth0001", "before": "invited", "after": "connected"},
 		"HOLD_DECISION_RECORDED": {"hold_ref": "hld_synth0001", "hold_version": "hvsyntheticaaaaaaaaaaaa", "decision": "OVERRIDE", "reason_hash": digestA, "reason_masked": "Checked by hand.", "evidence_hash": digestA, "policy_version": "synth.pol@3.1"},
 		"PLAN_CREATED":           planPayload(),
 		"CONFIRMATION_RECEIVED":  confirmationPayload(),

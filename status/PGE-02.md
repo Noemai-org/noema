@@ -99,3 +99,16 @@ Finding that contradicts v3.4: DPoP is optional in the spec and required in v3.4
 - `connection-event-payload.v1`: a failed event now carries `after: not_connected` (a `const`), so no failure reads as connected; the fixture that said `connected` is now an invalid fixture (`failed_but_says_connected`, keyword `const`), seen failing first.
 - Finding for the Steward: `fresh-sign-in-proof.v1` has an `origin` enum of `console`, `developer`, `website`; it has no person origin, so a Principal's-page resume proof cannot be issued with the right origin until ACC-01 adds one. [OPEN] entry to follow; nothing here invents a value.
 - CONFLICT block on A2305 is in the PR body.
+
+# Session 2027-01-01 (afternoon WAT) · PGE-02 · the connection Record event
+
+## Session summary
+- What changed: `CONNECTION_CHANGED` at record-event.v4 minor 4.20 (v5 byte for byte, v6, reconstruction v4 to v6), its chain writer rule (only the edge; the person by principal kind), fixtures, regenerated models, pins of the earlier minors moved. The held-decision branch ([noema#2057](https://github.com/Noemai-org/noema/pull/2057)) is merged in because 4.20 stands after its 4.19; its two golden files were regenerated.
+- Why: the order of 1 Jan 2027, item 2: the Record comes first (PERD 32.4), so the connect flow needs one event type.
+- Risks: the second PR to merge renumbers (A2304). reconstruction.v6 had no entry for 4.19; it now has both (test_exp01 compares v5 and v6).
+- Tests added: `test_pge02_record_event_v420.py` (10), `connection_changed_test.go` (2). Red commit `2ab8341e3`.
+- Mutants on the writer rule: 4 of 5 caught; the fifth (`m[2] != ""`) is equivalent because the person pattern already needs a non-empty name.
+- Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the invitation store and its migration (number taken at merge), then the person routes.

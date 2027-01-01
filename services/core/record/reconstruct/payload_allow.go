@@ -306,6 +306,19 @@ var payloadTable = map[string][]payloadForm{
 			required: []string{"decision", "evidence_hash", "hold_ref", "hold_version", "policy_version", "reason_hash"},
 		},
 	},
+	"CONNECTION_CHANGED": {
+		{def: "ConnectionChangedPayload",
+			members: map[string]shape{
+				"event":          {kind: "string", enum: []string{"INVITATION_CREATED", "INVITATION_CONSUMED", "INVITATION_REVOKED", "CONNECTION_SIGNIN_RESULT", "CONNECTION_CONSENTED", "CONNECTION_COMPLETED", "CONNECTION_FAILED", "CONNECTION_REVOKED", "CONNECTION_KEY_CHANGED"}},
+				"connection_ref": {kind: "string", pats: []string{`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`}},
+				"invitation_ref": {kind: "string", pats: []string{`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`}},
+				"before":         {kind: "string", pats: []string{`^[a-z][a-z_]{0,39}$`}},
+				"after":          {kind: "string", pats: []string{`^[a-z][a-z_]{0,39}$`}},
+				"failure_reason": {kind: "string", enum: []string{"no_single_record", "wrong_person", "agent_not_approved", "key_already_bound", "consent_voided", "invitation_unusable", "record_append_failed", "approval_withdrawn", "agent_never_redeemed", "browser_closed"}},
+			},
+			required: []string{"connection_ref", "event"},
+		},
+	},
 	"POLICY_NO_RULE_MATCHED": {
 		{def: "PolicyNoRuleMatchedPayload",
 			members: map[string]shape{

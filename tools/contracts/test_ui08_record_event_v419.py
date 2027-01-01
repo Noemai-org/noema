@@ -53,8 +53,8 @@ class TheMinor(Held):
 
     def test_it_is_a_new_type_and_the_last_of_v4(self):  # AGENT-15: additive; a v3 event of the type never existed
         self.assertNotIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
-        self.assertEqual(defs("v4")["RecordEventType"]["enum"][-1], TYPE)
-        self.assertEqual(drift.MINOR_EVENT_TYPES[-1], TYPE)
+        self.assertEqual(defs("v4")["RecordEventType"]["enum"][-2], TYPE)  # the last of 4.19; 4.20 (PGE-02) appends CONNECTION_CHANGED after it
+        self.assertEqual(drift.MINOR_EVENT_TYPES[-2], TYPE)
 
     def test_each_description_names_the_minor_and_the_rules(self):
         for version in VERSIONS:

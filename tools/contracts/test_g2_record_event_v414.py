@@ -61,7 +61,7 @@ class TheMinor(unittest.TestCase):
                 self.assertIn(needle, text, version)
 
     def test_its_one_new_event_type_is_not_one_of_the_three(self):  # POLICY_NO_RULE_MATCHED (A2303): test_a2303_policy_no_rule_matched.py
-        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED"])  # minor 4.19 (O9) appends HOLD_DECISION_RECORDED after it
+        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED", "CONNECTION_CHANGED"])  # minor 4.19 (O9) appends HOLD_DECISION_RECORDED after it
         for event_type in PAYLOADS:
             self.assertIn(event_type, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
 

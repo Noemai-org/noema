@@ -65,6 +65,7 @@ HELPERS = {"ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "Veri
 ALL_NEW = set(NEW) | set(SERVED) | {UNION} | HELPERS | {"GrantVoidedPayload"}  # GrantVoidedPayload joined at 4.5 (A1154)
 ALL_NEW |= {"CircuitStateChangedPayload", "CircuitState", "CircuitChangeReason"}  # joined at 4.8 (A1548; test_cap01_record_event_v48.py); names only
 ALL_NEW |= {"TripwireFiredPayload"}  # joined at 4.9 (A1768; test_exe13_record_event_v49.py); names only
+ALL_NEW |= {"ConnectionChangedPayload"}  # joined at 4.20 (PGE-02; test_pge02_record_event_v420.py); names only
 ALL_NEW |= {"HoldDecisionRecordedPayload", "HoldRef", "HoldVersion"}  # joined at 4.19 (O9; test_ui08_record_event_v419.py); names only
 ALL_NEW |= {"PolicyEvaluatedPayload"}  # joined at 4.10 (A1593; test_tru08_record_event_v410.py); names only
 ALL_NEW |= {"TrustRefusedPayload"}  # joined at 4.11 (A205; test_tru14_record_event_v411.py); names only
@@ -111,8 +112,8 @@ class TheEarlierContentIsUnchanged(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_the_event_type_list_is_not_touched(self):  # no event type is added by a payload minor; 4.9 (A1768) adds one new type, TRIPWIRE_FIRED, and 4.11 (A205) one, TRUST_REFUSED; 4.13 (A1891) one, HANDOFF_OPENED; 4.14 (A2303) one, POLICY_NO_RULE_MATCHED, last
-        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 78)
-        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED"])  # 4.19 (O9) appends the last
+        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 79)
+        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED", "CONNECTION_CHANGED"])  # 4.19 (O9) and 4.20 (PGE-02) append the last
         self.assertEqual(defs("v5")["RecordEventType"]["enum"], defs()["RecordEventType"]["enum"])
 
 

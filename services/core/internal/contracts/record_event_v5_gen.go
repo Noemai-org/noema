@@ -169,6 +169,93 @@ func (t *RecordEventV5ConfirmationReceivedPayload) UnmarshalJSON(b []byte) error
 	return nil
 }
 
+// RecordEventV5ConnectionChangedPayload is generated from record-event.v5.json#$defs/ConnectionChangedPayload.
+// The payload of a CONNECTION_CHANGED event: one change to an agent's connection to a person (PGE-02; REQ-AUD-001, REQ-PGE-003; INV-12, INV-25; AGENT-13; design v3.4 sections 8.3C item 3 and 8.3D; the Architect's order...
+type RecordEventV5ConnectionChangedPayload struct {
+	Event         RecordEventV5ConnectionChangedPayloadEvent          `json:"event"`
+	ConnectionRef string                                              `json:"connection_ref"`
+	InvitationRef *string                                             `json:"invitation_ref,omitempty"`
+	Before        *string                                             `json:"before,omitempty"`
+	After         *string                                             `json:"after,omitempty"`
+	FailureReason *RecordEventV5ConnectionChangedPayloadFailureReason `json:"failure_reason,omitempty"`
+}
+
+var RecordEventV5ConnectionChangedPayloadShape = objectShape{name: "RecordEventV5ConnectionChangedPayload", props: map[string]bool{"event": true, "connection_ref": true, "invitation_ref": true, "before": true, "after": true, "failure_reason": true}, required: []string{"event", "connection_ref"}, nonNull: map[string]bool{"event": true, "connection_ref": true, "invitation_ref": true, "before": true, "after": true, "failure_reason": true}, closed: true}
+
+func (t *RecordEventV5ConnectionChangedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ConnectionChangedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ConnectionChangedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ConnectionChangedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ConnectionChangedPayload(a)
+	return nil
+}
+
+// RecordEventV5ConnectionChangedPayloadEvent is generated from record-event.v5.json#$defs/ConnectionChangedPayload/properties/event.
+// What changed.
+type RecordEventV5ConnectionChangedPayloadEvent string
+
+const (
+	RecordEventV5ConnectionChangedPayloadEventINVITATIONCREATED      RecordEventV5ConnectionChangedPayloadEvent = "INVITATION_CREATED"
+	RecordEventV5ConnectionChangedPayloadEventINVITATIONCONSUMED     RecordEventV5ConnectionChangedPayloadEvent = "INVITATION_CONSUMED"
+	RecordEventV5ConnectionChangedPayloadEventINVITATIONREVOKED      RecordEventV5ConnectionChangedPayloadEvent = "INVITATION_REVOKED"
+	RecordEventV5ConnectionChangedPayloadEventCONNECTIONSIGNINRESULT RecordEventV5ConnectionChangedPayloadEvent = "CONNECTION_SIGNIN_RESULT"
+	RecordEventV5ConnectionChangedPayloadEventCONNECTIONCONSENTED    RecordEventV5ConnectionChangedPayloadEvent = "CONNECTION_CONSENTED"
+	RecordEventV5ConnectionChangedPayloadEventCONNECTIONCOMPLETED    RecordEventV5ConnectionChangedPayloadEvent = "CONNECTION_COMPLETED"
+	RecordEventV5ConnectionChangedPayloadEventCONNECTIONFAILED       RecordEventV5ConnectionChangedPayloadEvent = "CONNECTION_FAILED"
+	RecordEventV5ConnectionChangedPayloadEventCONNECTIONREVOKED      RecordEventV5ConnectionChangedPayloadEvent = "CONNECTION_REVOKED"
+	RecordEventV5ConnectionChangedPayloadEventCONNECTIONKEYCHANGED   RecordEventV5ConnectionChangedPayloadEvent = "CONNECTION_KEY_CHANGED"
+)
+
+func (e *RecordEventV5ConnectionChangedPayloadEvent) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ConnectionChangedPayloadEvent: %w", err)
+	}
+	switch v := RecordEventV5ConnectionChangedPayloadEvent(s); v {
+	case RecordEventV5ConnectionChangedPayloadEventINVITATIONCREATED, RecordEventV5ConnectionChangedPayloadEventINVITATIONCONSUMED, RecordEventV5ConnectionChangedPayloadEventINVITATIONREVOKED, RecordEventV5ConnectionChangedPayloadEventCONNECTIONSIGNINRESULT, RecordEventV5ConnectionChangedPayloadEventCONNECTIONCONSENTED, RecordEventV5ConnectionChangedPayloadEventCONNECTIONCOMPLETED, RecordEventV5ConnectionChangedPayloadEventCONNECTIONFAILED, RecordEventV5ConnectionChangedPayloadEventCONNECTIONREVOKED, RecordEventV5ConnectionChangedPayloadEventCONNECTIONKEYCHANGED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5ConnectionChangedPayloadEvent: %q is not one of its values", s)
+}
+
+// RecordEventV5ConnectionChangedPayloadFailureReason is generated from record-event.v5.json#$defs/ConnectionChangedPayload/properties/failure_reason.
+// For CONNECTION_FAILED only: one fixed reason, never a description.
+type RecordEventV5ConnectionChangedPayloadFailureReason string
+
+const (
+	RecordEventV5ConnectionChangedPayloadFailureReasonNoSingleRecord     RecordEventV5ConnectionChangedPayloadFailureReason = "no_single_record"
+	RecordEventV5ConnectionChangedPayloadFailureReasonWrongPerson        RecordEventV5ConnectionChangedPayloadFailureReason = "wrong_person"
+	RecordEventV5ConnectionChangedPayloadFailureReasonAgentNotApproved   RecordEventV5ConnectionChangedPayloadFailureReason = "agent_not_approved"
+	RecordEventV5ConnectionChangedPayloadFailureReasonKeyAlreadyBound    RecordEventV5ConnectionChangedPayloadFailureReason = "key_already_bound"
+	RecordEventV5ConnectionChangedPayloadFailureReasonConsentVoided      RecordEventV5ConnectionChangedPayloadFailureReason = "consent_voided"
+	RecordEventV5ConnectionChangedPayloadFailureReasonInvitationUnusable RecordEventV5ConnectionChangedPayloadFailureReason = "invitation_unusable"
+	RecordEventV5ConnectionChangedPayloadFailureReasonRecordAppendFailed RecordEventV5ConnectionChangedPayloadFailureReason = "record_append_failed"
+	RecordEventV5ConnectionChangedPayloadFailureReasonApprovalWithdrawn  RecordEventV5ConnectionChangedPayloadFailureReason = "approval_withdrawn"
+	RecordEventV5ConnectionChangedPayloadFailureReasonAgentNeverRedeemed RecordEventV5ConnectionChangedPayloadFailureReason = "agent_never_redeemed"
+	RecordEventV5ConnectionChangedPayloadFailureReasonBrowserClosed      RecordEventV5ConnectionChangedPayloadFailureReason = "browser_closed"
+)
+
+func (e *RecordEventV5ConnectionChangedPayloadFailureReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ConnectionChangedPayloadFailureReason: %w", err)
+	}
+	switch v := RecordEventV5ConnectionChangedPayloadFailureReason(s); v {
+	case RecordEventV5ConnectionChangedPayloadFailureReasonNoSingleRecord, RecordEventV5ConnectionChangedPayloadFailureReasonWrongPerson, RecordEventV5ConnectionChangedPayloadFailureReasonAgentNotApproved, RecordEventV5ConnectionChangedPayloadFailureReasonKeyAlreadyBound, RecordEventV5ConnectionChangedPayloadFailureReasonConsentVoided, RecordEventV5ConnectionChangedPayloadFailureReasonInvitationUnusable, RecordEventV5ConnectionChangedPayloadFailureReasonRecordAppendFailed, RecordEventV5ConnectionChangedPayloadFailureReasonApprovalWithdrawn, RecordEventV5ConnectionChangedPayloadFailureReasonAgentNeverRedeemed, RecordEventV5ConnectionChangedPayloadFailureReasonBrowserClosed:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5ConnectionChangedPayloadFailureReason: %q is not one of its values", s)
+}
+
 // RecordEventV5ConnectorQualifiedPayload is generated from record-event.v5.json#$defs/ConnectorQualifiedPayload.
 // The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4...
 type RecordEventV5ConnectorQualifiedPayload struct {
@@ -1633,6 +1720,7 @@ const (
 	RecordEventV5RecordEventTypeHANDOFFOPENED              RecordEventV5RecordEventType = "HANDOFF_OPENED"
 	RecordEventV5RecordEventTypePOLICYNORULEMATCHED        RecordEventV5RecordEventType = "POLICY_NO_RULE_MATCHED"
 	RecordEventV5RecordEventTypeHOLDDECISIONRECORDED       RecordEventV5RecordEventType = "HOLD_DECISION_RECORDED"
+	RecordEventV5RecordEventTypeCONNECTIONCHANGED          RecordEventV5RecordEventType = "CONNECTION_CHANGED"
 )
 
 func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
@@ -1641,7 +1729,7 @@ func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5RecordEventType: %w", err)
 	}
 	switch v := RecordEventV5RecordEventType(s); v {
-	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED, RecordEventV5RecordEventTypeTRIPWIREFIRED, RecordEventV5RecordEventTypeTRUSTREFUSED, RecordEventV5RecordEventTypeHANDOFFOPENED, RecordEventV5RecordEventTypePOLICYNORULEMATCHED, RecordEventV5RecordEventTypeHOLDDECISIONRECORDED:
+	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED, RecordEventV5RecordEventTypeTRIPWIREFIRED, RecordEventV5RecordEventTypeTRUSTREFUSED, RecordEventV5RecordEventTypeHANDOFFOPENED, RecordEventV5RecordEventTypePOLICYNORULEMATCHED, RecordEventV5RecordEventTypeHOLDDECISIONRECORDED, RecordEventV5RecordEventTypeCONNECTIONCHANGED:
 		*e = v
 		return nil
 	}

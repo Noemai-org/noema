@@ -250,6 +250,8 @@ func validate(ev Event) error {
 		return Invalid("actor", errors.New(errPrefix+"HANDOFF_OPENED is written by admin for an authenticated operator and for nobody else (A1891, INV-12)"))
 	case ev.EventType == "HOLD_DECISION_RECORDED" && (ev.WrittenBy != "admin" || !strings.HasPrefix(ev.Actor, "operator:") || ev.Actor == "operator:"):
 		return Invalid("actor", errors.New(errPrefix+"HOLD_DECISION_RECORDED is written by admin for an authenticated operator and for nobody else (O9, INV-12)"))
+	case ev.EventType == "CONNECTION_CHANGED" && !connectionActorOK(ev):
+		return Invalid("actor", errors.New(errPrefix+"CONNECTION_CHANGED is written by the edge, for the person who signed in or as the service, and for nobody else (PGE-02, INV-12)"))
 	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
 		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
 	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasonsV4[ev.Reason]:
@@ -272,4 +274,17 @@ func validActor(actor, writtenBy string) bool {
 		return actors.principalKinds[m[1]]
 	}
 	return actors.emitters[writtenBy] && actor == writtenBy
+}
+
+// connectionActorOK is the rule of CONNECTION_CHANGED (PGE-02, INV-12): written by the edge, and its actor is either the edge itself (a step of the service) or the person who signed in with the
+// enterprise's own sign-in, by its principal kind (the end user's stored name or the core's own), with a name. No operator, administrator or agent is ever named as the person.
+func connectionActorOK(ev Event) bool {
+	if ev.WrittenBy != "core-edge" {
+		return false
+	}
+	if ev.Actor == ev.WrittenBy {
+		return true
+	}
+	m := personRe.FindStringSubmatch(ev.Actor)
+	return m != nil && KindOfStored(m[1]) == KindEndUser && m[2] != ""
 }

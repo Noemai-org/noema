@@ -260,5 +260,11 @@
   "HoldDecisionRecordedPayload__carries_an_allowed_flag.json": "additionalProperties",
   "HoldDecisionRecordedPayload__carries_the_operators_words.json": "additionalProperties",
   "HoldDecisionRecordedPayload__no_version.json": "required",
-  "HoldDecisionRecordedPayload__a_reason_beyond_the_cap.json": "maxLength"
+  "HoldDecisionRecordedPayload__a_reason_beyond_the_cap.json": "maxLength",
+  "ConnectionChangedPayload__carries_a_person.json": "additionalProperties",
+  "ConnectionChangedPayload__carries_an_email.json": "additionalProperties",
+  "ConnectionChangedPayload__a_reason_outside_the_set.json": "enum",
+  "ConnectionChangedPayload__an_event_outside_the_set.json": "enum",
+  "ConnectionChangedPayload__a_state_with_digits.json": "pattern",
+  "ConnectionChangedPayload__no_connection.json": "required"
 }

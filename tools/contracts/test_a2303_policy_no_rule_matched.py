@@ -48,8 +48,8 @@ class NoRuleMatched(unittest.TestCase):
     def test_it_is_a_new_type_and_the_last_of_v4(self):
         for version in ("v1", "v2", "v3"):
             self.assertNotIn(TYPE, defs(version)["RecordEventType"]["enum"])
-        self.assertEqual(defs("v4")["RecordEventType"]["enum"][-2], TYPE)  # the last of 4.14; 4.19 (O9) appends HOLD_DECISION_RECORDED after it
-        self.assertEqual(drift.MINOR_EVENT_TYPES[-2], TYPE)
+        self.assertEqual(defs("v4")["RecordEventType"]["enum"][-3], TYPE)  # the last of 4.14; 4.19 (O9) appends HOLD_DECISION_RECORDED after it
+        self.assertEqual(drift.MINOR_EVENT_TYPES[-3], TYPE)
 
     def test_the_table_names_the_minor_and_the_payload(self):  # A1136
         self.assertEqual(TABLE[TYPE], {"schema_version": "4.14", "payload": PAYLOAD})

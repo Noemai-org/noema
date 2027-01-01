@@ -187,7 +187,8 @@ GOVERNED_EVENT_ROW = "Record event types (governed writes)"
 # TRUST_REFUSED: minor 4.11, a Trust refusal written by Trust (A205 Q4, Interim; TRU-14).
 # HANDOFF_OPENED: minor 4.13, an operator's opening of a console-only handoff (A1891, Interim; EXE-18).
 # POLICY_NO_RULE_MATCHED: minor 4.14, a policy version evaluated with no rule of it matching, written by Trust (A2303, Interim; TRU-08).
-MINOR_EVENT_TYPES = ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED"]
+MINOR_EVENT_TYPES = ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED", "HOLD_DECISION_RECORDED", "CONNECTION_CHANGED"]
+# CONNECTION_CHANGED: minor 4.20, one change to an agent's connection to a person, written by the edge (PGE-02, design v3.4 8.3D, the Architect's order of 1 Jan 2027, Interim).
 # HOLD_DECISION_RECORDED: minor 4.19, an operator's one decision on a held action (O9 of docs#485, Interim; UI-08, A2381).
 # Grant-void reasons a record-event.v4 minor added after the nine of v3, in order, each with what added it. CIRCUIT_OPEN: minor 4.14, a void because the capability's circuit is open (CAP-01).
 MINOR_GRANT_VOID_REASONS = ["CIRCUIT_OPEN"]
@@ -248,6 +249,7 @@ PAYLOAD_MINOR = {
     "PlanCreatedPayload": "4.14",  # A1956 (Interim): PLAN_CREATED (test_g2_record_event_v414.py)
     "ConfirmationReceivedPayload": "4.14",  # TRU-15: CONFIRMATION_RECEIVED, with the optional signed approval (test_g2_record_event_v414.py)
     "ExplanationRenderedPayload": "4.14",  # A1957 (Interim): EXPLANATION_RENDERED, with the optional structured answer (test_g2_record_event_v414.py)
+    "ConnectionChangedPayload": "4.20",  # PGE-02 (Interim): CONNECTION_CHANGED, a new type, the last of v4 (test_pge02_record_event_v420.py)
     "HoldDecisionRecordedPayload": "4.19",  # O9 (Interim): HOLD_DECISION_RECORDED, a new type, the last of v4 (test_ui08_record_event_v419.py)
     "TrustRefusedNoIntentPayload": "4.15", "TrustRefusedSummaryPayload": "4.15", "ExplanationNoClaimPayload": "4.15",  # A2156, A2157 (Interim): further forms of TRUST_REFUSED and EXPLANATION_RENDERED, listed in also_written_as (test_g2_record_event_v415.py)
 }
@@ -277,7 +279,7 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
         if entry.get("payload") in PAYLOAD_MINOR and entry["schema_version"] != PAYLOAD_MINOR[entry["payload"]]:
             problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor of {entry['payload']}")
         elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
-            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.19")
+            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.20")
         elif "payload" not in entry and got != default_version(t, v3, v6_only):
             problems.append(f"{t}: with no payload definition the schema_version is the chain default {default_version(t, v3, v6_only)}, not {got}")
         if any((t in v6_only) != v.startswith("6.") for v in [got, *entry.get("also_written_as", [])]):

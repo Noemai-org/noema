@@ -22,6 +22,7 @@ var recordEventVersions = map[string][]string{
 	"CONFIRMATION_EXPIRED":         {"3.0"},
 	"CONFIRMATION_RECEIVED":        {"4.14", "3.0"},
 	"CONFIRMATION_REQUESTED":       {"3.0"},
+	"CONNECTION_CHANGED":           {"4.20"},
 	"CONNECTOR_QUALIFIED":          {"4.3"},
 	"CONTEXT_SNAPSHOT_SEALED":      {"3.0"},
 	"CONTRADICTION_FREEZE_CLEARED": {"3.0"},
