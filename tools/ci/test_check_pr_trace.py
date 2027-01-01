@@ -35,6 +35,15 @@ class TaskPrefixes(unittest.TestCase):
             with self.subTest(refused=word):
                 self.assertEqual(len(trace.missing(body(word))), 1, f"{word} must not count as a task ID")
 
+    def test_the_product_design_prefixes_pass(self):
+        # CR-2026-12-31-product-design-v3-1 and the Architect's ruling of 31 Dec 2026 (item 22): accounts, web, principal's page, developer portal, sandbox.
+        for prefix in ("ACC", "WEB", "PGE", "DPT", "SBX"):
+            for n in (1, 2, 12):
+                with self.subTest(task=f"{prefix}-{n:02d}"):
+                    self.assertEqual(trace.missing(body(f"{prefix}-{n:02d}")), [])
+            self.assertEqual(len(trace.missing(body(f"{prefix}-1"))), 1)
+            self.assertEqual(len(trace.missing(body(f"X{prefix}-01"))), 1, "a longer word is not the prefix")
+
     def test_an_existing_prefix_still_passes(self):
         self.assertEqual(trace.missing(body("PCK-07")), [])
 

@@ -10,8 +10,8 @@ import re
 import sys
 
 TASK = re.compile(
-    r"\b(?:AGT|AMB|API|ARM|BEN|BIZ|CAP|CON|DATA|DEM|EDG|ENV|EVD|EXE|EXP|GOV|ING|INP|MEM|NEU|OBS|OPS|OUT|PCK|PLN|PLT|PRE"
-    r"|RCV|REC|REL|RES|SEC|STM|TRU|TST|UI|UND|VOI)-\d{2}\b"
+    r"\b(?:ACC|AGT|AMB|API|ARM|BEN|BIZ|CAP|CON|DATA|DEM|DPT|EDG|ENV|EVD|EXE|EXP|GOV|ING|INP|MEM|NEU|OBS|OPS|OUT|PCK|PGE|PLN|PLT|PRE"
+    r"|RCV|REC|REL|RES|SBX|SEC|STM|TRU|TST|UI|UND|VOI|WEB)-\d{2}\b"
 )
 REQ = re.compile(r"\bREQ-[A-Z]+-\d{3}\b")
 SOT = re.compile(r"\b(?:INV|BD|PLAT)-\d+\b|\bPOC-FR-\d+\b|§\s?\d")
