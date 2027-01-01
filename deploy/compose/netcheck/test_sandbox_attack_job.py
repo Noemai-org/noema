@@ -51,6 +51,11 @@ class Overlay(unittest.TestCase):
         self.assertEqual(sorted(core["environment"]), sorted(["NOEMA_SANDBOX_OPEN_SIGNUP", "NOEMA_SANDBOX_READINESS_TTL", "NOEMA_SANDBOX_MAX_BODY_BYTES", "NOEMA_SANDBOX_ATTACK_DIR", "NOEMA_SANDBOX_ATTACK_TIMEOUT", "NOEMA_SANDBOX_ATTACK_POLL"]))
         self.assertEqual(core["depends_on"], {"attack-jobs-init": {"condition": "service_completed_successfully"}})
 
+    def test_the_init_step_sets_the_mode_before_it_gives_the_folder_away(self) -> None:
+        """Seen in a real container (1 Jan 2027): with only CAP_CHOWN, root cannot chmod a folder after it has chowned it to 65532 (EPERM). The mode is set first."""
+        cmd = self.config["services"]["attack-jobs-init"]["command"][2]
+        self.assertLess(cmd.index("os.chmod('/run/attack'"), cmd.index("os.chown('/run/attack', 65532"), "chmod must come before the chown of the folder itself")
+
     def test_ci_runs_this_test(self) -> None:
         text = (COMPOSE.parents[1] / ".github" / "workflows" / "compose.yml").read_text(encoding="utf-8")
         self.assertIn("python3 -I deploy/compose/netcheck/test_sandbox_attack_job.py", text)
