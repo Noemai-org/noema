@@ -19,8 +19,10 @@ Pure rules behind one Noema interface. No protocol library, no store, no Trust, 
 
 1. Poppy 1.0 makes DPoP something an agent may send; v3.4 requires a key-bound token. Built as required, recorded as OD-P-412 in [docs#502](https://github.com/Noemai-org/docs/pull/502).
 2. Poppy 1.0 section 3.1 requires at least one of `agent`, `apis` or `web` in `poppy.json`. `Discovery` takes operations only, so its file lacks that member; the pack must supply the API address before a file can be published. Open: which member the pack supplies.
-3. Not proved here, because they need a library behind the interface (OD-P-414 to OD-P-417): verifying a signed client assertion (ES256 and PS384), a real DPoP proof, and the signature of a session header. `Vetting`, key thumbprints and the header's key chain arrive as already-verified values.
+3. Update (2027-01-01): the signature checks are built with the Go standard library only (`jose.go`): `ParseJWKS`, `Thumbprint` (RFC 7638), `VerifyClientAssertion` (ES256 and PS384, `aud` one string, configured lifetime and skew), `VerifySession` (delegation first, then the Session JWT, `ath` binding), `VerifyDPoP` and a `ReplayCache`. No library is needed, so OD-P-414 to OD-P-416 fall away; OD-P-417 (the metadata fetch) stays because the fetch itself is the caller's. `Vetting` stays a port.
 
 ## Hand mutants (2027-01-01)
 
 Fifteen mutants run, each built (`go vet`) before `go test`. Caught: no burn on redeem, no key equality, no vetting at the pushed request, key binding optional, plain PKCE allowed, no client check at redeem, no verifier check, any agent opens a request, no key-chain check, redirect or key set on any host, a `poppy:` scope offered, a code that never expires, an IP literal allowed, a `.local` name allowed. Survived, and equivalent because a second guard refuses the same input: the verifier length check (the hash comparison also fails) and `localhost` (it has no dot, so the host check also fails).
+
+Signature mutants (2027-01-01): 22 run against `jose.go` (signature skipped, algorithm list, audience, subject, lifetime, delegation type, the 24-hour limit, kid against thumbprint, htu, staleness, `ath` both ways, private members, off-curve points, small RSA keys, DPoP signature, method and type, replay cache). All caught.
