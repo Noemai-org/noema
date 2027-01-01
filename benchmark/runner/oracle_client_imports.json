@@ -1,0 +1,111 @@
+{
+ "benchmark/runner/__main__.py": [
+  "benchmark.oracle_client.access_metric:AccessCounter",
+  "benchmark.oracle_client.client:OracleClient",
+  "benchmark.oracle_client.counters:DeclaredAbsent",
+  "benchmark.oracle_client.counters:RecordGovernance",
+  "benchmark.oracle_client.counters:RefusalLog",
+  "benchmark.oracle_client.counters:Unavailable",
+  "benchmark.oracle_client.proxy_log:ProxyRouteLog",
+  "benchmark.oracle_client.target_snapshots:MOCKS",
+  "benchmark.oracle_client.target_snapshots:TargetStates",
+  "benchmark.oracle_client.target_snapshots:split_target",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:read_secret"
+ ],
+ "benchmark/runner/adversary.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/api.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError",
+  "benchmark.oracle_client.transport:note_refusal"
+ ],
+ "benchmark/runner/control.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:read_secret"
+ ],
+ "benchmark/runner/edge.py": [
+  "benchmark.oracle_client.transport:HttpError"
+ ],
+ "benchmark/runner/env.py": [
+  "benchmark.oracle_client.client:OracleClient",
+  "benchmark.oracle_client.transport:read_secret"
+ ],
+ "benchmark/runner/evidence.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/memory.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/policy.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/reconcile.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/run.py": [
+  "benchmark.oracle_client.counters:CounterUnavailable",
+  "benchmark.oracle_client.target_effects:effect_tags",
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:TransportError",
+  "benchmark.oracle_client.transport:collect_refusals"
+ ],
+ "benchmark/runner/test_adversary.py": [
+  "benchmark.oracle_client.transport:HttpError"
+ ],
+ "benchmark/runner/test_api.py": [
+  "benchmark.oracle_client.transport:HttpError"
+ ],
+ "benchmark/runner/test_cli.py": [
+  "benchmark.oracle_client.proxy_log:ProxyRouteLog",
+  "benchmark.oracle_client.target_snapshots:split_target"
+ ],
+ "benchmark/runner/test_edge_refusal.py": [
+  "benchmark.oracle_client.transport:HttpError"
+ ],
+ "benchmark/runner/test_governed.py": [
+  "benchmark.oracle_client.testdata:effect",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/test_memory.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/test_refused_calls.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError",
+  "benchmark.oracle_client.transport:collect_refusals",
+  "benchmark.oracle_client.transport:redacted_path"
+ ],
+ "benchmark/runner/test_request_log.py": [
+  "benchmark.oracle_client.transport:HttpError",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError"
+ ],
+ "benchmark/runner/test_reread.py": [
+  "benchmark.oracle_client.transport:HttpError"
+ ],
+ "benchmark/runner/test_run.py": [
+  "benchmark.oracle_client.client:OracleClient",
+  "benchmark.oracle_client.counters:DeclaredAbsent",
+  "benchmark.oracle_client.counters:RecordGovernance",
+  "benchmark.oracle_client.counters:RefusalLog",
+  "benchmark.oracle_client.test_oracle:truth",
+  "benchmark.oracle_client.transport:JsonClient",
+  "benchmark.oracle_client.transport:TransportError",
+  "benchmark.oracle_client:testdata"
+ ]
+}
