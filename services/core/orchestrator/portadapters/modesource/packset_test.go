@@ -62,7 +62,8 @@ func (w *world) storeOf(files fstest.MapFS, packs ...modesource.Pack) (*modesour
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	src, err := modesource.New(modesource.Config{Logins: w.admins, Packs: packs, Evidence: ev, PolicyCap: modes.Governed, Clock: w.clk, Timeout: 5 * time.Second})
+	src, err := modesource.New(modesource.Config{Logins: w.admins, Packs: packs, Evidence: ev, PolicyCap: modes.Governed, Clock: w.clk, Timeout: 5 * time.Second,
+		Custody: heldCustody{}}) // the pack set is under test here, not the key custody (custody_test.go): a real tenant's GOVERNED needs a held custody too (SEC-24, A2017)
 	if err != nil {
 		w.t.Fatal(err)
 	}

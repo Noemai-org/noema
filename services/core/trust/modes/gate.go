@@ -10,6 +10,8 @@ type Binding struct {
 	Segment       string
 	ConfigVersion int64
 	Effective     Mode
+	// CustodyLapse is true when the key custody lapsed and held GOVERNED down to ASSISTED for this grant (A2017). The caller raises the alert; it is not stored with the grant.
+	CustodyLapse bool
 }
 
 // Path says how the step reached its grant. Confirmed is true when a confirmation event is spent for it; NamedApprover is true when that confirmation was an approval by the approver the
@@ -28,7 +30,10 @@ type Path struct {
 //   - GOVERNED: a grant with no per-action approval.
 //
 // The mode that counts is the effective one, so a cap below the setting changes what the step needs, and an absent cap allows nothing.
-func AuthorizeStep(cfg *Config, caps Caps, p Path, now time.Time) (Binding, error) {
+//
+// custody is the result of CustodyRefusal for the tenant at this moment: nil when the key custody holds (or the tenant is synthetic), or the missing part (A2017). A lapse treats GOVERNED as
+// ASSISTED: the step needs its named approver, the binding carries ASSISTED, and CustodyLapse is true. A lapse never raises a mode and changes nothing below GOVERNED.
+func AuthorizeStep(cfg *Config, caps Caps, p Path, now time.Time, custody error) (Binding, error) {
 	if cfg == nil {
 		return Binding{}, refuse(CodeNoConfig, "the capability has no mode setting, so it is inactive")
 	}
@@ -36,10 +41,14 @@ func AuthorizeStep(cfg *Config, caps Caps, p Path, now time.Time) (Binding, erro
 	if !BehaviourOf(eff).IssuesGrants {
 		return Binding{}, refuse(CodeModeInsufficient, "the mode in force for this capability allows no write")
 	}
+	lapse := false
+	if custody != nil && eff == Governed {
+		eff, lapse = Assisted, true
+	}
 	if BehaviourOf(eff).RequiresApproval && !(p.Confirmed && p.NamedApprover) {
 		return Binding{}, refuse(CodeApprovalRequired, "in ASSISTED every action needs its named approver's approval")
 	}
-	return Binding{TenantID: cfg.TenantID, CapabilityID: cfg.CapabilityID, Segment: cfg.Segment, ConfigVersion: cfg.Version, Effective: eff}, nil
+	return Binding{TenantID: cfg.TenantID, CapabilityID: cfg.CapabilityID, Segment: cfg.Segment, ConfigVersion: cfg.Version, Effective: eff, CustodyLapse: lapse}, nil
 }
 
 // RevalidateDispatch is what Execution asks before it spends a grant (INV-17). cfg is the capability's setting now (nil when it has none). The dispatch is allowed only when the setting is the one

@@ -139,3 +139,25 @@ Each mutant was applied to the file named, the named test run, and the file rest
 - **A2402, drill:** `awskms/realprovider_signverify_test.go` (tag `realprovider`; refuses with NOT RUN without its inputs, checked) and `docs/runbooks/kms-real-provider-drill.md`: a separate throwaway account, one KMS key, an IAM user limited to Sign and Verify, a budget alarm. The existing rotation drill `TestRealProviderDrill` creates keys, so it cannot run under those limits: it stays NOT RUN. The dispatch workflow is outside the card's allowlist (`.github`), so it is its own pull request, branch `chore/SEC-24-kms-drill-dispatch`. No real credential anywhere.
 - **Merged:** `origin/main` (`979438bbe`, clean); `go vet ./...` clean after the merge.
 - **Not done:** the real run (no account); the budget value (the Founder's); the Environment `kms-drill` and its secrets (the Founder's).
+
+# Session 2026-12-29 · SEC-24 · the key custody at the set-time, re-cut from the old [#1836](https://github.com/Noemai-org/noema/pull/1836) (A2017, A2131; IO)
+
+Slice A of three. The old [#1836](https://github.com/Noemai-org/noema/pull/1836) was cut before `main` took A2116 (`Declaring`, `SetUnread`, `HandoffDeclared`, `HandoffDestination`) and carried stale copies of migrations. Nothing is carried from it but its eight own commits, re-applied one by one on [#1691](https://github.com/Noemai-org/noema/pull/1691)'s branch (which holds `main`): the custody input and check (`trust/keycustody`) is not on `main`, so the slices stack on that branch, not on `main`.
+
+| done-when | satisfied by | missing |
+|---|---|---|
+| one GOVERNED check judges the custody, no second check (A2017) | `modes.GovernedBasis.Custody`, `modes.CustodyRefusal`, `CheckGoverned` ends in it; `trust/modes/custody_test.go` | |
+| the set-time source carries the custody into that check | `modesource.Config.Custody`, read before any early return of `Sources.Governed`; `modesource/custody_test.go` | the composition supplies none yet: a real tenant's GOVERNED stays refused (the safe state, A2131) |
+| a lapse treats GOVERNED as ASSISTED at grant issuance | `modes.AuthorizeStep(…, custody error)`, `Binding.CustodyLapse` (the function only: `TrustGate` passes nil here) | the gate's custody facts and the alert: slice B |
+
+**What changed against `main`'s design.** `GovernedBasis` is no longer comparable (it holds `keycustody.Inputs`, with maps), so two tests of `modesource` compare with `reflect.DeepEqual`. The custody is read first in `Sources.Governed`, so the basis returned for none or two declaring packs carries it too (those refuse anyway, on `CheckDeclaring`). `main`'s `PacksBound` is gone and not restored. The old branch's `CheckGoverned` order is kept: evidence, then custody last.
+
+**Red:** `ce740bdd9` (`b.Custody undefined`), `a0fa5c2c1` (`undefined: modesource.Custody`); not observed in CI (A770): local builds.
+
+**Attack.** Hand mutants, each killed: custody check dropped from `CheckGoverned` (`TestGovernedOnARealTenantNeedsTheKeyCustodyAsWell`); the downgrade tests `eff == Assisted` instead of `Governed` (`TestACustodyLapseTreatsGovernedAsAssistedAtIssuance`, `TestACustodyLapseNeverRaisesAMode`); the source never reads the custody (`TestGovernedOnARealTenantAlsoNeedsTheKeyCustodyAtTheSetTime`); the source asks for another tenant (`TestTheKeyCustodyOfAnotherTenantDoesNotCount`, new: a custody held for tenant B does not let tenant A in, and the refusal writes no version). Custody missing (none supplied, a failing source, a key-file signer, no rotation, anchors not current): each is `GOVERNED_EVIDENCE`, no version written. Stale evidence: the three keycustody parts are `trust/keycustody`'s own boundary tests; the anchor status read at issuance is slice B. Not tried: a concurrent set with a custody that changes between the read and the write (the set-time check is a read at the moment of the set; issuance asks again, A2017).
+
+**Tests run** (Go 1.24.13, the sandbox signature shim for database tests, never committed): `trust/modes/...`, `orchestrator/portadapters/modesource/...`, `modegate`, `cmd/core -run Mode|Governed|Compose`, `cmd/modeinit`, `cmd/ops`; `go vet ./...` and `gofmt -l` clean.
+
+## Pre-work for the next agent
+- Slice B: the Trust gate asks the custody at grant issuance and raises the alert (`modegate`). Then the composition in `cmd/core/compose_modes.go` once a managed signer is composed.
+- Do not touch: `trust/keycustody` (it is [#1691](https://github.com/Noemai-org/noema/pull/1691)'s).
