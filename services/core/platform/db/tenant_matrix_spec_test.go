@@ -44,6 +44,7 @@ var reviewedGrants = map[string]map[string]string{
 	"decision_grant":             {"trust_rw": "SI", "execution_rw": "SU", "outcome_rw": "S", "record_append": "S"},
 	"decision_plan_inputs":       {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"decision_record":            {"trust_rw": "SI", "execution_rw": "S", "outcome_rw": "S", "record_append": "S"},
+	"rotation_alert_day":         {"trust_rw": "SI"},
 	"effect_slot":                {"execution_rw": "S"},
 	"effect_slot_finding":        {"execution_rw": "S", "outcome_rw": "S"},
 	"evidence_item":              {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI", "evidence_verify": "S"},

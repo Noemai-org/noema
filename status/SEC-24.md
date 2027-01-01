@@ -213,3 +213,10 @@ arch-lint was red at head 5e0f93f77: [clock] two custody tests called time.Now o
 - Tests: a key at 61 days alerts and GOVERNED stands; exactly 60 days does not alert; 91 days lapses; interval 0 raises none; an alerter without the new method still works.
 - Hand mutant: `>` to `>=` in `RotationDue` fails the exact-interval test; dropping `RotationAlertAfter: s.Rotation` fails the facts test.
 - De-duplication (the Architect's ruling of 31 Dec 2026, items 26 and 7): the alert is written once, then once for each UTC day while the rotation is still due, for each tenant and capability (process memory, the Appender's clock; a write that fails is not remembered). A restart may repeat one alert. Test: `TestARotationDueIsAlertedOnceAndThenOnceForEachUTCDayWhileItIsStillDue` (red commit first).
+
+## Session 2027-01-01 · SEC-24 (persistent rotation-alert dedupe)
+- What changed: the once-for-each-UTC-day rotation alert is kept in the database (`0246_rotation_alert_day.sql`), claimed in the same transaction as the alert; the process-memory map stays as the fast path only.
+- Why: the Architect's rule of 31 Dec 2026 (item 26) held only inside one process; a restart repeated the day's alert.
+- Tests: red first (`TestARestartDoesNotRepeatTodaysRotationAlertButTheNextUTCDayDoes`, 2 alerts where 1 was wanted), then green; the tenant matrix and the reviewed-grants test cover the new table (trust_rw: SI).
+- Risks: a claimed day whose append then failed is rolled back with it, so a lost alert is not possible. The rotation interval itself stays a setting (no default in code).
+- Do not touch: the rotation interval and the key ceiling (the Founder's).

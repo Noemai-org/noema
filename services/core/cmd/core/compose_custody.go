@@ -229,7 +229,7 @@ func custodyObjectRef(capabilityID string) string {
 
 // CustodyLapsed implements modegate.LapseAlerter.
 func (a custodyAlerts) CustodyLapsed(ctx context.Context, tenantID, capabilityID string, part error) {
-	if err := a.write(ctx, tenantID, capabilityID, "KEY_CUSTODY_LAPSED", custodyPartName(part)); err != nil {
+	if err := a.write(ctx, tenantID, capabilityID, "KEY_CUSTODY_LAPSED", custodyPartName(part), ""); err != nil {
 		telemetry.Logger(ctx, a.in.Log).LogAttrs(ctx, slog.LevelError, "the alert of a key-custody lapse could not be put on the Record: the capability is held at ASSISTED all the same",
 			slog.String("tenant_id", tenantID), slog.String("capability_id", capabilityID), slog.String("part", custodyPartName(part)), slog.String("error", err.Error()))
 	}
@@ -249,7 +249,8 @@ func (a custodyAlerts) RotationDue(ctx context.Context, tenantID, capabilityID s
 			return
 		}
 	}
-	if err := a.write(ctx, tenantID, capabilityID, "KEY_ROTATION_DUE", "ROTATION_DUE"); err != nil {
+	err := a.write(ctx, tenantID, capabilityID, "KEY_ROTATION_DUE", "ROTATION_DUE", day)
+	if err != nil && !errors.Is(err, errAlertedToday) {
 		telemetry.Logger(ctx, a.in.Log).LogAttrs(ctx, slog.LevelError, "the alert that a key rotation is due could not be put on the Record",
 			slog.String("tenant_id", tenantID), slog.String("capability_id", capabilityID), slog.String("error", err.Error()))
 		return
@@ -261,7 +262,12 @@ func (a custodyAlerts) RotationDue(ctx context.Context, tenantID, capabilityID s
 	}
 }
 
-func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID, alert, part string) (err error) {
+// errAlertedToday is a rotation alert that the database already holds for this tenant, capability and UTC day (a process that restarted, or another one): nothing is written again.
+var errAlertedToday = errors.New("cmd/core: the rotation alert of this UTC day is already on the Record")
+
+// write appends the alert. With a day, the day is claimed first in the same transaction (rotation_alert_day, 0246): a day that is already claimed writes nothing and returns errAlertedToday, so the
+// once-for-each-UTC-day rule holds across restarts and across processes, and a failed append leaves the day unclaimed.
+func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID, alert, part, day string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.in.Timeout)
 	defer cancel()
 	corr, err := a.in.Appender.IDs.ID("corr")
@@ -277,6 +283,15 @@ func (a custodyAlerts) write(ctx context.Context, tenantID, capabilityID, alert,
 			_ = tx.Rollback(context.WithoutCancel(ctx))
 		}
 	}()
+	if day != "" {
+		tag, cerr := tx.Exec(ctx, `INSERT INTO rotation_alert_day (tenant_id, capability_id, alert_day) VALUES ($1, $2, $3::date) ON CONFLICT DO NOTHING`, tenantID, capabilityID, day)
+		if cerr != nil {
+			return fmt.Errorf("cmd/core: the day of the alert could not be claimed: %w", cerr)
+		}
+		if tag.RowsAffected() == 0 {
+			return errAlertedToday
+		}
+	}
 	if _, err = a.in.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: trustRecordIdentity, Actor: trustRecordIdentity, EventType: "OPS_ALERT_RAISED", ObjectRef: custodyObjectRef(capabilityID),
 		Payload: map[string]any{"schema_version": "1.0", "alert": alert, "capability_id": capabilityID, "part": part}}); err != nil {
 		return fmt.Errorf("cmd/core: the alert could not be appended: %w", err)

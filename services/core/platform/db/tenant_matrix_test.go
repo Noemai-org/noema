@@ -103,6 +103,8 @@ func literalFor(c matrixColumn, tenant string, key int) (string, error) {
 		return "false", nil
 	case c.typ == "timestamp with time zone":
 		return "now()", nil
+	case c.typ == "date":
+		return fmt.Sprintf("date '2026-01-01' + %d", key), nil
 	case c.typ == "jsonb":
 		return "'{}'::jsonb", nil
 	case c.typ == "bytea":
