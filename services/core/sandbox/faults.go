@@ -6,10 +6,10 @@ import "fmt"
 type Producer string
 
 const (
-	ProducerPlanEffect Producer = "fault_plan_effect" // benchmark/generator/faultplans.py effect names
-	ProducerPlanFamily Producer = "fault_plan_family" // benchmark/fault_plans/FAMILIES.md family names
-	ProducerHostile    Producer = "hostile_mode"      // benchmark/hostile modes (BEN-35)
-	ProducerNone       Producer = "none"              // no producer exists yet
+	ProducerPlanEffect Producer = "effect_producer" // the name of the effect the producer applies
+	ProducerPlanFamily Producer = "family_producer" // the name of the family the producer applies
+	ProducerHostile    Producer = "hostile_mode"    // the name of the hostile mode the producer applies
+	ProducerNone       Producer = "none"            // no producer exists yet
 )
 
 // Fault is one entry of the failure-injection catalogue.
