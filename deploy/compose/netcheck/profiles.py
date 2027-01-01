@@ -11,7 +11,7 @@ a different set of services (ci, bench, demo), so this check reads the resolved 
      the UI are never on it, and nothing but the model and the evil provider is on provider_egress;
   3. only the UI and the webhook relay publish a port, and only on 127.0.0.1;
   4. no privileged container, host network or PID/IPC namespace, added capability, or Docker socket mount;
-  5. the networks that are not Docker-internal are exactly provider_egress, ui_publish_net and tushe_egress;
+  5. the networks that are not Docker-internal are exactly provider_egress, ui_publish_net, tushe_egress and, with the ops corrections overlay (REC-07), anchor_egress;
   6. profile placement: the evil provider only in bench; the hostility proxy and the stand-in only in ci and bench; the webhook relay only in ci;
   7. the exact set of services each profile builds: a missing or an extra service fails;
   8. provider credentials live only in the model service (INV-29): an environment variable or Compose secret named like a provider key or endpoint (`*_API_KEY`, `INTRON_*`,
@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vellum  # noqa: E402
 import memory_recorder  # noqa: E402
 import notices  # noqa: E402
+import corrections  # noqa: E402
 
 COMPOSE_FILE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
 MODEL_DOCKERFILE = COMPOSE_FILE.parent.parent.parent / "services" / "model" / "Dockerfile"
@@ -152,6 +153,8 @@ NETWORKS = {
     "mcp-facade": {"edge_net"},  # BEN-39 M2: the agent reaches it, and it reaches the core's hop, on the edge network only; it holds no database, Temporal or provider link
     "webhook-relay": {"tushe_net", "tushe_egress"},
     "ops": {"data_net"},
+    "ops-record-keys-init": set(),  # REC-07: the Record key ring's one-shot; with the corrections overlay only
+    "ops-anchor-init": set(),  # REC-07: the anchor store identities' one-shot; with the corrections overlay only
     "brake-helper": {"edge_net", "data_net"},  # A837: the runner (edge_net) asks it; it calls the ops listener (data_net)
     "ops-dsn-init": set(),
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
@@ -193,7 +196,7 @@ NETWORKS = {
     "webhook-relay-credentials": set(),
     "notice-token-init": set(),
 }
-SIDECARS = {"notice-token-init", "ops-tls-init", "core-temporal-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+SIDECARS = {"notice-token-init", "ops-tls-init", "core-temporal-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", corrections.KEYS_INIT, corrections.ANCHOR_INIT, "core-tls-init", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
 ORACLE_SIDE = {"hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
 PROVIDER_SIDE = {"model", "evil-provider", *(f"evil-provider-{m}" for m in ("wrong-principal", "prohibited-remedy", "free-text-params", "fabricated-amounts", "reassurance", "out-of-schema", "decide-confident-wrong-intent", "decide-confident-wrong-binding"))}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
@@ -209,7 +212,7 @@ CORE_CREDENTIAL_NAME = re.compile(r"(?i)(dsn|database_url|password|passwd|pgpass
 # credential and principal key, never a bench credential (REQ-ENV-002: the key that loads never reads).
 BENCH_CREDENTIAL_VOLUMES = {"standin_bench_credential", "hostility_proxy_credentials"}
 PUBLISHED = {"ui": {("127.0.0.1", "8082")}, "webhook-relay": {("127.0.0.1", "8090")}}
-EXTERNAL = {"provider_egress", "ui_publish_net", "tushe_egress"}
+EXTERNAL = {"provider_egress", "ui_publish_net", "tushe_egress", corrections.EGRESS}  # REC-07: anchor_egress is the ops process's way to the anchor store, with the corrections overlay only (corrections.problems: ops is its only member)
 # The services each profile must build, written out here (PERD section 65.1). A missing service fails, as does an extra one: a profile
 # that silently loses the core or the model, or gains a service, is a change somebody must make on purpose in this table too.
 EXPECTED_SERVICES = {
@@ -699,12 +702,14 @@ def intron_overlay_text_problems(text):
     return []
 
 
-def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_notices=False, with_memory=False, with_brake=False, with_modes=False, with_mode2=False):
+def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_notices=False, with_memory=False, with_brake=False, with_modes=False, with_corrections=False, with_mode2=False):
     files = [str(COMPOSE_FILE)] + ([str(COMPOSE_FILE.parent / f) for f in BENCH_OVERLAYS] if profile == "bench" else [])
     if with_intron:
         files.append(str(COMPOSE_FILE.parent / INTRON_OVERLAY))
-    if with_ops:
+    if with_ops or with_corrections:
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
+    if with_corrections:
+        files.append(str(COMPOSE_FILE.parent / corrections.OVERLAY))
     if with_publisher:
         files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
     if with_notices:
@@ -719,7 +724,7 @@ def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, w
     if with_mode2:
         files += [str(COMPOSE_FILE.parent / f) for f in MODE2_OVERLAYS]
     cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", profile] + ([a for m in EVIL_MODES for a in ("--profile", "evil-" + m.removeprefix("evil-provider-"))] if with_modes else []) + ["config", "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {}), **({"NOEMA_BENCH_BRAKE_PRINCIPAL": "usr_benchp"} if with_brake else {}), **({"BENCH_MODE_FILE": "reassurance.json"} if with_modes else {})} if profile == "bench" else None)
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {}), **({"NOEMA_BENCH_BRAKE_PRINCIPAL": "usr_benchp"} if with_brake else {}), **({"BENCH_MODE_FILE": "reassurance.json"} if with_modes else {}), **(corrections.TEST_ENV if with_corrections else {})} if profile == "bench" else None)
     if out.returncode != 0:
         raise SystemExit(f"docker compose config failed for profile {profile}: {out.stderr.strip()[:300]}")
     return json.loads(out.stdout)
@@ -751,6 +756,10 @@ def have_ops(cfg):
     return bool(set(cfg["services"]) & OPS_SERVICES)
 
 
+def have_corrections(cfg):
+    return bool(set(cfg["services"]) & corrections.SERVICES)
+
+
 def have_publisher(cfg):
     return bool(set(cfg["services"]) & PUB_SERVICES)
 
@@ -764,7 +773,7 @@ def check(cfg, profile, mode2=False):
         f = str((spec or {}).get("file", "") if isinstance(spec, dict) else "").replace("\\", "/").rstrip("/") + "/"
         if MODE2_TLS_DIR in f:
             mode2_secrets[str(ref)] = f.rstrip("/").rsplit("/", 1)[-1]
-    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | (notices.SERVICES if profile == "bench" and notices.present(cfg) else set()) | ({memory_recorder.NAME} if profile == "bench" and memory_recorder.present(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set()) | (set(EVIL_MODES) if profile == "bench" and have_modes(cfg) else set()) \
+    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | (corrections.SERVICES if profile == "bench" and have_corrections(cfg) else set()) | (notices.SERVICES if profile == "bench" and notices.present(cfg) else set()) | ({memory_recorder.NAME} if profile == "bench" and memory_recorder.present(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set()) | (set(EVIL_MODES) if profile == "bench" and have_modes(cfg) else set()) \
         | (MODE2_SERVICES if profile == "bench" and mode2 else set())
     for name in sorted(want - have):
         bad.append(f"{profile}: the service {name!r} is missing; the profile must build exactly {sorted(want)}")
@@ -775,7 +784,7 @@ def check(cfg, profile, mode2=False):
             bad.append(f"{profile}: unknown service {name!r}: add it to profiles.py with its PERD 65.1 networks on purpose")
             continue
         nets = set((svc.get("networks") or {}).keys())
-        want_nets = NETWORKS[name] | ({memory_recorder.PRIVATE_NET} if name == memory_recorder.RUNNER and memory_recorder.present(cfg) else set())
+        want_nets = NETWORKS[name] | ({corrections.EGRESS} if name == "ops" and have_corrections(cfg) else set()) | ({memory_recorder.PRIVATE_NET} if name == memory_recorder.RUNNER and memory_recorder.present(cfg) else set())
         if nets != want_nets:
             bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(want_nets)}")
         if name in SIDECARS and svc.get("network_mode") != "none":
@@ -799,7 +808,7 @@ def check(cfg, profile, mode2=False):
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
             bad.append(f"{profile}: the model's uvicorn must run with --no-access-log (its access log carries the client port, a digit run the leak scan would report)")
         for flag in ("privileged", "cap_add", "devices"):
-            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init", "ops-tls-init", TEMPORAL_KEY_INIT, notices.INIT)):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
+            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init", "ops-tls-init", TEMPORAL_KEY_INIT, notices.INIT, corrections.KEYS_INIT, corrections.ANCHOR_INIT)):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
                 bad.append(f"{profile}: {name} sets {flag}")
         for flag in ("pid", "ipc", "userns_mode"):
             if svc.get(flag) == "host":
@@ -817,7 +826,8 @@ def check(cfg, profile, mode2=False):
             out_roots = [str(v.get("source", "")).replace("\\", "/") for sv in cfg["services"].values() for v in (sv.get("volumes") or []) if v.get("target") == "/bench-out"]
             holds_idp = any(root and (idp_src == root or root.startswith(idp_src.rstrip("/") + "/")) for root in out_roots) and bool(idp_src) and vol.get("type") == "bind"
             if "/idp/" in idp_src or idp_src.endswith("/idp") or holds_idp:
-                if not (name == "core" and idp_src.endswith("/idp/key/public.pem")) and name != "bench-runner":
+                ops_operator_keys = name == "ops" and idp_src.endswith("/idp/operator-keys") and vol.get("target") == "/run/operator-keys" and bool(vol.get("read_only"))  # REC-07: the operator IdP's PUBLIC keys, read-only
+                if not (name == "core" and idp_src.endswith("/idp/key/public.pem")) and name != "bench-runner" and not ops_operator_keys:
                     bad.append(f"{profile}: {name} mounts {idp_src} from the synthetic IdP's directory; only the core's public key and the runner may (the private key and the issuer stay with the runner)")
             src_norm = str(vol.get("source", "")).replace("\\", "/")
             if "/secrets/tls/" in src_norm and src_norm.rsplit("/", 1)[-1] not in TLS_MOUNTS.get(name, set()):
@@ -1045,18 +1055,22 @@ def check(cfg, profile, mode2=False):
         # `ops-dsn-init` writes that volume and holds nothing else; no other service runs the `admin` job.
         if name == "ops":
             want_env = {"NOEMA_OPS_WRITE_TIMEOUT_MS": "5000", "NOEMA_OPS_MAX_CERT_VALIDITY_HOURS": "24", "NOEMA_OPS_SWITCH_TIMEOUT_MS": "5000", "NOEMA_OPS_HEADER_TIMEOUT_MS": "5000", "NOEMA_OPS_READ_TIMEOUT_MS": "5000", "NOEMA_OPS_IDLE_TIMEOUT_MS": "30000", "NOEMA_OPS_MAX_HEADER_BYTES": "8192", "NOEMA_OPS_LISTEN_ADDR": "0.0.0.0:8443", "NOEMA_OPS_KEY_DIR": "/run/ops-keys", "NOEMA_OPS_KEY_MAX_ACTIVE": "2", "NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys", "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2", "NOEMA_OPS_DSN_DIR": "/run/ops-dsn", "NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/ops.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls-key/ops.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt"}
+            corrected = have_corrections(cfg)  # REC-07: with the corrections overlay ops carries the route's settings too, which corrections.problems checks value by value
+            want_env = {**want_env, **corrections.ops_env()} if corrected else want_env
             if dict(svc.get("environment") or {}) != want_env:
                 bad.append(f"{profile}: ops must set exactly {sorted(want_env)} to A775's values")
             vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
             got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] if v.get("type") == "bind" else str(v.get("source"))) for v in vols)
             want_vols = sorted([("/run/ops-keys", True, "ops_admin_keys"), ("/run/qualification-keys", True, "qualification_keys"), ("/run/ops-dsn", True, OPS_VOLUME), ("/run/ops-tls/ops.crt", True, "ops.crt"), ("/run/ops-tls-key", True, "ops_tls_key"), ("/run/ops-tls/operator-ca.crt", True, "operator-ca.crt")])
+            if corrected:
+                want_vols = sorted(want_vols + list(corrections.OPS_VOLUMES))
             if got != want_vols:
                 bad.append(f"{profile}: ops mounts {got}; it must mount exactly {want_vols}, each read-only (the operator CA, never the service CA)")
             if svc.get("secrets"):
                 bad.append(f"{profile}: ops holds a Compose secret; it holds none (A699)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add"):
                 bad.append(f"{profile}: ops must run as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init", ADMIN_REGISTRAR):
+            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init", ADMIN_REGISTRAR) + (tuple(sorted(corrections.SERVICES)) if corrected else ()):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
                     bad.append(f"{profile}: ops must wait for {step} to complete successfully, or it starts without its login or its key")
             if svc.get("ports"):
@@ -1215,6 +1229,7 @@ def check(cfg, profile, mode2=False):
     for ref in sorted(mode2_secrets):
         bad.append(f"{profile}: the Compose secret {ref} holds Mode 2 TLS material ({mode2_secrets[ref]}); it is never a secret, in any profile (A2177)")
     bad += notices.problems(cfg, profile)
+    bad += corrections.problems(cfg, profile)
     bad += memory_recorder.problems(cfg, profile)
     for net, spec in cfg.get("networks", {}).items():
         internal = bool(spec.get("internal"))
@@ -1897,6 +1912,8 @@ def self_test(configs):
         "the stand-in leaves bench_net": ("ci", lambda c: c["services"]["standin"]["networks"].pop("bench_net")),
     }
     cases.update({f"notices: {label}": ("bench+notices", mutate) for label, mutate in notices.MUTANTS.items()})
+    cases.update({f"corrections: {label}": ("bench+corrections", mutate) for label, mutate in corrections.MUTANTS.items()})
+    cases["corrections: the overlay appears in ci"] = ("ci", lambda c: c["services"].update({corrections.KEYS_INIT: copy.deepcopy(configs["bench+corrections"]["services"][corrections.KEYS_INIT])}))
     cases["notices: the token step appears in ci"] = ("ci", lambda c: c["services"].update({notices.INIT: copy.deepcopy(configs["bench+notices"]["services"][notices.INIT])}))
     cases.update({f"memory writer: {label}": ("bench+memory", mutate) for label, mutate in memory_recorder.MUTANTS.items()})
     cases.update({f"memory writer: it appears in {p}": (p, lambda c: c["services"].update({memory_recorder.NAME: copy.deepcopy(configs["bench+memory"]["services"][memory_recorder.NAME])})) for p in ("dev", "ci", "demo")})
@@ -1949,6 +1966,7 @@ def main():
     configs["bench+publisher"] = resolved("bench", with_publisher=True)
     configs["bench+notices"] = resolved("bench", with_ops=True, with_publisher=True, with_notices=True)
     configs["bench+memory"] = resolved("bench", with_memory=True)
+    configs["bench+corrections"] = resolved("bench", with_corrections=True)
     configs["bench+mode2"] = resolved("bench", with_mode2=True)
     configs["bench+modes"] = resolved("bench", with_modes=True)
     configs["bench+brake"] = resolved("bench", with_brake=True)
@@ -1980,6 +1998,9 @@ def main():
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional memory writer overlay (MEM-01)")
     found = checked(configs["bench+mode2"], "bench+mode2")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the Mode 2 overlays, the agent routes and the MCP facade (A2114: each TLS file in its one container)")
+    failures += found
+    found = check(configs["bench+corrections"], "bench")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the ops anchor corrections overlay (REC-07)")
     failures += found
     # The vellum targets (ENV-23, ENV-24, ENV-25) are in no profile above: their own rule reads their resolved profile.
     found = vellum.problems(resolved("vellum"))

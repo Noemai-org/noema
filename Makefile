@@ -263,6 +263,9 @@ BENCH_INTRON = $(if $(NOEMA_BENCH_INTRON_KEY_FILE),-f deploy/compose/bench-intro
 # The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). The emitter
 # `admin` is in every bench stack: the policy-publish one-shots publish as record_emitter__<tenant>__admin (SEC-04, A1963). A stack whose volumes predate it needs `make reset` first.
 BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
+# REC-07 (A2390d): the optional anchor correction overlay (deploy/compose/bench-ops-corrections.yml): only when NOEMA_BENCH_OPS_CORRECTIONS is set, and only with NOEMA_BENCH_OPS. It gives the ops process the Record
+# key ring, the two anchor store identities (SYNTHETIC) and the one way out to the store, and nothing else. Its values have no default: NOEMA_OPS_RECORD_KEY_MAX_ACTIVE and the NOEMA_OPS_OPERATOR_* group.
+BENCH_CORRECTIONS = $(if $(NOEMA_BENCH_OPS_CORRECTIONS),-f deploy/compose/bench-ops-corrections.yml)
 # TRU-22: the optional one-shot that gives each bench tenant its initial capability modes (deploy/compose/bench-modes.yml, synthetic/modes/). A capability is inactive until a mode is set, and the core dispatches
 # no write for an inactive one, so a bench that needs writes sets NOEMA_BENCH_MODES with NOEMA_BENCH_OPS (the tenants' `admin` logins and the admin signing keys are the ops overlay's). The one-shot is in its own
 # profile (modes-seed): `up` never starts it; `bench-up` and `bench-modes-seed` run it.
@@ -276,7 +279,7 @@ BENCH_BRAKE = $(if $(NOEMA_BENCH_BRAKE_PRINCIPAL),-f deploy/compose/bench-brake-
 BENCH_OVERLAY ?=
 # BENCH_PROFILES: more Compose profiles for one run, given by the caller (the GW1 workflow adds `--profile vellum`, A1340); empty by default.
 BENCH_PROFILES ?=
-BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_MODES) $(BENCH_PUBLISHER) $(BENCH_BRAKE) $(BENCH_OVERLAY) $(BENCH_MODE_COMPOSE) --profile bench $(BENCH_PROFILES) $(BENCH_MODE_PROFILE)
+BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_CORRECTIONS) $(BENCH_MODES) $(BENCH_PUBLISHER) $(BENCH_BRAKE) $(BENCH_OVERLAY) $(BENCH_MODE_COMPOSE) --profile bench $(BENCH_PROFILES) $(BENCH_MODE_PROFILE)
 # BENCH_MAX_BODY_BYTES has no default: the body limit is not an approved number, so a person gives it. bench-up refuses without it and makes the synthetic IdP first (bench-tokens), because
 # the core mounts its public key. Compose interpolates the variable for every command, so bench-down gets a placeholder when none is given (it uses no value).
 BENCH_TENANT ?= ten_alpha
@@ -309,6 +312,7 @@ bench-images:
 
 bench-up:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-up: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
+	@test -z "$(NOEMA_BENCH_OPS_CORRECTIONS)" || test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-up: NOEMA_BENCH_OPS_CORRECTIONS needs NOEMA_BENCH_OPS (the correction route is the ops process's)" >&2; exit 2; }
 	@test -z "$(NOEMA_BENCH_BRAKE_PRINCIPAL)" || test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-up: NOEMA_BENCH_BRAKE_PRINCIPAL needs NOEMA_BENCH_OPS (the brake helper is a client of the ops listener)" >&2; exit 2; }
 	@test -n "$(BENCH_MAX_BODY_BYTES)" || { echo "bench-up: BENCH_MAX_BODY_BYTES is required (no default: the body limit is not an approved number)" >&2; exit 2; }
 	NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh

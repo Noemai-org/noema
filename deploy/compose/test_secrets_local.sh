@@ -102,4 +102,30 @@ first="$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")"
 ( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null )
 [ "$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")" = "$first" ] || fail "publisher: an existing secret was replaced"
 rm -rf "$pw_work"
+# The ops process's anchor correction secrets (REC-07, A2390d; SYNTHETIC): the Record signing seed (identity core-record: 64 lower-case hexadecimal characters, its own value), and two store identity
+# documents (the put-only writer and the read-only reader: the five members of record/anchor.LoadStoreSettings, two different key ids and secrets). Mode 600, kept on a second run, none of them real.
+rec_work="$(mktemp -d)"
+cp "$here/secrets_local.sh" "$here/tls_local.sh" "$rec_work/"
+( cd "$rec_work" && sh secrets_local.sh >/dev/null && cp secrets/core_record_ed25519_seed_1 r1 && cp secrets/anchor_writer_settings w1 && cp secrets/anchor_verifier_settings v1 && sh secrets_local.sh >/dev/null )
+for f in core_record_ed25519_seed_1 anchor_writer_settings anchor_verifier_settings; do
+  [ -s "$rec_work/secrets/$f" ] || fail "secrets/$f was not made"
+  [ "$(stat -c %a "$rec_work/secrets/$f")" = "600" ] || fail "secrets/$f is not mode 600"
+done
+printf '%s' "$(cat "$rec_work/secrets/core_record_ed25519_seed_1")" | grep -Eq '^[0-9a-f]{64}$' || fail "the Record seed is not 64 lower-case hexadecimal characters"
+for other in core_admin_ed25519_seed_1 core_trust_ed25519_seed_1 core_workflows_ed25519_seed_1; do
+  [ "$(cat "$rec_work/secrets/core_record_ed25519_seed_1")" != "$(cat "$rec_work/secrets/$other")" ] || fail "the Record seed equals $other"
+done
+cmp -s "$rec_work/r1" "$rec_work/secrets/core_record_ed25519_seed_1" || fail "a second run changed the Record seed"
+cmp -s "$rec_work/w1" "$rec_work/secrets/anchor_writer_settings" || fail "a second run changed the writer identity"
+cmp -s "$rec_work/v1" "$rec_work/secrets/anchor_verifier_settings" || fail "a second run changed the reader identity"
+python3 -I - "$rec_work/secrets/anchor_writer_settings" "$rec_work/secrets/anchor_verifier_settings" <<'PY' || fail "the store identities are not two valid, different documents"
+import json, re, sys
+a, b = (json.load(open(p)) for p in sys.argv[1:])
+members = {"schema_version", "region", "bucket", "key_id", "secret"}
+for d in (a, b):
+    assert set(d) == members and all(isinstance(v, str) and v for v in d.values())
+    assert d["schema_version"] == "1.0" and re.fullmatch(r"[a-z]{2}(-[a-z]+)+-[0-9]", d["region"]) and re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", d["bucket"])
+assert a["key_id"] != b["key_id"] and a["secret"] != b["secret"]
+PY
+rm -rf "$rec_work"
 echo "secrets_local.sh: ok"

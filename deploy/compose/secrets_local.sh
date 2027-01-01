@@ -57,6 +57,20 @@ if [ ! -s "$dir/core_admin_ed25519_seed_1" ]; then
 fi
 chmod 600 "$dir/core_admin_ed25519_seed_1"
 
+# The ops process's anchor correction secrets (REC-07, A2390d; SYNTHETIC; held by the ops overlay's one-shots only, and only when that overlay is started): the Record signing seed (identity core-record, 64
+# lower-case hexadecimal characters, its own value) and the two identities of the anchor store, the put-only writer and the read-only reader, each the five-member document record/anchor.LoadStoreSettings
+# reads. The values are made up and name no real bucket, key or account (the real ones are the Founder's, SEC-16, and never go in a file of the repository). Kept if present, never printed.
+if [ ! -s "$dir/core_record_ed25519_seed_1" ]; then
+  ( umask 077; python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/core_record_ed25519_seed_1" )
+fi
+for who in writer verifier; do
+  if [ ! -s "$dir/anchor_${who}_settings" ]; then
+    ( umask 077; python3 -c 'import json, secrets, sys; who = sys.argv[1]; print(json.dumps({"schema_version": "1.0", "region": "us-east-1", "bucket": "noema-synthetic-anchor", "key_id": "SYNTHETIC" + who.upper() + secrets.token_hex(4).upper(), "secret": "synthetic-" + who + "-" + secrets.token_hex(16)}))' "$who" > "$dir/anchor_${who}_settings" )
+  fi
+  chmod 600 "$dir/anchor_${who}_settings"
+done
+chmod 600 "$dir/core_record_ed25519_seed_1"
+
 # The core's other key files (A506, interim): the orchestrator's (`core-workflows`) and the gateway's (`core-edge`) Ed25519 seeds and the input hash key, each 32 random bytes as 64 lower-case hexadecimal
 # characters (the form the loaders read: the seeds as core-workflows.ed25519.1.key and core-edge.ed25519.1.key, the hash key as one file of at least 32 bytes), kept if present, never printed. A
 # one-shot step (deploy/compose/core-keys) gives them the mode 0400 and the owner the loaders require.
