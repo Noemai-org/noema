@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-held-result.v1.json",
+  "title": "Console held-action decision result (v1)",
+  "description": "UI-08 console, the control on a held action (REQ-UI-003, REQ-TRU-017, REQ-TRU-007; SoT v1.18 §39, INV-03, INV-07, INV-12, INV-17; AGENTS section 7; the Steward's record of the rulings O1 to O9, docs#485, ruling O9; A2381). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. A RESPONSE only: the answer to one decision on a held action, in the backend's own plain words, shown verbatim. `RECORDED` says the core accepted and recorded the decision; for an override it says only that an exact-bound approval was recorded and a fresh Trust decision follows, never that the action was sent (an override is not a bypass, O9; INV-04). `REFUSED` carries the code and the words. A call whose result could not be read is not an answer of this contract: the page says it could not confirm and does not send the decision again.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "RECORDED",
+        "REFUSED"
+      ]
+    },
+    "code": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "NOT_PERMITTED",
+            "NOT_HELD",
+            "STATE_CHANGED",
+            "HOLD_EXPIRED",
+            "NOT_ALLOWED",
+            "ALREADY_DECIDED",
+            "REASON_REFUSED",
+            "UNAVAILABLE"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+    }
+  },
+  "required": [
+    "schema_version",
+    "result",
+    "code",
+    "text"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "result": {
+        "const": "RECORDED"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "then": {
+    "properties": {
+      "code": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "code": {
+        "not": {
+          "type": "null"
+        }
+      }
+    }
+  }
+}

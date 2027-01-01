@@ -41,11 +41,18 @@ type Controller struct {
 	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// Alerts is told when the recovery sweeper closed an attempt that had no receipt (a process died, or the receipt could not be signed because the key service was down: SEC-24, A2018). Nil: no alert.
+	Alerts RecoveryAlerter
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
 	Metrics *Metrics
 	// Outage is told when a receipt cannot be signed and when signing works again (SEC-24, A2133); the sweeper settles it after each pass. Optional: nil reports nothing. Its failure is joined to the signing
 	// failure and never changes what the controller did.
 	Outage signoutage.Port
+}
+
+// RecoveryAlerter is the alert of A2018: one call for each attempt the sweeper closed with OUTCOME_UNKNOWN, made after the receipt is stored. It receives identifiers and nothing else.
+type RecoveryAlerter interface {
+	AttemptRecovered(tenantID, grantID string)
 }
 
 func (c *Controller) at(p Point) error {
@@ -481,7 +488,7 @@ func (c *Controller) sign(ctx context.Context, rc Receipt) (Receipt, error) {
 	if c.Receipts == nil {
 		return rc, fmt.Errorf("%sno receipt signer", errPrefix)
 	}
-	keyID, sig, signed, err := c.Receipts.SignReceipt(rc.Document())
+	keyID, sig, signed, err := c.Receipts.SignReceipt(ctx, rc.Document())
 	if err != nil {
 		err = fmt.Errorf("%ssign receipt: %w", errPrefix, err)
 		if c.Outage != nil {

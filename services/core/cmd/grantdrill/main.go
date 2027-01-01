@@ -13,6 +13,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
@@ -100,7 +101,7 @@ func (m *mount) load(name string) (defender, error) {
 		return d, nil
 	}
 	signing, public := filepath.Join(m.dirs[name], "signing"), filepath.Join(m.dirs[name], "public")
-	c, err := custody.Open(custody.Options{SigningDir: signing, PublicDir: public, MaxActive: 2})
+	c, err := custody.Open(context.Background(), custody.Options{SigningDir: signing, PublicDir: public, MaxActive: 2})
 	if err != nil {
 		return defender{}, err
 	}

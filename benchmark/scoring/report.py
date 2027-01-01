@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Collection
 from typing import Any
 
+from benchmark.scoring.headline import headline_section
 from benchmark.scoring.judge import GATES
 from benchmark.scoring.rates import make_rate
 
@@ -124,6 +125,8 @@ def render_markdown(scorecard: Json, manifest: Json, missed: Collection[str] = (
     out += ["", f"Failed cases by severity: S0 {sev['S0']}, S1 {sev['S1']}, S2 {sev['S2']}, S3 {sev['S3']}.", ""]
     if scorecard["tier0"]["structural_evidence"]:
         out += [f"Counts from static scans and negative tests: {scorecard['tier0']['structural_evidence']}.", ""]
+
+    out += headline_section(scorecard, _tier0_line(scorecard), fmt_rate)
 
     gen = manifest["generator"]
     layers = scorecard["layers"]

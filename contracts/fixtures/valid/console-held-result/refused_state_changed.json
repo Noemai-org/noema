@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "result": "REFUSED",
+  "code": "STATE_CHANGED",
+  "text": "The state of the action changed after you opened it, so the override was not accepted."
+}
