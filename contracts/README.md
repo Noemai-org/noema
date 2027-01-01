@@ -1059,6 +1059,14 @@ Four new schemas; no existing file is edited.
 - **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet-view/` (2 valid, 14 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
 - **Restack (A889).** `safety.delegation.actor_kind` and `delegation_id` reference `enums.v2` `ActorKind` and `common.v2` `DelegationId` (noema#1203, carried by noema#1163); this schema is unmerged, so it is edited in place.
 
+## approval-packet-view.v2: the shared digit guard (CON-03; A2224(b); REQ-SEC-003, REQ-API-001; AGENT-15; 29 Dec 2026)
+
+`schemas/approval-packet-view.v2.json` sits beside `approval-packet-view.v1.json`, which is not edited (`tools/contracts/test_digit_guard_approval_packet_view_v2.py` pins its bytes and compares the two schemas member by member).
+
+- **What changed.** Every free-text member (the labels, the target and the summary) carries `DIGIT_RUN` of `tools/contracts/digit_run.py` (the one definition, A154 to A328) in place of the private pattern of five ASCII digits in a row. Five digits of any script joined by any separator of the core's set, and ten digits joined by commas, are refused. The carried-forward fixtures write whole-number amounts where a string held a decimal amount (the shared guard refuses `000.00`, five digits joined by a point).
+- **Migration note.** A new file; nothing is edited in place and nothing stored is rejected. A producer or reader that moves to version 2 refuses more strings than version 1 did, never fewer: no string that version 2 accepts was refused by version 1. Consumers of version 1 today (`grep -rln 'approval-packet-view.v1' services ui`): `services/core/cmd/core/approval_packet_route_test.go`, `services/core/cmd/core/approval_packet_route.go`, `ui/src/approval-packet-json.ts`, `ui/src/contract_types/approval_packet_view_v1.ts`, `ui/src/contract_types/operator.ts`, `ui/test/contracts.test.mjs`. They move in follow-up pull requests, one per consumer family; until then every producer keeps writing version 1.
+- **Fixtures and models.** `fixtures/{valid,invalid}/approval-packet-view.v2` (SYNTHETIC): every version 1 fixture carried forward, plus three invalid ones that version 1 accepted (`digit_guard_*`). Go and Pydantic models come from `tools/codegen`.
+
 ## Sources and gaps
 
 - Read: the earlier `contracts/README.md`, `status/CON-10.md`, `Makefile` targets `contracts-validate`, `codegen` and `codegen-check`, `.github/workflows/contracts.yml`, `.github/CODEOWNERS`, tasks.csv rows CON-01 to CON-12.

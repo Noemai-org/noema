@@ -48,6 +48,7 @@ var Types = map[string]func() any{
 	"agent-key-list.v1#AgentKey":                                        func() any { return new(AgentKeyListV1AgentKey) },
 	"agent-key-list.v1#Delegation":                                      func() any { return new(AgentKeyListV1Delegation) },
 	"approval-packet-view.v1":                                           func() any { return new(ApprovalPacketViewV1) },
+	"approval-packet-view.v2":                                           func() any { return new(ApprovalPacketViewV2) },
 	"approval-packet.v1":                                                func() any { return new(ApprovalPacketV1) },
 	"approval-packet.v2":                                                func() any { return new(ApprovalPacketV2) },
 	"approval-packet.v3":                                                func() any { return new(ApprovalPacketV3) },
