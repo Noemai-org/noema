@@ -5,8 +5,8 @@ by `*`, so it serves `test.transaction:TX*8213` for `test.transaction:TX88213`. 
 common ResourceRef, whose id does not admit `*`, so a body the reader serves is refused by both. v3 and v4 are merged and not edited; reconstruction.v6.json
 equals v5 except the things named here: its identity, and the item of `disclosed_refs`, which is the masked form. This test validates the body the
 Go reader served (services/core/record/reconstruct/testdata/disclosed_refs_masked_served.json, pinned by a Go test against the reader's own output) against
-v6, shows v5, v4 and v3 refuse the same body, and pins the pattern to the reader's own (`maskedRefRe`). reconstruction.v5.json is main's (BEN-39 P11) and is not edited; the reader's own
-envelope version is still "1.0" (record/reconstruct/build.go), so the body is given the major 6 here: the reader serving it is the core change that follows, and is not part of this test."""
+v6, shows v5, v4 and v3 refuse the same body, and pins the pattern to the reader's own (`maskedRefRe`). reconstruction.v5.json is main's (BEN-39 P11) and is not edited. The reader serves major 6 itself (record/reconstruct/build.go, EXP-01) and leaves the POLICY_EVALUATED entry out of the timeline,
+so the golden is validated as the reader wrote it, with nothing patched here."""
 import copy
 import json
 import re
@@ -33,12 +33,8 @@ def refs_of(body: dict) -> list:
 
 
 def served() -> dict:
-    """The body the Go reader served, with the envelope major of this contract."""
-    body = json.loads(GOLDEN.read_text())
-    body["schema_version"] = "6.0"
-    # reconstruction.v5 and v6 refuse a POLICY_EVALUATED timeline entry (A2382, ruling 4 of 28 Dec 2026): the reader's older golden holds one, so it is left out of the timeline here
-    body["timeline"] = [t for t in body["timeline"] if t["event_type"] != "POLICY_EVALUATED"]
-    return body
+    """The body the Go reader served, exactly as it wrote it."""
+    return json.loads(GOLDEN.read_text())
 
 
 def with_refs(refs: list) -> dict:
@@ -53,6 +49,12 @@ def with_refs(refs: list) -> dict:
 class ReconstructionV6(unittest.TestCase):
     def test_the_golden_holds_the_masked_reference_the_reader_served(self):
         self.assertEqual(refs_of(json.loads(GOLDEN.read_text())), [["test.transaction:TX*8213"]])
+
+    def test_the_reader_serves_major_six_and_no_policy_evaluated_timeline_entry(self):  # EXP-01
+        body = served()
+        self.assertEqual(body["schema_version"], "6.0")
+        self.assertEqual([t for t in body["timeline"] if t["event_type"] == "POLICY_EVALUATED"], [])
+        self.assertTrue(any(e["event_type"] == "POLICY_EVALUATED" for e in body["events"]))
 
     def test_v6_admits_the_body_the_reader_serves(self):
         self.assertEqual([e.message for e in errors("reconstruction.v6", served())], [])

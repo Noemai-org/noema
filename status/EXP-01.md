@@ -341,3 +341,11 @@ Overlap: noema#1832 and noema#1852 change `benchmark/runner/run.py` and `reconst
 - Open questions (owner): see SR2's comment on noema#1929.
 - Files to read first: `services/core/record/payloadguard/guard.go`, `services/core/record/payloadguard/disclosed_refs_test.go`.
 - Do not touch: the other reference paths of the guard.
+
+# Session 2027-01-01 07:30 WAT · EXP-01 (the reader under concurrency and after a restart)
+## Session summary
+- What changed: `services/core/record/reconstruct/reader_concurrency_test.go`, three tests, no code change. Each runs against a real database through the `record_read` login (a local PostgreSQL 16 here; CI runs PostgreSQL 17). They passed with `-race -count=2`.
+- Why: Founder ruling of 1 Jan 2027, item 4 (small test PRs): concurrent write and read, restart, simultaneous reads, wrong tenant.
+- Tests (REQ-AUD-003, REQ-AUD-004, REQ-SEC-004; INV-12, INV-21): a read while the chain grows serves a verified chain or nothing (11 served, 15 refused in the local run; never `ErrIntegrity`); a restarted pool serves the same bytes; eight simultaneous reads serve the same bytes, the body names the caller's tenant, and another tenant's read is `ErrNotFound`.
+- Hand mutants: the body's `tenant_id` set to another value is caught by the third test (failed, then restored). Skipping `chain.VerifyRows` is NOT caught by these three tests (it is caught by the existing tamper tests, which I did not re-run for this mutant); these tests do not claim to cover it.
+- Not done: the other test subjects of that ruling line (duplicate answers, simultaneous stops, paged read) name features whose code and branch I could not identify from the repository; I did not guess them.

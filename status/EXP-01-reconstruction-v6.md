@@ -42,3 +42,19 @@ Red commit `d8bea3caf`: the Go test passes (it pins the reader's current output)
 - **Runner.** `benchmark/runner/reconstruction.py` reads `reconstruction.v6` for a body whose `schema_version` is major 6, `reconstruction.v4` for any other body with payloads, `reconstruction.v3` otherwise. The core still serves an envelope version of `1.0` (`record/reconstruct/build.go`), so a v6-only runner would refuse every body the core serves today.
 - **Not done (core, own PR).** The reader does not serve major 6 yet and its golden holds a POLICY_EVALUATED timeline entry that v5 and v6 refuse (ruling 4 of 28 Dec 2026); the test leaves that entry out and says so.
 - **Attack pass.** Hand changes that the tests catch: v6's item back to the unmasked `ResourceRef` (the masked-served body is refused); the mark admitted in the kind (invalid fixture); 51 references (invalid fixture); a body of major 5 (invalid fixture). Not run as mutants: the pattern against the Go reader's `maskedRefRe` is compared by `test_the_pattern_is_the_one_the_reader_checks_a_stored_reference_with`.
+
+# Session 2027-01-01 10:00 WAT · EXP-01 · the core reader serves reconstruction.v6 (Founder ruling 5 of 1 Jan 2027, A2382)
+
+## Session summary
+- What changed: `record/reconstruct/build.go` serves `schema_version` `6.0` (was `1.0`) and leaves the POLICY_EVALUATED entry out of the `timeline`, the one event type v5 and v6 refuse there (its payload holds core reason codes, INV-02). The event stays in the chain and in the `events` member. The six committed goldens of the reader were moved to that form: `governed_body.v4.json` was rewritten by `go test -update`, and the other four (`disclosed_refs_masked_served.json`, `us01.golden.json`, `us06.golden.json`, `policy_versions.golden.json`), whose tests need the database, by the same change (`schema_version` to `6.0`, POLICY_EVALUATED timeline entries removed), applied by a script that I first checked reproduces the `-update` output of `governed_body.v4.json` byte for byte. The database tests that compare them are read in CI.
+- Readers: `benchmark/measure/panel.py` and `evidence_gates.py` read a body of major 6 as reconstruction.v6 and a body of major 1 (recorded before) as reconstruction.v4 as before; any other major is refused.
+- Tests, red first: `services/core/record/reconstruct/version6_test.go` (3 tests, failed on `1.0` and on the entry before the change), `benchmark/measure/test_served_v6.py` (5 tests; 2 failed before the change). `tools/contracts/test_exp01_reconstruction_v6.py` no longer patches the golden (the version and the entry are asserted as the reader wrote them, new test added).
+- Existing test changed deliberately (not weakened): `tools/contracts/test_reconstruction_golden.py` said the timeline holds one entry for every event; it now says one for every event except POLICY_EVALUATED, and still compares the exact ordered list. That is ruling 5 and v5/v6's own refusal.
+- Hand mutants run, each fails a test: the left-out type changed to `INPUT_RECEIVED`; the version changed to `5.0`; the entry left in (the first red).
+- Not run here: the reader's database tests (no database in this container, ruling 28); CI reads them.
+
+## Pre-work for the next agent
+- The UI's own parser is `parseReconstructionV3`, which has no version pattern; it takes the major 6 body as before. A v6 parser for the UI is not built here.
+
+## Follow-up 2027-01-01 (database tests read here)
+- A local PostgreSQL 16 (the container's own) now runs on 127.0.0.1:55501, so the reader's database tests ran. They found four tests that still said the timeline holds a line for every event (`checkCitations`): they now expect every event except POLICY_EVALUATED, in chain order, and compare each line's event. `go test ./record/reconstruct` passes in full (20 s), so the five moved goldens are proved against the reader's own output, not by the script alone.

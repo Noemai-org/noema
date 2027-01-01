@@ -21,7 +21,7 @@ const rollbackTimeout = 5 * time.Second
 
 // SchemaVersion is the version of the reconstruction body: reconstruction.v5, whose schema_version is major 5 (A1681), so a body says which reconstruction major it is. The events
 // inside carry their own record-event majors (3, 4 or 6, as the chain wrote them).
-const SchemaVersion = "5.0"
+const SchemaVersion = "6.0"
 
 // Errors Build returns. The handler maps each to one code of contracts/schemas/errors.v2.json.
 var (
