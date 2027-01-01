@@ -87,3 +87,14 @@ func TestNoSessionAndNoDeploymentAreClosed(t *testing.T) {
 		t.Fatal("the stand-in finds no deployment")
 	}
 }
+
+// SBX-02 (REQ-SBX-002; INV-29): the mount gives the workspace routes the job's adapters, and leaves the held store to the core's own Trust adapter.
+func TestTheMountServesTheWorkspacePortsFromTheJobAndNotTheHeldStore(t *testing.T) {
+	p := sandboxPorts(&sandbox.JobExecutor{})
+	if p.Runs == nil || p.Reset == nil || p.Faults == nil || p.Signer == nil || p.Receipts == nil {
+		t.Fatalf("a workspace port is not served: %+v", p)
+	}
+	if p.Held != nil {
+		t.Fatal("the held store is the core's own, not the job's")
+	}
+}

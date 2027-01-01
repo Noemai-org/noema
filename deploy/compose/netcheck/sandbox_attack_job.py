@@ -12,20 +12,26 @@ OVERLAY, JOB, INIT = "sandbox-attack-job.yml", "attack-job", "attack-jobs-init"
 VOLUME, FOLDER = "attack_jobs", "/run/attack"
 IMAGE, DOCKERFILE = "noema-bench-runner:dev", "deploy/compose/bench-runner/Dockerfile"
 STACK, INTERVAL_VAR = "benchmark.hostile.sandbox_stack:sandbox_stack", "NOEMA_SANDBOX_ATTACK_INTERVAL_MS"
+WORKSPACE = "benchmark.hostile.workspace_stack:workspace"
+CREDENTIAL_VAR, CREDENTIAL_AT = "NOEMA_SANDBOX_TARGET_CREDENTIAL_FILE", "/run/secrets/target_credential"
+SCENARIOS_VAR, SCENARIOS_AT = "NOEMA_SANDBOX_SCENARIOS_FILE", "/run/scenarios/scenarios.json"
 SESSIONS_VAR, SESSIONS_AT = "NOEMA_SANDBOX_SESSIONS_FILE", "/run/sessions/sessions.json"
 NETWORK = "edge_net"  # internal (no route out): the client door of the core is on it, and nothing else the job may reach
 # The values a test puts in for the two required variables, as Compose would with them set.
 # The eight values of the stack factory (benchmark/hostile/sandbox_stack.py REQUIRED, less the sessions file, whose path inside the job is fixed). SYNTHETIC test values; the proposals are OD-P-405's, none is a default.
 STACK_ENV = {"NOEMA_SANDBOX_STACK_URL": "http://core:8080", "NOEMA_SANDBOX_STACK_TRUTH_URL": "http://truth:8080", "NOEMA_SANDBOX_STACK_AGENT": "agt_sandbox", "NOEMA_SANDBOX_STACK_AUDIT": "aud_sandbox",
-             "NOEMA_SANDBOX_STACK_SEED": "1", "NOEMA_SANDBOX_STACK_LIFETIME_S": "30", "NOEMA_SANDBOX_STACK_MAX_POLLS": "20", "NOEMA_SANDBOX_STACK_TIMEOUT_S": "10", "NOEMA_SANDBOX_STACK_SESSIONS": SESSIONS_AT}
-TEST_VALUES = {**{k: v for k, v in STACK_ENV.items() if k != "NOEMA_SANDBOX_STACK_SESSIONS"}, SESSIONS_VAR: "/host/sandbox-sessions.json", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
+             "NOEMA_SANDBOX_STACK_SEED": "1", "NOEMA_SANDBOX_STACK_LIFETIME_S": "30", "NOEMA_SANDBOX_STACK_MAX_POLLS": "20", "NOEMA_SANDBOX_STACK_TIMEOUT_S": "10", "NOEMA_SANDBOX_STACK_SESSIONS": SESSIONS_AT,
+             "NOEMA_SANDBOX_STACK_TARGET_CONTROL_URL": "http://ledger-bench:8081", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE": CREDENTIAL_AT, "NOEMA_SANDBOX_STACK_SCENARIOS": SCENARIOS_AT, "NOEMA_SANDBOX_STACK_FLAP_READS": "3"}
+FIXED = {"NOEMA_SANDBOX_STACK_SESSIONS", "NOEMA_SANDBOX_STACK_TARGET_CREDENTIAL_FILE", "NOEMA_SANDBOX_STACK_SCENARIOS"}  # paths inside the job, fixed by the overlay
+TEST_VALUES = {**{k: v for k, v in STACK_ENV.items() if k not in FIXED}, SESSIONS_VAR: "/host/sandbox-sessions.json", CREDENTIAL_VAR: "/host/target-credential", SCENARIOS_VAR: "/host/scenarios.json", INTERVAL_VAR: "1000", "NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536",
                "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
 # What the overlay adds to the core, and nothing more: the folder, the wait for the folder's owner step, and the six settings.
 CORE = "core"
 CORE_ENV = {"NOEMA_SANDBOX_OPEN_SIGNUP": "false", "NOEMA_SANDBOX_READINESS_TTL": "24h", "NOEMA_SANDBOX_MAX_BODY_BYTES": "65536", "NOEMA_SANDBOX_ATTACK_DIR": FOLDER, "NOEMA_SANDBOX_ATTACK_TIMEOUT": "30s", "NOEMA_SANDBOX_ATTACK_POLL": "250ms"}
-COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", STACK, "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
+COMMAND = ["python", "-m", "benchmark.hostile.attack_job", "--dir", FOLDER, "--stack", STACK, "--workspace", WORKSPACE, "--interval-ms", TEST_VALUES[INTERVAL_VAR]]
 JOB_ENV = {"PYTHONPATH": "/repo", "PYTHONDONTWRITEBYTECODE": "1", **STACK_ENV}
-JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False), ("bind", TEST_VALUES[SESSIONS_VAR], SESSIONS_AT, True)])
+JOB_MOUNTS = sorted([("bind", "../../benchmark", "/repo/benchmark", True), ("bind", "../../packs", "/repo/packs", True), ("bind", "../../contracts", "/repo/contracts", True), ("volume", VOLUME, FOLDER, False), ("bind", TEST_VALUES[SESSIONS_VAR], SESSIONS_AT, True),
+                    ("bind", TEST_VALUES[CREDENTIAL_VAR], CREDENTIAL_AT, True), ("bind", TEST_VALUES[SCENARIOS_VAR], SCENARIOS_AT, True)])
 # Nothing the job needs: no port, key, secret, file of settings, device or shared namespace.
 GRANTS = ("ports", "secrets", "configs", "cap_add", "devices", "privileged", "env_file", "extra_hosts", "links", "volumes_from", "pid", "ipc", "healthcheck", "entrypoint")
 

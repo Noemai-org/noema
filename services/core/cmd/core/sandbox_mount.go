@@ -61,9 +61,14 @@ func mountSandbox(env Env, clk clock.Clock, next http.Handler) (http.Handler, er
 		return nil, errors.New("sandbox: " + envSandboxAttackTimeout + " and " + envSandboxAttackPoll + " must be positive durations")
 	}
 	exec := &sandbox.JobExecutor{Dir: env.Getenv(envSandboxAttackDir), Timeout: timeout, Poll: poll, Clock: clk}
-	routes := sandbox.New(cfg, sandbox.Deps{Sessions: noSession{}, Deployments: noDeployments{}, Attacks: exec, Clock: clk})
+	routes := sandbox.New(cfg, sandbox.Deps{Sessions: noSession{}, Deployments: noDeployments{}, Attacks: exec, Clock: clk, Ports: sandboxPorts(exec)})
 	mux := http.NewServeMux()
 	mux.Handle("/sandbox/api/v1/", routes)
 	mux.Handle("/", next)
 	return mux, nil
+}
+
+// sandboxPorts are the workspace ports the job serves (services/core/sandbox JobPorts). The held store is not among them: a held action is a confirmation request of the core, and its adapter is the core's own Trust's.
+func sandboxPorts(exec *sandbox.JobExecutor) sandbox.Ports {
+	return sandbox.JobPorts{J: exec}.Ports()
 }
