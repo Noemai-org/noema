@@ -19,3 +19,10 @@ No clock, store, route or limit: the caller passes the time, the freshness age o
 ```
 cd services/core && go test ./personpage/...
 ```
+
+## Review fixes (2027-01-01)
+
+- An operator pause leaves a stop, an unrecognised-key-change break and a security hold as they are (E8).
+- `SetExpiry` and `AcceptOffer` need a fresh sign-in proof bound to that one action (`set_expiry`, `accept_offer`), fresh within a configured age (zero refuses). Only the person can do either, and not on a connection an organisation stopped, a key change broke, or that is disconnected.
+- Seven hand mutants were run and all were caught: the operator-pause guard cut to each of its two halves, no proof check in either method, no ceiling check on an accepted offer, an operator allowed to set an expiry, and a zero freshness age allowed.
+- New change names `CONNECTION_EXPIRY_SET` and `CONNECTION_OFFER_ACCEPTED`; registering them as Record event types is a separate record-event version PR.

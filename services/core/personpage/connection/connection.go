@@ -35,23 +35,27 @@ const (
 type Action string
 
 const (
-	ActionResume     Action = "resume"
-	ActionDisconnect Action = "disconnect"
+	ActionResume      Action = "resume"
+	ActionDisconnect  Action = "disconnect"
+	ActionSetExpiry   Action = "set_expiry"
+	ActionAcceptOffer Action = "accept_offer"
 )
 
 // What names a recorded change.
 type What string
 
 const (
-	WhatConnected    What = "CONNECTION_CREATED"
-	WhatPaused       What = "CONNECTION_PAUSED"
-	WhatResumed      What = "CONNECTION_RESUMED"
-	WhatStopped      What = "CONNECTION_STOPPED"
-	WhatNarrowed     What = "CONNECTION_NARROWED"
-	WhatAlwaysAsk    What = "CONNECTION_ALWAYS_ASK"
-	WhatDisconnected What = "CONNECTION_DISCONNECTED"
-	WhatKeyBroken    What = "CONNECTION_KEY_BROKEN"
-	WhatKeyRotated   What = "CONNECTION_KEY_ROTATED"
+	WhatConnected     What = "CONNECTION_CREATED"
+	WhatPaused        What = "CONNECTION_PAUSED"
+	WhatResumed       What = "CONNECTION_RESUMED"
+	WhatStopped       What = "CONNECTION_STOPPED"
+	WhatNarrowed      What = "CONNECTION_NARROWED"
+	WhatAlwaysAsk     What = "CONNECTION_ALWAYS_ASK"
+	WhatDisconnected  What = "CONNECTION_DISCONNECTED"
+	WhatExpirySet     What = "CONNECTION_EXPIRY_SET"
+	WhatOfferAccepted What = "CONNECTION_OFFER_ACCEPTED"
+	WhatKeyBroken     What = "CONNECTION_KEY_BROKEN"
+	WhatKeyRotated    What = "CONNECTION_KEY_ROTATED"
 )
 
 // KeyChange says how an agent's key changed, as the operator's verification found it.
@@ -169,7 +173,7 @@ func (c Connection) change(who string, what What, next Connection, at time.Time)
 // PersonCanResume is false for an organisation pause or stop, a key-change break, a security hold and a disconnect (E8; OD-P-411).
 func (c Connection) PersonCanResume() bool { return c.State == StatePausedByYou }
 
-// Pause narrows. A person's pause never replaces an organisation's pause or stop, which stays as it is (E8).
+// Pause narrows. A person's pause never replaces an organisation's pause or stop, and an operator's pause never replaces a stop, a key-change break or a security hold: a stronger state stays as it is (E8).
 func (c Connection) Pause(by Actor, at time.Time) (Connection, Change, error) {
 	if c.State == StateDisconnected {
 		return c, Change{}, ErrDisconnected
@@ -177,6 +181,10 @@ func (c Connection) Pause(by Actor, at time.Time) (Connection, Change, error) {
 	n := c
 	switch by {
 	case ByOperator:
+		switch c.State {
+		case StateStoppedByOrganisation, StateBrokenByKeyChange, StateHeldForSecurity:
+			return c, Change{Who: "operator", What: WhatPaused, Before: summary(c), After: summary(c), At: at}, nil
+		}
 		n.State = StatePausedByOrganisation
 	default:
 		if c.State != StateActive {
@@ -217,11 +225,8 @@ func (c Connection) Resume(by Actor, p Proof, now time.Time, maxAge time.Duratio
 	if by != ByPerson || c.State != StatePausedByYou {
 		return c, Change{}, ErrOperatorPause
 	}
-	if p.Ref == "" || p.Action != ActionResume || p.Connection != c.Ref {
-		return c, Change{}, ErrProofNotBound
-	}
-	if maxAge <= 0 || p.IssuedAt.After(now) || now.Sub(p.IssuedAt) > maxAge {
-		return c, Change{}, ErrProofStale
+	if err := c.checkProof(p, ActionResume, now, maxAge); err != nil {
+		return c, Change{}, err
 	}
 	n := c
 	n.State = StateActive
@@ -292,4 +297,71 @@ func (c Connection) Effective(now time.Time) Allowed {
 		return Allowed{excluded: c.ExcludeRefs}
 	}
 	return Allowed{grants: c.Grants.all(), excluded: c.ExcludeRefs}
+}
+
+// checkProof holds one rule for every act that widens or re-enables: the proof names this action on this connection and is fresh within maxAge (a configured value; zero refuses).
+func (c Connection) checkProof(p Proof, action Action, now time.Time, maxAge time.Duration) error {
+	if p.Ref == "" || p.Action != action || p.Connection != c.Ref {
+		return ErrProofNotBound
+	}
+	if maxAge <= 0 || p.IssuedAt.After(now) || now.Sub(p.IssuedAt) > maxAge {
+		return ErrProofStale
+	}
+	return nil
+}
+
+// ownable reports whether the person may still change this connection: it is active or the person's own pause. Any organisation state, a key-change break, a hold or a disconnect is not theirs to change.
+func (c Connection) ownable() error {
+	switch c.State {
+	case StateActive, StatePausedByYou:
+		return nil
+	case StateDisconnected:
+		return ErrDisconnected
+	case StateBrokenByKeyChange:
+		return ErrBrokenByKeyChange
+	}
+	return ErrOperatorPause
+}
+
+// SetExpiry sets or moves the permission's end. It can lengthen what the agent may do, so it needs a fresh sign-in bound to this one action; only the person does it, and not on a connection someone else stopped.
+func (c Connection) SetExpiry(by Actor, p Proof, to *time.Time, now time.Time, maxAge time.Duration) (Connection, Change, error) {
+	if err := c.ownable(); err != nil {
+		return c, Change{}, err
+	}
+	if by != ByPerson {
+		return c, Change{}, ErrOperatorPause
+	}
+	if err := c.checkProof(p, ActionSetExpiry, now, maxAge); err != nil {
+		return c, Change{}, err
+	}
+	if to != nil && !to.After(now) {
+		return c, Change{}, ErrExpiryInPast
+	}
+	n := c
+	n.ExpiresAt = to
+	n.Version = c.Version + 1
+	return c.change(c.Person, WhatExpirySet, n, now)
+}
+
+// AcceptOffer adds grants the enterprise offers, within the offer and the enterprise ceiling. It widens, so it needs a fresh sign-in bound to this one action, and the new grants are the person's whole set after the change.
+func (c Connection) AcceptOffer(by Actor, p Proof, to Grants, offer Offer, ceiling Ceiling, now time.Time, maxAge time.Duration) (Connection, Change, error) {
+	if err := c.ownable(); err != nil {
+		return c, Change{}, err
+	}
+	if by != ByPerson {
+		return c, Change{}, ErrOperatorPause
+	}
+	if err := c.checkProof(p, ActionAcceptOffer, now, maxAge); err != nil {
+		return c, Change{}, err
+	}
+	if !subset(to.Look, offer.Look) || !subset(to.Change, offer.Change) || !subset(to.Sensitive, offer.Sensitive) {
+		return c, Change{}, ErrNotOffered
+	}
+	if !subset(to.all(), ceiling.Allowed) {
+		return c, Change{}, ErrAboveCeiling
+	}
+	n := c
+	n.Grants = Grants{Look: slices.Clone(to.Look), Change: slices.Clone(to.Change), Sensitive: slices.Clone(to.Sensitive)}
+	n.Version = c.Version + 1
+	return c.change(c.Person, WhatOfferAccepted, n, now)
 }
