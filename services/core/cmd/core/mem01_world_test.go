@@ -153,6 +153,9 @@ func newMemWorld(t *testing.T) *memWorld {
 	w.admin = admin
 	_, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant MEM-01')`, memTenant)
 	memNoErr(t, "tenant", err)
+	// SYNTHETIC in class as in name: the key custody is asked at grant issuance of a real tenant only (A2017, A1894); this world proves the memory boundary, not the custody.
+	_, err = admin.Exec(ctx, `SELECT tenant_class_set($1, 'SYNTHETIC')`, memTenant)
+	memNoErr(t, "tenant class", err)
 	for _, role := range []string{"execution_rw", "trust_rw", "outcome_rw", "orchestrator_rw", "evidence_rw", "record_read"} {
 		w.pools[role] = testpg.TenantLogin(t, admin, dsn, role, memTenant)
 	}

@@ -246,6 +246,10 @@ func newRCVRigFor(t *testing.T, w rcvWrite, opts ...func(*rcvRig)) *rcvRig {
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant RCV')`, rcvTenant); err != nil {
 		t.Fatal(err)
 	}
+	// The tenant is SYNTHETIC in class as in name: the key custody is asked at grant issuance of a real tenant only (A2017, A1894), and these rigs prove the write path, not the custody.
+	if _, err := admin.Exec(ctx, `SELECT tenant_class_set($1, 'SYNTHETIC')`, rcvTenant); err != nil {
+		t.Fatal(err)
+	}
 	r := &rcvRig{write: w, t: t, admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}, policyVersion: "1.0", recordID: w.record, amount: w.amount}
 	for _, o := range opts {
 		o(r)
