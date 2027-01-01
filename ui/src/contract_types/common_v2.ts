@@ -6,11 +6,12 @@ const PATTERN_1 = new RegExp("^corr_[0-9A-Za-z]{2,32}$", "u");
 const PATTERN_2 = new RegExp("^dec_[0-9A-Za-z]{2,32}$", "u");
 const PATTERN_3 = new RegExp("^dlg_[0-9A-Za-z]{2,32}$", "u");
 const PATTERN_4 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
-const PATTERN_5 = new RegExp("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$", "u");
-const PATTERN_6 = new RegExp("^[0-9]+\\.[0-9]+$", "u");
-const PATTERN_7 = new RegExp("^evs_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_8 = new RegExp("^ten_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_9 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", "u");
+const PATTERN_5 = new RegExp("^inv_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_6 = new RegExp("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$", "u");
+const PATTERN_7 = new RegExp("^[0-9]+\\.[0-9]+$", "u");
+const PATTERN_8 = new RegExp("^evs_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_9 = new RegExp("^ten_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_10 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", "u");
 
 /** CommonV2ConfirmationRequestId, generated from common.v2.json#$defs/ConfirmationRequestId. */
 export type CommonV2ConfirmationRequestId = string;
@@ -47,37 +48,44 @@ export function parseCommonV2Hash(v: unknown, p: string = "$"): CommonV2Hash {
   return str(v, p, {pattern: PATTERN_4});
 }
 
+/** CommonV2InvestigationId, generated from common.v2.json#$defs/InvestigationId. */
+export type CommonV2InvestigationId = string;
+
+export function parseCommonV2InvestigationId(v: unknown, p: string = "$"): CommonV2InvestigationId {
+  return str(v, p, {pattern: PATTERN_5});
+}
+
 /** CommonV2PackId, generated from common.v2.json#$defs/PackId. Namespaced ID in a pack: <vertical>.<segment>(.<segment>)*, all lower-case. */
 export type CommonV2PackId = string;
 
 export function parseCommonV2PackId(v: unknown, p: string = "$"): CommonV2PackId {
-  return str(v, p, {pattern: PATTERN_5});
+  return str(v, p, {pattern: PATTERN_6});
 }
 
 /** CommonV2SchemaVersion, generated from common.v2.json#$defs/SchemaVersion. Semantic version of the contract, major.minor. */
 export type CommonV2SchemaVersion = string;
 
 export function parseCommonV2SchemaVersion(v: unknown, p: string = "$"): CommonV2SchemaVersion {
-  return str(v, p, {pattern: PATTERN_6});
+  return str(v, p, {pattern: PATTERN_7});
 }
 
 /** CommonV2SnapshotId, generated from common.v2.json#$defs/SnapshotId. Sealed context snapshot ID. */
 export type CommonV2SnapshotId = string;
 
 export function parseCommonV2SnapshotId(v: unknown, p: string = "$"): CommonV2SnapshotId {
-  return str(v, p, {pattern: PATTERN_7});
+  return str(v, p, {pattern: PATTERN_8});
 }
 
 /** CommonV2TenantId, generated from common.v2.json#$defs/TenantId. */
 export type CommonV2TenantId = string;
 
 export function parseCommonV2TenantId(v: unknown, p: string = "$"): CommonV2TenantId {
-  return str(v, p, {pattern: PATTERN_8});
+  return str(v, p, {pattern: PATTERN_9});
 }
 
 /** CommonV2Timestamp, generated from common.v2.json#$defs/Timestamp. RFC 3339 instant in UTC with a Z suffix. */
 export type CommonV2Timestamp = string;
 
 export function parseCommonV2Timestamp(v: unknown, p: string = "$"): CommonV2Timestamp {
-  return str(v, p, {pattern: PATTERN_9});
+  return str(v, p, {pattern: PATTERN_10});
 }

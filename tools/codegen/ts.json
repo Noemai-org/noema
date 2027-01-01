@@ -19,6 +19,7 @@
     "confirmation-request.v1.json",
     "errors.v2.json",
     "noema-resolution.v1.json",
+    "noema-resolution.v2.json",
     "reconstruction.v3.json",
     "record-event.v3.json"
   ],
