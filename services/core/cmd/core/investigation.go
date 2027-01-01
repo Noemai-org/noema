@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/publicstage"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 )
 
 // investigation.go: GET /v1/investigations/{id} (PERD 39.2; ruling A243, interim, relayed, not yet committed; noema#601). It answers the current public stage of the caller's own
@@ -64,7 +65,9 @@ func investigationRoute(r InvestigationReader) edge.Route {
 			return
 		}
 		body, err := crypto.CanonicalJSON(contracts.InvestigationResponseV1{SchemaVersion: "1.0", State: stage, LastAnswer: answer})
-		if err != nil {
+		// The outbound guard (REQ-SEC-003, AGENT-13): the whole body, every string member, is read by the one payload guard before any byte leaves. A run of more than four digits is
+		// a refusal with the safe shape; the error is dropped unread and nothing is logged, so the value goes nowhere (A1310).
+		if err != nil || payloadguard.Check(body) != nil {
 			publicError(w, http.StatusInternalServerError, contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)
 			return
 		}
