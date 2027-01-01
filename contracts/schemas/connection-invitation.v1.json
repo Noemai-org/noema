@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/connection-invitation.v1.json",
+  "title": "Connection invitation",
+  "description": "PGE-02 (REQ-PGE-003; design v3.4 sections 8.3A and 8.3C item 6): the stored record of an invitation. Closed. The link's handle is opaque and is never stored: only `handle_digest`, the SHA-256 of it, is. A GET never consumes an invitation; it is `consumed` only inside the final atomic step of a connection, so `consumed_at` and `consumed_by_connection_ref` appear together and only in that state. Revoking after use does not disconnect the agent. No member carries personal detail beyond the reference, and nothing here is shown to the person.",
+  "type": "object",
+  "properties": {
+    "invitation_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "tenant_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "kind": {
+      "enum": [
+        "bound",
+        "open"
+      ]
+    },
+    "person_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "handle_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "state": {
+      "enum": [
+        "issued",
+        "consumed",
+        "revoked",
+        "expired"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "consumed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "consumed_by_connection_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "mismatch_count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "invitation_ref",
+    "tenant_ref",
+    "kind",
+    "handle_digest",
+    "state",
+    "created_at",
+    "expires_at",
+    "mismatch_count"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "bound"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "person_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "person_ref"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "consumed"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "consumed_at",
+          "consumed_by_connection_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "consumed_at"
+              ]
+            },
+            {
+              "required": [
+                "consumed_by_connection_ref"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

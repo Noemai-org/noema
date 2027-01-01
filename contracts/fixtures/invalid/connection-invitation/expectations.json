@@ -1,0 +1,7 @@
+{
+  "raw_handle_stored.json": "additionalProperties",
+  "consumed_without_connection.json": "required",
+  "issued_but_consumed_at.json": "not",
+  "digest_not_hex.json": "pattern",
+  "bound_without_customer.json": "required"
+}
