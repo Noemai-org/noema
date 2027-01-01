@@ -48,6 +48,7 @@ func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenable
 		w.trust = testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", endTenant)
 	}
 	in.Clock, in.Begin = clock.System{}, trustTx{w.trust}
+	in.Custody = heldCustody(t, w.admin, endTenant).Facts // A2017: a real tenant's GOVERNED stands only on a held key custody; this test is about the handoff
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", missing, err)

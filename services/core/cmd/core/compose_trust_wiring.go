@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -60,6 +62,9 @@ type trustWiringIn struct {
 	Tenants []string
 	Pools   map[string]*pgxpool.Pool
 	Signer  grants.Signer // Trust's signer (SEC-20)
+	// CustodySigners are the signers the process composed and signs with, by identity (a managed signer from managedSignerOf), for the key-custody check (SEC-24; A2017). They must be the signers in use:
+	// the check reads their backend. Trust's own (Signer) is added by its key ID. An identity with none is not managed, and a real tenant's GOVERNED then reads ASSISTED.
+	CustodySigners map[string]signer.Signer
 	// Understanding is what buildUnderstanding made (the rule set and the one evidence mapping, A333): the Reconciler's own, never a second mapping.
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
@@ -432,6 +437,16 @@ func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
 		return decisionInputs{}, err
 	}
 	di.ConfirmationTTLCeiling = ceiling
+	signers := custodySignersOf(in.Signer)
+	maps.Copy(signers, in.CustodySigners)
+	custody, err := custodyFactsOf(custodyIn{Env: in.Env, Clock: in.Clock, Signers: signers})
+	switch {
+	case errors.Is(err, errCustodyUnset): // no setting at all: no custody is composed, and a real tenant's GOVERNED reads ASSISTED (A2017)
+	case err != nil:
+		return decisionInputs{}, err
+	default:
+		di.Custody = custody
+	}
 	return di, nil
 }
 

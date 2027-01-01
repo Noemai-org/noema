@@ -49,6 +49,9 @@ type Inputs struct {
 	ActiveKeyCreated map[string]time.Time
 	// RotationInterval is the longest an active key may be in force (the Founder's value; at least quarterly in SoT §47.4). Zero is a refusal.
 	RotationInterval time.Duration
+	// RotationAlertAfter is how long an active key may be in force before a rotation is due (the Founder's value, the approved value in the bench configuration; configuration, no default). A key older than
+	// this and not older than RotationInterval (the hard ceiling) raises an alert and holds GOVERNED. Zero means no alert is configured: none is raised and none is guessed.
+	RotationAlertAfter time.Duration
 	// NewestAnchor is when the newest stored anchor of the tenant's chain head was made; AnchorFound is false when there is none; AnchorUnreadable is true when the status could not be read.
 	NewestAnchor     time.Time
 	AnchorFound      bool
@@ -106,6 +109,20 @@ func rotationInForce(in Inputs) bool {
 		}
 	}
 	return true
+}
+
+// RotationDue is true when the custody holds (callers ask it only then) and some identity's active key has been in force longer than RotationAlertAfter. It is an alert, never a refusal: only
+// RotationInterval, the ceiling, lapses the custody (rotationInForce).
+func RotationDue(in Inputs) bool {
+	if in.RotationAlertAfter <= 0 || in.Now.IsZero() {
+		return false
+	}
+	for _, id := range in.Identities {
+		if created, ok := in.ActiveKeyCreated[id]; ok && !created.After(in.Now) && in.Now.Sub(created) > in.RotationAlertAfter {
+			return true
+		}
+	}
+	return false
 }
 
 func anchorsCurrent(in Inputs) bool {

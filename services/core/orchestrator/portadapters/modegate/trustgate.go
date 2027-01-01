@@ -88,21 +88,30 @@ func (g *TrustGate) WithCustody(f CustodyFacts, a LapseAlerter) (*TrustGate, err
 // custodyLapse is the key-custody part of the one mode check at grant issuance: nil when it holds (or the tenant is synthetic), else the missing part. Only a capability whose setting is in force as
 // GOVERNED is asked. A class or a facts source that cannot answer is a lapse, and the judgement is trust/modes.CustodyRefusal's.
 func (g *TrustGate) custodyLapse(ctx context.Context, tx pgx.Tx, tenantID string) error {
+	lapse, _ := g.custodyCheck(ctx, tx, tenantID)
+	return lapse
+}
+
+// custodyCheck is custodyLapse and, when the custody holds on a real tenant, whether a key has been in force past the rotation interval (an alert, never a refusal; keycustody.RotationDue).
+func (g *TrustGate) custodyCheck(ctx context.Context, tx pgx.Tx, tenantID string) (lapse error, rotationDue bool) {
 	syn, err := synthetic(ctx, tx)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrCustodyUnread, err)
+		return fmt.Errorf("%w: %w", ErrCustodyUnread, err), false
 	}
 	if syn {
-		return nil
+		return nil, false
 	}
 	if g.custody == nil {
-		return keycustody.ErrNotManaged
+		return keycustody.ErrNotManaged, false
 	}
 	in, err := g.custody.Facts(ctx, tx, tenantID)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrCustodyUnread, err)
+		return fmt.Errorf("%w: %w", ErrCustodyUnread, err), false
 	}
-	return modes.CustodyRefusal(false, modes.GovernedBasis{Custody: in})
+	if lapse := modes.CustodyRefusal(false, modes.GovernedBasis{Custody: in}); lapse != nil {
+		return lapse, false
+	}
+	return nil, keycustody.RotationDue(in)
 }
 
 // Authorize implements recorder.ModeGate.
@@ -130,8 +139,15 @@ func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeSte
 	if cfg != nil {
 		if eff, _ := modes.Effective(cfg.Active(now), caps); eff == modes.Governed {
 			// A2017: the same key-custody check the set-time makes, asked again at issuance. A lapse treats GOVERNED as ASSISTED, and the alert is raised whether or not the approval is there.
-			if lapse = g.custodyLapse(ctx, tx, s.TenantID); lapse != nil && g.alerter != nil {
+			var due bool
+			lapse, due = g.custodyCheck(ctx, tx, s.TenantID)
+			if lapse != nil && g.alerter != nil {
 				g.alerter.CustodyLapsed(ctx, s.TenantID, s.CapabilityID, partOf(lapse))
+			}
+			if due {
+				if r, ok := g.alerter.(RotationAlerter); ok {
+					r.RotationDue(ctx, s.TenantID, s.CapabilityID) // the custody holds: GOVERNED stands and the alert says a rotation is due
+				}
 			}
 		}
 	}
@@ -150,7 +166,7 @@ func partOf(lapse error) error {
 
 var _ recorder.HandoffModes = (*TrustGate)(nil)
 
-// ModeInForce implements recorder.HandoffModes: the lowest of the setting now and the caps, by the same rules as Authorize. A capability with no setting is inactive: OFF. It allows nothing.
+// ModeInForce implements recorder.HandoffModes: the lowest of the setting now and the caps, by the same rules as Authorize, the key custody included (a GOVERNED setting under a lapse is ASSISTED). A capability with no setting is inactive: OFF. It allows nothing.
 // An empty capability asks for the mode of a handoff that is about none; see tenantInForce.
 func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
 	if g == nil || g.caps == nil || g.clock == nil {
@@ -171,6 +187,13 @@ func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabi
 		return modes.Off, err
 	}
 	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
+	if m == modes.Governed {
+		// A2017: the mode a handoff names is the mode a grant would be issued under, so a lapse of the key custody names ASSISTED, never GOVERNED. A class or a facts source that cannot answer is a lapse. The
+		// alert is the grant's (Authorize raises it): every handoff reads the mode, and a read is not a downgrade of a grant.
+		if lapse := g.custodyLapse(ctx, tx, tenantID); lapse != nil {
+			return modes.Assisted, nil
+		}
+	}
 	return m, nil
 }
 
