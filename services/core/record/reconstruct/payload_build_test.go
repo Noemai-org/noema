@@ -167,8 +167,8 @@ func TestTheViewServesThePayloadOfEveryEventTypeThatHasOneInChainOrder(t *testin
 		t.Fatalf("dropped %d omitted %d", res.Dropped, res.Omitted)
 	}
 	b := decodeBody(t, res.Body)
-	if len(b.Payloads) != len(payloadAllow) {
-		t.Fatalf("%d payloads, want %d (one per served event type)", len(b.Payloads), len(payloadAllow))
+	if len(b.Payloads) != len(payloadAllow)-1 { // every served type but POLICY_EVALUATED, which reconstruction.v5 does not name (REQ-UI-001, the ruling of 27 Dec 2026)
+		t.Fatalf("%d payloads, want %d (one per served event type but POLICY_EVALUATED)", len(b.Payloads), len(payloadAllow)-1)
 	}
 	pos := map[string]int{}
 	for i, e := range b.Events {
@@ -305,8 +305,8 @@ func TestTheCountsAreOfMembersAndPayloadsNeverOfValues(t *testing.T) {
 	if bytes.Contains(res.Body, []byte("0123456789012345")) {
 		t.Errorf("the body carries the dropped value")
 	}
-	if got := len(decodeBody(t, res.Body).Payloads); got != len(payloadAllow)-1 {
-		t.Errorf("%d payloads served, want %d", got, len(payloadAllow)-1)
+	if got := len(decodeBody(t, res.Body).Payloads); got != len(payloadAllow)-2 { // and not POLICY_EVALUATED (v5 names none)
+		t.Errorf("%d payloads served, want %d", got, len(payloadAllow)-2)
 	}
 }
 
