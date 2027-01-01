@@ -1,7 +1,7 @@
 """REC-07, SEC-16 (REQ-AUD-007, REQ-AUD-005, REQ-OPS-003; INV-11; the Founder's order of 30 Dec 2026, F): the anchor publisher is a scheduled job in the `anchor-store`
 Environment, one workflow, with no new network path from `deploy/`.
 
-`.github/workflows/anchor-publisher.yml` builds `record-anchor` and runs `publish-once`, then `verify`, then `status`. Every value comes from the Environment's fields
+`.github/workflows/anchor-publisher.yml` builds `record-anchor` and runs `verify`, then `publish-once`, then `status` (the Founder's ruling of 1 Jan 2027: the Record is checked against the anchors already stored before a new one is written). Every value comes from the Environment's fields
 (secrets and variables, none defaulted in the workflow); a missing one stops the run with exit 2 naming the field, which reads as "not known", never as a pass (SEC-16).
 These tests read the parsed workflow. They run nothing and read no secret. SYNTHETIC."""
 import json
@@ -90,9 +90,9 @@ class TheAnchorPublisherWorkflow(unittest.TestCase):
         self.assertNotRegex(TEXT, r"(secrets|vars)\.[A-Z_]+\s*\|\|", "a field with a fallback is a default")
         self.assertNotRegex(TEXT, r":-[^}\s]", "a shell default")
 
-    def test_it_publishes_then_verifies_then_reads_the_status_in_that_order(self) -> None:
+    def test_it_verifies_then_publishes_then_reads_the_status_in_that_order(self) -> None:
         p, v, s = index_of("publish-once"), index_of(" verify"), index_of(" status")
-        self.assertTrue(0 <= p < v < s, (p, v, s))
+        self.assertTrue(0 <= v < p < s, (v, p, s))
 
     def test_no_step_hides_a_failure_and_the_shell_stops_on_one(self) -> None:
         self.assertNotRegex(ALL_RUN, r"\|\|\s*(true|:)\b")

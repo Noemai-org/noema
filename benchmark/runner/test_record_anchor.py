@@ -65,6 +65,17 @@ class Boundaries(unittest.TestCase):
             self.assertEqual(a.start("run-1")["state"], state, code)
             self.assertFalse(a.may_start(), code)
 
+    def test_an_exit_of_zero_that_published_nothing_is_not_anchored_never_a_pass(self) -> None:
+        """REC-07, INV-11 (the Founder's ruling of 1 Jan 2027): published must be at least one. Exit 0 with no tenant anchored, or with no result line, proves no anchor."""
+        for body in ('echo \'{"msg":"RECORD_ANCHOR_RESULT","result":"x","published":0,"missed":0}\'', "echo nothing-parsable"):
+            exe = self.d / "record-anchor"
+            exe.write_text("#!/bin/sh\n" + body + "\nexit 0\n")
+            exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+            a = RunBoundaryAnchors(exe, 30)
+            self.assertEqual(a.start("run-1")["state"], "NOT_ANCHORED", body)
+            self.assertFalse(a.may_start(), body)
+            self.assertFalse(a.end("run-1")["state"] == "ANCHORED", body)
+
     def test_a_command_that_is_missing_or_slower_than_its_timeout_is_not_anchored(self) -> None:
         self.assertEqual(RunBoundaryAnchors(self.d / "absent", 30).start("run-1")["state"], "NOT_ANCHORED")
         f = Fake(self.d, 0, sleep=3)
