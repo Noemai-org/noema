@@ -36,7 +36,7 @@ type EnumsV7AgentVerificationFact string
 
 const (
 	EnumsV7AgentVerificationFactSIGNATUREVALID      EnumsV7AgentVerificationFact = "SIGNATURE_VALID"
-	EnumsV7AgentVerificationFactKEYBOUNDTOTOKEN     EnumsV7AgentVerificationFact = "KEY_BOUND_TO_TOKEN"
+	EnumsV7AgentVerificationFactKEYBOUNDTOTOKEN     EnumsV7AgentVerificationFact = "KEY_BOUND_TO_TOKEN" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV7AgentVerificationFactKEYBOUNDTOAGENT     EnumsV7AgentVerificationFact = "KEY_BOUND_TO_AGENT"
 	EnumsV7AgentVerificationFactFRESHNESSVALID      EnumsV7AgentVerificationFact = "FRESHNESS_VALID"
 	EnumsV7AgentVerificationFactAUDIENCEMATCH       EnumsV7AgentVerificationFact = "AUDIENCE_MATCH"
@@ -112,7 +112,7 @@ func (e *EnumsV7Assurance) UnmarshalJSON(b []byte) error {
 type EnumsV7AuthorityResult string
 
 const (
-	EnumsV7AuthorityResultPASS         EnumsV7AuthorityResult = "PASS"
+	EnumsV7AuthorityResultPASS         EnumsV7AuthorityResult = "PASS" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV7AuthorityResultFAIL         EnumsV7AuthorityResult = "FAIL"
 	EnumsV7AuthorityResultNOTEVALUATED EnumsV7AuthorityResult = "NOT_EVALUATED"
 )

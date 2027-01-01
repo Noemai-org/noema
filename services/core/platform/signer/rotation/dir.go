@@ -46,7 +46,7 @@ func (d *DirPublisher) PublicKey(keyID string) (ed25519.PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := os.ReadFile(p) // #nosec G304 -- the path is built by d.path from a validated key ID inside the rotation directory the operator names
 	if err != nil {
 		return nil, errors.New(errPrefix + "the key is not published")
 	}
@@ -81,7 +81,7 @@ func (d *DirPublisher) Publish(_ context.Context, keyID string, pub ed25519.Publ
 		_ = tmp.Close()
 		return errors.New(errPrefix + "cannot write the public key")
 	}
-	if err := tmp.Chmod(0o444); err != nil {
+	if err := tmp.Chmod(0o444); err != nil { // #nosec G302 -- a public key file made read-only (0444) on purpose
 		_ = tmp.Close()
 		return errors.New(errPrefix + "cannot write the public key")
 	}
@@ -119,7 +119,7 @@ func (d *DirPublisher) appendLine(l archiveLine) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(d.dir, "archive.jsonl"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(filepath.Join(d.dir, "archive.jsonl"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644) // #nosec G302 -- the archive holds only public key records (no secret), read by the verifier, so 0644 is intended
 	if err != nil {
 		return errors.New(errPrefix + "cannot open the archive")
 	}
