@@ -243,3 +243,16 @@ func TestWithNoCallTimeoutTheServerIsNotBuilt(t *testing.T) {
 		t.Fatal("built with no call timeout")
 	}
 }
+
+// 8.3A: the offer is only what the agent asked for, drawn from the approved operations: an agent that asked to look is not offered to change.
+func TestTheOfferIsOnlyWhatTheAgentAsked(t *testing.T) {
+	j := newJourney(t)
+	uri, err := j.srv.Push(agentauth.Client{ID: agentID, RedirectURIs: []string{"https://agent.example.test/return"}}, agentauth.PushedRequest{RedirectURI: "https://agent.example.test/return", Scopes: []string{"orders:read"}, State: "s", CodeChallenge: j.challenge, CodeChallengeMethod: "S256", KeyThumbprint: "jkt_1"}, j.clk.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := j.get("/connect/start?client_id=" + url.QueryEscape(agentID) + "&request=" + url.QueryEscape(uri))
+	if b := rec.Body.String(); !strings.Contains(b, "orders:read") || strings.Contains(b, "orders:cancel") || strings.Contains(b, "orders:refund") {
+		t.Fatalf("%s", b)
+	}
+}
