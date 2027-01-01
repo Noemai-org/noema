@@ -78,7 +78,7 @@ func base(raw string) (string, bool) {
 }
 
 func secret(path string) string {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the path is a file the operator names in the service's own configuration, never taken from a request
 	if err != nil {
 		return ""
 	}

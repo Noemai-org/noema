@@ -125,7 +125,7 @@ func issue(signer grants.Signer, at time.Duration, seed int64) (contracts.Decisi
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
 	}
-	i, err := grants.NewIssuer(signer, ids.New(clock.System{}, rand.New(rand.NewSource(seed))), rand.New(rand.NewSource(seed+1)), validity)
+	i, err := grants.NewIssuer(signer, ids.New(clock.System{}, rand.New(rand.NewSource(seed))), rand.New(rand.NewSource(seed+1)), validity) // #nosec G404 -- a drill seeded on purpose so it replays; it mints no secret
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
 	}

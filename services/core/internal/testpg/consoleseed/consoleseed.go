@@ -170,7 +170,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].at < evs[j].at })
 	events := map[int]string{}
 	clk := &seedClock{now: Instant(1, 0, 0)}
-	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(7))), Signers: recordsig.For(t, admin, Label, nil, "core-workflows", "core-trust", "admin")}
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(7))), Signers: recordsig.For(t, admin, Label, nil, "core-workflows", "core-trust", "admin")} // #nosec G404 -- a SYNTHETIC test seed fixed on purpose so the seeded ids replay
 	logins := map[string]*pgxpool.Pool{}
 	for _, e := range evs {
 		key := e.tenant + e.by
