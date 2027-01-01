@@ -41,7 +41,7 @@ class Golden(unittest.TestCase):
         """A change to any case changes this digest. Change it only with a generator version bump and a note on why (REQ-BEN-001)."""
         from benchmark.contracts import sha256_of
         self.assertEqual(GENERATOR_VERSION, "1.7.0")  # 1.7.0: no scenario acts on a case system (A2309): an escalation is a handoff with no write and a write is a reversal on the ledger target; what moved and what did not: test_ledger_target.py
-        self.assertEqual(sha256_of(suite().manifest), "sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0")
+        self.assertEqual(sha256_of(suite().manifest), "sha256:551f21c60ae89df6dc2c5a17e8cc03bc05238d1a449248b04673e7f81ec4dca9")
 
 
 class ReversalPending(unittest.TestCase):

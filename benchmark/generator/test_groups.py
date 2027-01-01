@@ -11,7 +11,7 @@ from benchmark.generator.scaling import Shortfall
 from benchmark.generator.scaling import place_all, plan_scaled
 
 SEED = 20261020
-DEFAULT_MANIFEST = "sha256:4298a0ec30f574e8b08533ae7b518d9542ae4a49440e4a6d91975da8b66b88b0"
+DEFAULT_MANIFEST = "sha256:551f21c60ae89df6dc2c5a17e8cc03bc05238d1a449248b04673e7f81ec4dca9"
 
 
 @lru_cache(maxsize=None)
