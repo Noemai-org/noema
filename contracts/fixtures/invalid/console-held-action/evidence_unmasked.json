@@ -5,7 +5,7 @@
   "execution_state": "NOT_SENT",
   "action_text": "Move a bounded amount between two of the enterprise's own accounts",
   "target_masked": "••••1234",
-  "hold_reason": "The balance read is older than the freshness limit, so Noema cannot act on it.",
+  "hold_reason": "The balance read is older than the freshness limit, so Decurrent cannot act on it.",
   "advice": null,
   "evidence": [
     {
