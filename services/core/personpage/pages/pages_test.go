@@ -464,3 +464,10 @@ func TestEachEntryPointIsKeptAsWhatItWas(t *testing.T) {
 		}
 	}
 }
+
+// Time only through the clock interface: the handler does not build without a clock.
+func TestTheHandlerNeedsAClock(t *testing.T) {
+	if _, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: "https://me.example.test"}, pages.Ports{}); err == nil {
+		t.Fatal("built with no clock")
+	}
+}
