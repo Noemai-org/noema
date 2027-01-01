@@ -1,0 +1,22 @@
+{
+  "name": "Requests",
+  "current": {
+    "metric_id": "dash.requests",
+    "name": "Requests",
+    "status": "VALUE",
+    "value": 42,
+    "text": "42",
+    "why": null,
+    "opens": null
+  },
+  "previous": {
+    "metric_id": "dash.requests",
+    "name": "Requests",
+    "status": "VALUE",
+    "value": 40,
+    "text": "40",
+    "why": null,
+    "opens": null
+  },
+  "change": "Up 2"
+}

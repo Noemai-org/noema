@@ -183,3 +183,18 @@ Not run: the UI typecheck and Playwright (no UI change), the contract tests beyo
 ## Pre-work for the next agent
 - Exact next step: after the correction PR (REC-07 operator action) merges, write `AnchorReport.Voided` in `PGResultStore.Store` and read it in `record/anchorstatus`, test first. Renumber 0239 if another migration merged first.
 - Do not touch: merged migrations 0199 and 0228.
+# Session 2026-12-29 · REC-07 (C1, A2389: the identity id of record_verification_result)
+
+## Session summary
+- What changed: new forward migration `0230_record_verification_result_id.sql` and its tests `services/core/platform/db/record_verification_result_id_test.go`. Finding of the independent read of 0199 (https://github.com/Noemai-org/noema/pull/1793): any role holding INSERT may set the GENERATED ALWAYS identity `id` with `OVERRIDING SYSTEM VALUE`, and `record/anchorstatus/pg.go:27` reads the newest result as `ORDER BY id DESC LIMIT 1`. A BEFORE INSERT trigger now replaces the id with the sequence's next value. 0199 and 0228 are not edited.
+- Audit (AGENTS 3a): main had no guard on the id: `record_verify_result` (0228) holds INSERT; the table has no id trigger. Nothing else in the done-when exists on main.
+- Why: a taken-over result writer could hide every later verification behind one high id (and collide with the sequence later).
+- Risks, and how they are contained: the trigger function is SECURITY DEFINER (needed: the writer has no sequence privilege), search_path pinned, no EXECUTE for anyone but the owner (probed on a real non-superuser migration login: the writer cannot call the function or `nextval`). ENABLE ALWAYS, so `session_replication_role = replica` does not skip it (a test). Each row takes two sequence values (the identity default, then the trigger): ids are monotone with gaps; nothing reads an id except to order by it. The number is a claim (A2383).
+- Tests added (REQ-AUD-007, REQ-SEC-004; INV-11, INV-21): `TestAnIdTheWriterNamesIsReplacedByTheSequencesNext`, `TestAnIdNamedUnderReplicaRoleIsReplacedToo`. Red commit `665fa39b5` (locally: stored id 9000000000, second run id 1, the newest by id is the first run); green is the next commit.
+- Checked locally: those two tests, the guard tests (`TestEveryTenantTable*`, `TestEverySecurityDefiner*`, `TestRolePermissionMatrix`, `TestNoMigrationAfter0001CreatesARole`), the writer and reader tests of 0228, and `record/anchorstatus`; plus a probe as the real non-superuser migration login (override insert and plain insert both succeed, stored ids 1 and 3, trigger state `A`). Not run: tests that need `pgsodium` (`record/verify`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`): they fail here on the missing schema and CI is the authority.
+- Regression cases added: the two tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: EL's independent read of 0230; renumber at merge if another migration took 0230 first (a renumber needs no new read).
+- Files to read first: `services/core/migrations/0230_record_verification_result_id.sql`.
+- Do not touch: 0199 and 0228 (merged).

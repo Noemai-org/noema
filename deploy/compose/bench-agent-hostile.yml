@@ -1,0 +1,14 @@
+# BEN-39 hostile cases (A2173; bench only, SYNTHETIC). Added by the agent-positive job of bench-gw1-stack.yml and by nothing else.
+# ten_alpha's ledger is reached through the existing hostility proxy, so cases 14 and 15 load their FaultPlans there (AGENT-12: faults come from a FaultPlan,
+# never a mock). The proxy serves the stand-in's routes as before (routes.agent-hostile.json starts with routes.standin.json unchanged) and adds the four calls of the
+# core's native connector under /ledger, which the ledger never sees. The core reads a copy of GW1's targets in which only ten_alpha's ledger address moves to the
+# proxy. GW1's own files (bench-gw1.yml, gw1/targets.json) are unchanged. No profile is set here: the proxy stays in the test and bench profiles only (netcheck).
+services:
+  hostility-proxy:
+    environment:
+      HOSTILITY_PROXY_ROUTES_FILE: /etc/hostility-proxy/config/routes.agent-hostile.json
+      HOSTILITY_PROXY_ENVIRONMENT_FILE: /etc/hostility-proxy/config/environment.agent-hostile.json
+      HOSTILITY_PROXY_UPSTREAM_LEDGER: http://mock-ledger:8096
+  core:
+    volumes:
+      - ./agent-hostile/targets.json:/run/gw1/targets.json:ro

@@ -1,0 +1,12 @@
+{
+  "carries_a_token.json": "additionalProperties",
+  "a_safety_tile_with_a_zero.json": "type",
+  "a_safety_tile_missing.json": "required",
+  "a_today_figure_missing.json": "required",
+  "more_than_ten_approvals.json": "maxItems",
+  "an_approval_with_the_person.json": "additionalProperties",
+  "a_reference_that_is_a_long_number.json": "pattern",
+  "no_period.json": "required",
+  "a_kill_switch_that_is_not_the_view.json": "type",
+  "an_opens_that_names_a_channel.json": "enum"
+}

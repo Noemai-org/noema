@@ -276,6 +276,8 @@ const (
 	// form of the record with sig.value removed and sig.key_id kept.
 	DecisionRecordLabelV2 = "noema/decision-record/v2"
 	DecisionRecordLabelV3 = "noema/decision-record/v3"
+	// DecisionRecordLabelV4 is the label of a Decision Record v4 (OUT-04, A2315): v3 with every enumeration read from enums.v6, signed the same way under its own label.
+	DecisionRecordLabelV4 = "noema/decision-record/v4"
 )
 
 // SigningMessage returns label, a 0x00 byte, then canon: the bytes an HMAC covers for that object type.
