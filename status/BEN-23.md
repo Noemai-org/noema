@@ -189,3 +189,20 @@ Updated 2026-11-16. Task row: BEN-23 (plan; rewritten by the A179 change request
 ## Pre-work for the next agent
 - Exact next step: Founder merge, then dispatch the compile run from main.
 - Do not touch: the fixture by hand; regenerate with the command above.
+
+# Session 2026-12-31 · BEN-23 · A2482, paid runs
+
+## Session summary
+- What changed: this section only. The line above that the Founder dispatches the compile run is superseded by A2482: any agent may dispatch it.
+- Why: the Founder's standing order of 31 Dec 2026 (A2482, `DEC-2026-12-31-paid-runs-a2482` in `docs`): every agent may execute any paid run at any time without approval; the earlier spend stops are logged figures, not gates. Earlier sections are history and are not rewritten.
+- Risks, and how they are contained: a reader who skips this section may wait for an approval that is no longer needed; no code or value changed.
+- Tests added (REQ, INV, US or EC IDs): none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none from this section.
+- Open questions (owner): the `bench-live` Environment's required reviewer is a repository setting (Founder).
+- Files to read first: `docs` `DEC-2026-12-31-paid-runs-a2482`.
+- Do not touch: the paid recordings.

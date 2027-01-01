@@ -68,6 +68,17 @@ jobs:
           RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
           RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
         run: python3 -I tools/ci/check_added_file_size.py "$RANGE_BASE" "$RANGE_HEAD"
+      # A2237: a new migration takes a number above every migration on its base. A pull request is read against the live tip of its base (fetched by the checkout, not the sha of when it was opened),
+      # a merge group against its base commit (it holds the pull requests queued ahead, so this is the real merge result), a push against the commit before it.
+      - name: A new migration sorts after every migration on its base (A2237)
+        if: github.event.action != 'edited'
+        env:
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.base_ref) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
+        run: python3 -I tools/ci/check_migration_order.py "$RANGE_BASE" "$RANGE_HEAD"
+      - name: Migration order check tests (A2237)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_check_migration_order.py
       - name: Added-file size check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_added_file_size.py
@@ -148,7 +159,7 @@ jobs:
       - name: Regression-link check and its workflow guard (MEM-02)
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
-        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow
+        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow tools.ci.test_ui_console_workflow
       - name: The G3 hidden workflow uploads only totals, the seed never reaches a log, the canary gate holds (A2329, A2331, A2332)
         if: github.event.action != 'edited'
         # Not -I: the tests import `benchmark` and `tools.ci` from the checkout root.
@@ -257,7 +268,27 @@ jobs:
           python3 -I tools/ci/test_chaos_families.py
           python3 -I tools/ci/test_record_proof.py
           python3 -I tools/ci/test_drill_records.py
+          python3 -I tools/ci/test_g3_scanners.py
           python3 -I tools/ci/test_reduce_compile_recordings_workflow.py
+      # A2323 (noema#1921): the G3 scanner steps are shown red with the fault each one targets planted in a throwaway repository, and green without it, against the real pinned gitleaks. Never skipped: without GITLEAKS the secret tests error.
+      - name: G3 scanner steps fail on their planted faults (A2323)
+        if: github.event.action != 'edited'
+        env:
+          GITLEAKS: ${{ runner.temp }}/bin/gitleaks
+        run: python3 -I tools/ci/test_g3_planted_faults.py
+      # A2403 (noema#1921): the two approved scanners (OSV-Scanner for dependencies, gosec for code) are shown red on a planted fault and green on a clean tree, with the real pinned binaries. gosec loads Go packages, so this needs the Go toolchain.
+      # OSV-Scanner downloads the public advisory database (osv-vulnerabilities.storage.googleapis.com) and matches locally; no source leaves the runner. Never skipped: without the two paths the tests error.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        if: github.event.action != 'edited'
+        with:
+          go-version-file: services/core/go.mod
+          cache: false
+      - name: The two approved G3 scanners fail on their planted faults and the install refuses a wrong hash (A2403)
+        if: github.event.action != 'edited'
+        env:
+          OSV_SCANNER: ${{ runner.temp }}/bin/osv-scanner
+          GOSEC: ${{ runner.temp }}/bin/gosec
+        run: python3 -I tools/ci/test_g3_code_scans.py
       - name: GW1 stack-check tests the unwired-test guard found unrun (the compose entrypoints and the envelope seed columns; A1368, A1506c)
         if: github.event.action != 'edited'
         run: |

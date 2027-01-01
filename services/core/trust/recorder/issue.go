@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -28,13 +29,13 @@ type issuedGrant struct {
 // issue issues the grant of one step of an ALLOW: a decision-grant.v2 when the step carries a Slot (a governed write; its slot key slotkey.Derive forms) or an Agent (BEN-39 P5b; the
 // actor kind AGENT and the delegation, signed), a v1 grant otherwise.
 // Every refusal of Issue, and ErrSlot for a slot that cannot be bound, fails the step and with it the whole write.
-func (w *Writer) issue(d decide.Decision, s grants.Step) (issuedGrant, error) {
+func (w *Writer) issue(ctx context.Context, d decide.Decision, s grants.Step) (issuedGrant, error) {
 	var out issuedGrant
 	var sig contracts.CommonV1Sig
 	var err error
 	if s.Slot != nil || s.Agent != nil { // a governed step or an agent's step (BEN-39 P5b): a v2 grant, which carries the slot and the actor
 		var g contracts.DecisionGrantV2
-		if g, err = w.Issuer.IssueStepV2(d, s); err != nil {
+		if g, err = w.Issuer.IssueStepV2(ctx, d, s); err != nil {
 			return issuedGrant{}, err
 		}
 		out.v2, sig = &g, g.Sig
@@ -42,7 +43,7 @@ func (w *Writer) issue(d decide.Decision, s grants.Step) (issuedGrant, error) {
 		out.doc, err = signedPart(g)
 	} else {
 		var g contracts.DecisionGrantV1
-		if g, err = w.Issuer.Issue(d, s); err != nil {
+		if g, err = w.Issuer.Issue(ctx, d, s); err != nil {
 			return issuedGrant{}, err
 		}
 		out.v1, sig = &g, g.Sig
