@@ -121,10 +121,12 @@ class Neutral(unittest.TestCase):
 # A1164: V's connector for the bench pack (noema#1482), and C1's loader test, which binds the ref `gwsyn@1` to this pack (to a copy of the fintech pack before A1201). Nothing else outside the pack names it.
 CONNECTOR_DIR = "services/core/adapters/gwsyn/"
 LOADER_TEST = "services/core/cmd/core/compose_packset_wire_test.go"
+# Architect ruling 3 (1 Jan 2027): the throwaway real-ops stack and its test for posting the bench pack's qualification records live under tools/ops_bench (they were under benchmark/, which the core's lint bars from being named). Exactly these two files; they are never in a tenant's pack set.
+OPS_BENCH_FILES = ("tools/ops_bench/ops_bench_stack.py", "tools/ops_bench/test_post_record_ops.py")
 
 
 def may_name(path: str) -> bool:
-    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST
+    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST or path in OPS_BENCH_FILES
 
 
 class InNoTenantsPackSet(unittest.TestCase):
