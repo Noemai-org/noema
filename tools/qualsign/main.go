@@ -2,6 +2,7 @@
 //
 //	qualsign bytes  -kind K -in body.jcs [-out message.bin]       the exact bytes that are signed: tag || body, with their SHA-256 and length
 //	qualsign sign   -kind K -key FILE -key-id ID -in body.jcs      the signature, 128 lowercase hex characters, on standard output
+//	qualsign pub    -key FILE -key-id ID                           the public key, 64 hex characters (publish this; it is not secret)
 //	qualsign verify -kind K -pub FILE -in body.jcs -sig HEX        VERIFIED and exit 0, or a refusal and exit 1
 //
 // The key is a file holding the 32-byte Ed25519 seed as 64 hex characters, mode 0400 or 0600, read once and never printed. Signing goes through the Signer interface, which is the shape of a key service: a file
@@ -120,6 +121,15 @@ func run(args []string, out, errw io.Writer) int {
 	sigHex := fs.String("sig", "", "verify: the signature")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
+	}
+	if args[0] == "pub" {
+		s, err := loadFileKey(*keyFile, *keyID)
+		if err != nil {
+			fmt.Fprintf(errw, "qualsign: %v\n", err)
+			return 2
+		}
+		fmt.Fprintln(out, hex.EncodeToString(s.(*fileSigner).priv.Public().(ed25519.PublicKey)))
+		return 0
 	}
 	body, _, err := readRegular(*in)
 	if err != nil {
