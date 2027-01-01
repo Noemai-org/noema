@@ -13,10 +13,10 @@ const dark = { name: "dark", tokensHref: "/tokens.css", partsHref: "/parts.css" 
 const fixtures = JSON.parse(readFileSync("developer/data/api-fixtures.json", "utf8")).fixtures;
 const fx = (n) => { const f = fixtures.find((x) => x.name === n); assert.ok(f, `no fixture ${n}`); return f; };
 const page = (id) => renderPage(REGISTRY.find((s) => s.id === id), "normal", copy, data, dark);
-const WHERE = { validate: "operation-contracts", attack: "sandbox-break", conformance: "sandbox-conformance", readiness: "sandbox-conformance" };
+const WHERE = { validate: "operation-contracts", attack: "sandbox-break", conformance: "sandbox-conformance", readiness: "sandbox-conformance", run: "sandbox-scenarios", reset: "sandbox-faults", fault: "sandbox-faults", sign: "sandbox-run", receipts: "sandbox-request", held: "sandbox-requests", heldlist: "sandbox-requests" };
 
-test("the four forms exist on their screens with a label for every field, a submit button and a status region", () => {
-  assert.deepEqual(Object.keys(FORMS).sort(), ["attack", "conformance", "readiness", "validate"]);
+test("the eleven forms exist on their screens with a label for every field, a submit button and a status region", () => {
+  assert.deepEqual(Object.keys(FORMS).sort(), ["attack", "conformance", "fault", "held", "heldlist", "readiness", "receipts", "reset", "run", "sign", "validate"]);
   for (const [form, screen] of Object.entries(WHERE)) {
     const html = page(screen);
     const m = html.match(new RegExp(`<form[^>]*data-form="${form}"[\\s\\S]*?</form>`));
@@ -54,6 +54,9 @@ test("buildRequest: empty input sends nothing; good input builds exactly the bod
 const EXPECT = {
   "validate-ok": ["ok", "valid"], "validate-missing-section": ["ok", "invalid"], "validate-refused": ["refused", ""], "validate-too-large": ["too_large", ""], "validate-signed-out": ["signed_out", ""],
   "attack-passed": ["ok", "passed"], "attack-unobservable": ["ok", "not_passed"], "attack-production-refused": ["refused", ""], "attack-not-found": ["not_found", ""], "attack-runner-unavailable": ["unavailable", ""],
+  "run-passed": ["ok", "run-passed"], "run-failed": ["ok", "run-failed"], "run-blocked": ["refused", ""], "run-unavailable": ["unavailable", ""], "reset-done": ["ok", "reset-done"], "reset-production-refused": ["refused", ""],
+  "fault-applied": ["ok", "applied"], "fault-no-producer": ["refused", ""], "sign-done": ["ok", "signed"], "sign-refused": ["refused", ""], "receipts-read": ["ok", "found"], "receipts-none": ["ok", "none"],
+  "held-list": ["ok", "listed"], "held-refused": ["ok", "decided"], "held-override-attack": ["refused", ""], "held-step-up": ["denied", ""],
   "conformance-reported": ["ok", "reported"], "conformance-incomplete": ["ok", "incomplete"], "conformance-pass": ["ok", "pass"], "conformance-refused": ["refused", ""], "readiness-rehearsal": ["ok", "rehearsal"], "readiness-claim-refused": ["refused", ""],
 };
 test("interpret reads every real answer to the right state and headline", () => {
@@ -108,7 +111,7 @@ test("the suite ids are the ones the Go package names, in the same order", () =>
 test("a 200 is never a good state: good is true only when the body itself says it happened (AGENT-21, INV-04)", () => {
   const good = {};
   for (const f of fixtures) good[f.name] = interpret(f.form, f.status, JSON.stringify(f.response)).good;
-  assert.deepEqual(Object.entries(good).filter(([, g]) => g).map(([n]) => n).sort(), ["attack-passed", "conformance-pass", "readiness-rehearsal", "validate-ok"]);
+  assert.deepEqual(Object.entries(good).filter(([, g]) => g).map(([n]) => n).sort(), ["attack-passed", "conformance-pass", "fault-applied", "held-refused", "readiness-rehearsal", "reset-done", "run-passed", "sign-done", "validate-ok"]);
   assert.equal(interpret("conformance", 200, JSON.stringify({ verdict: "reported", results: [] })).good, false);
   assert.equal(interpret("validate", 200, JSON.stringify({ ok: false, missing: ["a"], unclassified: [], bad_class: [] })).good, false);
 });
@@ -117,4 +120,42 @@ test("a conformance 'pass' that the list does not show is unreadable, never a pa
   assert.equal(interpret("conformance", 200, JSON.stringify({ verdict: "pass", results: [{ suite: "schema", status: "passed" }] })).state, "unreadable");
   const ten = SUITE_IDS.slice(0, 10).map((suite) => ({ suite, status: "passed" })).concat([{ suite: SUITE_IDS[10], status: "not_run" }]);
   assert.equal(interpret("conformance", 200, JSON.stringify({ verdict: "pass", results: ten })).state, "unreadable");
+});
+
+test("buildRequest for the workspace forms sends exactly what the routes read, and the reader forms send a query and no body", () => {
+  assert.deepEqual(JSON.parse(buildRequest("run", { deployment_id: " d ", scenario_id: "valid-workforce" }).body), { deployment_id: "d", scenario_id: "valid-workforce" });
+  assert.equal(buildRequest("run", { deployment_id: "d" }).ok, false);
+  assert.deepEqual(JSON.parse(buildRequest("reset", { deployment_id: "d" }).body), { deployment_id: "d" });
+  assert.deepEqual(JSON.parse(buildRequest("fault", { deployment_id: "d", fault_id: "lagging_reads" }).body), { deployment_id: "d", fault_id: "lagging_reads" });
+  const sg = buildRequest("sign", { deployment_id: "d", method: "POST", path: "/v1/proposals", body: "{}" });
+  assert.deepEqual(Object.keys(JSON.parse(sg.body)).sort(), ["body", "deployment_id", "method", "path"], "a form never sends a key");
+  assert.equal(buildRequest("sign", { deployment_id: "d", method: "DELETE", path: "/v1/proposals", body: "" }).ok, false);
+  assert.equal(buildRequest("sign", { deployment_id: "d", method: "POST", path: "https://x.example/", body: "" }).ok, false);
+  const rc = buildRequest("receipts", { deployment_id: "d", correlation: "cor 1&x" });
+  assert.deepEqual([rc.ok, rc.method, rc.body], [true, "GET", ""]);
+  assert.equal(rc.route, "/sandbox/api/v1/receipts?deployment_id=d&correlation=cor%201%26x");
+  assert.equal(buildRequest("heldlist", { deployment_id: "d" }).method, "GET");
+  const h = buildRequest("held", { deployment_id: "d", held_id: "hld_1", decision: "refuse" });
+  assert.deepEqual(JSON.parse(h.body), { deployment_id: "d", held_id: "hld_1", decision: "refuse" });
+  assert.equal(buildRequest("held", { deployment_id: "d", held_id: "hld_1", decision: "approve" }).ok, false);
+  assert.equal(buildRequest("held", { deployment_id: "d", held_id: "", decision: "refuse" }).ok, false);
+});
+
+test("a run is read from the answer's own words: an outcome or state outside the named sets is unreadable, never a pass", () => {
+  const ok = { status: "passed", outcome: "EXECUTE", exec_state: "VERIFIED_HAPPENED", correlation: "cor_1", scenario_id: "x", deployment_id: "d" };
+  assert.equal(interpret("run", 200, JSON.stringify(ok)).good, true);
+  for (const bad of [{ ...ok, outcome: "PERFECT" }, { ...ok, exec_state: "DONE" }, { ...ok, status: "green" }, { ...ok, status: "passed", outcome: "EXECUTE", exec_state: "SENT_RESULT_UNKNOWN" }]) {
+    const r = interpret("run", 200, JSON.stringify(bad));
+    assert.equal(r.good, false, JSON.stringify(bad));
+  }
+  assert.equal(interpret("run", 200, JSON.stringify({ ...ok, exec_state: "SENT_RESULT_UNKNOWN", status: "passed" })).state, "unreadable", "a pass the state does not support");
+});
+
+test("a held action is never offered Override once the page knows it was a detected attack, and 'Sent, result unknown' never offers a send", () => {
+  const r = interpret("held", 409, JSON.stringify(fx("held-override-attack").response));
+  assert.equal(r.state, "refused");
+  const html = page("sandbox-requests");
+  assert.match(html, /data-decision="refuse"/);
+  assert.match(html, /data-decision="override"/);
+  assert.doesNotMatch(page("sandbox-request"), /data-form="send"|name="resend"/i);
 });

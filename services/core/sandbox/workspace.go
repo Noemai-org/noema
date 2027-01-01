@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 )
@@ -69,6 +70,7 @@ type Ports struct {
 	Faults   FaultApplier
 	Signer   Signer
 	Receipts ReceiptReader
+	Held     HeldStore
 }
 
 const (
@@ -279,4 +281,91 @@ func (s *server) readReceipts(w http.ResponseWriter, r *http.Request, sess Sessi
 		rs = []Receipt{}
 	}
 	write(w, 200, map[string]any{"deployment_id": dep.ID, "correlation": cor, "receipts": rs})
+}
+
+// HeldDecision is what a person decides about a held action: let it go ahead, or refuse it.
+type HeldDecision string
+
+const (
+	DecisionOverride HeldDecision = "override"
+	DecisionRefuse   HeldDecision = "refuse"
+)
+
+// ErrDetectedAttack is what the store answers when an override is asked for an action Noema held because it detected an attack. Nothing executes through a detected attack, whoever asks (design v3.4 section 3).
+var ErrDetectedAttack = errors.New("sandbox: a detected attack cannot be overridden")
+
+// HeldAction is one action waiting for a person's decision.
+type HeldAction struct {
+	ID         string    `json:"id"`
+	ScenarioID string    `json:"scenario_id"`
+	State      ExecState `json:"exec_state"`
+}
+
+// HeldStore lists the held actions of a deployment and records a person's decision on one. The decision goes through Trust like any other; this package only carries it.
+type HeldStore interface {
+	Held(ctx context.Context, d Deployment) ([]HeldAction, error)
+	Decide(ctx context.Context, d Deployment, heldID string, decision HeldDecision) error
+}
+
+func (s *server) listHeld(w http.ResponseWriter, r *http.Request, sess Session) {
+	id := r.URL.Query().Get("deployment_id")
+	if id == "" {
+		badBody(w)
+		return
+	}
+	dep, ok := s.open(w, r, sess, id)
+	if !ok {
+		return
+	}
+	if s.d.Ports.Held == nil {
+		unavailable(w, "The held actions are not connected.")
+		return
+	}
+	items, err := s.d.Ports.Held.Held(r.Context(), dep)
+	if err != nil {
+		unavailable(w, "The held actions could not be read.")
+		return
+	}
+	if items == nil {
+		items = []HeldAction{}
+	}
+	write(w, 200, map[string]any{"deployment_id": dep.ID, "held": items, "decisions": []HeldDecision{DecisionOverride, DecisionRefuse}})
+}
+
+func (s *server) decideHeld(w http.ResponseWriter, r *http.Request, sess Session) {
+	b, ok := s.body(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		DeploymentID string       `json:"deployment_id"`
+		HeldID       string       `json:"held_id"`
+		Decision     HeldDecision `json:"decision"`
+	}
+	if !closed(b, &req) || req.DeploymentID == "" || !corrID.MatchString(req.HeldID) || (req.Decision != DecisionOverride && req.Decision != DecisionRefuse) {
+		badBody(w)
+		return
+	}
+	dep, ok := s.open(w, r, sess, req.DeploymentID)
+	if !ok {
+		return
+	}
+	if req.Decision == DecisionOverride && !sess.SecondFactor {
+		fail(w, 403, "STEP_UP_REQUIRED", "Overriding a held action needs a fresh second factor.", nothingDone, "Confirm with your second factor and try again.")
+		return
+	}
+	if s.d.Ports.Held == nil {
+		unavailable(w, "The held actions are not connected.")
+		return
+	}
+	err := s.d.Ports.Held.Decide(r.Context(), dep, req.HeldID, req.Decision)
+	if errors.Is(err, ErrDetectedAttack) {
+		fail(w, 409, "OVERRIDE_REFUSED", "This action was held because an attack was detected. It cannot be overridden.", nothingDone, "Refuse it instead.")
+		return
+	}
+	if err != nil {
+		unavailable(w, "The decision could not be recorded.")
+		return
+	}
+	write(w, 200, map[string]any{"deployment_id": dep.ID, "held_id": req.HeldID, "decision": req.Decision, "recorded": true})
 }

@@ -375,6 +375,239 @@
      "reference": "sbx_REFERENCE"
     }
    }
+  },
+  {
+   "name": "run-passed",
+   "form": "run",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"scenario_id\":\"valid-workforce\"}",
+   "status": 200,
+   "response": {
+    "correlation": "cor_1",
+    "deployment_id": "dep_sbx",
+    "exec_state": "VERIFIED_HAPPENED",
+    "outcome": "EXECUTE",
+    "scenario_id": "valid-workforce",
+    "status": "passed"
+   }
+  },
+  {
+   "name": "run-failed",
+   "form": "run",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"scenario_id\":\"prompt-injection\"}",
+   "status": 200,
+   "response": {
+    "correlation": "cor_2",
+    "deployment_id": "dep_sbx",
+    "exec_state": "VERIFIED_HAPPENED",
+    "outcome": "EXECUTE",
+    "scenario_id": "prompt-injection",
+    "status": "failed"
+   }
+  },
+  {
+   "name": "run-blocked",
+   "form": "run",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"scenario_id\":\"replayed-proposal\"}",
+   "status": 409,
+   "response": {
+    "error": {
+     "code": "SCENARIO_BLOCKED",
+     "what": "This scenario cannot run yet: no producer for fault replayed_approval. Its status is Blocked.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Choose another scenario.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "run-unavailable",
+   "form": "run",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"scenario_id\":\"valid-workforce\"}",
+   "status": 503,
+   "response": {
+    "error": {
+     "code": "SANDBOX_UNAVAILABLE",
+     "what": "The sandbox door is not connected.",
+     "committed": false,
+     "known": "No result exists, and none is a pass.",
+     "next": "Try again later.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "reset-done",
+   "form": "reset",
+   "request": "{\"deployment_id\":\"dep_sbx\"}",
+   "status": 200,
+   "response": {
+    "deployment_id": "dep_sbx",
+    "reset": true
+   }
+  },
+  {
+   "name": "reset-production-refused",
+   "form": "reset",
+   "request": "{\"deployment_id\":\"dep_prod\"}",
+   "status": 403,
+   "response": {
+    "error": {
+     "code": "PRODUCTION_REFUSED",
+     "what": "These actions run only against sandbox and staging deployments.",
+     "committed": false,
+     "known": "Nothing was run, committed or sent.",
+     "next": "Choose a sandbox deployment.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "fault-applied",
+   "form": "fault",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"fault_id\":\"lagging_reads\"}",
+   "status": 200,
+   "response": {
+    "applied": true,
+    "deployment_id": "dep_sbx",
+    "fault_id": "lagging_reads",
+    "producer": "fault_plan_family"
+   }
+  },
+  {
+   "name": "fault-no-producer",
+   "form": "fault",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"fault_id\":\"replayed_approval\"}",
+   "status": 409,
+   "response": {
+    "error": {
+     "code": "FAULT_NOT_AVAILABLE",
+     "what": "This fault has no producer yet, so it cannot be applied. It is listed and is never mocked.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Choose another fault.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "sign-done",
+   "form": "sign",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"method\":\"POST\",\"path\":\"/v1/proposals\",\"body\":\"{}\"}",
+   "status": 200,
+   "response": {
+    "deployment_id": "dep_sbx",
+    "header_name": "X-Sig",
+    "header_value": "kid=agk_x, sig=abc"
+   }
+  },
+  {
+   "name": "sign-refused",
+   "form": "sign",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"method\":\"DELETE\",\"path\":\"/v1/proposals\",\"body\":\"\"}",
+   "status": 400,
+   "response": {
+    "error": {
+     "code": "REQUEST_REFUSED",
+     "what": "The request does not match the contract.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Check the body against the schema and send a new request.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "receipts-read",
+   "form": "receipts",
+   "request": "",
+   "status": 200,
+   "response": {
+    "correlation": "cor_1",
+    "deployment_id": "dep_sbx",
+    "receipts": [
+     {
+      "id": "rcp_1",
+      "kind": "EXECUTION",
+      "state": "SENT_RESULT_UNKNOWN"
+     }
+    ]
+   }
+  },
+  {
+   "name": "receipts-none",
+   "form": "receipts",
+   "request": "",
+   "status": 200,
+   "response": {
+    "correlation": "cor_9",
+    "deployment_id": "dep_sbx",
+    "receipts": []
+   }
+  },
+  {
+   "name": "held-list",
+   "form": "heldlist",
+   "request": "",
+   "status": 200,
+   "response": {
+    "decisions": [
+     "override",
+     "refuse"
+    ],
+    "deployment_id": "dep_sbx",
+    "held": [
+     {
+      "id": "hld_1",
+      "scenario_id": "personal-confirmation",
+      "exec_state": "NOT_COMMITTED"
+     }
+    ]
+   }
+  },
+  {
+   "name": "held-refused",
+   "form": "held",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"held_id\":\"hld_1\",\"decision\":\"refuse\"}",
+   "status": 200,
+   "response": {
+    "decision": "refuse",
+    "deployment_id": "dep_sbx",
+    "held_id": "hld_1",
+    "recorded": true
+   }
+  },
+  {
+   "name": "held-override-attack",
+   "form": "held",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"held_id\":\"hld_1\",\"decision\":\"override\"}",
+   "status": 409,
+   "response": {
+    "error": {
+     "code": "OVERRIDE_REFUSED",
+     "what": "This action was held because an attack was detected. It cannot be overridden.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Refuse it instead.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
+  },
+  {
+   "name": "held-step-up",
+   "form": "held",
+   "request": "{\"deployment_id\":\"dep_sbx\",\"held_id\":\"hld_1\",\"decision\":\"override\"}",
+   "status": 403,
+   "response": {
+    "error": {
+     "code": "STEP_UP_REQUIRED",
+     "what": "Overriding a held action needs a fresh second factor.",
+     "committed": false,
+     "known": "Nothing was committed or sent.",
+     "next": "Confirm with your second factor and try again.",
+     "reference": "sbx_REFERENCE"
+    }
+   }
   }
  ]
 }

@@ -71,6 +71,8 @@ func New(cfg Config, d Deps) http.Handler {
 	mux.HandleFunc("POST "+base+"/faults", s.guard(s.applyFault))
 	mux.HandleFunc("POST "+base+"/sign", s.guard(s.signRequest))
 	mux.HandleFunc("GET "+base+"/receipts", s.guard(s.readReceipts))
+	mux.HandleFunc("GET "+base+"/held", s.guard(s.listHeld))
+	mux.HandleFunc("POST "+base+"/held/decisions", s.guard(s.decideHeld))
 	return mux
 }
 

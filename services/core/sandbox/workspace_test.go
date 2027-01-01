@@ -65,12 +65,16 @@ func (r *receiptStub) Receipts(_ context.Context, _ Deployment, cor string) ([]R
 func withPorts(p Ports) http.Handler {
 	return New(Config{OpenSignup: false, ReadinessTTL: time.Hour, MaxBodyBytes: 4096}, Deps{
 		Sessions: sessions{&dev}, Clock: clock.NewManual(t0), Ports: p,
-		Deployments: deployments{
-			"dep_sbx":  {ID: "dep_sbx", WorkspaceID: "ws_1", Environment: EnvSandbox, ConfigHash: "cfg1"},
-			"dep_prod": {ID: "dep_prod", WorkspaceID: "ws_1", Environment: EnvProduction, ConfigHash: "cfg1"},
-			"dep_else": {ID: "dep_else", WorkspaceID: "ws_2", Environment: EnvSandbox, ConfigHash: "cfg1"},
-		},
+		Deployments: testDeployments(),
 	})
+}
+
+func testDeployments() deployments {
+	return deployments{
+		"dep_sbx":  {ID: "dep_sbx", WorkspaceID: "ws_1", Environment: EnvSandbox, ConfigHash: "cfg1"},
+		"dep_prod": {ID: "dep_prod", WorkspaceID: "ws_1", Environment: EnvProduction, ConfigHash: "cfg1"},
+		"dep_else": {ID: "dep_else", WorkspaceID: "ws_2", Environment: EnvSandbox, ConfigHash: "cfg1"},
+	}
 }
 
 const runs, reset, faults, sign, receipts = "/sandbox/api/v1/runs", "/sandbox/api/v1/reset", "/sandbox/api/v1/faults", "/sandbox/api/v1/sign", "/sandbox/api/v1/receipts"
