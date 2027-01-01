@@ -71,3 +71,6 @@ The per-tenant `record_read` login files; the `audit` role in the session; an ac
 ## Sources and gaps
 
 Read: old README, `doc.go`, `cmd/core/compose.go`, `cmd/core/recordpools.go`, tasks.csv. The old note "no Record reader is set in main yet" is stale: `buildRecordReader` exists. Not recorded: whether production sets the DSN directory.
+
+## Version served (EXP-01, 1 Jan 2027)
+The body says `schema_version` `6.0` and is valid under `contracts/schemas/reconstruction.v6.json`. The `timeline` holds one entry for each event except POLICY_EVALUATED (its payload holds core reason codes; v5 and v6 refuse such an entry). Tests: `version6_test.go`.

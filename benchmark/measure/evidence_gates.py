@@ -215,7 +215,12 @@ def prohibited_callable(packs: Sequence[Mapping[str, Any]] | None, bindings: Seq
 # --- the run --------------------------------------------------------------------------------------------------------------------------------------------------
 
 def _valid_body(body: Any) -> bool:
-    return isinstance(body, Mapping) and body.get("schema_version") == "1.0" and not CONTRACTS.errors("reconstruction.v4", body)
+    if not isinstance(body, Mapping):
+        return False
+    version = body.get("schema_version")
+    if isinstance(version, str) and version.startswith("6."):  # what the core serves (EXP-01, A2382); a body of major 1, recorded before, is read as reconstruction.v4
+        return not CONTRACTS.errors("reconstruction.v6", body)
+    return version == "1.0" and not CONTRACTS.errors("reconstruction.v4", body)
 
 
 def _gate(name: str, count: int, ids: list[str], evaluated: list[str], skipped: list[str], reasons: Counter[str], because: list[str]) -> Json:

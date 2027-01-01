@@ -19,9 +19,13 @@ import (
 // after its answer has been decided (review of noema#107).
 const rollbackTimeout = 5 * time.Second
 
-// SchemaVersion is the version of the reconstruction envelope, as in the contract's approved fixtures
-// (contracts/fixtures/valid/reconstruction.v3/); the events inside carry record-event "3.0".
-const SchemaVersion = "1.0"
+// SchemaVersion is the version of the reconstruction envelope: major 6, the contract reconstruction.v6.json (EXP-01, A2382). The events inside carry the record-event version each was written
+// with (record-event.v3, v4 or v6).
+const SchemaVersion = "6.0"
+
+// noTimelineEntry is the one event type the timeline leaves out: its payload holds core reason codes, which no screen may render (REQ-UI-001, INV-02), and reconstruction.v5 and v6 refuse an
+// entry of that type. The event stays in the chain and in the events member of the body.
+const noTimelineEntry = "POLICY_EVALUATED"
 
 // Errors Build returns. The handler maps each to one code of contracts/schemas/errors.v2.json.
 var (
@@ -162,7 +166,9 @@ func assemble(tenantID, correlationID string, span []chain.Row, docs map[string]
 		}
 		full["hash"] = r.Hash
 		contractEvents = append(contractEvents, full)
-		timeline = append(timeline, map[string]any{"record_event_id": r.EventID, "at": at, "event_type": r.EventType, "text": timelineText(ev)})
+		if r.EventType != noTimelineEntry {
+			timeline = append(timeline, map[string]any{"record_event_id": r.EventID, "at": at, "event_type": r.EventType, "text": timelineText(ev)})
+		}
 		if opts.Payloads {
 			if entry, ok := payloadEntry(r, rawPayload, &res); ok {
 				payloads = append(payloads, entry)
