@@ -13,3 +13,7 @@
 ## Pre-work for the next agent
 - Exact next step: the same helper for `res04_world_test.go` and `us13_source_test.go` if they flake.
 - Do not touch: other agents' branches. noema#1691 and noema#1977 pick this up by merging `main`.
+
+## Session 2027-01-01 · PLT-02 (merge of main)
+- Main landed its own port-retry in `adapters/gwsyn/ledger_stack_test.go` (`errPortTaken`) and `cmd/core/rcv06_target_test.go` (`rcvFreeAddrs`). The branch that merges first wins (A771), so both files are taken from main; this PR no longer changes them.
+- What remains here is the `internal/testport` helper and its tests; no file on main uses it yet. Founder: close this PR and noema#2075 (its exemption), or keep the helper for the next test that needs it.

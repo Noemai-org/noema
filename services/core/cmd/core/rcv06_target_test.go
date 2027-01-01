@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"io"
 	"net"
@@ -22,7 +21,6 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/internal/testport"
 )
 
 // rcvRepoRoot is the repository root, from this package's directory.
@@ -81,13 +79,27 @@ func rcvBuild(t *testing.T, module string) string {
 
 func rcvFreeAddr(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	return rcvFreeAddrs(t, 1)[0]
+}
+
+// rcvFreeAddrs takes n loopback addresses that differ: every listener stays open until all n are read, so the operating system cannot hand the same port out twice (REL-03, noema#1987). A port
+// can still be taken by another process between the close and the use; that window is the caller's.
+func rcvFreeAddrs(t *testing.T, n int) []string {
+	t.Helper()
+	listeners := make([]net.Listener, 0, n)
+	addrs := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listeners = append(listeners, l)
+		addrs = append(addrs, l.Addr().String())
 	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	return addr
+	for _, l := range listeners {
+		_ = l.Close()
+	}
+	return addrs
 }
 
 // rcvTarget is one running target process: its runtime URL, the two runtime credential files the connector reads, and the bench client.
@@ -125,44 +137,33 @@ func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 	tg := &rcvTarget{ReadFile: write("read", "synthetic-read-"+tag), WriteFile: write("write", "synthetic-write-"+tag), benchCred: "synthetic-bench-" + tag, log: &rcvLog{}}
 	benchFile := write("bench", tg.benchCred)
 	dsnFile := write("dsn", dsn)
+	pair := rcvFreeAddrs(t, 2)
+	runtime, bench := pair[0], pair[1]
+	tg.URL, tg.benchURL = "http://"+runtime, "http://"+bench
 	prefix := strings.ToUpper(strings.TrimPrefix(filepath.Base(module), "mock_"))
-	// A port picked free can be taken before the target binds it (a shared runner): the start is tried again on fresh ports, and only for that failure (noema#1691, noema#1977; A2381).
-	err := testport.Retry(5, func() error {
-		runtime, bench := rcvFreeAddr(t), rcvFreeAddr(t)
-		tg.URL, tg.benchURL = "http://"+runtime, "http://"+bench
-		tg.log = &rcvLog{}
-		cmd := exec.Command(bin)
-		cmd.Env = append(os.Environ(),
-			"MOCK_"+prefix+"_READ_CREDENTIAL_FILE="+tg.ReadFile, "MOCK_"+prefix+"_WRITE_CREDENTIAL_FILE="+tg.WriteFile, "MOCK_"+prefix+"_BENCH_CREDENTIAL_FILE="+benchFile,
-			"MOCK_"+prefix+"_DSN_FILE="+dsnFile, "MOCK_"+prefix+"_TENANT_ID="+tenant, "MOCK_"+prefix+"_ADDR="+runtime, "MOCK_"+prefix+"_BENCH_ADDR="+bench)
-		cmd.Stdout, cmd.Stderr = tg.log, tg.log
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-		deadline := clock.System{}.Now().Add(60 * time.Second)
-		for {
-			resp, err := http.Get(tg.URL + "/healthz")
-			if err == nil {
-				_ = resp.Body.Close()
-				if resp.StatusCode == 200 {
-					return nil
-				}
-			}
-			if testport.LogShowsInUse(tg.log.String()) {
-				_ = cmd.Process.Kill()
-				return fmt.Errorf("%w: %s", testport.ErrInUse, tg.log.String())
-			}
-			if (clock.System{}).Now().After(deadline) {
-				return fmt.Errorf("%s", tg.log.String())
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
-	})
-	if err != nil {
-		t.Fatalf("the target did not start: %v", err)
+	cmd := exec.Command(bin)
+	cmd.Env = append(os.Environ(),
+		"MOCK_"+prefix+"_READ_CREDENTIAL_FILE="+tg.ReadFile, "MOCK_"+prefix+"_WRITE_CREDENTIAL_FILE="+tg.WriteFile, "MOCK_"+prefix+"_BENCH_CREDENTIAL_FILE="+benchFile,
+		"MOCK_"+prefix+"_DSN_FILE="+dsnFile, "MOCK_"+prefix+"_TENANT_ID="+tenant, "MOCK_"+prefix+"_ADDR="+runtime, "MOCK_"+prefix+"_BENCH_ADDR="+bench)
+	cmd.Stdout, cmd.Stderr = tg.log, tg.log
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
 	}
-	return tg
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	deadline := clock.System{}.Now().Add(60 * time.Second)
+	for {
+		resp, err := http.Get(tg.URL + "/healthz")
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == 200 {
+				return tg
+			}
+		}
+		if (clock.System{}).Now().After(deadline) {
+			t.Fatalf("the target did not start: %s", tg.log.String())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func (tg *rcvTarget) bench(t *testing.T, method, path string, body any) map[string]any {

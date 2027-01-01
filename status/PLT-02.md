@@ -208,6 +208,36 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 - Files to read first: `tools/ci/test_go_shards.py`.
 - Do not touch: nothing.
 
+# Session 2026-12-28 · PLT-02 (C1, A2237: a new migration sorts after every migration on its base)
+
+## Audit table (AGENTS section 3a)
+| Item | What `main` already had | What was missing |
+|---|---|---|
+| A new migration number is above every migration on its base | `Migrate` sorts by name and accepts a gap (`platform/db/db.go:96`); no check of the order of a change's files | `tools/ci/check_migration_order.py`, its test, and a step in the `safeguards` job |
+| The check runs on a merge group | `safeguards.yml` already has `merge_group` and the `merge_group.base_sha` range (A2231) | The new step uses the same range for a merge group |
+
+Overlap (3b): `.github/workflows/safeguards.yml` is edited by other open pull requests; this change adds two steps before the existing "Added-file size check tests" step. `tools/ci/test_merge_group_trigger.py` changes one number (3 range steps become 4).
+
+## Session summary
+- What changed (PR links): noema#1977. A script that lists the migration files a change adds (against the merge base) and refuses any whose number is not above the highest on the base, a duplicate number among the new files, and a new `.sql` that `Migrate` would refuse by name. Wired into `safeguards` for a pull request (against the live tip of its base), a merge group (its base commit) and a push (the commit before).
+- Why: A2237. A database that ran 0199 before a later-merged 0103 would apply them in a different order from a fresh one.
+- Risks, and how they are contained: a legitimate change fails when `main` passes its number; the message names the file and the next free number. A stacked pull request is checked against its own base. A changed or removed merged file is not this check's rule (the checksum is).
+- Tests added: `test_check_migration_order.py` (REQ-TST-005, REQ-DATA-001): 16 cases, including IO's 0103 against 0199, the same number, a number that main passed after the branch was cut, a duplicate, a bad name, a file removed on the base, and the wiring (merge group base, the live base ref).
+- Regression cases added: none (a guard, not a fix).
+- Debt entries: none. Conflicts raised: none.
+
+## Checks done
+- Red `66eff7686` (the test only; fails on import). Posted as "red not observed in CI: queue" if CI has not run it by the green.
+- Hand mutants, each caught by the test: `<=` to `<`; diff against the base instead of the merge base; the duplicate check off; the diff filter changed; the pull-request base read from the event's sha instead of the live ref.
+- `test_merge_group_trigger.py`, `test_docs_only.py`, `test_cancel_superseded.py`, `test_ci_capacity_gates.py`, `check_workflow_permissions.py`, `check_pins.py`, `check_no_admin_in_workflows.py` pass locally.
+- Not observed: a real merge queue (the setting is the Founder's); the step in CI.
+
+## Pre-work for the next agent
+- Exact next step: SR reads (`.github`, `tools/ci`), then a Founder's approval. Renumber the open chains above 0229 (#1685, #1797, #1835, #1837, #1957, #1908) as their authors rebase; this check will fail them until they do.
+- Open questions: whether to also refuse an edited or removed merged file (proposed, not built).
+- Files to read first: `tools/ci/check_migration_order.py`.
+- Do not touch: other pull requests' migration numbers (A771).
+
 # Session 2026-12-27 15:10 UTC · PLT-02 (C1, the core test shards rebalanced; the Architect's order of 27 Dec 2026 to IL, taken by C1 because the CI-capacity change is C1's since A2208)
 
 ## Session summary
@@ -236,3 +266,19 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 | A1737: red `92fa0159f` has a local result only | SR | open | local result is in the PR comment of 27 Dec; the red run was not observed in CI |
 
 The red for the two fixed findings is the existing guards failing at `0324a0399` in CI; they were also run here before the change (both failed) and after (both pass). No new test was needed: the guards are the tests.
+
+# Session 2026-12-29 · PLT-02 (C1, noema#1977: main merged, the ledger harness port race)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1977. Merged `main` into the branch (conflict only in this file: both sides added a session section, both kept). The red of the first head was `core/gwsyn` `TestHandMutantsOfAConnectorAreFailedByTheSuite`: `ledgerharness: the ledger stopped at start … listen tcp 127.0.0.1:33335: bind: address already in use`. Cause: `freeAddr` picks a port, closes it, and the ledger binds it later; another process of the job can take it between. Fix in `services/core/adapters/gwsyn/ledger_stack_test.go`: a start that meets a taken port picks new ports and starts again (five attempts); each health check is bounded (2 s), because a holder that accepts and never answers made the start wait for ever; an answer from the other holder after the ledger stopped is not taken as the ledger's.
+- Why: the red was the harness, not the migration-order check.
+- Risks, and how they are contained: test-support code only (`package gwsyn_test`); nothing in the core imports it. A real startup failure other than a taken port is still reported as before.
+- Tests added: `TestTheLedgerStartsAgainOnNewPortsWhenAFreePortWasTakenBeforeItBound` (REQ-TST-001; AGENT-11). Red commit `a13b84af0` (locally: "the start did not return in 90 seconds"); green is the next commit.
+- Hand mutants run, each caught by that test: one attempt only; no timeout on the health check.
+- Regression cases added: the test above.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read every check at the head; the first red here was a port race, so a second `address already in use` elsewhere means another harness uses `freeAddr`.
+- Files to read first: `services/core/adapters/gwsyn/ledger_stack_test.go`.
+- Do not touch: other agents' branches (A771).

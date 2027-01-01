@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
@@ -78,6 +79,18 @@ type trustPack struct {
 	ref   string
 	hands *packdoc.Handoff
 	hash  string
+	caps  []Capability
+}
+
+// Capability is one capability the pack declares, with the pack's own words for it (its business meaning). A prohibited capability is never listed.
+type Capability struct {
+	ID    string
+	Label string
+}
+
+// Lister is the optional part of a Pack that lists the capabilities it declares (the capabilities screen, UI-08 slice 2). FromTrustPack's pack implements it.
+type Lister interface {
+	Capabilities() []Capability
 }
 
 // FromTrustPack builds the Pack from the loaded Trust pack and the SHA-256 of the manifest it was verified against, the way the grant path builds its own caps (cmd/core). A pack that cannot give its registry is an error: nothing is composed without it
@@ -101,10 +114,42 @@ func FromTrustPack(p *trustpack.Pack, manifestSHA256 string) (Pack, error) {
 			if d.GovernedWrite != nil && d.AdapterBinding != nil {
 				t.bound[string(d.CapabilityId)] = [2]string{d.AdapterBinding.ConnectorRef, d.AdapterBinding.Command}
 			}
+			if !d.Prohibited && reg.Registered(string(d.CapabilityId)) {
+				t.caps = append(t.caps, Capability{ID: string(d.CapabilityId), Label: d.BusinessMeaning})
+			}
 		}
+		sort.Slice(t.caps, func(i, j int) bool { return t.caps[i].ID < t.caps[j].ID })
 	}
 	return t, nil
 }
+
+// ListerOf is the Lister of the packs a process holds (A2116: a tenant may have several): every capability each pack that lists them declares, once (the first pack's words win), in the order of
+// the IDs. A pack that is not a Lister, and a nil one, adds none.
+func ListerOf(packs []Pack) Lister {
+	seen := map[string]bool{}
+	var all []Capability
+	for _, p := range packs {
+		l, ok := p.(Lister)
+		if !ok || p == nil {
+			continue
+		}
+		for _, c := range l.Capabilities() {
+			if !seen[c.ID] {
+				seen[c.ID] = true
+				all = append(all, c)
+			}
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	return packsLister(all)
+}
+
+type packsLister []Capability
+
+func (l packsLister) Capabilities() []Capability { return append([]Capability(nil), l...) }
+
+// Capabilities implements Lister: a copy, in the order of the capability IDs.
+func (t *trustPack) Capabilities() []Capability { return append([]Capability(nil), t.caps...) }
 
 func (t *trustPack) Registered(id string) bool   { return t.reg.Registered(id) }
 func (t *trustPack) IsProhibited(id string) bool { return t.reg.IsProhibited(id) }

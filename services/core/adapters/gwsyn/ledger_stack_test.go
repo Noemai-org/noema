@@ -18,8 +18,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
-
-	"github.com/Noemai-org/noema/services/core/internal/testport"
 )
 
 // ledgerTenant is the one tenant the reference ledger serves in these runs (SYNTHETIC).
@@ -63,6 +61,9 @@ type stack struct {
 	done              chan struct{}
 }
 
+// listenAddr picks the address a ledger listener is given. A test replaces it to make one pick a port that is taken (PLT-02, the port race of noema#1977).
+var listenAddr = freeAddr
+
 func freeAddr() (string, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -77,17 +78,27 @@ func (s *stack) file(name, content string) (string, error) {
 	return p, os.WriteFile(p, []byte(content), 0o600)
 }
 
-// startStack runs the ledger binary on loopback against the database dsn names. The credential files are in workDir. A port picked free can be taken before the ledger binds it (a shared runner):
-// the start is tried again on fresh ports, and only for that failure (noema#1977; A2381).
+// errPortTaken is a start that failed because a port the harness had picked was taken by another holder before the ledger bound it.
+var errPortTaken = errors.New("ledgerharness: a picked port was taken before the ledger bound it")
+
+// portStartAttempts is how many times a start picks new ports when each pick was taken.
+const portStartAttempts = 5
+
+// startStack runs the ledger binary on loopback against the database dsn names. The credential files are in workDir. The harness picks a free port, closes it and only then lets the ledger bind it,
+// so another process of the same job can take the port in between: a start that meets that picks new ports and starts again, a few times, and never fails the suite on the first pick.
 func startStack(ctx context.Context, binary, workDir, dsn string) (*stack, error) {
-	var s *stack
-	err := testport.Retry(5, func() error {
-		var err error
-		s, err = startStackOnce(ctx, binary, workDir, dsn)
-		return err
-	})
-	return s, err
+	var err error
+	for attempt := 0; attempt < portStartAttempts; attempt++ {
+		var s *stack
+		if s, err = startStackOnce(ctx, binary, workDir, dsn); !errors.Is(err, errPortTaken) {
+			return s, err
+		}
+	}
+	return nil, err
 }
+
+// healthClient bounds each health check: a port held by another process may accept a connection and never answer, and the check must not wait on it.
+var healthClient = &http.Client{Timeout: 2 * time.Second}
 
 func startStackOnce(ctx context.Context, binary, workDir, dsn string) (*stack, error) {
 	s := &stack{workDir: workDir, done: make(chan struct{})}
@@ -98,11 +109,11 @@ func startStackOnce(ctx context.Context, binary, workDir, dsn string) (*stack, e
 	write, _ := s.file("write", writeToken)
 	bench, _ := s.file("bench", benchToken)
 	dsnFile, _ := s.file("dsn", dsn)
-	rt, err := freeAddr()
+	rt, err := listenAddr()
 	if err != nil {
 		return nil, err
 	}
-	bn, err := freeAddr()
+	bn, err := listenAddr()
 	if err != nil {
 		return nil, err
 	}
@@ -123,14 +134,19 @@ func startStackOnce(ctx context.Context, binary, workDir, dsn string) (*stack, e
 		select {
 		case <-s.done:
 			b, _ := os.ReadFile(filepath.Join(workDir, "ledger.log"))
-			if testport.LogShowsInUse(string(b)) {
-				return nil, fmt.Errorf("%w: ledgerharness: the ledger stopped at start: %.600s", testport.ErrInUse, b)
+			if bytes.Contains(b, []byte("address already in use")) {
+				return nil, errPortTaken
 			}
 			return nil, fmt.Errorf("ledgerharness: the ledger stopped at start: %.600s", b)
 		default:
 		}
-		if res, err := http.Get(s.runtimeURL + "/healthz"); err == nil {
+		if res, err := healthClient.Get(s.runtimeURL + "/healthz"); err == nil {
 			res.Body.Close()
+			select {
+			case <-s.done: // the answer came from the other holder of the port: the ledger itself has stopped
+				continue
+			default:
+			}
 			return s, nil
 		}
 		select {
