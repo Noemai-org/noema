@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,21 +27,24 @@ type GovernedSlot struct {
 // IssueV2 builds, signs and returns the decision-grant.v2 for one write plan step of an ALLOW decision, carrying the slot key and the slot epoch of a governed write. It makes the same
 // refusals as Issue, in the same order, and ErrSlot for a slot that cannot be bound. The signature is over the v2 label (crypto.GrantV2SigningMessage), so a v1 signature never verifies
 // as a v2 one.
-func (i *Issuer) IssueV2(d decide.Decision, s Step, slot GovernedSlot) (contracts.DecisionGrantV2, error) {
-	return i.issueV2(d, s, &slot)
+func (i *Issuer) IssueV2(ctx context.Context, d decide.Decision, s Step, slot GovernedSlot) (contracts.DecisionGrantV2, error) {
+	return i.issueV2(ctx, d, s, &slot)
 }
 
 // IssueStepV2 issues the decision-grant.v2 of a step that needs one (BEN-39 P5b): a governed step (its Slot) or an agent's step (its Agent), or both. A step that is neither is ErrStep: it is
 // issued a v1 grant by Issue.
-func (i *Issuer) IssueStepV2(d decide.Decision, s Step) (contracts.DecisionGrantV2, error) {
+func (i *Issuer) IssueStepV2(ctx context.Context, d decide.Decision, s Step) (contracts.DecisionGrantV2, error) {
 	if s.Slot == nil && s.Agent == nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: a step that is neither governed nor an agent's is issued a v1 grant", ErrStep)
 	}
-	return i.issueV2(d, s, s.Slot)
+	return i.issueV2(ctx, d, s, s.Slot)
 }
 
 // issueV2 builds and signs the v2 grant: the slot members when slot is set, the agent members (actor kind AGENT, the delegation, the SESSION assurance) when s.Agent is set. The signature covers them.
-func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contracts.DecisionGrantV2, error) {
+func (i *Issuer) issueV2(ctx context.Context, d decide.Decision, s Step, slot *GovernedSlot) (contracts.DecisionGrantV2, error) {
+	if err := ctx.Err(); err != nil {
+		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: no grant: %w", err)
+	}
 	p, err := i.begin(d, s)
 	if err != nil {
 		return contracts.DecisionGrantV2{}, err
@@ -78,7 +82,7 @@ func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contrac
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
-	sig, err := i.signer.Sign(crypto.GrantV2SigningMessage(canon))
+	sig, err := i.signer.Sign(ctx, crypto.GrantV2SigningMessage(canon))
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: sign: %w", err)
 	}
