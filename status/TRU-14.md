@@ -297,3 +297,12 @@ The second kind named here before, a later step refused before the policy, is re
 - Why: `main` did not compile. `trust/grants/record_v5.go:56:21: not enough arguments in call to s.Sign (have ([]byte), want (context.Context, []byte))`. [noema#2090](https://github.com/Noemai-org/noema/pull/2090) added the v5 signer with the old signature; [noema#1691](https://github.com/Noemai-org/noema/pull/1691) (SEC-21-2) changed `Signer.Sign` to take a context. Neither built against the other.
 - Tests: `TestSignRecordV5TakesTheCallersContextFirst` (REQ-TRU-001, REQ-SEC-005); red first (the package did not build). Mutant: passing `context.Background()` instead of ctx fails it. `go build ./...`, `go vet ./...`, and `go test` of `trust/...`, `record/...`, `platform/sigverify`, `platform/crypto` pass.
 - Risks: none beyond the signature; the signing bytes are unchanged.
+
+# Session 2027-01-01 23:55 WAT · TRU-14 (simultaneous stops, test only)
+
+## Session summary
+- What changed: `TestA2161SimultaneousStopsAreOneDecisionAndNoGrant` (real PostgreSQL; REQ-TRU-001, REQ-OPS-002, REQ-EXE-008; INV-03, INV-17, INV-21): eight callers ask one write at once while the kill switch is on; the Record holds one UNKNOWN decision, every caller gets it, no grant. Hand mutant run and caught: a per-call nonce in the switch's key (restored from a backup copy). No production code changed.
+- Paged read: not built. No paged read of the Record, the reconstruction or held actions exists on main, and the page shape is the hold route's (OD-P-428, [docs#510](https://github.com/Noemai-org/docs/pull/510)). needs Founder: the route and its page shape.
+
+## Pre-work for the next agent
+- Exact next step: a paged-read test once OD-P-428 is decided.
