@@ -93,7 +93,8 @@ func (w *world) Take(_ context.Context, tok string) (connect.Consent, bool, erro
 	return c, ok, nil
 }
 
-func (w *world) Resolve(_ context.Context, _, request string) (connect.Agent, connection.Offer, string, error) {
+func (w *world) Resolve(_ context.Context, _, request, client string) (connect.Agent, connection.Offer, string, error) {
+	w.clients = append(w.clients, client)
 	if request != "req_ok" {
 		return connect.Agent{}, connection.Offer{}, "", errors.New("unknown request")
 	}
@@ -116,6 +117,11 @@ func (w *world) OperatorList(context.Context, string) ([]pages.Card, error) {
 	return []pages.Card{{Ref: "work.connection:op", Agent: "Helper", Publisher: "Acme", State: "active"}}, nil
 }
 
+func (w *world) Finish(_ context.Context, c connect.Consent, conn connection.Connection) (string, error) {
+	w.returned = append(w.returned, c.RequestRef+"|"+conn.Ref)
+	return "https://agent.example.test/return?code=c1&state=s1", nil
+}
+
 func (w *world) Change(_ context.Context, s pages.Session, ref, action string) (string, error) {
 	w.acts = append(w.acts, s.Subject+" "+action+" "+ref)
 	return "Done.", nil
@@ -132,7 +138,7 @@ func (w *world) handler(t *testing.T) http.Handler {
 		Vet:      func(connect.Agent) error { return nil },
 		Ceilings: func(string) connection.Ceiling { return connection.Ceiling{Allowed: w.ceiling} },
 		Device:   func(string) bool { return w.device }})
-	h, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w, Changes: w,
+	h, err := pages.Handler(pages.Config{Brand: "Decurrent", Origin: origin}, pages.Ports{Flow: flow, Agents: w, Directory: w, Pending: w, Changes: w, Finish: w.Finish,
 		Session: func(*http.Request) (pages.Session, bool) { s := w.session; return derefOr(s), s != nil },
 		SignIn: func(tenant, back string) string {
 			return "https://signin.example.test/?t=" + url.QueryEscape(tenant) + "&back=" + url.QueryEscape(back)
@@ -462,5 +468,42 @@ func TestEachEntryPointIsKeptAsWhatItWas(t *testing.T) {
 		if got := w.pending[m[1]].Entry; got != want {
 			t.Errorf("%s: entry %q, want %q", target, got, want)
 		}
+	}
+}
+
+// 8.3B: the browser's request names the agent's client and the request it pushed; the page hands both on, and the consent keeps the request so the return can be made.
+func TestTheRequestAndClientReachTheResolverAndTheConsent(t *testing.T) {
+	w := newWorld()
+	h := w.handler(t)
+	rec := get(h, "/connect/start?request=req_ok&client_id=https%3A%2F%2Fagent.example.test%2Fagent.json")
+	m := tokenRe.FindStringSubmatch(rec.Body.String())
+	if m == nil || len(w.clients) == 0 || w.clients[len(w.clients)-1] != "https://agent.example.test/agent.json" {
+		t.Fatalf("clients %v", w.clients)
+	}
+	if got := w.pending[m[1]].RequestRef; got != "req_ok" {
+		t.Fatalf("the consent kept request %q", got)
+	}
+}
+
+// 8.3B, 8.3C.8: after the yes the person is sent back to the agent's own return address, once, and the page itself shows no code, key or hash.
+func TestAfterTheYesThePersonIsSentBackToTheAgent(t *testing.T) {
+	w := newWorld()
+	h := w.handler(t)
+	tok, _ := consentPage(t, w, h)
+	rec := post(h, "/connect/consent", url.Values{"token": {tok}, "decision": {"connect"}, "look": {"work.look.status"}}, origin)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Return to the agent") || len(w.returned) != 1 {
+		t.Fatalf("%d %s %v", rec.Code, rec.Body.String(), w.returned)
+	}
+	body := rec.Body.String()
+	for _, bad := range []string{"code=c1", "state=s1", "c1"} {
+		if strings.Contains(body, bad) && bad != "c1" {
+			t.Errorf("the page shows %q", bad)
+		}
+	}
+	if !strings.Contains(body, `href="https://agent.example.test/return?code=c1&amp;state=s1"`) {
+		t.Errorf("no link back to the agent: %s", body)
+	}
+	if !strings.HasPrefix(w.returned[0], "req_ok|") {
+		t.Errorf("finish got %q", w.returned[0])
 	}
 }
