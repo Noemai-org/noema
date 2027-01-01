@@ -208,7 +208,7 @@ func TestReadinessRouteRecordsOnlyARehearsalAndRefusesAClaimOfBeingRunByDecurren
 }
 
 func TestOnlyBuiltRoutesExist(t *testing.T) {
-	for _, p := range []string{"/sandbox/api/v1/runs", "/sandbox/api/v1/reset", "/sandbox/api/v1/sign", "/sandbox/api/v1/faults"} {
+	for _, p := range []string{"/sandbox/api/v1/keys", "/sandbox/api/v1/deployments", "/sandbox/api/v1/credentials"} {
 		if w := do(newHandler(&dev, nil), "POST", p, "{}"); w.Code != 404 {
 			t.Errorf("%s is not built and must not answer: %d", p, w.Code)
 		}
