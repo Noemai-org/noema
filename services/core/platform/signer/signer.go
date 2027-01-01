@@ -8,11 +8,14 @@
 // May import: nothing. Must never: load a key, name an identity, or hold state.
 package signer
 
+import "context"
+
 // Signer signs a message under one key ID. A key ID is <identity>.<algorithm>.<N>: it names its identity and its algorithm (SoT §47.4).
 type Signer interface {
 	KeyID() string
 	Algorithm() string
-	// Sign returns the signature of msg as lower-case hex. A Signer that cannot sign (a key service that is down, slow past its deadline or refuses) returns an error and no signature, and the
+	// Sign returns the signature of msg as lower-case hex. ctx carries the caller's deadline and cancellation (A2013): a Signer that calls a service obeys it, and every Signer refuses a context that is
+	// already done. A Signer that cannot sign (a key service that is down, slow past its deadline or refuses) returns an error and no signature, and the
 	// caller issues nothing: no signature means no grant, no receipt, no verdict and no dispatch.
-	Sign(msg []byte) (string, error)
+	Sign(ctx context.Context, msg []byte) (string, error)
 }

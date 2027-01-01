@@ -4,6 +4,7 @@ package grants_test
 // grants and Decision Records with a per-power Ed25519 key under the key ID trust.ed25519.<N>, and everything is verified through the registry of public keys. The old HMAC ring is gone.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math/rand"
@@ -60,11 +61,11 @@ func TestAnEd25519SignerIssuesGrantsThatAreAuthorised(t *testing.T) {
 	r := edRing(t)
 	v, reg := verifier(t, r, nil)
 	i := edIssuer(t, r)
-	g1, err := i.Issue(decision(t, decide.Allow), step())
+	g1, err := i.Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}
-	g2, err := i.IssueV2(decision(t, decide.Allow), step(), slot())
+	g2, err := i.IssueV2(context.Background(), decision(t, decide.Allow), step(), slot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,15 +136,15 @@ func (a idSigner) KeyID() string { return a.id }
 func TestAnEd25519SignerThatFailsIssuesNoGrantOnAnyPath(t *testing.T) {
 	boom := errors.New("boom")
 	i := edIssuer(t, ringSigner{Ring: edRing(t), err: boom})
-	if g, err := i.Issue(decision(t, decide.Allow), step()); !errors.Is(err, boom) || g.Sig.Value != "" {
+	if g, err := i.Issue(context.Background(), decision(t, decide.Allow), step()); !errors.Is(err, boom) || g.Sig.Value != "" {
 		t.Errorf("v1: %+v %v", g, err)
 	}
-	if g, err := i.IssueV2(decision(t, decide.Allow), step(), slot()); !errors.Is(err, boom) || g.Sig.Value != "" {
+	if g, err := i.IssueV2(context.Background(), decision(t, decide.Allow), step(), slot()); !errors.Is(err, boom) || g.Sig.Value != "" {
 		t.Errorf("v2: %+v %v", g, err)
 	}
 	st := step()
 	st.Agent = &grants.AgentActor{DelegationRef: "dlg_01"}
-	if g, err := i.IssueStepV2(decision(t, decide.Allow), st); !errors.Is(err, boom) || g.Sig.Value != "" {
+	if g, err := i.IssueStepV2(context.Background(), decision(t, decide.Allow), st); !errors.Is(err, boom) || g.Sig.Value != "" {
 		t.Errorf("agent: %+v %v", g, err)
 	}
 }
@@ -156,11 +157,11 @@ func TestEveryMemberOfAGrantIsCoveredByTheSignature(t *testing.T) {
 	st := step()
 	st.ConfirmationEventID = "cfe_01"
 	st.Agent = &grants.AgentActor{DelegationRef: "dlg_01"}
-	v1, err := i.Issue(decision(t, decide.Allow), withoutAgent(st))
+	v1, err := i.Issue(context.Background(), decision(t, decide.Allow), withoutAgent(st))
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2, err := i.IssueStepV2(decision(t, decide.Allow), withSlot(st))
+	v2, err := i.IssueStepV2(context.Background(), decision(t, decide.Allow), withSlot(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func changed(v any) any {
 // SoT §47.4: wrong key, retired key, revoked key and algorithm confusion all fail closed, and the refusal is a typed error.
 func TestAGrantUnderAWrongRetiredRevokedOrConfusedKeyAuthorisesNothing(t *testing.T) {
 	r := edRing(t)
-	g, err := edIssuer(t, r).Issue(decision(t, decide.Allow), step())
+	g, err := edIssuer(t, r).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +289,7 @@ func TestARecordIsSignedWithTheTrustKeyAndVerifies(t *testing.T) {
 	r := edRing(t)
 	v, reg := verifier(t, r, nil)
 	rec := record(t)
-	sig, err := grants.SignRecordV2(r, rec)
+	sig, err := grants.SignRecordV2(context.Background(), r, rec)
 	if err != nil || sig.KeyId != "trust.ed25519.2" || len(sig.Value) != 128 {
 		t.Fatalf("%+v %v", sig, err)
 	}
@@ -296,7 +297,7 @@ func TestARecordIsSignedWithTheTrustKeyAndVerifies(t *testing.T) {
 	if err := v.VerifyRecord(rec); err != nil {
 		t.Fatalf("v2: %v", err)
 	}
-	if again, _ := grants.SignRecordV2(r, rec); again != sig {
+	if again, _ := grants.SignRecordV2(context.Background(), r, rec); again != sig {
 		t.Fatalf("signing a signed record is not stable")
 	}
 	s, err := grants.SignedRecordV2(rec)
@@ -307,7 +308,7 @@ func TestARecordIsSignedWithTheTrustKeyAndVerifies(t *testing.T) {
 		t.Errorf("v2 through the registry: %v", err)
 	}
 	rec3 := recordV3(t, "allow_without_new_members.json")
-	sig3, err := grants.SignRecordV3(r, rec3)
+	sig3, err := grants.SignRecordV3(context.Background(), r, rec3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +330,7 @@ func TestARecordIsSignedWithTheTrustKeyAndVerifies(t *testing.T) {
 		t.Errorf("a v2 signature verified as v3: %v", err)
 	}
 	rec.SchemaVersion = "1.0"
-	if _, err := grants.SignRecordV2(r, rec); !errors.Is(err, grants.ErrRecordVersion) {
+	if _, err := grants.SignRecordV2(context.Background(), r, rec); !errors.Is(err, grants.ErrRecordVersion) {
 		t.Errorf("a record of major 1 was signed: %v", err)
 	}
 }
@@ -338,7 +339,7 @@ func TestARecordIsSignedWithTheTrustKeyAndVerifies(t *testing.T) {
 func TestARecordUnderARetiredKeyReplaysButDoesNotAuthorise(t *testing.T) {
 	r := edRing(t)
 	rec := record(t)
-	rec.Sig, _ = grants.SignRecordV2(sigtest.NewRing(t, "grants", "trust.ed25519.1"), rec)
+	rec.Sig, _ = grants.SignRecordV2(context.Background(), sigtest.NewRing(t, "grants", "trust.ed25519.1"), rec)
 	s, err := grants.SignedRecordV2(rec)
 	if err != nil {
 		t.Fatal(err)
