@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-held-decision.v1.json",
+  "title": "Console held-action decision (v1)",
+  "description": "UI-08 console, the control on a held action (REQ-UI-003, REQ-TRU-017, REQ-TRU-007; SoT v1.18 §39, INV-03, INV-07, INV-12, INV-17; AGENTS section 7; the Steward's record of the rulings O1 to O9, docs#485, ruling O9; A2381). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. A REQUEST, the one body the page writes: the operator's own decision on one held action (the action is in the address) and the version of the hold the operator was shown, which the core checks (an exact-bound decision: a changed or expired hold is void, O9). It carries no tenant, person, role, token, permission or `allowed` flag: identity comes from the verified session only (INV-12) and whether the decision is allowed is the core's to say; a claim of permission in a request is refused as an unknown member. `reason` is the operator's own words and is mandatory for an override, a refusal and a recorded outcome; it is checked against a bound the enterprise sets (no default in code, AGENT-16) and a run of digits in it is admitted: the ops store masks it with the standard redactor before it reaches the Record or the row, and the sign-in token binds the words as typed (O9, 31 Dec 2026). A re-check carries no reason. `observed` is the outcome the operator saw, only for a recorded outcome.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "hold_version": {
+      "description": "An opaque version of the hold as the core holds it now (a digest of the action, the hold reason, the evidence and the policy version). It is bound into the decision: the core accepts a decision only for the version the operator was shown, so a hold that changed or expired in between is void (O4, O9).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "OVERRIDE",
+        "REFUSE",
+        "RECHECK",
+        "RECORD_OUTCOME"
+      ]
+    },
+    "reason": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observed": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "HAPPENED",
+            "DID_NOT_HAPPEN"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "hold_version",
+    "decision",
+    "reason",
+    "observed"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "RECHECK"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          },
+          "observed": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "RECORD_OUTCOME"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "observed": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

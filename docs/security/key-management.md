@@ -79,6 +79,20 @@ All of them sign through one interface, `platform/signer.Signer` (`grants.Signer
 
 The key IDs keep the `core-` identities that the signing keys already carry in `signing_key` (migration 0013) and in every stored Record event; renaming them to `execution.ed25519.<N>` would orphan every stored signature. Recorded as a CONFLICT in `status/SEC-21.md`.
 
+## A managed key service (SEC-24, as built; no provider is chosen)
+
+Date: 2026-12-24 · All values SYNTHETIC. Built and tested against an in-process double (`platform/signer/keyservicetest`); **not run against a real provider**. The design is `docs/design/managed-key-service.md` and its addendum `docs/design/managed-key-service-addendum.md`.
+
+- **What signs:** `platform/signer/managed` is a `platform/signer.Signer` over plain HTTPS with an in-repo Signature Version 4 (standard library only; no SDK; no new dependency). One Signer is one provider key (one key version); it pins that key's public key and verifies every signature under it before returning it. Every deadline, retry, backoff, size limit and credential age is a required setting with no default (`managed.LoadSettings`); a missing or zero value refuses to build the Signer. A real tenant takes short-lived credentials only. Every failure (timeout, down, throttled, denied, key disabled, bad or wrong-key signature, oversize, cancelled) gives no signature and a typed error (`signer.Error`, all `errors.Is` `signer.ErrUnavailable`).
+- **What starts it:** `platform/signer/managedcustody.Open` refuses to start a signer whose public key is not published to the verifiers and pinned, or that the service does not hold, or whose probe signature does not verify through the public-key directory. An unpublished key is never asked to sign.
+- **Who may rotate (A2019):** `platform/signer/rotation`: one authorised operator with a fresh sign-in (a required setting). A refusal changes nothing.
+
+**Rotate a managed key** (each step safe to stop after): (1) `Begin`: create the key version in the service, publish `<identity>.ed25519.<N+1>.pub`, confirm the verifiers see it; (2) restart so the newest version signs (`managedcustody.Open`); two keys verify during the overlap; (3) wait one grant lifetime plus the longest receipt-to-verdict window; (4) `Retire`: archive the old public half as `RETIRED`, unmount it, then disable the key in the service (never delete it). A failed archive leaves the key enabled.
+
+**Revoke or respond to a compromise of a managed key:** engage the kill switch first; `Revoke` disables the key at once and then appends `REVOKED` with `compromised_since` whether or not the disable succeeded. Read the service's log from `compromised_since` for signing calls with no matching object in the Record. Never reuse a key ID.
+
+**The drill:** `go test ./platform/signer/rotation -run TestTheRotationDrillForEveryIdentity -v` runs D1 to D7 of the design note for the nine identities against the double and prints the evidence block. A drill against a real provider is NOT RUN.
+
 ## Open (for the Founder)
 
 - Whether `KEY_ROTATED` is to be written for `trust.ed25519.<N>` and how (a `KeyRegistry` over the public directory satisfies `keyannounce.KeyRegistry`; no caller wires the announcer today). No event kind was invented.

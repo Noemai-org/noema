@@ -15,6 +15,7 @@
 package custody
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
@@ -57,7 +58,7 @@ type Custody struct {
 }
 
 // Open loads the signing keys, publishes their public halves and checks the round trip.
-func Open(opt Options) (*Custody, error) {
+func Open(ctx context.Context, opt Options) (*Custody, error) {
 	if opt.SigningDir == "" || opt.PublicDir == "" || opt.MaxActive < 1 {
 		return nil, fmt.Errorf("%w: both directories and the rotation overlap are required", ErrCustody)
 	}
@@ -83,7 +84,7 @@ func Open(opt Options) (*Custody, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCustody, err)
 	}
-	if err := probe(ring, reg); err != nil {
+	if err := probe(ctx, ring, reg); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCustody, err)
 	}
 	return &Custody{ring: ring}, nil
@@ -96,12 +97,12 @@ func (c *Custody) Signer() grants.Signer { return c.ring }
 var probeCanon = []byte(`{"tenant_id":"ten_probe"}`)
 
 // probe signs a grant-shaped message with the signing key and verifies it as the live path would, through the public directory alone. The signature is thrown away.
-func probe(s grants.Signer, reg sigverify.Authoriser) error {
+func probe(ctx context.Context, s grants.Signer, reg sigverify.Authoriser) error {
 	msg, err := sigverify.SigningMessage(sigverify.GrantV1, probeCanon)
 	if err != nil {
 		return err
 	}
-	sig, err := s.Sign(msg)
+	sig, err := s.Sign(ctx, msg)
 	if err != nil {
 		return errors.New("the signing key cannot sign")
 	}
