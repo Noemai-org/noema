@@ -62,7 +62,7 @@ func (o out) line(v any) error {
 }
 
 func usage(errw io.Writer) int {
-	_, _ = fmt.Fprintln(errw, "usage: record-anchor publish | publish-once | publish-boundary <run-id> | verify | status (every setting is read from the environment and file-mounted files; see README.md)")
+	_, _ = fmt.Fprintln(errw, "usage: record-anchor publish | publish-once | publish-boundary <run-id> | verify | status | store-count (every setting is read from the environment and file-mounted files; see README.md)")
 	return exitNotKnown
 }
 
@@ -90,6 +90,8 @@ func run(args []string, env func(string) string, readFile func(string) ([]byte, 
 		code = verifyRun(env, readFile, o, errw, d, clk)
 	case "status":
 		code = statusRun(env, readFile, o, errw, d, clk)
+	case "store-count":
+		code = storeCount(env, readFile, o, errw, d, clk)
 	default:
 		return usage(errw)
 	}
@@ -482,4 +484,66 @@ func statusRun(env func(string) string, readFile func(string) ([]byte, error), o
 		return exitNotKnown
 	}
 	return code
+}
+
+// ---- store-count ------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+type storeListingDoc struct {
+	Msg     string `json:"msg"`
+	Anchors int    `json:"anchors"`
+	Tenants int    `json:"tenants"`
+}
+
+// storeCount lists the anchors of every tenant in the store with the verifier's read-only identity and prints the count, so that the first publish (which has nothing to verify against)
+// can be told from a populated store by a listing and never by a guess (REC-07, ruling 5 of 1 Jan 2027). A store that could not be read, or no tenant to list, prints no count and exits
+// as not known: "zero" is said only of a store that was read and held none. It writes nothing and stores no result.
+func storeCount(env func(string) string, readFile func(string) ([]byte, error), o out, errw io.Writer, d deps, clk clock.Clock) int {
+	dsnValue, err := dsn(env, readFile)
+	if err != nil {
+		return refuse(errw, err)
+	}
+	store, err := storeSettings(env, readFile, envVerifierFile)
+	if err != nil {
+		return refuse(errw, err)
+	}
+	timeout, err := runTimeout(env)
+	if err != nil {
+		return refuse(errw, err)
+	}
+	reader, err := d.reader(store, clk)
+	if err != nil {
+		_, _ = fmt.Fprintln(errw, "record-anchor: the store client could not be built from the verifier settings")
+		return exitNotKnown
+	}
+	base, stop := d.base()
+	defer stop()
+	ctx, cancel := context.WithTimeout(base, timeout)
+	defer cancel()
+	db, closeDB, err := d.open(ctx, dsnValue)
+	if err != nil {
+		_, _ = fmt.Fprintln(errw, openFailure(err))
+		return exitNotKnown
+	}
+	defer closeDB()
+	tenants, err := db.Tenants(ctx)
+	if err != nil || len(tenants) == 0 {
+		_, _ = fmt.Fprintln(errw, "record-anchor: the tenants could not be listed, or there are none"+sqlState(err))
+		return exitNotKnown
+	}
+	sort.Strings(tenants)
+	checker := anchor.Checker{Reader: reader, Clock: clk}
+	total := 0
+	for _, id := range tenants {
+		versions, err := checker.List(ctx, id)
+		if err != nil {
+			_, _ = fmt.Fprintln(errw, "record-anchor: the store could not be listed")
+			return exitNotKnown
+		}
+		total += len(versions)
+	}
+	if err := o.line(storeListingDoc{Msg: "RECORD_ANCHOR_STORE_LISTING", Anchors: total, Tenants: len(tenants)}); err != nil {
+		_, _ = fmt.Fprintln(errw, "record-anchor: the result could not be written")
+		return exitNotKnown
+	}
+	return exitOK
 }

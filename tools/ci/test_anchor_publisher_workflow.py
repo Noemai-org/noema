@@ -90,9 +90,35 @@ class TheAnchorPublisherWorkflow(unittest.TestCase):
         self.assertNotRegex(TEXT, r"(secrets|vars)\.[A-Z_]+\s*\|\|", "a field with a fallback is a default")
         self.assertNotRegex(TEXT, r":-[^}\s]", "a shell default")
 
-    def test_it_verifies_then_publishes_then_reads_the_status_in_that_order(self) -> None:
-        p, v, s = index_of("publish-once"), index_of(" verify"), index_of(" status")
-        self.assertTrue(0 <= v < p < s, (v, p, s))
+    def test_it_lists_the_store_then_verifies_then_reads_the_status_and_publishes_in_between_only_as_the_ruling_says(self) -> None:
+        """Ruling 5 of 1 Jan 2027: publish-once runs before verify only when a store listing shows zero anchors; otherwise it runs after verify."""
+        names = [s.get("name", "") for s in STEPS]
+        listing = next(i for i, s in enumerate(STEPS) if "store-count" in s.get("run", ""))
+        first = next(i for i, s in enumerate(STEPS) if "publish-once" in s.get("run", "") and "anchors == '0'" in s.get("if", ""))
+        verify = index_of(" verify")
+        later = next(i for i, s in enumerate(STEPS) if "publish-once" in s.get("run", "") and "anchors != '0'" in s.get("if", ""))
+        status = index_of(" status")
+        self.assertTrue(listing < first < verify < later < status, (names, listing, first, verify, later, status))
+        self.assertEqual(sum("publish-once" in r for r in RUNS), 2, "exactly one publish step per case")
+
+    def test_the_listing_reads_the_count_from_the_commands_own_line_and_an_unreadable_store_stops_the_run(self) -> None:
+        run = STEPS[next(i for i, s in enumerate(STEPS) if "store-count" in s.get("run", ""))]
+        self.assertEqual(run.get("id"), "listing")
+        self.assertIn("set -euo pipefail", run["run"])
+        self.assertRegex(run["run"], r'"anchors":')
+        self.assertRegex(run["run"], r"test -n ")  # no count parsed means no output: the step fails, never an empty store
+        self.assertRegex(run["run"], r"GITHUB_OUTPUT")
+        self.assertNotIn("continue-on-error", run)
+
+    def test_verifys_exit_code_is_never_masked_and_it_runs_in_both_cases(self) -> None:
+        verify = STEPS[index_of(" verify")]
+        self.assertNotIn("if", verify, "verify runs whether the store was empty or not")
+        self.assertNotIn("continue-on-error", verify)
+        self.assertNotRegex(verify["run"], r"\|\||;\s*true|\bset \+e\b|\bexit 0\b")
+
+    def test_the_two_publish_conditions_are_exclusive_and_cover_every_outcome_of_the_listing(self) -> None:
+        conds = sorted(s["if"] for s in STEPS if "publish-once" in s.get("run", ""))
+        self.assertEqual(conds, ["steps.listing.outputs.anchors != '0'", "steps.listing.outputs.anchors == '0'"])
 
     def test_no_step_hides_a_failure_and_the_shell_stops_on_one(self) -> None:
         self.assertNotRegex(ALL_RUN, r"\|\|\s*(true|:)\b")
@@ -110,8 +136,9 @@ class TheAnchorPublisherWorkflow(unittest.TestCase):
         self.assertRegex(ALL_RUN, r"go build -o \"?\$RUNNER_TEMP/")
         self.assertIsInstance(JOB.get("timeout-minutes"), int)
 
-    def test_runs_do_not_overlap(self) -> None:
+    def test_a_run_is_never_cancelled_by_another(self) -> None:
         self.assertEqual(DOC.get("concurrency", {}).get("cancel-in-progress"), False)
+        self.assertIn("github.run_id", DOC.get("concurrency", {}).get("group", ""), "tools/ci/test_workflow_concurrency.py: a non-pull-request group is unique per run")
 
     def test_it_adds_no_network_path_from_the_deploy_folder(self) -> None:
         self.assertNotIn("deploy/compose", ALL_RUN)
