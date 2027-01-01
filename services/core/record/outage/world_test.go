@@ -44,11 +44,11 @@ type flaky struct {
 
 var errKeyService = errors.New("the key service is unavailable") // SYNTHETIC provider text: it must never reach the Record
 
-func (f *flaky) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
+func (f *flaky) SignRecordEvent(ctx context.Context, body map[string]any) (string, string, []byte, error) {
 	if f.down.Load() {
 		return "", "", nil, errKeyService
 	}
-	k, sig, jcs, err := f.real.SignRecordEvent(body)
+	k, sig, jcs, err := f.real.SignRecordEvent(ctx, body)
 	if err == nil && f.lie.Load() {
 		sig = "00" + sig[2:]
 	}

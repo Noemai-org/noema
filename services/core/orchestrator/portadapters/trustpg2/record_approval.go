@@ -1,6 +1,7 @@
 package trustpg2
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -16,13 +17,13 @@ var ErrNoApprovalSigner = errors.New("trustpg2: Trust's signer for approval evid
 
 // approval is the approval member of the event (TRU-15; REQ-TRU-009): the facts, signed by Trust over the binding hash and the event's own identity, so the evidence cannot be moved to another
 // tenant, request, answer or approver.
-func (r RecordEvents) approval(e ReceivedEvent, actor string) (map[string]any, error) {
+func (r RecordEvents) approval(ctx context.Context, e ReceivedEvent, actor string) (map[string]any, error) {
 	if r.Signer == nil {
 		return nil, ErrNoApprovalSigner
 	}
 	f := e.Approval
 	at := f.AuthenticatedAt.UTC().Format(time.RFC3339Nano)
-	sig, err := grants.SignApprovalEvidence(r.Signer, grants.ApprovalEvidence{TenantID: e.TenantID, CorrelationID: e.CorrelationID, Actor: actor, ConfirmationRequestID: e.RequestID, ConfirmationID: e.EventID,
+	sig, err := grants.SignApprovalEvidence(ctx, r.Signer, grants.ApprovalEvidence{TenantID: e.TenantID, CorrelationID: e.CorrelationID, Actor: actor, ConfirmationRequestID: e.RequestID, ConfirmationID: e.EventID,
 		Accepted: e.Accepted, Method: f.Method, AuthenticatedAt: at, Channel: f.Channel, BindingHash: f.BindingHash})
 	if err != nil {
 		return nil, fmt.Errorf("sign the approval evidence: %w", err)

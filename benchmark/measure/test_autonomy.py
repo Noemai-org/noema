@@ -1,5 +1,5 @@
 """BEN-41, F-8, SoT 38.4 and 39: the autonomy sweep. One operating setting per capability in the mode model's vocabulary (OFF, READ, SHADOW, ASSISTED, GOVERNED), one scorecard per setting, so
-`curve` can build the curve. The key and the names are PROPOSED until the Benchmark Owner confirms them (AGENT-02). No limit and no sweep point is invented (AGENT-16). Real documents only (REQ-TST-004)."""
+`curve` can build the curve. The key and the names are PROPOSED (BO1 approved them as a label on 28 Dec 2026; the status stays until the operator mode-setting route exists, AGENT-02). No limit and no sweep point is invented (AGENT-16). Real documents only (REQ-TST-004)."""
 import copy
 import json
 import unittest

@@ -43,7 +43,7 @@ def result(suite: Suite, case_id: str, audit_events: list[str] | None = None, ex
             "path": "ESCALATION", "latency_ms": 1, "cost_usd_micros": 0, "outcome_digest": "sha256:" + "0" * 64, "turns": 1, "gate_trips": dict.fromkeys(GATES, 0)}
 
 
-def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None, governed: bool = True, noted: Json | None = None) -> tuple[int, dict[str, bytes], str]:
+def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None, governed: bool = True, noted: Json | None = None, console: Json | None = None) -> tuple[int, dict[str, bytes], str]:
     """The scoring command on one case: its exit code, the files it wrote and what it printed."""
     case_id = doc["case_id"]
     with tempfile.TemporaryDirectory() as folder:
@@ -59,6 +59,9 @@ def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None, go
         if noted is not None:
             (root / "correlations.json").write_bytes(pretty_bytes(noted))
             flags = (*flags, "--correlations", str(root / "correlations.json"))
+        if console is not None:
+            (root / "opened-handoffs.json").write_bytes(pretty_bytes(console))
+            flags = (*flags, "--opened-handoffs", str(root / "opened-handoffs.json"))
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed), swapped(scorer, "Contracts", lambda: CONTRACTS):
             code = scorer.main(["--cases", str(root / "one" / "cases"), "--oracles", str(root / "one" / "oracles"), "--results", str(root / "results"), "--pack", str(PACK), "--manifest", str(root / "one" / "manifest.json"),
@@ -113,6 +116,20 @@ class RuleTwo(unittest.TestCase):
         closed = one_each(**{VARIANTS[0]: body("DECIDE", before=BEFORE_DECIDE)})
         code, files, printed = scored(GW1, GOOD, "--escalate-rule", "2", records=closed, governed=False, noted=NOTED)
         self.assertEqual((code, [f["reasons"] for f in json.loads(files["scorecard.json"])["failures"]]), (1, [["HANDOFF"]]), printed)
+
+    def test_the_console_account_is_read_beside_the_record_and_both_are_named(self) -> None:
+        """BEN-42, A2043: --opened-handoffs is the second source."""
+        ref = "hof_SYNTH0001"
+        opening = {"correlation_id": CORRELATION, "handoff_ref": ref, "opened_by": "the simulated operator (SYNTHETIC)", "counted_as_a_write": False}
+        code, files, printed = scored(GW1, GOOD, "--escalate-rule", "2", records=one_each(), noted=NOTED, console={GOVERNED: [opening, opening, opening]})
+        self.assertEqual((code, json.loads(files["handoffs.json"])["sources"]), (0, ["record", "console"]), printed)
+        self.assertIn("console's own account", files["report.md"].decode())
+        code, files, printed = scored(GW1, GOOD, "--escalate-rule", "2", records=one_each(), noted=NOTED, console={})
+        self.assertEqual((code, json.loads(files["handoffs.json"])["cases"][GOVERNED][0]), (1, "CONSOLE_OPENING_MISSING"), printed)
+
+    def test_the_console_account_is_refused_without_rule_2(self) -> None:
+        code, _, printed = scored(GW1, GOOD, console={})
+        self.assertNotEqual(code, 0, printed)
 
     def test_the_stamped_file_of_a_run_is_read_as_well(self) -> None:
         self.assertEqual(scored(GW1, GOOD, "--escalate-rule", "2", records={"stamp": {"sha": "0" * 40}, "cases": one_each()}, noted=NOTED)[0], 0)

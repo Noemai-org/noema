@@ -187,17 +187,17 @@ func buildAPI(c Components, e Env, clk clock.Clock, ids session.IDs) (http.Handl
 		return nil, errors.New("the confirmation route is configured without a logger: its refusals would not be logged (A341, AGENT-13)")
 	}
 	routes := apiRoutes(c, ids)
-	routes = append(append([]edge.Route(nil), routes...), proposalRoutes(c, ids)...) // the agent routes exist whenever the edge does, and refuse until Mode 2 is composed (A1679)
-	idp, err := buildIDP(e, clk)                                                     // A2029: the enterprise provider's adapter is the session Authenticator when its settings are all given
+	all := append(append([]edge.Route(nil), routes...), proposalRoutes(c, ids)...) // the agent routes exist whenever the edge does, and refuse until Mode 2 is composed (A1679)
+	idp, err := buildIDP(e, clk)                                                   // A2029: the enterprise provider's adapter is the session Authenticator when its settings are all given
 	if err != nil {
 		return nil, fmt.Errorf("session configuration: %w", err)
 	}
 	var h http.Handler
 	refusals := edge.WithPrincipalRefusals(principalRefusalSink(c), clk) // A2135: a sign-in for a principal whose id holds a colon is refused, and recorded where Trust's logins exist
 	if idp != nil {
-		h, err = edge.LoadWith(e.Getenv, ids, routes, idp, refusals)
+		h, err = edge.LoadWith(e.Getenv, ids, all, idp, refusals)
 	} else {
-		h, err = edge.Load(e.Getenv, e.ReadFile, clk, ids, routes, refusals)
+		h, err = edge.Load(e.Getenv, e.ReadFile, clk, ids, all, refusals)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("session configuration: %w", err)

@@ -51,6 +51,9 @@ func (c *Controller) recoverWhere(ctx context.Context, tenantID string, eligible
 		}
 		if ok {
 			written++
+			if c.Alerts != nil {
+				c.Alerts.AttemptRecovered(p.TenantID, p.GrantID)
+			}
 		}
 	}
 	// SEC-24 (A2133): once the pass is done the sweeper settles the tenant's ended signing outages, one summary Record event for each. A failure leaves them to the next pass; it never undoes a receipt written above.

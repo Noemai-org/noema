@@ -43,8 +43,14 @@ func principalRefusalSink(c Components) session.PrincipalRefusalSink {
 	if c.Confirmations == nil || c.Confirmations.Timeout <= 0 {
 		return nil
 	}
-	stores, ok := c.Confirmations.Requests.(confirmationStores)
-	if !ok || len(stores) == 0 {
+	var stores confirmationStores
+	switch r := c.Confirmations.Requests.(type) {
+	case confirmationStores:
+		stores = r
+	case kindStores:
+		stores = r.confirmationStores
+	}
+	if len(stores) == 0 {
 		return nil
 	}
 	by := make(map[string]principalRefuser, len(stores))
