@@ -139,12 +139,12 @@ func TestA2285TheRefusalIsRecordedBeforeItIsReturned(t *testing.T) {
 			if err != nil {
 				return decide.FailStep(err)
 			}
-			d, stop, err := ev.modeGate(ctx, r)
+			res, stop, err := ev.modeGate(ctx, r)
 			switch {
 			case err != nil:
 				return decide.FailStep(err)
 			case stop:
-				return decide.Stop(d)
+				return res
 			}
 			return decide.Continue()
 		}

@@ -279,7 +279,7 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 			if md, stop, err := e.modeGate(ctx, r); err != nil {
 				return decide.FailStep(err)
 			} else if stop {
-				return decide.Stop(md)
+				return md
 			}
 		}
 		if over && t12.GoesOn() {
