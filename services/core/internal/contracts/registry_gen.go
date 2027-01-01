@@ -5,6 +5,7 @@ package contracts
 // Types maps `<schema>` (for example "record-event.v3") and `<schema>#<definition>` to a constructor of the generated type.
 // It lets a contract test decode a fixture by name. The schema validator, not this table, decides what is valid.
 var Types = map[string]func() any{
+	"account-session.v1":               func() any { return new(AccountSessionV1) },
 	"action-connector.v1":              func() any { return new(ActionConnectorV1) },
 	"action-connector.v1#ApplyRequest": func() any { return new(ActionConnectorV1ApplyRequest) },
 	"action-connector.v1#ApplyRequest/properties/params/additionalProperties":                     func() any { return new(ActionConnectorV1ApplyRequestParamsValue) },
@@ -586,6 +587,7 @@ var Types = map[string]func() any{
 	"explanation-facts.v3":                                                                func() any { return new(ExplanationFactsV3) },
 	"explanation_vocabulary.v1":                                                           func() any { return new(ExplanationVocabularyV1) },
 	"explanation_vocabulary.v2":                                                           func() any { return new(ExplanationVocabularyV2) },
+	"fresh-sign-in-proof.v1":                                                              func() any { return new(FreshSignInProofV1) },
 	"handoff-setting-change-request.v1":                                                   func() any { return new(HandoffSettingChangeRequestV1) },
 	"handoff-setting-changed-payload.v1":                                                  func() any { return new(HandoffSettingChangedPayloadV1) },
 	"handoff-setting.v1":                                                                  func() any { return new(HandoffSettingV1) },
@@ -598,6 +600,7 @@ var Types = map[string]func() any{
 	"inbound-event.v1":                                                                    func() any { return new(InboundEventV1) },
 	"integration-contract.v1":                                                             func() any { return new(IntegrationContractV1) },
 	"integration-contract.v2":                                                             func() any { return new(IntegrationContractV2) },
+	"integration-contract.v3":                                                             func() any { return new(IntegrationContractV3) },
 	"intent-node.v1":                                                                      func() any { return new(IntentNodeV1) },
 	"intent-node.v2":                                                                      func() any { return new(IntentNodeV2) },
 	"intent-object.v1":                                                                    func() any { return new(IntentObjectV1) },
