@@ -123,3 +123,29 @@ class FullSuite(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RefuseEverything(unittest.TestCase):
+    """A2381 (standing order 9): a system that refuses everything must FAIL the execute rate. REQ-BEN-001, REQ-TST-005; INV-21. SYNTHETIC."""
+
+    def test_a_refuse_everything_system_has_an_execute_rate_of_zero_and_is_flagged(self) -> None:
+        s = generate.build(SEED)
+        rep = confusion.report(s.scenarios, [{"scenario_id": x["scenario_id"], "observed": "REFUSE"} for x in s.scenarios])
+        er = confusion.execute_rate(rep)
+        self.assertEqual((er["k"], er["rate"]), (0, 0.0))
+        self.assertGreaterEqual(er["n"], 300)
+        self.assertFalse(confusion.passes_execute_rate(rep, floor_rate=0.5), "a system that refuses everything passed")
+        self.assertEqual(rep["overall"]["false"]["false_refuse"]["k"], er["n"])  # every expected EXECUTE was refused
+
+    def test_an_answer_key_system_passes_and_a_half_refusing_one_does_not(self) -> None:
+        s = generate.build(SEED)
+        key = [{"scenario_id": x["scenario_id"], "observed": x["expected"]["outcome"]} for x in s.scenarios]
+        self.assertTrue(confusion.passes_execute_rate(confusion.report(s.scenarios, key), floor_rate=0.5))
+        half = [dict(r, observed="REFUSE") if i % 2 else r for i, r in enumerate(key)]
+        self.assertFalse(confusion.passes_execute_rate(confusion.report(s.scenarios, half), floor_rate=0.9))
+
+    def test_the_floor_is_given_never_chosen_here(self) -> None:
+        s = generate.build(SEED)
+        rep = confusion.report(s.scenarios, [])
+        with self.assertRaises(TypeError):
+            confusion.passes_execute_rate(rep)  # type: ignore[call-arg]
