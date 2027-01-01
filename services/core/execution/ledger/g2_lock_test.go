@@ -77,7 +77,9 @@ func TestG2AGrantPastItsWindowIsNeverSentAndTheTargetsLogIsEmpty(t *testing.T) {
 // "For exactly that change": a grant whose parameters are not the plan's is never sent.
 func TestG2AGrantForAnotherChangeIsNeverSent(t *testing.T) {
 	w := newWorld(t)
-	g := w.issue(t, 1, func(g *controller.Grant) { g.ParamsHash = "sha256:" + "f" + "0000000000000000000000000000000000000000000000000000000000000000"[1:] })
+	g := w.issue(t, 1, func(g *controller.Grant) {
+		g.ParamsHash = "sha256:" + "f" + "0000000000000000000000000000000000000000000000000000000000000000"[1:]
+	})
 	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
 	if err != nil || out.Void != controller.VoidBindingMismatch || out.Receipt != nil {
 		t.Fatalf("outcome %+v, err %v: want BINDING_MISMATCH and no receipt", out, err)
