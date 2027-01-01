@@ -1,0 +1,22 @@
+{
+  "fault_plan_id": "fp_ben39_c14_target_b",
+  "scenario_id": "ben39-c14-target-b",
+  "seed": 14,
+  "deterministic": true,
+  "source": "PROXY",
+  "faults": [
+    {
+      "target": "connector-target",
+      "connector_ref": "ben39.target_b",
+      "operation": "apply",
+      "match": {
+        "nth_call": 1
+      },
+      "effect": "TIMEOUT_AFTER_COMMIT",
+      "params": {
+        "delay_ms": 0
+      },
+      "probability": 1
+    }
+  ]
+}

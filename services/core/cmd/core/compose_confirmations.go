@@ -102,7 +102,7 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 	for tenant, pool := range logins {
 		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: verifier}
 	}
-	cfg := &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log, Refusals: stores}
+	cfg := &confirmationRouteConfig{Requests: kindStores{confirmationStores: stores, Timeout: timeout}, Answers: stores, Clock: clk, Timeout: timeout, Logger: log, Refusals: stores}
 	router, _, err := composeStanding(env, logins, timeout)
 	if err != nil {
 		return nil, "", err
