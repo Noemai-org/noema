@@ -50,7 +50,11 @@ class Job(unittest.TestCase):
     def test_production_is_answered_with_a_refusal_and_the_stack_is_never_built(self) -> None:
         built: list[int] = []
         self.put(environment="production")
-        attack_job.process_once(self.dir, lambda: built.append(1) or fixture_stack())
+        def factory() -> Any:
+            built.append(1)
+            return fixture_stack()
+
+        attack_job.process_once(self.dir, factory)
         self.assertEqual(self.result()["error"], "PRODUCTION_REFUSED")
         self.assertEqual(built, [], "E23: nothing is built or sent for a refused target")
 
