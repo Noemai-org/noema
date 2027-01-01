@@ -169,7 +169,7 @@ func New(c Config) (http.Handler, error) {
 	}
 	c.Origin = u.Scheme + "://" + u.Host
 	h := &handler{c: c, ids: ids.New(c.Clock, rand.Reader), assets: map[string]asset{}, pages: map[string]bool{}}
-	for name, typ := range map[string]string{"index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "tokens.css": "text/css; charset=utf-8"} {
+	for name, typ := range map[string]string{"index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "tokens.css": "text/css; charset=utf-8"} { // #nosec G101 -- static file names mapped to content types; "tokens.css" is a style sheet, not a token
 		f, err := c.Bundle.Open(name)
 		if err != nil {
 			return nil, errors.New("web: the bundle lacks a file of the page")

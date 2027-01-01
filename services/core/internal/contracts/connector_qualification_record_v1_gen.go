@@ -86,8 +86,8 @@ type ConnectorQualificationRecordV1MissingGuaranteesItem string
 
 const (
 	ConnectorQualificationRecordV1MissingGuaranteesItemNOATOMICAPPLY                   ConnectorQualificationRecordV1MissingGuaranteesItem = "NO_ATOMIC_APPLY"
-	ConnectorQualificationRecordV1MissingGuaranteesItemNODEDUPWINDOW                   ConnectorQualificationRecordV1MissingGuaranteesItem = "NO_DEDUP_WINDOW"
-	ConnectorQualificationRecordV1MissingGuaranteesItemDEDUPWINDOWNOTABOVERETRYHORIZON ConnectorQualificationRecordV1MissingGuaranteesItem = "DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON"
+	ConnectorQualificationRecordV1MissingGuaranteesItemNODEDUPWINDOW                   ConnectorQualificationRecordV1MissingGuaranteesItem = "NO_DEDUP_WINDOW"                      // #nosec G101 -- an enum value of a contract, not a secret
+	ConnectorQualificationRecordV1MissingGuaranteesItemDEDUPWINDOWNOTABOVERETRYHORIZON ConnectorQualificationRecordV1MissingGuaranteesItem = "DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON" // #nosec G101 -- an enum value of a contract, not a secret
 	ConnectorQualificationRecordV1MissingGuaranteesItemNOREADYOURWRITESORLAGBOUND      ConnectorQualificationRecordV1MissingGuaranteesItem = "NO_READ_YOUR_WRITES_OR_LAG_BOUND"
 	ConnectorQualificationRecordV1MissingGuaranteesItemNOPERORIGINALRULE               ConnectorQualificationRecordV1MissingGuaranteesItem = "NO_PER_ORIGINAL_RULE"
 	ConnectorQualificationRecordV1MissingGuaranteesItemUNFENCEDOTHERWRITERS            ConnectorQualificationRecordV1MissingGuaranteesItem = "UNFENCED_OTHER_WRITERS"

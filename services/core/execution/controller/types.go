@@ -89,7 +89,7 @@ const (
 	receiptSchemaVersion      = "1.0"
 	kindIdempotencyCollision  = "IDEMPOTENCY_COLLISION"
 	kindSignatureInvalid      = "SIGNATURE_INVALID"
-	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
+	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // #nosec G101 -- a Record event kind name, not a secret; record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
 	reasonUnauthenticated     = "UNAUTHENTICATED"    // errors.v4: the refusal on GRANT_VOIDED of a revoked agent key or delegation (A2283)
 )
 

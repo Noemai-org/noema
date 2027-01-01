@@ -15,7 +15,7 @@ import (
 const (
 	EnvURL              = "NOEMA_STANDIN_URL"
 	EnvTenantID         = "NOEMA_STANDIN_TENANT_ID"
-	EnvRuntimeTokenFile = "NOEMA_STANDIN_RUNTIME_TOKEN_FILE"
+	EnvRuntimeTokenFile = "NOEMA_STANDIN_RUNTIME_TOKEN_FILE" // #nosec G101 -- the name of an environment variable, not its value; no secret is held here
 	EnvPrincipalKeyFile = "NOEMA_STANDIN_PRINCIPAL_KEY_FILE"
 	// EnvTenantURLs is the list of (tenant, URL) pairs of a deployment with one stand-in per tenant (A1402; bench only): `tenant=url,tenant=url`. Absent, the single-tenant settings above apply as they
 	// always did. Present, it replaces EnvURL and EnvTenantID; the two credential files stay required and are the same for every pair.
