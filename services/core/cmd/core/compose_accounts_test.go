@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +45,13 @@ func (f fakeAccountsSigner) Sign(context.Context, []byte) (string, error) {
 	return strings.Repeat("00", 64), nil
 }
 
+type fakeEntry string
+
+func (f fakeEntry) Name() string               { return string(f) }
+func (f fakeEntry) IsDir() bool                { return false }
+func (f fakeEntry) Type() os.FileMode          { return 0 }
+func (f fakeEntry) Info() (os.FileInfo, error) { return nil, nil }
+
 type fakeMailer struct{}
 
 func (fakeMailer) Queue(context.Context, accounts.RecoveryMessage) error { return nil }
@@ -59,7 +68,15 @@ func accountsEnv(files map[string]string, vars map[string]string) Env {
 			}
 			return nil, http.ErrMissingFile
 		},
-		ReadDir: nil,
+		ReadDir: func(dir string) ([]os.DirEntry, error) {
+			var out []os.DirEntry
+			for p := range files {
+				if filepath.Dir(p) == dir {
+					out = append(out, fakeEntry(filepath.Base(p)))
+				}
+			}
+			return out, nil
+		},
 	}
 }
 
@@ -148,4 +165,15 @@ func TestAccountsMountedAnswersAndRefusesAForeignOrigin(t *testing.T) {
 		t.Fatalf("a foreign origin got %d", rec.Code)
 	}
 	_ = time.Second
+}
+
+// INV-12: /readyz names the accounts gap and never says ready while the signer or the mailer is missing.
+func TestAccountsGapsShowInReadiness(t *testing.T) {
+	ok, reason := withAccountsReadiness(func() (bool, string) { return true, "" }, []string{"accounts: signer"})()
+	if ok || reason != "not configured: accounts: signer" {
+		t.Fatalf("got %v %q", ok, reason)
+	}
+	if ok, _ := withAccountsReadiness(func() (bool, string) { return true, "" }, nil)(); !ok {
+		t.Fatal("no gap must leave readiness alone")
+	}
 }
