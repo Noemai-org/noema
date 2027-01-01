@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "kind": "handoff.open",
+  "result": "REFUSED",
+  "text": "Not opened.",
+  "refused": {
+    "code": "HANDOFF_NOT_OPENABLE",
+    "text": "This handoff cannot be opened: it was decided in no mode in which a matter is handed off."
+  }
+}
