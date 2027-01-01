@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
@@ -44,6 +45,9 @@ type Controller struct {
 	Alerts RecoveryAlerter
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
 	Metrics *Metrics
+	// Outage is told when a receipt cannot be signed and when signing works again (SEC-24, A2133); the sweeper settles it after each pass. Optional: nil reports nothing. Its failure is joined to the signing
+	// failure and never changes what the controller did.
+	Outage signoutage.Port
 }
 
 // RecoveryAlerter is the alert of A2018: one call for each attempt the sweeper closed with OUTCOME_UNKNOWN, made after the receipt is stored. It receives identifiers and nothing else.
@@ -486,7 +490,14 @@ func (c *Controller) sign(ctx context.Context, rc Receipt) (Receipt, error) {
 	}
 	keyID, sig, signed, err := c.Receipts.SignReceipt(ctx, rc.Document())
 	if err != nil {
-		return rc, fmt.Errorf("%ssign receipt: %w", errPrefix, err)
+		err = fmt.Errorf("%ssign receipt: %w", errPrefix, err)
+		if c.Outage != nil {
+			err = signoutage.Join(err, c.Outage.Refused(ctx, rc.TenantID, signoutage.ReceiptSigning))
+		}
+		return rc, err
+	}
+	if c.Outage != nil {
+		_ = c.Outage.Recovered(ctx, rc.TenantID, signoutage.ReceiptSigning) // the port records its own failure; it costs the accuracy of an end time, never a receipt
 	}
 	rc.Sig = Sig{KeyID: keyID, Value: sig}
 	rc.SignedJCS = signed

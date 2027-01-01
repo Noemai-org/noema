@@ -21,6 +21,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/edge/oidcidp/idptest"
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -95,10 +96,19 @@ func fullEnv(t *testing.T) envMap {
 	mt := writeMTLS(t, crt, key, ca.pem)
 	e[EnvModelClientCertFile], e[EnvModelClientKeyFile], e[EnvModelCAFile] = mt.cert, mt.key, mt.ca
 	e[EnvPackDir] = filepath.Join(root, "packs")
-	for k, v := range sessionEnv(t, iss) {
-		e[k] = v
+	if _, fromProvider := e[EnvIdpIssuer]; fromProvider {
+		// A2222: the bench stack's core takes its sessions from the identity provider (NOEMA_IDP_*) and holds no verifier of the synthetic session beside it (the core refuses two sources). The provider
+		// is the bench provider of the adapter's own tests, a real HTTP server on a loopback port, with the files it needs; the Compose literals of the twelve settings give way to its values.
+		for k, v := range idpEnvOf(t, idptest.New(t, "ES256"), "5s") {
+			e[k] = v
+		}
+		e[EnvIdpTenants] = fullTenant
+	} else {
+		for k, v := range sessionEnv(t, iss) {
+			e[k] = v
+		}
+		e[edge.EnvTenants] = fullTenant
 	}
-	e[edge.EnvTenants] = fullTenant
 	for k, v := range e {
 		switch {
 		case strings.HasSuffix(k, "_DSN_DIR") && k != EnvRecordReadDSNDir:
@@ -212,6 +222,7 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
+	d = withNoRouteStart(d)
 	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer; the real start-up check runs against a real database in compose_standing_test.go
 	var log []string
 	var packs *packRegistry
@@ -234,6 +245,11 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	}
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting (the error names it, never its value): %v", err)
+	}
+	if p.Surfaces == nil || p.Surfaces.Recovery == nil { // a gap of the recovery surface leaves no pass to wait for: say what /readyz names instead of dereferencing nothing
+		rec := httptest.NewRecorder()
+		p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+		t.Fatalf("the recovery surface was not built; /readyz is %d, the G1 work list:\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
 	}
 	if packs.owner.own == nil {
 		t.Error("nothing can say whose a named resource is: the composed Ownership is not given to the Interpreters (AMB-01)")

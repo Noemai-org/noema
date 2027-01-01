@@ -194,13 +194,12 @@ func TestNothingStoredSaysNoDataAndNeverZeroOrAnInventedTime(t *testing.T) { // 
 	}
 }
 
-func TestTheFiveSectionsWithNoSourceSayNoSourceAndHoldNothingElse(t *testing.T) { // A1903
+func TestTheThreeSectionsWithNoSourceSayNoSourceAndHoldNothingElse(t *testing.T) { // A1903
 	r, fh := healthRig(t)
 	fh.set(fullHealth(), nil)
 	h, body := getHealth(t, signedIn(t, r, "ops-person"))
 	for name, s := range map[string]struct{ status, source string }{
 		"voice": {string(h.VoiceProviders.Status), h.VoiceProviders.Source}, "delivery": {string(h.DeliveryChannels.Status), h.DeliveryChannels.Source},
-		"verification": {string(h.RecordVerification.Status), h.RecordVerification.Source}, "anchoring": {string(h.Anchoring.Status), h.Anchoring.Source},
 		"alerts":       {string(h.Alerts.Status), h.Alerts.Source},
 		"availability": {string(h.AiProviders.Availability.Status), h.AiProviders.Availability.Source}, "other keys": {string(h.Keys.OtherKeys.Status), h.Keys.OtherKeys.Source},
 	} {
@@ -210,7 +209,7 @@ func TestTheFiveSectionsWithNoSourceSayNoSourceAndHoldNothingElse(t *testing.T) 
 	}
 	var m map[string]map[string]any
 	_ = json.Unmarshal([]byte(body), &m)
-	for _, name := range []string{"voice_providers", "delivery_channels", "record_verification", "anchoring", "alerts"} {
+	for _, name := range []string{"voice_providers", "delivery_channels", "alerts"} {
 		if len(m[name]) != 6 {
 			t.Errorf("%s has members %v: a section with no source holds its words only", name, m[name])
 		}

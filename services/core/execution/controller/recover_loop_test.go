@@ -326,3 +326,29 @@ func TestACancelDuringARoundStopsBeforeTheNextTenant(t *testing.T) {
 		t.Errorf("%d calls; want only the first tenant's", len(c))
 	}
 }
+
+// SEC-24 (EL P2 on noema#1841): a *SettleError of a pass is reported to OnSettleError, not to OnError, and the receipts the pass wrote are still reported; with no OnSettleError it goes to OnError, as before.
+func TestASettleFailureOfAPassIsReportedApartFromAReceiptFailure(t *testing.T) {
+	for _, withHook := range []bool{true, false} {
+		r := newLoopRig("ten_aa")
+		r.l.Recoverers["ten_aa"] = recFake{mu: &r.mu, calls: &r.calls, tenant: "ten_aa", written: 2, err: &controller.SettleError{Err: errors.New("the Record is unreachable")}} // SYNTHETIC
+		var settle []string
+		if withHook {
+			r.l.OnSettleError = func(tn string, err error) { r.mu.Lock(); settle = append(settle, tn); r.mu.Unlock() }
+		}
+		r.start()
+		r.w.Clock.Advance(every)
+		r.waitCalls(t, 1)
+		r.stop(t)
+		r.mu.Lock()
+		gotErrs, gotSettle, gotWrote := len(r.errs), len(settle), len(r.wrote)
+		r.mu.Unlock()
+		wantErrs, wantSettle := 1, 0
+		if withHook {
+			wantErrs, wantSettle = 0, 1
+		}
+		if gotErrs != wantErrs || gotSettle != wantSettle || gotWrote != 1 {
+			t.Errorf("hook=%v: OnError %d, OnSettleError %d, OnWritten %d; want %d, %d, 1", withHook, gotErrs, gotSettle, gotWrote, wantErrs, wantSettle)
+		}
+	}
+}

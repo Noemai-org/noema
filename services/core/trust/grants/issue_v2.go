@@ -84,7 +84,7 @@ func (i *Issuer) issueV2(ctx context.Context, d decide.Decision, s Step, slot *G
 	}
 	sig, err := i.signer.Sign(ctx, crypto.GrantV2SigningMessage(canon))
 	if err != nil {
-		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: sign: %w", err)
+		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: sign: %w: %w", ErrSign, err)
 	}
 	g.Sig = contracts.CommonV1Sig{KeyId: i.signer.KeyID(), Value: sig}
 	raw, err := json.Marshal(g)

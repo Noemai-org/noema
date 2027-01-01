@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built (state machine, read runner, write runner); se
 
 ## What this is for
 
-The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2) kept as data in `transitions.yaml`, the commands that move it, and the runners that walk a customer request through Trust, Execution, Outcome and the explanation. It decides nothing itself; it reaches the four powers only through the ports in `ports.go`. The input gateway and `cmd/core` call it; the subfolders hold its store, its timers, its recovery pass and the adapters that fill its ports.
+The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2) and SHADOWED, the end of a SHADOW case (A2137, TRU-RELEASE-2c: Trust recorded the decision it would have made; nothing is explained, escalated or sent; entered only from EVALUATING; nothing leaves it; the PERD text does not name it yet, and `test_transitions.py` names it as the one ruled addition) kept as data in `transitions.yaml`, the commands that move it, and the runners that walk a customer request through Trust, Execution, Outcome and the explanation. It decides nothing itself; it reaches the four powers only through the ports in `ports.go`. The input gateway and `cmd/core` call it; the subfolders hold its store, its timers, its recovery pass and the adapters that fill its ports.
 
 ## Tasks and requirements
 

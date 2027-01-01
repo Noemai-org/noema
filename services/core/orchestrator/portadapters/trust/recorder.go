@@ -259,7 +259,7 @@ func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req
 	if res.Unopenable != nil && a.unopenable != nil {
 		a.unopenable.HandoffUnopenable(ctx, r.TenantID, string(res.Record.DecisionId), *res.Unopenable)
 	}
-	out := intake.RecordResult{DecisionID: string(res.Record.DecisionId), ConfirmationRequestID: res.ConfirmationRequestID}
+	out := intake.RecordResult{DecisionID: string(res.Record.DecisionId), ConfirmationRequestID: res.ConfirmationRequestID, Shadow: res.Shadow}
 	for _, g := range res.Grants {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
@@ -296,7 +296,9 @@ func isNilLimits(l TenantRateLimits) bool {
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
-	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
+	grants := len(res.Grants) + len(res.GrantsV2)
+	// A2026: a SHADOW decision is recorded with its write steps and issues none of their grants; a grant beside it, or a missing grant with no word of SHADOW, is not an answer a write gives.
+	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || (res.Shadow && grants != 0) || (!res.Shadow && grants != steps) {
 		return ErrBadAnswer
 	}
 	return nil
@@ -331,7 +333,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r), Freeze: r.Freeze,
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r), Freeze: r.Freeze, WriteNeeded: r.WriteNeeded,
 			HandoffCapabilityID: r.HandoffCapabilityID, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
@@ -388,7 +390,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
 		ConfirmationRequest: newRequest(r.ConfirmationRequest), DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, RefusalReason: r.RefusalReason, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs), PlanCreated: created, Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r), Freeze: r.Freeze,
+		PlanInputs: planInputsOf(r.PlanInputs), PlanCreated: created, Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r), Freeze: r.Freeze, WriteNeeded: r.WriteNeeded,
 		HandoffCapabilityID: r.HandoffCapabilityID, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
 }
 

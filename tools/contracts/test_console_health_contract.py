@@ -28,7 +28,8 @@ NAME = "console-health"
 METRICS = json.loads((ROOT / "docs" / "design" / "console-metrics.v1.json").read_text(encoding="utf-8"))["metrics"]
 SECTIONS = {"connectors": "health.connectors", "ai_providers": "health.ai_providers", "voice_providers": "health.voice_providers", "delivery_channels": "health.delivery_channels",
             "record_verification": "health.record_verification", "anchoring": "health.anchoring", "keys": "health.key_status", "alerts": "health.alerts"}
-NO_SOURCE_SECTIONS = ["voice_providers", "delivery_channels", "record_verification", "anchoring", "alerts"]
+NO_SOURCE_SECTIONS = ["voice_providers", "delivery_channels", "alerts"]
+RECORD_SECTIONS = {"record_verification": {"verified_at", "age", "chain", "events_checked"}, "anchoring": {"anchor", "anchors_read", "findings", "newest_matched_at"}}
 
 
 def schema():
@@ -127,6 +128,27 @@ class MissingDataIsNeverZero(unittest.TestCase):
                 self.assertEqual(set(sec["properties"]), {"metric_id", "title", "definition", "status", "source", "text"})
                 self.assertEqual(sec["properties"]["status"], {"const": "NO_SOURCE"})
                 self.assertEqual(sec["properties"]["source"], {"const": "NONE"})
+
+    def test_the_two_record_sections_are_stored_records_that_say_no_data_and_never_zero(self):
+        # health.record_verification and health.anchoring read the newest stored verification result (migration 0240): shown, or NO_DATA with every value null
+        for name, members in RECORD_SECTIONS.items():
+            with self.subTest(name):
+                sec = resolve(schema()["properties"][name])
+                self.assertEqual(set(sec["properties"]), {"metric_id", "title", "definition", "status", "source", "text"} | members)
+                self.assertEqual(sec["properties"]["status"]["enum"], ["SHOWN", "NO_DATA"])
+                self.assertEqual(sec["properties"]["source"], {"const": "STORED_RECORDS"})
+                for member in members:
+                    self.assertIn({"type": "null"}, sec["properties"][member]["oneOf"], member)
+
+    def test_the_record_sections_never_say_the_record_is_current(self):
+        # a stored result says what was seen at a time; "current" is a tolerance the platform sets with no default, so no member or enum word says it
+        words = set()
+        for name in RECORD_SECTIONS:
+            for _, node in walk(resolve(schema()["properties"][name])):
+                if isinstance(node, dict):
+                    words |= set(node.get("properties", {})) | {str(v).lower() for v in node.get("enum", [])}
+        for word in ("current", "healthy", "fresh", "stale", "up_to_date", "verified_now"):
+            self.assertNotIn(word, words)
 
     def test_the_notes_inside_a_section_are_no_source_and_nothing_else(self):
         for where in (("connectors", "circuit"), ("ai_providers", "availability"), ("keys", "other_keys")):

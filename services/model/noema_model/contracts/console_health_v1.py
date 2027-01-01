@@ -37,16 +37,21 @@ class ConsoleHealthV1AlertsSection(ContractModel):
     text: ConsoleCommonV1PlainText
 
 
-class ConsoleHealthV1AnchoringSection(ContractModel):
-    """The last anchor written and whether the chain matches every stored anchor. Nothing runs the anchoring yet: NO_SOURCE. Source: console-health.v1.json#$defs/AnchoringSection"""
+class ConsoleHealthV1AnchoringSectionAnchor(StrEnum):
+    """ConsoleHealthV1AnchoringSectionAnchor Source: console-health.v1.json#$defs/AnchoringSection/properties/anchor"""
 
-    model_config = ConfigDict(extra="forbid")
-    metric_id: Literal['health.anchoring']
-    title: ConsoleCommonV1Label
-    definition: ConsoleCommonV1PlainText
-    status: Literal['NO_SOURCE']
-    source: Literal['NONE']
-    text: ConsoleCommonV1PlainText
+    OK = 'OK'
+    NO_ANCHORS = 'NO_ANCHORS'
+    FINDINGS = 'FINDINGS'
+    NOT_CHECKED = 'NOT_CHECKED'
+    ERROR = 'ERROR'
+
+
+class ConsoleHealthV1AnchoringSectionStatus(StrEnum):
+    """ConsoleHealthV1AnchoringSectionStatus Source: console-health.v1.json#$defs/AnchoringSection/properties/status"""
+
+    SHOWN = 'SHOWN'
+    NO_DATA = 'NO_DATA'
 
 
 class ConsoleHealthV1ConnectorsSectionItemsItemQualification(StrEnum):
@@ -113,16 +118,19 @@ class ConsoleHealthV1NoSourceNote(ContractModel):
     text: ConsoleCommonV1PlainText
 
 
-class ConsoleHealthV1RecordVerificationSection(ContractModel):
-    """When the Record's chain was last verified and the result. Nothing stores a verification result yet: NO_SOURCE. Source: console-health.v1.json#$defs/RecordVerificationSection"""
+class ConsoleHealthV1RecordVerificationSectionChain(StrEnum):
+    """ConsoleHealthV1RecordVerificationSectionChain Source: console-health.v1.json#$defs/RecordVerificationSection/properties/chain"""
 
-    model_config = ConfigDict(extra="forbid")
-    metric_id: Literal['health.record_verification']
-    title: ConsoleCommonV1Label
-    definition: ConsoleCommonV1PlainText
-    status: Literal['NO_SOURCE']
-    source: Literal['NONE']
-    text: ConsoleCommonV1PlainText
+    OK = 'OK'
+    BREAK = 'BREAK'
+    ERROR = 'ERROR'
+
+
+class ConsoleHealthV1RecordVerificationSectionStatus(StrEnum):
+    """ConsoleHealthV1RecordVerificationSectionStatus Source: console-health.v1.json#$defs/RecordVerificationSection/properties/status"""
+
+    SHOWN = 'SHOWN'
+    NO_DATA = 'NO_DATA'
 
 
 class ConsoleHealthV1VoiceProvidersSection(ContractModel):
@@ -152,6 +160,22 @@ class ConsoleHealthV1AiProvidersSectionFailovers(ContractModel):
     recorded_total: Annotated[int, Field(ge=1, le=9007199254740991)] | None
     latest_at: CommonV2Timestamp | None
     text: ConsoleCommonV1PlainText
+
+
+class ConsoleHealthV1AnchoringSection(ContractModel):
+    """What the newest stored verification result found of the Record's anchors: how many it read, how many findings, and the stamp of the newest anchor that matched the live chain (null when none matched). No stored result:... Source: console-health.v1.json#$defs/AnchoringSection"""
+
+    model_config = ConfigDict(extra="forbid")
+    metric_id: Literal['health.anchoring']
+    title: ConsoleCommonV1Label
+    definition: ConsoleCommonV1PlainText
+    status: ConsoleHealthV1AnchoringSectionStatus
+    source: Literal['STORED_RECORDS']
+    text: ConsoleCommonV1PlainText
+    anchor: ConsoleHealthV1AnchoringSectionAnchor | None
+    anchors_read: Annotated[int, Field(ge=0, le=9007199254740991)] | None
+    findings: Annotated[int, Field(ge=0, le=9007199254740991)] | None
+    newest_matched_at: CommonV2Timestamp | None
 
 
 class ConsoleHealthV1ConnectorsSectionItemsItem(ContractModel):
@@ -185,6 +209,22 @@ class ConsoleHealthV1KeysSectionItemsItem(ContractModel):
     age: ConsoleHealthV1Age | None
     retired: Annotated[int, Field(ge=0, le=9007199254740991)]
     revoked: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class ConsoleHealthV1RecordVerificationSection(ContractModel):
+    """When the Record's chain was last verified and what that run found, from the newest stored verification result of the tenant. The result says what was seen at a time; it never says the Record is current. No stored resu... Source: console-health.v1.json#$defs/RecordVerificationSection"""
+
+    model_config = ConfigDict(extra="forbid")
+    metric_id: Literal['health.record_verification']
+    title: ConsoleCommonV1Label
+    definition: ConsoleCommonV1PlainText
+    status: ConsoleHealthV1RecordVerificationSectionStatus
+    source: Literal['STORED_RECORDS']
+    text: ConsoleCommonV1PlainText
+    verified_at: CommonV2Timestamp | None
+    age: ConsoleHealthV1Age | None
+    chain: ConsoleHealthV1RecordVerificationSectionChain | None
+    events_checked: Annotated[int, Field(ge=0, le=9007199254740991)] | None
 
 
 class ConsoleHealthV1AiProvidersSection(ContractModel):

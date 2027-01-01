@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -105,6 +106,9 @@ type Writer struct {
 	Modes ModeGate
 	// Freezes is the freeze row over the Record (RES-02). A request that carries a freeze is refused with ErrFreezeNotWired when it is nil.
 	Freezes FreezeRows
+	// Outage is told when Trust cannot sign a Decision Record or a grant, and when it can again (SEC-24, A2133). Optional: nil reports nothing. Its failure is joined to the signing failure and never
+	// changes what the writer did: the decision or the step is refused either way.
+	Outage signoutage.Port
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -175,6 +179,10 @@ type Request struct {
 	HandoffMatter HandoffMatter
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
+	// WriteNeeded is whether the request led to a write, as T3 asked the pack's rule (A2026). The Writer records it in DECISION_MADE (record-event.v4 minor 4.16), never in the signed Decision Record.
+	// nil is "the evaluation never asked" (an early decision): nothing is recorded, never false. A request that carries a write step and says false contradicts itself (ErrRequest); one that carries a
+	// step and leaves it nil needed a write.
+	WriteNeeded *bool
 	// SLAEvaluations are the clocks this evaluation evaluated (T12); empty when it evaluated none (TRU-06). The Writer appends one SLA_EVALUATED for each, with the decision.
 	SLAEvaluations []SLARequest
 	// Freeze is the freeze row of the target when that reconciliation is a contradiction or a confirmed compensation; nil otherwise (RES-02, A794). The Writer appends it with the decision.
@@ -211,6 +219,9 @@ type Result struct {
 	ConfirmationRequestID string
 	// ClarificationID is the clr_ ID the writer minted for a CLARIFY; empty for every other outcome and when a stored decision of the same input was returned (A186).
 	ClarificationID string
+	// Shadow is true when the capability the decision asked about is in SHADOW (A2026): the decision is recorded as the one Trust would have made, and no grant was issued, no exposure was reserved,
+	// no confirmation request was made and nobody is prompted. A replay of such a decision says it too. The caller must not act on the decision: there is nothing to dispatch.
+	Shadow bool
 	// Unopenable is set when this call wrote an ESCALATE whose handoff nobody can open (A2121). It is nil when a stored decision of the same input was returned, so each one is told once.
 	Unopenable *HandoffUnopenable
 }
@@ -244,6 +255,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	basis, policy, early, err := w.check(r)
 	if err != nil {
 		return Result{}, err
+	}
+	if r.WriteNeeded != nil && !*r.WriteNeeded && len(r.Steps) > 0 {
+		return Result{}, fmt.Errorf("%w: a decision that carries a write step needed a write", ErrRequest)
 	}
 	if err := w.checkStateEvents(r); err != nil {
 		return Result{}, err
@@ -305,10 +319,41 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	// TRU-21: the capability's mode setting. Every step is asked before the first statement that writes, and the grant of each is bound to the setting it was issued under, below.
 	var bindings []modes.Binding
+	var shadow error // set when the capability is in SHADOW (A2026): the decision is recorded and issues nothing
+	var mode string  // the write mode DECISION_MADE records; empty when none was asked about
+	writeNeeded := r.WriteNeeded
+	if writeNeeded == nil && len(r.Steps) > 0 {
+		needed := true // a decision with a write step needed a write
+		writeNeeded = &needed
+	}
 	if len(r.Steps) > 0 && w.Modes != nil {
-		if bindings, err = w.authorizeSteps(ctx, tx, r); err != nil {
+		sm, err := w.authorizeSteps(ctx, tx, r)
+		if err != nil {
 			return Result{}, err
 		}
+		bindings, shadow = sm.bindings, sm.shadow
+		if sm.known {
+			mode = writeModeName(sm.lowest)
+		}
+	} else if len(r.Steps) == 0 && r.ConfirmationRequest != nil && writeNeeded != nil && *writeNeeded && w.Modes != nil {
+		// A CONFIRM has no step, so the capability it asks the approver about is the one whose mode counts. A SHADOW capability prompts nobody (SoT v1.18 §39), so no request is made for it.
+		rd, ok := w.Modes.(ModeReader)
+		if !ok { // a gate that cannot say what mode the capability is in cannot say it is not SHADOW: no request is made (INV-03, AGENT-20; SR on #1797)
+			return Result{}, fmt.Errorf("%smode gate, the capability of the confirmation: the gate cannot read a mode", errPrefix)
+		}
+		m, configured, err := rd.Mode(ctx, tx, r.TenantID, r.ConfirmationRequest.CapabilityID)
+		if err != nil {
+			return Result{}, fmt.Errorf("%smode gate, the capability of the confirmation: %w", errPrefix, err)
+		}
+		if configured {
+			mode = writeModeName(m)
+			if m == modes.Shadow {
+				shadow = fmt.Errorf("%w: %w", ErrModeRefused, &modes.Refusal{Code: modes.CodeModeInsufficient, Reason: "the capability is in SHADOW: nobody is prompted", InForce: modes.Shadow})
+			}
+		}
+	}
+	if shadow != nil && r.ConfirmationEventID != "" {
+		return Result{}, shadow // a spent confirmation belongs to an ALLOW that issues a grant, which SHADOW does not: the mode changed under the confirmation, so the old refusal stands
 	}
 	state, err := resolveState(ctx, tx, r)
 	if errors.Is(err, errUnresolved) {
@@ -324,11 +369,12 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
-	stored, found, err := w.lookup(ctx, tx, key, state, r, basis)
+	stored, found, err := w.lookup(ctx, tx, key, state, r, basis, shadow)
 	if err != nil {
 		return Result{}, err
 	}
 	if found {
+		stored.Shadow = shadow != nil // the lookup refused a stored decision that holds grants, so what is left here holds none
 		return stored, nil
 	}
 	decisionID, err := w.IDs.ID("dec")
@@ -349,7 +395,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	// A CONFIRM that creates a request: Trust mints the ID and computes the binding hash here, never from the caller (SoT 43.2a). This is the new-decision path only, so a stored
 	// decision returned above creates no second request.
 	var requestID, requestBinding string
-	if r.ConfirmationRequest != nil {
+	if r.ConfirmationRequest != nil && shadow == nil { // a SHADOW decision makes no request: nobody is prompted
 		if requestID, err = w.IDs.ID("cfr"); err != nil || !requestRe.MatchString(requestID) {
 			return Result{}, fmt.Errorf("%w: confirmation request id: %v", ErrRequest, err)
 		}
@@ -380,7 +426,14 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
 	if rec.Sig, err = grants.SignRecordV2(ctx, w.Signer, rec); err != nil {
-		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
+		err = fmt.Errorf("%ssign: %w", errPrefix, err)
+		if w.Outage != nil {
+			err = signoutage.Join(err, w.Outage.Refused(ctx, r.TenantID, signoutage.DecisionRecordSigning))
+		}
+		return Result{}, err
+	}
+	if w.Outage != nil {
+		_ = w.Outage.Recovered(ctx, r.TenantID, signoutage.DecisionRecordSigning) // the port records its own failure; it costs the accuracy of an end time, never a decision
 	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
@@ -407,6 +460,12 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if clarificationID != "" {
 		decisionMade["clarification_id"] = clarificationID // the Record shows the question without the decision table
 	}
+	if writeNeeded != nil { // A2026: the Record event says whether a write was needed and the mode in force; the signed Decision Record carries neither
+		decisionMade["write_needed"] = *writeNeeded
+		if *writeNeeded && mode != "" {
+			decisionMade["mode"] = mode
+		}
+	}
 	if requestID != "" {
 		decisionMade["confirmation_request_id"] = requestID
 	} else if state != "" {
@@ -426,7 +485,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		return Result{}, err
 	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "DECISION_MADE", ObjectRef: decisionID,
-		Payload: decisionMade}); err != nil {
+		Payload: decisionMade, SchemaVersion: "4.16"}); err != nil {
 		return Result{}, fmt.Errorf("%sappend DECISION_MADE: %w", errPrefix, err)
 	}
 	if r.RefusedRequestID != "" {
@@ -535,9 +594,13 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
 		return Result{}, err
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
+	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Shadow: shadow != nil, Unopenable: unopenable}
 	reserved := false
-	for i, s := range r.Steps {
+	steps := r.Steps
+	if shadow != nil {
+		steps = nil // SHADOW: the decision is recorded and no grant is issued, no exposure is reserved and no binding is stored (A2026)
+	}
+	for i, s := range steps {
 		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {
 			// A1130: the room is taken in this transaction, at the first step that carries a reservation and before its grant is issued; a refusal fails the whole decision closed (INV-32).
 			if _, err := w.Reserver.ReserveIn(ctx, tx, exposure.ReserveRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, DecisionID: decisionID,
@@ -550,7 +613,14 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
 		g, err := w.issue(ctx, d, s)
 		if err != nil {
-			return Result{}, fmt.Errorf("%sgrant %d: %w", errPrefix, i, err)
+			err = fmt.Errorf("%sgrant %d: %w", errPrefix, i, err)
+			if w.Outage != nil && errors.Is(err, grants.ErrSign) {
+				err = signoutage.Join(err, w.Outage.Refused(ctx, r.TenantID, signoutage.GrantIssuance))
+			}
+			return Result{}, err
+		}
+		if w.Outage != nil {
+			_ = w.Outage.Recovered(ctx, r.TenantID, signoutage.GrantIssuance) // the port records its own failure; it costs the accuracy of an end time, never a grant
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)`,

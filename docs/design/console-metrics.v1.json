@@ -2662,18 +2662,29 @@
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "a stored verification result",
-          "would_create_it": "REC-05 slice 2"
+          "kind": "table",
+          "name": "record_verification_result",
+          "columns": [
+            "verified_at",
+            "chain_outcome",
+            "events_checked",
+            "anchor_outcome",
+            "anchors_checked",
+            "anchor_findings",
+            "newest_anchor_seq",
+            "newest_anchor_at"
+          ],
+          "evidence": "services/core/migrations/0199_record_verification_result.sql:21",
+          "note": "One append-only row per run of the verifier; the newest by id is the current result (the verifier's clock may jump back). Read by console_health_verification_t() (migration 0240). The result says what was seen at a time; it never says the Record is current: a staleness tolerance is a platform setting with no default and the console decides nothing from it."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "record-verify stores no result (cmd/record-verify/README.md).",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "a value, or `No data` when no result is stored for the tenant",
       "wave": "H1",
       "notes": null,
       "plain": "When the chain was last verified, and the result."
@@ -2692,18 +2703,25 @@
       },
       "sources": [
         {
-          "kind": "other",
-          "text": "the anchor store's objects and the publisher's metric noema_record_anchor_total{kind,result}",
-          "evidence": "services/core/record/anchor/README.md"
+          "kind": "table",
+          "name": "record_verification_result",
+          "columns": [
+            "anchor_outcome",
+            "anchors_checked",
+            "anchor_findings",
+            "newest_anchor_at"
+          ],
+          "evidence": "services/core/migrations/0199_record_verification_result.sql:21",
+          "note": "The anchor half of the same stored result. NOT_CHECKED says that run did not check anchors. What the verifier saw at a time, never that anchoring is running now. The number of findings a later correction voided is a later column (REC-07, migration 0239) and is not read here."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No command runs the publisher (record/anchor/README.md: `no command runs it yet`); SEC-16 (anchoring confirmed running) is unassessed. A1894 makes this a precondition of GOVERNED on a real tenant.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "a value, or `No data` when no result is stored for the tenant",
       "wave": "H1",
       "notes": null,
       "plain": "Last anchor written, and whether the live chain matches every stored anchor."

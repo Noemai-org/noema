@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 )
 
@@ -78,6 +79,9 @@ type Appender struct {
 	// It is called once for each Append that reaches the database, on success and on failure, and never for an event refused before it. It must not block and decides nothing; a panic of it is caught and dropped:
 	// a timing is diagnostic and an Append behaves the same whatever it does. Nil means no observation and no extra read of the clock.
 	Observe func(elapsed time.Duration)
+	// Outage is told when a signing failure refuses an append, and when signing works again (SEC-24, A2133). Optional: nil reports nothing. It must not be the Tracker that appends the summary with this
+	// same Appender: that one is given an Appender with none (record/outage), so that its own retries are not counted as refused work.
+	Outage signoutage.Port
 }
 
 // observe hands one timing to Observe and drops a panic of it: the event is already written, or refused, and a broken diagnostic must not undo either (AGENT-21).
@@ -158,7 +162,14 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	}
 	keyID, sig, signed, err := signer.SignRecordEvent(ctx, body)
 	if err != nil {
-		return Stored{}, fmt.Errorf("%ssign %s: %w", errPrefix, ev.EventType, err)
+		err = fmt.Errorf("%ssign %s: %w", errPrefix, ev.EventType, err)
+		if a.Outage != nil {
+			err = signoutage.Join(err, a.Outage.Refused(ctx, ev.TenantID, signoutage.RecordAppendSigning))
+		}
+		return Stored{}, err
+	}
+	if a.Outage != nil {
+		_ = a.Outage.Recovered(ctx, ev.TenantID, signoutage.RecordAppendSigning) // the port records its own failure: it costs the accuracy of an end time, never this append
 	}
 	if _, err := tx.Exec(ctx, `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17)`,
 		id, seq+1, prev, hash, ev.WrittenBy, ev.EventType, ev.ObjectRef, payloadHash, ev.CorrelationID, at,

@@ -48,8 +48,8 @@ class NoRuleMatched(unittest.TestCase):
     def test_it_is_a_new_type_and_the_last_of_v4(self):
         for version in ("v1", "v2", "v3"):
             self.assertNotIn(TYPE, defs(version)["RecordEventType"]["enum"])
-        self.assertEqual(defs("v4")["RecordEventType"]["enum"][-1], TYPE)
-        self.assertEqual(drift.MINOR_EVENT_TYPES[-1], TYPE)
+        self.assertEqual(defs("v4")["RecordEventType"]["enum"][-2], TYPE)  # the last of 4.14; 4.18 (A2133) appends SIGNING_OUTAGE_RECOVERED after it
+        self.assertEqual(drift.MINOR_EVENT_TYPES[-2], TYPE)
 
     def test_the_table_names_the_minor_and_the_payload(self):  # A1136
         self.assertEqual(TABLE[TYPE], {"schema_version": "4.14", "payload": PAYLOAD})

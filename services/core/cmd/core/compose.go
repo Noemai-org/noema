@@ -185,7 +185,17 @@ func buildAPI(c Components, e Env, clk clock.Clock, ids session.IDs) (http.Handl
 	}
 	routes := apiRoutes(c, ids)
 	all := append(append([]edge.Route(nil), routes...), proposalRoutes(c, ids)...) // the agent routes exist whenever the edge does, and refuse until Mode 2 is composed (A1679)
-	h, err := edge.Load(e.Getenv, e.ReadFile, clk, ids, all)
+	idp, err := buildIDP(e, clk)                                                   // A2029: the enterprise provider's adapter is the session Authenticator when its settings are all given
+	if err != nil {
+		return nil, fmt.Errorf("session configuration: %w", err)
+	}
+	var h http.Handler
+	refusals := edge.WithPrincipalRefusals(principalRefusalSink(c), clk) // A2135: a sign-in for a principal whose id holds a colon is refused, and recorded where Trust's logins exist
+	if idp != nil {
+		h, err = edge.LoadWith(e.Getenv, ids, all, idp, refusals)
+	} else {
+		h, err = edge.Load(e.Getenv, e.ReadFile, clk, ids, all, refusals)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("session configuration: %w", err)
 	}
@@ -270,9 +280,13 @@ func recordLoginsPresent(c Components) bool {
 	return true
 }
 
-// servedTenants is the tenants the session settings name, split as edge.Load splits them. Unset means none are served.
+// servedTenants is the tenants the one source of sessions names, split as edge.Load splits them: NOEMA_SESSION_TENANTS for the synthetic session verifier, NOEMA_IDP_TENANTS for the identity provider
+// (a deployment has one source, so at most one of them is set; the provider's builder refuses both, A2022). Unset means none are served.
 func servedTenants(env Env) []string {
 	v := env.Getenv(edge.EnvTenants)
+	if v == "" {
+		v = env.Getenv(EnvIdpTenants)
+	}
 	if v == "" {
 		return nil
 	}
@@ -443,7 +457,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeLogins)
 			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
-			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, &c); err != nil {
+			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, d.RouteStart, &c); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -552,7 +566,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins, approvalSigner = parts.Logins, parts.Signer
 			if len(parts.Logins) > 0 {
-				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, &c); cerr != nil {
+				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, d.RouteStart, &c); cerr != nil {
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, cerr
 				}
@@ -598,6 +612,8 @@ type composeDeps struct {
 	// StandingStart is the start-up check of A1787 (a real tenant in ASSISTED or GOVERNED and no real standing source stops the core). nil is the real check, checkStandingAtStart; only a test whose pools
 	// cannot answer replaces it.
 	StandingStart standingStartCheck
+	// RouteStart is the start-up check of A2136 (a real tenant and no confirmation route stops the core). nil is the real check, checkConfirmationRouteAtStart; only a test whose pool cannot answer replaces it.
+	RouteStart routeStartCheck
 	// LoadKeys opens Trust's signing keys (trust/custody); LoadVerifier loads what Execution holds of them, the public key directory (SEC-20). Neither is given the other's directory.
 	LoadKeys     KeyLoader
 	LoadVerifier VerifierLoader

@@ -180,7 +180,7 @@ func TestTheServedBodyIsReconstructionV3AndTheSessionsTenantNeverTheOneTheReques
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
-		var got contracts.ReconstructionV3 // the generated type is closed: an unknown member, a missing one or a value outside its enum or pattern is an error
+		var got contracts.ReconstructionV7 // the body with the payloads of the events that have one (A1110); DECISION_MADE has one since minor 4.16 (A2026), and only reconstruction.v7 binds it (A2382): the reader still writes its own envelope version, which a string member does not check; the generated type is closed: an unknown member, a missing one or a value outside its enum or pattern is an error
 		dec := json.NewDecoder(bytes.NewReader(rec.Body.Bytes()))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&got); err != nil {

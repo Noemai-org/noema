@@ -33,6 +33,8 @@ type RecoveryLoop struct {
 	OnError func(tenantID string, err error)
 	// OnWritten receives the tenant and the number of receipts a sweep wrote, when it wrote any: each is an attempt a process died holding.
 	OnWritten func(tenantID string, written int)
+	// OnSettleError receives the tenant and the *SettleError of a pass whose receipts were written but whose summary events were not (SEC-24). Optional: when nil it goes to OnError, as any other failure.
+	OnSettleError func(tenantID string, err error)
 }
 
 // Validate says whether the loop is complete; Run refuses an incomplete one with the same error, and a composition can ask before it starts anything.
@@ -76,7 +78,12 @@ func (l *RecoveryLoop) one(ctx context.Context, tenant string) {
 	if n > 0 {
 		l.OnWritten(tenant, n)
 	}
-	if err != nil {
+	var se *SettleError
+	switch {
+	case err == nil:
+	case errors.As(err, &se) && l.OnSettleError != nil:
+		l.OnSettleError(tenant, err)
+	default:
 		l.OnError(tenant, err)
 	}
 }

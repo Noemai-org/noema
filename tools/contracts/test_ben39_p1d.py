@@ -1001,6 +1001,152 @@ V5_ADDITIVE_MINORS = (
             }
         ]
     }''')),
+    ("4.16", "A2026, A1828", "/description", "text", " Minor 4.16 (A2026, A1828, Interim; TRU-RELEASE-2b; AGENT-15, additive; REQ-TRU-001, REQ-TRU-017): the payload of DECISION_MADE, DecisionMadePayload, which no minor defined (it was written as 3.0, free-form under the payload guard). It names every member the writer has written, closed, and adds two: write_needed (whether the request led to a write, when the evaluation got as far as asking) and mode (the write mode in force for the capability when one was asked about, so a SHADOW decision, which records the decision it would have made and issues no grant, says so). The two members are in the Record event only: decision-record.v1, v2 and v3 are not touched, so a signed decision record verifies as before. No event type is added; the writer writes 4.16, and a DECISION_MADE of 3.0 stays valid."),
+    ("4.16", "A2026, A1828", "/$defs/DecisionMadePayload", "member", json.loads(r'''{
+    "description": "The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.16 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating; a DECISION_MADE written before this minor is 3.0 and has no write_needed. Written by Trust (core-trust) in the decision's own transaction; the decision is the event's own object_ref. decision_id and decision_outcome are always present; the writer also always writes reason_codes and sig_key_id (the key that signed the Decision Record), which a DECISION_MADE stored before SEC-20 does not have, so the definition does not require them (the writer's tests do); policy_id and policy_version are absent for an early decision, which binds no policy (A574); disposition_decision_id names the ESCALATE disposition an action decision links; confirmation_event_id and confirmation_binding_hash name the confirmation an ALLOW spent; confirmation_request_id the request a decision rests on; clarification_id the question of a CLARIFY. write_needed says whether the request led to a write (the pack's rule for the intent). mode is the write mode in force for the capability the decision asked about, after the caps: present only when the decision needed a write and a capability was asked about, never for one that needed none or did not ask (the schema cannot say so; the writer's tests do). In SHADOW the decision is the one Trust would have made: the Record carries it with mode SHADOW and no GRANT_ISSUED follows, no confirmation request is made and nobody is prompted. Neither member is in the signed Decision Record (A2026). No time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+    "type": "object",
+    "properties": {
+        "decision_id": {
+            "description": "The decision (decision-record.v3 decision_id); also the event's object_ref.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "decision_outcome": {
+            "description": "The outcome of the decision. In SHADOW it is the outcome the decision would have had.",
+            "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/DecisionOutcome"
+        },
+        "reason_codes": {
+            "description": "The decision's reasons, as the Decision Record states them (decision-record.v3 reason_codes), each once; empty when the decision states none.",
+            "type": "array",
+            "items": {
+                "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
+                "oneOf": [
+                    {
+                        "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                    },
+                    {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+                    }
+                ]
+            },
+            "uniqueItems": true
+        },
+        "sig_key_id": {
+            "description": "The ID of the key that signed the Decision Record (SEC-20): Trust's Ed25519 key, trust.ed25519.<N> (SoT §47.4).",
+            "type": "string",
+            "pattern": "^trust\\.ed25519\\.[1-9][0-9]{0,5}$"
+        },
+        "policy_id": {
+            "description": "The policy the decision binds; absent for an early decision (A574).",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "policy_version": {
+            "description": "The policy version the decision binds, \"<policy_id>@<version>\" (decision-record.v3 policy_version); absent for an early decision (A574).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "disposition_decision_id": {
+            "description": "The ESCALATE disposition an action decision links (A503).",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "confirmation_event_id": {
+            "description": "The confirmation an ALLOW spent.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationEventId"
+        },
+        "confirmation_binding_hash": {
+            "description": "The binding the spent confirmation was given for (SoT 43.2a).",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "clarification_id": {
+            "description": "The question of a CLARIFY.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ClarificationId"
+        },
+        "confirmation_request_id": {
+            "description": "The confirmation request the decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined, a CONFIRM's was created.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+        },
+        "write_needed": {
+            "description": "Whether the request led to a write (the pack's write rule for the intent, T3). A read, an explanation or a refusal of one has false. Absent for an early decision, which was reached before T3 asked: unknown, never false.",
+            "type": "boolean"
+        },
+        "mode": {
+            "description": "The write mode in force for the capability the decision asked about, after the caps (mode-config.v1 WriteMode). Present only when write_needed is true and a capability was asked about.",
+            "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/WriteMode"
+        }
+    },
+    "required": [
+        "decision_id",
+        "decision_outcome"
+    ],
+    "additionalProperties": false
+}''')),
+    ("4.17", "A2135, A1828", "/description", "text", ' Minor 4.17 (A2135, Interim; TRU-RELEASE-2c; AGENT-15, additive; REQ-SEC-001, REQ-AUD-001): the SecurityKind PRINCIPAL_REFUSED, appended to the end of the kinds. A verified sign-in for a principal whose id holds a colon (or is otherwise a form the Record cannot carry as an actor) is refused and recorded: the event is written by Trust, its object is the session reference, its actor is the emitter itself (no person can be named, the id cannot be an actor), and its payload is the reason and a digest of the id and never the id. No event type is added and no payload definition changes. record-event.v3 has not the kind, so an event that carries it is written at 4.17 or later.'),
+    ("4.17", "A2135, A1828", "/$defs/SecurityKind/enum", "item", "PRINCIPAL_REFUSED"),
+    ("4.18", "A2133, A1828", "/description", "text", " Minor 4.18 (A2133, A2139, A2141, A2018, Interim; SEC-24; AGENT-15, additive; REQ-AUD-001, REQ-SEC-001): a new event type, SIGNING_OUTAGE_RECOVERED, the last of RecordEventType, with its payload SigningOutageRecoveredPayload. After a signing outage, one summary event gives its start, its end and what was refused, by class and count (A2133). The type is not in record-event.v3, so no v3 event changes; no event of the type existed before, so no stored event is invalidated. record-event.v5 carries the same type and definitions byte for byte (A1062)."),
+    ("4.18", "A2133, A1828", "/$defs/RecordEventType/enum", "item", "SIGNING_OUTAGE_RECOVERED"),
+    ("4.18", "A2133, A1828", "/$defs/SigningOutageRecoveredPayload", "member", json.loads(r'''{
+    "description": "The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.18 of record-event.v4 (AGENT-15). A signing outage is a signing failure that refused work of this tenant, followed by a signing success; there is no debounce and no threshold. Written after recovery, by the emitter whose signing returned, as the sweeper settles: one event for each outage, and none for an outage that refused nothing. outage_id is the outage and the event's own object_ref. started_at is the first refusal; ended_at is the first success after it, or the time the summary itself was signed when no earlier success was seen, and ended_at is not before started_at (the writer and the database refuse an end before a start; the schema cannot say it). refused counts the work that was refused, by class, for classes the core has and no other. The event carries no provider text, no key, no key ID, no principal, no capability and no case (AGENT-09, AGENT-13).",
+    "type": "object",
+    "properties": {
+        "outage_id": {
+            "description": "The outage, the event's own object_ref.",
+            "$ref": "#/$defs/SigningOutageId"
+        },
+        "started_at": {
+            "description": "The time of the first signing failure that refused work of this tenant in the outage.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "ended_at": {
+            "description": "The time signing worked again: the first success after started_at.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "refused": {
+            "description": "What was refused in the outage, by class, only for classes with at least one.",
+            "$ref": "#/$defs/SigningRefusedCounts"
+        }
+    },
+    "required": [
+        "outage_id",
+        "started_at",
+        "ended_at",
+        "refused"
+    ],
+    "additionalProperties": false
+}''')),
+    ("4.18", "A2133, A1828", "/$defs/SigningOutageId", "member", json.loads(r'''{
+    "description": "The identifier of a signing outage: sgo_ and a ULID body (PERD 32.3; [REC]: PERD names no prefix for it). One outage has one identifier, opaque to every reader.",
+    "type": "string",
+    "pattern": "^sgo_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+}''')),
+    ("4.18", "A2133, A1828", "/$defs/SigningRefusedCounts", "member", json.loads(r'''{
+    "description": "A closed map from the classes of work that signing refused to how many were refused: GRANT_ISSUANCE, DECISION_RECORD_SIGNING, RECEIPT_SIGNING and RECORD_APPEND_SIGNING (the classes the core has; a new class is a new minor). A class with none is absent, and at least one class is present: an outage that refused nothing has no event.",
+    "type": "object",
+    "properties": {
+        "GRANT_ISSUANCE": {
+            "description": "Grants Trust could not sign, each a write that was not authorised: the step failed and nothing was sent.",
+            "type": "integer",
+            "minimum": 1
+        },
+        "DECISION_RECORD_SIGNING": {
+            "description": "Decision Records Trust could not sign: the decision was not made.",
+            "type": "integer",
+            "minimum": 1
+        },
+        "RECEIPT_SIGNING": {
+            "description": "Execution Receipts that could not be signed, before a write was sent (the work was refused) or after it (the attempt stayed open and the sweeper recorded OUTCOME_UNKNOWN once signing returned, A2018).",
+            "type": "integer",
+            "minimum": 1
+        },
+        "RECORD_APPEND_SIGNING": {
+            "description": "Record events that could not be signed, so that the transaction that carried them failed and its action did not happen (the Record comes first, PERD 32.4).",
+            "type": "integer",
+            "minimum": 1
+        }
+    },
+    "required": [],
+    "minProperties": 1,
+    "additionalProperties": false
+}''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}

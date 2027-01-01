@@ -3,12 +3,14 @@
 # Restricted YAML: one flow mapping per line, so it can be read without a YAML library.
 # FROZEN is not an investigation state: it is a target-level flag (PERD §22.3, REQ-RES-002).
 # A new turn after COMPLETED or REJECTED starts a new linked investigation; that is not a transition of this one.
+# SHADOWED (A2137, TRU-RELEASE-2c, Interim): the end of a SHADOW case. Trust recorded the decision it would have made and nothing acts on it; nothing is sent and no customer message is made. It is entered from EVALUATING
+# only and nothing leaves it. It is not in the PERD text yet; test_transitions.py names it as the one ruled addition.
 # EXPLAINING_BLOCKED (Founder decision E4 of 7 Nov 2026, closing OD-P-60; PERD v1.21 §28.2) exits through a new DECISION_MADE (ESCALATE), then ESCALATING,
 # under a new Decision Grant. It never returns to EXPLAINING and never reaches ESCALATING without that decision; the guard that checks the new decision and
 # the new grant lives in code, not here (INV-03, AGENT-08).
 version: 1
 source: "PERD §28.2"
-states: [RECEIVED, INTERPRETING, REJECTED_AT_GATE, AWAITING_CLARIFICATION, EVALUATING, AWAITING_CONFIRMATION, WAITING, PLANNED, EXECUTING, AWAITING_VERIFICATION, AWAITING_EXTERNAL_OUTCOME, RECOVERING, BLOCKED_UNKNOWN, ESCALATING, EXPLAINING, EXPLAINING_BLOCKED, COMPLETED, ESCALATED, REJECTED, DORMANT, EXPIRED]
+states: [RECEIVED, INTERPRETING, REJECTED_AT_GATE, AWAITING_CLARIFICATION, EVALUATING, AWAITING_CONFIRMATION, WAITING, PLANNED, EXECUTING, AWAITING_VERIFICATION, AWAITING_EXTERNAL_OUTCOME, RECOVERING, BLOCKED_UNKNOWN, ESCALATING, EXPLAINING, EXPLAINING_BLOCKED, COMPLETED, ESCALATED, REJECTED, DORMANT, EXPIRED, SHADOWED]
 transitions:
   - {from: RECEIVED, to: INTERPRETING, on: "input accepted and deduplicated"}
   - {from: INTERPRETING, to: AWAITING_CLARIFICATION, on: "an intent-level clarify via Trust"}
@@ -54,3 +56,4 @@ transitions:
   - {from: ESCALATED, to: AWAITING_EXTERNAL_OUTCOME, on: "a watch exists"}
   - {from: DORMANT, to: INTERPRETING, on: "resume, with re-reads"}
   - {from: DORMANT, to: EXPIRED, on: "72 hours without a resume"}
+  - {from: EVALUATING, to: SHADOWED, on: "a SHADOW case: the decision it would have made is recorded and nothing acts on it (A2137)"}

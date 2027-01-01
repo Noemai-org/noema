@@ -54,5 +54,12 @@
   "age_negative.json": "minimum",
   "list_version_bad.json": "pattern",
   "kill_switch_extra.json": "additionalProperties",
-  "schema_version_wrong.json": "enum"
+  "schema_version_wrong.json": "enum",
+  "record_shown_without_time.json": "type",
+  "record_no_data_with_chain.json": "type",
+  "anchoring_shown_without_counts.json": "type",
+  "anchoring_no_data_with_findings.json": "type",
+  "chain_word_not_in_list.json": "enum",
+  "record_negative_events.json": "minimum",
+  "anchoring_source_none.json": "const"
 }

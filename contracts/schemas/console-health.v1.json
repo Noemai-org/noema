@@ -154,7 +154,7 @@
       "additionalProperties": false
     },
     "RecordVerificationSection": {
-      "description": "When the Record's chain was last verified and the result. Nothing stores a verification result yet: NO_SOURCE.",
+      "description": "When the Record's chain was last verified and what that run found, from the newest stored verification result of the tenant. The result says what was seen at a time; it never says the Record is current. No stored result: NO_DATA, never a zero.",
       "type": "object",
       "properties": {
         "metric_id": {
@@ -168,14 +168,66 @@
           "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
         },
         "status": {
-          "const": "NO_SOURCE"
+          "type": "string",
+          "enum": [
+            "SHOWN",
+            "NO_DATA"
+          ]
         },
         "source": {
-          "const": "NONE"
+          "const": "STORED_RECORDS"
         },
         "text": {
           "description": "What is missing, in words.",
           "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "verified_at": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Age"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chain": {
+          "oneOf": [
+            {
+              "description": "What the chain check of the stored result found: OK, BREAK or ERROR (the check could not finish). The words are in text.",
+              "type": "string",
+              "enum": [
+                "OK",
+                "BREAK",
+                "ERROR"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "events_checked": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -184,12 +236,67 @@
         "definition",
         "status",
         "source",
-        "text"
+        "text",
+        "verified_at",
+        "age",
+        "chain",
+        "events_checked"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "SHOWN"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verified_at": {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+              },
+              "age": {
+                "$ref": "#/$defs/Age"
+              },
+              "chain": {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "BREAK",
+                  "ERROR"
+                ]
+              },
+              "events_checked": {
+                "type": "integer"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "verified_at": {
+                "type": "null"
+              },
+              "age": {
+                "type": "null"
+              },
+              "chain": {
+                "type": "null"
+              },
+              "events_checked": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "AnchoringSection": {
-      "description": "The last anchor written and whether the chain matches every stored anchor. Nothing runs the anchoring yet: NO_SOURCE.",
+      "description": "What the newest stored verification result found of the Record's anchors: how many it read, how many findings, and the stamp of the newest anchor that matched the live chain (null when none matched). No stored result: NO_DATA, never a zero.",
       "type": "object",
       "properties": {
         "metric_id": {
@@ -203,14 +310,70 @@
           "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
         },
         "status": {
-          "const": "NO_SOURCE"
+          "type": "string",
+          "enum": [
+            "SHOWN",
+            "NO_DATA"
+          ]
         },
         "source": {
-          "const": "NONE"
+          "const": "STORED_RECORDS"
         },
         "text": {
           "description": "What is missing, in words.",
           "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "anchor": {
+          "oneOf": [
+            {
+              "description": "What the anchor check of the stored result found. NOT_CHECKED: that run did not check anchors. The words are in text.",
+              "type": "string",
+              "enum": [
+                "OK",
+                "NO_ANCHORS",
+                "FINDINGS",
+                "NOT_CHECKED",
+                "ERROR"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anchors_read": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "findings": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "newest_matched_at": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -219,9 +382,63 @@
         "definition",
         "status",
         "source",
-        "text"
+        "text",
+        "anchor",
+        "anchors_read",
+        "findings",
+        "newest_matched_at"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "SHOWN"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "anchor": {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "NO_ANCHORS",
+                  "FINDINGS",
+                  "NOT_CHECKED",
+                  "ERROR"
+                ]
+              },
+              "anchors_read": {
+                "type": "integer"
+              },
+              "findings": {
+                "type": "integer"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "anchor": {
+                "type": "null"
+              },
+              "anchors_read": {
+                "type": "null"
+              },
+              "findings": {
+                "type": "null"
+              },
+              "newest_matched_at": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "AlertsSection": {
       "description": "Open alerts. No alert is stored yet: NO_SOURCE.",

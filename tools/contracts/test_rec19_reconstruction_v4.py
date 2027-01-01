@@ -41,7 +41,13 @@ BOUND = {
     "SLA_EVALUATED": "SlaEvaluatedPayload",  # minor 4.12 (A1862, A1887)
     "PLAN_CREATED": "PlanCreatedPayload", "CONFIRMATION_RECEIVED": "ConfirmationReceivedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedServedPayload",  # minor 4.14 (A1956, TRU-15, A1957); the union of its two forms at 4.15 (A2157)
 }
+# v4's bytes are pinned (test_ben39_p11, AGENT-15): the payloads that record-event minors 4.16 (A2026) and 4.18 (A2133) added are bound by reconstruction.v7 only (TRU-RELEASE-2b, A2382).
+V7_ONLY = {"DECISION_MADE": "DecisionMadePayload", "SIGNING_OUTAGE_RECOVERED": "SigningOutageRecoveredPayload"}
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
+
+
+def v7_errors(doc, definition=None):
+    return list(validator_for("reconstruction.v7", SCHEMAS, REGISTRY, definition).iter_errors(doc))
 
 
 def v4_errors(doc, definition=None):
@@ -166,9 +172,13 @@ class ReconstructionV4(unittest.TestCase):
     def test_the_golden_payloads_of_the_view_validate_and_cover_every_event_type(self):
         golden = json.loads(GOLDEN.read_text())
         self.assertEqual(list(golden), ["payloads"])
-        self.assertEqual({p["event_type"] for p in golden["payloads"]}, set(BOUND) - {"POLICY_EVALUATED"})  # the view serves v5, which names no POLICY_EVALUATED payload (REQ-UI-001; the Founder's ruling of 27 Dec 2026)
+        self.assertEqual({p["event_type"] for p in golden["payloads"]}, (set(BOUND) - {"POLICY_EVALUATED"}) | set(V7_ONLY))  # the view serves v5, which names no POLICY_EVALUATED payload (REQ-UI-001; the Founder's ruling of 27 Dec 2026)
         for p in golden["payloads"]:
-            self.assertEqual(v4_errors(p, "PayloadEntry"), [], p["event_type"])
+            check = v7_errors if p["event_type"] in V7_ONLY else v4_errors
+            self.assertEqual(check(p, "PayloadEntry"), [], p["event_type"])
+        for event_type in V7_ONLY:
+            (p,) = [x for x in golden["payloads"] if x["event_type"] == event_type]
+            self.assertNotEqual(v4_errors(p, "PayloadEntry"), [], f"{event_type} is bound by v7 only: v4 is not edited")
         for forbidden in ("nonce", "logical_action", "receipt_signature", "triggers", "\"sig\"", "\"query\"", "\"items\""):
             self.assertNotIn(forbidden, GOLDEN.read_text(), forbidden)
 

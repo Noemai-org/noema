@@ -61,6 +61,27 @@ func (w *world) failover(t *testing.T, tenant, corr string) {
 	}
 }
 
+// verification plants one stored result of the verifier for the tenant, the way the verifier's own writer would (an insert of one row; the table is append-only, so the newest by id is the one the page reads).
+// It reports false for a state it does not know.
+func (w *world) verification(t *testing.T, tenant, state string) bool {
+	t.Helper()
+	var q string
+	switch state {
+	case "clean":
+		q = `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at)
+			VALUES ($1, now() - interval '1 hour', 'OK', 42, 'OK', 2, 0, 5, now() - interval '3 hours')`
+	case "break":
+		q = `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings)
+			VALUES ($1, now() - interval '5 minutes', 'BREAK', 9, 'FINDINGS', 1, 1)`
+	default:
+		return false
+	}
+	if _, err := w.admin.Exec(context.Background(), q, tenant); err != nil {
+		t.Fatal(err)
+	}
+	return true
+}
+
 // acknowledge plants one ACKNOWLEDGED receipt of the tenant at a time. The signature check of the receipt table is off for this one statement and on again after it.
 func (w *world) acknowledge(t *testing.T, tenant, id, at string) {
 	t.Helper()
@@ -92,6 +113,7 @@ func (w *world) acknowledge(t *testing.T, tenant, id, at string) {
 //	POST /health-seed?what=connector&state=qualified|expired   one qualification record of its own connector (label bench-c<k>, command demo.cap.h<k>)
 //	POST /health-seed?what=failover                              one signed PROVIDER_FAILOVER of the tenant
 //	POST /health-seed?what=acknowledged                          one acknowledged receipt at the harness's clock
+//	POST /health-seed?what=verification&state=clean|break       one stored verification result of the tenant: clean is 42 events, no break, two anchors that match; break is a break and one anchor finding
 func healthControl(mux *http.ServeMux, t *testing.T, w *world) {
 	var mu sync.Mutex
 	n := 0
@@ -115,6 +137,11 @@ func healthControl(mux *http.ServeMux, t *testing.T, w *world) {
 			w.failover(t, "ten_aa", "corr_hb"+strconv.Itoa(k))
 		case "acknowledged":
 			w.acknowledge(t, "ten_aa", "rcp_hb"+strconv.Itoa(k), clock.System{}.Now().UTC().Format("2006-01-02T15:04:05Z"))
+		case "verification":
+			if !w.verification(t, "ten_aa", q.Get("state")) {
+				http.Error(rw, "no", http.StatusBadRequest)
+				return
+			}
 		default:
 			http.Error(rw, "no", http.StatusBadRequest)
 			return
