@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -86,6 +87,10 @@ func TestA2411ASecuritySignalIsRecordedAsADecisionRecordV5(t *testing.T) {
 			}
 			if _, grants, _ := w.rows(t); grants != 0 {
 				t.Errorf("%s: %d grants", c.name, grants)
+			}
+			// The proof is readable: the reconstruction of the correlation is served, not refused as unprojectable.
+			if _, err := reconstruct.BuildWith(recCtx(t), w.reader, recTenant, "corr_ABC123", reconstruct.Options{Payloads: true}); err != nil {
+				t.Errorf("%s, switch %v: the reconstruction of the correlation is not served: %v", c.name, switchOn, err)
 			}
 		}
 	}
