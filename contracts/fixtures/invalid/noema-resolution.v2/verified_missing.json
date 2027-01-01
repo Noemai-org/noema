@@ -1,0 +1,16 @@
+{
+  "type": "noema.resolution",
+  "schema_version": "2.0",
+  "correlation_id": "corr_01J9X3",
+  "investigation_id": "inv_01J9X3",
+  "disposition": "ESCALATED",
+  "verdicts": [
+    {
+      "outcome": "fin.outcome.exception.scenario_opened",
+      "verdict": "ACHIEVED"
+    }
+  ],
+  "scenario_ref": "CMP-2026-00001",
+  "owner_group": "PAYMENTS_OPERATIONS",
+  "end_user_message": "I've opened a scenario with the payments team. Please don't send the money again yet."
+}

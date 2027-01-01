@@ -1,0 +1,12 @@
+{
+  "metric_id": "ana.speed.approval_wait",
+  "name": "Approval wait",
+  "status": "NO_DATA",
+  "median_seconds": null,
+  "p95_seconds": null,
+  "sample": null,
+  "still_open": null,
+  "text": "No data",
+  "why": null,
+  "clock_note": null
+}

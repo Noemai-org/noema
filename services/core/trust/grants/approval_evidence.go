@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -30,7 +31,7 @@ func (e ApprovalEvidence) canonical(keyID string) ([]byte, error) {
 
 // SignApprovalEvidence signs e under the signer's key: Ed25519 over crypto.ConfirmationApprovalLabel, a 0x00 byte and the JCS form of e with the key ID. The signer must be Trust's (Ed25519, a
 // trust.ed25519.<N> key ID). A signer that fails gives no signature (fail closed).
-func SignApprovalEvidence(s Signer, e ApprovalEvidence) (contracts.CommonV1Sig, error) {
+func SignApprovalEvidence(ctx context.Context, s Signer, e ApprovalEvidence) (contracts.CommonV1Sig, error) {
 	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
 		return contracts.CommonV1Sig{}, errors.New("grants: approval evidence is signed by Trust's Ed25519 signer")
 	}
@@ -39,7 +40,7 @@ func SignApprovalEvidence(s Signer, e ApprovalEvidence) (contracts.CommonV1Sig, 
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: canonical approval evidence: %w", err)
 	}
-	sig, err := s.Sign(crypto.SigningMessage(crypto.ConfirmationApprovalLabel, canon))
+	sig, err := s.Sign(ctx, crypto.SigningMessage(crypto.ConfirmationApprovalLabel, canon))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign approval evidence: %w", err)
 	}
