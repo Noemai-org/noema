@@ -27,6 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/held/decidestore"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/trust/held"
 	"github.com/Noemai-org/noema/services/core/trust/held/heldstore"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
@@ -47,7 +48,7 @@ type heldRoute struct {
 
 func (w *world) heldRoute(t *testing.T, ver *operator.Verifier) *heldRoute {
 	t.Helper()
-	return &heldRoute{verifier: ver, logins: msLogins{"ten_aa": w.adminLogin(t, "ten_aa")}, store: &decidestore.Store{Appender: w.appender(t), Clock: clock.System{}, ReasonMax: heldReasonMax}, clock: clock.System{}}
+	return &heldRoute{verifier: ver, logins: msLogins{"ten_aa": w.adminLogin(t, "ten_aa")}, store: &decidestore.Store{Appender: w.appender(t), Clock: clock.System{}, ReasonMax: heldReasonMax, Mask: redaction.New().MaskIdentifiers}, clock: clock.System{}}
 }
 
 func (h *heldRoute) Decide(ctx context.Context, tenantID, bearerToken string, d opslistener.HeldDecision) (opslistener.HeldDecided, error) {
@@ -255,8 +256,10 @@ func TestAnOperatorOverridesAHeldActionThroughTheWholePathAndTheRecordHoldsExact
 	if err := e.w.admin.QueryRow(context.Background(), `SELECT actor, payload::text FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'HOLD_DECISION_RECORDED'`).Scan(&actor, &payload); err != nil || actor != "operator:usr_holdr1" {
 		t.Errorf("the Record names %q (%v): the person is the token's", actor, err)
 	}
-	if strings.Contains(payload, "identity record") {
-		t.Errorf("the operator's words are in the Record: %s", payload)
+	// O9 (31 Dec 2026): the Record carries the operator's words masked (these have no digits, so as typed) beside the hash of the words as typed, so the Record alone proves who gave what reason
+	sum := sha256.Sum256([]byte(words))
+	if !strings.Contains(payload, `"reason_masked": "`+words+`"`) || !strings.Contains(payload, "sha256:"+hex.EncodeToString(sum[:])) {
+		t.Errorf("the Record lacks the masked words or the hash of the typed ones: %s", payload)
 	}
 	if err := e.w.admin.QueryRow(context.Background(), `SELECT reason FROM held_decision WHERE tenant_id = 'ten_aa'`).Scan(&reason); err != nil || reason != words {
 		t.Errorf("the decision row holds %q (%v)", reason, err)
