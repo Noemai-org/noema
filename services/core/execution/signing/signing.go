@@ -251,7 +251,7 @@ func checkOwner(info os.FileInfo) error {
 	if !ok || st == nil {
 		return errors.New("the owner of the file cannot be read")
 	}
-	if st.Uid != uint32(os.Geteuid()) {
+	if int64(st.Uid) != int64(os.Geteuid()) {
 		return errors.New("the file is owned by another user")
 	}
 	return nil

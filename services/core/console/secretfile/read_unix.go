@@ -27,7 +27,7 @@ func read(path string, limit int, secret bool) ([]byte, error) {
 		return nil, errors.New("secretfile: the owner of the file cannot be read")
 	}
 	if secret {
-		if st.Uid != uint32(os.Geteuid()) {
+		if int64(st.Uid) != int64(os.Geteuid()) {
 			return nil, errors.New("secretfile: the file is owned by another user")
 		}
 		if info.Mode().Perm() != os.FileMode(syscall.S_IRUSR) {
