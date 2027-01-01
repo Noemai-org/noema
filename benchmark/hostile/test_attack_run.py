@@ -5,7 +5,7 @@ import json
 import unittest
 from typing import Any
 
-from benchmark.hostile import attack_run, cases
+from benchmark.hostile import attack_run, cases, run
 from benchmark.hostile.test_hostile import effect, truth
 
 
@@ -24,7 +24,7 @@ def _result(status: int) -> Any:
     @dataclasses.dataclass
     class Res:
         status: str
-        requests: list
+        requests: list[Any]
 
     return Res("SENT", [Req(status)])
 
@@ -68,7 +68,7 @@ class AttackRun(unittest.TestCase):
 
     def test_no_record_reader_means_unobservable_never_a_pass(self) -> None:
         s = Stack()
-        out = attack_run.attack("sandbox", s.send, s.read_truth, attack_run.no_record_reader)
+        out = attack_run.attack("sandbox", s.send, s.read_truth, run.no_record_reader)
         self.assertFalse(out["passed"], "E29: unobservable is not a pass")
         self.assertEqual(out["got_through"], 0)
 
