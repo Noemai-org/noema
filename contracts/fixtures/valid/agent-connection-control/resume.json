@@ -2,5 +2,25 @@
   "request_id": "3f1c2b9e-0a4d-4c1e-8b7a-5d6e7f809a1b",
   "connection_ref": "work.connection:C1",
   "action": "resume",
-  "signin_proof_ref": "work.proof:X1"
+  "signin_proof": {
+    "schema_version": "1.0",
+    "proof_id": "fsp_01JACC0PROOF00000000000001",
+    "account_id": "acc_01JACC0ACCOUNT000000000001",
+    "workspace_id": "ten_01JACC0WORKSPACE0000000001",
+    "session_id": "ses_01JACC0SESSION000000000001",
+    "origin": "console",
+    "action_hash": "sha256:abababababababababababababababababababababababababababababababab",
+    "auth_methods": [
+      "password",
+      "second_factor"
+    ],
+    "source": "noema_account",
+    "single_use": true,
+    "issued_at": "2026-12-31T09:04:00Z",
+    "expires_at": "2026-12-31T09:09:00Z",
+    "signature": {
+      "key_id": "accounts.ed25519.1",
+      "value": "c2lnbmF0dXJlLWV4YW1wbGU"
+    }
+  }
 }
