@@ -1,4 +1,4 @@
--- 0233 (the number is taken at merge, in merge order, A2249; it was a placeholder 0105): the fixed-size signing form of an execution receipt, checked in the database (SEC-24, ruling A2130; A2016, A2014; REQ-SEC-005, REQ-AUD-006,
+-- 0245 (the number is taken at merge, in merge order, A2249 and A2237; it was a placeholder 0105, then 0233, which main's 0233_console_health took): the fixed-size signing form of an execution receipt, checked in the database (SEC-24, ruling A2130; A2016, A2014; REQ-SEC-005, REQ-AUD-006,
 -- REQ-EXE-004; INV-04, INV-27; AGENT-15; DEC-2026-11-01 D6, D13). Forward-only: 0013 is not edited.
 --
 -- A managed key service signs a message of a limited size, and a receipt's contract can exceed it, so execution-receipt.v2 (contracts/schemas) is signed over a fixed-size message: the label
