@@ -269,18 +269,30 @@ func (b body) section(kind string) []struct {
 }
 
 // checkCitations: every item and timeline line cites an event of the body, and every event is in the timeline, in
-// chain order (REQ-AUD-003: each element cites its record_event_id; built only from Record events).
+// chain order (REQ-AUD-003: each element cites its record_event_id; built only from Record events), except POLICY_EVALUATED: its payload holds core
+// reason codes, so the reader leaves it out of the timeline (EXP-01, A2382; reconstruction.v5 and v6 refuse such an entry).
 func checkCitations(t *testing.T, b body, want []chain.Stored) {
 	t.Helper()
-	if len(b.Events) != len(want) || len(b.Timeline) != len(want) {
-		t.Fatalf("%d events and %d timeline lines, want %d of each", len(b.Events), len(b.Timeline), len(want))
+	var onTimeline []chain.Stored
+	for i, w := range want {
+		if i < len(b.Events) && b.Events[i].EventType != "POLICY_EVALUATED" {
+			onTimeline = append(onTimeline, w)
+		}
+	}
+	if len(b.Events) != len(want) || len(b.Timeline) != len(onTimeline) {
+		t.Fatalf("%d events and %d timeline lines, want %d events and %d timeline lines", len(b.Events), len(b.Timeline), len(want), len(onTimeline))
 	}
 	in := map[string]bool{}
 	for i, e := range b.Events {
-		if e.EventID != want[i].EventID || b.Timeline[i].RecordEventID != want[i].EventID {
-			t.Fatalf("event %d is %s (timeline %s), want %s in chain order", i, e.EventID, b.Timeline[i].RecordEventID, want[i].EventID)
+		if e.EventID != want[i].EventID {
+			t.Fatalf("event %d is %s, want %s in chain order", i, e.EventID, want[i].EventID)
 		}
 		in[e.EventID] = true
+	}
+	for i, l := range b.Timeline {
+		if l.RecordEventID != onTimeline[i].EventID {
+			t.Fatalf("timeline line %d is %s, want %s in chain order", i, l.RecordEventID, onTimeline[i].EventID)
+		}
 	}
 	kinds := []string{"WHO", "REQUEST", "AMBIGUITY", "RESOLUTION", "OBSERVED_STATE", "POLICY", "AUTHORITY", "DECISION", "ACTION",
 		"DOWNSTREAM_RESULT", "VERIFICATION", "EXPLANATION"}

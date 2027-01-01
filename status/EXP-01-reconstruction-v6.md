@@ -55,3 +55,6 @@ Red commit `d8bea3caf`: the Go test passes (it pins the reader's current output)
 
 ## Pre-work for the next agent
 - The UI's own parser is `parseReconstructionV3`, which has no version pattern; it takes the major 6 body as before. A v6 parser for the UI is not built here.
+
+## Follow-up 2027-01-01 (database tests read here)
+- A local PostgreSQL 16 (the container's own) now runs on 127.0.0.1:55501, so the reader's database tests ran. They found four tests that still said the timeline holds a line for every event (`checkCitations`): they now expect every event except POLICY_EVALUATED, in chain order, and compare each line's event. `go test ./record/reconstruct` passes in full (20 s), so the five moved goldens are proved against the reader's own output, not by the script alone.
