@@ -18,11 +18,12 @@ const test = base.extend({ page: async ({ page }, use) => {
   }
 } });
 
-test("REQ-UI-004: synthetic scorecard shows Tier 0 before families with the exact bound", async ({ page }) => {
+test("REQ-UI-004: synthetic scorecard shows Tier 0 before families with the exact bound rounded up to three places", async ({ page }) => {
   await page.setContent(`<!doctype html><html lang="en"><head><title>Synthetic scorecard</title></head><body><main>${renderToStaticMarkup(createElement(ScorecardInspector, { scorecard: fixture }))}</main></body></html>`);
   await expect(page.getByRole("heading", { name: "Tier 0" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "By family" })).toBeVisible();
-  await expect(page.getByText(String(fixture.tier0.gates[0].rate.exact_upper95), { exact: false }).first()).toBeVisible();
+  // 0.776394 is shown as 0.777: rounded up so that no run of five digits is printed and the bound is never understated (ui/test/scorecard-inspector.test.mjs).
+  await expect(page.getByText("0.777", { exact: false }).first()).toBeVisible();
   const order = await page.getByRole("heading").allTextContents();
   expect(order.indexOf("Tier 0")).toBeLessThan(order.indexOf("By family"));
   await assertAccessible(page);
