@@ -149,6 +149,18 @@ func (o *obsMetrics) trust(t orchestrator.Trust) orchestrator.Trust {
 	return w
 }
 
+// failureDeciderOf is Trust's face for a failed evaluation (A2315), also behind the timing: it is not one of the stages that are timed. Nil when Trust has none.
+func failureDeciderOf(t orchestrator.Trust) orchestrator.FailureDecider {
+	switch x := t.(type) {
+	case timedTrustBound:
+		return failureDeciderOf(x.inner)
+	case timedTrust:
+		return failureDeciderOf(x.inner)
+	}
+	f, _ := t.(orchestrator.FailureDecider)
+	return f
+}
+
 // timedInterpreter times the Interpreter port: the text to a validated intent (the model service call, the schema gate and the Record writes of the turn).
 type timedInterpreter struct {
 	inner orchestrator.Interpreter

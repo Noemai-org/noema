@@ -46,5 +46,9 @@
   "1945": {
     "ruling": "A2309",
     "reason": "EXE-16 retires mock-case; the pull request edits test files and test data under the core (adapters, cmd/core, execution, orchestrator, outcome, platform, trust) that held case-system fixtures, and adapters/ is counted as a connector (A1169); this pull request only, not a precedent"
+  },
+  "2004": {
+    "ruling": "the Architect's order of 30 Dec 2026 (number assigned by the Steward)",
+    "reason": "PCK-07 carries the integration contract v3, the generic ports package, the banking read model moved from the core's adapters directory to adapters/finread, the candidates reader and the write-route gate to main together; the connector files and the core ports they implement depend on each other, and the check counts services/core/adapters as a connector (A1169); this pull request only, not a precedent"
   }
 }

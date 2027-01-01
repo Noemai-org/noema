@@ -75,6 +75,8 @@ type Components struct {
 	packRoutes *packRouter
 	heldSlots  *heldSlots // Trust's view of the effect slots, plugged when the Execution side exists (EXE-05)
 	packFacts  map[string]intakeadapters.FactSource
+	// ownCapability is the node's own write as Trust reads it for each tenant (A1390), for Mode 2's builder (A2250). Nil when Trust is not wired: none is answered.
+	ownCapability ownCapabilityOf
 	// PolicyDocuments are the policy versions of the loaded packs, for the control references the reconstruction shows beside an applied rule (PCK-06, A1958). Not a component; nil without a pack.
 	PolicyDocuments []reconstruct.PolicyDocument
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
@@ -114,6 +116,9 @@ type Components struct {
 	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
 	// component; empty when all four are given.
 	OutcomeWatchUnbuilt []string
+	// Proposals is the Mode 2 agent API (POST /v1/proposals, GET /v1/proposals/{proposal_id}; BEN-39 P6, A1679), its own agent authentication included. The two
+	// routes are always mounted with the edge; without it they refuse every request (Mode 2 off, A1499). Not a readiness component: Mode 2 is off by default.
+	Proposals http.Handler
 	// ConfirmationsUnbuilt names the key settings the confirmation route is missing (A2276): /readyz names each after "confirmation route" as "confirmation route: NAME missing" (fixed text, no value).
 	// Not a component.
 	ConfirmationsUnbuilt []string
@@ -182,7 +187,8 @@ func buildAPI(c Components, e Env, clk clock.Clock, ids session.IDs) (http.Handl
 		return nil, errors.New("the confirmation route is configured without a logger: its refusals would not be logged (A341, AGENT-13)")
 	}
 	routes := apiRoutes(c, ids)
-	idp, err := buildIDP(e, clk) // A2029: the enterprise provider's adapter is the session Authenticator when its settings are all given
+	routes = append(append([]edge.Route(nil), routes...), proposalRoutes(c, ids)...) // the agent routes exist whenever the edge does, and refuse until Mode 2 is composed (A1679)
+	idp, err := buildIDP(e, clk)                                                     // A2029: the enterprise provider's adapter is the session Authenticator when its settings are all given
 	if err != nil {
 		return nil, fmt.Errorf("session configuration: %w", err)
 	}
@@ -518,6 +524,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 			c.PackSets = wired.PackSets
+			c.ownCapability = ownCapabilityFrom(pack, c.packRoutes) // A2250: Mode 2's builder reads a node's own write as Trust does
 			if c.PolicyDocuments, err = heldPolicyDocuments(env, d.Pack, wired.PackSets); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -879,6 +886,13 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
+	ingress, closeIngress, err := buildAgentIngress(ctx, env, clk, ids, recordReadPools(c.Records)) // Mode 2's parts, the seeded agent key list first (A1679, A1674); none without its two settings
+	if err != nil {
+		closeComponents()
+		return p, err
+	}
+	closeComponents = closeBoth(closeComponents, closeIngress)
+	p.Close = closeComponents
 	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
 		closeExec()
@@ -927,7 +941,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog, Obs: d.Obs})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, AgentKeys: agentKeysOf(ingress), Log: c.AccessLog, Obs: d.Obs})
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -988,6 +1002,10 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	rw.plug(clk, logger)
+	if c.Proposals, err = modeTwoHandler(ingress, c, surf, env, clk, ids); err != nil {
+		logger.Warn("Mode 2 is configured but not composed; the proposal routes refuse every request", "reason", err.Error()) // fixed text, no value
+		c.Proposals = nil
+	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {
 		rw.Stop()

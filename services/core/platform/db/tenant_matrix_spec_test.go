@@ -30,31 +30,31 @@ var ownerRegistry = map[string]string{
 // (noema_migrator, record_append) hold what ownership gives them; they are provisioning and Record-function owners, never a runtime login (A920). Read from the catalog of the
 // superuser-migrated database on 22 Dec 2026 and reviewed against the migrations that grant each.
 var reviewedGrants = map[string]map[string]string{
-	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI"},
-	"approval_packet":            {"trust_rw": "SI"},
+	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI", "record_append": "S"},
+	"approval_packet":            {"trust_rw": "SI", "record_append": "S"},
 	"capability_mode_config":     {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
-	"confirmation_answer":        {"trust_rw": "SI"},
-	"confirmation_expiry":        {"trust_rw": "SI"},
+	"confirmation_answer":        {"trust_rw": "SI", "record_append": "S"},
+	"confirmation_expiry":        {"trust_rw": "SI", "record_append": "S"},
 	"confirmation_refusal_noted": {"trust_rw": "SI"},
-	"confirmation_request":       {"trust_rw": "SI"},
+	"confirmation_request":       {"trust_rw": "SI", "record_append": "S"},
 	"confirmation_resolution":    {"trust_rw": "SI"},
 	"confirmation_spend":         {"trust_rw": "SI"},
 	"connector_qualification":    {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"context_snapshot":           {"trust_rw": "SI", "evidence_verify": "S"},
-	"decision_grant":             {"trust_rw": "SI", "execution_rw": "SU", "outcome_rw": "S"},
-	"decision_plan_inputs":       {"trust_rw": "SI", "execution_rw": "S"},
+	"decision_grant":             {"trust_rw": "SI", "execution_rw": "SU", "outcome_rw": "S", "record_append": "S"},
+	"decision_plan_inputs":       {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"decision_record":            {"trust_rw": "SI", "execution_rw": "S", "outcome_rw": "S", "record_append": "S"},
 	"effect_slot":                {"execution_rw": "S"},
 	"effect_slot_finding":        {"execution_rw": "S", "outcome_rw": "S"},
 	"evidence_item":              {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI", "evidence_verify": "S"},
 	"evidence_payload":           {"trust_rw": "S", "outcome_rw": "S", "evidence_rw": "SI"},
-	"execution_receipt":          {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "noema_migrator": "SIUDTRG"},
-	"exposure_entry":             {"trust_rw": "S"},
-	"exposure_envelope":          {},
+	"execution_receipt":          {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "noema_migrator": "SIUDTRG", "record_append": "S"},
+	"exposure_entry":             {"trust_rw": "S", "record_append": "S"},
+	"exposure_envelope":          {"record_append": "S"},
 	"exposure_excess":            {"trust_rw": "S"},
 	"exposure_late_success":      {"trust_rw": "S"},
-	"exposure_release":           {"trust_rw": "S"},
-	"grant_mode_binding":         {"trust_rw": "SI", "execution_rw": "S"},
+	"exposure_release":           {"trust_rw": "S", "record_append": "S"},
+	"grant_mode_binding":         {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"grant_spend":                {"trust_rw": "S", "execution_rw": "SI", "outcome_rw": "S", "noema_migrator": "S"},
 	"handoff_opened":             {"outcome_rw": "S", "record_append": "SI"},
 	"handoff_setting":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "SI"},
@@ -68,7 +68,7 @@ var reviewedGrants = map[string]map[string]string{
 	"operator_token_spent":       {"record_append": "SI"},
 	"outbox_event":               {"trust_rw": "SI", "execution_rw": "SI", "outcome_rw": "SI", "orchestrator_rw": "SU"},
 	"outcome_receipt_refusal":    {"outcome_rw": "SI"},
-	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S"},
+	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S", "record_append": "S"},
 	"outcome_watch":              {"trust_rw": "S", "outcome_rw": "S"},
 	"policy_publication":         {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"}, // 0222: only the control plane publishes (A1963)
 	"post_remedy_watch":          {},
@@ -83,7 +83,7 @@ var reviewedGrants = map[string]map[string]string{
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
-	"tenant_pack_set":            {},
+	"tenant_pack_set":            {"record_append": "S"}, // the console's dashboard reads which packs a tenant runs (UI-08 CONSOLE-5, migration 0235)
 	"wait_time":                  {"orchestrator_rw": "SI"},
 	"wait_trigger":               {"orchestrator_rw": "SI"},
 }
@@ -91,6 +91,7 @@ var reviewedGrants = map[string]map[string]string{
 // reviewedTenantArgDefiners: SECURITY DEFINER functions that take a tenant argument, who can execute them, why a login of another tenant is refused, and the test that shows it.
 var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"bind_tenant_pack":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0054)"},
+	"console_shell_t":             {executors: "record_append", guard: "takes no tenant (o_tenant_id is a result): the tenant is console_login_tenant(), the mapping of the connecting login by session_user, and a login with none is refused inside (42501) (migration 0230)", test: "platform/db/console_read_test.go: TestEachLoginSeesOnlyItsOwnTenant"},
 	"handoff_one":                 {executors: "record_append", guard: "only its owner can execute it, inside functions that take the tenant from the login (migration 0205)"},
 	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0205)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
 	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0206)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
@@ -115,6 +116,10 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"bind_tenant_pack":                 {how: "provisioning"},
 	"capability_mode_pack_count_t":     {how: "login_tenant", executors: "record_emitter"},
 	"capability_mode_pack_set_t":       {how: "login_tenant", executors: "record_emitter"},
+	"console_login_tenant":             {how: "session_user", executors: "record_append"},
+	"console_shell_t":                  {how: "login_tenant", executors: "record_append"},
+	"console_exposure_limits_t":        {how: "login_tenant", executors: "record_append"},
+	"console_versions_t":               {how: "login_tenant", executors: "record_append"},
 	"capability_mode_tenant_class_t":   {how: "login_tenant", executors: "record_append,record_emitter"},
 	"confirmation_tenant_guard":        {how: "session_user"},
 	"context_snapshot_guard":           {how: "session_user"},
@@ -149,6 +154,9 @@ var reviewedTenantSQL = readTenantSQLInventory()
 // reviewedSessionStatements: file -> the exact literals that alter a session or a database setting and were reviewed.
 var reviewedSessionStatements = map[string][]string{
 	"internal/testpg/testpg.go": {"SET pgsodium.enable_event_trigger = 'off'"},
+	// UI-08 CONSOLE-5, test support only (tests import it, no production code does): Seed runs as the administrator of a throwaway test database, never a tenant's or the migration's login. It switches
+	// off the triggers and foreign keys for the length of the seeding (the rows are SYNTHETIC and carry only the columns the console functions read) and switches the receipt trigger back on, ALWAYS, before it returns.
+	"internal/testpg/consoleseed/consoleseed.go": {"SET session_replication_role = replica", "ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify"},
 	// test support, by the superuser of a throwaway database: PublishPolicyAt gives a publication a time of the test's own. No runtime login may make this setting (tenant_session_state_test.go).
 	"internal/testpg/policy.go": {"SET LOCAL session_replication_role = replica"},
 }
@@ -168,6 +176,7 @@ var reviewedPoolOpeners = map[string]string{
 	"internal/testpg/scan.go":           "test support: the superuser of the throwaway server",
 	"cmd/record-anchor/pg.go":           "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables (preflight, OD-06); it also appends the stored verification result (migration 0199)",
 	"cmd/record-anchor/resultwriter.go": "the verification-result writer's own login (record_verify_result, A2240): refused unless it is not a superuser, is a member of record_verify_result and of no other role, and holds INSERT on the result table and no other privilege on any Record table; it appends the stored verification result (migration 0228)",
+	"console/read/read.go":              "the console's own login (console_read, UI-08): read-only by setting, holds no table privilege and executes console_shell_t() and nothing else (migration 0230); the database maps the login to one tenant",
 }
 
 func readTenantSQLInventory() map[string]sqlInventoryEntry {

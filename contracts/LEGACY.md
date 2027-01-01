@@ -103,3 +103,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 - `contracts/README.md` and `contracts/INVENTORY.md` do not yet point to this file: both are in the diff of noema#1516, which ruling A1386 keeps this pull request from touching. The pointer is one line each, after GW1 merges.
 - `packs/schemas/fin/**` is not moved under the fin pack, and the three `pack_id_literal` findings are not removed: see `status/NEU-06.md`.
 - Description-only leaks in current versions (`common.v2`, `connector-mapping.v1`, `capability-descriptor.v3`, `enums.v3`, `decision-record.v3`) need a new version or an approved in-place fix (NEU-01 Q4); not decided here.
+
+## Excused: `enums.v5.json` (OUT-04, A2315)
+
+`enums.v6` is v5 plus one core reason code, `EVALUATION_FAILED`. Every list and value of v5 stays correct, and only the Decision Record reads v6 (`decision-record.v4`; v2 and v3 are not edited); no Record event payload carries the new code, because a failed evaluation applies no rule and writes no POLICY_EVALUATED. It becomes legacy when a ruling moves the other contracts to v6.
