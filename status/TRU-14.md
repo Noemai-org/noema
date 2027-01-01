@@ -297,3 +297,17 @@ The second kind named here before, a later step refused before the policy, is re
 - Why: `main` did not compile. `trust/grants/record_v5.go:56:21: not enough arguments in call to s.Sign (have ([]byte), want (context.Context, []byte))`. [noema#2090](https://github.com/Noemai-org/noema/pull/2090) added the v5 signer with the old signature; [noema#1691](https://github.com/Noemai-org/noema/pull/1691) (SEC-21-2) changed `Signer.Sign` to take a context. Neither built against the other.
 - Tests: `TestSignRecordV5TakesTheCallersContextFirst` (REQ-TRU-001, REQ-SEC-005); red first (the package did not build). Mutant: passing `context.Background()` instead of ctx fails it. `go build ./...`, `go vet ./...`, and `go test` of `trust/...`, `record/...`, `platform/sigverify`, `platform/crypto` pass.
 - Risks: none beyond the signature; the signing bytes are unchanged.
+
+# Session 2027-01-01 21:00 WAT · TRU-14 (record-event.v7 and the v5-aware recorder, ruling 6 of 1 Jan 2027)
+
+## Session summary
+- What changed: `contracts/schemas/record-event.v7.json` (record-event.v6 with major 7; every core reason code is read from enums.v7, which adds CAPABILITY_NOT_ENABLED and SECURITY_SIGNAL), its fixtures (valid: a SECURITY_SIGNAL refusal and a v6 reason; invalid: an unknown reason), its INVENTORY row, the `legacy-versions.json` excuse for v6 (v6 stays what the chain writes), regenerated Go and Python models and the shape-refusal table. The recorder (`trust/recorder/recorder.go`) now writes decision-record.v5 (signed with `grants.SignRecordV5`, label `noema/decision-record/v5`) for a decision that names CAPABILITY_NOT_ENABLED or SECURITY_SIGNAL, and decision-record.v2 for every other decision, unchanged. `Result` gains `RecordV5` and `DecisionID()`. `decide.Core` accepts the two codes; its closed list is pinned to enums.v7 (27 codes).
+- Why: ruling 6 (record-event.v7 and a v5-aware recorder: go ahead); A2381 and A2410.
+- Risks: a record that names neither code is built and signed by the same code as before (the existing A2285 tests pass unchanged). The chain does not admit major 7 yet, so no writer puts 7.0 on an event: the contract exists and is tested, the writer change (typesOf, signing label, migration) is a separate, larger change. DECISION_MADE has no payload definition in any version; it carries the same reason_codes as the v5 record.
+- Tests added: `trust/recorder/capability_not_enabled_test.go` (REQ-TRU-001, REQ-TRU-017, REQ-AUD-001, INV-03, INV-25): the v5 record is stored, verifies under its label, carries the one reason, has no grant; a replay returns the stored decision. `decide/reason_enum_test.go` moved to enums.v7 (27 codes). Contract fixtures as above.
+- Regression cases added: the two recorder tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the chain writer admitting major 7 (`record/chain/version.go` `typesOf`, a signing label, a migration above main's highest) needs an [OPEN] entry in docs/open-decisions.md (not yet written: docs repository); the capability-mode Trust gate (OFF or not enabled to ESCALATE with CAPABILITY_NOT_ENABLED) uses `recordIsV5`.
+- Do not touch: merged contract versions.
