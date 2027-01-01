@@ -1,9 +1,12 @@
 import { createElement as h, type ReactNode } from "react";
+import { Brand as SharedBrand } from "./shared/parts/index.js";
+import { BRAND_ASSETS } from "./shared/frame.js";
 
 // The copy file of the benchmark screens (UI-05; the Architect's rulings of 31 Dec 2026): every word the inspector and the latency panel show is here, by key, so a re-skin changes no behaviour. The screens name the
 // product Decurrent. No word says the data is made up: fixtures and tests keep their own label, a screen does not.
 export const SCORECARD_WORDS = {
   PRODUCT: "Decurrent",
+  SURFACE: "Benchmark",
   TITLE_INSPECTOR: "Benchmark scorecard",
   TITLE_LATENCY: "Latency by path",
   UNAVAILABLE: "This scorecard is unavailable.",
@@ -25,9 +28,9 @@ export const SCORECARD_WORDS = {
   P99: "99th percentile: ",
 } as const;
 
-/** The Brand part of the benchmark pages: the product name, once, as the one frame says it. */
+/** The Brand part of the benchmark pages is the shared one (11B), copied from ui/shared/src by scripts/copy-shared.mjs: the logo, the name and the surface, linking home. */
 export function Brand(): ReactNode {
-  return h("span", { className: "brand" }, SCORECARD_WORDS.PRODUCT);
+  return h(SharedBrand, { home: "/", logoSrc: BRAND_ASSETS.logo, logoReversedSrc: BRAND_ASSETS.logoReversed, name: SCORECARD_WORDS.PRODUCT, surface: SCORECARD_WORDS.SURFACE });
 }
 
 /** The title of a page: the product name after the page's own. */
