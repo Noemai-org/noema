@@ -148,7 +148,7 @@ func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, reques
 	if err := tx.QueryRow(ctx, `SELECT now() + ($1::bigint * interval '1 second')`, ttl).Scan(&expires); err != nil {
 		return time.Time{}, fmt.Errorf("%sread the request's expiry: %w", errPrefix, err)
 	}
-	sig, err := grants.SignConfirmationRequestBody(w.Signer, grants.ConfirmationRequestBody{TenantID: r.TenantID, PrincipalID: c.PrincipalID, RequesterID: c.RequesterID, IntentID: r.IntentID, ConfirmationRequestID: requestID, BindingHash: binding, ApprovalPacketHash: packetHash,
+	sig, err := grants.SignConfirmationRequestBody(ctx, w.Signer, grants.ConfirmationRequestBody{TenantID: r.TenantID, PrincipalID: c.PrincipalID, RequesterID: c.RequesterID, IntentID: r.IntentID, ConfirmationRequestID: requestID, BindingHash: binding, ApprovalPacketHash: packetHash,
 		CapabilityID: c.CapabilityID, ApproverRequirement: c.Requirement, ExpiresAt: grants.RequestExpiry(expires)})
 	if err != nil {
 		return time.Time{}, fmt.Errorf("%ssign the confirmation request: %w", errPrefix, err)

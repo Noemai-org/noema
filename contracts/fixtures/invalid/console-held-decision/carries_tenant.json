@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "hold_version": "hv_0123456789abcdefABCDEF",
+  "decision": "OVERRIDE",
+  "reason": "Checked.",
+  "observed": null,
+  "tenant_id": "ten_other1"
+}

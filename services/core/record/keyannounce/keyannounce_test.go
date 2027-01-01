@@ -526,9 +526,9 @@ type failingSigner struct {
 	calls  atomic.Int32
 }
 
-func (f *failingSigner) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
+func (f *failingSigner) SignRecordEvent(ctx context.Context, body map[string]any) (string, string, []byte, error) {
 	if int(f.calls.Add(1)) == f.failAt {
 		return "", "", nil, errors.New("the signing key is unavailable")
 	}
-	return f.inner.SignRecordEvent(body)
+	return f.inner.SignRecordEvent(context.Background(), body)
 }
