@@ -72,7 +72,7 @@ func initCredentials(args []string) int {
 	fs := flag.NewFlagSet("init-credentials", flag.ExitOnError)
 	var files multiFlag
 	fs.Var(&files, "file", "a file to create if missing (repeatable)")
-	fs.Parse(args) //nolint:errcheck
+	_ = fs.Parse(args) // the flag set is ExitOnError, so Parse exits on its own error
 	if len(files) == 0 {
 		fmt.Fprintln(os.Stderr, "init-credentials: give at least one -file")
 		return 2
@@ -86,11 +86,11 @@ func initCredentials(args []string) int {
 			fmt.Fprintln(os.Stderr, "init-credentials:", err)
 			return 1
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- a SYNTHETIC key directory of the test proxy; it holds no real secret
 			fmt.Fprintln(os.Stderr, "init-credentials:", err)
 			return 1
 		}
-		if err := os.WriteFile(path, []byte(hex.EncodeToString(raw[:])+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(hex.EncodeToString(raw[:])+"\n"), 0o644); err != nil { // #nosec G306 -- a SYNTHETIC key file of the test proxy (0644) that the bench stack reads; it holds no real secret
 			fmt.Fprintln(os.Stderr, "init-credentials:", err)
 			return 1
 		}
@@ -198,7 +198,7 @@ func serve(log *slog.Logger) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, s := range servers {
-		s.Shutdown(shutdown) //nolint:errcheck
+		_ = s.Shutdown(shutdown) // at exit; nothing more to do
 	}
 	return nil
 }
