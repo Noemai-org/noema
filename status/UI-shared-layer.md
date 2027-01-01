@@ -36,6 +36,7 @@
 ## Open entries
 - **[OPEN] Geist assets.** The spec names Geist Sans and Geist Mono only. The stack in `tokens.css` falls back to the system's fonts until the font files are approved and added (AGENT-14: no new asset or dependency without an entry). Recommendation: approve Geist (open licence) as two files in `ui/shared/assets/fonts/`.
 - **[OPEN] The pack's own tokens.** The pack still carries the rust accent and Special Gothic; per the spec's precedence the pack should change to the spec's values. For the pack's owner.
+- **[OPEN] Money as a structured member (the Architect's rulings of 1 Jan 2027, item 1).** The digit guard is not weakened: a decimal amount that breaks it reads as unknown, not as a fact, and a screen shows no such figure as text. Until money travels as integer minor units plus a currency (AGENTS §7), no contract member carries one as a string. Proposal for the next contract versions: a structured `amount` member (`minor_units`: integer, `currency`: three capital letters) that a screen renders through the shared guard, and a `scenario_ref` that keeps its v1 pattern while no screen renders it (if one ever does, it goes through the shared guard first). The evidence that would invalidate it: a regulator's or a partner's need for an amount the structured member cannot carry.
 - The reference packages of `ui/design` stay in their own entry (status/UI-08-design-pack.md); nothing is added here.
 
 ## Pre-work for the next agent
