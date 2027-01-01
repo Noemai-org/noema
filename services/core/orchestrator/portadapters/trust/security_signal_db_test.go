@@ -5,6 +5,7 @@ package trustport
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -92,6 +93,70 @@ func TestA2411ASecuritySignalIsRecordedAsADecisionRecordV5(t *testing.T) {
 			if _, err := reconstruct.BuildWith(recCtx(t), w.reader, recTenant, "corr_ABC123", reconstruct.Options{Payloads: true}); err != nil {
 				t.Errorf("%s, switch %v: the reconstruction of the correlation is not served: %v", c.name, switchOn, err)
 			}
+		}
+	}
+}
+
+// O4 (A2431), A2161 (REQ-TRU-001; INV-03, INV-21): the same held request asked again is the same one decision, and the same request asked at the same moment by several callers is also one decision: the
+// Record holds one decision for each key, so a duplicate answer is not a second hold and never a second grant. Real PostgreSQL.
+func TestA2411TheSameHoldAskedTwiceAndAtOnceIsOneDecision(t *testing.T) {
+	for name, ask := range map[string]func(*testing.T, func() (intake.Result, error)) []string{
+		"asked twice in turn": func(t *testing.T, one func() (intake.Result, error)) []string {
+			var ids []string
+			for i := 0; i < 2; i++ {
+				res, err := one()
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, res.DecisionID)
+			}
+			return ids
+		},
+		"asked at once by eight callers": func(t *testing.T, one func() (intake.Result, error)) []string {
+			ids := make([]string, 8)
+			errs := make([]error, 8)
+			var wg sync.WaitGroup
+			for i := range ids {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					res, err := one()
+					ids[i], errs[i] = res.DecisionID, err
+				}()
+			}
+			wg.Wait()
+			for _, err := range errs {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			return ids
+		},
+	} {
+		w := newRecWorld(t)
+		ks, err := NewKillSwitch(PoolsOf(map[string]*pgxpool.Pool{recTenant: w.trust}), "syn@1.0.0", 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := ksService(w, ks, false)
+		svc.Ports.Capabilities = openCaps{}
+		svc.Signals = sigFake{intake.SignalUnresolved}
+		one := func() (intake.Result, error) {
+			return svc.Evaluate(recCtx(t), intake.Request{Session: intake.Session{TenantID: recTenant, PrincipalID: ksUser, Role: "person"}, CorrelationID: "corr_ABC123", IntentRef: "int_01J9X3@2", EvidenceSnapshotID: "evs_01ABC", TurnID: recTurn})
+		}
+		ids := ask(t, one)
+		for _, id := range ids {
+			if id == "" || id != ids[0] {
+				t.Errorf("%s: decision IDs %v, want one and the same", name, ids)
+				break
+			}
+		}
+		var n int
+		if err := w.admin.QueryRow(recCtx(t), `SELECT count(*) FROM decision_record WHERE outcome = 'UNKNOWN'`).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s: %d hold records (%v), want 1", name, n, err)
+		}
+		if _, grants, _ := w.rows(t); grants != 0 {
+			t.Errorf("%s: %d grants", name, grants)
 		}
 	}
 }

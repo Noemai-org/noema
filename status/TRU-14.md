@@ -341,3 +341,6 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Exact next step: a named detector (Architect, OD-P-424); the chain admitting major 7 for TRUST_REFUSED events that carry SECURITY_SIGNAL (the writer still puts 4.x on a refusal event; the reconstruction reader's reason list is record-event v4/v6's).
+
+## Duplicate answers (same session, 23:40 WAT)
+- `TestA2411TheSameHoldAskedTwiceAndAtOnceIsOneDecision` (real PostgreSQL; O4, A2161; REQ-TRU-001, INV-03, INV-21): the same held request asked twice, and asked by eight callers at once, is one decision and one hold record, no grant. Hand mutant run and caught: a per-call nonce in the hold's key makes it fail (file restored from a backup copy).
