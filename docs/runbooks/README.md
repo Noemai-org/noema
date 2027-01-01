@@ -18,6 +18,7 @@ scaffold and a runbook here cover the same subject, the scaffold's owner decides
 | [drills](drills.md) | The OPS-03 drills: how to run each, and what each measured. | the drill tests listed in it |
 | [tenant-class](tenant-class.md) | What a tenant's class (REAL or SYNTHETIC) is, who can set it, and what to do about a mistaken one. | `platform/db/tenant_class_test.go` |
 | [kms-real-provider-drill](kms-real-provider-drill.md) | The AWS KMS sign-and-verify check in a throwaway account (A2402): the account's requirements, the inputs, what it cannot prove. NOT RUN: no account. | `TestRealProviderSignVerify` (tag `realprovider`; refuses without its inputs) |
+| [g3-hidden-seed](g3-hidden-seed.md) | The fingerprint of the G3 hidden seed, printed without showing the seed, and the dispatch of `g3-hidden` from `main`. | `tools/ci/test_seed_fingerprint.py` |
 
 Not covered here: creating the verification-result writer's role and login on a database that was initialised before migration 0228 (REC-07). The statements, and why they are by hand, are in `services/core/record/verify/README.md`; no test runs them on an existing volume.
 
