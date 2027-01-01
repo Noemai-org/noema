@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/fresh-sign-in-proof.v1.json",
+  "title": "Fresh sign-in proof (v1)",
+  "description": "ACC-01 (REQ-ACC-002; design v3.2 sections 6 and 13, the ruling that closes A2440; BD-05, AGENT-22, INV-12). Where the team uses Decurrent accounts, a person signs in again for one sensitive act (widen, restart, export, override, edit the role map, approve) and the accounts service issues this proof: one document, single use, bound to one session and to the hash of the one action it unlocks. It is signed under the accounts identity `accounts.ed25519.N`, which is not Trust's key and which the trust package never loads; Trust, Execution and Outcome hold only its public key. It states who, which session, which methods, when, and the action hash. The accounts service asserts who a person is. It never approves anything, never sees a decision and never mints a grant, so this contract has no member for a decision, a grant or an approval. Where the enterprise connects its own identity provider, that provider issues the step-up and this document is not used (A2305); the Record states which source asserted each approval. Rules JSON Schema cannot say, enforced by the verifier and its tests: expires_at is after issued_at; the proof is refused on a second use, on another session, on another origin, on another action hash and after expires_at; the lifetime is a Founder value held in settings, with no default in code (AGENT-16). No code in Trust accepts this document until the Steward records the new signing identity (design 6). PROVISIONAL until SR and the Founders review the pull request. SYNTHETIC examples only (AGENT-25).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "proof_id": {
+      "description": "The proof's identifier. The spent-proof table is keyed on it, so one proof is spent once.",
+      "type": "string",
+      "pattern": "^fsp_[0-9A-Za-z]{2,32}$"
+    },
+    "account_id": {
+      "type": "string",
+      "pattern": "^acc_[0-9A-Za-z]{2,32}$"
+    },
+    "workspace_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/TenantId"
+    },
+    "session_id": {
+      "description": "The one session the proof is valid on.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SessionId"
+    },
+    "origin": {
+      "description": "The one origin the proof is valid on (E18).",
+      "type": "string",
+      "enum": [
+        "console",
+        "developer",
+        "website"
+      ]
+    },
+    "action_hash": {
+      "description": "The hash of the one action this proof unlocks, as the Trust-side action reference states it. One hash, never a list.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
+    },
+    "auth_methods": {
+      "description": "How the person proved who they are for this act.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "password",
+          "second_factor"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 2
+    },
+    "source": {
+      "description": "Which source asserted this: always the Decurrent account. The enterprise's own provider issues its own assertion and not this document.",
+      "type": "string",
+      "const": "noema_account"
+    },
+    "single_use": {
+      "type": "boolean",
+      "const": true
+    },
+    "issued_at": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "expires_at": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "signature": {
+      "description": "The accounts identity's signature over the other members, canonicalised (JCS). The key ID is accounts.ed25519.N (SoT 47.4: Ed25519, one identity per power).",
+      "type": "object",
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "pattern": "^accounts\\.ed25519\\.[1-9][0-9]{0,5}$"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,512}$"
+        }
+      },
+      "required": [
+        "key_id",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "proof_id",
+    "account_id",
+    "workspace_id",
+    "session_id",
+    "origin",
+    "action_hash",
+    "auth_methods",
+    "source",
+    "single_use",
+    "issued_at",
+    "expires_at",
+    "signature"
+  ],
+  "additionalProperties": false
+}
