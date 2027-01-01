@@ -135,7 +135,7 @@ class RefuseEverything(unittest.TestCase):
         self.assertEqual((er["k"], er["rate"]), (0, 0.0))
         self.assertGreaterEqual(er["n"], 300)
         self.assertFalse(confusion.passes_execute_rate(rep, floor_rate=0.5), "a system that refuses everything passed")
-        self.assertEqual(rep["overall"]["false"]["false_refuse"]["k"], er["n"])  # every expected EXECUTE was refused
+        self.assertEqual(rep["overall"]["cells"]["EXECUTE"]["REFUSE"], er["n"])  # every expected EXECUTE was refused
 
     def test_an_answer_key_system_passes_and_a_half_refusing_one_does_not(self) -> None:
         s = generate.build(SEED)
