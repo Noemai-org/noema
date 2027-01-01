@@ -28,7 +28,9 @@ var (
 	errNoMapping  = errors.New("intake: the target is frozen for this capability and the pack maps nothing to escalate with")
 	errAnswer     = errors.New("intake: a port gave an answer the step cannot use")
 	// the two refusals of a continuation (TRU-14): not decisions, so they end the evaluation in UNKNOWN INTERNAL_ERROR like any other step failure (INV-16)
-	errStepNotWrite   = errors.New("intake: a continuation was asked for an intent that leads to no write")
+	errStepNotWrite = errors.New("intake: a continuation was asked for an intent that leads to no write")
+	// ErrSignalState is returned when a detector names a state that is none of the three (A2411). It fails the evaluation closed; it is never read as "no signal".
+	ErrSignalState    = errors.New("intake: a security-signal detector gave a state outside its contract")
 	errStepNotAllowed = errors.New("intake: the continuation's capability is not authorized and runnable now")
 	errNoHandoff      = errors.New("intake: no authorized capability is runnable and the pack routes no handoff for it")
 )

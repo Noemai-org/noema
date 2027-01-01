@@ -44,6 +44,8 @@ type Service struct {
 	// Modes is optional (A2285, REQ-TRU-017): whether each capability of the plan has a mode setting, asked last at T11 of a write that would go on. One that has none is refused there with ReasonModeNotSet, and the
 	// refusal is recorded. Nil asks nothing; the Recorder's own mode gate then still issues no grant. The composition always sets it.
 	Modes ModeSettings
+	// Signals is optional (A2411, OD-P-424): the deterministic detectors of security signals, asked at T3 of every request. Nil asks nothing: no code path raises a signal until a detector is named.
+	Signals SecuritySignals
 }
 
 // Result is the outcome of one evaluation: the decision and the trace of the steps it reached.
@@ -118,7 +120,7 @@ func (s *Service) evaluate(ctx context.Context, r Request, step *stepScope) (Res
 // CONFIRM that T13 recorded carries its decision ID and the confirmation request it names; a REJECT of a declined approval (A435) and an ESCALATE (A534) carry their decision ID alone.
 func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	d, trace := decide.EvaluateBound(ctx, e.version, steps, e.bb)
-	if e.switchOff && d.StoppedByKillSwitch() && len(trace) > 0 && trace[len(trace)-1].Step != decide.T3WritesEnabled {
+	if (e.switchOff && d.StoppedByKillSwitch() || e.signalHold && d.HeldBySecuritySignal()) && len(trace) > 0 && trace[len(trace)-1].Step != decide.T3WritesEnabled {
 		trace = killSwitchTrace(trace) // T6 held it after T4 to T6 passed a second time
 	}
 	return e.finish(ctx, d, trace)
@@ -135,7 +137,7 @@ func (e *evaluation) finish(ctx context.Context, d decide.Decision, trace []deci
 	if d.Outcome() == decide.Reject && e.late.recorded.DecisionID == "" {
 		d, trace = e.recordRefusal(ctx, d, trace)
 	}
-	if d.StoppedByKillSwitch() && e.intent != nil {
+	if (d.StoppedByKillSwitch() || d.HeldBySecuritySignal()) && e.intent != nil {
 		d, trace = e.recordKillSwitch(ctx, d, trace)
 	}
 	if d.Outcome() == decide.Clarify {
@@ -152,7 +154,7 @@ func (e *evaluation) finish(ctx context.Context, d decide.Decision, trace []deci
 		// A803 (interim, relayed): a CLARIFY the evaluation accepted was recorded before it was returned (recordClarify in run), early, with no step and no grant; with no ClarificationFacts it carries no ID.
 		res.DecisionID = e.late.recorded.DecisionID
 	case decide.Unknown:
-		if d.StoppedByKillSwitch() { // A2161: the one UNKNOWN that is recorded (recordKillSwitch in run)
+		if d.StoppedByKillSwitch() || d.HeldBySecuritySignal() { // A2161, A2411: the two UNKNOWNs that are recorded (recordKillSwitch in finish)
 			res.DecisionID = e.late.recorded.DecisionID
 		}
 	case decide.Reject:

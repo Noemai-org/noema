@@ -77,6 +77,10 @@ type evaluation struct {
 	firstWhy string
 	// switchOff is set by T3 when the tenant's kill switch is on for a write (A2381). T6 ends the evaluation with WRITES_DISABLED when nothing at T4 to T6 refused.
 	switchOff bool
+	// provenSignal is set by T3 when a deterministic detector proved a security signal (A2411): T4, the first gate that may refuse, refuses it.
+	provenSignal bool
+	// signalHold is set by T3 when a detector left a signal unresolved (A2411): a hold, unless T4 to T6 refuse (A2507); T6 stops it when nothing did.
+	signalHold bool
 }
 
 func (e *evaluation) steps() decide.Steps {
@@ -157,6 +161,29 @@ func (e *evaluation) t2(context.Context) decide.StepResult {
 
 // t3: the tenant's kill switch and the pack: UNKNOWN WRITES_DISABLED for a request that leads to a write; reads continue.
 func (e *evaluation) t3(ctx context.Context) decide.StepResult {
+	switch state, err := e.signalState(ctx); {
+	case err != nil:
+		return decide.FailStep(err)
+	case state == SignalProven:
+		e.provenSignal = true // T3 accepts only UNKNOWN, so T4 refuses it: a refusal outranks the kill switch and every hold (A2381, A2507)
+		return decide.Continue()
+	case state == SignalUnresolved:
+		e.signalHold = true
+	}
+	r := e.t3Writes(ctx)
+	if !e.signalHold || !r.GoesOn() || e.switchOff {
+		return r // the switch's own stop, a failure, or a path T4 to T6 are to refuse: as before
+	}
+	// An unresolved signal is a hold, and a refusal outranks it (A2507): the same check as the kill switch's. With nothing to refuse, or an unclear answer, the hold stands; should T4 to T6 then
+	// not refuse after all, T6 stops it (signalHold), so an unresolved signal never lets a request through.
+	if e.refusalApplies(ctx) {
+		return decide.Continue()
+	}
+	return e.holdOnSignal()
+}
+
+// t3Writes is T3's own question: the tenant's kill switch and the pack.
+func (e *evaluation) t3Writes(ctx context.Context) decide.StepResult {
 	needs, err := e.svc.Ports.Writes.NeedsWrite(ctx, *e.intent)
 	if err != nil {
 		return decide.FailStep(err)
@@ -202,6 +229,9 @@ func (e *evaluation) refusalApplies(ctx context.Context) bool {
 
 // t4: a capability the intent asks for must be registered and not prohibited. A capability the registry does not know has no adapter and is refused the same way.
 func (e *evaluation) t4(ctx context.Context) decide.StepResult {
+	if e.provenSignal {
+		return e.refuseOnSignal()
+	}
 	c, present, err := e.svc.Ports.Capabilities.Requested(ctx, *e.intent)
 	if err != nil {
 		return decide.FailStep(err)
@@ -242,6 +272,9 @@ func (e *evaluation) t6(ctx context.Context) decide.StepResult {
 	}
 	if e.switchOff {
 		return e.refuse(decide.T3WritesEnabled) // nothing at T4 to T6 refused, so the kill switch holds the write (A2381)
+	}
+	if e.signalHold {
+		return e.holdOnSignal() // nothing at T4 to T6 refused, so the unresolved signal holds the request (A2411, A2507)
 	}
 	return decide.Continue()
 }

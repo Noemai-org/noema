@@ -12,7 +12,7 @@ import (
 // Recorder's DECISION_MADE names WRITES_DISABLED, and there is no TRUST_REFUSED: that event is for a REJECT. No other UNKNOWN is recorded. With no key (a first evaluation that names no well-formed turn) it is returned
 // and not recorded, as a refusal is. When the Record fails the result is UNKNOWN INTERNAL_ERROR.
 func (e *evaluation) recordKillSwitch(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
-	key, err := e.killSwitchKey()
+	key, err := e.killSwitchKey(stoppedBy(d))
 	if err != nil {
 		return unproven(e.version, trace)
 	}
@@ -42,14 +42,22 @@ func (e *evaluation) recordKillSwitch(ctx context.Context, d decide.Decision, tr
 
 // killSwitchKey is a key made from the early key and the reason, never the turn itself: the Record holds one decision for each key, and the same turn asked again when the switch is off is another decision. The same turn
 // under the switch has the same key, so it is one decision however often it is asked.
-func (e *evaluation) killSwitchKey() (string, error) {
+func (e *evaluation) killSwitchKey(by string) (string, error) {
 	early, err := e.earlyKey()
 	if err != nil || early == "" {
 		return "", err
 	}
-	canon, err := crypto.CanonicalJSON(map[string]any{"tenant": e.intent.TenantID, "principal": e.intent.PrincipalID, "intent": e.intent.IntentID, "version": e.intent.Version, "key": early, "stopped_by": "kill_switch"})
+	canon, err := crypto.CanonicalJSON(map[string]any{"tenant": e.intent.TenantID, "principal": e.intent.PrincipalID, "intent": e.intent.IntentID, "version": e.intent.Version, "key": early, "stopped_by": by})
 	if err != nil {
 		return "", err
 	}
 	return ids.NameUUID(canon), nil
+}
+
+// stoppedBy names what held the evaluation, for the key: the kill switch keeps the name it always had, so no decision already recorded under the switch changes its key.
+func stoppedBy(d decide.Decision) string {
+	if d.HeldBySecuritySignal() {
+		return "security_signal"
+	}
+	return "kill_switch"
 }

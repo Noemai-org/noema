@@ -718,7 +718,7 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	if d.Outcome() == decide.Allow && r.ConfirmationEventID != "" && !hashRe.MatchString(string(r.ConfirmationBindingEvidenceHash)) {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: an ALLOW after a confirmation names no well-formed evidence value of its binding", ErrRequest)
 	}
-	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() || d.StoppedByKillSwitch() { // A2161: the one UNKNOWN
+	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() || d.StoppedByKillSwitch() || d.HeldBySecuritySignal() { // A2161, A2411: the two UNKNOWNs
 		return w.checkEarly(r)
 	}
 	if !d.HasCompleteBasis() {

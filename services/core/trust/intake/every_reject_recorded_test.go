@@ -34,6 +34,7 @@ type rejPorts struct {
 	conf     intake.Confirmation
 	over     bool
 	governed intake.GovernedAnswer
+	signals  intake.SecuritySignals // a deterministic detector (A2411), nil when none is wired
 	noMode   bool // the enterprise set no mode for the capability (A2285)
 	recorded []intake.RecordRequest
 	recErr   error
@@ -157,6 +158,7 @@ func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn
 	svc := s.service()
 	svc.Ports.Policies, svc.Ports.Confirmations, svc.Ports.Recorder, svc.Ports.Planner, svc.Ports.Capabilities = p, p, p, rejPlanner{}, rejCaps{s}
 	svc.Rates, svc.Governed, svc.Modes = p, rejGoverned{p}, p
+	svc.Signals = p.signals
 	if step {
 		res, err := svc.EvaluateStep(ctx(t), stepOf(r))
 		if err != nil {

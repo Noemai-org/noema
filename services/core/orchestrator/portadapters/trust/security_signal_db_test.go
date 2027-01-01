@@ -1,0 +1,92 @@
+package trustport
+
+// TRU-14, A2411, A2507 (REQ-TRU-001, REQ-AUD-001; INV-01, INV-03, EC-E16; SYNTHETIC): a security signal through the real Recorder and the real chain. A proven signal is one recorded REJECT (a signed
+// decision-record.v5, its DECISION_MADE and its TRUST_REFUSED), under the kill switch too; an unresolved one is one recorded UNKNOWN hold. Neither has a grant, and the chain verifies.
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+)
+
+// openCaps registers the one capability and never prohibits it, so that nothing at T4 to T6 has anything to refuse.
+type openCaps struct{ intake.Capabilities }
+
+func (openCaps) Requested(context.Context, intake.AdmittedIntent) (intake.Capability, bool, error) {
+	return intake.Capability{ID: "syn.cap.write", Registered: true}, true, nil
+}
+
+type sigFake struct{ state intake.SignalState }
+
+func (s sigFake) Signal(context.Context, intake.SignalQuery) (intake.SignalState, error) {
+	return s.state, nil
+}
+
+func TestA2411ASecuritySignalIsRecordedAsADecisionRecordV5(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		state   intake.SignalState
+		outcome decide.Outcome
+		events  []string
+	}{
+		{"proven", intake.SignalProven, decide.Reject, []string{"DECISION_MADE", "TRUST_REFUSED"}},
+		{"unresolved", intake.SignalUnresolved, decide.Unknown, []string{"DECISION_MADE"}},
+	} {
+		for _, switchOn := range []bool{false, true} {
+			w := newRecWorld(t)
+			ks, err := NewKillSwitch(PoolsOf(map[string]*pgxpool.Pool{recTenant: w.trust}), "syn@1.0.0", 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := ksService(w, ks, false)
+			svc.Ports.Capabilities = openCaps{}
+			svc.Signals = sigFake{c.state}
+			if _, err := w.admin.Exec(recCtx(t), `UPDATE tenant SET kill_switch = $2 WHERE tenant_id = $1`, recTenant, switchOn); err != nil {
+				t.Fatal(err)
+			}
+			res, err := svc.Evaluate(recCtx(t), intake.Request{Session: intake.Session{TenantID: recTenant, PrincipalID: ksUser, Role: "person"}, CorrelationID: "corr_ABC123", IntentRef: "int_01J9X3@2", EvidenceSnapshotID: "evs_01ABC", TurnID: recTurn})
+			if err != nil || res.FailedError != nil {
+				t.Fatalf("%s: %v %v", c.name, err, res.FailedError)
+			}
+			if res.Decision.Outcome() != c.outcome || res.DecisionID == "" || len(res.GrantIDs) != 0 {
+				t.Fatalf("%s, switch %v: %s %q grants %v; want a recorded %s and no grant", c.name, switchOn, res.Decision.Outcome(), res.DecisionID, res.GrantIDs, c.outcome)
+			}
+			var version, reasons string
+			if err := w.admin.QueryRow(recCtx(t), `SELECT json ->> 'schema_version', json ->> 'reason_codes' FROM decision_record WHERE decision_id = $1`, res.DecisionID).Scan(&version, &reasons); err != nil {
+				t.Fatal(err)
+			}
+			wantVersion, wantReasons := "5.0", `["SECURITY_SIGNAL"]`
+			if c.state == intake.SignalUnresolved && switchOn { // both are holds: the switch's own stop is the one that stands, as it always was
+				wantVersion, wantReasons = "2.0", `["WRITES_DISABLED"]`
+			}
+			if version != wantVersion || reasons != wantReasons {
+				t.Errorf("%s, switch %v: the record says %s %s, want %s %s", c.name, switchOn, version, reasons, wantVersion, wantReasons)
+			}
+			rows, err := chain.ReadChain(recCtx(t), w.reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, r := range rows {
+				got = append(got, r.EventType)
+			}
+			if len(got) != len(c.events) {
+				t.Fatalf("%s, switch %v: the Record holds %v, want %v", c.name, switchOn, got, c.events)
+			}
+			for i := range got {
+				if got[i] != c.events[i] {
+					t.Errorf("%s, switch %v: the Record holds %v, want %v", c.name, switchOn, got, c.events)
+				}
+			}
+			if _, grants, _ := w.rows(t); grants != 0 {
+				t.Errorf("%s: %d grants", c.name, grants)
+			}
+		}
+	}
+}
