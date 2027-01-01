@@ -1085,6 +1085,14 @@ Four new schemas; no existing file is edited.
 - **Migration note.** Version 2 is kept unchanged. A producer of a packet with an amount stays on version 2. The read route (`approval-packet-view.v1`) requires `value`, so it refuses to serve a version 3 packet that has none; a view without `value` is a later contract (not built here).
 - **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet.v3/` and the generated Go and Pydantic models (`tools/codegen`).
 
+## approval-packet.v4: the shared digit guard (CON-03; A2224(b); REQ-SEC-003, REQ-API-001; AGENT-15; 29 Dec 2026)
+
+`schemas/approval-packet.v4.json` sits beside `approval-packet.v3.json`, which is not edited (`tools/contracts/test_digit_guard_approval_packet_v4.py` pins its bytes and compares the two schemas member by member).
+
+- **What changed.** Every free-text member (the summary, the target and the labels) carries `DIGIT_RUN` of `tools/contracts/digit_run.py` (the one definition, A154 to A328) in place of the private pattern of five ASCII digits in a row. Five digits of any script joined by any separator of the core's set, and ten digits joined by commas, are refused. The carried-forward fixtures write whole-number amounts where a string held a decimal amount (the shared guard refuses `000.00`, five digits joined by a point).
+- **Migration note.** A new file; nothing is edited in place and nothing stored is rejected. A producer or reader that moves to version 4 refuses more strings than version 3 did, never fewer: no string that version 4 accepts was refused by version 3. Consumers of version 3 today (`grep -rln 'approval-packet.v3' services ui`): `services/core/trust/recorder/packet.go`, `services/core/trust/approvalpacket/approvalpacket_test.go`, `services/core/trust/approvalpacket/approvalpacket.go`. They move in follow-up pull requests, one per consumer family; until then every producer keeps writing version 3.
+- **Fixtures and models.** `fixtures/{valid,invalid}/approval-packet.v4` (SYNTHETIC): every version 3 fixture carried forward, plus three invalid ones that version 3 accepted (`digit_guard_*`). Go and Pydantic models come from `tools/codegen`.
+
 ## conversation-start-request.v1, a new contract: the body of `POST /v1/conversations` (A1361, 16 Dec 2026)
 
 - **What it is.** `schemas/conversation-start-request.v1.json`, the closed set of members the input gateway (`inputgateway.parseBody`) lets a client send: `request_id`, `channel`, `text`, `locale_hint?`, `voice?`, `conversation_ref?` and `pack_ref?`. The members other than `pack_ref` are what the gateway already read; the contract states them for the first time.
