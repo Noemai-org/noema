@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // ENV-06: "Each FaultPlan effect is observed by the adapter as specified" (REQ-ENV-005 as amended: UNAVAILABLE or a schema rejection,
@@ -63,13 +63,13 @@ func loadStandin[T any](t *testing.T, file string) []T {
 
 // outcome is what the adapter made of one read: the failure (empty when it returned an answer), the raw code and the provenance.
 type outcome struct {
-	failure     adapters.ReadFailure
+	failure     finread.ReadFailure
 	rawCode     string
 	retryAfter  time.Duration
 	answered    bool
 	unavailable bool
 	detail      string
-	prov        adapters.Provenance
+	prov        finread.Provenance
 }
 
 func readOne(t *testing.T, base string, principal, path, query string, status int, ctype, retryAfter, body string) outcome {
@@ -92,7 +92,7 @@ func readOne(t *testing.T, base string, principal, path, query string, status in
 	})
 	c := newStandinClient(t, f)
 	ctx := sdl(t, 5*time.Second)
-	sc := adapters.Scope{TenantID: "ten_alpha", PrincipalID: principal}
+	sc := finread.Scope{TenantID: "ten_alpha", PrincipalID: principal}
 	ref := ""
 	if i := strings.Index(path, "/transactions/"); i >= 0 {
 		ref = strings.Split(path[i+len("/transactions/"):], "/")[0]
@@ -101,23 +101,23 @@ func readOne(t *testing.T, base string, principal, path, query string, status in
 	var o outcome
 	switch {
 	case strings.HasPrefix(base, "ledger"), strings.HasPrefix(base, "another"), strings.HasPrefix(base, "not_loaded"):
-		var r adapters.LedgerRead
+		var r finread.LedgerRead
 		r, err = c.LedgerEntries(ctx, sc, ref)
 		o.answered, o.unavailable, o.prov = err == nil, r.Unavailable, r.Provenance
 		o.detail = string(rune('0' + len(r.Entries)))
 	case strings.HasPrefix(base, "switch"):
-		var r adapters.SwitchRead
+		var r finread.SwitchRead
 		r, err = c.SwitchStatus(ctx, sc, ref)
 		o.answered, o.unavailable, o.prov = err == nil, r.Unavailable, r.Provenance
 		o.detail = string(r.Record.SemanticStatus)
 	case strings.HasPrefix(base, "destination"):
-		var r adapters.DestinationRead
+		var r finread.DestinationRead
 		r, err = c.DestinationStatus(ctx, sc, ref)
 		o.answered, o.unavailable, o.prov = err == nil, r.Unavailable, r.Provenance
 		o.detail = string(r.Status.CreditState) + "/" + string(r.Status.SettlementState)
 	case strings.HasPrefix(base, "candidates"):
-		var r adapters.CandidatePage
-		r, err = c.FindCandidates(ctx, sc, adapters.TransactionQuery{AccountRef: "acc_" + principal, Limit: 10})
+		var r finread.CandidatePage
+		r, err = c.FindCandidates(ctx, sc, finread.TransactionQuery{AccountRef: "acc_" + principal, Limit: 10})
 		o.answered, o.prov = err == nil, r.Provenance
 		o.detail = string(rune('0'+len(r.Items))) + map[bool]string{true: "/complete", false: "/incomplete"}[r.Complete]
 	default:
@@ -132,12 +132,12 @@ func readOne(t *testing.T, base string, principal, path, query string, status in
 
 func TestTheAdapterReadsWhatTheRealStandinSends(t *testing.T) {
 	want := map[string]struct {
-		failure     adapters.ReadFailure
+		failure     finread.ReadFailure
 		rawCode     string
 		unavailable bool
 		detail      string
 	}{
-		"not_loaded":                     {adapters.ReadUnavailable, "503:STANDIN_NOT_LOADED", false, ""},
+		"not_loaded":                     {finread.ReadUnavailable, "503:STANDIN_NOT_LOADED", false, ""},
 		"ledger_posted":                  {"", "", false, "1"},
 		"ledger_unavailable":             {"", "", true, "0"},
 		"switch_accepted":                {"", "", false, "ACCEPTED"},
@@ -145,7 +145,7 @@ func TestTheAdapterReadsWhatTheRealStandinSends(t *testing.T) {
 		"destination_pending":            {"", "", false, "PENDING/PENDING"},
 		"destination_credited":           {"", "", false, "CREDITED/SETTLED"},
 		"candidates_of_usr_a":            {"", "", false, "3/complete"},
-		"another_principals_transaction": {adapters.ReadNotFound, "404:NOT_FOUND", false, ""},
+		"another_principals_transaction": {finread.ReadNotFound, "404:NOT_FOUND", false, ""},
 	}
 	exs := loadStandin[recBase](t, "testdata/standin_recordings.json")
 	if len(exs) != len(want) {
@@ -195,15 +195,15 @@ func TestEveryFaultFromTheRealProxyIsUnavailableOrASchemaRejectionNeverAFact(t *
 			}
 			switch family {
 			case "http_503":
-				if o.failure != adapters.ReadUnavailable || !strings.HasPrefix(o.rawCode, "503") {
+				if o.failure != finread.ReadUnavailable || !strings.HasPrefix(o.rawCode, "503") {
 					t.Fatalf("got %s/%s, want UNAVAILABLE 503", o.failure, o.rawCode)
 				}
 			case "http_429":
-				if o.failure != adapters.ReadUnavailable || !strings.HasPrefix(o.rawCode, "429") || o.retryAfter != 7*time.Second {
+				if o.failure != finread.ReadUnavailable || !strings.HasPrefix(o.rawCode, "429") || o.retryAfter != 7*time.Second {
 					t.Fatalf("got %s/%s retry %v, want UNAVAILABLE 429 with Retry-After 7s", o.failure, o.rawCode, o.retryAfter)
 				}
 			default:
-				if o.failure != adapters.ReadMalformed {
+				if o.failure != finread.ReadMalformed {
 					t.Fatalf("got %s/%s, want MALFORMED (a schema rejection, which is UNKNOWN)", o.failure, o.rawCode)
 				}
 			}

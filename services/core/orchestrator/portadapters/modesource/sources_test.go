@@ -399,3 +399,60 @@ func TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource(t *testing.T
 		t.Errorf("a synthetic tenant: %v", err)
 	}
 }
+
+// UI-08 slice 2 (REQ-UI-003, REQ-EXE-010, INV-34): what the capabilities screen shows of a connector is what the decision reads: the signed qualification's tier and end, found or not, expired or not.
+func TestTheQualificationOfAConnectorIsFoundExpiredOrMissingAsTheTierCapReadsIt(t *testing.T) {
+	w := newWorld(t)
+	s := w.sources(t, nil, modes.Governed)
+	q := func(tenant, capability string) modestore.Qualification {
+		t.Helper()
+		got, err := s.Qualification(ctx(t), tenant, capability)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := q(tenantA, capPlain); got.ConnectorID != "" || got.Found { // not a governed write: no connector
+		t.Errorf("a capability with no connector: %+v", got)
+	}
+	if got := q(tenantA, capGov); got.ConnectorID != connector || got.Found {
+		t.Errorf("a governed write with no record: %+v", got)
+	}
+	w.qualify(tenantA, "B", time.Hour)
+	got := q(tenantA, capGov)
+	if !got.Found || got.Tier != "B" || !got.ValidUntil.After(w.clk.Now()) {
+		t.Errorf("a record in force: %+v", got)
+	}
+	if other := q(tenantB, capGov); other.Found {
+		t.Errorf("another tenant's record leaked: %+v", other)
+	}
+	w.clk.Advance(2 * time.Hour)
+	if got := q(tenantA, capGov); !got.Found || got.ValidUntil.After(w.clk.Now()) { // found, and over: the caller says EXPIRED
+		t.Errorf("a record that ended: %+v", got)
+	}
+}
+
+// UI-08 slice 2 (REQ-UI-003): the capabilities screen lists the capabilities the loaded pack declares, with the pack's own words, never a prohibited one, in a fixed order.
+func TestThePackListsItsCapabilitiesWithItsOwnWordsAndNeverAProhibitedOne(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "..", "..", "packs")
+	pack, err := modesource.LoadPackFacts(dir, "fintech/manifest.v3.json", 1<<22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, ok := pack.(modesource.Lister)
+	if !ok {
+		t.Fatal("the pack facts cannot list the capabilities")
+	}
+	list := l.Capabilities()
+	if len(list) == 0 {
+		t.Fatal("no capability listed")
+	}
+	for i, c := range list {
+		if c.ID == "" || c.Label == "" || pack.IsProhibited(c.ID) || !pack.Registered(c.ID) {
+			t.Errorf("%d: %+v is empty, prohibited or not registered", i, c)
+		}
+		if i > 0 && list[i-1].ID >= c.ID {
+			t.Errorf("the list is not in order and unique at %d", i)
+		}
+	}
+}
