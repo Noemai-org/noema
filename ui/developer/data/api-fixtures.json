@@ -471,7 +471,7 @@
     "applied": true,
     "deployment_id": "dep_sbx",
     "fault_id": "lagging_reads",
-    "producer": "fault_plan_family"
+    "producer": "family_producer"
    }
   },
   {
