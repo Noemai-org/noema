@@ -61,6 +61,19 @@ func (k *Keys) VerifyRecordV3At(r contracts.DecisionRecordV3, now time.Time) err
 	return k.V.VerifyRecordV3At(r, now)
 }
 
+// SignRecordV4 signs a Decision Record v4 under the newest key.
+func (k *Keys) SignRecordV4(r contracts.DecisionRecordV4) (contracts.CommonV1Sig, error) {
+	return grants.SignRecordV4(context.Background(), k.Ring, r)
+}
+
+// VerifyRecordV4 checks a Decision Record v4.
+func (k *Keys) VerifyRecordV4(r contracts.DecisionRecordV4) error { return k.V.VerifyRecordV4(r) }
+
+// VerifyRecordV4At checks a Decision Record v4 and its window.
+func (k *Keys) VerifyRecordV4At(r contracts.DecisionRecordV4, now time.Time) error {
+	return k.V.VerifyRecordV4At(r, now)
+}
+
 // SignRecord signs a Decision Record v2 under the newest key.
 func (k *Keys) SignRecord(r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
 	return grants.SignRecordV2(context.Background(), k.Ring, r)
