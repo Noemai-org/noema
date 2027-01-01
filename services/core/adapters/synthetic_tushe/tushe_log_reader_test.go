@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 )
 
@@ -76,9 +76,9 @@ func deadline(t *testing.T) context.Context {
 	return ctx
 }
 
-func asReadError(t *testing.T, err error) *adapters.ReadError {
+func asReadError(t *testing.T, err error) *finread.ReadError {
 	t.Helper()
-	var re *adapters.ReadError
+	var re *finread.ReadError
 	if !errors.As(err, &re) {
 		t.Fatalf("want a *ReadError, got %v", err)
 	}
@@ -149,7 +149,7 @@ func TestAnUnreadableTransitionLogIsUnknownNeverRowsOrNone(t *testing.T) {
 			if err == nil {
 				t.Fatalf("read as %+v", page)
 			}
-			if re := asReadError(t, err); re.Failure != adapters.ReadMalformed || re.RawHash == "" {
+			if re := asReadError(t, err); re.Failure != finread.ReadMalformed || re.RawHash == "" {
 				t.Fatalf("%+v", re)
 			}
 		})
@@ -157,7 +157,7 @@ func TestAnUnreadableTransitionLogIsUnknownNeverRowsOrNone(t *testing.T) {
 	t.Run("a body that is not served as JSON", func(t *testing.T) {
 		srv := &feedServer{body: func(*http.Request) (int, string, []byte) { return 200, "text/html", []byte(good) }}
 		r := newReader(t, srv, synthetic_tushe.PresentBearer, synthetic_tushe.ListShapes{})
-		if _, err := r.PayoutTransitions(deadline(t), "a", "p"); asReadError(t, err).Failure != adapters.ReadMalformed {
+		if _, err := r.PayoutTransitions(deadline(t), "a", "p"); asReadError(t, err).Failure != finread.ReadMalformed {
 			t.Fatal("a body served as HTML was read")
 		}
 	})
@@ -251,7 +251,7 @@ func TestAFeedThatDoesNotAdvanceOrIsNotCaughtUpIsAnErrorNeverATruncatedResult(t 
 			body := strings.Replace(string(events), replace[0], replace[1], 1)
 			srv := &feedServer{body: func(*http.Request) (int, string, []byte) { return 200, "application/json", []byte(body) }}
 			r := newReader(t, srv, synthetic_tushe.PresentBearer, synthetic_tushe.ListShapes{})
-			if _, err := r.EventsAfter(deadline(t), 0, 50); asReadError(t, err).Failure != adapters.ReadMalformed {
+			if _, err := r.EventsAfter(deadline(t), 0, 50); asReadError(t, err).Failure != finread.ReadMalformed {
 				t.Fatal("an unreadable page was read")
 			}
 		})
@@ -297,20 +297,20 @@ func TestRealTransportFailuresAreUnavailableAndNoDeadlineIsInvalid(t *testing.T)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	if _, err := stalled.PayoutTransitions(ctx, "a", "p"); asReadError(t, err).Failure != adapters.ReadUnavailable || asReadError(t, err).RawCode != "TIMEOUT" {
+	if _, err := stalled.PayoutTransitions(ctx, "a", "p"); asReadError(t, err).Failure != finread.ReadUnavailable || asReadError(t, err).RawCode != "TIMEOUT" {
 		t.Fatalf("a server that never answers: %v", err)
 	}
 	_ = l.Close()
-	if _, err := stalled.EventsAfter(deadline(t), 0, 10); asReadError(t, err).Failure != adapters.ReadUnavailable {
+	if _, err := stalled.EventsAfter(deadline(t), 0, 10); asReadError(t, err).Failure != finread.ReadUnavailable {
 		t.Fatalf("a refused connection: %v", err)
 	}
 	if _, err := stalled.EventsAfter(context.Background(), 0, 10); asReadError(t, err).RawCode != "ADAPTER:NO_DEADLINE" {
 		t.Fatal("a read with no deadline was attempted")
 	}
-	if _, err := stalled.PayoutTransitions(deadline(t), "", "p"); asReadError(t, err).Failure != adapters.ReadInvalid {
+	if _, err := stalled.PayoutTransitions(deadline(t), "", "p"); asReadError(t, err).Failure != finread.ReadInvalid {
 		t.Fatal("an empty id was sent")
 	}
-	if _, err := stalled.EventsAfter(deadline(t), -1, 10); asReadError(t, err).Failure != adapters.ReadInvalid {
+	if _, err := stalled.EventsAfter(deadline(t), -1, 10); asReadError(t, err).Failure != finread.ReadInvalid {
 		t.Fatal("a negative cursor was sent")
 	}
 }
@@ -369,7 +369,7 @@ func TestAFailureWhileReadingTheBodyIsUnavailableNotMalformed(t *testing.T) {
 				func() error { _, e := r.PayoutTransitions(ctx, "a", "p"); return e },
 			} {
 				re := asReadError(t, call())
-				if re.Failure != adapters.ReadUnavailable {
+				if re.Failure != finread.ReadUnavailable {
 					t.Fatalf("want UNAVAILABLE, got %v %q", re.Failure, re.RawCode)
 				}
 				if tc.want != "" && re.RawCode != tc.want {

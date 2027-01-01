@@ -160,7 +160,7 @@ class Safeguards(unittest.TestCase):
                 self.assertIn("github.event.merge_group.base_sha", env["RANGE_BASE"], step.get("name"))
                 if "RANGE_HEAD" in env:
                     self.assertIn("github.event.merge_group.head_sha", env["RANGE_HEAD"], step.get("name"))
-        self.assertEqual(seen, 3, "the secret scan, the added-file-size check and the neutrality ratchet each read a range")
+        self.assertEqual(seen, 4, "the secret scan, the added-file-size check, the neutrality ratchet and the migration order check (A2237) each read a range")
 
     def test_the_pr_trace_step_waits_for_a_pull_request_and_the_job_still_runs(self) -> None:
         job = workflow("safeguards.yml")["jobs"]["checks"]

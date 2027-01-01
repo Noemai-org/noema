@@ -1,0 +1,744 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-analytics.v1.json",
+  "title": "Console analytics (v1)",
+  "description": "UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 2, A1903, A1904). A RESPONSE only: volume, resolution, autonomy, speed, why Noema stopped, approvals, reliability, value, SHADOW and version changes, over a period and the same elapsed part of the previous period (A2306), with the filters the backend applied. Resolved needs a verified ACHIEVED outcome; a sent action or an HTTP 200 is never success. Every rate carries its numerator and denominator; open actions are never failures; money is integer minor units per currency and never added; SHADOW, synthetic and real are never combined; no saving, return on investment or industry comparison is shown (there is no source). Read-only: analytics never influences a Trust decision (A1904). SYNTHETIC examples only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "period": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "from": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "observed_to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp",
+          "description": "Where the figures stop: the earlier of `to` and `as_of`. Nothing after it was measured; the period may run to the end of the day."
+        },
+        "previous_from": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "previous_to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "clock_note": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "label",
+        "from",
+        "to",
+        "observed_to",
+        "previous_from",
+        "previous_to",
+        "clock_note"
+      ],
+      "additionalProperties": false,
+      "description": "The period as a half-open UTC interval [from, to) and the comparison window [previous_from, previous_to): the same elapsed part of the previous period, so it is as long as [from, observed_to) and ends at the same point one period earlier (A2306), from the backend's clock (the page never reads its own)."
+    },
+    "comparison": {
+      "type": "object",
+      "properties": {
+        "basis": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "from": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "basis",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "What the headline figures are compared with: the same elapsed part of the previous period (A2306)."
+    },
+    "filters": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "enum": [
+            "TODAY",
+            "LAST_7_DAYS",
+            "LAST_30_DAYS"
+          ]
+        },
+        "capability": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "channel": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "text",
+                "voice",
+                "proposal"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9]{8,32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pack_version": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "period",
+        "capability",
+        "mode",
+        "channel",
+        "reason",
+        "pack_version"
+      ],
+      "additionalProperties": false,
+      "description": "The filters the backend applied, echoed; null means not filtered. The query accepts exactly these names (period, capability, mode, channel, reason, pack_version), each at most once."
+    },
+    "available": {
+      "type": "object",
+      "properties": {
+        "periods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "enum": [
+                  "TODAY",
+                  "LAST_7_DAYS",
+                  "LAST_30_DAYS"
+                ]
+              },
+              "label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability_id": {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+              },
+              "label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "capability_id",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 200
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "voice",
+                  "proposal"
+                ]
+              },
+              "label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 3
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{8,32}$"
+              },
+              "label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            },
+            "required": [
+              "key",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 200,
+          "description": "Reasons in the pack's plain words; `key` is opaque and stands for a code the page never sees."
+        },
+        "pack_versions": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "periods",
+        "capabilities",
+        "channels",
+        "reasons",
+        "pack_versions"
+      ],
+      "additionalProperties": false,
+      "description": "What each filter may be set to."
+    },
+    "volume": {
+      "type": "object",
+      "properties": {
+        "requests": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        },
+        "by_capability_and_channel": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "how_ended": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "per_day": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Trend"
+        }
+      },
+      "required": [
+        "requests",
+        "by_capability_and_channel",
+        "how_ended",
+        "per_day"
+      ],
+      "additionalProperties": false
+    },
+    "resolution": {
+      "type": "object",
+      "properties": {
+        "verified_resolution_rate": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "handoff_rate": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "refusal_rate": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "unknown_rate": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "answered_without_action": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "handoff_decisions": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        }
+      },
+      "required": [
+        "verified_resolution_rate",
+        "handoff_rate",
+        "refusal_rate",
+        "unknown_rate",
+        "answered_without_action",
+        "handoff_decisions"
+      ],
+      "additionalProperties": false
+    },
+    "autonomy": {
+      "type": "object",
+      "properties": {
+        "autonomy_rate": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "completed_without_person": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        },
+        "completed_with_approval": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "handed_off": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "per_day": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Trend"
+        },
+        "by_capability": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        }
+      },
+      "required": [
+        "autonomy_rate",
+        "completed_without_person",
+        "completed_with_approval",
+        "handed_off",
+        "per_day",
+        "by_capability"
+      ],
+      "additionalProperties": false
+    },
+    "speed": {
+      "type": "object",
+      "properties": {
+        "request_to_decision": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Spread"
+        },
+        "decision_to_verified": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Spread"
+        },
+        "approval_wait": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Spread"
+        },
+        "handoff_wait_to_open": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Spread"
+        }
+      },
+      "required": [
+        "request_to_decision",
+        "decision_to_verified",
+        "approval_wait",
+        "handoff_wait_to_open"
+      ],
+      "additionalProperties": false
+    },
+    "why_stopped": {
+      "type": "object",
+      "properties": {
+        "handoff": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "refusal": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "clarification": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        }
+      },
+      "required": [
+        "handoff",
+        "refusal",
+        "clarification"
+      ],
+      "additionalProperties": false
+    },
+    "approvals": {
+      "type": "object",
+      "properties": {
+        "approved": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "declined": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "expired": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        }
+      },
+      "required": [
+        "approved",
+        "declined",
+        "expired"
+      ],
+      "additionalProperties": false
+    },
+    "reliability": {
+      "type": "object",
+      "properties": {
+        "unknown_resolution": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "connector_failures": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "stale_evidence": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Rate"
+        },
+        "provider_failover": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        }
+      },
+      "required": [
+        "unknown_resolution",
+        "connector_failures",
+        "stale_evidence",
+        "provider_failover"
+      ],
+      "additionalProperties": false
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "exposure_metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MoneyRow"
+          },
+          "minItems": 0,
+          "maxItems": 30
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "other_units": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "exposure_metric_id",
+        "status",
+        "rows",
+        "text",
+        "why",
+        "other_units"
+      ],
+      "additionalProperties": false,
+      "description": "Money per currency, never added across currencies. Other units (items, hours) are not money and are not shown here.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rows": {
+                "minItems": 1
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rows": {
+                "maxItems": 0
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rows": {
+                "maxItems": 0
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "shadow": {
+      "type": "object",
+      "properties": {
+        "would_have": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "agreement_with_staff": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        }
+      },
+      "required": [
+        "would_have",
+        "agreement_with_staff"
+      ],
+      "additionalProperties": false
+    },
+    "versions": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Marker"
+          },
+          "minItems": 0,
+          "maxItems": 120
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "status",
+        "markers",
+        "text",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "The pack, policy and mode changes of the period, marked on every trend.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "markers": {
+                "minItems": 1
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "markers": {
+                "maxItems": 0
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "markers": {
+                "maxItems": 0
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "period",
+    "comparison",
+    "filters",
+    "available",
+    "volume",
+    "resolution",
+    "autonomy",
+    "speed",
+    "why_stopped",
+    "approvals",
+    "reliability",
+    "value",
+    "shadow",
+    "versions"
+  ],
+  "additionalProperties": false
+}
