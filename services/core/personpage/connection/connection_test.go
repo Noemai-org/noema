@@ -273,3 +273,113 @@ func TestExcludedRecordsAreCarried(t *testing.T) {
 		t.Fatal("an excluded record must stay excluded")
 	}
 }
+
+// PGE-02 (noema#2098 review; E8, E26; design v3.4 section 8.3C): an operator pause never overwrites a stronger stop, and setting an expiry or accepting an offer needs a fresh sign-in bound to that one action.
+
+func proofFor(c connection.Connection, a connection.Action) connection.Proof {
+	return connection.Proof{Ref: "work.proof:Y1", Action: a, Connection: c.Ref, IssuedAt: t0}
+}
+
+func TestAnOperatorPauseDoesNotOverwriteAStrongerState(t *testing.T) { // E8
+	base := connected(t, connection.Choice{Look: []string{"look_orders"}})
+	stopped, _, _ := base.Stop(connection.ByOperator, t0)
+	broken, _, _ := base.KeyChanged(connection.KeyRotationUnrecognised, t0)
+	held := base
+	held.State = connection.StateHeldForSecurity
+	for name, c := range map[string]connection.Connection{"stopped": stopped, "key_broken": broken, "held": held} {
+		got, _, err := c.Pause(connection.ByOperator, t0)
+		if err != nil || got.State != c.State {
+			t.Fatalf("%s: an operator pause changed %s to %s (err %v)", name, c.State, got.State, err)
+		}
+	}
+}
+
+func TestAnOperatorPauseStillReplacesThePersonsOwnPause(t *testing.T) {
+	c := connected(t, connection.Choice{})
+	p, _, _ := c.Pause(connection.ByPerson, t0)
+	got, _, err := p.Pause(connection.ByOperator, t0)
+	if err != nil || got.State != connection.StatePausedByOrganisation || got.PersonCanResume() {
+		t.Fatalf("%v %s", err, got.State)
+	}
+}
+
+func TestSettingAnExpiryNeedsAFreshProofBoundToThatAction(t *testing.T) {
+	c := connected(t, connection.Choice{Look: []string{"look_orders"}})
+	at := t0.Add(48 * time.Hour)
+	if _, _, err := c.SetExpiry(connection.ByPerson, connection.Proof{}, &at, t0, 5*time.Minute); !errors.Is(err, connection.ErrProofNotBound) {
+		t.Fatalf("no proof: %v", err)
+	}
+	if _, _, err := c.SetExpiry(connection.ByPerson, proofFor(c, connection.ActionResume), &at, t0, 5*time.Minute); !errors.Is(err, connection.ErrProofNotBound) {
+		t.Fatalf("a proof for another action: %v", err)
+	}
+	if _, _, err := c.SetExpiry(connection.ByPerson, proofFor(c, connection.ActionSetExpiry), &at, t0.Add(time.Hour), 5*time.Minute); !errors.Is(err, connection.ErrProofStale) {
+		t.Fatalf("a stale proof: %v", err)
+	}
+	if _, _, err := c.SetExpiry(connection.ByPerson, proofFor(c, connection.ActionSetExpiry), &at, t0, 0); !errors.Is(err, connection.ErrProofStale) {
+		t.Fatalf("a zero freshness age must refuse: %v", err)
+	}
+	got, ch, err := c.SetExpiry(connection.ByPerson, proofFor(c, connection.ActionSetExpiry), &at, t0, 5*time.Minute)
+	if err != nil || got.ExpiresAt == nil || !got.ExpiresAt.Equal(at) || ch.What != connection.WhatExpirySet || ch.Before == ch.After {
+		t.Fatalf("set: %v %+v", err, ch)
+	}
+}
+
+func TestAnExpiryInThePastOrOnAStrongerStateIsRefused(t *testing.T) {
+	c := connected(t, connection.Choice{})
+	past := t0.Add(-time.Hour)
+	if _, _, err := c.SetExpiry(connection.ByPerson, proofFor(c, connection.ActionSetExpiry), &past, t0, 5*time.Minute); !errors.Is(err, connection.ErrExpiryInPast) {
+		t.Fatalf("past: %v", err)
+	}
+	stopped, _, _ := c.Stop(connection.ByOperator, t0)
+	at := t0.Add(time.Hour)
+	if _, _, err := stopped.SetExpiry(connection.ByPerson, proofFor(stopped, connection.ActionSetExpiry), &at, t0, 5*time.Minute); !errors.Is(err, connection.ErrOperatorPause) {
+		t.Fatalf("stopped: %v", err)
+	}
+	if _, _, err := c.SetExpiry(connection.ByOperator, proofFor(c, connection.ActionSetExpiry), &at, t0, 5*time.Minute); !errors.Is(err, connection.ErrOperatorPause) {
+		t.Fatalf("an operator cannot set the person's expiry: %v", err)
+	}
+}
+
+func TestAcceptingAnOfferNeedsAFreshProofAndStaysInsideTheOfferAndTheCeiling(t *testing.T) {
+	c := connected(t, connection.Choice{Look: []string{"look_orders"}})
+	more := connection.Grants{Look: []string{"look_orders", "look_profile"}}
+	if _, _, err := c.AcceptOffer(connection.ByPerson, connection.Proof{}, more, offer(), ceiling(), t0, 5*time.Minute); !errors.Is(err, connection.ErrProofNotBound) {
+		t.Fatalf("no proof: %v", err)
+	}
+	if _, _, err := c.AcceptOffer(connection.ByPerson, proofFor(c, connection.ActionSetExpiry), more, offer(), ceiling(), t0, 5*time.Minute); !errors.Is(err, connection.ErrProofNotBound) {
+		t.Fatalf("another action's proof: %v", err)
+	}
+	p := proofFor(c, connection.ActionAcceptOffer)
+	outside := connection.Grants{Look: []string{"look_orders", "look_everything"}}
+	if _, _, err := c.AcceptOffer(connection.ByPerson, p, outside, offer(), ceiling(), t0, 5*time.Minute); !errors.Is(err, connection.ErrNotOffered) {
+		t.Fatalf("outside the offer: %v", err)
+	}
+	low := connection.Ceiling{Allowed: []string{"look_orders"}}
+	if _, _, err := c.AcceptOffer(connection.ByPerson, p, more, offer(), low, t0, 5*time.Minute); !errors.Is(err, connection.ErrAboveCeiling) {
+		t.Fatalf("above the ceiling: %v", err)
+	}
+	got, ch, err := c.AcceptOffer(connection.ByPerson, p, more, offer(), ceiling(), t0, 5*time.Minute)
+	if err != nil || got.Version != c.Version+1 || len(got.Grants.Look) != 2 || ch.What != connection.WhatOfferAccepted {
+		t.Fatalf("accept: %v %+v", err, got)
+	}
+}
+
+func TestAcceptingAnOfferIsRefusedWhenTheConnectionIsNotTheirOwnToWiden(t *testing.T) {
+	c := connected(t, connection.Choice{})
+	more := connection.Grants{Look: []string{"look_orders"}}
+	for name, s := range map[string]connection.Connection{"paused_by_org": mustPause(c), "disconnected": mustDisconnect(c)} {
+		if _, _, err := s.AcceptOffer(connection.ByPerson, proofFor(s, connection.ActionAcceptOffer), more, offer(), ceiling(), t0, 5*time.Minute); err == nil {
+			t.Fatalf("%s: a widening was accepted", name)
+		}
+	}
+}
+
+func mustPause(c connection.Connection) connection.Connection {
+	p, _, _ := c.Pause(connection.ByOperator, t0)
+	return p
+}
+
+func mustDisconnect(c connection.Connection) connection.Connection {
+	d, _, _ := c.Disconnect(t0)
+	return d
+}
