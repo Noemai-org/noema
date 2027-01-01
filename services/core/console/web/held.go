@@ -96,7 +96,7 @@ var (
 const (
 	noPermissionText  = "Your account does not hold the permission this control needs."
 	notOfferedText    = "This control is not available for this action."
-	unavailableText   = "Noema could not take this decision. Nothing was changed."
+	unavailableText   = "Decurrent could not take this decision. Nothing was changed."
 	reasonRefusedText = "Say why in your own words, in plain text and within the length the enterprise allows."
 	maxDecided        = 4096
 )
