@@ -24,13 +24,13 @@ This runs the Intent Compiler's five golden examples (G-A to G-E) once each thro
 - The labelled probe's pass condition ("false assertions ... 0 of 14") is a gate for a later run; a result is not recorded in this folder.
 
 ## Blockers and constraints
-- Live runs are started only by `.github/workflows/bench-live-compile.yml` under the `bench-live` environment, which needs a founder's approval; a run costs real money and a hard stop of 1 to 5 whole dollars applies.
+- Live runs are started only by `.github/workflows/bench-live-compile.yml` under the `bench-live` environment. A2482 (31 Dec 2026): no approval is needed and any agent may start a run at any time; the Environment's required reviewer is a repository setting, and while it is set a run waits for a click. A run costs real money; the hard stop of 1 to 5 whole dollars is a logged figure, not an approval gate (the check in the workflow is code).
 - Only the model service's provider adapter reads `OPENAI_API_KEY` (INV-29); never a key, host or header in a recording.
 - Reads no oracle and no held-out case (INV-22). Exit 3 is "not run", never a pass.
 - `/benchmark/` is protected in `.github/CODEOWNERS`.
 
 ## What it needs
-A founder to dispatch live runs; the model service on the Python path (`PYTHONPATH=services/model:.`); the G1 canonical-inputs fixture written by the core's Go test.
+An agent or a founder to dispatch live runs (A2482); the model service on the Python path (`PYTHONPATH=services/model:.`); the G1 canonical-inputs fixture written by the core's Go test.
 
 ## Works with
 | Folder or component | Relationship | Link |
@@ -114,7 +114,7 @@ What the 25 hold: 17 answers, all of the decide step; 8 negative fixtures (4 `pi
 
 ## What it does not show
 
-A live reply has not been parsed by this code: the first live run is that evidence, and it is the Founder's to dispatch (noema#338, A198). The candidate source is synthetic and in memory (the core is not involved). `build.py` repeats two small pieces of `noema_model.understanding.compiler.wiring` (the pack view and the minter), which is noema#635 and not on `main`; they become an import when it is (debt in `status/UND-16.md`).
+A live reply has not been parsed by this code: the first live run is that evidence, and it was the Founder's to dispatch (noema#338, A198); under A2482 any agent may dispatch it. The candidate source is synthetic and in memory (the core is not involved). `build.py` repeats two small pieces of `noema_model.understanding.compiler.wiring` (the pack view and the minter), which is noema#635 and not on `main`; they become an import when it is (debt in `status/UND-16.md`).
 
 ## Tests
 
