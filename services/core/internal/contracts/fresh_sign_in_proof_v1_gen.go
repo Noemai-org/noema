@@ -11,7 +11,7 @@ import (
 type FreshSignInProofV1AuthMethodsItem string
 
 const (
-	FreshSignInProofV1AuthMethodsItemPassword     FreshSignInProofV1AuthMethodsItem = "password"
+	FreshSignInProofV1AuthMethodsItemPassword     FreshSignInProofV1AuthMethodsItem = "password" // #nosec G101 -- an enum value of a contract, not a secret
 	FreshSignInProofV1AuthMethodsItemSecondFactor FreshSignInProofV1AuthMethodsItem = "second_factor"
 )
 

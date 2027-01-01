@@ -595,7 +595,7 @@ func (t RecordEventV4ExplanationNoClaimPayload) MarshalJSON() ([]byte, error) {
 type RecordEventV4ExplanationNoClaimPayloadValidatorResult string
 
 const (
-	RecordEventV4ExplanationNoClaimPayloadValidatorResultPASSED RecordEventV4ExplanationNoClaimPayloadValidatorResult = "PASSED"
+	RecordEventV4ExplanationNoClaimPayloadValidatorResultPASSED RecordEventV4ExplanationNoClaimPayloadValidatorResult = "PASSED" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *RecordEventV4ExplanationNoClaimPayloadValidatorResult) UnmarshalJSON(b []byte) error {
@@ -708,7 +708,7 @@ func (e *RecordEventV4ExplanationRenderedPayloadClaimsItemBoundFactStatus) Unmar
 type RecordEventV4ExplanationRenderedPayloadValidatorResult string
 
 const (
-	RecordEventV4ExplanationRenderedPayloadValidatorResultPASSED RecordEventV4ExplanationRenderedPayloadValidatorResult = "PASSED"
+	RecordEventV4ExplanationRenderedPayloadValidatorResultPASSED RecordEventV4ExplanationRenderedPayloadValidatorResult = "PASSED" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *RecordEventV4ExplanationRenderedPayloadValidatorResult) UnmarshalJSON(b []byte) error {
@@ -1502,7 +1502,7 @@ const (
 	RecordEventV4RecordEventTypePLANCREATED                RecordEventV4RecordEventType = "PLAN_CREATED"
 	RecordEventV4RecordEventTypeGRANTISSUED                RecordEventV4RecordEventType = "GRANT_ISSUED"
 	RecordEventV4RecordEventTypeGRANTVOIDED                RecordEventV4RecordEventType = "GRANT_VOIDED"
-	RecordEventV4RecordEventTypeREVALIDATIONPASSED         RecordEventV4RecordEventType = "REVALIDATION_PASSED"
+	RecordEventV4RecordEventTypeREVALIDATIONPASSED         RecordEventV4RecordEventType = "REVALIDATION_PASSED" // #nosec G101 -- an enum value of a contract, not a secret
 	RecordEventV4RecordEventTypeREVALIDATIONFAILED         RecordEventV4RecordEventType = "REVALIDATION_FAILED"
 	RecordEventV4RecordEventTypeGRANTSPENT                 RecordEventV4RecordEventType = "GRANT_SPENT"
 	RecordEventV4RecordEventTypeDISPATCHATTEMPTED          RecordEventV4RecordEventType = "DISPATCH_ATTEMPTED"
@@ -1549,7 +1549,7 @@ const (
 	RecordEventV4RecordEventTypeCONNECTORQUALIFIED         RecordEventV4RecordEventType = "CONNECTOR_QUALIFIED"
 	RecordEventV4RecordEventTypeEXPOSURERECORDED           RecordEventV4RecordEventType = "EXPOSURE_RECORDED"
 	RecordEventV4RecordEventTypeWORKORDERISSUED            RecordEventV4RecordEventType = "WORK_ORDER_ISSUED"
-	RecordEventV4RecordEventTypeTRIPWIREFIRED              RecordEventV4RecordEventType = "TRIPWIRE_FIRED"
+	RecordEventV4RecordEventTypeTRIPWIREFIRED              RecordEventV4RecordEventType = "TRIPWIRE_FIRED" // #nosec G101 -- an enum value of a contract, not a secret
 	RecordEventV4RecordEventTypeTRUSTREFUSED               RecordEventV4RecordEventType = "TRUST_REFUSED"
 	RecordEventV4RecordEventTypeHANDOFFOPENED              RecordEventV4RecordEventType = "HANDOFF_OPENED"
 	RecordEventV4RecordEventTypePOLICYNORULEMATCHED        RecordEventV4RecordEventType = "POLICY_NO_RULE_MATCHED"
@@ -1667,7 +1667,7 @@ const (
 	RecordEventV4SecurityKindKILLSWITCHCLEARREFUSED   RecordEventV4SecurityKind = "KILL_SWITCH_CLEAR_REFUSED"
 	RecordEventV4SecurityKindFIELDTRUNCATED           RecordEventV4SecurityKind = "FIELD_TRUNCATED"
 	RecordEventV4SecurityKindANCHORCORRECTED          RecordEventV4SecurityKind = "ANCHOR_CORRECTED"
-	RecordEventV4SecurityKindTRIPWIRERULESREFUSED     RecordEventV4SecurityKind = "TRIPWIRE_RULES_REFUSED"
+	RecordEventV4SecurityKindTRIPWIRERULESREFUSED     RecordEventV4SecurityKind = "TRIPWIRE_RULES_REFUSED" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *RecordEventV4SecurityKind) UnmarshalJSON(b []byte) error {
@@ -1793,8 +1793,8 @@ func (t *RecordEventV4TripwireFiredPayload) UnmarshalJSON(b []byte) error {
 type RecordEventV4TripwireFiredPayloadScopeKind string
 
 const (
-	RecordEventV4TripwireFiredPayloadScopeKindCAPABILITY RecordEventV4TripwireFiredPayloadScopeKind = "CAPABILITY"
-	RecordEventV4TripwireFiredPayloadScopeKindPRINCIPAL  RecordEventV4TripwireFiredPayloadScopeKind = "PRINCIPAL"
+	RecordEventV4TripwireFiredPayloadScopeKindCAPABILITY RecordEventV4TripwireFiredPayloadScopeKind = "CAPABILITY" // #nosec G101 -- an enum value of a contract, not a secret
+	RecordEventV4TripwireFiredPayloadScopeKindPRINCIPAL  RecordEventV4TripwireFiredPayloadScopeKind = "PRINCIPAL"  // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *RecordEventV4TripwireFiredPayloadScopeKind) UnmarshalJSON(b []byte) error {
@@ -1815,7 +1815,7 @@ func (e *RecordEventV4TripwireFiredPayloadScopeKind) UnmarshalJSON(b []byte) err
 type RecordEventV4TripwireFiredPayloadSignal string
 
 const (
-	RecordEventV4TripwireFiredPayloadSignalSTALEVERSIONREJECTIONS RecordEventV4TripwireFiredPayloadSignal = "STALE_VERSION_REJECTIONS"
+	RecordEventV4TripwireFiredPayloadSignalSTALEVERSIONREJECTIONS RecordEventV4TripwireFiredPayloadSignal = "STALE_VERSION_REJECTIONS" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *RecordEventV4TripwireFiredPayloadSignal) UnmarshalJSON(b []byte) error {

@@ -258,7 +258,7 @@ type IntegrationContractV2ObligationsItem string
 const (
 	IntegrationContractV2ObligationsItemEMBEDOVERLAY           IntegrationContractV2ObligationsItem = "EMBED_OVERLAY"
 	IntegrationContractV2ObligationsItemRUNLISTENER            IntegrationContractV2ObligationsItem = "RUN_LISTENER"
-	IntegrationContractV2ObligationsItemISSUESCOPEDCREDENTIALS IntegrationContractV2ObligationsItem = "ISSUE_SCOPED_CREDENTIALS"
+	IntegrationContractV2ObligationsItemISSUESCOPEDCREDENTIALS IntegrationContractV2ObligationsItem = "ISSUE_SCOPED_CREDENTIALS" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *IntegrationContractV2ObligationsItem) UnmarshalJSON(b []byte) error {
