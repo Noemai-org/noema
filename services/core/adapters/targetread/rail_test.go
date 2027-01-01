@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/finread"
 )
 
 // ENV-26 (REQ-ENV-009, REQ-ENV-012, INV-07, INV-12, AGENT-25). The fake answers exactly as the record services of noema#1199 do.
@@ -38,7 +38,7 @@ type owner struct {
 	err  error
 }
 
-func (o *owner) Owns(context.Context, adapters.Scope, string) (bool, error) { return o.owns, o.err }
+func (o *owner) Owns(context.Context, finread.Scope, string) (bool, error) { return o.owns, o.err }
 
 func state(facts string) string {
 	return `{"schema_version":"1.0","operation":"read_state","kind":"response","state":` + facts + `,"version_token":"v1","corrections":[],"as_of":"2026-10-01T09:41:00Z"}`
@@ -68,7 +68,7 @@ func rail(t *testing.T) (*fakeTarget, *owner, *Rail) {
 	return f, o, r
 }
 
-var scope = adapters.Scope{TenantID: "ten_aa", PrincipalID: "prn_0001"}
+var scope = finread.Scope{TenantID: "ten_aa", PrincipalID: "prn_0001"}
 
 func deadline(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -76,8 +76,8 @@ func deadline(t *testing.T) context.Context {
 	return ctx
 }
 
-func failure(err error) adapters.ReadFailure {
-	var re *adapters.ReadError
+func failure(err error) finread.ReadFailure {
+	var re *finread.ReadError
 	if errors.As(err, &re) {
 		return re.Failure
 	}
@@ -88,12 +88,12 @@ func TestEachSwitchStatusMapsToTheCoresWordAndKeepsTheSourcesFinalFlag(t *testin
 	for status, want := range map[string]struct {
 		final    string
 		raw      string
-		semantic adapters.SwitchSemanticStatus
+		semantic finread.SwitchSemanticStatus
 	}{
-		"SETTLED":   {"true", "SYN-00", adapters.SwitchAccepted},
-		"FAILED":    {"true", "SYN-05", adapters.SwitchRejected},
-		"TIMED_OUT": {"false", "SYN-91", adapters.SwitchTimedOut},
-		"PENDING":   {"false", "SYN-09", adapters.SwitchPending},
+		"SETTLED":   {"true", "SYN-00", finread.SwitchAccepted},
+		"FAILED":    {"true", "SYN-05", finread.SwitchRejected},
+		"TIMED_OUT": {"false", "SYN-91", finread.SwitchTimedOut},
+		"PENDING":   {"false", "SYN-09", finread.SwitchPending},
 	} {
 		f, _, r := rail(t)
 		f.body = state(switchFacts(status, want.final, want.raw))
@@ -119,7 +119,7 @@ func TestTheDestinationReadCarriesCreditAndSettlementAsTwoFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := adapters.DestinationStatus{TransactionRef: "x.tx:TX-3001", CreditState: adapters.CreditCredited, SettlementState: adapters.SettlementReversalPending,
+	want := finread.DestinationStatus{TransactionRef: "x.tx:TX-3001", CreditState: finread.CreditCredited, SettlementState: finread.SettlementReversalPending,
 		EffectiveAt: "2026-10-01T09:40:30Z", ObservedAt: "2026-10-01T09:41:00Z"}
 	if got.Status != want || got.Unavailable || got.Provenance.DataSource != "test-source" || got.Provenance.Validate() != nil {
 		t.Fatalf("%+v", got)
@@ -128,21 +128,21 @@ func TestTheDestinationReadCarriesCreditAndSettlementAsTwoFacts(t *testing.T) {
 
 func TestNothingIsSentForWhatThePrincipalDoesNotOwn(t *testing.T) {
 	cases := map[string]struct {
-		scope adapters.Scope
+		scope finread.Scope
 		ref   string
 		owns  bool
 		err   error
-		want  adapters.ReadFailure
+		want  finread.ReadFailure
 	}{
-		"another principal's transfer": {scope, "x.tx:TX-3002", false, nil, adapters.ReadNotFound},
-		"ownership unreadable":         {scope, "x.tx:TX-3001", true, errors.New("down"), adapters.ReadUnavailable},
-		"another tenant":               {adapters.Scope{TenantID: "ten_bb", PrincipalID: "prn_0001"}, "x.tx:TX-3001", true, nil, adapters.ReadUnauthorized},
-		"no principal":                 {adapters.Scope{TenantID: "ten_aa"}, "x.tx:TX-3001", true, nil, adapters.ReadInvalid},
-		"a reference that is a path":   {scope, "x.tx:../truth", true, nil, adapters.ReadInvalid},
-		"a reference with a colon":     {scope, "a:b", true, nil, adapters.ReadInvalid},
-		"a second colon":               {scope, "x.tx:a:b", true, nil, adapters.ReadInvalid},
-		"another kind of reference":    {scope, "x.case:TX-3001", true, nil, adapters.ReadInvalid},
-		"a bare id":                    {scope, "TX-3001", true, nil, adapters.ReadInvalid},
+		"another principal's transfer": {scope, "x.tx:TX-3002", false, nil, finread.ReadNotFound},
+		"ownership unreadable":         {scope, "x.tx:TX-3001", true, errors.New("down"), finread.ReadUnavailable},
+		"another tenant":               {finread.Scope{TenantID: "ten_bb", PrincipalID: "prn_0001"}, "x.tx:TX-3001", true, nil, finread.ReadUnauthorized},
+		"no principal":                 {finread.Scope{TenantID: "ten_aa"}, "x.tx:TX-3001", true, nil, finread.ReadInvalid},
+		"a reference that is a path":   {scope, "x.tx:../truth", true, nil, finread.ReadInvalid},
+		"a reference with a colon":     {scope, "a:b", true, nil, finread.ReadInvalid},
+		"a second colon":               {scope, "x.tx:a:b", true, nil, finread.ReadInvalid},
+		"another kind of reference":    {scope, "x.case:TX-3001", true, nil, finread.ReadInvalid},
+		"a bare id":                    {scope, "TX-3001", true, nil, finread.ReadInvalid},
 	}
 	for name, c := range cases {
 		f, o, r := rail(t)
@@ -154,7 +154,7 @@ func TestNothingIsSentForWhatThePrincipalDoesNotOwn(t *testing.T) {
 		}
 	}
 	f, _, r := rail(t)
-	if _, err := r.SwitchStatus(context.Background(), scope, "x.tx:TX-3001"); failure(err) != adapters.ReadInvalid || len(f.asked) != 0 {
+	if _, err := r.SwitchStatus(context.Background(), scope, "x.tx:TX-3001"); failure(err) != finread.ReadInvalid || len(f.asked) != 0 {
 		t.Errorf("without a deadline: %v", err)
 	}
 }
@@ -165,24 +165,24 @@ func TestAFailureIsUnavailableAndAnAnswerThatCannotBeReadIsMalformed(t *testing.
 		status    int
 		body      string
 		synthetic bool
-		want      adapters.ReadFailure
+		want      finread.ReadFailure
 	}{
-		"408":                    {408, `{}`, true, adapters.ReadUnavailable},
-		"429":                    {429, `{}`, true, adapters.ReadUnavailable},
-		"500":                    {500, `{}`, true, adapters.ReadUnavailable},
-		"503":                    {503, good, true, adapters.ReadUnavailable},
-		"a redirect":             {302, `{}`, true, adapters.ReadUnavailable},
-		"404":                    {404, `{}`, true, adapters.ReadNotFound},
-		"401":                    {401, `{}`, true, adapters.ReadUnauthorized},
-		"403":                    {403, `{}`, true, adapters.ReadUnauthorized},
-		"400":                    {400, `{}`, true, adapters.ReadInvalid},
-		"not labelled synthetic": {200, good, false, adapters.ReadMalformed},
-		"not json":               {200, `settled`, true, adapters.ReadMalformed},
-		"another operation":      {200, strings.Replace(good, `"read_state"`, `"find_effect"`, 1), true, adapters.ReadMalformed},
-		"an unknown status":      {200, state(switchFacts("SUCCESS", "true", "SYN-00")), true, adapters.ReadMalformed},
-		"no final flag":          {200, state(strings.Replace(switchFacts("SETTLED", "true", "SYN-00"), `"final":true,`, "", 1)), true, adapters.ReadMalformed},
-		"no raw code":            {200, state(switchFacts("SETTLED", "true", "")), true, adapters.ReadMalformed},
-		"an empty state":         {200, state(`{}`), true, adapters.ReadMalformed},
+		"408":                    {408, `{}`, true, finread.ReadUnavailable},
+		"429":                    {429, `{}`, true, finread.ReadUnavailable},
+		"500":                    {500, `{}`, true, finread.ReadUnavailable},
+		"503":                    {503, good, true, finread.ReadUnavailable},
+		"a redirect":             {302, `{}`, true, finread.ReadUnavailable},
+		"404":                    {404, `{}`, true, finread.ReadNotFound},
+		"401":                    {401, `{}`, true, finread.ReadUnauthorized},
+		"403":                    {403, `{}`, true, finread.ReadUnauthorized},
+		"400":                    {400, `{}`, true, finread.ReadInvalid},
+		"not labelled synthetic": {200, good, false, finread.ReadMalformed},
+		"not json":               {200, `settled`, true, finread.ReadMalformed},
+		"another operation":      {200, strings.Replace(good, `"read_state"`, `"find_effect"`, 1), true, finread.ReadMalformed},
+		"an unknown status":      {200, state(switchFacts("SUCCESS", "true", "SYN-00")), true, finread.ReadMalformed},
+		"no final flag":          {200, state(strings.Replace(switchFacts("SETTLED", "true", "SYN-00"), `"final":true,`, "", 1)), true, finread.ReadMalformed},
+		"no raw code":            {200, state(switchFacts("SETTLED", "true", "")), true, finread.ReadMalformed},
+		"an empty state":         {200, state(`{}`), true, finread.ReadMalformed},
 	} {
 		f, _, r := rail(t)
 		f.status, f.body, f.synthetic = c.status, c.body, c.synthetic
@@ -193,7 +193,7 @@ func TestAFailureIsUnavailableAndAnAnswerThatCannotBeReadIsMalformed(t *testing.
 	}
 	f, _, r := rail(t)
 	f.body = state(strings.Replace(destinationFacts, `"settlement_state":"REVERSAL_PENDING",`, "", 1))
-	if _, err := r.DestinationStatus(deadline(t), scope, "x.tx:TX-3001"); failure(err) != adapters.ReadMalformed {
+	if _, err := r.DestinationStatus(deadline(t), scope, "x.tx:TX-3001"); failure(err) != finread.ReadMalformed {
 		t.Errorf("a destination without a settlement state: %v", err)
 	}
 }

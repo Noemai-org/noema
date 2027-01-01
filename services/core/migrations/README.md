@@ -1,6 +1,6 @@
 # services/core/migrations
 
-Date: 2026-12-06 · Status: 48 numbered slots, 45 files present (0002, 0009 and 0022 have no file); forward-only
+Date: 2026-12-29 · Status: 98 migration files on `main`, up to 0229; slots 0002, 0009, 0022, 0051, 0057, 0074 to 0101, 0103 to 0198, 0212 and 0219 have no file (numbers were claimed and renumbered, A2237, A2304); forward-only
 
 ## What this is for
 
@@ -66,6 +66,59 @@ Forward-only SQL migrations for the core database (PostgreSQL, the only authorit
 | 0046 | core_explainer_emitter | `core-explainer` emitter identity | CON-01, A787, A798 (renumbered, A809) |
 | 0047 | freeze_clearing_decision_read | `freeze_clearing_decision_t` | EXE-06, A799, A802 (renumbered, A809) |
 | 0048 | outcome_reads_intent_epoch | Outcome login reads four columns of `admitted_intent` | STM-01 follow-up, A798 |
+| 0049 | effect_slot | The effect slot | EXE-14, slice 1 |
+| 0050 | connector_qualification | The connector qualification store | A865 migration ledger |
+| 0052 | exposure_meter | The per-tenant exposure meter | TRU-17 slice 2 |
+| 0053 | approval_packet | The approval packet stored beside its confirmation request | CON-12 slice 3 |
+| 0054 | tenant_pack_set | The pack set of a tenant | TRU-19, N16 |
+| 0055 | kill_switch_scope | The scoped emergency brake, database half | EXE-12 slice 1 |
+| 0056 | emitter_registry | The emitter registry | REC-17 |
+| 0058 | decision_plan_inputs | The inputs the plan source recomputes a plan from, stored in the decision's own transaction | STM-01 |
+| 0059 | effect_slot_findings_move_unknown | UNKNOWN slots are moved by findings only | EXE-14, slice 3 |
+| 0060 | effect_slot_xid_cast | The same-transaction check of the effect slot casts the transaction id directly | EXE-14 |
+| 0061 | exposure_meter_hardening | The exposure meter's hardening | TRU-17 follow-up to 0052 |
+| 0062 | effect_slot_release_any_confirmation | Any confirmation of the slot's epoch refuses a release, and the settling finding is a stored finding | EXE-14 fix |
+| 0063 | exposure_unit | Finality and exposure are a bounded magnitude in a pack-declared unit | PCK-07 neutrality |
+| 0064 | post_remedy_watch_and_incident | The post-remedy watch and the incident | OUT-07 |
+| 0065 | tenant_pack_set_locale | The tenant's locale on the pack set | TRU-19, A1174 |
+| 0066 | post_remedy_watch_opens_at | A watch opens at the instant of its opening Record event and at no other (a second guard trigger on INSERT; 0064 is not edited) | OUT-06, A1182 |
+| 0067 | post_remedy_watch_closes_at | A watch's window is the opening Record event's, copied | OUT-06, A1194, A1198, A1200, A1211, A1217 |
+| 0068 | exposure_grant_expiry | The reservation moves to grant issue, so a grant that expires unspent gives its room back; a real effect above its reservation is recorded as excess even past the cap | TRU-17 round 3 |
+| 0069 | post_remedy_watch_opening_event_is_the_remedys | The opening event of a watch must be THIS remedy's (the payload names the watch, decision, slot and grant) | OUT-06 follow-up of noema#1508, A1194, A1217, A1220 |
+| 0070 | outcome_reads_intent_subject_ref | The outcome login reads the subject reference stored with an admitted intent | ruling A1260 of the Architect, 13 Dec 2026, interim, relayed |
+| 0071 | approval_packet_hash_in_binding | The approval packet's hash as the ninth bound value of a confirmation | UND-GW1 |
+| 0072 | record_event_v6_signing_label | The signing label of record-event.v6 | BEN-39 P1d |
+| 0073 | kill_switch_scope_epoch | The scoped brake remembers its last engage | EXE-12 residuals |
+| 0102 | outcome_receipt_refusal | The memory of a refused stored receipt: one row per (tenant, receipt) for which Outcome already raised SECURITY_EVENT SIGNATURE_INVALID | OBS-06, A1790(a) |
+| 0199 | record_verification_result | One row per tenant per run of the verifier: when it ran, what the chain check and the anchor check found, and the newest anchor that matched the live chain | REC-07, A2008 |
+| 0200 | capability_mode_config | The mode config of a capability | TRU-21, P1 |
+| 0201 | grant_mode_binding | The mode setting a grant is bound to | TRU-21, P1 |
+| 0202 | operator_token_spent | The once-only ids of operator tokens | TRU-22, P1 |
+| 0203 | tenant_class_and_control_plane_tier | The class of a tenant (real or synthetic) as provisioning data, and the control plane's read of a connector's qualification tier | TRU-22, P1 |
+| 0204 | control_plane_pack_count | The control plane's read of how many packs its own tenant is bound to | TRU-24 on TRU-22, A1792 (e) |
+| 0205 | handoff_opened | The once-only opening of a handoff | EXE-18 |
+| 0206 | handoff_setting | Where a tenant's handoffs go | TRU-25 |
+| 0207 | handoff_verified | A handoff that arrived | EXE-18 |
+| 0208 | escalated_verified | An investigation is ESCALATED only when its handoff was verified, and only from ESCALATING | EXE-18 |
+| 0209 | handoff_list | The console's read of a tenant's handoffs, and how many wait | EXE-18 |
+| 0210 | control_plane_pack_set | The control plane's read of WHICH packs its own tenant is bound to | EXE-18, A2116 |
+| 0211 | handoff_not_openable | How many of a tenant's handoffs nobody can open | EXE-18, A2121 |
+| 0213 | confirmation_answer_approval_jti | The approval token's once-only id on the confirmation answer | TRU-15, A1774, A832; renumbered from the placeholder 0077, A2237 |
+| 0214 | principal_suspension | The suspension of a principal inside Noema, and Trust's reads of a tenant's class | TRU-24, A1787; renumbered from the placeholder 0100, A2237 |
+| 0215 | confirmation_refusal_noted | The once-only mark of a refused confirmation answer | TRU-24, A1789; renumbered from the placeholder 0101, A2237 |
+| 0216 | principal_id_one_format | One principal id format for the approval tables of 0032 | TRU-RELEASE-2, A761, A1836; renumbered from the placeholder 0103, A2237 |
+| 0217 | mode_hold_recorded | Whether the Record already says that a stored GOVERNED is held at ASSISTED | EXE-18, A2121 (a) |
+| 0218 | handoff_one_index | Handoff_one finds the decision of a reference through an index | EXE-18 |
+| 0220 | kill_switch_scope_engage | `kill_switch_scope_engage_t`, the tripwire's way to engage a brake scope as core-execution | EXE-13, A835, A866, A1002 |
+| 0221 | tenant_kill_switch_epoch | The whole-tenant kill switch remembers its last engage | EXE-12 |
+| 0222 | policy_publish_control_plane | Only the operations path publishes a policy | SEC-04 |
+| 0223 | record_read_freezes | The freeze rows of one target are read by target | RES-02, DEBT-60 |
+| 0224 | one_question_per_round | One question per round of a slot | AMB-02 |
+| 0225 | inbound_event_inbox | The inbox of inbound events and the triggers of a waiting investigation | OUT-04 |
+| 0226 | refusal_limit | The limit of the refusals of one principal that have an event of their own | TRU-14 |
+| 0227 | decision_early_key_kill_switch | An UNKNOWN whose one reason is the tenant's kill switch may name a turn and a verified principal | TRU-14 |
+| 0228 | record_verification_result_writer | Changes what 0199 set up (0199 stays as merged) | REC-07, A2237, A2240 |
+| 0229 | confirmation_request_signature | The signature Trust puts on a confirmation request: `signature` (Ed25519, 128 lower-case hex characters) and `sig_key_id` | SEC-21-1b, A2276, A2304 |
 - Tests live in `platform/db`: `migrate_test.go`, `migration_order_test.go` (upgrade from a database holding 0001 to 0010 and 0017), `tenant_isolation_test.go`, plus a test per migration (`record_read_test.go`, `grant_void_test.go`, `decision_early_key_test.go`, `emitter_provision_test.go`, and others).
 - Data-only `testdata/`: `0002_grant_spent_void.noema94.sql`, a held copy of the guard used by `platform/db/sig_test.go`. It is not applied by `Migrate` and has no README.
 
@@ -261,3 +314,4 @@ The old list ("principal_ref, session, investigation, intent_object, decision_re
 `0236_investigation_shadowed_end.sql` (TRU-RELEASE-2c; A2137; REQ-STM-001, REQ-TRU-017, REQ-AUD-001; INV-12; Tier 1, SR reads it and one independent read of the migration is needed, A685; renumbered from the placeholder 0105 above main's 0227 at the merge of 28 Dec 2026, A2304): the check of `investigation.state` (0025, never edited) gains the one state `SHADOWED`, the end of a SHADOW case. No stored row is rewritten, and no role, grant, policy, trigger or other column changes. Tests: `orchestrator/investigations/shadowed_test.go`.
 
 `0237_signing_outage.sql` (SEC-24; A2133, A2139, A2141, A2018; REQ-AUD-001, REQ-SEC-001, REQ-SEC-004; INV-07; Tier 1, one independent read of the migration is needed, A685; renumbered from the placeholder 0150 above 0236, A2304): the table `signing_outage`, what a signing outage refused (by class and count) until its one summary Record event is written, and the five `signing_outage_*_t` functions, owned by `record_append`, that keep it. A2390a (edited in place: the migration is unmerged): EXECUTE on the five functions is granted to `orchestrator_rw` alone (INV-29), and `signing_outage_summarised_t(outage, event)` takes the tenant from the login, never an argument, and refuses an event that is not in that tenant's Record as the outage's `SIGNING_OUTAGE_RECOVERED`. Tests: `record/outage/tracker_test.go`, `record/outage/summarised_test.go`.
+`0230_record_verification_result_id.sql` (REC-07; A2238, A2389; REQ-AUD-007, REQ-AUD-005, REQ-SEC-004, REQ-DATA-001; INV-11, INV-21; Tier 1, SR reads it and one independent read of the migration is needed, A685): the finding of the independent read of 0199 (noema#1793). The identity `id` of `record_verification_result` can be set by any role that holds INSERT with `OVERRIDING SYSTEM VALUE`, and `record/anchorstatus` reads the newest result as `ORDER BY id DESC LIMIT 1`, so a high explicit id hid every later run. A BEFORE INSERT trigger (ENABLE ALWAYS, SECURITY DEFINER with a pinned search path, owned by the table's owner) replaces the id with the sequence's next value in every case; each row now takes two sequence values, so ids are monotone with gaps. The writer gains no privilege (still INSERT on the one table). No stored row is touched. The number is a claim: the later pull request to merge renumbers (A2383).
