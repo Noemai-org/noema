@@ -63,3 +63,20 @@ Owner: C2 · Task: UND-16 (IL, C2): the live compile acceptance run (A198); noem
 - Exact next step: read run 8's job log (A602) and recordings; write what they show as a dated section; start run 9 only if the evidence shows a threshold problem; stop after run 9 unless the Founder decides.
 - Files to read first: `status/UND-16-run6.md`, `docs/decisions/DEC-2026-11-23-architect-rulings-a602-a605.md`, `docs/open-decisions.md` (OD-P-101).
 - Do not touch: the goldens (A533); the held-out set (INV-22).
+
+# Session 2026-12-31 · UND-16 · A2482, paid runs
+
+## Session summary
+- What changed: this section only. Statements above that a paid or live compile run waits for the Founder's dispatch or word are superseded by A2482 (the stop rule A605 on the number of runs is a separate ruling and is not touched here).
+- Why: the Founder's standing order of 31 Dec 2026 (A2482, `DEC-2026-12-31-paid-runs-a2482` in `docs`): every agent may execute any paid run at any time without approval; the earlier spend stops are logged figures, not gates. Earlier sections are history and are not rewritten.
+- Risks, and how they are contained: a reader who skips this section may wait for an approval that is no longer needed; no code or value changed.
+- Tests added (REQ, INV, US or EC IDs): none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none from this section.
+- Open questions (owner): the `bench-live` Environment's required reviewer is a repository setting (Founder).
+- Files to read first: `docs` `DEC-2026-12-31-paid-runs-a2482`.
+- Do not touch: the paid recordings.
