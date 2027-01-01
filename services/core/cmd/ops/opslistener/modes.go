@@ -59,7 +59,7 @@ var modeRefusals = map[modes.Code]int{
 }
 
 // codeTokenNotForRequest is the code of an authentic token that is for another tenant or another change.
-const codeTokenNotForRequest = "TOKEN_NOT_FOR_REQUEST"
+const codeTokenNotForRequest = "TOKEN_NOT_FOR_REQUEST" // #nosec G101 -- an error code of a closed list, not a secret
 
 // changeMode is the one authenticated operator action (SoT §39 "One action changes a mode"; BD-17: no second approver). The listener's certificate says which backend is calling; the operator's own token
 // says who changes the mode and in which tenant. The body is a mode-change-request.v1 and names neither a tenant nor a person (INV-12): a body that does is refused by the contract's closed decoder before

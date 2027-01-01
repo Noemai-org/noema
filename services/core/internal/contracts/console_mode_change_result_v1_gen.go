@@ -118,8 +118,8 @@ const (
 	ConsoleModeChangeResultV1RefusedCodeSTALEVERSION             ConsoleModeChangeResultV1RefusedCode = "STALE_VERSION"
 	ConsoleModeChangeResultV1RefusedCodeKILLSWITCHON             ConsoleModeChangeResultV1RefusedCode = "KILL_SWITCH_ON"
 	ConsoleModeChangeResultV1RefusedCodeGOVERNEDEVIDENCEREQUIRED ConsoleModeChangeResultV1RefusedCode = "GOVERNED_EVIDENCE_REQUIRED"
-	ConsoleModeChangeResultV1RefusedCodeTOKENREPLAYED            ConsoleModeChangeResultV1RefusedCode = "TOKEN_REPLAYED"
-	ConsoleModeChangeResultV1RefusedCodeTOKENNOTFORREQUEST       ConsoleModeChangeResultV1RefusedCode = "TOKEN_NOT_FOR_REQUEST"
+	ConsoleModeChangeResultV1RefusedCodeTOKENREPLAYED            ConsoleModeChangeResultV1RefusedCode = "TOKEN_REPLAYED"        // #nosec G101 -- an enum value of a contract, not a secret
+	ConsoleModeChangeResultV1RefusedCodeTOKENNOTFORREQUEST       ConsoleModeChangeResultV1RefusedCode = "TOKEN_NOT_FOR_REQUEST" // #nosec G101 -- an enum value of a contract, not a secret
 	ConsoleModeChangeResultV1RefusedCodeUNCHANGED                ConsoleModeChangeResultV1RefusedCode = "UNCHANGED"
 	ConsoleModeChangeResultV1RefusedCodeINVALIDCONFIG            ConsoleModeChangeResultV1RefusedCode = "INVALID_CONFIG"
 	ConsoleModeChangeResultV1RefusedCodeSEGMENTUNSUPPORTED       ConsoleModeChangeResultV1RefusedCode = "SEGMENT_UNSUPPORTED"

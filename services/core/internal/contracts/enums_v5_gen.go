@@ -36,7 +36,7 @@ type EnumsV5AgentVerificationFact string
 
 const (
 	EnumsV5AgentVerificationFactSIGNATUREVALID      EnumsV5AgentVerificationFact = "SIGNATURE_VALID"
-	EnumsV5AgentVerificationFactKEYBOUNDTOTOKEN     EnumsV5AgentVerificationFact = "KEY_BOUND_TO_TOKEN"
+	EnumsV5AgentVerificationFactKEYBOUNDTOTOKEN     EnumsV5AgentVerificationFact = "KEY_BOUND_TO_TOKEN" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV5AgentVerificationFactKEYBOUNDTOAGENT     EnumsV5AgentVerificationFact = "KEY_BOUND_TO_AGENT"
 	EnumsV5AgentVerificationFactFRESHNESSVALID      EnumsV5AgentVerificationFact = "FRESHNESS_VALID"
 	EnumsV5AgentVerificationFactAUDIENCEMATCH       EnumsV5AgentVerificationFact = "AUDIENCE_MATCH"
@@ -112,7 +112,7 @@ func (e *EnumsV5Assurance) UnmarshalJSON(b []byte) error {
 type EnumsV5AuthorityResult string
 
 const (
-	EnumsV5AuthorityResultPASS         EnumsV5AuthorityResult = "PASS"
+	EnumsV5AuthorityResultPASS         EnumsV5AuthorityResult = "PASS" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV5AuthorityResultFAIL         EnumsV5AuthorityResult = "FAIL"
 	EnumsV5AuthorityResultNOTEVALUATED EnumsV5AuthorityResult = "NOT_EVALUATED"
 )

@@ -59,8 +59,8 @@ type ConsoleActionResultV1RefusedCode string
 const (
 	ConsoleActionResultV1RefusedCodeNOTPERMITTED       ConsoleActionResultV1RefusedCode = "NOT_PERMITTED"
 	ConsoleActionResultV1RefusedCodeSTEPUPREQUIRED     ConsoleActionResultV1RefusedCode = "STEP_UP_REQUIRED"
-	ConsoleActionResultV1RefusedCodeTOKENREPLAYED      ConsoleActionResultV1RefusedCode = "TOKEN_REPLAYED"
-	ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST ConsoleActionResultV1RefusedCode = "TOKEN_NOT_FOR_REQUEST"
+	ConsoleActionResultV1RefusedCodeTOKENREPLAYED      ConsoleActionResultV1RefusedCode = "TOKEN_REPLAYED"        // #nosec G101 -- an enum value of a contract, not a secret
+	ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST ConsoleActionResultV1RefusedCode = "TOKEN_NOT_FOR_REQUEST" // #nosec G101 -- an enum value of a contract, not a secret
 	ConsoleActionResultV1RefusedCodeINVALIDCONFIG      ConsoleActionResultV1RefusedCode = "INVALID_CONFIG"
 	ConsoleActionResultV1RefusedCodeHANDOFFINSHADOW    ConsoleActionResultV1RefusedCode = "HANDOFF_IN_SHADOW"
 	ConsoleActionResultV1RefusedCodeHANDOFFNOTOPENABLE ConsoleActionResultV1RefusedCode = "HANDOFF_NOT_OPENABLE"
