@@ -1,11 +1,12 @@
 """BEN-36: the soak of seeded, model-free governed writes. `writes` draws the batch from the seed alone; `soak` waits for /readyz 200, sends each write to a driver and judges what the driver observed with the
 five trip rules and the write's own effect bounds. SYNTHETIC.
 
-A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. `benchmark.governed.ingress` sends each write through the normal ingress; the observer that reads
-the target's own state does not exist yet (the core composes no governed write path, noema#1367 lists each missing piece), so the command refuses to run without one and exits 3. A write that could not be driven or read is
-never a pass, and no bound is stated unless every write completed with no failure."""
+A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. `benchmark.governed.proposals` sends each write as a structured agent request through the
+proposal route (A2324: no model, no scripted provider; the closed harness choice stays closed); the observer reads the target's own state, and the command refuses to run without an observer, a source of fresh subjects
+and an agent session, and exits 3. A write that could not be driven or read is never a pass, and no bound is stated unless every write completed with no failure."""
 import argparse
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +30,6 @@ MIN_WRITES = 3000
 ARCHETYPES = ("COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE")
 FINALITY = ("IRREVOCABLE", "REVOCABLE_WITHIN", "UNDECLARED")
 ENVELOPE = ("NONE", "ROOM", "FULL")
-NODES = {"COMPENSATING": "gwsyn.entry.failed.correct", "CONTAINMENT": "gwsyn.entry.disputed.hold", "GUARDED_UPDATE": "gwsyn.record.channel.update"}  # the pack's intent node of each archetype
 
 
 @dataclass(frozen=True)
@@ -64,11 +64,6 @@ def writes(seed: int, n: int) -> list[Write]:
             eligible = absent and envelope != "FULL" and (finality == "IRREVOCABLE" or envelope == "ROOM")
         out.append(Write(f"gws_{seed}_{i:06d}", archetype, fault, finality, envelope, absent, int(eligible and fault == "none"), int(eligible)))
     return out
-
-
-def utterance(write: Write) -> str:
-    """What a driver sends through the normal ingress (A1014): the directive `benchmark.scripted_provider` reads."""
-    return f"SYNTHETIC-SOAK node={NODES[write.archetype]} write={write.write_id}"
 
 
 def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
@@ -163,6 +158,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--lattice-file", type=Path, default=DEFAULT_LATTICE, help="the pack's effect_lattice.json (a correction is judged through it)")
     parser.add_argument("--truth-url", help="the target's bench listener (GET /truth/v1/state); with --truth-credential-file it builds the observer of the target's own state (BEN-36)")
     parser.add_argument("--truth-credential-file", type=Path, help="a file holding the bench credential; never an argument")
+    parser.add_argument("--control-url", help="the target's control listener, for fresh subjects (POST /control/v1/subjects)")
+    parser.add_argument("--control-credential-file", type=Path, help="a file holding the control credential; never an argument")
+    parser.add_argument("--agent-key-file", type=Path, help="a file holding the synthetic agent's P-256 signing key as hex; never an argument")
+    parser.add_argument("--agent-kid", help="the key id the tenant's key list names for that key")
+    parser.add_argument("--audience", help="the audience the core signs for")
+    parser.add_argument("--tenant-id", help="the bench tenant")
     return parser.parse_args(argv)
 
 
@@ -188,28 +189,38 @@ def observer_for(args: argparse.Namespace, truth: Any = None) -> Any:
         return None
     import json
 
-    from benchmark.governed.observer import TargetStateObserver  # imported here: ingress itself reads Write and utterance from this module
+    from benchmark.governed.observer import TargetStateObserver  # imported here: proposals itself reads Write from this module
     source = truth or ledger_state_reader(args.truth_url, args.truth_credential_file.read_text(encoding="utf-8").strip())
     return TargetStateObserver(source.state, json.loads(args.lattice_file.read_text(encoding="utf-8")))
 
 
-def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None, truth: Any = None, injection: Any = None) -> int:
+def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None, truth: Any = None,
+         subjects: Any = None, agent: Any = None, transport: Any = None, injection: Any = None) -> int:
     args = parse_args(argv)
     if args.n < 1:
         sys.stdout.write("refused: --n must be at least 1; a run of no writes proves nothing\n")
         return 3
-    from benchmark.governed.ingress import IngressDriver, missing_pieces  # imported here: ingress itself reads Write and utterance from this module
+    from benchmark.governed.proposals import ProposalDriver, TargetSubjects, missing_pieces  # imported here: proposals itself reads Write from this module
     if observer is None:
         observer = observer_for(args, truth)
-    reasons = missing_pieces(observer, injection)
+    if subjects is None and args.control_url and args.control_credential_file:
+        subjects = TargetSubjects(args.control_url, args.control_credential_file)
+    if agent is None and args.agent_key_file and args.agent_kid and args.audience and args.tenant_id:
+        from benchmark.agent_requests.driver import Session
+        agent = Session("", int(args.agent_key_file.read_text(encoding="utf-8").strip(), 16), args.agent_kid, args.tenant_id, args.audience)
+    reasons = missing_pieces(observer, subjects, agent, injection)
     if reasons:
         sys.stdout.write("refused: the soak cannot run and sends nothing; a run now could only pass vacuously\n" + "".join(f"  - {r}\n" for r in reasons))
         return 3
     assert observer is not None
+    from benchmark.agent_requests.driver import StructuredRequestDriver
+    from benchmark.agent_requests.http_transport import HttpTransport
     from benchmark.runner.api import PublicApi
     from benchmark.runner.env import DirSessionProvider
     reread = _reread()
-    drive = IngressDriver(api or PublicApi(args.api_url), sessions or DirSessionProvider(args.session_dir), observer, seed=args.seed, timeout_s=args.settle_timeout_s, poll_s=1)
+    transport = transport or HttpTransport(args.api_url, timeout_s=args.settle_timeout_s)
+    structured = StructuredRequestDriver(transport, {}, seed=args.seed, now=lambda: int(time.time()), lifetime_s=30, sleep=time.sleep, max_polls=max(1, int(args.settle_timeout_s)), poll_s=1)
+    drive = ProposalDriver(structured, agent, subjects, sessions or DirSessionProvider(args.session_dir), api or PublicApi(args.api_url), observer, transport=transport)
     try:
         if hasattr(observer, "start") and not wait_then_start(observer, status or (lambda: reread._status(args.readyz_url)), args):
             return 1

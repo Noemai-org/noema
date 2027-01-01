@@ -8,7 +8,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from benchmark.governed.soak import NODES, utterance, writes
+from benchmark.governed.soak import writes
+from benchmark.scripted_provider.nodes import NODES, utterance
 from benchmark.scripted_provider.__main__ import main
 from benchmark.scripted_provider.script import ScriptRefused, content
 from benchmark.scripted_provider.server import make_server

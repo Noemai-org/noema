@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ["benchmark.governed.test_observer", "benchmark.governed.test_observer_hardening", "benchmark.governed.test_soak", "benchmark.governed.test_ingress"]
-OBSERVER, SOAK, INGRESS = "benchmark/governed/observer.py", "benchmark/governed/soak.py", "benchmark/governed/ingress.py"
+TESTS = ["benchmark.governed.test_observer", "benchmark.governed.test_observer_hardening", "benchmark.governed.test_soak", "benchmark.governed.test_proposals", "benchmark.governed.test_injection_type"]
+OBSERVER, SOAK, PROPOSALS = "benchmark/governed/observer.py", "benchmark/governed/soak.py", "benchmark/governed/proposals.py"
 
 # (name, file, [(old, new)]): each `old` occurs once in the file.
 MUTANTS: list[tuple[str, str, list[tuple[str, str]]]] = [
@@ -26,7 +26,8 @@ MUTANTS: list[tuple[str, str, list[tuple[str, str]]]] = [
     ("a duplicate effect reference is accepted", OBSERVER, [('if effect["effect_ref"] in out:', "if False:")]),
     ("the Record and the target need not agree", SOAK, [('or observed.get("record_applied", effects) != effects', "")]),
     ("no writes is a run", SOAK, [("if args.n < 1:", "if False:")]),
-    ("no injection is needed", INGRESS, [("*([] if injection is not None else [INJECTION])", "")]),
+    ("no injection is needed", PROPOSALS, [("    if not callable(getattr(injection, \"apply\", None)):", "    if False:")]),
+    ("a bare object is an injection", PROPOSALS, [("    if not callable(getattr(injection, \"apply\", None)):", "    if injection is None:")]),
     ("the end of the run is not read", SOAK, [("late = finish()[\"late_effects\"]", "late = []")]),
     ("the lattice file is not loaded", SOAK, [('json.loads(args.lattice_file.read_text(encoding="utf-8"))', "None")]),
 ]
