@@ -284,3 +284,9 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Next: sign and verify a v5 record (a new label, as v4 had), then the Trust gate for CAPABILITY_NOT_ENABLED (the tenant's capability-mode record).
+
+# Session 2027-01-01 07:00 WAT · TRU-14 (the signing label for a v5 record)
+## Session summary
+- What changed: `crypto.DecisionRecordLabelV5` (`noema/decision-record/v5`), `sigverify.DecisionRecordV5`, `grants.SignRecordV5` and `Verifier.VerifyRecordV5` and `VerifyRecordV5At`, the `granttest` wrappers. Same Trust Ed25519 key, own label; a v2, v3 or v4 label never verifies as v5.
+- Tests (REQ-TRU-001, REQ-SEC-005, AGENT-15): `trust/grants/record_v5_test.go` (6), red first (the build failed with `SignRecordV5` undefined). Hand mutants run, each fails a test: signing under the v4 label; accepting major 4 in place of 5.
+- Not done, with the reason: the recorder still writes `decision-record.v2` only. Writing a v5 record with CAPABILITY_NOT_ENABLED also needs `record-event.v7`, because the DECISION_MADE payload of `record-event.v6` lists its reason codes inline (`CAPABILITY_MODE_NOT_SET` is there, `CAPABILITY_NOT_ENABLED` is not), and a reader for v5 in the stored-decision replay path (`trust/recorder/inputkey.go` reads v2 only). That is one more contract major, so it is a Founder decision, not a side edit (AGENTS §14).
