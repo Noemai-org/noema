@@ -43,6 +43,7 @@ var Types = map[string]func() any{
 	"action-graph.v2":                                                   func() any { return new(ActionGraphV2) },
 	"action-graph.v2#RecoveryAction":                                    func() any { return new(ActionGraphV2RecoveryAction) },
 	"action-proposal.v1":                                                func() any { return new(ActionProposalV1) },
+	"action-proposal.v2":                                                func() any { return new(ActionProposalV2) },
 	"agent-ingress-settings.v1":                                         func() any { return new(AgentIngressSettingsV1) },
 	"agent-key-list.v1":                                                 func() any { return new(AgentKeyListV1) },
 	"agent-key-list.v1#AgentKey":                                        func() any { return new(AgentKeyListV1AgentKey) },
