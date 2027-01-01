@@ -49,7 +49,7 @@ CREATE TABLE public.agent_connection (
   tenant_id       text NOT NULL REFERENCES public.tenant (tenant_id),
   connection_ref  text NOT NULL,
   person          text NOT NULL,
-  state           text NOT NULL CHECK (state IN ('active', 'paused', 'disconnected', 'broken')),
+  state           text NOT NULL CHECK (state IN ('active', 'paused_by_you', 'paused_by_organisation', 'stopped_by_organisation', 'broken_by_key_change', 'held_for_security', 'disconnected')),
   always_ask      boolean NOT NULL DEFAULT false,
   version         integer NOT NULL CHECK (version >= 1),
   grants          jsonb NOT NULL,

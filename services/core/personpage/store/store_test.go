@@ -47,12 +47,12 @@ func newWorld(t *testing.T) *world {
 	clk := clock.NewManual(time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
 	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "personstore", nil)}
 	w := &world{admin: admin, clk: clk}
-	for _, id := range []string{"ten_a", "ten_b"} {
+	for _, id := range []string{"ten_aa", "ten_bb"} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
 			t.Fatal(err)
 		}
 		s := &store.Store{Pool: testpg.EmitterLogin(t, admin, dsn, id, "core-edge"), Appender: app, Clock: clk, Tenant: id, ConsentLifetime: 15 * time.Minute}
-		if id == "ten_a" {
+		if id == "ten_aa" {
 			w.a = s
 		} else {
 			w.b = s
@@ -66,7 +66,7 @@ func conn(ref, person string) connection.Connection {
 }
 
 func completed(ref, person string) connect.Event {
-	return connect.Event{Name: "CONNECTION_COMPLETED", Tenant: "ten_a", Connection: ref, Who: person, Before: "pending", After: "connected", At: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)}
+	return connect.Event{Name: "CONNECTION_COMPLETED", Tenant: "ten_aa", Connection: ref, Who: person, Before: "pending", After: "connected", At: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)}
 }
 
 func recorded(t *testing.T, w *world, tenant string) int {
@@ -84,16 +84,16 @@ func TestACommitWritesTheRecordAndTheStoreTogetherOrNeither(t *testing.T) {
 	if err := w.a.Commit(ctx(t), completed("cnx_one1", "usr_1"), conn("cnx_one1", "usr_1"), "", "key_1"); err != nil {
 		t.Fatal(err)
 	}
-	if recorded(t, w, "ten_a") != 1 {
+	if recorded(t, w, "ten_aa") != 1 {
 		t.Fatal("the connection was stored without its Record event")
 	}
 	if err := w.a.Commit(ctx(t), completed("cnx_two2", "usr_2"), conn("cnx_two2", "usr_2"), "", "key_1"); err == nil {
 		t.Fatal("a key was bound twice")
 	}
-	if recorded(t, w, "ten_a") != 1 {
+	if recorded(t, w, "ten_aa") != 1 {
 		t.Fatal("a refused commit left a Record event behind")
 	}
-	if err := w.b.Commit(ctx(t), connect.Event{Name: "CONNECTION_COMPLETED", Tenant: "ten_b", Connection: "cnx_thr3", Who: "usr_3", Before: "pending", After: "connected", At: w.clk.Now()}, conn("cnx_thr3", "usr_3"), "", "key_1"); !errors.Is(err, connect.ErrRefused) {
+	if err := w.b.Commit(ctx(t), connect.Event{Name: "CONNECTION_COMPLETED", Tenant: "ten_bb", Connection: "cnx_thr3", Who: "usr_3", Before: "pending", After: "connected", At: w.clk.Now()}, conn("cnx_thr3", "usr_3"), "", "key_1"); !errors.Is(err, connect.ErrRefused) {
 		t.Fatalf("another tenant bound a key bound elsewhere: %v", err)
 	}
 }
@@ -125,7 +125,7 @@ func TestAnInvitationIsUsedOnceInsideTheCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	inv, err := w.a.Invitation(ctx(t), d)
-	if err != nil || inv == nil || inv.Kind != connect.InvitationBound || inv.Person != "usr_1" || inv.State != connect.InvitationIssued || inv.Tenant != "ten_a" {
+	if err != nil || inv == nil || inv.Kind != connect.InvitationBound || inv.Person != "usr_1" || inv.State != connect.InvitationIssued || inv.Tenant != "ten_aa" {
 		t.Fatalf("%+v %v", inv, err)
 	}
 	if none, err := w.b.Invitation(ctx(t), d); err != nil || none != nil {
@@ -148,7 +148,7 @@ func TestAnInvitationIsUsedOnceInsideTheCommit(t *testing.T) {
 // 8.3A: a consent kept for the page is one use, for its tenant, and is never stored in the clear.
 func TestAConsentIsKeptOnceAndOnlyAsItsDigest(t *testing.T) {
 	w := newWorld(t)
-	c := connect.Consent{Person: "usr_1", Tenant: "ten_a", Subject: "sub_1", Entry: connect.EntryAgentFirst, PolicyVersion: "p@1", At: w.clk.Now()}
+	c := connect.Consent{Person: "usr_1", Tenant: "ten_aa", Subject: "sub_1", Entry: connect.EntryAgentFirst, PolicyVersion: "p@1", At: w.clk.Now()}
 	tok, err := w.a.Put(ctx(t), c)
 	if err != nil || len(tok) < 32 {
 		t.Fatalf("%q %v", tok, err)
@@ -189,14 +189,24 @@ func TestConnectionsAreListedAndChangedAtTheVersionRead(t *testing.T) {
 	}
 	c := list[0]
 	c.State, c.AlwaysAsk = connection.StatePausedByYou, true
-	ev := connect.Event{Name: "CONNECTION_PAUSED", Tenant: "ten_a", Connection: "cnx_one1", Who: "usr_1", Before: "active", After: "paused_by_you", At: w.clk.Now()}
+	ev := connect.Event{Name: "CONNECTION_PAUSED", Tenant: "ten_aa", Connection: "cnx_one1", Who: "usr_1", Before: "active", After: "paused_by_you", At: w.clk.Now()}
 	if ok, err := w.a.Save(ctx(t), ev, c, 1); err != nil || !ok {
 		t.Fatalf("%v %v", ok, err)
 	}
 	if ok, err := w.a.Save(ctx(t), ev, c, 1); err != nil || ok {
 		t.Fatalf("a change applied to a moved version: %v %v", ok, err)
 	}
-	if recorded(t, w, "ten_a") != 2 {
-		t.Fatalf("each change has its Record event: %d", recorded(t, w, "ten_a"))
+	if recorded(t, w, "ten_aa") != 2 {
+		t.Fatalf("each change has its Record event: %d", recorded(t, w, "ten_aa"))
+	}
+}
+
+// The consent lifetime is a Founder value with no default: unset, a consent is not kept at all.
+func TestWithNoConsentLifetimeNothingIsKept(t *testing.T) {
+	w := newWorld(t)
+	s := *w.a
+	s.ConsentLifetime = 0
+	if tok, err := s.Put(ctx(t), connect.Consent{Tenant: "ten_aa", Subject: "sub_1"}); err == nil || tok != "" {
+		t.Fatalf("a consent was kept with no lifetime: %q %v", tok, err)
 	}
 }

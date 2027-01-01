@@ -163,7 +163,7 @@ func TestConnectionsAreListedForTheirPersonOnlyAndChangedOnlyAtTheVersionRead(t 
 	}
 	save := func(p *pgxpool.Pool, expected int) bool {
 		var ok bool
-		if err := p.QueryRow(ctx(t), `SELECT person_connection_save_t('cnx_1', $1, 'paused', true, '{}'::jsonb, '[]'::jsonb, NULL)`, expected).Scan(&ok); err != nil {
+		if err := p.QueryRow(ctx(t), `SELECT person_connection_save_t('cnx_1', $1, 'paused_by_you', true, '{}'::jsonb, '[]'::jsonb, NULL)`, expected).Scan(&ok); err != nil {
 			t.Fatal(err)
 		}
 		return ok
