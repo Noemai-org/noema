@@ -8,6 +8,7 @@ from typing import ClassVar
 from pydantic import ConfigDict, Field
 from ._base import ContractModel
 from .common_v3 import CommonV3ClientRequestId, CommonV3ResourceRef
+from .fresh_sign_in_proof_v1 import FreshSignInProofV1
 
 class AgentConnectionControlV1Action(StrEnum):
     """AgentConnectionControlV1Action Source: agent-connection-control.v1.json#/properties/action"""
@@ -25,8 +26,8 @@ class AgentConnectionControlV1(ContractModel):
     request_id: CommonV3ClientRequestId
     connection_ref: CommonV3ResourceRef
     action: AgentConnectionControlV1Action
-    signin_proof_ref: CommonV3ResourceRef | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['signin_proof_ref'])
+    signin_proof: FreshSignInProofV1 | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['signin_proof'])
 
 
 AgentConnectionControlV1.model_rebuild()

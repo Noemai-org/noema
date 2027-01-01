@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import (
+    account_session_v1,
     action_connector_v1,
     action_graph_v1,
     action_graph_v2,
@@ -104,6 +105,7 @@ from . import (
     explanation_facts_v3,
     explanation_vocabulary_v1,
     explanation_vocabulary_v2,
+    fresh_sign_in_proof_v1,
     handoff_setting_change_request_v1,
     handoff_setting_changed_payload_v1,
     handoff_setting_v1,
@@ -182,6 +184,7 @@ from . import (
 )
 
 TYPES: dict[str, Any] = {
+    "account-session.v1": account_session_v1.AccountSessionV1,
     "action-connector.v1": action_connector_v1.ActionConnectorV1,
     "action-connector.v1#ApplyRequest": action_connector_v1.ActionConnectorV1ApplyRequest,
     "action-connector.v1#ApplyRequest/properties/params/additionalProperties": action_connector_v1.ActionConnectorV1ApplyRequestParamsValue,
@@ -773,6 +776,7 @@ TYPES: dict[str, Any] = {
     "explanation-facts.v3": explanation_facts_v3.ExplanationFactsV3,
     "explanation_vocabulary.v1": explanation_vocabulary_v1.ExplanationVocabularyV1,
     "explanation_vocabulary.v2": explanation_vocabulary_v2.ExplanationVocabularyV2,
+    "fresh-sign-in-proof.v1": fresh_sign_in_proof_v1.FreshSignInProofV1,
     "handoff-setting-change-request.v1": handoff_setting_change_request_v1.HandoffSettingChangeRequestV1,
     "handoff-setting-changed-payload.v1": handoff_setting_changed_payload_v1.HandoffSettingChangedPayloadV1,
     "handoff-setting.v1": handoff_setting_v1.HandoffSettingV1,
