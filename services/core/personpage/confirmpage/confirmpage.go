@@ -85,6 +85,9 @@ func Handler(cfg Config, p Ports) (http.Handler, error) {
 	if strings.TrimSpace(cfg.Brand) == "" || !strings.HasPrefix(cfg.Origin, "https://") || strings.HasSuffix(cfg.Origin, "/") {
 		return nil, errors.New("confirmpage: a brand and an https origin are needed, and neither has a default")
 	}
+	if p.Now == nil {
+		return nil, errors.New("confirmpage: a clock is needed (time only through the clock interface)")
+	}
 	s := &server{cfg: cfg, p: p}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /me/confirm/{id}", s.show)
@@ -129,10 +132,7 @@ func (s *server) stop(w http.ResponseWriter, code int) {
 }
 
 func (s *server) now() time.Time {
-	if s.p.Now != nil {
-		return s.p.Now()
-	}
-	return time.Now().UTC()
+	return s.p.Now()
 }
 
 func framed(r *http.Request) bool {

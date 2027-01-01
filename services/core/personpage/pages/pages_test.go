@@ -508,6 +508,8 @@ func TestAfterTheYesThePersonIsSentBackToTheAgent(t *testing.T) {
 	}
 	if !strings.HasPrefix(w.returned[0], "req_ok|") {
 		t.Errorf("finish got %q", w.returned[0])
+	}
+}
 
 // Time only through the clock interface: the handler does not build without a clock.
 func TestTheHandlerNeedsAClock(t *testing.T) {

@@ -33,6 +33,8 @@ import (
 
 func TestMain(m *testing.M) { testpg.Main(m) }
 
+var t0 = time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
 const (
 	origin  = "https://me.example.test"
 	issuer  = "https://auth.example.test"
@@ -238,7 +240,7 @@ func TestWithNoCallTimeoutTheServerIsNotBuilt(t *testing.T) {
 	j := newJourney(t)
 	_ = j
 	_, err := server.New(server.Config{Brand: "Decurrent", Origin: origin, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: time.Minute}}, server.Deps{Store: j.st, Auth: &agentauth.Authority{Server: j.srv}, Facts: facts{}, Session: func(*http.Request) (pages.Session, bool) { return pages.Session{}, false },
-		SignIn: func(string, string) string { return "" }, Ceilings: func(string) connection.Ceiling { return connection.Ceiling{} }, Now: time.Now, PolicyVersion: "p"})
+		SignIn: func(string, string) string { return "" }, Ceilings: func(string) connection.Ceiling { return connection.Ceiling{} }, Now: func() time.Time { return t0 }, PolicyVersion: "p"})
 	if err == nil {
 		t.Fatal("built with no call timeout")
 	}

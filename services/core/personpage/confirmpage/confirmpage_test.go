@@ -334,3 +334,10 @@ func TestAViewForAnotherRequestIsNotShown(t *testing.T) {
 		t.Fatalf("%s", body)
 	}
 }
+
+// Time only through the clock interface: the handler does not build without a clock.
+func TestTheHandlerNeedsAClock(t *testing.T) {
+	if _, err := confirmpage.Handler(confirmpage.Config{Brand: "Decurrent", Origin: origin}, confirmpage.Ports{}); err == nil {
+		t.Fatal("built with no clock")
+	}
+}
