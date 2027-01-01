@@ -75,7 +75,7 @@ function Verbs() {
   return <Table caption={useStr("block.verbs.caption")} head={head} literalCols={[0]} rows={verbs.map((v) => [v, useStr(`verb.${v}.does`), useStr(`verb.${v}.availability`)])} />;
 }
 function Endpoints() {
-  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "runs", "faults", "reset", "sign"];
+  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "runs", "faults", "reset", "sign", "receipts"];
   const head = [useStr("block.endpoints.route"), useStr("block.endpoints.purpose"), useStr("block.endpoints.availability")];
   return <Table caption={useStr("block.endpoints.caption")} head={head} literalCols={[0]} rows={ids.map((i) => [useStr(`endpoint.${i}.route`), useStr(`endpoint.${i}.purpose`), useStr(`endpoint.${i}.availability`)])} />;
 }

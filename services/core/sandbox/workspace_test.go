@@ -215,3 +215,65 @@ func TestTheReceiptViewerIsReadOnlyAndNeedsACorrelation(t *testing.T) {
 		t.Errorf("a reader that failed: %d", w.Code)
 	}
 }
+
+// Held actions (design v3.4 section 10; INV-03, AGENT-22): a held action is listed and can be overridden or refused. Override needs the second factor, and nothing overrides a detected attack.
+type heldStub struct {
+	items  []HeldAction
+	err    error
+	gotID  string
+	gotDec HeldDecision
+}
+
+func (h *heldStub) Held(context.Context, Deployment) ([]HeldAction, error) { return h.items, h.err }
+func (h *heldStub) Decide(_ context.Context, _ Deployment, id string, d HeldDecision) error {
+	h.gotID, h.gotDec = id, d
+	return h.err
+}
+
+const held = "/sandbox/api/v1/held"
+
+func TestHeldActionsAreListedAndBothDecisionsAreOffered(t *testing.T) {
+	h := &heldStub{items: []HeldAction{{ID: "hld_1", ScenarioID: "personal-confirmation", State: NotCommitted}}}
+	w := do(withPorts(Ports{Held: h}), "GET", held+"?deployment_id=dep_sbx", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "hld_1") || !strings.Contains(w.Body.String(), `"decisions":["override","refuse"]`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if w := do(withPorts(Ports{}), "GET", held+"?deployment_id=dep_sbx", ""); w.Code != 503 {
+		t.Errorf("no port: %d", w.Code)
+	}
+}
+
+func TestOverrideNeedsTheSecondFactorAndRefuseDoesNot(t *testing.T) {
+	h := &heldStub{}
+	one := Session{AccountID: "acc_1", WorkspaceID: "ws_1", Origin: OriginDeveloper, SecondFactor: false}
+	hd := New(Config{MaxBodyBytes: 4096, ReadinessTTL: time.Hour}, Deps{Sessions: sessions{&one}, Clock: clock.NewManual(t0), Ports: Ports{Held: h},
+		Deployments: deployments{"dep_sbx": {ID: "dep_sbx", WorkspaceID: "ws_1", Environment: EnvSandbox}}})
+	if w := do(hd, "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`); w.Code != 403 || !strings.Contains(w.Body.String(), "STEP_UP_REQUIRED") || h.gotID != "" {
+		t.Fatalf("override without the second factor: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(hd, "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`); w.Code != 200 || h.gotDec != DecisionRefuse {
+		t.Fatalf("refuse: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_2","decision":"override"}`); w.Code != 200 || h.gotDec != DecisionOverride || h.gotID != "hld_2" {
+		t.Fatalf("override with it: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestADetectedAttackIsNeverOverriddenAndABadDecisionIsRefused(t *testing.T) {
+	h := &heldStub{err: ErrDetectedAttack}
+	w := do(withPorts(Ports{Held: h}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"override"}`)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "OVERRIDE_REFUSED") || strings.Contains(w.Body.String(), `"recorded":true`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	for _, bad := range []string{`{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"approve"}`, `{"deployment_id":"dep_sbx","held_id":"","decision":"refuse"}`, `{"deployment_id":"dep_sbx","held_id":"hld_1"}`} {
+		if w := do(withPorts(Ports{Held: &heldStub{}}), "POST", held+"/decisions", bad); w.Code != 400 {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+	if w := do(withPorts(Ports{Held: &heldStub{err: errors.New("x")}}), "POST", held+"/decisions", `{"deployment_id":"dep_sbx","held_id":"hld_1","decision":"refuse"}`); w.Code != 503 {
+		t.Errorf("a store that failed: %d", w.Code)
+	}
+	if w := do(withPorts(Ports{Held: &heldStub{}}), "POST", held+"/decisions", `{"deployment_id":"dep_prod","held_id":"hld_1","decision":"refuse"}`); w.Code != 403 {
+		t.Errorf("production: %d", w.Code)
+	}
+}

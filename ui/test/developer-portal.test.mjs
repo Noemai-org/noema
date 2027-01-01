@@ -240,3 +240,13 @@ test("DPT-01: the customer image builds only what it ships (the developer portal
   assert.match(pkg.scripts.build, /developer\/tsconfig\.json/);
   for (const line of docker.split("\n").filter((l) => /^COPY\s/.test(l) && !/--from/.test(l))) assert.doesNotMatch(line, /\.\.\//, "a COPY never leaves the context");
 });
+
+// SBX-02: every route the sandbox package registers is in the API reference's table, and the table names no route the package does not register (design v3.4 section 9: a doc that lists a route that is not there is wrong).
+test("the endpoint table and the sandbox routes are the same list", async () => {
+  const { readFileSync } = await import("node:fs");
+  const go = readFileSync(new URL("../../services/core/sandbox/http.go", import.meta.url), "utf8");
+  const routes = [...go.matchAll(/mux\.HandleFunc\("(GET|POST) "\+base\+"([^"]+)"/g)].map((m) => `${m[1]} /sandbox/api/v1${m[2]}`).sort();
+  const copy = JSON.parse(readFileSync(new URL("../developer/copy/developer.json", import.meta.url), "utf8"));
+  const sandboxRoutes = Object.entries(copy).filter(([k, v]) => /^endpoint\..*\.route$/.test(k) && String(v).includes("/sandbox/api/v1")).map(([, v]) => String(v)).sort();
+  assert.deepEqual(sandboxRoutes, routes);
+});
