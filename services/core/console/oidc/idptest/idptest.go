@@ -305,7 +305,7 @@ func (p *Provider) KeysJSON() []byte {
 		k = map[string]any{"kty": "EC", "crv": "P-256", "kid": p.Kid, "use": "sig", "alg": "ES256", "x": b64(p.ec.X.FillBytes(make([]byte, 32))), "y": b64(p.ec.Y.FillBytes(make([]byte, 32)))}
 	} else {
 		e := p.rsaKey.E
-		k = map[string]any{"kty": "RSA", "kid": p.Kid, "use": "sig", "alg": "RS256", "n": b64(p.rsaKey.N.Bytes()), "e": b64([]byte{byte(e >> 16), byte(e >> 8), byte(e)})}
+		k = map[string]any{"kty": "RSA", "kid": p.Kid, "use": "sig", "alg": "RS256", "n": b64(p.rsaKey.N.Bytes()), "e": b64([]byte{byte(e >> 16), byte(e >> 8), byte(e)})} // #nosec G115 -- the three bytes of the RSA public exponent are taken on purpose (a test identity provider; e fits 24 bits)
 	}
 	out, _ := json.Marshal(map[string]any{"keys": []any{k}})
 	return out

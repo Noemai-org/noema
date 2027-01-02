@@ -203,7 +203,7 @@ func main() {
 	flag.Parse()
 	s, err := loadSettings(os.Getenv)
 	if err != nil {
-		os.Stderr.WriteString(err.Error() + "\n")
+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
 		os.Exit(2)
 	}
 	if *healthcheck {
@@ -214,7 +214,7 @@ func main() {
 	}
 	ln, err := net.Listen("tcp", s.listen)
 	if err != nil {
-		os.Stderr.WriteString("memoryrecorder: cannot listen\n")
+		_, _ = os.Stderr.WriteString("memoryrecorder: cannot listen\n")
 		os.Exit(2)
 	}
 	srv := &http.Server{Handler: server{s: s, write: writeAsLogin(s.dsnFile)}, ReadHeaderTimeout: s.headerTimeout, ReadTimeout: s.readTimeout, WriteTimeout: s.writeTimeout + s.readTimeout, MaxHeaderBytes: 8192}
@@ -227,7 +227,7 @@ func main() {
 		_ = srv.Shutdown(ctx)
 	}()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		os.Stderr.WriteString("memoryrecorder: stopped\n")
+		_, _ = os.Stderr.WriteString("memoryrecorder: stopped\n")
 		os.Exit(1)
 	}
 }

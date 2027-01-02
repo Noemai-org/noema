@@ -25,7 +25,7 @@ import (
 // The settings of the notices. None given means that no notice is pulled, and the log says so; some given and one missing or invalid stops the start.
 const (
 	EnvNoticeRelayURL       = "NOEMA_NOTICE_RELAY_URL"
-	EnvNoticeRelayTokenFile = "NOEMA_NOTICE_RELAY_TOKEN_FILE"
+	EnvNoticeRelayTokenFile = "NOEMA_NOTICE_RELAY_TOKEN_FILE" // #nosec G101 -- the name of an environment variable, not its value; no secret is held here
 	EnvNoticeSourcesFile    = "NOEMA_NOTICE_SOURCES_FILE"
 	EnvNoticeTimeoutMS      = "NOEMA_NOTICE_TIMEOUT_MS" // of one request to the relay
 	EnvNoticePollMS         = "NOEMA_NOTICE_POLL_MS"    // between two pulls

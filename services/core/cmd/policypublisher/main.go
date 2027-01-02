@@ -287,12 +287,12 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func main() {
 	s, err := loadSettings(os.Getenv)
 	if err != nil {
-		os.Stderr.WriteString(err.Error() + "\n")
+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
 		os.Exit(2)
 	}
 	ln, err := net.Listen("tcp", s.listen)
 	if err != nil {
-		os.Stderr.WriteString("policypublisher: cannot listen\n")
+		_, _ = os.Stderr.WriteString("policypublisher: cannot listen\n")
 		os.Exit(2)
 	}
 	srv := &http.Server{Handler: newServer(s, execRunner), ReadHeaderTimeout: s.headerTimeout, ReadTimeout: s.readTimeout, WriteTimeout: s.runTimeout + s.readTimeout, MaxHeaderBytes: 8192}
@@ -305,7 +305,7 @@ func main() {
 		_ = srv.Shutdown(ctx)
 	}()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		os.Stderr.WriteString("policypublisher: stopped\n")
+		_, _ = os.Stderr.WriteString("policypublisher: stopped\n")
 		os.Exit(1)
 	}
 }

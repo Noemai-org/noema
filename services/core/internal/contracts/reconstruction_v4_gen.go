@@ -212,7 +212,7 @@ const (
 	ReconstructionV4PayloadEntryEventTypeVERIFICATIONREAD      ReconstructionV4PayloadEntryEventType = "VERIFICATION_READ"
 	ReconstructionV4PayloadEntryEventTypeWATCHCREATED          ReconstructionV4PayloadEntryEventType = "WATCH_CREATED"
 	ReconstructionV4PayloadEntryEventTypeWORKORDERISSUED       ReconstructionV4PayloadEntryEventType = "WORK_ORDER_ISSUED"
-	ReconstructionV4PayloadEntryEventTypeTRIPWIREFIRED         ReconstructionV4PayloadEntryEventType = "TRIPWIRE_FIRED"
+	ReconstructionV4PayloadEntryEventTypeTRIPWIREFIRED         ReconstructionV4PayloadEntryEventType = "TRIPWIRE_FIRED" // #nosec G101 -- an enum value of a contract, not a secret
 	ReconstructionV4PayloadEntryEventTypeTRUSTREFUSED          ReconstructionV4PayloadEntryEventType = "TRUST_REFUSED"
 	ReconstructionV4PayloadEntryEventTypeSLAEVALUATED          ReconstructionV4PayloadEntryEventType = "SLA_EVALUATED"
 	ReconstructionV4PayloadEntryEventTypePLANCREATED           ReconstructionV4PayloadEntryEventType = "PLAN_CREATED"

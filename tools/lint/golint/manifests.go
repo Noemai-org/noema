@@ -34,7 +34,7 @@ func hasPrefixIn(s string, prefixes []string) (string, bool) {
 // manifestRules: no provider SDK in the core manifest.
 func (l *linter) manifestRules() {
 	mod := filepath.Join(l.root, "services", "core", "go.mod")
-	data, err := os.ReadFile(mod)
+	data, err := os.ReadFile(mod) // #nosec G304 -- the path is a go.mod found by the lint in the tree it was asked to read
 	if err != nil {
 		return
 	}

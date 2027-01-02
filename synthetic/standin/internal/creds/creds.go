@@ -32,10 +32,10 @@ func Init(paths []string) error {
 		if _, err := rand.Read(raw[:]); err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { // #nosec G301 -- a SYNTHETIC credential directory the stand-in and its client both read; it holds only synthetic values
 			return err
 		}
-		if err := os.WriteFile(p, []byte(hex.EncodeToString(raw[:])+"\n"), 0o444); err != nil {
+		if err := os.WriteFile(p, []byte(hex.EncodeToString(raw[:])+"\n"), 0o444); err != nil { // #nosec G306 -- a SYNTHETIC credential file made read-only (0444) on purpose; it holds a synthetic value, never a real secret
 			return err
 		}
 	}

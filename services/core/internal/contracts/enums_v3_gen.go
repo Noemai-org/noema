@@ -83,7 +83,7 @@ func (e *EnumsV3Assurance) UnmarshalJSON(b []byte) error {
 type EnumsV3AuthorityResult string
 
 const (
-	EnumsV3AuthorityResultPASS         EnumsV3AuthorityResult = "PASS"
+	EnumsV3AuthorityResultPASS         EnumsV3AuthorityResult = "PASS" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV3AuthorityResultFAIL         EnumsV3AuthorityResult = "FAIL"
 	EnumsV3AuthorityResultNOTEVALUATED EnumsV3AuthorityResult = "NOT_EVALUATED"
 )

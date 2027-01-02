@@ -61,7 +61,7 @@ func NewTusheReader(baseURL, tokenFile string, present Presenter, shapes ListSha
 	if present == nil {
 		return nil, errors.New("tushe reader: say how the credential is presented")
 	}
-	raw, err := os.ReadFile(tokenFile)
+	raw, err := os.ReadFile(tokenFile) // #nosec G304 -- the path is a file the operator names in the service's own configuration, never taken from a request
 	if err != nil {
 		return nil, fmt.Errorf("tushe reader: cannot read the credential file %q", tokenFile)
 	}

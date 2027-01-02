@@ -45,7 +45,7 @@ type Store struct {
 // Open reads the file (creating it if absent) and returns a Store. A torn last line, left by a crash during a write,
 // is cut off; a corrupt line anywhere else is an error, because the file is the relay's only memory.
 func Open(path string) (*Store, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- the path is the relay store file the operator names in configuration
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read store: %w", err)
 	}
@@ -66,7 +66,7 @@ func Open(path string) (*Store, error) {
 		valid += nl + 1
 		rest = rest[nl+1:]
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- the path is the relay store file the operator names in configuration
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

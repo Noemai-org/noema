@@ -98,7 +98,7 @@ func NewStandinClient(o StandinOptions) (*StandinClient, error) {
 }
 
 func readCredential(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the path is a file the operator names in the service's own configuration, never taken from a request
 	if err != nil {
 		return "", fmt.Errorf("stand-in client: cannot read the credential file %q", path)
 	}

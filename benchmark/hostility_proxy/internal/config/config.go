@@ -161,4 +161,4 @@ func (c *Config) UpstreamCAs(ups map[string]*url.URL, getenv func(string) string
 func OSEnv(name string) string { return os.Getenv(name) }
 
 // OSReadFile reads a file from disk.
-func OSReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+func OSReadFile(path string) ([]byte, error) { return os.ReadFile(path) } // #nosec G304 -- the path is a file the operator names on the command line

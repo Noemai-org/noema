@@ -146,7 +146,7 @@ func ReadFile(path, tenant string, b Bounds) (*List, error) {
 
 // readLimited returns at most cap+1 bytes of the file; more than cap is TOO_LARGE.
 func readLimited(path string, cap int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the path is a key list file the operator names in configuration; read within a size bound
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, invalid(ReasonMissing)
 	}

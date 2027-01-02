@@ -10,7 +10,7 @@ import (
 )
 
 func read(path string, limit int, secret bool) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
 	if err != nil {
 		return nil, errors.New("secretfile: cannot open the file (a symbolic link is refused)")
 	}
@@ -27,7 +27,7 @@ func read(path string, limit int, secret bool) ([]byte, error) {
 		return nil, errors.New("secretfile: the owner of the file cannot be read")
 	}
 	if secret {
-		if st.Uid != uint32(os.Geteuid()) {
+		if int64(st.Uid) != int64(os.Geteuid()) {
 			return nil, errors.New("secretfile: the file is owned by another user")
 		}
 		if info.Mode().Perm() != os.FileMode(syscall.S_IRUSR) {

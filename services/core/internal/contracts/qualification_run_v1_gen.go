@@ -173,7 +173,7 @@ func (t *QualificationRunV1Baseline) UnmarshalJSON(b []byte) error {
 type QualificationRunV1Result string
 
 const (
-	QualificationRunV1ResultPASS                QualificationRunV1Result = "PASS"
+	QualificationRunV1ResultPASS                QualificationRunV1Result = "PASS" // #nosec G101 -- an enum value of a contract, not a secret
 	QualificationRunV1ResultDRIFT               QualificationRunV1Result = "DRIFT"
 	QualificationRunV1ResultPROVIDERUNAVAILABLE QualificationRunV1Result = "PROVIDER_UNAVAILABLE"
 )

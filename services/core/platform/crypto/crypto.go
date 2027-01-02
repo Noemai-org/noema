@@ -168,7 +168,7 @@ func IdempotencyKey(f IdempotencyKeyFields) string {
 	var buf bytes.Buffer
 	for _, p := range []string{f.TenantID, f.PrincipalID, f.SubjectRef, f.LogicalAction, f.ReasonCode, f.PolicyScope, f.LogicalResolutionEpoch} {
 		var n [4]byte
-		binary.BigEndian.PutUint32(n[:], uint32(len(p)))
+		binary.BigEndian.PutUint32(n[:], uint32(len(p))) // #nosec G115 -- the length prefix of an in-memory string; the encoding is pinned by the golden tests and no input nears 2^32
 		buf.Write(n[:])
 		buf.WriteString(p)
 	}

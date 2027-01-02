@@ -59,7 +59,7 @@ func (t *ErrorsV5AgentErrorEnvelope) UnmarshalJSON(b []byte) error {
 type ErrorsV5AgentReasonClass string
 
 const (
-	ErrorsV5AgentReasonClassCREDENTIALSREFUSED ErrorsV5AgentReasonClass = "CREDENTIALS_REFUSED"
+	ErrorsV5AgentReasonClassCREDENTIALSREFUSED ErrorsV5AgentReasonClass = "CREDENTIALS_REFUSED" // #nosec G101 -- an enum value of a contract, not a secret
 	ErrorsV5AgentReasonClassREQUESTREFUSED     ErrorsV5AgentReasonClass = "REQUEST_REFUSED"
 	ErrorsV5AgentReasonClassNOTAVAILABLE       ErrorsV5AgentReasonClass = "NOT_AVAILABLE"
 	ErrorsV5AgentReasonClassNOTPERMITTED       ErrorsV5AgentReasonClass = "NOT_PERMITTED"
@@ -88,8 +88,8 @@ func (e *ErrorsV5AgentReasonClass) UnmarshalJSON(b []byte) error {
 type ErrorsV5AgentReasonClassCodesCredentialsRefused string
 
 const (
-	ErrorsV5AgentReasonClassCodesCredentialsRefusedUNAUTHENTICATED ErrorsV5AgentReasonClassCodesCredentialsRefused = "UNAUTHENTICATED"
-	ErrorsV5AgentReasonClassCodesCredentialsRefusedSESSIONINVALID  ErrorsV5AgentReasonClassCodesCredentialsRefused = "SESSION_INVALID"
+	ErrorsV5AgentReasonClassCodesCredentialsRefusedUNAUTHENTICATED ErrorsV5AgentReasonClassCodesCredentialsRefused = "UNAUTHENTICATED" // #nosec G101 -- an enum value of a contract, not a secret
+	ErrorsV5AgentReasonClassCodesCredentialsRefusedSESSIONINVALID  ErrorsV5AgentReasonClassCodesCredentialsRefused = "SESSION_INVALID" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *ErrorsV5AgentReasonClassCodesCredentialsRefused) UnmarshalJSON(b []byte) error {

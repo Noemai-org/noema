@@ -440,14 +440,14 @@ func start() (string, error) {
 	}
 	asPG := []string{}
 	if os.Geteuid() == 0 {
-		if err := exec.Command("chown", "-R", "postgres", dir).Run(); err != nil {
+		if err := exec.Command("chown", "-R", "postgres", dir).Run(); err != nil { // #nosec G204 -- a test helper; the command and the directory are constants and the test harness own path
 			return "", fmt.Errorf("chown %s: %w", dir, err)
 		}
 		asPG = []string{"runuser", "-u", "postgres", "--"}
 	}
 	run := func(args ...string) ([]byte, error) {
 		full := append(append([]string{}, asPG...), args...)
-		return exec.Command(full[0], full[1:]...).CombinedOutput()
+		return exec.Command(full[0], full[1:]...).CombinedOutput() // #nosec G204 -- a test helper; the arguments are built by the test harness from its own constants
 	}
 	data := filepath.Join(dir, "data")
 	if out, err := run(filepath.Join(bin, "initdb"), "-D", data, "-A", "trust", "-U", "postgres"); err != nil {

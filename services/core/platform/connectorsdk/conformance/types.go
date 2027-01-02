@@ -142,7 +142,7 @@ const (
 	FamilyRateLimit            Family = "RATE_LIMIT"
 	FamilyCircuitOpen          Family = "CIRCUIT_OPEN"
 	FamilyPartialFailure       Family = "PARTIAL_FAILURE"
-	FamilyCredentialRevocation Family = "CREDENTIAL_REVOCATION"
+	FamilyCredentialRevocation Family = "CREDENTIAL_REVOCATION" // #nosec G101 -- the name of a conformance family, not a secret
 	FamilyContractVersion      Family = "CONTRACT_VERSION_MISMATCH"
 	FamilyPerOriginal          Family = "PER_ORIGINAL_RULE"
 	FamilyOtherWriters         Family = "OTHER_WRITERS"

@@ -61,8 +61,8 @@ type FactsAnswer struct {
 // The codes a write route refuses a person's act with, besides the mode rules' own (NOT_PERMITTED, STEP_UP_REQUIRED, STALE_VERSION, KILL_SWITCH_ON, GOVERNED_EVIDENCE_REQUIRED, TOKEN_REPLAYED,
 // UNCHANGED, INVALID_CONFIG, SEGMENT_UNSUPPORTED, CROSS_TENANT).
 const (
-	CodeTokenNotForRequest = "TOKEN_NOT_FOR_REQUEST"
-	CodePersonRequired     = "PERSON_REQUIRED" // a release asked for by a certificate alone (A2023)
+	CodeTokenNotForRequest = "TOKEN_NOT_FOR_REQUEST" // #nosec G101 -- an error code of a closed list, not a secret
+	CodePersonRequired     = "PERSON_REQUIRED"       // a release asked for by a certificate alone (A2023)
 	CodeNotPermitted       = "NOT_PERMITTED"
 	CodeStepUpRequired     = "STEP_UP_REQUIRED"
 	CodeTokenReplayed      = "TOKEN_REPLAYED"

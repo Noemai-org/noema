@@ -73,7 +73,7 @@ type StandingLabels interface {
 }
 
 // ApprovalTokenHeader is the request header that carries the approver's separate approval token on the human approval channel (A1774). No other route reads it, and the agent API never does.
-const ApprovalTokenHeader = "X-Noema-Approval-Token"
+const ApprovalTokenHeader = "X-Noema-Approval-Token" // #nosec G101 -- the name of an HTTP header, not its value
 
 // ApprovalEvidence is the gate of TRU-15 (REQ-TRU-009, INV-12, INV-25, AGENT-16). Verify is the approval-token verifier of trust/approval; PolicyOf gives the approval_evidence policy of the
 // pack that owns the capability in the tenant, the empty one when no single pack does. A policy has no default in code: one with any part missing refuses every approval (confirm.CheckEvidence). A

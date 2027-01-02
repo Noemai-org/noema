@@ -19,7 +19,7 @@ import (
 )
 
 func secret(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G703,G304 -- the path is a file the operator names on the command line of a SYNTHETIC test double, never taken from a request
 	if err != nil {
 		return "", err
 	}

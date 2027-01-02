@@ -4,7 +4,7 @@ import "math"
 
 // RecreditCommand is the one governed write: a billing re-credit of a bundle that was charged and not provisioned. The ID is PROVISIONAL: no committed `tel` pack declares a write command yet
 // (status/ENV-25.md). There is no command that moves money, adjusts a balance freely or changes a subscriber (BD-08).
-const RecreditCommand = "tel.cap.recredit_bundle_charge"
+const RecreditCommand = "tel.cap.recredit_bundle_charge" // #nosec G101 -- the name of a capability, not a secret
 
 type seed struct {
 	id, kind string

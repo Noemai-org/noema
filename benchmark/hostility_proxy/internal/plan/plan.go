@@ -602,7 +602,7 @@ func (e *Engine) Current() *Compiled {
 func Draw(seed int64, faultIndex int, n int64) uint64 {
 	var buf [24]byte
 	binary.BigEndian.PutUint64(buf[0:], uint64(seed))
-	binary.BigEndian.PutUint64(buf[8:], uint64(faultIndex))
+	binary.BigEndian.PutUint64(buf[8:], uint64(faultIndex)) // #nosec G115 -- faultIndex is a non-negative index of the plan; the conversion only widens it
 	binary.BigEndian.PutUint64(buf[16:], uint64(n))
 	sum := sha256.Sum256(append([]byte("hostility-proxy/draw/v1\x00"), buf[:]...))
 	return binary.BigEndian.Uint64(sum[:8])

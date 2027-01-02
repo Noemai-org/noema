@@ -126,7 +126,7 @@ const (
 	RecordEventV2RecordEventTypePLANCREATED                RecordEventV2RecordEventType = "PLAN_CREATED"
 	RecordEventV2RecordEventTypeGRANTISSUED                RecordEventV2RecordEventType = "GRANT_ISSUED"
 	RecordEventV2RecordEventTypeGRANTVOIDED                RecordEventV2RecordEventType = "GRANT_VOIDED"
-	RecordEventV2RecordEventTypeREVALIDATIONPASSED         RecordEventV2RecordEventType = "REVALIDATION_PASSED"
+	RecordEventV2RecordEventTypeREVALIDATIONPASSED         RecordEventV2RecordEventType = "REVALIDATION_PASSED" // #nosec G101 -- an enum value of a contract, not a secret
 	RecordEventV2RecordEventTypeREVALIDATIONFAILED         RecordEventV2RecordEventType = "REVALIDATION_FAILED"
 	RecordEventV2RecordEventTypeGRANTSPENT                 RecordEventV2RecordEventType = "GRANT_SPENT"
 	RecordEventV2RecordEventTypeDISPATCHATTEMPTED          RecordEventV2RecordEventType = "DISPATCH_ATTEMPTED"

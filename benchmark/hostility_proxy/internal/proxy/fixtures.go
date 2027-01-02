@@ -51,7 +51,7 @@ func LoadFixtures(dir string) (map[string]Fixture, error) {
 		if !fixtureName.MatchString(name) {
 			return nil, fmt.Errorf("fixture file %q: the name must match %s", e.Name(), fixtureName)
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name())) // #nosec G304 -- the directory is the fixtures directory the operator names; the file name comes from its own listing
 		if err != nil {
 			return nil, err
 		}

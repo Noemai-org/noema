@@ -169,7 +169,7 @@ func processCloser(rw *RunningWorker, rec *recoverySurface, closeSurfaces, close
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			rw.Stop()
+			_ = rw.Stop() // cleanup on a path that already returns its own error
 			rec.Stop()
 			closeSurfaces()
 			closeComponents()

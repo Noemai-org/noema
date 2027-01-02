@@ -35,10 +35,10 @@ const (
 	EnvBundleDir               = "NOEMA_CONSOLE_BUNDLE_DIR"
 	EnvOIDCIssuer              = "NOEMA_CONSOLE_OIDC_ISSUER"
 	EnvOIDCClientID            = "NOEMA_CONSOLE_OIDC_CLIENT_ID"
-	EnvOIDCClientSecretFile    = "NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE"
-	EnvOIDCRedirectURI         = "NOEMA_CONSOLE_OIDC_REDIRECT_URI"
+	EnvOIDCClientSecretFile    = "NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE" // #nosec G101 -- the name of an environment variable, not its value; no secret is held here
+	EnvOIDCRedirectURI         = "NOEMA_CONSOLE_OIDC_REDIRECT_URI"       // #nosec G101 -- the name of an environment variable, not its value; no secret is held here
 	EnvOIDCAuthorizeURL        = "NOEMA_CONSOLE_OIDC_AUTHORIZE_URL"
-	EnvOIDCTokenURL            = "NOEMA_CONSOLE_OIDC_TOKEN_URL"
+	EnvOIDCTokenURL            = "NOEMA_CONSOLE_OIDC_TOKEN_URL" // #nosec G101 -- the name of an environment variable, not its value; no secret is held here
 	EnvOIDCKeysFile            = "NOEMA_CONSOLE_OIDC_KEYS_FILE"
 	EnvOIDCAlg                 = "NOEMA_CONSOLE_OIDC_ALG"
 	EnvOIDCGroupsClaim         = "NOEMA_CONSOLE_OIDC_GROUPS_CLAIM"
@@ -47,7 +47,7 @@ const (
 	EnvSessionIdleSeconds      = "NOEMA_CONSOLE_SESSION_IDLE_SECONDS"
 	EnvFreshLoginMaxAgeSeconds = "NOEMA_CONSOLE_FRESH_LOGIN_MAX_AGE_SECONDS"
 	EnvPendingLoginSeconds     = "NOEMA_CONSOLE_PENDING_LOGIN_SECONDS"
-	EnvCredentialMaxLifetime   = "NOEMA_CONSOLE_CREDENTIAL_MAX_LIFETIME_SECONDS"
+	EnvCredentialMaxLifetime   = "NOEMA_CONSOLE_CREDENTIAL_MAX_LIFETIME_SECONDS" // #nosec G101 -- the name of an environment variable, not its value; no secret is held here
 	EnvClockSkewSeconds        = "NOEMA_CONSOLE_CLOCK_SKEW_SECONDS"
 	EnvIdPTimeoutMS            = "NOEMA_CONSOLE_IDP_TIMEOUT_MS"
 	EnvDBTimeoutMS             = "NOEMA_CONSOLE_DB_TIMEOUT_MS"

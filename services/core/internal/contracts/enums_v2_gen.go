@@ -83,7 +83,7 @@ func (e *EnumsV2Assurance) UnmarshalJSON(b []byte) error {
 type EnumsV2AuthorityResult string
 
 const (
-	EnumsV2AuthorityResultPASS         EnumsV2AuthorityResult = "PASS"
+	EnumsV2AuthorityResultPASS         EnumsV2AuthorityResult = "PASS" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV2AuthorityResultFAIL         EnumsV2AuthorityResult = "FAIL"
 	EnumsV2AuthorityResultNOTEVALUATED EnumsV2AuthorityResult = "NOT_EVALUATED"
 )
@@ -586,7 +586,7 @@ type EnumsV2TransactionClassification string
 const (
 	EnumsV2TransactionClassificationSUCCESSCONFIRMED             EnumsV2TransactionClassification = "SUCCESS_CONFIRMED"
 	EnumsV2TransactionClassificationREJECTEDCONFIRMED            EnumsV2TransactionClassification = "REJECTED_CONFIRMED"
-	EnumsV2TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED EnumsV2TransactionClassification = "DEBIT_POSTED_CREDIT_UNCONFIRMED"
+	EnumsV2TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED EnumsV2TransactionClassification = "DEBIT_POSTED_CREDIT_UNCONFIRMED" // #nosec G101 -- an enum value of a contract, not a secret
 	EnumsV2TransactionClassificationSETTLEMENTPENDING            EnumsV2TransactionClassification = "SETTLEMENT_PENDING"
 	EnumsV2TransactionClassificationREVERSALPENDING              EnumsV2TransactionClassification = "REVERSAL_PENDING"
 	EnumsV2TransactionClassificationREVERSEDCONFIRMED            EnumsV2TransactionClassification = "REVERSED_CONFIRMED"

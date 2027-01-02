@@ -148,7 +148,7 @@ const (
 	AgentAccessCommonV1NextStepCHOOSE           AgentAccessCommonV1NextStep = "CHOOSE"
 	AgentAccessCommonV1NextStepOPENCONFIRMATION AgentAccessCommonV1NextStep = "OPEN_CONFIRMATION"
 	AgentAccessCommonV1NextStepSIGNINAGAIN      AgentAccessCommonV1NextStep = "SIGN_IN_AGAIN"
-	AgentAccessCommonV1NextStepWAIT             AgentAccessCommonV1NextStep = "WAIT"
+	AgentAccessCommonV1NextStepWAIT             AgentAccessCommonV1NextStep = "WAIT" // #nosec G101 -- an enum value of a contract, not a secret
 	AgentAccessCommonV1NextStepSTOP             AgentAccessCommonV1NextStep = "STOP"
 	AgentAccessCommonV1NextStepHUMANHASIT       AgentAccessCommonV1NextStep = "HUMAN_HAS_IT"
 )

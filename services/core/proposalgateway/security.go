@@ -32,7 +32,7 @@ import (
 // The SecurityKinds of record-event.v6 the proposal path writes, and the refusal each records. A refusal that none of them covers writes no SECURITY_EVENT.
 const (
 	kindSignatureInvalid  = "SIGNATURE_INVALID"          // the proposal signature is absent, malformed, stale or does not verify, or is under a key that is not the session's
-	kindCredentialRevoked = "CREDENTIAL_REVOKED"         // the signing key is absent from the tenant's VALID list, or the list is INVALID (record-event.v6)
+	kindCredentialRevoked = "CREDENTIAL_REVOKED"         // #nosec G101 -- an error code of a closed list, not a secret; the signing key is absent from the tenant's VALID list, or the list is INVALID (record-event.v6)
 	kindDelegationInvalid = "DELEGATION_INVALID"         // the delegation is absent, expired, bound to another key, of another principal or not covering the capability
 	kindPrincipalOverride = "PRINCIPAL_OVERRIDE_ATTEMPT" // the body names an identity (A1497 item 1: the body-identity refusal)
 	kindRequestIDReused   = "REQUEST_ID_REUSED"          // the request_id was used for another body (layer 1, IDEMPOTENCY_CONFLICT)

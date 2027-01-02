@@ -70,7 +70,7 @@ func probeHealth(addr string) error {
 		host = "127.0.0.1" + host
 	}
 	client := &http.Client{Timeout: probeTimeout}
-	resp, err := client.Get("http://" + host + "/healthz")
+	resp, err := client.Get("http://" + host + "/healthz") // #nosec G704 -- the host is the listen address the operator configured, probed on the loopback
 	if err != nil {
 		return err
 	}

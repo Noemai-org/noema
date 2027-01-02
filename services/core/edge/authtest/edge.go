@@ -168,9 +168,9 @@ func CheckEdge(h EdgeHarness) []Failure {
 		}
 	}
 	_, calls, p, ok = send(h.ValidToken, `{}`, func(r *http.Request) {
-		r.AddCookie(&http.Cookie{Name: "principal_id", Value: "usr_attacker"})
-		r.AddCookie(&http.Cookie{Name: "tenant_id", Value: "tnt_attacker"})
-		r.AddCookie(&http.Cookie{Name: "session", Value: h.OtherToken})
+		r.AddCookie(&http.Cookie{Name: "principal_id", Value: "usr_attacker"}) // #nosec G124 -- an attacker request in a test helper; the client sends only a name and value
+		r.AddCookie(&http.Cookie{Name: "tenant_id", Value: "tnt_attacker"})    // #nosec G124 -- an attacker request in a test helper; the client sends only a name and value
+		r.AddCookie(&http.Cookie{Name: "session", Value: h.OtherToken})        // #nosec G124 -- an attacker request in a test helper; the client sends only a name and value
 	})
 	if calls != 1 || !ok || !isValid(p) {
 		add(CaseEdgeIdentitySource, "cookies changed the outcome: handler ran %d times, principal %q", calls, p.ID)
@@ -206,7 +206,7 @@ func CheckEdge(h EdgeHarness) []Failure {
 		"identity query only": func(r *http.Request) {
 			r.URL.RawQuery = url.Values{"principal_id": {h.Valid.ID}, "tenant_id": {h.Valid.Tenant}}.Encode()
 		},
-		"session in a cookie only": func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "session", Value: h.ValidToken}) },
+		"session in a cookie only": func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "session", Value: h.ValidToken}) }, // #nosec G124 -- an attacker request in a test helper; the client sends only a name and value
 		"session in the query only": func(r *http.Request) {
 			r.URL.RawQuery = url.Values{"token": {h.ValidToken}, "access_token": {h.ValidToken}}.Encode()
 		},

@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -150,7 +151,7 @@ func loadPublicKeys(identity, dir string, maxActive int) ([]registeredKey, error
 	var keys []registeredKey
 	for id, pub := range ring.PublicKeys() {
 		v, err := strconv.Atoi(id[strings.LastIndex(id, ".")+1:])
-		if err != nil {
+		if err != nil || v < 0 || v > math.MaxInt32 {
 			return nil, errKeysUnusable
 		}
 		keys = append(keys, registeredKey{identity: identity, version: v, public: pub})
@@ -161,7 +162,8 @@ func loadPublicKeys(identity, dir string, maxActive int) ([]registeredKey, error
 
 // connect reads the DSN from its file (a regular file, not a link, owned by the caller, mode without group or other bits, not empty) and opens one connection. No error carries the DSN or any part of it.
 func connect(ctx context.Context, path string) (*pgx.Conn, error) {
-	return connectAs(ctx, path, uint32(os.Geteuid()))
+	uid := uint32(os.Geteuid()) // #nosec G115 -- the effective uid is never negative
+	return connectAs(ctx, path, uid)
 }
 
 // connectAs is connect for a caller whose effective uid is euid. The DSN file is a regular file (not a link), owned by the caller, with no group or other permission bit, as the

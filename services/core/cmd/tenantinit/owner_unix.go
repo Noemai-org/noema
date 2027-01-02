@@ -18,5 +18,5 @@ func fileOwner(info os.FileInfo) (uint32, bool) {
 
 // openDSN opens the DSN path once for reading: a link at the path is refused (O_NOFOLLOW) and a FIFO is opened without waiting (O_NONBLOCK), so that the descriptor's own type decides.
 func openDSN(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0) // #nosec G304 -- the path is the operator-named key file; it is opened O_NOFOLLOW and its owner and mode are checked after the open
 }

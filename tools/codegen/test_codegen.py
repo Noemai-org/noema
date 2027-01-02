@@ -207,6 +207,32 @@ class CommittedOutput(unittest.TestCase):
         self.assertTrue(any("forged_gen.go" in p for p in generate.check(tmp)))
 
 
+
+class CredentialLookingConstants(unittest.TestCase):
+    """SEC-07 (REQ-SEC-003, Founder ruling of 1 Jan 2027): a generated enum constant whose NAME reads like a credential (gosec G101 matches names) carries one `#nosec G101` line with its reason; no other constant does. Written first and seen failing."""
+
+    RX = re.compile(r"passwd|pass|password|pwd|secret|token|pw|apikey|bearer|cred", re.I)
+
+    def test_only_constants_that_look_like_credentials_carry_the_reason(self):
+        files = generate.render_all(generate.load_schemas())
+        seen = 0
+        for path, text in files.items():
+            if not (path.startswith(generate.GO_DIR) and path.endswith("_gen.go")):
+                continue
+            for line in text.splitlines():
+                m = re.match(r'\t(\w+)\s+\w+ = "', line)
+                if not m:
+                    continue
+                marked = "#nosec G101 -- " in line
+                self.assertEqual(marked, bool(self.RX.search(m.group(1))), line)
+                seen += marked
+        self.assertGreater(seen, 0)
+
+    def test_the_reason_says_the_name_is_an_enum_value_not_a_secret(self):
+        files = generate.render_all(generate.load_schemas())
+        text = "\n".join(v for k, v in files.items() if k.endswith("_gen.go"))
+        self.assertRegex(text, r"#nosec G101 -- an enum value of a contract, not a secret")
+
 if __name__ == "__main__":
     unittest.main()
 

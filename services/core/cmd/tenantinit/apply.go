@@ -85,10 +85,10 @@ func apply(ctx context.Context, conn *pgx.Conn, keys []registeredKey) (counts, e
 func ensureKey(ctx context.Context, tx pgx.Tx, k registeredKey) (registered bool, err error) {
 	var stored []byte
 	var status string
-	err = tx.QueryRow(ctx, `SELECT public_key, status FROM signing_key WHERE identity = $1 AND version = $2`, k.identity, int32(k.version)).Scan(&stored, &status)
+	err = tx.QueryRow(ctx, `SELECT public_key, status FROM signing_key WHERE identity = $1 AND version = $2`, k.identity, int32(k.version)).Scan(&stored, &status) // #nosec G115 -- the version is bounded 0..MaxInt32 where the key file name is parsed (main.go)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if _, err := tx.Exec(ctx, `SELECT public.key_register($1, $2, $3)`, k.identity, int32(k.version), k.public); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT public.key_register($1, $2, $3)`, k.identity, int32(k.version), k.public); err != nil { // #nosec G115 -- the version is bounded 0..MaxInt32 where the key file name is parsed (main.go)
 			var pg *pgconn.PgError
 			if errors.As(err, &pg) && strings.HasPrefix(pg.Code, sqlStateIntegrityClass) {
 				return false, fmt.Errorf("%w: %w", errKeyRefused, err)

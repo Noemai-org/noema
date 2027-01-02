@@ -69,7 +69,7 @@ func (s *Server) eventFeed(c *call, tree any, detail map[string]any) any {
 		case plan.ReorderEvents, plan.ReorderEventsKind:
 			applied = len(events) >= 2
 			if applied {
-				i := int(e.Pick % uint64(len(events)-1))
+				i := int(e.Pick % uint64(len(events)-1)) // #nosec G115 -- len(events) >= 2 is checked above and Pick % (len-1) is below len, so it fits an int
 				events = append([]any(nil), events...)
 				events[i], events[i+1] = events[i+1], events[i]
 				detail["swapped"] = i

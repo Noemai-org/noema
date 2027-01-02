@@ -17,7 +17,7 @@ const (
 	AgentRequestSignatureV1CoveredComponentCONTENTDIGEST   AgentRequestSignatureV1CoveredComponent = "CONTENT_DIGEST"
 	AgentRequestSignatureV1CoveredComponentCONTENTTYPE     AgentRequestSignatureV1CoveredComponent = "CONTENT_TYPE"
 	AgentRequestSignatureV1CoveredComponentAUTHORIZATION   AgentRequestSignatureV1CoveredComponent = "AUTHORIZATION"
-	AgentRequestSignatureV1CoveredComponentATTESTATIONPASS AgentRequestSignatureV1CoveredComponent = "ATTESTATION_PASS"
+	AgentRequestSignatureV1CoveredComponentATTESTATIONPASS AgentRequestSignatureV1CoveredComponent = "ATTESTATION_PASS" // #nosec G101 -- an enum value of a contract, not a secret
 )
 
 func (e *AgentRequestSignatureV1CoveredComponent) UnmarshalJSON(b []byte) error {

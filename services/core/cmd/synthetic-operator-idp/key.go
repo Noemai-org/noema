@@ -48,10 +48,10 @@ func makeKey(dir string, ttl time.Duration) error {
 	if err != nil {
 		return fmt.Errorf("init: %w", err)
 	}
-	if err := os.MkdirAll(pub, 0o755); err != nil {
+	if err := os.MkdirAll(pub, 0o755); err != nil { // #nosec G301 -- the public half of the key is readable by the listener, which runs as another user; it holds no private key
 		return fmt.Errorf("init: %w", err)
 	}
-	if err := os.Chmod(pub, 0o755); err != nil { // the listener runs as another user
+	if err := os.Chmod(pub, 0o755); err != nil { // #nosec G302 -- the listener runs as another user, so the public half of the key is world-readable on purpose; it holds no private key
 		return fmt.Errorf("init: %w", err)
 	}
 	if err := replace(priv, filepath.Join(pub, kid+".pem"), pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pkix}), 0o644); err != nil {
@@ -104,7 +104,7 @@ func loadKey(dir string) (*ecdsa.PrivateKey, error) {
 	if info.Mode().Perm()&othersMayBe != 0 {
 		return nil, errors.New("the stack's key can be read by others than its owner")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the path is a file the operator names in the service's own configuration, never taken from a request
 	if err != nil {
 		return nil, fmt.Errorf("the stack's key cannot be read: %w", err)
 	}
@@ -125,7 +125,7 @@ func readKey(dir string) (*ecdsa.PrivateKey, time.Duration, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, privateDir, ttlFile))
+	raw, err := os.ReadFile(filepath.Join(dir, privateDir, ttlFile)) // #nosec G304 -- the path is under the operator-named key directory; the file name is a constant
 	if err != nil {
 		return nil, 0, fmt.Errorf("the lifetime of a token cannot be read: %w", err)
 	}

@@ -62,7 +62,7 @@ func (t *QualificationRecordV1Drift) UnmarshalJSON(b []byte) error {
 type QualificationRecordV1DriftResult string
 
 const (
-	QualificationRecordV1DriftResultPASS                QualificationRecordV1DriftResult = "PASS"
+	QualificationRecordV1DriftResultPASS                QualificationRecordV1DriftResult = "PASS" // #nosec G101 -- an enum value of a contract, not a secret
 	QualificationRecordV1DriftResultDRIFT               QualificationRecordV1DriftResult = "DRIFT"
 	QualificationRecordV1DriftResultPROVIDERUNAVAILABLE QualificationRecordV1DriftResult = "PROVIDER_UNAVAILABLE"
 )
