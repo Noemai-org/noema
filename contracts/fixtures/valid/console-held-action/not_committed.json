@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-30T09:00:00Z",
+  "action_ref": "inv_a1b2c3",
+  "hold_version": "hv_0123456789abcdefABCDEF",
+  "execution_state": "NOT_COMMITTED",
+  "action_text": "Move a bounded amount between two of the enterprise's own accounts",
+  "target_masked": null,
+  "hold_reason": "The decision has not been recorded yet.",
+  "advice": null,
+  "evidence": [],
+  "controls": [
+    {
+      "kind": "REFUSE",
+      "enabled": true,
+      "disabled_reason": null
+    },
+    {
+      "kind": "OVERRIDE",
+      "enabled": false,
+      "disabled_reason": "Nothing is recorded yet to override."
+    }
+  ]
+}

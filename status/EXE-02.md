@@ -77,3 +77,16 @@ Updated 2026-10-25. Renamed from `EXE-01.md`: the plan's EXE-01 is the registry 
 - Exact next step: the composition (`cmd/core`) implements `StepParamPolicy` over the pack's outcome definitions when one binds a PLAN_PARAM; EL's slice 4 reader reads `step_params` from the receipt.
 - Files to read first: `execution/controller/stepparams.go`, `contracts/README.md` (A709 section).
 - Do not touch: the receipt's signing tag and key handling.
+
+# Session 2026-12-28 · EXE-02 (noema#1901, merge of main after G2-core noema#1830) · BO2
+
+## Session summary
+- What changed: main now has its own drain in `RunningWorker.Stop` (the activity gate, `ErrWorkerDrainTimeout`). This PR's rule (A2278: on a stop signal the worker takes no new work at once and drains alongside the server, within the existing `shutdownTimeout`) is still not on main: main stops the worker only in `p.Close()`, after the server has shut down. The merge keeps both: `stopWorker` (run once, by the signal's drain or by `Stop`) now does main's steps (shut the gate, wait for the work inside, report a drain that hit its limit) and then stops the SDK worker; `Stop` calls it and then closes the connection; main serves through `serveAndDrain`, with `metricsFatal` kept.
+- Found and fixed: `drainOnStop`'s wait decided whether a signal had happened from a channel the drain's own goroutine closes, so a wait made right after the signal could return at once. It now reads `ctx.Err()`. Red commit first (`TestA2278AWaitAfterTheSignalWaitsForTheWorkEvenWhenTheDrainHasNotStartedYet`, failed on round 0 at `worker_drain_test.go:197`), then the fix; five runs under `-race` pass.
+- New test: `TestA2278OnASignalTheGateRefusesNewActivitiesAndTheWorkerStopsOnlyAfterTheWorkInFlightLeaves` (the gate refuses new activities from the signal; the SDK worker stops only after the work inside leaves).
+- Not run locally: the database-backed tests of `cmd/core` (no `pgsodium` here); CI is the evidence. The A2278 tests and main's gate tests pass locally under `-race`.
+- Conflicts raised: none. Two changes to the same function on two branches, merged by keeping both rules (A2199).
+
+## Pre-work for the next agent
+- Exact next step: SR re-read (the push changes the worker's stop in `cmd/core`; not a Trust, Execution, Outcome, Record or contracts path).
+- Do not touch: `activityGate` (main's EXE-19) except through a PR of its own.

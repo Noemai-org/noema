@@ -77,9 +77,35 @@ func rcvBuild(t *testing.T, module string) string {
 	return bin
 }
 
+// rcvAddrs remembers every address this test binary has handed out, so two parallel tests (t.Parallel) are never given the same one: the kernel may give a just-closed port to the next caller.
+var rcvAddrs struct {
+	mu   sync.Mutex
+	used map[string]bool
+}
+
+// rcvFreeAddr returns a loopback address no earlier call of this test binary returned. The target is a separate process that binds it later, so the listener cannot be held; a start that
+// still loses the race to another process on the host is retried on new addresses (rcvAddrInUse, rcvStartTarget).
 func rcvFreeAddr(t *testing.T) string {
 	t.Helper()
-	return rcvFreeAddrs(t, 1)[0]
+	rcvAddrs.mu.Lock()
+	defer rcvAddrs.mu.Unlock()
+	if rcvAddrs.used == nil {
+		rcvAddrs.used = map[string]bool{}
+	}
+	for i := 0; i < 20000; i++ {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		_ = l.Close()
+		if !rcvAddrs.used[addr] {
+			rcvAddrs.used[addr] = true
+			return addr
+		}
+	}
+	t.Fatal("no unused loopback address after 20000 tries")
+	return ""
 }
 
 // rcvFreeAddrs takes n loopback addresses that differ: every listener stays open until all n are read, so the operating system cannot hand the same port out twice (REL-03, noema#1987). A port
@@ -102,6 +128,9 @@ func rcvFreeAddrs(t *testing.T, n int) []string {
 	return addrs
 }
 
+// rcvAddrInUse reports whether a target's log says one of its listeners lost the race for its address.
+func rcvAddrInUse(log string) bool { return strings.Contains(log, "address already in use") }
+
 // rcvTarget is one running target process: its runtime URL, the two runtime credential files the connector reads, and the bench client.
 type rcvTarget struct {
 	URL, ReadFile, WriteFile string
@@ -117,8 +146,23 @@ type rcvLog struct {
 func (l *rcvLog) Write(p []byte) (int, error) { l.mu.Lock(); defer l.mu.Unlock(); return l.b.Write(p) }
 func (l *rcvLog) String() string              { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
 
-// rcvStartTarget starts the target for one tenant and waits until it answers.
+// rcvStartTarget starts the target for one tenant and waits until it answers. If a listener of the target lost the race for its address to another process, it starts again on new addresses
+// (at most three starts); every other failure is fatal at once.
 func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		tg, startLog := rcvStartTargetOnce(t, module, tenant)
+		if tg != nil {
+			return tg
+		}
+		if !rcvAddrInUse(startLog) || attempt == 3 {
+			t.Fatalf("the target did not start: %s", startLog)
+		}
+	}
+}
+
+// rcvStartTargetOnce makes one start. It returns the target, or nil and the target's log; it gives up at once when the log says a listener lost its address.
+func rcvStartTargetOnce(t *testing.T, module, tenant string) (*rcvTarget, string) {
 	t.Helper()
 	bin := rcvBuild(t, module)
 	_, dsn := testpg.NewDatabase(t) // the target's own database: Noema never reads it
@@ -149,18 +193,25 @@ func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	var stop sync.Once
+	kill := func() { stop.Do(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }) }
+	t.Cleanup(kill)
 	deadline := clock.System{}.Now().Add(60 * time.Second)
 	for {
+		if rcvAddrInUse(tg.log.String()) { // another process holds the address: a healthz answer would come from it, not from this target
+			kill()
+			return nil, tg.log.String()
+		}
 		resp, err := http.Get(tg.URL + "/healthz")
 		if err == nil {
 			_ = resp.Body.Close()
-			if resp.StatusCode == 200 {
-				return tg
+			if resp.StatusCode == 200 && !rcvAddrInUse(tg.log.String()) {
+				return tg, ""
 			}
 		}
 		if (clock.System{}).Now().After(deadline) {
-			t.Fatalf("the target did not start: %s", tg.log.String())
+			kill()
+			return nil, tg.log.String()
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

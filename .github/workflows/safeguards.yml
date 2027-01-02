@@ -87,6 +87,12 @@ jobs:
         env:
           GITLEAKS: ${{ runner.temp }}/bin/gitleaks
         run: python3 -I tools/ci/test_gitleaks_range.py
+      - name: Bench dispatch tests (BEN-29)
+        if: github.event.action != 'edited'
+        run: |
+          python3 -I tools/ci/test_bench_suites_result.py
+          python3 -I tools/ci/test_bench_stack_run.py
+          python3 -I tools/ci/test_bench_dispatch_workflows.py
       - name: Dependency pins
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_pins.py
@@ -150,7 +156,7 @@ jobs:
       - name: Regression-link check and its workflow guard (MEM-02)
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
-        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow tools.ci.test_g1_journeys_workflow tools.ci.test_ui_console_workflow
+        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow tools.ci.test_g1_journeys_workflow tools.ci.test_ui_console_workflow tools.ci.test_hostile_plants
       - name: The database image is built with nothing fetched from github.com (A1036)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pgsodium_dockerfile.py
@@ -187,6 +193,10 @@ jobs:
       - name: Rapid-file check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_no_rapid_files.py
+      - name: The invariant-to-test map is whole and its tests exist (TST-03, PERD 45.2)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/check_inv_map.py check && python3 -I tools/ci/test_check_inv_map.py
+        # test_inv_static_proofs (the STATIC rows' planted violations) needs the Go toolchain: it runs in property-deep.yml
       - name: The core image holds no policy publisher (A813)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_core_image_has_no_publisher.py
@@ -246,8 +256,14 @@ jobs:
           python3 -I tools/ci/test_safeguards_wires_every_ci_test.py
           python3 -I tools/ci/test_check_pr_trace.py
           python3 -I tools/ci/test_g1_record_access.py
+          python3 -I tools/ci/test_chaos_workflow.py
+          python3 -I tools/ci/test_chaos_behaviour.py
+          python3 -I tools/ci/test_chaos_families.py
+          python3 -I tools/ci/test_record_proof.py
+          python3 -I tools/ci/test_drill_records.py
           python3 -I tools/ci/test_g3_scanners.py
           python3 -I tools/ci/test_reduce_compile_recordings_workflow.py
+          python3 -I tools/ci/test_seed_fingerprint.py
       # A2323 (noema#1921): the G3 scanner steps are shown red with the fault each one targets planted in a throwaway repository, and green without it, against the real pinned gitleaks. Never skipped: without GITLEAKS the secret tests error.
       - name: G3 scanner steps fail on their planted faults (A2323)
         if: github.event.action != 'edited'

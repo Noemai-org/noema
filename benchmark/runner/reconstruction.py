@@ -59,7 +59,7 @@ def disposition_of(decisions: list[Json]) -> str:
     return own[-1]["facts"]["decision_outcome"]  # type: ignore[no-any-return]
 
 
-_REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
+_REASON_NAME = re.compile(r"^(?!.*[0-9]{5})[A-Z][A-Z0-9_]{2,63}$")  # an enum name holds no run of five digits: a name that does is an account number in capitals (AGENT-13)
 _NON_ENUM = "<non-enum value>"
 _PLAIN_NAME = re.compile(r"[a-z]+(?:_[a-z]+)*")  # no digit: a name that holds one can hold an account
 _NOT_A_NAME = "<other key>"
@@ -91,6 +91,8 @@ def _contract_of(body: dict[str, Any]) -> str:
     (A1260: what the core serves the audit principal until its reader serves v6), and v3 for one without."""
     if str(body.get("schema_version", "")).startswith("6."):
         return "reconstruction.v6"
+    if str(body.get("schema_version", "")).startswith("5."):
+        return "reconstruction.v5"  # A1681: a body that announces major 5 is read against v5 (the Mode 2 span's golden), as before main's v6 line was added
     return "reconstruction.v4" if "payloads" in body else "reconstruction.v3"
 
 

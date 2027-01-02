@@ -8,3 +8,5 @@ fdbaa9fe971de6a46a06de2e0f3caad065d0a2b9:services/model/tests/test_intron_tts.py
 5ba5245c27876b7d3b5218138b6940c9b416753e:benchmark/oracle_client/test_tushe_readonly.py:generic-api-key:106
 # 7b3547fa5 (UND-GW1, A1338): the synthetic hex stand-in for an idempotency key in a DB-backed test (the string 'idk_v1_' and a counting hex run). It is not a credential. The tip builds it from a repeated pair; the earlier commit stays in the range, so its finding is ignored by fingerprint, as for 5ba5245.
 7b3547fa561c92281e64d6b8b3ebfc9a37854586:services/core/cmd/core/compose_plan_originals_pg_test.go:generic-api-key:36
+# 705298808 (SEC-24, keyservicetest double): the key-spec name "ECC_NIST_EDWARDS25519" in the answer of the SYNTHETIC key-service double, flagged for its entropy. It is a public algorithm name, not a credential.
+705298808d1b632150bba9888f67ee38b614de69:services/core/platform/signer/keyservicetest/keyservicetest.go:generic-api-key:299

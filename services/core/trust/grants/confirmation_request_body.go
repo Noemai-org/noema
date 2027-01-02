@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -64,7 +65,7 @@ func (b ConfirmationRequestBody) canonical() ([]byte, error) {
 
 // SignConfirmationRequestBody signs a request's body under the signer's key: Ed25519 over the request label, a 0x00 byte and the JCS form of the body. The signer must be Trust's Ed25519
 // signer. A body that is incomplete, or a signer that fails, gives no signature (fail closed).
-func SignConfirmationRequestBody(s Signer, b ConfirmationRequestBody) (contracts.CommonV1Sig, error) {
+func SignConfirmationRequestBody(ctx context.Context, s Signer, b ConfirmationRequestBody) (contracts.CommonV1Sig, error) {
 	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
 		return contracts.CommonV1Sig{}, errors.New("grants: a confirmation request is signed by Trust's Ed25519 signer")
 	}
@@ -72,7 +73,7 @@ func SignConfirmationRequestBody(s Signer, b ConfirmationRequestBody) (contracts
 	if err != nil {
 		return contracts.CommonV1Sig{}, err
 	}
-	sig, err := s.Sign(crypto.ConfirmationRequestSigningMessage(canon))
+	sig, err := s.Sign(ctx, crypto.ConfirmationRequestSigningMessage(canon))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign confirmation request body: %w", err)
 	}

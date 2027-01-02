@@ -49,6 +49,9 @@ type AnchorReport struct {
 	Findings int
 	// Malformed is how many of the findings are malformed objects (a subset of Findings).
 	Malformed int
+	// Voided is how many findings a verified correction, held by the Record, voided. They are not in Findings and do not halt; they are a marker that the wrong anchor was read, found and corrected
+	// (never deleted: the Founder's ruling of 28 Dec 2026). The stored result row has no column for it: the Record holds the correction's own event.
+	Voided int
 	// Newest is the latest anchor that matches the live chain, nil when none does.
 	Newest *anchor.Newest
 }
@@ -116,7 +119,7 @@ func (v *Verifier) checkAnchors(ctx context.Context, q chain.Queryer, tenantID s
 	if err != nil {
 		return AnchorReport{Outcome: AnchorError}, nil, err
 	}
-	rep := AnchorReport{Outcome: AnchorOK, Anchors: res.Anchors, Findings: len(res.Findings), Newest: res.Newest}
+	rep := AnchorReport{Outcome: AnchorOK, Anchors: res.Anchors, Findings: len(res.Findings), Voided: len(res.Voided), Newest: res.Newest}
 	switch {
 	case len(res.Findings) > 0:
 		rep.Outcome = AnchorFindings

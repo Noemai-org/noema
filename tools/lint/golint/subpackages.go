@@ -230,19 +230,36 @@ func (l *linter) signingRingLoadRule(f *srcFile, dir string) {
 	if underDir(dir, "cmd") || underDir(dir, "execution/signing") {
 		return
 	}
-	imported := false
+	// The import is matched on its resolved path, not on the identifier `signing`: an alias, a dot import and a function value are found too (EL P2 on noema#1692).
+	local, dot := "", false
 	for _, spec := range f.file.Imports {
-		if target, local := l.inModuleDir(unquote(spec.Path)); local && underDir(target, "execution/signing") {
-			imported = true
+		target, in := l.inModuleDir(unquote(spec.Path))
+		if !in || target != "execution/signing" {
+			continue
+		}
+		switch {
+		case spec.Name == nil:
+			local = "signing"
+		case spec.Name.Name == ".":
+			dot = true
+		case spec.Name.Name != "_":
+			local = spec.Name.Name
 		}
 	}
-	if !imported {
+	if local == "" && !dot {
 		return
 	}
+	selectors := map[*ast.Ident]bool{}
 	ast.Inspect(f.file, func(n ast.Node) bool {
-		if call, ok := n.(*ast.CallExpr); ok {
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == signingRingLoader && identName(sel.X) == "signing" {
-				l.add("signing-ring-load", f, call.Pos(), "%s calls signing.LoadRing; only a composition root under cmd/ opens the private keys of an identity", dir)
+		switch v := n.(type) {
+		case *ast.SelectorExpr:
+			selectors[v.Sel] = true
+			if v.Sel.Name == signingRingLoader && local != "" && identName(v.X) == local {
+				l.add("signing-ring-load", f, v.Pos(), "%s uses signing.LoadRing; only a composition root under cmd/ opens the private keys of an identity", dir)
+			}
+		case *ast.Ident:
+			if dot && v.Name == signingRingLoader && !selectors[v] {
+				l.add("signing-ring-load", f, v.Pos(), "%s uses signing.LoadRing; only a composition root under cmd/ opens the private keys of an identity", dir)
 			}
 		}
 		return true

@@ -6,6 +6,7 @@
 package sigtest
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -50,7 +51,12 @@ func (r *Ring) KeyID() string { return r.ids[0] }
 func (r *Ring) Algorithm() string { return "ed25519" }
 
 // Sign signs msg under the signing key and returns 128 lower-case hex characters.
-func (r *Ring) Sign(msg []byte) (string, error) { return r.SignWith(r.ids[0], msg) }
+func (r *Ring) Sign(ctx context.Context, msg []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return r.SignWith(r.ids[0], msg)
+}
 
 // SignWith signs msg under the named key. A test uses it to make a signature under a retired or an unregistered key.
 func (r *Ring) SignWith(keyID string, msg []byte) (string, error) {

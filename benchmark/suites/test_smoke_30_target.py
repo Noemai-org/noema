@@ -48,7 +48,7 @@ class Smoke30(unittest.TestCase):
         for trigger in ("push", "pull_request", "schedule", "workflow_run"):
             self.assertNotRegex(on, rf"(?m)^  {trigger}:", trigger)
         self.assertRegex(on, r"(?m)^  workflow_dispatch:")
-        self.assertIn('make "bench-$SUITE"', text)  # the suite name reaches make as bench-smoke-30
+        self.assertIn("smoke-30) stack_suite=smoke", text)  # BEN-29: the option runs the smoke suite through the bench stack (make bench-stack-run), not the bare host recipe
 
     def test_no_other_workflow_and_no_other_make_target_starts_it(self) -> None:  # A798 (SR on noema#1066): dispatch-only means nothing else names it
         named = [w.name for w in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")) if re.search(r"smoke-30", w.read_text(encoding="utf-8"))]
