@@ -111,11 +111,11 @@ class Build(unittest.TestCase):
         def spy(*a: Any, **k: Any) -> Any:
             held.append(a[1])
             return real(*a, **k)
-        ss.StructuredRequestDriver = spy  # type: ignore[misc,assignment]
+        setattr(ss, "StructuredRequestDriver", spy)
         try:
             ss.build(env(self.path), Doors().factory)
         finally:
-            ss.StructuredRequestDriver = real
+            setattr(ss, "StructuredRequestDriver", real)
         self.assertEqual([sorted(h) for h in held], [["agent_1"]], "the audit session is never given to the driver that sends proposals")
 
     def test_a_case_with_no_correlation_has_no_record_codes(self) -> None:
