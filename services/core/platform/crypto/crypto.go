@@ -278,6 +278,8 @@ const (
 	DecisionRecordLabelV3 = "noema/decision-record/v3"
 	// DecisionRecordLabelV4 is the label of a Decision Record v4 (OUT-04, A2315): v3 with every enumeration read from enums.v6, signed the same way under its own label.
 	DecisionRecordLabelV4 = "noema/decision-record/v4"
+	// DecisionRecordLabelV5 is the label of a Decision Record v5 (TRU-14, A2381, A2410): v4 with every enumeration read from enums.v7, signed the same way under its own label.
+	DecisionRecordLabelV5 = "noema/decision-record/v5"
 )
 
 // DigestLabelSuffix marks the digest form of a signed kind (SEC-24, A2016). A key service accepts a message of a limited size (4096 bytes for the provider the design note recommends), and a contract can allow an

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "lock_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "yes_kind": "CONFIRMATION",
+  "confirmation_request_id": "cfr_SYNTHETIC01",
+  "tenant_id": "ten_SYNTHETIC01",
+  "interaction_id": "itr_SYNTHETIC01",
+  "operation": {
+    "name": "sample.item.mark_reviewed",
+    "contract_version": "1.0.0"
+  },
+  "values_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "targets": [
+    {
+      "target_ref": "tgt_SYNTHETIC01",
+      "target_version": "v7"
+    }
+  ],
+  "reversibility": "REVERSIBLE",
+  "agent_id": "agt_SYNTHETIC01",
+  "deployment_id": "dep_SYNTHETIC01",
+  "acting_principal": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC01"
+  },
+  "affected_party": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC02"
+  },
+  "permission_version": 3,
+  "policy_version": "1.0.0",
+  "required_sign_in_strength": "synthetic.strong",
+  "expires_at": "2026-12-25T09:05:00Z",
+  "single_use": true,
+  "why": [
+    "NEW_OR_CHANGED_TARGET"
+  ],
+  "used": false
+}

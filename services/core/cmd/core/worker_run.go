@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -41,6 +42,7 @@ type Connection interface {
 // RunningWorker is a started worker and its connection. Stop is safe to call more than once. gate, when set, is the door of the worker's activities (wire_worker.go, EXE-19).
 type RunningWorker struct {
 	once    sync.Once
+	drained sync.Once // the worker's own stop, run once by a drain or by Stop (A2278)
 	stopped atomic.Bool
 	w       temporalWorker
 	c       Connection
@@ -50,18 +52,13 @@ type RunningWorker struct {
 }
 
 // Stop stops the worker and closes the connection, once. With a gate it first refuses every new activity (ErrWorkerStopping) and waits for those in flight for at most the drain bound
-// (REQ-EXE-006, INV-07, AGENT-08); it returns ErrWorkerDrainTimeout when the bound passed with one still running, and the worker is stopped all the same.
+// (REQ-EXE-006, INV-07, AGENT-08); it returns ErrWorkerDrainTimeout when the bound passed with one still running, whose context has then been ended, and the worker is stopped all the same.
 func (r *RunningWorker) Stop() error {
 	if r == nil {
 		return nil
 	}
 	r.once.Do(func() {
-		r.stopped.Store(true)
-		if r.gate != nil {
-			r.stopErr = r.gate.shut()
-			r.reportDrain()
-		}
-		r.w.Stop()
+		r.stopWorker()
 		r.c.Close()
 	})
 	return r.stopErr
@@ -78,11 +75,53 @@ func (r *RunningWorker) plug(clk clock.Clock, l *slog.Logger) {
 	}
 }
 
-// reportDrain logs a drain that ended by its time limit and not because the work finished (A1984). It names the setting and holds no value (AGENT-13); the work's own outcome is what its
+// reportDrain logs a drain that ended by its time limit and not because the work finished (A1984). It names the setting, not its value, and how many calls were ended (AGENT-13); the work's own outcome is what its
 // Record says (INV-07). It runs before the worker is stopped, so a stop that hangs does not lose the line.
 func (r *RunningWorker) reportDrain() {
-	if r.log != nil && errors.Is(r.stopErr, ErrWorkerDrainTimeout) {
-		r.log.Warn("the worker's shutdown drain ended by its time limit with an activity still running", "setting", envWorkerShutdownDrain)
+	var over drainTimeout
+	if r.log != nil && errors.As(r.stopErr, &over) {
+		r.log.Warn("the worker's shutdown drain ended by its time limit with an activity still running", "setting", envWorkerShutdownDrain, "ended", over.ended)
+	}
+}
+
+// stopWorker stops the worker once, by a drain on a signal or by Stop, whichever comes first. With a gate it first refuses every new activity (ErrWorkerStopping) and waits for those in
+// flight for at most the drain bound (REQ-EXE-006, INV-07, AGENT-08); the worker then polls for no new work, and the SDK waits for the work still in flight for WorkerStopTimeout
+// (workerOptions) before it cancels what is left. The connection is not closed here.
+func (r *RunningWorker) stopWorker() {
+	r.drained.Do(func() {
+		r.stopped.Store(true)
+		if r.gate != nil {
+			r.stopErr = r.gate.shut()
+			r.reportDrain()
+		}
+		r.w.Stop()
+	})
+}
+
+// drainOnStop drains the worker when ctx ends, that is on a stop signal (A2278): from that moment it takes no new work, while the server still finishes its requests, and the work in
+// flight has the SDK's WorkerStopTimeout to reach a recorded state. The connection stays open until the process closes, so a request still being served can start its workflow. wait
+// returns once the drain is done, or bound after the signal, whichever is first; it returns at once when there was no signal (a fatal error closes the process as before) or no worker.
+// Work still unfinished is left to recovery, which reads the target and never sends again (INV-07).
+func drainOnStop(ctx context.Context, rw *RunningWorker, bound time.Duration) (wait func()) {
+	if rw == nil {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		rw.stopWorker()
+		close(done)
+	}()
+	return func() {
+		if ctx.Err() == nil { // no signal: the process closes as before
+			return
+		}
+		t := time.NewTimer(bound)
+		defer t.Stop()
+		select {
+		case <-done:
+		case <-t.C:
+		}
 	}
 }
 

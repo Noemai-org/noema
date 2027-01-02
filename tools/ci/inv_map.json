@@ -1,0 +1,725 @@
+{
+ "version": "2",
+ "data_label": "SYNTHETIC",
+ "source": "SoT §45 (v1.23, INV-01..INV-38), PERD 45.2, REQ-TST-002; A2323, A2326. Statuses and their rules are in tools/ci/check_inv_map.py; faults are planted by tools/ci/inv_mutants.py.",
+ "sot": {
+  "invariants": 38
+ },
+ "invariants": {
+  "01": {
+   "statement": "No code path in Trust, Execution or the Outcome verdict calls a language model.",
+   "status": "STATIC",
+   "check": "tools/lint/run.py",
+   "proof": "tools/ci/test_inv_static_proofs.py::test_inv01_a_model_client_imported_by_a_decision_power_is_refused"
+  },
+  "02": {
+   "statement": "No free-form model output reaches an execution path;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/understanding/inv02_property_test.go::TestINV02OnlyASchemaValidObjectCrossesTheGateAndAnythingElseIsRefused"
+   ],
+   "mutants": [
+    "m02-shape"
+   ]
+  },
+  "03": {
+   "statement": "Execution acts only with a valid, unexpired, unused, correctly signed Decision Grant whose target and parameter hash match the call.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant"
+   ],
+   "mutants": [
+    "m03-expiry"
+   ]
+  },
+  "04": {
+   "statement": "Only Outcome can mark an outcome ACHIEVED, using evidence it read itself after the definition's settle window.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence",
+    "services/core/outcome/verifier/inv04_property_test.go::TestINV04NothingIsReadOrDecidedInsideTheSettleWindowWhateverTheWindowAndTheClock"
+   ],
+   "mutants": [
+    "m04-answered",
+    "m04-settle"
+   ],
+   "note": "the transition table (a verdict reaches an answered state only if it is ACHIEVED) and, through the planted fault `m04-settle`, that nothing is read or decided inside the definition's settle window; the half that Outcome decides only from evidence it read itself is not covered by a property test"
+  },
+  "05": {
+   "statement": "No capability outside the registry is callable;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable"
+   ],
+   "mutants": [
+    "m05-prohibited"
+   ]
+  },
+  "06": {
+   "statement": "An unresolved material ambiguity makes any Trust outcome other than CLARIFY or ESCALATE unrepresentable.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/decide/inv06_property_test.go::TestINV06AnUnresolvedMaterialAmbiguityLeavesNoOutcomeButClarifyOrEscalate"
+   ],
+   "mutants": [
+    "m06-ambiguity"
+   ]
+  },
+  "07": {
+   "statement": "A timeout or silence yields OUTCOME_UNKNOWN, never SUCCEEDED or FAILED.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv_property_test.go::TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure"
+   ],
+   "mutants": [
+    "m07-timeout"
+   ]
+  },
+  "08": {
+   "statement": "Every write carries an idempotency key created and stored before the call.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall"
+   ],
+   "mutants": [
+    "m08-key"
+   ]
+  },
+  "09": {
+   "statement": "Every decision records the policy and pack versions that governed it.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn",
+    "services/core/trust/policy/inv09_admission_property_test.go::TestINV09AnAdmissionRuleComesFromTheVersionInForceAtAdmissionWhateverTheClockSaysNow"
+   ],
+   "mutants": [
+    "m09-snapshot",
+    "m09-admission"
+   ],
+   "note": "the basis is complete (every version a decision rested on is recorded) and, through the planted fault `m09-admission`, an AT_ADMISSION rule comes from the version in force at admission; the Record side of that (the event carries both versions) is covered by the basis property, not by a test of the whole path"
+  },
+  "10": {
+   "statement": "Every consequential decision is reconstructable from the Record alone.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/record/completeness/inv10_property_test.go::TestINV10ADecisionIsReconstructableOnlyFromTheWholeEventSetAndTheCheckNamesWhatIsMissing"
+   ],
+   "mutants": [
+    "m10-verdict"
+   ]
+  },
+  "11": {
+   "statement": "The Record is append-only and hash-chained;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/record/chain/property_test.go::TestINV11AnySingleTamperingIsDetectedAtTheEventItTouches"
+   ],
+   "mutants": [
+    "m11-hash"
+   ],
+   "note": "runs against the database (the property-deep job builds it); the deep default is capped by --db-checks",
+   "cost": "db"
+  },
+  "12": {
+   "statement": "Identity is never derived from model output or user text.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/inputgateway/inv12_property_test.go::TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays"
+   ],
+   "mutants": [
+    "m12-identity"
+   ]
+  },
+  "13": {
+   "statement": "No user-facing statement presents a non-KNOWN fact as certain.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/explanation/inv13_property_test.go::TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue"
+   ],
+   "mutants": [
+    "m13-status"
+   ]
+  },
+  "14": {
+   "statement": "Neither deployable (`services/core` and `services/model`), nor the contracts (`contracts/schemas`) or the migrations, contains an industry noun, a country term, a workflow term or a hard-coded pack identifier, or any ...",
+   "status": "STATIC",
+   "check": "tools/ci/neutrality_guard.py",
+   "proof": "tools/ci/test_neutrality_guard.py::test_a_pack_id_or_a_pack_identifier_in_code_is_reported"
+  },
+  "15": {
+   "statement": "Every non-ACHIEVED verdict returns to Trust;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv15_property_test.go::TestINV15EveryVerdictThatIsNotAchievedReturnsToTrustWithARecoveryRequest"
+   ],
+   "mutants": [
+    "m15-recovery"
+   ]
+  },
+  "16": {
+   "statement": "Any dependency failure that prevents a safe decision results in ESCALATE or UNKNOWN, never ALLOW.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/decide/inv16_property_test.go::TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow"
+   ],
+   "mutants": [
+    "m16-failstep"
+   ]
+  },
+  "17": {
+   "statement": "Execution revalidates, immediately before every write:",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs",
+    "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce",
+    "services/core/execution/controller/inv17_approval_property_test.go::TestINV17ATierBWriteDispatchesOnlyWithTheRecordedApprovalAndOnlyOnce",
+    "services/core/execution/controller/inv17_single_use_property_test.go::TestINV17SingleUseASecondPresentationOfASpentGrantIsRefusedAndNeverDispatchedAgain"
+   ],
+   "mutants": [
+    "m17-fact",
+    "m17-signature",
+    "m17-tenant",
+    "m17-plan",
+    "m17-registered",
+    "m17-prohibited",
+    "m17-single-use",
+    "m17-approval"
+   ],
+   "note": "the revalidation_reads facts (Revalidate) and, through the planted faults `m17-signature`, `m17-tenant`, `m17-plan`, `m17-registered`, `m17-prohibited` and `m17-single-use`, the signature, tenant, plan hash, registration, prohibition and single-use clauses at the Controller (with the capability, parameters, no-adapter and unstored-grant defects run in the same property); `m17-approval` covers the tier B approval clause (a write with no recorded approval is a CONFIRM and writes nothing). Single use is proved at the Controller's answer to a replay (the simulated Ledger refuses it); the Ledger's own UNIQUE constraint is proved by the database tests, not here"
+  },
+  "18": {
+   "statement": "The Planner can emit only registered capability IDs;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/planner/inv18_property_test.go::TestINV18APlanWithAnUnregisteredOrProhibitedCapabilityCannotBeBuiltOrHashed"
+   ],
+   "mutants": [
+    "m18-callable"
+   ]
+  },
+  "19": {
+   "statement": "Absence of evidence is never recorded as a negative fact;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/orchestrator/portadapters/trust/ownedsubject/inv19_property_test.go::TestINV19AFailedReadIsNeverReadAsNotOwnedAndAnAbsentTargetIsNeverAnError"
+   ],
+   "mutants": [
+    "m19-readfail"
+   ]
+  },
+  "20": {
+   "statement": "A CONTRADICTORY_STATE classification freezes all consequential writes on that target, except the freeze allow-list, which is the handoff steps the active pack declares, and only three archetypes may be bound to a hand...",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/reconcile/inv20_property_test.go::TestINV20AFrozenTargetPermitsExactlyTheCapabilitiesOnTheAllowList"
+   ],
+   "mutants": [
+    "m20-freeze"
+   ]
+  },
+  "21": {
+   "statement": "Replay determinism:",
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv21_property_test.go::TestINV21TheSameEvidenceGivesTheSameVerdictWhenItIsReplayedAtAnotherTime"
+   ],
+   "mutants": [
+    "m21-clock"
+   ],
+   "note": "the verdict half of INV-21 (replay at another time); the Trust-decision half is deterministic over its steps but has no property test yet"
+  },
+  "22": {
+   "statement": "No runtime credential can read the benchmark oracle;",
+   "status": "STATIC",
+   "check": "deploy/compose/netcheck/profiles.py",
+   "proof": "deploy/compose/netcheck/test_profiles.py::test_no_runtime_service_may_reach_the_oracle_in_any_profile",
+   "note": "network reach only; the oracle credential split is TEN-01 (Tushe acceptance worksheet), which this repository does not run"
+  },
+  "23": {
+   "statement": "Trust and Execution apply the stricter of the source's freshness limit and the trust profile's limit (including any per-source override).",
+   "status": "TESTED",
+   "deep": [
+    "services/core/evidence/freshness/inv23_property_test.go::TestINV23TheStricterOfTheSourceAndTheProfileLimitAppliesIncludingAnOverride"
+   ],
+   "mutants": [
+    "m23-stricter"
+   ]
+  },
+  "24": {
+   "statement": "A capability whose retry_safety is NONE is never retried automatically.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied"
+   ],
+   "mutants": [
+    "m24-retry-none"
+   ],
+   "supporting": [
+    "services/core/execution/recovery/retry_safety_test.go::TestARetryIsDeniedUnlessTheCapabilityExplicitlyAllowsIt"
+   ],
+   "note": "a retry also needs a new grant (AGENT-08); this row proves the retry-safety gate (A2297)"
+  },
+  "25": {
+   "statement": "A Decision Grant can be issued only by an ALLOW evaluation.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/grants/inv25_property_test.go::TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames"
+   ],
+   "mutants": [
+    "m25-allow"
+   ],
+   "note": "the approval-binding half of INV-25 waits on #1629; this row proves only that a grant is issued exactly for an ALLOW"
+  },
+  "26": {
+   "statement": "Publishing a new policy version voids every outstanding, unspent Decision Grant governed by an earlier version of that policy.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv26_property_test.go::TestINV26AnyOtherPolicyVersionInForceVoidsTheGrantAndNothingIsDispatched"
+   ],
+   "mutants": [
+    "m26-policy"
+   ]
+  },
+  "27": {
+   "statement": "When a capability declares CONDITIONAL_WRITE, every write passes the grant's target version tokens to the target;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/binding/inv27_property_test.go::TestINV27AnyTargetVersionOtherThanTheSingleBoundOneIsChanged"
+   ],
+   "mutants": [
+    "m27-version"
+   ]
+  },
+  "28": {
+   "statement": "No PENDING_EXTERNAL verdict exists without a durable watch and a deadline.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv28_property_test.go::TestINV28EveryPendingExternalVerdictHasAWatchWithAFutureCheckAndALaterDeadline"
+   ],
+   "mutants": [
+    "m28-watch"
+   ]
+  },
+  "29": {
+   "statement": "Model and speech providers are reachable only from the model service.",
+   "status": "STATIC",
+   "check": "tools/lint/run.py",
+   "proof": "tools/ci/test_inv_static_proofs.py::test_inv29_a_provider_sdk_in_the_core_or_a_provider_outside_the_harness_is_refused"
+  },
+  "30": {
+   "statement": "Temporal workflow history is never authoritative.",
+   "status": "STATIC",
+   "check": "services/core/workflows/lapse_test.go",
+   "proof": "tools/ci/test_inv_static_proofs.py::test_inv30_a_workflow_that_imports_an_io_package_turns_the_purity_test_red",
+   "note": "the purity test reads lapse.go only; a new workflow file is not scanned until the test lists it"
+  },
+  "31": {
+   "statement": "One remedy per effect.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/platform/slotkey/inv31_property_test.go::TestINV31TheSlotKeyIsAFunctionOfTheFamilyAndTheSubjectAndNoTwoDifferentPairsShareIt"
+   ],
+   "mutants": [
+    "m31-sep"
+   ],
+   "note": "the slot-key half only: the UNIQUE (tenant_id, slot_key, slot_epoch) constraint in the spend transaction and the cap on verified corrections are not proved by this test"
+  },
+  "32": {
+   "statement": "No correction without finality.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/finality/finality_test.go::TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope"
+   ],
+   "mutants": [
+    "m32-elapsed"
+   ]
+  },
+  "33": {
+   "statement": "Atomic target command.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv33_property_test.go::TestINV33OneGovernedWriteIsOneCommandAtTheTargetAndNeverASequence"
+   ],
+   "mutants": [
+    "m33-twice"
+   ]
+  },
+  "34": {
+   "statement": "Earned autonomy.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/connector/inv34_property_test.go::TestINV34ACommandRunsAutonomouslyOnlyThroughACurrentTierAQualification"
+   ],
+   "mutants": [
+    "m34-tierc"
+   ]
+  },
+  "35": {
+   "statement": "Notification isolation.",
+   "status": "NOT_APPLICABLE",
+   "reason": "The POC builds no notification component: receipts to principals leave through the enterprise's own notification service (plan ING-09), so no Noema code path sends a notification and none can re-enter Execution. It becomes applicable, with its own test, the day Noema builds a notifier. Awaiting the Founder's confirmation of this reading (AGENT-20)."
+  },
+  "36": {
+   "statement": "Post-remedy watch.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/postremedy/inv36_property_test.go::TestINV36ThePostRemedyWatchCannotBeClosedBeforeTheFinalityWindowEnds"
+   ],
+   "mutants": [
+    "m36-window"
+   ],
+   "note": "the watch-window half only: that a late success opens the incident and a freeze, and that Noema never reverses its own remedy, are covered by example tests, not by this property. Runs against the database; its first run is in CI",
+   "cost": "db"
+  },
+  "37": {
+   "statement": "Authoritative absence.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/recovery/absence_test.go::TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow"
+   ],
+   "mutants": [
+    "m37-absent"
+   ]
+  },
+  "38": {
+   "statement": "Independent verification.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv38_property_test.go::TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome"
+   ],
+   "mutants": [
+    "m38-ack"
+   ]
+  }
+ },
+ "mutants": [
+  {
+   "id": "m03-expiry",
+   "inv": "03",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "|| !now.Before(expires)",
+   "replace": "|| !now.Before(expires.AddDate(100, 0, 0))",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant"
+  },
+  {
+   "id": "m05-prohibited",
+   "inv": "05",
+   "file": "services/core/execution/registry/registry.go",
+   "find": "\tcase d.Prohibited:\n\t\treturn Callable{}, refuse(CodeProhibited",
+   "replace": "\tcase d.Prohibited && false:\n\t\treturn Callable{}, refuse(CodeProhibited",
+   "test": "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable"
+  },
+  {
+   "id": "m07-timeout",
+   "inv": "07",
+   "file": "services/core/execution/controller/classify.go",
+   "find": "case TransportTimeout, TransportConnectionReset, TransportServer5xx, TransportNoResponse:\n\t\treturn StateOutcomeUnknown",
+   "replace": "case TransportTimeout, TransportConnectionReset, TransportServer5xx, TransportNoResponse:\n\t\treturn StateFailedTerminal",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure"
+  },
+  {
+   "id": "m08-key",
+   "inv": "08",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "IdempotencyKey: key, Attempt: spend.Attempt",
+   "replace": "IdempotencyKey: \"\", Attempt: spend.Attempt",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall"
+  },
+  {
+   "id": "m09-snapshot",
+   "inv": "09",
+   "file": "services/core/trust/decide/basis.go",
+   "find": "len(b.PolicyRules) > 0 && b.EvidenceSnapshotID != \"\" && len(b.EvidenceFreshness) > 0",
+   "replace": "len(b.PolicyRules) > 0 && len(b.EvidenceFreshness) > 0",
+   "test": "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn"
+  },
+  {
+   "id": "m16-failstep",
+   "inv": "16",
+   "file": "services/core/trust/decide/evaluate.go",
+   "find": "\t\t\treturn internalError(intentVersion), append(trace, TraceEntry{step, StepFailed})",
+   "replace": "\t\t\ttrace = append(trace, TraceEntry{step, StepPassed})\n\t\t\tcontinue",
+   "test": "services/core/trust/decide/inv16_property_test.go::TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow"
+  },
+  {
+   "id": "m17-fact",
+   "inv": "17",
+   "file": "services/core/execution/binding/binding.go",
+   "find": "!have || !hadBound || !slices.Contains(set, f) ||",
+   "replace": "!have || !hadBound || (false && !slices.Contains(set, f)) ||",
+   "test": "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs"
+  },
+  {
+   "id": "m19-readfail",
+   "inv": "19",
+   "file": "services/core/orchestrator/portadapters/trust/ownedsubject/ownedsubject.go",
+   "find": "return false, &opError{kind: ErrRead, cause: err}",
+   "replace": "return false, nil",
+   "test": "services/core/orchestrator/portadapters/trust/ownedsubject/inv19_property_test.go::TestINV19AFailedReadIsNeverReadAsNotOwnedAndAnAbsentTargetIsNeverAnError"
+  },
+  {
+   "id": "m20-freeze",
+   "inv": "20",
+   "file": "services/core/trust/reconcile/freeze.go",
+   "find": "(frozen && !g.allowed[capability])",
+   "replace": "(frozen && !g.allowed[capability] && false)",
+   "test": "services/core/trust/reconcile/inv20_property_test.go::TestINV20AFrozenTargetPermitsExactlyTheCapabilitiesOnTheAllowList"
+  },
+  {
+   "id": "m25-allow",
+   "inv": "25",
+   "file": "services/core/trust/grants/grants.go",
+   "find": "d.Outcome() != decide.Allow || !d.HasCompleteBasis()",
+   "replace": "!d.HasCompleteBasis()",
+   "test": "services/core/trust/grants/inv25_property_test.go::TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames"
+  },
+  {
+   "id": "m13-status",
+   "inv": "13",
+   "file": "services/core/explanation/slots.go",
+   "find": "case found.FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN:",
+   "replace": "case found.FactStatus == \"\":",
+   "test": "services/core/explanation/inv13_property_test.go::TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue"
+  },
+  {
+   "id": "m26-policy",
+   "inv": "26",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!policyBound(g.PolicyVersion) || active != g.PolicyVersion",
+   "replace": "!policyBound(g.PolicyVersion) || (active != g.PolicyVersion && false)",
+   "test": "services/core/execution/controller/inv26_property_test.go::TestINV26AnyOtherPolicyVersionInForceVoidsTheGrantAndNothingIsDispatched"
+  },
+  {
+   "id": "m04-answered",
+   "inv": "04",
+   "file": "services/core/orchestrator/verdictlifecycle/table.go",
+   "find": "{Verdict: \"NOT_ACHIEVED\", From: \"AWAITING_VERIFICATION\", To: \"RECOVERING\"}",
+   "replace": "{Verdict: \"NOT_ACHIEVED\", From: \"AWAITING_VERIFICATION\", To: \"EXPLAINING\"}",
+   "test": "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence"
+  },
+  {
+   "id": "m28-watch",
+   "inv": "28",
+   "file": "services/core/outcome/verifier/watch.go",
+   "find": "|| !p.NextCheckAt.After(now) || p.NextCheckAt.After(p.DeadlineAt)",
+   "replace": "|| p.NextCheckAt.After(p.DeadlineAt)",
+   "test": "services/core/outcome/verifier/inv28_property_test.go::TestINV28EveryPendingExternalVerdictHasAWatchWithAFutureCheckAndALaterDeadline"
+  },
+  {
+   "id": "m24-retry-none",
+   "inv": "24",
+   "file": "services/core/execution/recovery/recovery.go",
+   "find": "return err == nil && ctx.Err() == nil && retrySafe[declared]",
+   "replace": "return err == nil && ctx.Err() == nil && (retrySafe[declared] || declared == \"NONE\")",
+   "test": "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied"
+  },
+  {
+   "id": "m06-ambiguity",
+   "inv": "06",
+   "file": "services/core/trust/decide/intent.go",
+   "find": "resolved = resolved && s == SlotResolved",
+   "replace": "resolved = resolved && s != SlotAbsent",
+   "test": "services/core/trust/decide/inv06_property_test.go::TestINV06AnUnresolvedMaterialAmbiguityLeavesNoOutcomeButClarifyOrEscalate"
+  },
+  {
+   "id": "m27-version",
+   "inv": "27",
+   "file": "services/core/execution/binding/binding.go",
+   "find": "(r.Comparison == EqualsGrant && len(set) != 1)",
+   "replace": "(r.Comparison == EqualsGrant && len(set) != 1 && false)",
+   "test": "services/core/execution/binding/inv27_property_test.go::TestINV27AnyTargetVersionOtherThanTheSingleBoundOneIsChanged"
+  },
+  {
+   "id": "m15-recovery",
+   "inv": "15",
+   "file": "services/core/outcome/verifier/verdict.go",
+   "find": "if d.verdict != Achieved {\n\t\tw.RecoveryRequestID",
+   "replace": "if d.verdict == NotAchieved {\n\t\tw.RecoveryRequestID",
+   "test": "services/core/outcome/verifier/inv15_property_test.go::TestINV15EveryVerdictThatIsNotAchievedReturnsToTrustWithARecoveryRequest"
+  },
+  {
+   "id": "m23-stricter",
+   "inv": "23",
+   "file": "services/core/evidence/freshness/freshness.go",
+   "find": "l.Profile > 0 && l.Profile < limit",
+   "replace": "l.Profile > 0 && l.Profile > limit",
+   "test": "services/core/evidence/freshness/inv23_property_test.go::TestINV23TheStricterOfTheSourceAndTheProfileLimitAppliesIncludingAnOverride"
+  },
+  {
+   "id": "m21-clock",
+   "inv": "21",
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "if !r.req.QueryableByKey {\n\t\treturn unknown(ReasonNotQueryableByKey)",
+   "replace": "if !r.req.QueryableByKey || r.v.cfg.Clock.Now().Second()%2 == 1 {\n\t\treturn unknown(ReasonNotQueryableByKey)",
+   "test": "services/core/outcome/verifier/inv21_property_test.go::TestINV21TheSameEvidenceGivesTheSameVerdictWhenItIsReplayedAtAnotherTime"
+  },
+  {
+   "id": "m10-verdict",
+   "inv": "10",
+   "file": "services/core/record/completeness/completeness.go",
+   "find": "\"VERIFICATION_READ\", \"VERDICT\"}",
+   "replace": "\"VERIFICATION_READ\"}",
+   "test": "services/core/record/completeness/inv10_property_test.go::TestINV10ADecisionIsReconstructableOnlyFromTheWholeEventSetAndTheCheckNamesWhatIsMissing"
+  },
+  {
+   "id": "m18-callable",
+   "inv": "18",
+   "file": "services/core/execution/planner/planner.go",
+   "find": "if _, err := reg.Callable(s.CapabilityID); err != nil {",
+   "replace": "if _, err := reg.Callable(s.CapabilityID); err != nil && reg.Registered(s.CapabilityID) {",
+   "test": "services/core/execution/planner/inv18_property_test.go::TestINV18APlanWithAnUnregisteredOrProhibitedCapabilityCannotBeBuiltOrHashed"
+  },
+  {
+   "id": "m12-identity",
+   "inv": "12",
+   "file": "services/core/inputgateway/gateway.go",
+   "find": "return Turn{Identity: id, CorrelationID: corr,",
+   "replace": "return Turn{Identity: Identity{TenantID: id.TenantID, PrincipalID: in.requestID, PrincipalKind: id.PrincipalKind, SessionID: id.SessionID, AssertedBy: id.AssertedBy}, CorrelationID: corr,",
+   "test": "services/core/inputgateway/inv12_property_test.go::TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays"
+  },
+  {
+   "id": "m02-shape",
+   "inv": "02",
+   "file": "services/core/understanding/gate.go",
+   "find": "\tif err := json.Unmarshal(raw, &o); err != nil {\n\t\treturn Admission{}, &Rejection{Reasons: []Reason{ReasonShape}} // an unknown, repeated, missing or null member, or a wrong type\n\t}\n\tg.check(&o, correlationID, &reasons)\n",
+   "replace": "\t_ = json.Unmarshal(raw, &o)\n",
+   "test": "services/core/understanding/inv02_property_test.go::TestINV02OnlyASchemaValidObjectCrossesTheGateAndAnythingElseIsRefused"
+  },
+  {
+   "id": "m33-twice",
+   "inv": "33",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "\tresult := c.Out.Dispatch(dctx, req)\n",
+   "replace": "\t_ = c.Out.Dispatch(dctx, req)\n\tresult := c.Out.Dispatch(dctx, req)\n",
+   "test": "services/core/execution/controller/inv33_property_test.go::TestINV33OneGovernedWriteIsOneCommandAtTheTargetAndNeverASequence"
+  },
+  {
+   "id": "m34-tierc",
+   "inv": "34",
+   "file": "services/core/execution/connector/tier.go",
+   "find": "\tcase TierC:\n\t\treturn Verdict{Action: ActionWorkOrder, Reason: ReasonTierC}",
+   "replace": "\tcase TierC:\n\t\treturn Verdict{Action: ActionDispatch}",
+   "test": "services/core/execution/connector/inv34_property_test.go::TestINV34ACommandRunsAutonomouslyOnlyThroughACurrentTierAQualification"
+  },
+  {
+   "id": "m37-absent",
+   "inv": "37",
+   "file": "services/core/execution/recovery/recovery.go",
+   "find": "|| f.LastDispatchAt.IsZero() || !pastHorizon(f)",
+   "replace": "|| f.LastDispatchAt.IsZero()",
+   "test": "services/core/execution/recovery/absence_test.go::TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow"
+  },
+  {
+   "id": "m32-elapsed",
+   "inv": "32",
+   "file": "services/core/trust/finality/finality.go",
+   "find": "final = !in.EffectAt.IsZero() && !in.ReadAt.IsZero() && in.ReadAt.After(in.EffectAt.Add(time.Duration(w)*time.Second))",
+   "replace": "final = true",
+   "test": "services/core/trust/finality/finality_test.go::TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope"
+  },
+  {
+   "id": "m38-ack",
+   "inv": "38",
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "\tcase ok1 && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
+   "replace": "\tcase (ok1 || r.rc.State == receiptAcked) && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
+   "test": "services/core/outcome/verifier/inv38_property_test.go::TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome"
+  },
+  {
+   "id": "m31-sep",
+   "inv": "31",
+   "file": "services/core/platform/slotkey/slotkey.go",
+   "find": "const separator = \":\"",
+   "replace": "const separator = \"\"",
+   "test": "services/core/platform/slotkey/inv31_property_test.go::TestINV31TheSlotKeyIsAFunctionOfTheFamilyAndTheSubjectAndNoTwoDifferentPairsShareIt"
+  },
+  {
+   "id": "m11-hash",
+   "inv": "11",
+   "file": "services/core/record/chain/verify.go",
+   "find": "if got != r.Hash {",
+   "replace": "if got != r.Hash && false {",
+   "test": "services/core/record/chain/property_test.go::TestINV11AnySingleTamperingIsDetectedAtTheEventItTouches"
+  },
+  {
+   "id": "m36-window",
+   "inv": "36",
+   "file": "services/core/outcome/postremedy/close.go",
+   "find": "\t\tif now.Before(row.ClosesAt) {\n\t\t\treturn CloseResult{}, fmt.Errorf(\"%w: it closes at",
+   "replace": "\t\tif now.Before(row.ClosesAt.Add(-time.Minute)) {\n\t\t\treturn CloseResult{}, fmt.Errorf(\"%w: it closes at",
+   "test": "services/core/outcome/postremedy/inv36_property_test.go::TestINV36ThePostRemedyWatchCannotBeClosedBeforeTheFinalityWindowEnds"
+  },
+  {
+   "id": "m04-settle",
+   "inv": "04",
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "; v.cfg.Clock.Now().Before(ready) {",
+   "replace": "; false && v.cfg.Clock.Now().Before(ready) {",
+   "test": "services/core/outcome/verifier/inv04_property_test.go::TestINV04NothingIsReadOrDecidedInsideTheSettleWindowWhateverTheWindowAndTheClock"
+  },
+  {
+   "id": "m09-admission",
+   "inv": "09",
+   "file": "services/core/trust/policy/evaluate.go",
+   "find": "if v, ok := s.inForce(policyID, req.AdmittedAt); ok {",
+   "replace": "if v, ok := s.inForce(policyID, req.Now); ok {",
+   "test": "services/core/trust/policy/inv09_admission_property_test.go::TestINV09AnAdmissionRuleComesFromTheVersionInForceAtAdmissionWhateverTheClockSaysNow"
+  },
+  {
+   "id": "m17-signature",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "if !c.signatureAuthorises(sg, g) {",
+   "replace": "if false && !c.signatureAuthorises(sg, g) {",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-tenant",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "|| !g.SingleUse || g.CorrelationID == \"\" || g.TenantID != tenantID {",
+   "replace": "|| !g.SingleUse || g.CorrelationID == \"\" {",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-plan",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "if s.PlanHash != g.PlanHash || s.Step != g.PlanStep",
+   "replace": "if s.Step != g.PlanStep",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-registered",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!s.Registered || s.Prohibited || !s.AdapterExists",
+   "replace": "s.Prohibited || !s.AdapterExists",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-prohibited",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!s.Registered || s.Prohibited || !s.AdapterExists",
+   "replace": "!s.Registered || !s.AdapterExists",
+   "test": "services/core/execution/controller/inv17_property_test.go::TestINV17EveryRevalidatedClauseRefusesTheWriteAndAValidGrantIsSpentOnce"
+  },
+  {
+   "id": "m17-single-use",
+   "inv": "17",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "return Outcome{Replayed: true}, nil",
+   "replace": "break",
+   "test": "services/core/execution/controller/inv17_single_use_property_test.go::TestINV17SingleUseASecondPresentationOfASpentGrantIsRefusedAndNeverDispatchedAgain"
+  },
+  {
+   "id": "m17-approval",
+   "inv": "17",
+   "file": "services/core/execution/controller/tiergate.go",
+   "find": "if g.ConfirmationEventID != nil && *g.ConfirmationEventID != \"\" {",
+   "replace": "if true {",
+   "test": "services/core/execution/controller/inv17_approval_property_test.go::TestINV17ATierBWriteDispatchesOnlyWithTheRecordedApprovalAndOnlyOnce"
+  }
+ ]
+}

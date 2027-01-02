@@ -94,7 +94,7 @@ func TestNPlusOneParallelProposalsOfOneTenantAllSettleOnAPoolOfN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := New(Config{Enabled: true, Audience: tAudience, Keys: rl, Signatures: ch, Journal: dw.j, Admit: poolAdmitter{}, Run: poolRunner{}, IDs: &poolIDs{}, Now: w.clk.Now})
+	g, err := New(Config{Enabled: true, Audience: tAudience, Keys: rl, Signatures: ch, Requests: tenantVerifiers(t, w.clk, &nonceDouble{seen: map[string]bool{}}), Journal: dw.j, Admit: poolAdmitter{}, Run: poolRunner{}, IDs: &poolIDs{}, Now: w.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
