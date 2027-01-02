@@ -1,16 +1,19 @@
 # Change request · UI-08 · the release continuation needs one state-machine transition (plan §19)
 
-Date: 2027-01-01 · Author: IO · Decision owner: the Architect · Status: PROPOSED (nothing here is adopted; no code changes the adopted specification)
+Date: 2027-01-01 · Author: IO · Decision owner: the Architect · Status: the BLOCKED_UNKNOWN edge is ADOPTED by R22 (2 Jan 2027); the rules below are as R22 and R33 state them; the WAITING proposal is WITHDRAWN
 
 ## What is asked
 Add ONE transition to `services/core/orchestrator/transitions.yaml` (PERD §28.2), and the PERD/SoT line it mirrors, in a new version file with a decision record (plan §19; the PERD is never edited in place):
 
 `{from: BLOCKED_UNKNOWN, to: EVALUATING, on: "an operator's override of the hold, recorded (UI-08, O9); the fresh evaluation is a new decision, never the held one"}`
 
-and the same line for `WAITING → EVALUATING` (the override is a triggering event of the hold) and for `ESCALATING` only if the Architect decides a held ESCALATE may be released (proposed: NOT, see below).
+~~and the same line for `WAITING → EVALUATING` and for `ESCALATING`~~ **WITHDRAWN (R22): the edge is from BLOCKED_UNKNOWN only. WAITING and ESCALATING are excluded.** An override does not use up the timer's re-evaluation budget; it is bounded by one release per hold and the 60-minute maximum age.
 
 ## Why
 An operator can today record an override of a held action (`trust/held.Release`, `held_release`, migration 0244, merged through the held-action backend). The override releases nothing by itself: a release is spent once by a NEW Trust decision (INV-03, INV-17, AGENT-08). The adopted machine has no edge from the states a hold leaves an investigation in (`BLOCKED_UNKNOWN`, `WAITING`, `ESCALATING`) to `EVALUATING` on an override: `BLOCKED_UNKNOWN → EVALUATING` is a timer, at most 2 times; `WAITING → EVALUATING` is a timer or a triggering event the wait itself defines. Without the edge, the override is recorded and nothing follows it.
+
+## Rule 1 (R33): an override after an UNKNOWN write may only run read-only verification
+After an UNKNOWN write verdict an override runs read-only verification and nothing else. `holdOnly` stays true and the last grant is passed (`orchestrator.OverridePrior`), so a fresh ALLOW is never handed to the Executor: the run ends with `ErrOutcomeUnknown` and the unknown outcome stays for a person. A second write needs a verified "not applied" result and a new grant (INV-07, AGENT-08). Tested: `TestAnOverrideAfterAnUnknownWriteNeverDispatchesAgain` ([noema#2141](https://github.com/Noemai-org/noema/pull/2141)).
 
 ## Why it is the safer reading
 - The edge goes to EVALUATING only; it never goes to PLANNED. A grant still comes from Trust's own path for an ALLOW, once (INV-03, INV-17).

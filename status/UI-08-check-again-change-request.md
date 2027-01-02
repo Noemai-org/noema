@@ -11,7 +11,7 @@ A hold whose execution state is `SENT_RESULT_UNKNOWN` takes, by O9, only two dec
 ## The rule (proposed)
 1. **A read, never a write.** The re-check uses the connector's read capability only. It never dispatches, never retries the write and never takes a grant (INV-03, AGENT-08). "Do not repeat" stays the advice on the hold (BD-10).
 2. **Outcome decides, not the operator.** The result is an `OUTCOME_VERDICT` from Outcome on the re-read evidence (INV-04, AGENT-21): ACHIEVED, NOT_ACHIEVED or UNKNOWN again. The operator's decision is the request, not the verdict. An HTTP 200 or a connector's own "ok" is not an outcome (AGENT-21).
-3. **Bounded.** One re-check for each request of the operator, each with its own fresh sign-in bound to it (not a fresh three-part one, as the route already has it), at most one in flight for a hold, and none after the hold's maximum age (60 minutes, approved). The count of re-checks for a hold is a config field with no default in code (AGENT-16): needs Founder: the limit.
+3. **Bounded.** One re-check for each request of the operator, each with its own fresh sign-in bound to it (not a fresh three-part one, as the route already has it), at most one in flight for a hold, and none after the hold's maximum age (60 minutes, approved). The count of re-checks for a hold is a config field with no default in code (AGENT-16). R34 recommends 3 for each hold, inside the 60-minute age: a Founder value, so the field is named here and the recommendation is not written into code or into a default.
 4. **The Record.** `HOLD_DECISION_RECORDED` (the re-check request, as built) and then the verdict event Outcome already writes. No new event type. The console shows only what the Record holds.
 5. **A timeout or silence is UNKNOWN** (INV-07): it is a re-check that found nothing, and the hold stays.
 
@@ -29,4 +29,4 @@ A hold whose execution state is `SENT_RESULT_UNKNOWN` takes, by O9, only two dec
 
 ## Needs
 - The Architect: adopt or refuse the five rules above.
-- The Founder: the count of re-checks for one hold (a config field, no default).
+- The Founder: the count of re-checks for one hold (a config field, no default; R34 recommends 3).
