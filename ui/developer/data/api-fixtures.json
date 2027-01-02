@@ -562,6 +562,7 @@
      "unknown": "passed"
     },
     "rehearsal": false,
+    "signed": false,
     "sufficient_to_act_alone": false
    }
   },

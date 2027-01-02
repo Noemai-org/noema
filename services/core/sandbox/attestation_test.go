@@ -112,7 +112,7 @@ func TestWithNoStoreOrNoSignerTheAttestationIsReturnedUnsignedAndIsNeverReadBack
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"signed":false`) || strings.Contains(w.Body.String(), "attestation_id") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if r := do(e.h, "GET", attest+"?deployment_id=dep_sbx&id=att_x", ""); r.Code != 503 {
+	if r := do(e.h, "GET", attest+"?deployment_id=dep_sbx&id=att_000000000000000000000000", ""); r.Code != 503 {
 		t.Errorf("a read with no store: %d", r.Code)
 	}
 }
@@ -151,11 +151,6 @@ func TestAnExpiredAChangedOrAForgedAttestationIsNeverVerified(t *testing.T) {
 	if !strings.Contains(get(), `"verified":true`) {
 		t.Fatal("not verified at first")
 	}
-	e.clk.Advance(2 * time.Hour)
-	if b := get(); !strings.Contains(b, `"verified":false`) || !strings.Contains(b, `"reason":"expired"`) {
-		t.Errorf("expired: %s", b)
-	}
-	e.clk.Advance(-2 * time.Hour)
 	a := e.store.m[id]
 	a.Body.ConfigHash = "cfg-other"
 	e.store.m[id] = a
@@ -167,6 +162,12 @@ func TestAnExpiredAChangedOrAForgedAttestationIsNeverVerified(t *testing.T) {
 	e.store.m[id] = a
 	if b := get(); !strings.Contains(b, `"verified":false`) {
 		t.Errorf("a forged signature: %s", b)
+	}
+	a.Sig[0] ^= 0xff
+	e.store.m[id] = a
+	e.clk.Advance(2 * time.Hour)
+	if b := get(); !strings.Contains(b, `"verified":false`) || !strings.Contains(b, `"reason":"expired"`) {
+		t.Errorf("expired: %s", b)
 	}
 }
 
@@ -199,7 +200,7 @@ func TestAnotherWorkspacesAttestationIsNotFoundAndProductionIsRefused(t *testing
 	if r := do(e.h, "GET", attest+"?deployment_id=dep_prod&id="+id, ""); r.Code != 403 {
 		t.Errorf("production: %d", r.Code)
 	}
-	if r := do(e.h, "GET", attest+"?deployment_id=dep_sbx&id=att_nope", ""); r.Code != 404 {
+	if r := do(e.h, "GET", attest+"?deployment_id=dep_sbx&id=att_111111111111111111111111", ""); r.Code != 404 {
 		t.Errorf("unknown id: %d", r.Code)
 	}
 	if r := do(e.h, "GET", attest+"?deployment_id=dep_sbx&id=../x", ""); r.Code != 400 {

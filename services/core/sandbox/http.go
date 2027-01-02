@@ -50,6 +50,8 @@ type Deps struct {
 	Ports       Ports
 	// Readiness names the starter scenario of each readiness part (OD-P-406). Nil means the Decurrent-run test is not set up and its route answers 503.
 	Readiness *ReadinessParts
+	// Attestations store, sign and verify the attestations of the Decurrent-run test. Unset, an attestation is returned unsigned and never read back.
+	Attestations AttestationStores
 }
 
 type server struct {
@@ -69,6 +71,7 @@ func New(cfg Config, d Deps) http.Handler {
 	mux.HandleFunc("POST "+base+"/conformance/runs", s.guard(s.conformance))
 	mux.HandleFunc("POST "+base+"/readiness/runs", s.guard(s.readiness))
 	mux.HandleFunc("POST "+base+"/connectors/qualifications", s.guard(s.qualifyConnector))
+	mux.HandleFunc("GET "+base+"/readiness/attestations", s.guard(s.readAttestation))
 	mux.HandleFunc("POST "+base+"/readiness/attestations", s.guard(s.attestReadiness))
 	mux.HandleFunc("POST "+base+"/runs", s.guard(s.runScenario))
 	mux.HandleFunc("POST "+base+"/reset", s.guard(s.resetData))
