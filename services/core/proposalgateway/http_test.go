@@ -75,8 +75,11 @@ func (s served) send(t *testing.T, method, path string, body []byte, signedPath 
 	if err != nil {
 		t.Fatal(err)
 	}
+	for name, vals := range in.Header { // every header the agent signed: the profile's for a proposal, the legacy header for a status read
+		req.Header[name] = vals
+	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
-	req.Header.Set("Noema-Agent-Signature", in.Header.Get("Noema-Agent-Signature"))
+	req.Host = strings.TrimPrefix(tPublicAddress, "https://") // the edge sits behind Noema's public address (A2214)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

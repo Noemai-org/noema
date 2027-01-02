@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "pass_id": "atp_SYNTHETIC01",
+  "issuer": "ats_SYNTHETIC01",
+  "audience": "synthetic-noema",
+  "tenant_id": "ten_SYNTHETIC01",
+  "acting_principal": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC01"
+  },
+  "interaction_id": "itr_SYNTHETIC01",
+  "channel": "synthetic.chat",
+  "sign_in": {
+    "issuer": "idi_SYNTHETIC01",
+    "strength": "synthetic.strong",
+    "signed_in_at": "2026-12-25T09:00:00Z"
+  },
+  "permitted_deployment_key": "agk_SYNTHETICKEY",
+  "issued_at": "2026-12-25T09:00:00Z",
+  "expires_at": "2026-12-25T09:05:00Z"
+}
