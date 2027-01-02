@@ -39,8 +39,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
-func TestMain(m *testing.M) { testpg.Main(m) }
-
 const (
 	mTenantA = "ten_aa"
 	mTenantB = "ten_bb"
