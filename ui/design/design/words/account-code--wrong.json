@@ -1,0 +1,6 @@
+{
+ "screen": "account-code--wrong",
+ "title": "account-code.the-code-didnt-match",
+ "words": "everywhere.account account-code.check-your-email account-code.if-that-address-has-an-account-a account-code.n-4 account-code.n-0 account-code.n-7 account-code.n-2 account-code.n-1 account-code.n-9 account-code.that-code-didnt-match-or-it-ran account-code.sign-in account-code.send-a-new-code account-code.use-my-password everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent account-code.six-digits"
+}

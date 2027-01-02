@@ -1,0 +1,6 @@
+{
+ "screen": "account-recover--sent",
+ "title": "account-recover.check-your-email",
+ "words": "everywhere.account account-recover.check-your-email account-recover.if-that-address-has-an-account-a account-recover.send-it-again account-recover.use-another-address everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent"
+}

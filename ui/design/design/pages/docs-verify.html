@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipts · Decurrent</title>
+<link rel="icon" href="../../public/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="../../src/styles/tokens.css"><link rel="stylesheet" href="../../src/styles/base.css"><link rel="stylesheet" href="../../src/styles/parts.css"><link rel="stylesheet" href="../../src/styles/developer.css">
+</head>
+<body>
+<div class="page" data-screen="docs-verify">
+<div class="dev docs_"><header class="hdr"><details class="menu" data-again><summary aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav class="drop long"><p class="b">Quickstart</p><a href="docs-home.html">Overview</a><a href="docs-quickstart.html">First proven change</a><a href="docs-concept.html">One action, end to end</a><a href="docs-unknown.html">When the answer is lost</a><a href="docs-recipe.html">Handle every ending</a><p class="b">Build</p><a href="docs-contract.html">Operation contracts</a><a href="docs-connector.html">Connectors</a><a href="docs-matrix.html">What your system can do</a><a href="docs-mappings.html">Field mappings</a><a href="docs-packs.html">Packs</a><a href="docs-release.html">Releases</a><p class="b">Reference</p><a href="docs-api.html">The five calls</a><a href="docs-signing.html">Signing a request</a><a href="docs-reasons.html">Replies and reasons</a><a href="docs-mcp.html">MCP</a><a href="docs-verify.html">Receipts</a><a href="docs-schemas.html">Schemas</a><a href="docs-changelog.html">Changelog</a><p class="b">Test</p><a href="docs-test.html">Three kinds of test</a><a href="sandbox-break.html">Break my agent</a><a href="docs-qualify.html">Connector qualification</a><a href="docs-readiness.html">Readiness</a><p class="b">Inspector</p><a href="docs-debugger.html">Request debugger</a><a href="docs-signin.html">Sign-in check</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-record.html">The Record</a><a href="sandbox-keys.html">Sandbox keys</a></nav></details><a class="brand" href="docs-home.html"><img src="../../public/logo/decurrent-logo.svg" alt="Decurrent" width="125" height="20"></a><span class="sf">Developer</span><nav class="wide" aria-label="Developer"><a href="docs-home.html">Quickstart</a><a href="docs-contract.html">Build</a><a href="docs-api.html" aria-current="page">Reference</a><a href="docs-test.html">Test</a><a href="docs-debugger.html">Inspector</a></nav><span class="rt"><a class="find" href="docs-search.html">Search</a><a class="btn" href="sandbox-home.html">Open my sandbox</a></span></header><div class="docs"><nav class="side" aria-label="Contents"><section><p class="b">Quickstart</p><a href="docs-home.html">Overview</a><a href="docs-quickstart.html">First proven change</a><a href="docs-concept.html">One action, end to end</a><a href="docs-unknown.html">When the answer is lost</a><a href="docs-recipe.html">Handle every ending</a></section><section><p class="b">Build</p><a href="docs-contract.html">Operation contracts</a><a href="docs-connector.html">Connectors</a><a href="docs-matrix.html">What your system can do</a><a href="docs-mappings.html">Field mappings</a><a href="docs-packs.html">Packs</a><a href="docs-release.html">Releases</a></section><section><p class="b">Reference</p><a href="docs-api.html">The five calls</a><a href="docs-signing.html">Signing a request</a><a href="docs-reasons.html">Replies and reasons</a><a href="docs-mcp.html">MCP</a><a href="docs-verify.html" aria-current="page">Receipts</a><a href="docs-schemas.html">Schemas</a><a href="docs-changelog.html">Changelog</a></section><section><p class="b">Test</p><a href="docs-test.html">Three kinds of test</a><a href="sandbox-break.html">Break my agent</a><a href="docs-qualify.html">Connector qualification</a><a href="docs-readiness.html">Readiness</a></section><section><p class="b">Inspector</p><a href="docs-debugger.html">Request debugger</a><a href="docs-signin.html">Sign-in check</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-record.html">The Record</a><a href="sandbox-keys.html">Sandbox keys</a></section></nav><main><div class="dh"><div><p class="eye">Reference</p><h1>Receipts</h1><p class="lead">A small signed statement for every proposal that ended, refusals and unknowns included. Anyone with the public keys can check it, without an account or a network.</p></div></div><div class="art"><section class="ds"><h2>What’s in one</h2><p class="p">Each part is signed by the power that did it. None of them can sign another’s. Long values are shortened here.</p><div class="pair2"><div class="code"><p class="lab"><span>decision and dispatch</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"receipt_id"</span><span class="code-words">: "rcp_7KwQ2mXc",
+  </span><span class="code-words k">"operation"</span><span class="code-words">: {
+    </span><span class="code-words k">"name"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"contract_version"</span><span class="code-words">: "2.4.0"
+  },
+  </span><span class="code-words k">"parts"</span><span class="code-words">: {
+    </span><span class="code-words k">"decision"</span><span class="code-words">: {
+      </span><span class="code-words k">"decision_id"</span><span class="code-words">: "dec_9Tb3Kx6R",
+      </span><span class="code-words k">"outcome"</span><span class="code-words">: "ALLOW",
+      </span><span class="code-words k">"envelope_hash"</span><span class="code-words">: "sha256:cfb608…5f47",
+      </span><span class="code-words k">"decided_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:41:53</span><span class="code-words">Z",
+      </span><span class="code-words k">"sig"</span><span class="code-words">: {
+        </span><span class="code-words k">"key_id"</span><span class="code-words">: "core-trust.…7",
+        </span><span class="code-words k">"value"</span><span class="code-words">: "b65a6b…a743"
+      }
+    },
+    </span><span class="code-words k">"dispatch"</span><span class="code-words">: {
+      </span><span class="code-words k">"commitment_id"</span><span class="code-words">: "cmt_2Hn8Vq5L",
+      </span><span class="code-words k">"effect_id"</span><span class="code-words">: "eff_6Dw4Zs7J",
+      </span><span class="code-words k">"attempt_id"</span><span class="code-words">: "att_3Yk9Fc2P",
+      </span><span class="code-words k">"committed_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:41:54</span><span class="code-words">Z",
+      </span><span class="code-words k">"sig"</span><span class="code-words">: {
+        </span><span class="code-words k">"key_id"</span><span class="code-words">: "core-execution.…12",
+        </span><span class="code-words k">"value"</span><span class="code-words">: "f7ec11…707c"
+      }
+    }
+  }
+}</span></code></pre></div><div class="code"><p class="lab"><span>verdict and the whole</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"parts"</span><span class="code-words">: {
+    </span><span class="code-words k">"verdict"</span><span class="code-words">: {
+      </span><span class="code-words k">"result"</span><span class="code-words">: "HAPPENED",
+      </span><span class="code-words k">"check"</span><span class="code-words">: {
+        </span><span class="code-words k">"read_ref"</span><span class="code-words">: "rdr_5Gm7Xb4T",
+        </span><span class="code-words k">"checked_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:42:24</span><span class="code-words">Z",
+        </span><span class="code-words k">"limits"</span><span class="code-words">: [
+          "TARGET_HONESTY_NOT_PROVEN",
+          "OTHER_ROUTES_NOT_COVERED"
+        ]
+      },
+      </span><span class="code-words k">"sig"</span><span class="code-words">: {
+        </span><span class="code-words k">"key_id"</span><span class="code-words">: "core-outcome.…4",
+        </span><span class="code-words k">"value"</span><span class="code-words">: "e0ded4…5eb7"
+      }
+    }
+  },
+  </span><span class="code-words k">"target_fingerprint"</span><span class="code-words">: "hmac-sha256:b8fc5e…9e81",
+  </span><span class="code-words k">"values_fingerprint"</span><span class="code-words">: "hmac-sha256:e5beb3…ed0a",
+  </span><span class="code-words k">"committed"</span><span class="code-words">: true,
+  </span><span class="code-words k">"ended_by"</span><span class="code-words">: "OUTCOME",
+  </span><span class="code-words k">"policy_version"</span><span class="code-words">: "41.0.0",
+  </span><span class="code-words k">"issued_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:42:25</span><span class="code-words">Z",
+  </span><span class="code-words k">"sig"</span><span class="code-words">: {
+    </span><span class="code-words k">"key_id"</span><span class="code-words">: "core-outcome.…4",
+    </span><span class="code-words k">"value"</span><span class="code-words">: "e0ded4…5eb7"
+  }
+}</span></code></pre></div></div></section><section class="ds"><h2>What to check, in order</h2><ul class="checks"><li class=""><em></em><span><b>Each signature matches its part</b><i>Against keys you got from the enterprise, not from the same file</i></span><span class="f s"></span></li><li class=""><em></em><span><b>The same power ended it and signed the whole</b><i>Outcome when something was sent, Trust when it was refused</i></span><span class="f s"></span></li><li class=""><em></em><span><b>The result has a read behind it</b><i>With its time, and through an account that can’t write</i></span><span class="f s"></span></li><li class=""><em></em><span><b>The limits are stated</b><i>They say what the check could not prove</i></span><span class="f s"></span></li></ul></section><section class="ds"><h2>What it can’t tell you</h2><ul class="list"><li><span class="m">TARGET_HONESTY_NOT_PROVEN</span> The system may be wrong about itself.</li><li><span class="m">OTHER_ROUTES_NOT_COVERED</span> Something else may have changed the record too.</li></ul><p class="p">It holds no personal details. Names and values appear only as fingerprints made with a secret key, so nobody can guess them back.</p></section></div><p class="next"><span class="f">Next</span><a href="docs-schemas.html">Schemas</a></p></main></div></div>
+</div>
+</body>
+</html>

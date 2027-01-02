@@ -1,0 +1,6 @@
+{
+ "screen": "account-verify--wrong",
+ "title": "account-verify.the-code-didnt-match",
+ "words": "everywhere.account account-verify.check-your-email account-verify.six-digits-are-on-their-way-to account-verify.n-6 account-verify.n-1 account-verify.n-4 account-verify.n-0 account-verify.n-8 account-verify.n-2 account-verify.that-code-didnt-match-or-it-ran account-verify.confirm account-verify.send-a-new-code account-verify.use-another-address everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent account-verify.six-digits"
+}

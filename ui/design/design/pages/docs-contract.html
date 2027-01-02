@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operation contracts · Decurrent</title>
+<link rel="icon" href="../../public/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="../../src/styles/tokens.css"><link rel="stylesheet" href="../../src/styles/base.css"><link rel="stylesheet" href="../../src/styles/parts.css"><link rel="stylesheet" href="../../src/styles/developer.css">
+</head>
+<body>
+<div class="page" data-screen="docs-contract">
+<div class="dev docs_"><header class="hdr"><details class="menu" data-again><summary aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav class="drop long"><p class="b">Quickstart</p><a href="docs-home.html">Overview</a><a href="docs-quickstart.html">First proven change</a><a href="docs-concept.html">One action, end to end</a><a href="docs-unknown.html">When the answer is lost</a><a href="docs-recipe.html">Handle every ending</a><p class="b">Build</p><a href="docs-contract.html">Operation contracts</a><a href="docs-connector.html">Connectors</a><a href="docs-matrix.html">What your system can do</a><a href="docs-mappings.html">Field mappings</a><a href="docs-packs.html">Packs</a><a href="docs-release.html">Releases</a><p class="b">Reference</p><a href="docs-api.html">The five calls</a><a href="docs-signing.html">Signing a request</a><a href="docs-reasons.html">Replies and reasons</a><a href="docs-mcp.html">MCP</a><a href="docs-verify.html">Receipts</a><a href="docs-schemas.html">Schemas</a><a href="docs-changelog.html">Changelog</a><p class="b">Test</p><a href="docs-test.html">Three kinds of test</a><a href="sandbox-break.html">Break my agent</a><a href="docs-qualify.html">Connector qualification</a><a href="docs-readiness.html">Readiness</a><p class="b">Inspector</p><a href="docs-debugger.html">Request debugger</a><a href="docs-signin.html">Sign-in check</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-record.html">The Record</a><a href="sandbox-keys.html">Sandbox keys</a></nav></details><a class="brand" href="docs-home.html"><img src="../../public/logo/decurrent-logo.svg" alt="Decurrent" width="125" height="20"></a><span class="sf">Developer</span><nav class="wide" aria-label="Developer"><a href="docs-home.html">Quickstart</a><a href="docs-contract.html" aria-current="page">Build</a><a href="docs-api.html">Reference</a><a href="docs-test.html">Test</a><a href="docs-debugger.html">Inspector</a></nav><span class="rt"><a class="find" href="docs-search.html">Search</a><a class="btn" href="sandbox-home.html">Open my sandbox</a></span></header><div class="docs"><nav class="side" aria-label="Contents"><section><p class="b">Quickstart</p><a href="docs-home.html">Overview</a><a href="docs-quickstart.html">First proven change</a><a href="docs-concept.html">One action, end to end</a><a href="docs-unknown.html">When the answer is lost</a><a href="docs-recipe.html">Handle every ending</a></section><section><p class="b">Build</p><a href="docs-contract.html" aria-current="page">Operation contracts</a><a href="docs-connector.html">Connectors</a><a href="docs-matrix.html">What your system can do</a><a href="docs-mappings.html">Field mappings</a><a href="docs-packs.html">Packs</a><a href="docs-release.html">Releases</a></section><section><p class="b">Reference</p><a href="docs-api.html">The five calls</a><a href="docs-signing.html">Signing a request</a><a href="docs-reasons.html">Replies and reasons</a><a href="docs-mcp.html">MCP</a><a href="docs-verify.html">Receipts</a><a href="docs-schemas.html">Schemas</a><a href="docs-changelog.html">Changelog</a></section><section><p class="b">Test</p><a href="docs-test.html">Three kinds of test</a><a href="sandbox-break.html">Break my agent</a><a href="docs-qualify.html">Connector qualification</a><a href="docs-readiness.html">Readiness</a></section><section><p class="b">Inspector</p><a href="docs-debugger.html">Request debugger</a><a href="docs-signin.html">Sign-in check</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-record.html">The Record</a><a href="sandbox-keys.html">Sandbox keys</a></section></nav><main><div class="dh cov" style="background-image:url(../../public/art/artwork/every-layer-dark.svg)" ><div><p class="eye">Build</p><h1>Operation contracts</h1><p class="lead">The full meaning of one change, as data. Decurrent follows it to the letter and refuses whatever it doesn’t cover.</p></div></div><div class="art"><section class="ds"><h2>Ten sections</h2><p class="p">All ten are required. With one missing, the operation isn’t offered to any agent, and the check names the gap.</p><table class="t"><colgroup><col style="width:23.08%"><col style="width:76.92%"></colgroup><thead><tr><th scope="col" class="">Section</th><th scope="col" class="">What it settles</th></tr></thead><tbody><tr class=""><td class="" data-label="Section"><span class="cell"><b>Meaning</b></span></td><td class="" data-label="What it settles"><span class="cell">What the change is, and what it touches</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Values</b></span></td><td class="" data-label="What it settles"><span class="cell">Each value, its bounds, and where it may come from</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Authority</b></span></td><td class="" data-label="What it settles"><span class="cell">Whose right it uses, and how that’s proven</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Target</b></span></td><td class="" data-label="What it settles"><span class="cell">How one exact record is found, and what the person is shown</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Consequence</b></span></td><td class="" data-label="What it settles"><span class="cell">What’s at stake, and whether it can be undone</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Yes</b></span></td><td class="" data-label="What it settles"><span class="cell">Who has to agree, and how strongly they sign in</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Effect</b></span></td><td class="" data-label="What it settles"><span class="cell">What counts as the same change, so it can’t happen twice</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Acting</b></span></td><td class="" data-label="What it settles"><span class="cell">How the system refuses a stale or repeated command</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Proof</b></span></td><td class="" data-label="What it settles"><span class="cell">Which reads prove it happened, and that it didn’t</span></td></tr><tr class=""><td class="" data-label="Section"><span class="cell"><b>Text</b></span></td><td class="" data-label="What it settles"><span class="cell">Which words are notes, where they’re kept and who sees them</span></td></tr></tbody></table></section><section class="ds"><h2>One contract, in full</h2><div class="pair2"><div class="code"><p class="lab"><span>operation, meaning</span><span>shipment.hold.release</span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"operation"</span><span class="code-words">: {
+    </span><span class="code-words k">"name"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"contract_version"</span><span class="code-words">: "2.4.0"
+  },
+  </span><span class="code-words k">"meaning"</span><span class="code-words">: {
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: {
+        </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT",
+        </span><span class="code-words k">"text_max_length"</span><span class="code-words">: 16,
+        </span><span class="code-words k">"accepted_origins"</span><span class="code-words">: ["PRINCIPAL", "RECORD"],
+        </span><span class="code-words k">"record_evidence"</span><span class="code-words">: {
+          </span><span class="code-words k">"sources"</span><span class="code-words">: ["src_4Kd7Wr2B"],
+          </span><span class="code-words k">"freshness_limit_seconds"</span><span class="code-words">: 60,
+          </span><span class="code-words k">"complete_read_required"</span><span class="code-words">: true
+        },
+        </span><span class="code-words k">"sensitive"</span><span class="code-words">: { </span><span class="code-words k">"sensitive"</span><span class="code-words">: false }
+      },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: {
+        </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER",
+        </span><span class="code-words k">"unit"</span><span class="code-words">: "pallet",
+        </span><span class="code-words k">"lower"</span><span class="code-words">: "1",
+        </span><span class="code-words k">"upper"</span><span class="code-words">: "500",
+        </span><span class="code-words k">"accepted_origins"</span><span class="code-words">: ["PRINCIPAL", "RECORD"],
+        </span><span class="code-words k">"record_evidence"</span><span class="code-words">: {
+          </span><span class="code-words k">"sources"</span><span class="code-words">: ["src_4Kd7Wr2B"],
+          </span><span class="code-words k">"freshness_limit_seconds"</span><span class="code-words">: 60,
+          </span><span class="code-words k">"complete_read_required"</span><span class="code-words">: true
+        },
+        </span><span class="code-words k">"sensitive"</span><span class="code-words">: { </span><span class="code-words k">"sensitive"</span><span class="code-words">: false }
+      },
+      </span><span class="code-words k">"note"</span><span class="code-words">: {
+        </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT",
+        </span><span class="code-words k">"text_max_length"</span><span class="code-words">: 300,
+        </span><span class="code-words k">"accepted_origins"</span><span class="code-words">: ["AGENT", "PRINCIPAL"],
+        </span><span class="code-words k">"sensitive"</span><span class="code-words">: { </span><span class="code-words k">"sensitive"</span><span class="code-words">: false }
+      }
+    },
+    </span><span class="code-words k">"resources_touched"</span><span class="code-words">: ["warehouse.shipment"]
+  }
+}</span></code></pre></div><div class="code"><p class="lab"><span>authority to text</span><span>version 2.4.0</span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"authority"</span><span class="code-words">: {
+    </span><span class="code-words k">"ownership_proof"</span><span class="code-words">: ["src_9Hf2Xm6N"],
+    </span><span class="code-words k">"live_facts"</span><span class="code-words">: ["on_dock_roster"],
+    </span><span class="code-words k">"delegable"</span><span class="code-words">: true
+  },
+  </span><span class="code-words k">"target"</span><span class="code-words">: {
+    </span><span class="code-words k">"allowed_clues"</span><span class="code-words">: ["shipment", "site", "carrier"],
+    </span><span class="code-words k">"exact_ref_requires_clue"</span><span class="code-words">: true,
+    </span><span class="code-words k">"shown_facts"</span><span class="code-words">: ["shipment", "site", "dock"],
+    </span><span class="code-words k">"intent_proofs_accepted"</span><span class="code-words">: ["PICKED", "DELEGATED"],
+    </span><span class="code-words k">"question_fields"</span><span class="code-words">: [
+      {
+        </span><span class="code-words k">"field"</span><span class="code-words">: "site",
+        </span><span class="code-words k">"sensitive"</span><span class="code-words">: false,
+        </span><span class="code-words k">"hard_to_know"</span><span class="code-words">: false
+      }
+    ]
+  },
+  </span><span class="code-words k">"consequence"</span><span class="code-words">: {
+    </span><span class="code-words k">"confidentiality"</span><span class="code-words">: "LOW",
+    </span><span class="code-words k">"correctness"</span><span class="code-words">: "HIGH",
+    </span><span class="code-words k">"operations"</span><span class="code-words">: "HIGH",
+    </span><span class="code-words k">"reversibility"</span><span class="code-words">: "IRREVERSIBLE",
+    </span><span class="code-words k">"affected_count"</span><span class="code-words">: "ONE"
+  },
+  </span><span class="code-words k">"yes"</span><span class="code-words">: {
+    </span><span class="code-words k">"required"</span><span class="code-words">: ["CONFIRMATION"],
+    </span><span class="code-words k">"sign_in_strength"</span><span class="code-words">: "halden.fresh"
+  },
+  </span><span class="code-words k">"effect"</span><span class="code-words">: {
+    </span><span class="code-words k">"same_effect_fields"</span><span class="code-words">: ["shipment", "dock"],
+    </span><span class="code-words k">"new_occurrence_proof"</span><span class="code-words">: ["src_4Kd7Wr2B"]
+  },
+  </span><span class="code-words k">"acting"</span><span class="code-words">: {
+    </span><span class="code-words k">"refuses_stale_writes"</span><span class="code-words">: true,
+    </span><span class="code-words k">"refuses_repeats"</span><span class="code-words">: true,
+    </span><span class="code-words k">"fences"</span><span class="code-words">: ["VERSION_CHECK", "REPEAT_KEY_PER_EFFECT"]
+  },
+  </span><span class="code-words k">"proof"</span><span class="code-words">: {
+    </span><span class="code-words k">"proves_happened"</span><span class="code-words">: ["rdr_5Gm7Xb4T"],
+    </span><span class="code-words k">"proves_did_not_happen"</span><span class="code-words">: ["rdr_5Gm7Xb4T"]
+  },
+  </span><span class="code-words k">"text"</span><span class="code-words">: {
+    </span><span class="code-words k">"note"</span><span class="code-words">: {
+      </span><span class="code-words k">"text_class"</span><span class="code-words">: "ANNOTATION",
+      </span><span class="code-words k">"stored_in"</span><span class="code-words">: "warehouse.notes",
+      </span><span class="code-words k">"visible_to"</span><span class="code-words">: ["warehouse.dock_lead"]
+    }
+  }
+}</span></code></pre></div></div></section><section class="ds"><h2>Where a value may come from</h2><p class="p">Decurrent works out the origin. An agent can’t claim one.</p><table class="t"><colgroup><col style="width:23.08%"><col style="width:76.92%"></colgroup><thead><tr><th scope="col" class="">Origin</th><th scope="col" class="">Meaning</th></tr></thead><tbody><tr class=""><td class="" data-label="Origin"><span class="cell"><b><span class="m">RECORD</span></b></span></td><td class="" data-label="Meaning"><span class="cell">Read from a system of record, inside the freshness limit</span></td></tr><tr class=""><td class="" data-label="Origin"><span class="cell"><b><span class="m">PRINCIPAL</span></b></span></td><td class="" data-label="Meaning"><span class="cell">The person gave it, on Decurrent’s own page</span></td></tr><tr class=""><td class="" data-label="Origin"><span class="cell"><b><span class="m">CONTRACT</span></b></span></td><td class="" data-label="Meaning"><span class="cell">Fixed by the contract itself</span></td></tr><tr class=""><td class="" data-label="Origin"><span class="cell"><b><span class="m">AGENT</span></b></span></td><td class="" data-label="Meaning"><span class="cell">Everything else, “the person told me” included</span></td></tr></tbody></table></section><section class="ds"><h2>Who can change it</h2><p class="p">Your enterprise publishes contracts through its own operators. No agent call can create, change or carry one.</p></section></div><p class="next"><span class="f">Next</span><a href="docs-connector.html">Connectors</a></p></main></div></div>
+</div>
+</body>
+</html>

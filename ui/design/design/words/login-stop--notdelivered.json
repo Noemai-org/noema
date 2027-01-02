@@ -1,0 +1,6 @@
+{
+ "screen": "login-stop--notdelivered",
+ "title": "login-stop.the-stop-hasnt-arrived",
+ "words": "login-stop.dont-assume-its-stopped login-stop.your-stop-hasnt-reached-every-part-yet login-stop.decides login-stop.reached login-stop.sends login-stop.no-answer-yet login-stop.reads-back login-stop.reached login-stop.trying-again login-stop.every-second login-stop.try-again login-stop.keep-this-page-open-if-it-stays",
+ "labels": "everywhere.decurrent"
+}

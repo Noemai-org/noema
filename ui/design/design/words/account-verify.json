@@ -1,0 +1,6 @@
+{
+ "screen": "account-verify",
+ "title": "account-verify.confirm-your-email",
+ "words": "everywhere.account account-verify.check-your-email account-verify.six-digits-are-on-their-way-to account-verify.n-6 account-verify.n-1 account-verify.confirm account-verify.send-a-new-code account-verify.use-another-address everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent account-verify.six-digits"
+}

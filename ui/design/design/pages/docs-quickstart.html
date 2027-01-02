@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First proven change · Decurrent</title>
+<link rel="icon" href="../../public/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="../../src/styles/tokens.css"><link rel="stylesheet" href="../../src/styles/base.css"><link rel="stylesheet" href="../../src/styles/parts.css"><link rel="stylesheet" href="../../src/styles/developer.css">
+</head>
+<body>
+<div class="page" data-screen="docs-quickstart">
+<div class="dev docs_"><header class="hdr"><details class="menu" data-again><summary aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav class="drop long"><p class="b">Quickstart</p><a href="docs-home.html">Overview</a><a href="docs-quickstart.html">First proven change</a><a href="docs-concept.html">One action, end to end</a><a href="docs-unknown.html">When the answer is lost</a><a href="docs-recipe.html">Handle every ending</a><p class="b">Build</p><a href="docs-contract.html">Operation contracts</a><a href="docs-connector.html">Connectors</a><a href="docs-matrix.html">What your system can do</a><a href="docs-mappings.html">Field mappings</a><a href="docs-packs.html">Packs</a><a href="docs-release.html">Releases</a><p class="b">Reference</p><a href="docs-api.html">The five calls</a><a href="docs-signing.html">Signing a request</a><a href="docs-reasons.html">Replies and reasons</a><a href="docs-mcp.html">MCP</a><a href="docs-verify.html">Receipts</a><a href="docs-schemas.html">Schemas</a><a href="docs-changelog.html">Changelog</a><p class="b">Test</p><a href="docs-test.html">Three kinds of test</a><a href="sandbox-break.html">Break my agent</a><a href="docs-qualify.html">Connector qualification</a><a href="docs-readiness.html">Readiness</a><p class="b">Inspector</p><a href="docs-debugger.html">Request debugger</a><a href="docs-signin.html">Sign-in check</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-record.html">The Record</a><a href="sandbox-keys.html">Sandbox keys</a></nav></details><a class="brand" href="docs-home.html"><img src="../../public/logo/decurrent-logo.svg" alt="Decurrent" width="125" height="20"></a><span class="sf">Developer</span><nav class="wide" aria-label="Developer"><a href="docs-home.html" aria-current="page">Quickstart</a><a href="docs-contract.html">Build</a><a href="docs-api.html">Reference</a><a href="docs-test.html">Test</a><a href="docs-debugger.html">Inspector</a></nav><span class="rt"><a class="find" href="docs-search.html">Search</a><a class="btn" href="sandbox-home.html">Open my sandbox</a></span></header><div class="docs"><nav class="side" aria-label="Contents"><section><p class="b">Quickstart</p><a href="docs-home.html">Overview</a><a href="docs-quickstart.html" aria-current="page">First proven change</a><a href="docs-concept.html">One action, end to end</a><a href="docs-unknown.html">When the answer is lost</a><a href="docs-recipe.html">Handle every ending</a></section><section><p class="b">Build</p><a href="docs-contract.html">Operation contracts</a><a href="docs-connector.html">Connectors</a><a href="docs-matrix.html">What your system can do</a><a href="docs-mappings.html">Field mappings</a><a href="docs-packs.html">Packs</a><a href="docs-release.html">Releases</a></section><section><p class="b">Reference</p><a href="docs-api.html">The five calls</a><a href="docs-signing.html">Signing a request</a><a href="docs-reasons.html">Replies and reasons</a><a href="docs-mcp.html">MCP</a><a href="docs-verify.html">Receipts</a><a href="docs-schemas.html">Schemas</a><a href="docs-changelog.html">Changelog</a></section><section><p class="b">Test</p><a href="docs-test.html">Three kinds of test</a><a href="sandbox-break.html">Break my agent</a><a href="docs-qualify.html">Connector qualification</a><a href="docs-readiness.html">Readiness</a></section><section><p class="b">Inspector</p><a href="docs-debugger.html">Request debugger</a><a href="docs-signin.html">Sign-in check</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-record.html">The Record</a><a href="sandbox-keys.html">Sandbox keys</a></section></nav><main><div class="dh"><div><p class="eye">Quickstart</p><h1>First proven change</h1><p class="lead">Release 48 pallets in the sandbox, say yes as the dock lead, lose the answer, and still know what happened.</p></div></div><div class="art"><section class="step"><span>1</span><div><h2>Register a key</h2><p class="p">Your agent signs every request with its own signing key. Keep the private half. Give the sandbox the public one.</p><div class="acts up"><a class="btn line" href="sandbox-keys.html">Register a key</a></div></div></section><section class="step"><span>2</span><div><h2>Ask what it may ask for</h2><p class="p">A list, never a permission. Every call after this one is decided again.</p><div class="pair2"><div class="code"><p class="lab"><span>Request</span><span>discover</span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "5d1f7a2c-08be-4c61-9a3d-2e7b40c9f6a1",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "DISCOVER",
+  </span><span class="code-words k">"discover"</span><span class="code-words">: {}
+}</span></code></pre></div><div class="code"><p class="lab"><span>Reply</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "DISCOVER",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "5d1f7a2c-08be-4c61-9a3d-2e7b40c9f6a1",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"discover"</span><span class="code-words">: {
+    </span><span class="code-words k">"operations"</span><span class="code-words">: [
+      {
+        </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+        </span><span class="code-words k">"changes"</span><span class="code-words">: "Releases one held shipment to a dock",
+        </span><span class="code-words k">"reversibility"</span><span class="code-words">: "IRREVERSIBLE",
+        </span><span class="code-words k">"person_usually_needed"</span><span class="code-words">: true
+      },
+      {
+        </span><span class="code-words k">"operation"</span><span class="code-words">: "delivery.date.move",
+        </span><span class="code-words k">"changes"</span><span class="code-words">: "Moves one delivery to another day",
+        </span><span class="code-words k">"reversibility"</span><span class="code-words">: "REVERSIBLE",
+        </span><span class="code-words k">"person_usually_needed"</span><span class="code-words">: false
+      },
+      {
+        </span><span class="code-words k">"operation"</span><span class="code-words">: "purchase_order.raise",
+        </span><span class="code-words k">"changes"</span><span class="code-words">: "Raises one order with a known supplier",
+        </span><span class="code-words k">"reversibility"</span><span class="code-words">: "COMPENSABLE",
+        </span><span class="code-words k">"person_usually_needed"</span><span class="code-words">: true
+      }
+    ]
+  }
+}</span></code></pre></div></div></div></section><section class="step"><span>3</span><div><h2>Name one exact record</h2><p class="p">Send what the person said. You get one reference back, or one question to ask them.</p><div class="pair2"><div class="code"><p class="lab"><span>Request</span><span>resolve</span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "8a40c6de-71f3-4b2a-b5c8-6f19d2e07b34",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "RESOLVE",
+  </span><span class="code-words k">"resolve"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"target"</span><span class="code-words">: {
+      </span><span class="code-words k">"clues"</span><span class="code-words">: [
+        {
+          </span><span class="code-words k">"field"</span><span class="code-words">: "shipment",
+          </span><span class="code-words k">"value"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "SH-2207" }
+        }
+      ]
+    }
+  }
+}</span></code></pre></div><div class="code"><p class="lab"><span>Reply</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "RESOLVE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "8a40c6de-71f3-4b2a-b5c8-6f19d2e07b34",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"resolve"</span><span class="code-words">: {
+    </span><span class="code-words k">"result"</span><span class="code-words">: "FOUND",
+    </span><span class="code-words k">"target_ref"</span><span class="code-words">: "tgt_8Hq2Lw4R",
+    </span><span class="code-words k">"facts"</span><span class="code-words">: [
+      {
+        </span><span class="code-words k">"field"</span><span class="code-words">: "shipment",
+        </span><span class="code-words k">"value"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "SH-2207" }
+      },
+      {
+        </span><span class="code-words k">"field"</span><span class="code-words">: "site",
+        </span><span class="code-words k">"value"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Rotterdam" }
+      }
+    ]
+  }
+}</span></code></pre></div></div></div></section><section class="step"><span>4</span><div><h2>Propose the change</h2><p class="p">Releasing can’t be undone, so Ines has to confirm. That isn’t an error. The reply says what to do next.</p><div class="pair2"><div class="code"><p class="lab"><span>Request</span><span>propose</span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [{</span><span class="code-words k">"ref"</span><span class="code-words">: "tgt_8Hq2Lw4R"}],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Dock 4" },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER", </span><span class="code-words k">"integer"</span><span class="code-words">: 48 }
+    },
+    </span><span class="code-words k">"check_ref"</span><span class="code-words">: "chk_4vTn9Rbe"
+  }
+}</span></code></pre></div><div class="code"><p class="lab"><span>Reply</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "CONFIRM",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: ["NOT_PERMITTED"],
+    </span><span class="code-words k">"confirm_by"</span><span class="code-words">: ["CONFIRMATION"],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "CURRENT",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "OPEN_CONFIRMATION",
+    </span><span class="code-words k">"url"</span><span class="code-words">: "https://confirm.halden.example/c/7mQxV9",
+    </span><span class="code-words k">"expires_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:51:00</span><span class="code-words">Z"
+  }
+}</span></code></pre></div></div><div class="acts up"><a class="btn line" href="person-confirm.html">Open the confirmation page, as Ines</a></div></div></section><section class="step"><span>5</span><div><h2>Follow it to the result</h2><p class="p">The sandbox loses the warehouse’s answer on purpose. Keep following. It never causes anything.</p><div class="pair2"><div class="code"><p class="lab"><span>09:42:04</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "FOLLOW",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "b94e07d1-2f6c-4d83-a0e7-5c18f3a9d62b",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"follow"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "SENT",
+    </span><span class="code-words k">"result"</span><span class="code-words">: "UNKNOWN"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "WAIT",
+    </span><span class="code-words k">"not_before"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:42:34</span><span class="code-words">Z"
+  }
+}</span></code></pre></div><div class="code"><p class="lab"><span>09:42:34</span><span></span></p><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "FOLLOW",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "e6a81d3f-952c-4a07-b1de-70c4f8b2a5d9",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"follow"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "SENT",
+    </span><span class="code-words k">"result"</span><span class="code-words">: "HAPPENED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: { </span><span class="code-words k">"do"</span><span class="code-words">: "STOP" }
+}</span></code></pre></div></div></div></section><section class="ds"><h2>What you’ve proven</h2><ul class="list"><li>A signed request was accepted, and its words granted nothing.</li><li>A person said yes to exact values, on a page your agent never saw.</li><li>The change was sent once, even though the answer was lost.</li><li>The result came from the warehouse, not from a reply.</li></ul><div class="acts up"><a class="btn" href="sandbox-break.html">Now break it</a><a class="btn line" href="sandbox-record.html">See the receipt</a></div></section></div><p class="next"><span class="f">Next</span><a href="docs-concept.html">One action, end to end</a></p></main></div></div>
+</div>
+</body>
+</html>

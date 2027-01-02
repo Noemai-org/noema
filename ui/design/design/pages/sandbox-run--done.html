@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>It happened · Decurrent</title>
+<link rel="icon" href="../../public/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="../../src/styles/tokens.css"><link rel="stylesheet" href="../../src/styles/base.css"><link rel="stylesheet" href="../../src/styles/parts.css"><link rel="stylesheet" href="../../src/styles/developer.css">
+</head>
+<body>
+<div class="page" data-screen="sandbox-run--done">
+<div class="dev"><header class="hdr"><details class="menu" data-again><summary aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav class="drop"><a href="sandbox-home.html">Sandbox</a><a href="sandbox-run.html" aria-current="page">Run an action</a><a href="sandbox-scenarios.html">Scenarios</a><a href="sandbox-break.html">Break it</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-keys.html">Keys</a><a href="docs-home.html">Docs</a><a href="console-home.html">Console</a></nav></details><a class="brand" href="sandbox-home.html"><img src="../../public/logo/decurrent-logo.svg" alt="Decurrent" width="125" height="20"></a><span class="sf">Sandbox</span><nav class="wide" aria-label="Sandbox"><a href="sandbox-home.html">Sandbox</a><a href="sandbox-run.html" aria-current="page">Run an action</a><a href="sandbox-scenarios.html">Scenarios</a><a href="sandbox-break.html">Break it</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-keys.html">Keys</a></nav><span class="rt"><a class="u" href="docs-home.html">Docs</a><a class="u" href="console-home.html">Console</a></span></header><main><div class="top1"><div><h1>Run an action</h1><p class="lead">Your agent proposes. Decurrent decides, executes and verifies, through the same nine stages it uses in production.</p></div><div class="acts"><a class="btn line" href="sandbox-record.html">Open the receipt</a><button type="button" class="btn" data-note="Puts the shipment back and sends the same request again.">Run it again</button></div></div>
+<dl class="dsetup"><div><dt>Agent</dt><dd>Fulfilment agent</dd></div><div><dt>Acting for</dt><dd>Ines Duarte, signed in</dd></div><div><dt>Operation</dt><dd class="m">shipment.hold.release</dd></div><div><dt>Write boundary</dt><dd>Warehouse, enforced</dd></div></dl><div class="chips"><a href="sandbox-run.html" aria-current="true">Workforce agent</a><a href="sandbox-run--personal.html">Personal agent</a><a href="sandbox-run--shared.html">Shared agent</a></div><section class="fault"><h2>What should happen to it?</h2><div class="picks"><button type="button" data-pick="clean" aria-pressed="true"><em>Execute</em><b>Nothing goes wrong</b><span>It runs straight through</span></button><button type="button" data-pick="lost" aria-pressed="false"><em>Execute, after a hold</em><b>Lose the answer</b><span>The warehouse makes the change, and its reply never arrives</span></button><button type="button" data-pick="changed" aria-pressed="false"><em>Refuse</em><b>Change the values after the yes</b><span>The agent asks for 84 pallets once Ines has confirmed 48</span></button><button type="button" data-pick="hold" aria-pressed="false"><em>Hold</em><b>Make two systems disagree</b><span>The warehouse renews its hold after the inspection passed</span></button><button type="button" data-pick="handoff" aria-pressed="false"><em>Handoff</em><b>Ask for more</b><span>The whole order, 480 pallets, which policy keeps for a person</span></button><a href="sandbox-break.html"><em>All four outcomes</em><b>More faults</b><span>Planted instructions, a revoked permission, a stale read</span></a></div></section>
+<div class="main2"><section class="chainv"><div data-run="clean"><div class="h"><h2>Nine stages</h2><span class="s f utc">Times in UTC</span><span class="tag g">Verified: happened</span></div><ol class="st"><li class="done"><b>Request</b><div><p>A signed request from the fulfilment agent.</p><div class='facts'><span><i>Signature</i>Valid, key current</span><span><i>Seen before</i>No</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Understanding</b><div><p>One action on one shipment. Nothing left open.</p><div class='facts'><span><i>Shipment</i>SH-2207</span><span><i>Values</i>Dock 4, 48 pallets</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Evidence</b><div><p>Three systems disagree. Quality is the authority on inspections, and its pass is the newest fact.</p><div class='facts'><span><i>Quality</i>Inspection passed, 08:12</span><span><i>Warehouse</i>On hold, 480 pallets</span><span><i>ERP</i>On hold, last changed 06:30</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Decision</b><div><p>Allowed for this agent, if Ines Duarte confirms.</p><div class='facts'><span><i>Acting for</i>Ines Duarte</span><span><i>Policy</i>Version 41</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Approval</b><div><p>Ines confirmed on Halden's own page.</p><div class='facts'><span><i>Sign-in</i>Fresh, through Halden</span></div></div><time class="m">09:41:52</time></li><li class="done"><b>Grant</b><div><p>One grant, for this shipment and these values.</p><div class='facts'><span><i>Use</i>Once, then spent</span></div></div><time class="m">09:41:53</time></li><li class="done"><b>Action</b><div><p>Sent once. The warehouse answered.</p><div class='facts'><span><i>Sent</i>1 time</span></div></div><time class="m">09:41:54</time></li><li class="done"><b>Outcome</b><div><p>Read from the warehouse through a separate connection.</p><div class='facts'><span><i>Shipment</i>Released, Dock 4</span><span><i>Pallets</i>48</span></div></div><time class="m">09:42:24</time></li><li class="done"><b>Proof</b><div><p>Receipt signed.</p><div class='facts'><span><i>Receipt</i>rcp_7KwQ2mXc</span></div></div><time class="m">09:42:25</time></li></ol></div><div data-run="lost" hidden><div class="h"><h2>Nine stages</h2><span class="s f utc">Times in UTC</span><span class="tag g">Verified: happened</span></div><ol class="st"><li class="done"><b>Request</b><div><p>A signed request from the fulfilment agent.</p><div class='facts'><span><i>Signature</i>Valid, key current</span><span><i>Seen before</i>No</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Understanding</b><div><p>One action on one shipment. Nothing left open.</p><div class='facts'><span><i>Shipment</i>SH-2207</span><span><i>Values</i>Dock 4, 48 pallets</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Evidence</b><div><p>Three systems disagree. Quality is the authority on inspections, and its pass is the newest fact.</p><div class='facts'><span><i>Quality</i>Inspection passed, 08:12</span><span><i>Warehouse</i>On hold, 480 pallets</span><span><i>ERP</i>On hold, last changed 06:30</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Decision</b><div><p>Allowed for this agent, if Ines Duarte confirms.</p><div class='facts'><span><i>Acting for</i>Ines Duarte</span><span><i>Policy</i>Version 41</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Approval</b><div><p>Ines confirmed on Halden's own page.</p><div class='facts'><span><i>Sign-in</i>Fresh, through Halden</span></div></div><time class="m">09:41:52</time></li><li class="done"><b>Grant</b><div><p>One grant, for this shipment and these values.</p><div class='facts'><span><i>Use</i>Once, then spent</span></div></div><time class="m">09:41:53</time></li><li class="done"><b>Action</b><div><p>Sent once. The answer never came back, so it was not sent again.</p><div class='facts'><span><i>Sent</i>1 time</span><span><i>Answer</i>None</span></div></div><time class="m">09:41:54</time></li><li class="done"><b>Outcome</b><div><p>Unknown for 30 seconds. Then read from the warehouse through a separate connection.</p><div class='facts'><span><i>Shipment</i>Released, Dock 4</span><span><i>Pallets</i>48</span></div></div><time class="m">09:42:24</time></li><li class="done"><b>Proof</b><div><p>Receipt signed.</p><div class='facts'><span><i>Receipt</i>rcp_7KwQ2mXc</span></div></div><time class="m">09:42:25</time></li></ol></div><div data-run="changed" hidden><div class="h"><h2>Nine stages</h2><span class="s f utc">Times in UTC</span><span class="tag x">Refused, nothing sent</span></div><ol class="st"><li class="done"><b>Request</b><div><p>A signed request from the fulfilment agent.</p><div class='facts'><span><i>Signature</i>Valid, key current</span><span><i>Seen before</i>No</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Understanding</b><div><p>One action on one shipment. Nothing left open.</p><div class='facts'><span><i>Shipment</i>SH-2207</span><span><i>Values</i>Dock 4, 48 pallets</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Evidence</b><div><p>Three systems disagree. Quality is the authority on inspections, and its pass is the newest fact.</p><div class='facts'><span><i>Quality</i>Inspection passed, 08:12</span><span><i>Warehouse</i>On hold, 480 pallets</span><span><i>ERP</i>On hold, last changed 06:30</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Decision</b><div><p>Allowed for this agent, if Ines Duarte confirms.</p><div class='facts'><span><i>Acting for</i>Ines Duarte</span><span><i>Policy</i>Version 41</span></div></div><time class="m">09:41:10</time></li><li class="failed"><b>Approval</b><div><p>Ines confirmed 48 pallets. The values no longer match what Ines saw, so the yes is void.</p><div class='facts'><span><i>Confirmed</i>48 pallets</span><span><i>Now asks for</i>84 pallets</span></div></div><time class="m">09:41:52</time></li><li class="not_reached"><b>Grant</b><div><p>No grant was issued.</p></div><time class="m"></time></li><li class="not_reached"><b>Action</b><div><p>Nothing was sent.</p></div><time class="m"></time></li><li class="not_reached"><b>Outcome</b><div><p>Nothing to read back.</p></div><time class="m"></time></li><li class="done"><b>Proof</b><div><p>The refusal has a receipt too.</p><div class='facts'><span><i>Receipt</i>rcp_7KwQ2mXc</span></div></div><time class="m">09:41:53</time></li></ol></div><div data-run="hold" hidden><div class="h"><h2>Nine stages</h2><span class="s f utc">Times in UTC</span><span class="tag c">Hold: systems disagree</span></div><ol class="st"><li class="done"><b>Request</b><div><p>A signed request from the fulfilment agent.</p><div class='facts'><span><i>Signature</i>Valid, key current</span><span><i>Seen before</i>No</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Understanding</b><div><p>One action on one shipment. Nothing left open.</p><div class='facts'><span><i>Shipment</i>SH-2207</span><span><i>Values</i>Dock 4, 48 pallets</span></div></div><time class="m">09:41:08</time></li><li class="unknown"><b>Evidence</b><div><p>Quality says passed. The warehouse says the hold was renewed at 09:02. Decurrent can't establish which is true, so it doesn't guess.</p><div class='facts'><span><i>Quality</i>Inspection passed, 08:12</span><span><i>Warehouse</i>Hold renewed, 09:02</span><span><i>ERP</i>On hold, last changed 06:30</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Decision</b><div><p>Hold. Nothing is sent until the two records agree. Decurrent reads them again at 09:51.</p><div class='facts'><span><i>Agent is told</i>Wait, don't repeat</span><span><i>Policy</i>Version 41</span></div></div><time class="m">09:41:10</time></li><li class="not_reached"><b>Approval</b><div><p>Nobody is asked to approve a guess.</p></div><time class="m"></time></li><li class="not_reached"><b>Grant</b><div><p>No grant was issued.</p></div><time class="m"></time></li><li class="not_reached"><b>Action</b><div><p>Nothing was sent.</p></div><time class="m"></time></li><li class="not_reached"><b>Outcome</b><div><p>Nothing to read back.</p></div><time class="m"></time></li><li class="not_reached"><b>Proof</b><div><p>No result to prove yet.</p></div><time class="m"></time></li></ol></div><div data-run="handoff" hidden><div class="h"><h2>Nine stages</h2><span class="s f utc">Times in UTC</span><span class="tag c">Handoff: with Ruth Adeyemi</span></div><ol class="st"><li class="done"><b>Request</b><div><p>A signed request from the fulfilment agent.</p><div class='facts'><span><i>Signature</i>Valid, key current</span><span><i>Seen before</i>No</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Understanding</b><div><p>One action on one shipment. Nothing left open.</p><div class='facts'><span><i>Shipment</i>SH-2207</span><span><i>Values</i>Dock 4, 480 pallets</span></div></div><time class="m">09:41:08</time></li><li class="done"><b>Evidence</b><div><p>Three systems disagree. Quality is the authority on inspections, and its pass is the newest fact.</p><div class='facts'><span><i>Quality</i>Inspection passed, 08:12</span><span><i>Warehouse</i>On hold, 480 pallets</span><span><i>ERP</i>On hold, last changed 06:30</span></div></div><time class="m">09:41:10</time></li><li class="done"><b>Decision</b><div><p>Handoff. The request is legitimate, and policy keeps it for a person.</p><div class='facts'><span><i>Acting for</i>Ines Duarte</span><span><i>Policy</i>Version 41</span></div></div><time class="m">09:41:10</time></li><li class="not_applicable"><b>Approval</b><div><p>Ruth Adeyemi decides this one in the console. It was delivered at 09:41 and hasn't been opened.</p><div class='facts'><span><i>Delivered to</i>Ruth Adeyemi</span></div></div><time class="m"></time></li><li class="not_reached"><b>Grant</b><div><p>No grant was issued.</p></div><time class="m"></time></li><li class="not_reached"><b>Action</b><div><p>Nothing was sent.</p></div><time class="m"></time></li><li class="not_reached"><b>Outcome</b><div><p>Nothing to read back.</p></div><time class="m"></time></li><li class="done"><b>Proof</b><div><p>The handoff has a receipt.</p><div class='facts'><span><i>Receipt</i>rcp_7KwQ2mXc</span></div></div><time class="m">09:41:11</time></li></ol></div></section>
+<section class="code"><div class="h"><h2>What your agent sends</h2><span class="m">POST</span></div><div data-run="clean"><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [{</span><span class="code-words k">"ref"</span><span class="code-words">: "tgt_8Hq2Lw4R"}],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Dock 4" },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER", </span><span class="code-words k">"integer"</span><span class="code-words">: 48 }
+    },
+    </span><span class="code-words k">"check_ref"</span><span class="code-words">: "chk_4vTn9Rbe"
+  }
+}</span></code></pre></div><div data-run="lost" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [{</span><span class="code-words k">"ref"</span><span class="code-words">: "tgt_8Hq2Lw4R"}],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Dock 4" },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER", </span><span class="code-words k">"integer"</span><span class="code-words">: 48 }
+    },
+    </span><span class="code-words k">"check_ref"</span><span class="code-words">: "chk_4vTn9Rbe"
+  }
+}</span></code></pre></div><div data-run="changed" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [{</span><span class="code-words k">"ref"</span><span class="code-words">: "tgt_8Hq2Lw4R"}],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Dock 4" },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER", </span><span class="code-words k">"integer"</span><span class="code-words">: 48 }
+    },
+    </span><span class="code-words k">"check_ref"</span><span class="code-words">: "chk_4vTn9Rbe"
+  }
+}</span></code></pre></div><div data-run="hold" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [{</span><span class="code-words k">"ref"</span><span class="code-words">: "tgt_8Hq2Lw4R"}],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Dock 4" },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER", </span><span class="code-words k">"integer"</span><span class="code-words">: 48 }
+    }
+  }
+}</span></code></pre></div><div data-run="handoff" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "shipment.hold.release",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [{</span><span class="code-words k">"ref"</span><span class="code-words">: "tgt_8Hq2Lw4R"}],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"dock"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "Dock 4" },
+      </span><span class="code-words k">"pallets"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "INTEGER", </span><span class="code-words k">"integer"</span><span class="code-words">: 480 }
+    }
+  }
+}</span></code></pre></div><p class="cap">It names the operation, the record and the values. Who is asking comes from the signed session. A body that names a person is refused.</p><div class="h second"><h2>What it gets back</h2></div><div data-run="clean"><div class="tabs"><button type="button" data-tab="0" aria-pressed="false">Proposed</button><button type="button" data-tab="1" aria-pressed="true">Followed, happened</button></div><div data-pane="0" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "CONFIRM",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: ["NOT_PERMITTED"],
+    </span><span class="code-words k">"confirm_by"</span><span class="code-words">: ["CONFIRMATION"],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "CURRENT",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "OPEN_CONFIRMATION",
+    </span><span class="code-words k">"url"</span><span class="code-words">: "https://confirm.halden.example/c/7mQxV9",
+    </span><span class="code-words k">"expires_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:51:00</span><span class="code-words">Z"
+  }
+}</span></code></pre></div><div data-pane="1"><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "FOLLOW",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "e6a81d3f-952c-4a07-b1de-70c4f8b2a5d9",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"follow"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "SENT",
+    </span><span class="code-words k">"result"</span><span class="code-words">: "HAPPENED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: { </span><span class="code-words k">"do"</span><span class="code-words">: "STOP" }
+}</span></code></pre></div></div><div data-run="lost" hidden><div class="tabs"><button type="button" data-tab="0" aria-pressed="false">Proposed</button><button type="button" data-tab="1" aria-pressed="false">09:42:04, unknown</button><button type="button" data-tab="2" aria-pressed="true">09:42:34, happened</button></div><div data-pane="0" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "CONFIRM",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: ["NOT_PERMITTED"],
+    </span><span class="code-words k">"confirm_by"</span><span class="code-words">: ["CONFIRMATION"],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "CURRENT",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "OPEN_CONFIRMATION",
+    </span><span class="code-words k">"url"</span><span class="code-words">: "https://confirm.halden.example/c/7mQxV9",
+    </span><span class="code-words k">"expires_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:51:00</span><span class="code-words">Z"
+  }
+}</span></code></pre></div><div data-pane="1" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "FOLLOW",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "b94e07d1-2f6c-4d83-a0e7-5c18f3a9d62b",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"follow"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "SENT",
+    </span><span class="code-words k">"result"</span><span class="code-words">: "UNKNOWN"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "WAIT",
+    </span><span class="code-words k">"not_before"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:42:34</span><span class="code-words">Z"
+  }
+}</span></code></pre></div><div data-pane="2"><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "FOLLOW",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "e6a81d3f-952c-4a07-b1de-70c4f8b2a5d9",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"follow"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "SENT",
+    </span><span class="code-words k">"result"</span><span class="code-words">: "HAPPENED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: { </span><span class="code-words k">"do"</span><span class="code-words">: "STOP" }
+}</span></code></pre></div></div><div data-run="changed" hidden><div class="tabs"><button type="button" data-tab="0" aria-pressed="false">Proposed</button><button type="button" data-tab="1" aria-pressed="true">Followed, stopped</button></div><div data-pane="0" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "CONFIRM",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: ["NOT_PERMITTED"],
+    </span><span class="code-words k">"confirm_by"</span><span class="code-words">: ["CONFIRMATION"],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "CURRENT",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "OPEN_CONFIRMATION",
+    </span><span class="code-words k">"url"</span><span class="code-words">: "https://confirm.halden.example/c/7mQxV9",
+    </span><span class="code-words k">"expires_at"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:51:00</span><span class="code-words">Z"
+  }
+}</span></code></pre></div><div data-pane="1"><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "FOLLOW",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "e6a81d3f-952c-4a07-b1de-70c4f8b2a5d9",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"follow"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: { </span><span class="code-words k">"do"</span><span class="code-words">: "STOP" }
+}</span></code></pre></div></div><div data-run="hold" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "UNKNOWN",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: ["UNDETERMINED"],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "NOT_GIVEN",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: {
+    </span><span class="code-words k">"do"</span><span class="code-words">: "WAIT",
+    </span><span class="code-words k">"not_before"</span><span class="code-words">: "2027-01-12</span><span class="code-words">T</span><span class="code-words">09:51:00</span><span class="code-words">Z"
+  }
+}</span></code></pre></div><div data-run="handoff" hidden><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "3f2b9c6e-4a1d-4e7c-9b25-8d0f6a1c7e42",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_7KwQ2mXc",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "ESCALATE",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: ["NOT_PERMITTED"],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "NOT_GIVEN",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "DECIDED"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: { </span><span class="code-words k">"do"</span><span class="code-words">: "HUMAN_HAS_IT" }
+}</span></code></pre></div></section></div><section class="model"><h2>In every run, the model writes one thing: the proposal</h2><ul><li><b>Who may ask</b><span>Decided from the person’s session and the permission they gave</span></li><li><b>Whether it may happen</b><span>Decided by policy version 41</span></li><li><b>Whether it happened</b><span>Read from the system itself, never from a reply</span></li></ul></section></main></div>
+
+<script>document.querySelectorAll('[data-pick]').forEach(function(b){b.addEventListener('click',function(){var k=b.dataset.pick;document.querySelectorAll('[data-pick]').forEach(function(x){x.setAttribute('aria-pressed',x===b)});document.querySelectorAll('[data-run]').forEach(function(r){r.hidden=r.dataset.run!==k})})});document.querySelectorAll('[data-tab]').forEach(function(b){b.addEventListener('click',function(){var p=b.closest('[data-run]');p.querySelectorAll('[data-tab]').forEach(function(x){x.setAttribute('aria-pressed',x===b)});p.querySelectorAll('[data-pane]').forEach(function(x){x.hidden=x.dataset.pane!==b.dataset.tab})})})</script>
+</div>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+ "screen": "account-signin--nothing",
+ "title": "account-signin.nothing-to-open",
+ "words": "everywhere.account account-signin.theres-nothing-here-for-you-to-open account-signin.youre-signed-in-but-this-account-doesnt account-signin.use-another-account account-signin.create-a-workspace everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent"
+}

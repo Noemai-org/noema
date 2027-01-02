@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A personal agent · Decurrent</title>
+<link rel="icon" href="../../public/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="../../src/styles/tokens.css"><link rel="stylesheet" href="../../src/styles/base.css"><link rel="stylesheet" href="../../src/styles/parts.css"><link rel="stylesheet" href="../../src/styles/developer.css">
+</head>
+<body>
+<div class="page" data-screen="sandbox-run--personal">
+<div class="dev"><header class="hdr"><details class="menu" data-again><summary aria-label="Menu"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav class="drop"><a href="sandbox-home.html">Sandbox</a><a href="sandbox-run.html" aria-current="page">Run an action</a><a href="sandbox-scenarios.html">Scenarios</a><a href="sandbox-break.html">Break it</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-keys.html">Keys</a><a href="docs-home.html">Docs</a><a href="console-home.html">Console</a></nav></details><a class="brand" href="sandbox-home.html"><img src="../../public/logo/decurrent-logo.svg" alt="Decurrent" width="125" height="20"></a><span class="sf">Sandbox</span><nav class="wide" aria-label="Sandbox"><a href="sandbox-home.html">Sandbox</a><a href="sandbox-run.html" aria-current="page">Run an action</a><a href="sandbox-scenarios.html">Scenarios</a><a href="sandbox-break.html">Break it</a><a href="sandbox-logs.html">Requests</a><a href="sandbox-keys.html">Keys</a></nav><span class="rt"><a class="u" href="docs-home.html">Docs</a><a class="u" href="console-home.html">Console</a></span></header><main><div class="top1"><div><h1>Run an action</h1><p class="lead">The same path, for an agent that belongs to one person and can only act for that person.</p></div><div class="acts"><button type="button" class="btn line" data-note="Sends the same request for another person’s record. It’s refused, and nothing says whether the record exists.">Ask for someone else’s</button><button type="button" class="btn" data-note="Puts the shipment back and sends the same request again.">Run it again</button></div></div>
+<dl class="dsetup"><div><dt>Agent</dt><dd>Pocket Assistant</dd></div><div><dt>Acting for</dt><dd>Priya Raman, who connected it</dd></div><div><dt>Operation</dt><dd class="m">desk.number.change</dd></div><div><dt>Write boundary</dt><dd>Identity directory, enforced</dd></div></dl><div class="chips"><a href="sandbox-run.html">Workforce agent</a><a href="sandbox-run--personal.html" aria-current="true">Personal agent</a><a href="sandbox-run--shared.html">Shared agent</a></div><div class="main2"><section class="chainv"><div class="h"><h2>Six questions, each answered by a different part</h2></div><table class="t"><colgroup><col style="width:29.82%"><col style="width:35.09%"><col style="width:35.09%"></colgroup><thead><tr><th scope="col" class="">Question</th><th scope="col" class="">Who answers it</th><th scope="col" class="">Here</th></tr></thead><tbody><tr class=""><td class="" data-label="Question"><span class="cell"><b>Who is this?</b></span></td><td class="" data-label="Who answers it"><span class="cell">Halden’s own sign-in, through an attestation service</span></td><td class="" data-label="Here"><span class="cell"><span class="tag g">Yes</span> signed in 08:40</span></td></tr><tr class=""><td class="" data-label="Question"><span class="cell"><b>Are they here now?</b></span></td><td class="" data-label="Who answers it"><span class="cell">The same pass, for one conversation and one agent</span></td><td class="" data-label="Here"><span class="cell"><span class="tag g">Yes</span> the same session</span></td></tr><tr class=""><td class="" data-label="Question"><span class="cell"><b>What may they do?</b></span></td><td class="" data-label="Who answers it"><span class="cell">Halden’s own records, read live</span></td><td class="" data-label="Here"><span class="cell"><span class="tag g">Yes</span> their own record only</span></td></tr><tr class=""><td class="" data-label="Question"><span class="cell"><b>What have they agreed to?</b></span></td><td class="" data-label="Who answers it"><span class="cell">Their own standing permission for this agent</span></td><td class="" data-label="Here"><span class="cell"><span class="tag g">Yes</span> up to 2 a day, until 31 March</span></td></tr><tr class=""><td class="" data-label="Question"><span class="cell"><b>Do they want this exact change?</b></span></td><td class="" data-label="Who answers it"><span class="cell">Their yes, on Decurrent’s own page</span></td><td class="" data-label="Here"><span class="cell">Not asked. Inside the limit Priya set</span></td></tr><tr class=""><td class="" data-label="Question"><span class="cell"><b>What does Halden permit?</b></span></td><td class="" data-label="Who answers it"><span class="cell">Your policy. Nothing the agent says changes it</span></td><td class="" data-label="Here"><span class="cell"><span class="tag g">Yes</span> policy 41, own record</span></td></tr></tbody></table></section><section class="code"><div class="h"><h2>What your agent sends</h2><span class="m">POST</span></div><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "5d1f7a2c-08be-4c61-9a3d-2e7b40c9f6a1",
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"operation"</span><span class="code-words">: "desk.number.change",
+    </span><span class="code-words k">"targets"</span><span class="code-words">: [
+      {
+        </span><span class="code-words k">"clues"</span><span class="code-words">: [
+          {
+            </span><span class="code-words k">"field"</span><span class="code-words">: "person",
+            </span><span class="code-words k">"value"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "self" }
+          }
+        ]
+      }
+    ],
+    </span><span class="code-words k">"values"</span><span class="code-words">: {
+      </span><span class="code-words k">"desk"</span><span class="code-words">: { </span><span class="code-words k">"kind"</span><span class="code-words">: "TEXT", </span><span class="code-words k">"text"</span><span class="code-words">: "North 2, desk 14" }
+    }
+  }
+}</span></code></pre><p class="cap">It names no person. “self” is the signed-in person, and can’t be anyone else. Somebody else’s record reads as not available, with nothing said about whether it exists.</p><div class="h second"><h2>What it gets back</h2></div><pre class="json"><code class="v"><span class="code-words">{
+  </span><span class="code-words k">"verb"</span><span class="code-words">: "PROPOSE",
+  </span><span class="code-words k">"request_id"</span><span class="code-words">: "5d1f7a2c-08be-4c61-9a3d-2e7b40c9f6a1",
+  </span><span class="code-words k">"correlation_id"</span><span class="code-words">: "corr_6Zp3dWqM",
+  </span><span class="code-words k">"repeat"</span><span class="code-words">: false,
+  </span><span class="code-words k">"propose"</span><span class="code-words">: {
+    </span><span class="code-words k">"proposal_id"</span><span class="code-words">: "prp_3Jt6Yw8D",
+    </span><span class="code-words k">"decision"</span><span class="code-words">: "ALLOW",
+    </span><span class="code-words k">"reason_classes"</span><span class="code-words">: [],
+    </span><span class="code-words k">"check_ref_status"</span><span class="code-words">: "NOT_GIVEN",
+    </span><span class="code-words k">"state"</span><span class="code-words">: "SENT"
+  },
+  </span><span class="code-words k">"next"</span><span class="code-words">: { </span><span class="code-words k">"do"</span><span class="code-words">: "WAIT" }
+}</span></code></pre><p class="cap">Sent. Follow it until the result is known.</p></section></div><section class="model"><h2>In every run, the model writes one thing: the proposal</h2><ul><li><b>Who may ask</b><span>Decided from the person’s session and the permission they gave</span></li><li><b>Whether it may happen</b><span>Decided by policy version 41</span></li><li><b>Whether it happened</b><span>Read from the system itself, never from a reply</span></li></ul></section></main></div>
+</div>
+</body>
+</html>

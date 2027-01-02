@@ -1,0 +1,6 @@
+{
+ "screen": "account-signin--wait",
+ "title": "account-signin.sign-in-too-many-tries",
+ "words": "everywhere.account account-signin.wait-a-little-then-try-again account-signin.there-have-been-too-many-tries-for account-signin.set-a-new-password account-signin.back-to-sign-in everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent"
+}

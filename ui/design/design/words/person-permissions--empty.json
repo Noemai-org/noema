@@ -1,0 +1,6 @@
+{
+ "screen": "person-permissions--empty",
+ "title": "person-permissions.no-permissions",
+ "words": "everywhere.for-halden-group everywhere.ines-duarte person-permissions.home person-permissions.requests person-permissions.connected-agents person-permissions.permissions person-permissions.activity person-permissions.profile-and-security person-permissions.permissions person-permissions.a-permission-lets-an-agent-ask-decurrent person-permissions.no-agent-may-change-anything-for-you person-permissions.when-you-connect-an-agent-what-you person-permissions.connect-an-agent",
+ "labels": "everywhere.decurrent person-permissions.your-page"
+}

@@ -1,0 +1,6 @@
+{
+ "screen": "account-recover",
+ "title": "account-recover.forgotten-password",
+ "words": "everywhere.account account-recover.set-a-new-password account-recover.enter-your-work-email-and-a-link account-recover.work-email account-recover.send-the-link account-recover.back-to-sign-in everywhere.need-to-stop-agents-right-now everywhere.emergency-stop",
+ "labels": "everywhere.decurrent"
+}

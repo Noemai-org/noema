@@ -1,4 +1,4 @@
-# UI console CI (UI-08, A2141, A2207/A2208 gate). The operator console's browser suite, split from ui.yml so each workflow asks the gate once (tools/ci/test_ci_capacity_gates.py).
+# UI console CI (UI-08, A2141, A2207/A2208 gate). The operator console's browser suite, split from ui.yml so each workflow asks the gate once (tools/ci/test_ci_capacity_gates.py). ui/design/ does not run it: that folder is a design reference nothing here imports, and ui-design.yml checks it.
 name: ui-console
 on:
   pull_request:
@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - id: changed
-        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/|services/core/console/|services/core/cmd/console/|services/core/cmd/ops/|services/core/platform/operatoraction/|services/core/trust/operator/|services/core/migrations/|services/core/internal/testpg/|deploy/spike/pgsodium/|\.github/workflows/ui-console\.yml)'
+        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(ui/(?!design/)|services/core/console/|services/core/cmd/console/|services/core/cmd/ops/|services/core/platform/operatoraction/|services/core/trust/operator/|services/core/migrations/|services/core/internal/testpg/|deploy/spike/pgsodium/|\.github/workflows/ui-console\.yml)'
       - if: steps.changed.outputs.run == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
