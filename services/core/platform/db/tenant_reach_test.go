@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var grantRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_verify", "evidence_verify", "record_emitter", "record_append", "noema_migrator"}
+var grantRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "memory_writer_rw", "record_read", "record_verify", "evidence_verify", "record_emitter", "record_append", "noema_migrator"}
 
 // directPrivileges is what the ACLs of the table and of its columns grant to the role ITSELF (the owner has all by default): the group role is the unit of review, and a login inherits
 // from it. Membership is left out on purpose: roles are cluster-wide and other tests add members to them.
@@ -87,7 +87,7 @@ func TestEveryTenantTableHasOnlyTheReviewedGrants(t *testing.T) {
 // The owner roles (noema_migrator, record_append) are the provisioning and Record-function owners, never a runtime login (A920).
 func TestNoRuntimePowerRoleCanTruncateDeleteReferenceOrTriggerATenantTable(t *testing.T) {
 	for tb, byRole := range reviewedGrants {
-		for _, role := range []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_verify", "evidence_verify", "record_emitter"} {
+		for _, role := range []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "memory_writer_rw", "record_read", "record_verify", "evidence_verify", "record_emitter"} {
 			if strings.ContainsAny(byRole[role], "DTRG") {
 				t.Errorf("reviewedGrants gives %s %q on %s: a runtime role may not delete, truncate, reference or trigger a tenant table", role, byRole[role], tb)
 			}

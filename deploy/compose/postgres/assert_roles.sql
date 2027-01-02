@@ -43,15 +43,15 @@ BEGIN
     RAISE EXCEPTION 'noema_core is a member of noema_migrator (directly or not)';
   END IF;
 
-  -- The six power roles exist, cannot log in and are not members of anything that reaches the migrator.
-  SELECT string_agg(r, ', ') INTO bad FROM unnest(ARRAY['trust_rw','execution_rw','outcome_rw','record_append','evidence_rw','orchestrator_rw']) r
+  -- The six power roles and the benchmark memory writer's group (DEBT-121) exist, cannot log in and are not members of anything that reaches the migrator.
+  SELECT string_agg(r, ', ') INTO bad FROM unnest(ARRAY['trust_rw','execution_rw','outcome_rw','record_append','evidence_rw','orchestrator_rw','memory_writer_rw']) r
     WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r AND NOT rolcanlogin);
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'power role(s) missing or able to log in: %', bad;
   END IF;
   IF EXISTS (
     WITH RECURSIVE reach(roleid) AS (
-      SELECT oid FROM pg_roles WHERE rolname IN ('trust_rw','execution_rw','outcome_rw','record_append','evidence_rw','orchestrator_rw')
+      SELECT oid FROM pg_roles WHERE rolname IN ('trust_rw','execution_rw','outcome_rw','record_append','evidence_rw','orchestrator_rw','memory_writer_rw')
       UNION
       SELECT m.roleid FROM pg_auth_members m JOIN reach ON m.member = reach.roleid)
     SELECT 1 FROM reach JOIN pg_roles r ON r.oid = reach.roleid WHERE r.rolname = 'noema_migrator') THEN
