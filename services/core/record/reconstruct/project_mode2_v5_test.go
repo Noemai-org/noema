@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-var majorFive = regexp.MustCompile(`^5\.[0-9]+$`)
+var majorSix = regexp.MustCompile(`^6\.[0-9]+$`)
 
-// A1681, reconstruction.v5 schema_version (pattern ^5\.[0-9]+$): the body of a Mode 1 span and of a Mode 2 span both announce major 5.
-func TestTheServedBodyAnnouncesReconstructionMajorFive(t *testing.T) {
+// A1681 as moved by A2382 and the Founder ruling of 1 Jan 2027 (EXP-01): the core serves reconstruction.v6, so the body of a Mode 1 span and of a Mode 2 span both announce major 6 (pattern ^6\.[0-9]+$). This test said major 5; it is changed on purpose, not weakened, and the same two bodies are still checked.
+func TestTheServedBodyAnnouncesReconstructionMajorSix(t *testing.T) {
 	bodies := map[string][]byte{
 		"mode 1": served(t, memChain(t, "ten_synth01", "corr_gov00001", grantStory()), "ten_synth01", "corr_gov00001", Options{Payloads: true}).Body,
 		"mode 2": served(t, m2Chain(t, m2Story()), m2Tenant, m2Corr, Options{}).Body,
@@ -28,8 +28,8 @@ func TestTheServedBodyAnnouncesReconstructionMajorFive(t *testing.T) {
 		if err := json.Unmarshal(raw, &b); err != nil {
 			t.Fatal(err)
 		}
-		if !majorFive.MatchString(b.SchemaVersion) {
-			t.Errorf("%s: the body announces schema_version %q; reconstruction.v5 requires major 5", name, b.SchemaVersion)
+		if !majorSix.MatchString(b.SchemaVersion) {
+			t.Errorf("%s: the body announces schema_version %q; reconstruction.v6 requires major 6", name, b.SchemaVersion)
 		}
 	}
 }

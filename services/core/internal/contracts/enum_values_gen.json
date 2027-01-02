@@ -11,6 +11,9 @@
  "RecordEventV6Emitter": [
   "benchmark-runner"
  ],
+ "RecordEventV7Emitter": [
+  "benchmark-runner"
+ ],
  "ScorecardViewV1GateGate": [
   "ORACLE_ACCESS"
  ],

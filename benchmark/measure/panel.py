@@ -79,12 +79,21 @@ def _chain(body: Mapping[str, Any]) -> Json:
     return element
 
 
+def _reconstruction_contract(body: Mapping[str, Any]) -> tuple[str, str | None]:
+    """The contract a body is read against: major 6 is what the core serves (EXP-01, A2382); a body of major 1, recorded before that, is read as reconstruction.v4. Any other major is refused, with the reason."""
+    version = body.get("schema_version")
+    if isinstance(version, str) and version.startswith("6."):
+        return "reconstruction.v6", None
+    return "reconstruction.v4", "1.0" if version != "1.0" else None
+
+
 def panel_data(body: Mapping[str, Any]) -> Json:
     if not isinstance(body, Mapping):
         raise PanelError("a reconstruction is an object")
-    problems = CONTRACTS.errors("reconstruction.v4", body)
-    if body.get("schema_version") != "1.0":
-        problems = [f"schema_version {body.get('schema_version')!r} is not the reconstruction's 1.0", *problems]
+    contract, want = _reconstruction_contract(body)
+    problems = CONTRACTS.errors(contract, body)
+    if want is not None:
+        problems = [f"schema_version {body.get('schema_version')!r} is not the reconstruction's {want}", *problems]
     if problems:
         raise PanelError(f"not a valid reconstruction ({len(problems)} problem(s)); first: {problems[0][:200]}")
     events = body["events"]

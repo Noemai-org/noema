@@ -118,6 +118,7 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 		"T10: unclear evidence with no route": {func(m rig) { m.f.rec = Reconciliation{Classification: reconcile.InsufficientEvidence} }, "INSUFFICIENT_EVIDENCE", false},
 		"T11: the policy":                     {func(m rig) { m.f.pol = decided(policy.Escalate, "syn.reason.synthetic") }, "syn.reason.synthetic", true},
 		"T11: the governed gate":              {func(m rig) { m.governed() }, gHandoffReason, true},
+		"T11: the capability is not enabled":  {func(m rig) { m.governed(); m.ev.svc.Governed = nil; m.ev.svc.Modes = &modesFake{} }, "CAPABILITY_NOT_ENABLED", true},
 		"T12: a clock is routed": {func(m rig) {
 			m.ev.now = tNow
 			m.f.set, m.f.routing = due, ClockRouting{Escalate: true, ReasonCode: tPackCode}
@@ -209,7 +210,7 @@ func TestEveryPlaceThatEscalatesHasARow(t *testing.T) {
 			})
 		}
 	}
-	want := map[string]int{"t7Ask": 3, "askSlot": 1, "recordClarify": 1, "t9": 3, "escalateEvidence": 1, "t10": 4, "escalateCore": 1, "escalate": 1, "policyOutcome": 1, "governedGate": 1, "t12": 2, "noRunnable": 1, "heldSlot": 1, "handOver": 1, "dispatchBudget": 1}
+	want := map[string]int{"t7Ask": 3, "askSlot": 1, "recordClarify": 1, "t9": 3, "escalateEvidence": 1, "t10": 4, "escalateCore": 1, "escalate": 1, "policyOutcome": 1, "governedGate": 1, "modeGate": 1, "t12": 2, "noRunnable": 1, "heldSlot": 1, "handOver": 1, "dispatchBudget": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ESCALATE is made in %v, the table was written for %v", got, want)
 	}

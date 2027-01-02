@@ -223,7 +223,6 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): as in the section above.
 - Files to read first: `migrations/0128_refusal_limit.sql`, `migrations/0129_decision_early_key_kill_switch.sql`.
 - Do not touch: the members of a refusal's event ID.
-||||||| 596299891
 
 # Session 2026-12-26 13:00 WAT · TRU-14 · G2 · T11 asks only about what can run now (A363, A2252)
 
@@ -297,3 +296,49 @@ The second kind named here before, a later step refused before the policy, is re
 - Why: `main` did not compile. `trust/grants/record_v5.go:56:21: not enough arguments in call to s.Sign (have ([]byte), want (context.Context, []byte))`. [noema#2090](https://github.com/Noemai-org/noema/pull/2090) added the v5 signer with the old signature; [noema#1691](https://github.com/Noemai-org/noema/pull/1691) (SEC-21-2) changed `Signer.Sign` to take a context. Neither built against the other.
 - Tests: `TestSignRecordV5TakesTheCallersContextFirst` (REQ-TRU-001, REQ-SEC-005); red first (the package did not build). Mutant: passing `context.Background()` instead of ctx fails it. `go build ./...`, `go vet ./...`, and `go test` of `trust/...`, `record/...`, `platform/sigverify`, `platform/crypto` pass.
 - Risks: none beyond the signature; the signing bytes are unchanged.
+
+# Session 2027-01-01 21:00 WAT · TRU-14 (record-event.v7 and the v5-aware recorder, ruling 6 of 1 Jan 2027)
+
+## Session summary
+- What changed: `contracts/schemas/record-event.v7.json` (record-event.v6 with major 7; every core reason code is read from enums.v7, which adds CAPABILITY_NOT_ENABLED and SECURITY_SIGNAL), its fixtures (valid: a SECURITY_SIGNAL refusal and a v6 reason; invalid: an unknown reason), its INVENTORY row, the `legacy-versions.json` excuse for v6 (v6 stays what the chain writes), regenerated Go and Python models and the shape-refusal table. The recorder (`trust/recorder/recorder.go`) now writes decision-record.v5 (signed with `grants.SignRecordV5`, label `noema/decision-record/v5`) for a decision that names CAPABILITY_NOT_ENABLED or SECURITY_SIGNAL, and decision-record.v2 for every other decision, unchanged. `Result` gains `RecordV5` and `DecisionID()`. `decide.Core` accepts the two codes; its closed list is pinned to enums.v7 (27 codes).
+- Why: ruling 6 (record-event.v7 and a v5-aware recorder: go ahead); A2381 and A2410.
+- Risks: a record that names neither code is built and signed by the same code as before (the existing A2285 tests pass unchanged). The chain does not admit major 7 yet, so no writer puts 7.0 on an event: the contract exists and is tested, the writer change (typesOf, signing label, migration) is a separate, larger change. DECISION_MADE has no payload definition in any version; it carries the same reason_codes as the v5 record.
+- Tests added: `trust/recorder/capability_not_enabled_test.go` (REQ-TRU-001, REQ-TRU-017, REQ-AUD-001, INV-03, INV-25): the v5 record is stored, verifies under its label, carries the one reason, has no grant; a replay returns the stored decision. `decide/reason_enum_test.go` moved to enums.v7 (27 codes). Contract fixtures as above.
+- Regression cases added: the two recorder tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the chain writer admitting major 7 (`record/chain/version.go` `typesOf`, a signing label, a migration above main's highest) needs an [OPEN] entry in docs/open-decisions.md (not yet written: docs repository); the capability-mode Trust gate (OFF or not enabled to ESCALATE with CAPABILITY_NOT_ENABLED) uses `recordIsV5`.
+- Do not touch: merged contract versions.
+
+# Session 2027-01-01 22:00 WAT · TRU-14 (the capability-mode Trust gate, A2410)
+
+## Session summary
+- What changed: `intake/steps_modes.go` `modeGate`: a write whose plan has a capability with no mode setting in the tenant's own capability-mode record is now an ESCALATE (a HANDOFF, A2043) with CAPABILITY_NOT_ENABLED at T11 (which accepts ESCALATE, PERD 23.3), recorded as a decision-record.v5 before anything is returned (EC-E16). It was a REJECT with CAPABILITY_MODE_NOT_SET (A2285); that code stays in the closed list for records already written. `orchestrator/portadapters/trust/recorder.go` reads the decision ID through `Result.DecisionID()` (it read the v2 record only).
+- Deliberate changes of existing tests (they encoded the opposite behaviour; recorded, none weakened): `intake/mode_not_set_test.go` (three assertions: outcome ESCALATE, reason CAPABILITY_NOT_ENABLED), `intake/every_reject_recorded_test.go` (two rows and the `modeGate` entry leave the REJECT table; the recorded ESCALATE is asserted in `mode_not_set_test.go`), `cmd/core/mode_not_set_test.go` (the whole turn ends ESCALATING with a 5.0 record, a DECISION_MADE naming the reason, no confirmation, nothing written, the chain verifies). New row in `intake/handoff_matter_test.go` (every ESCALATE place has a row; the target is confirmed).
+- Tests: REQ-TRU-017, REQ-TRU-010, INV-03, INV-25. Go suites `./trust/... ./orchestrator/... ./cmd/...` pass locally.
+- Risks: a consumer that treated this refusal as a REJECT sees a handoff instead (the console shows it, A2043); the Recorder's mode gate at T15 is unchanged and still refuses a grant for a capability with no setting.
+
+# Session 2027-01-01 08:00 WAT · TRU-14 (a refusal outranks the kill switch)
+## Session summary
+- What changed: `services/core/trust/intake/gates.go` (T3 no longer stops at once when the switch is on: it asks the questions of T4, T5 and T6, passes when one would refuse, and stops with WRITES_DISABLED when none would or when a question cannot be read), `intake.go` (`killSwitchTrace`), new test file `precedence_a2381_test.go` (5 tests, the red copy from `scratchpad/g2/precedence_a2381_test.go.keep` plus two), and the DB test fixture `orchestrator/portadapters/trust/kill_switch_recorded_db_test.go` (deliberate change, below).
+- Why: Founder ruling of 29 Dec 2026 (A2381): REFUSE outranks HOLD. The kill switch is a HOLD; a prohibited capability, an out-of-scope node and a role the node does not allow are refusals.
+- Tests (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-03, INV-16, EC-E16): red first (3 cases failed with UNKNOWN WRITES_DISABLED where REJECT was wanted). Hand mutants, each fails a test: T3 never asks (always stops); an unreadable question counted as a refusal; the T6 belt removed (`switchOff`). Not one existing test was weakened. `go test ./trust/... ./orchestrator/... ./cmd/... ./record/... ./platform/...` pass against a local PostgreSQL 16.
+- Deliberate change to an existing test, not a weakening: `TestA2161AWriteUnderTheKillSwitch...` prohibited the capability always and expected UNKNOWN under the switch, which is the opposite of A2381. Its fixture now prohibits the capability only while the switch is off (so the turn is still decided differently once it is off), and answers T5 and T6 with yes, because the intake now asks them with the switch on. A new DB test, `TestA2381AProhibitedCapabilityIsRefusedAndRecordedAsARejectUnderTheKillSwitch`, shows the always-prohibited case is now one recorded REJECT (DECISION_MADE and TRUST_REFUSED, PROHIBITED_CAPABILITY, no grant).
+- Trace: the switch's stop is still reported at T3, as the existing tests require; a refusal found while the switch is on ends at T4, T5 or T6 as it does without the switch.
+- Risks: an unwired T4 to T6 port now answers "no refusal" and the switch holds (a hold, never a write). A panicking port still ends as INTERNAL_ERROR at T3, a failure that writes nothing.
+- Not done: the same order for the other holds (OPERATOR_STOP, SECURITY_SIGNAL) has no code to attach to yet.
+
+# Session 2027-01-01 23:00 WAT · TRU-14 (SECURITY_SIGNAL and the operator stop, A2411, A2507)
+
+## Session summary
+- What changed: a typed input `intake.SecuritySignals` (deterministic detectors only, INV-01; optional on `Service.Signals`; nil asks nothing, so with no detector named no code path raises a signal, the smallest safe default of OD-P-424). Asked once at T3, with the session's own tenant and principal. PROVEN: T3 (which accepts only UNKNOWN) continues and T4, the first gate that may refuse, gives `decide.RefuseOnSecuritySignal` (REJECT SECURITY_SIGNAL), recorded as any refusal is, a decision-record.v5, and it outranks the kill switch (refusal-first, A2507). UNRESOLVED: a hold (`decide.HoldOnSecuritySignal`, UNKNOWN SECURITY_SIGNAL at T3), unless T4 to T6 would refuse (a refusal outranks a hold, the same `refusalApplies` check as the kill switch); T6 stops it when nothing did, so it never lets a request through; the hold is recorded once, like the kill switch's (A2161), under its own key (`stopped_by` security_signal). A detector that errors fails the evaluation closed; a state outside the three is `ErrSignalState`, never "none". Migration `0240_decision_early_key_security_signal.sql` widens the one CHECK (0227) to admit that UNKNOWN (the number is a claim, C1 renumbers at merge).
+- OPERATOR_STOP: A2409 says it sits outside the four outcomes and is no decision about an action (PERD v1.47 row K-01); who may operate it, its scope and its release were not relayed. Trust already holds and records the tenant's stop (the kill switch, UNKNOWN WRITES_DISABLED), and A2507 gives it the refusal-first check, built in the refusal-outranks-kill-switch change. Nothing more is built for it here: needs Founder: the OPERATOR_STOP scope, who may operate it and its release condition.
+- Tests (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-01, INV-03): `decide/security_signal_test.go`, `intake/security_signal_test.go` (9), `orchestrator/portadapters/trust/security_signal_db_test.go` (real Postgres and the chain: one REJECT or UNKNOWN record at 5.0, DECISION_MADE and TRUST_REFUSED as they apply, no grant, with the switch on and off). Hand mutants run and caught: T6 hold belt removed; proven signal not refused at T4; unresolved signal ignoring refusal-first.
+- Risks: a deployable composition sets no detector, so nothing changes until one is named (OD-P-424 stays open). A hold recorded as UNKNOWN shares the early-key CHECK with the kill switch's.
+
+## Pre-work for the next agent
+- Exact next step: a named detector (Architect, OD-P-424); the chain admitting major 7 for TRUST_REFUSED events that carry SECURITY_SIGNAL (the writer still puts 4.x on a refusal event; the reconstruction reader's reason list is record-event v4/v6's).
+
+## Duplicate answers (same session, 23:40 WAT)
+- `TestA2411TheSameHoldAskedTwiceAndAtOnceIsOneDecision` (real PostgreSQL; O4, A2161; REQ-TRU-001, INV-03, INV-21): the same held request asked twice, and asked by eight callers at once, is one decision and one hold record, no grant. Hand mutant run and caught: a per-call nonce in the hold's key makes it fail (file restored from a backup copy).

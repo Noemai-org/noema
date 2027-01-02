@@ -257,9 +257,9 @@ func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req
 		return intake.RecordResult{}, fmt.Errorf("%w: %w", ErrCommit, err)
 	}
 	if res.Unopenable != nil && a.unopenable != nil {
-		a.unopenable.HandoffUnopenable(ctx, r.TenantID, string(res.Record.DecisionId), *res.Unopenable)
+		a.unopenable.HandoffUnopenable(ctx, r.TenantID, res.DecisionID(), *res.Unopenable)
 	}
-	out := intake.RecordResult{DecisionID: string(res.Record.DecisionId), ConfirmationRequestID: res.ConfirmationRequestID}
+	out := intake.RecordResult{DecisionID: res.DecisionID(), ConfirmationRequestID: res.ConfirmationRequestID}
 	for _, g := range res.Grants {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
@@ -296,7 +296,7 @@ func isNilLimits(l TenantRateLimits) bool {
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
-	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
+	if !recDecisionRe.MatchString(res.DecisionID()) || len(res.Grants)+len(res.GrantsV2) != steps {
 		return ErrBadAnswer
 	}
 	return nil
@@ -325,7 +325,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	// A663, A581, A590 (interim, relayed): an ESCALATE, REJECT or CLARIFY whose basis is incomplete has no sealed snapshot and no policy to take facts from. It is recorded with its basis null and keyed by the
 	// turn and the verified principal; the facts are not asked. Only such an ESCALATE names a turn, and it must (a well-formed one), or nothing is opened.
-	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject || r.Decision.Outcome() == decide.Clarify) && !r.Decision.HasCompleteBasis() || r.Decision.StoppedByKillSwitch() // A2161: the one UNKNOWN
+	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject || r.Decision.Outcome() == decide.Clarify) && !r.Decision.HasCompleteBasis() || r.Decision.StoppedByKillSwitch() || r.Decision.HeldBySecuritySignal() // A2161, A2411: the two UNKNOWNs
 	if r.TurnID != "" && !early || early && !recTurnRe.MatchString(r.TurnID) {
 		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE, REJECT or CLARIFY names a turn, and it names a well-formed one", ErrRecordRequest)
 	}
