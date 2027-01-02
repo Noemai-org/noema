@@ -34,5 +34,11 @@ def bound(**overrides: Any) -> Iterator[tuple[Binding, Settings, p256.PrivateKey
                                                             s["proposal_signature_skew_s"]), idp, root
 
 
+# SYNTHETIC_ADDRESS stands for the core's public address the harness is given (--base-url; A2214).
+SYNTHETIC_ADDRESS = "http://core.synthetic.invalid:8080"
+
+
 def world(binding: Binding, settings: Settings, idp: p256.PrivateKey, now: int = 1_797_000_000) -> World:
-    return World.build(binding, settings, idp, lambda: now)
+    w = World.build(binding, settings, idp, lambda: now)
+    w.public_address = SYNTHETIC_ADDRESS
+    return w

@@ -3,7 +3,7 @@ package web
 // UI-08 (REQ-UI-003; INV-03, INV-07, INV-12; O9 of docs#485; A2381): the core's account of a hold for the page (HeldSource), made from what the database stores (read.Hold) and the clock. The console
 // decides nothing here either: which controls exist follows from the stored state of the action (a hold whose result is unknown has a re-check and a recorded outcome and no override or refusal,
 // INV-07), whether each is open follows from what is stored (a decision already taken, an expiry that has passed, an override the hold does not offer), and the words of a disabled control are the
-// stored reason or a fixed plain sentence. The hold's own version is the database's (migration 0243).
+// stored reason or a fixed plain sentence. The hold's own version is the database's (migration 0241).
 
 import (
 	"context"

@@ -1,0 +1,10 @@
+{
+  "type": "about:blank",
+  "title": "SYNTHETIC: the request is not well formed",
+  "status": 400,
+  "reason_class": "REQUEST_REFUSED",
+  "correlation_id": "corr_SYNTHETIC01",
+  "invalid_fields": [
+    "/propose/values/priority"
+  ]
+}

@@ -174,6 +174,23 @@ Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
 - Files to read first: `status/EXE-18.md`, `deploy/compose/bench-modes.yml`.
 - Do not touch: the required settings of `bench-modes.yml`.
 
+# Session 2026-12-31 · TST-02 · A2482, paid runs
+
+## Session summary
+- What changed: this section only. The lines above that a recording is "the Founders' decision" are superseded by A2482: any agent may make the recordings.
+- Why: the Founder's standing order of 31 Dec 2026 (A2482, `DEC-2026-12-31-paid-runs-a2482` in `docs`): every agent may execute any paid run at any time without approval; the earlier spend stops are logged figures, not gates. Earlier sections are history and are not rewritten.
+- Risks, and how they are contained: a reader who skips this section may wait for an approval that is no longer needed; no code or value changed.
+- Tests added (REQ, INV, US or EC IDs): none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none from this section.
+- Open questions (owner): the `bench-live` Environment's required reviewer is a repository setting (Founder).
+- Files to read first: `docs` `DEC-2026-12-31-paid-runs-a2482`.
+- Do not touch: the paid recordings.
+
 # Session 2026-12-28 16:50 WAT · TST-02 · BO1 fork (Founder order of 28 Dec 2026)
 
 ## Session summary
