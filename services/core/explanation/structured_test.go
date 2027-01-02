@@ -20,7 +20,7 @@ type verdictFacts struct {
 	vs []contracts.EnumsV1Verdict
 }
 
-func (v *verdictFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject, id string) (contracts.ExplanationFactsV3, []contracts.EnumsV1Verdict, error) {
+func (v *verdictFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject, id string) (contracts.ExplanationFactsV4, []contracts.EnumsV1Verdict, error) {
 	f, err := v.Facts(ctx, s, id)
 	return f, v.vs, err
 }

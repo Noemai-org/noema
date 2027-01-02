@@ -34,11 +34,11 @@ func kinds() factsource.Kinds {
 }
 
 func movement() factsource.Movement {
-	return factsource.Movement{AccountRef: "acc_NG0012345678904321", AmountMinor: 2000000, Currency: "XTA", OccurredAt: time.Date(2026, 11, 12, 9, 42, 0, 0, time.UTC), Direction: "OUTGOING", Status: contracts.EnumsV1FactStatusKNOWN}
+	return factsource.Movement{AccountRef: "acc_NG0012345678904321", AmountMinor: 2000000, Currency: "XTA", OccurredAt: time.Date(2026, 11, 12, 9, 42, 0, 0, time.UTC), Direction: "OUTGOING", Status: contracts.EnumsV3FactStatusKNOWN}
 }
 
-func byKind(fs []contracts.ExplanationFactsV3FactsItem) map[string]contracts.ExplanationFactsV3FactsItem {
-	m := map[string]contracts.ExplanationFactsV3FactsItem{}
+func byKind(fs []contracts.ExplanationFactsV4FactsItem) map[string]contracts.ExplanationFactsV4FactsItem {
+	m := map[string]contracts.ExplanationFactsV4FactsItem{}
 	for _, f := range fs {
 		m[f.Kind] = f
 	}
@@ -58,7 +58,7 @@ func TestTheMovementFactsAreMaskedAndInTheInventorysWords(t *testing.T) {
 		if m[k].ValueMasked != v {
 			t.Errorf("%s = %q, want %q", k, m[k].ValueMasked, v)
 		}
-		if m[k].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN || m[k].SourceLabel != "source" || m[k].FactId == "" || len(m[k].FactId) > 64 {
+		if m[k].FactStatus != contracts.ExplanationFactsV4FactsItemFactStatusKNOWN || m[k].SourceLabel != "source" || m[k].FactId == "" || len(m[k].FactId) > 64 {
 			t.Errorf("%s: %+v", k, m[k])
 		}
 	}
@@ -116,7 +116,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	}
 }
 
-func hasUnknown(us []contracts.ExplanationFactsV3UnknownsItem, kind string) bool {
+func hasUnknown(us []contracts.ExplanationFactsV4UnknownsItem, kind string) bool {
 	for _, u := range us {
 		if u.Kind == kind && u.WhyCode != "" && regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`).MatchString(u.WhyCode) {
 			return true
@@ -150,7 +150,7 @@ func TestAMissingFieldIsAnUnknownForThatKindOnly(t *testing.T) {
 
 // A source row that is not KNOWN gives no fact (A155: KNOWN only fills a slot; INFERRED blocks), and a status that is neither is an unknown too.
 func TestOnlyAKnownRowBecomesAFact(t *testing.T) {
-	for _, st := range []contracts.EnumsV1FactStatus{contracts.EnumsV1FactStatusINFERRED, contracts.EnumsV1FactStatusSTALE, contracts.EnumsV1FactStatusCONTRADICTORY, contracts.EnumsV1FactStatusUNKNOWN, ""} {
+	for _, st := range []contracts.EnumsV3FactStatus{contracts.EnumsV3FactStatusINFERRED, contracts.EnumsV3FactStatusSTALE, contracts.EnumsV3FactStatusCONTRADICTORY, contracts.EnumsV3FactStatusUNKNOWN, ""} {
 		p := movement()
 		p.Status = st
 		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
@@ -262,13 +262,13 @@ func TestAsOfStatusAndBoundOfTheItems(t *testing.T) {
 			t.Errorf("%s: as_of %q", f.Kind, f.AsOf)
 		}
 	}
-	for _, st := range []contracts.EnumsV1FactStatus{contracts.EnumsV1FactStatusKNOWN, contracts.EnumsV1FactStatusINFERRED, contracts.EnumsV1FactStatusSTALE} {
+	for _, st := range []contracts.EnumsV3FactStatus{contracts.EnumsV3FactStatusKNOWN, contracts.EnumsV3FactStatusINFERRED, contracts.EnumsV3FactStatusSTALE} {
 		p := movement()
 		p.Status = st
 		p.AccountRef = ""
 		_, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		for _, u := range unknowns {
-			if u.Status == contracts.EnumsV1FactStatusKNOWN || u.FactId == "" {
+			if u.Status == contracts.EnumsV3FactStatusKNOWN || u.FactId == "" {
 				t.Errorf("status %s: unknown item %+v is KNOWN or has no id", st, u)
 			}
 		}

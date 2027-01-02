@@ -45,7 +45,7 @@ func TestOUT04OnlyAnUnreadRefusalWithNoSlotMakesNoClaim(t *testing.T) {
 	down := errors.New("synthetic: private words of a driver")
 	for name, c := range map[string]struct {
 		text, shown, refusalOf, kept string
-		facts                        contracts.ExplanationFactsV3
+		facts                        contracts.ExplanationFactsV4
 		yes                          bool
 		err                          error
 	}{

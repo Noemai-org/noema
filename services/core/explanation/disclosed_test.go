@@ -45,7 +45,7 @@ func TestAnAnswerNamesTheResourceItsFactsAreAbout(t *testing.T) {
 	filled := withFacts(fact("f1", "syn.amount", known, "XTA 5,000"))
 	for name, c := range map[string]struct {
 		text, ref, names string
-		facts            contracts.ExplanationFactsV3
+		facts            contracts.ExplanationFactsV4
 	}{
 		"a text with a fact":            {text: slot, ref: synRef, names: synRef, facts: filled},
 		"a text with no fact":           {text: bare, ref: synRef, facts: withFacts()},

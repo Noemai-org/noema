@@ -21,21 +21,21 @@ type call struct {
 }
 
 type fakeFacts struct {
-	f     contracts.ExplanationFactsV3
+	f     contracts.ExplanationFactsV4
 	err   error
 	block bool // wait for the context
 	calls []call
 	log   *[]string
 }
 
-func (x *fakeFacts) Facts(ctx context.Context, s explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
+func (x *fakeFacts) Facts(ctx context.Context, s explanation.Subject, decisionID string) (contracts.ExplanationFactsV4, error) {
 	x.calls = append(x.calls, call{s, decisionID})
 	if x.log != nil {
 		*x.log = append(*x.log, "facts")
 	}
 	if x.block {
 		<-ctx.Done()
-		return contracts.ExplanationFactsV3{}, ctx.Err()
+		return contracts.ExplanationFactsV4{}, ctx.Err()
 	}
 	return x.f, x.err
 }
@@ -74,7 +74,7 @@ func newExplainer(t *testing.T, tpl explanation.Templates, ff *fakeFacts, rec *f
 	return e
 }
 
-func slotFacts() contracts.ExplanationFactsV3 {
+func slotFacts() contracts.ExplanationFactsV4 {
 	return withFacts(fact("f1", "payment.amount", known, "XTA 5,000"))
 }
 
@@ -154,10 +154,10 @@ func TestAnExplanationTheValidatorBlocksIsRecordedAsBlockedWithACodeAndNoText(t 
 func TestEachKindOfBlockHasItsOwnRuleCode(t *testing.T) {
 	cases := map[string]struct {
 		template string
-		facts    contracts.ExplanationFactsV3
+		facts    contracts.ExplanationFactsV4
 		want     string
 	}{
-		"no template for the locale": {"Your transfer has settled.", func() contracts.ExplanationFactsV3 {
+		"no template for the locale": {"Your transfer has settled.", func() contracts.ExplanationFactsV4 {
 			f := slotFacts()
 			f.Locale = "pcm"
 			return f

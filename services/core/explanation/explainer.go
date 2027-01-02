@@ -36,7 +36,7 @@ type Subject struct{ TenantID, PrincipalID string }
 // FactsSource builds the explanation facts of a recorded decision for the caller's tenant (A155). The real source is the orchestrator's (STM-01); it is the only
 // part that reads the Record and the Evidence Layer, so this package reads neither.
 type FactsSource interface {
-	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV3, error)
+	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV4, error)
 }
 
 // RejectFacts is the optional second face of a FactsSource: whether a recorded decision is a REJECT the pack declares explainable (A1650, A1655). A source without it explains no REJECT.

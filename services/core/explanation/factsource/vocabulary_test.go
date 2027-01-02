@@ -139,7 +139,7 @@ func TestAPackWithNoAmountNeedsNoUnitAndMakesNoAmountFact(t *testing.T) {
 		t.Fatalf("facts %v unknowns %+v", got, unknowns)
 	}
 	p := movement()
-	p.Status = contracts.EnumsV1FactStatusUNKNOWN
+	p.Status = contracts.EnumsV3FactStatusUNKNOWN
 	if _, unknowns = factsource.MovementFacts(c, p, asOf, "records"); len(unknowns) != 2 {
 		t.Fatalf("unknowns %+v", unknowns)
 	}

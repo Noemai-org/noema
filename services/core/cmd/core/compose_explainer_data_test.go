@@ -46,7 +46,7 @@ func TestTheExplainersCandidateReadIsAskedAsTheCallersPrincipalOverEveryTimeUpTo
 	f := &candReadFake{resp: contracts.CandidatesResponseV3{TenantId: "ten_aa", CorrelationId: "corr_abc123", Candidates: []contracts.CandidatesResponseV3Candidate{{CandidateId: "c1", ResourceRef: "x.thing:tx_1"}, {CandidateId: "c2", ResourceRef: "x.thing:tx_2"}}}}
 	a := adapterFor(t, f)
 	item, found, err := a.Resolved(factsource.WithScope(context.Background(), scopeA), "ten_aa", "x.thing:tx_2")
-	if err != nil || !found || item.Candidate.CandidateId != "c2" || item.TenantID != "ten_aa" || item.Status != contracts.EnumsV1FactStatusKNOWN {
+	if err != nil || !found || item.Candidate.CandidateId != "c2" || item.TenantID != "ten_aa" || item.Status != contracts.EnumsV3FactStatusKNOWN {
 		t.Fatalf("item %+v found %v err %v", item, found, err)
 	}
 	g := f.got

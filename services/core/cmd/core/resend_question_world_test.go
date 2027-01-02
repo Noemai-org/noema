@@ -339,7 +339,7 @@ func (d rqDecisions) AppendExplanation(_ context.Context, _ explanation.Subject,
 // rqNoSubject gives no subject fact: the rows above name no subject, so it is never asked.
 type rqNoSubject struct{}
 
-func (rqNoSubject) MovementFacts(context.Context, string, contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (rqNoSubject) MovementFacts(context.Context, string, contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem, error) {
 	return nil, nil, nil
 }
 

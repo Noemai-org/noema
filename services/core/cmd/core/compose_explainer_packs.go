@@ -32,12 +32,12 @@ type subjectIdentifier struct {
 
 var _ rowreader.Movements = subjectIdentifier{}
 
-func (s subjectIdentifier) MovementFacts(_ context.Context, _ string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (s subjectIdentifier) MovementFacts(_ context.Context, _ string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem, error) {
 	_, id, found := cutLast(string(ref), ':')
 	if !found {
 		id = string(ref)
 	}
-	f, u := factsource.MovementFacts(s.cfg, factsource.Movement{AccountRef: id, Status: contracts.EnumsV1FactStatusKNOWN}, s.clk.Now(), s.label)
+	f, u := factsource.MovementFacts(s.cfg, factsource.Movement{AccountRef: id, Status: contracts.EnumsV3FactStatusKNOWN}, s.clk.Now(), s.label)
 	return f, u, nil
 }
 
@@ -119,13 +119,13 @@ var (
 	_ explanation.VerdictFacts = routedFacts(nil)
 )
 
-func (r routedFacts) Facts(ctx context.Context, s explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
+func (r routedFacts) Facts(ctx context.Context, s explanation.Subject, decisionID string) (contracts.ExplanationFactsV4, error) {
 	f, _, err := r.FactsAndVerdicts(ctx, s, decisionID)
 	return f, err
 }
 
 // FactsAndVerdicts is Facts with the verdicts of the same read. A source that gives none answers with no verdict, so nothing is said to be verified on its word.
-func (r routedFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject, decisionID string) (f contracts.ExplanationFactsV3, vs []contracts.EnumsV1Verdict, err error) {
+func (r routedFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject, decisionID string) (f contracts.ExplanationFactsV4, vs []contracts.EnumsV1Verdict, err error) {
 	err = rowreader.ErrOtherOutcome
 	for _, src := range r {
 		if with, ok := src.(explanation.VerdictFacts); ok {
@@ -138,7 +138,7 @@ func (r routedFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject
 			return f, vs, err
 		}
 	}
-	return contracts.ExplanationFactsV3{}, nil, err
+	return contracts.ExplanationFactsV4{}, nil, err
 }
 
 func (r routedFacts) ExplainsReject(ctx context.Context, s explanation.Subject, decisionID string) (bool, error) {

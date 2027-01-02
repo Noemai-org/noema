@@ -23,13 +23,13 @@ const (
 	advText    = "Synthetic advice text."
 )
 
-func advFacts(codes ...string) contracts.ExplanationFactsV3 {
+func advFacts(codes ...string) contracts.ExplanationFactsV4 {
 	f := facts(partOutcome, advClass)
 	f.CorrelationId, f.Advice = "corr_t1", codes
 	return f
 }
 
-func explainAdvice(t *testing.T, doc map[string]string, f contracts.ExplanationFactsV3) (explanation.Explanation, []explanation.Event) {
+func explainAdvice(t *testing.T, doc map[string]string, f contracts.ExplanationFactsV4) (explanation.Explanation, []explanation.Event) {
 	t.Helper()
 	rec := &fakeRecorder{}
 	got, err := newExplainer(t, partTemplates(t, doc), &fakeFacts{f: f}, rec).Explain(context.Background(), subject, "dec_01J9X3")
@@ -75,7 +75,7 @@ func TestRESAdviceWithATemplateIsInTheAnswerAndInTheRecordedClaims(t *testing.T)
 // The facts carry no advice: the answer is what it was, whatever the pack holds. A template alone never gives advice.
 func TestRESNoAdviceInTheFactsGivesNoAdviceInTheAnswer(t *testing.T) {
 	doc := map[string]string{advKey: advSummary, advKey + "/advice_do_not": advText}
-	for name, f := range map[string]contracts.ExplanationFactsV3{"none": advFacts(), "nil": func() contracts.ExplanationFactsV3 { x := advFacts(); x.Advice = nil; return x }()} {
+	for name, f := range map[string]contracts.ExplanationFactsV4{"none": advFacts(), "nil": func() contracts.ExplanationFactsV4 { x := advFacts(); x.Advice = nil; return x }()} {
 		got, events := explainAdvice(t, doc, f)
 		if got.Blocked || got.Text != advSummary || len(events) != 1 || events[0].Advice != nil {
 			t.Errorf("%s: %+v, events %+v; want the summary alone", name, got, events)

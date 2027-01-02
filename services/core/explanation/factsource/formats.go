@@ -35,10 +35,10 @@ type Kinds struct{ Amount, Suffix, Time string }
 
 const (
 	maxExponent = 4
-	maxKind     = 60 // the fact id is a four-character prefix and the kind, at most 64 (explanation-facts.v3)
+	maxKind     = 60 // the fact id is a four-character prefix and the kind, at most 64 (explanation-facts.v4)
 )
 
-var kindShape = regexp.MustCompile(`\A[a-z][a-z0-9_.]*\z`) // explanation-facts.v3 kind
+var kindShape = regexp.MustCompile(`\A[a-z][a-z0-9_.]*\z`) // explanation-facts.v4 kind
 
 // Subject lists the kinds of the resolved subject. A pack with no amounts has no Amount kind (A1151), and then there are two.
 func (k Kinds) Subject() []string {

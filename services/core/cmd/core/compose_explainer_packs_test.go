@@ -75,7 +75,7 @@ func TestTheAcctPacksOwnFactKindsExplainItsOutcomeAndTheRouterAsksTheSourceThatO
 		t.Fatalf("extra sources %d, %v; want one for each real pack that carries a vocabulary (%d)", len(others), err, len(realPacks))
 	}
 	sub := explanation.Subject{TenantID: "ten_aa", PrincipalID: "usr_01"}
-	var f contracts.ExplanationFactsV3
+	var f contracts.ExplanationFactsV4
 	owners := 0
 	for _, src := range others {
 		out, err := src.Facts(context.Background(), sub, "dec_01")
@@ -92,7 +92,7 @@ func TestTheAcctPacksOwnFactKindsExplainItsOutcomeAndTheRouterAsksTheSourceThatO
 	}
 	var got []string
 	for _, x := range f.Facts {
-		if x.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN {
+		if x.FactStatus == contracts.ExplanationFactsV4FactsItemFactStatusKNOWN {
 			got = append(got, x.Kind+"="+x.ValueMasked)
 		}
 	}
@@ -148,7 +148,7 @@ func TestNoPacksSourceTellsWhatATargetAcknowledged(t *testing.T) {
 		}
 		shown := false
 		for _, x := range f.Facts {
-			shown = shown || (x.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN && x.ValueMasked == ack)
+			shown = shown || (x.FactStatus == contracts.ExplanationFactsV4FactsItemFactStatusKNOWN && x.ValueMasked == ack)
 		}
 		if shown {
 			t.Errorf("a receipt of %q: the target's acknowledgement is shown (%+v)", capability, f.Facts)

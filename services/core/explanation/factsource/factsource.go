@@ -1,5 +1,5 @@
 // Package factsource is the pure core of the real FactsSource (EXP-01, ruling A155; docs: the fintech pack's explanation/facts-inventory.md): it turns typed source rows (what the Record and the Evidence
-// Layer hold, already read by the caller) into the masked, bounded facts and unknowns of explanation-facts.v3. It reads no Record, no store and no clock.
+// Layer hold, already read by the caller) into the masked, bounded facts and unknowns of explanation-facts.v4. It reads no Record, no store and no clock.
 //
 // May import: the standard library, internal/contracts, record/payloadguard (the one digit definition, A194).
 //
@@ -35,11 +35,11 @@ type Movement struct {
 	Currency    string
 	OccurredAt  time.Time
 	Direction   string
-	Status      contracts.EnumsV1FactStatus
+	Status      contracts.EnumsV3FactStatus
 }
 
 const (
-	maxValue = 200 // value_masked, explanation-facts.v3
+	maxValue = 200 // value_masked, explanation-facts.v4
 )
 
 var (
@@ -54,19 +54,19 @@ type builder struct {
 	unsafe bool // the source label failed labelSafe: every fact of the call is an unknown
 	noAsOf bool // asOf is the zero time: every fact of the call is an unknown
 	asOfT  time.Time
-	facts  []contracts.ExplanationFactsV3FactsItem
-	unkn   []contracts.ExplanationFactsV3UnknownsItem
-	status contracts.EnumsV1FactStatus
+	facts  []contracts.ExplanationFactsV4FactsItem
+	unkn   []contracts.ExplanationFactsV4UnknownsItem
+	status contracts.EnumsV3FactStatus
 }
 
 func id(prefix, kind string) string { return prefix + strings.ReplaceAll(kind, ".", "_") }
 
 func (b *builder) unknown(kind, why string) {
 	st := b.status
-	if st == contracts.EnumsV1FactStatusKNOWN || st == "" {
-		st = contracts.EnumsV1FactStatusUNAVAILABLE
+	if st == contracts.EnumsV3FactStatusKNOWN || st == "" {
+		st = contracts.EnumsV3FactStatusUNAVAILABLE
 	}
-	b.unkn = append(b.unkn, contracts.ExplanationFactsV3UnknownsItem{FactId: id("unk_", kind), Kind: kind, Status: st, WhyCode: why})
+	b.unkn = append(b.unkn, contracts.ExplanationFactsV4UnknownsItem{FactId: id("unk_", kind), Kind: kind, Status: st, WhyCode: why})
 }
 
 // add records a fact when its value is safe to show: bounded, no run of more than four digits by the one definition, and unchanged by it (already masked). A whole money string is safe
@@ -77,7 +77,7 @@ func (b *builder) add(kind, value string) {
 		b.unknown(kind, "VALUE_NOT_SAFE")
 		return
 	}
-	b.facts = append(b.facts, contracts.ExplanationFactsV3FactsItem{FactId: id("fct_", kind), Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: value, SourceLabel: b.label, AsOf: contracts.CommonV1Timestamp(b.asOf)})
+	b.facts = append(b.facts, contracts.ExplanationFactsV4FactsItem{FactId: id("fct_", kind), Kind: kind, FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: value, SourceLabel: b.label, AsOf: contracts.CommonV2Timestamp(b.asOf)})
 }
 
 // labelSafe holds a source label to the rules of a value: the allowed shape and unchanged by the one digit definition (so a label cannot carry a run of more than four digits).
@@ -85,13 +85,13 @@ func labelSafe(label string) bool {
 	return labelShape.MatchString(label) && payloadguard.Mask(label) == label && !fiveASCII.MatchString(label)
 }
 
-func newBuilder(asOf time.Time, label string, st contracts.EnumsV1FactStatus) *builder {
+func newBuilder(asOf time.Time, label string, st contracts.EnumsV3FactStatus) *builder {
 	return &builder{asOf: asOf.UTC().Format(time.RFC3339), asOfT: asOf, label: label, status: st, unsafe: !labelSafe(label), noAsOf: asOf.IsZero()}
 }
 
 // known is true only for a KNOWN row with a safe source label; otherwise the caller emits unknowns, with the why-code from why.
 func (b *builder) known() bool {
-	return !b.unsafe && !b.noAsOf && b.status == contracts.EnumsV1FactStatusKNOWN
+	return !b.unsafe && !b.noAsOf && b.status == contracts.EnumsV3FactStatusKNOWN
 }
 
 func (b *builder) why() string {
@@ -106,7 +106,7 @@ func (b *builder) why() string {
 
 // MovementFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. With no amount kind there is no amount (A1151). A row that is not KNOWN gives an unknown for each kind and no fact (A155: only
 // KNOWN fills a slot). With unusable kinds nothing is emitted, so a template slot cannot be filled and the explanation is blocked.
-func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
+func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem) {
 	if !cfg.Kinds.usable() {
 		return nil, nil
 	}

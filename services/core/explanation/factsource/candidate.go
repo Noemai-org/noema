@@ -29,7 +29,7 @@ var (
 type CandidateItem struct {
 	TenantID    string
 	Candidate   contracts.CandidatesResponseV3Candidate
-	Status      contracts.EnumsV1FactStatus
+	Status      contracts.EnumsV3FactStatus
 	ReadAt      time.Time
 	SourceLabel string
 }
@@ -69,7 +69,7 @@ func (e *readError) Unwrap() []error { return []error{ErrRead, e.cause} }
 
 // MovementFacts makes the amount, suffix and time facts of the resolved transaction. No item is three unknowns and no fact (only KNOWN fills a slot, A155; an AMBIGUOUS item is
 // not KNOWN). An item of another tenant or another resource (an empty tenant or resource included), a reader error and a bad request are typed errors with no fact.
-func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV4FactsItem, []contracts.ExplanationFactsV4UnknownsItem, error) {
 	if tenantID == "" || ref == "" {
 		return nil, nil, ErrBadRequest
 	}
@@ -78,7 +78,7 @@ func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref
 		return nil, nil, &readError{cause: err}
 	}
 	if !found {
-		b := newBuilder(time.Time{}, "", contracts.EnumsV1FactStatusUNAVAILABLE)
+		b := newBuilder(time.Time{}, "", contracts.EnumsV3FactStatusUNAVAILABLE)
 		for _, k := range s.cfg.Kinds.Subject() {
 			b.unknown(k, "SOURCE_NOT_KNOWN")
 		}

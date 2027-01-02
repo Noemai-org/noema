@@ -83,7 +83,7 @@ func TestTheAcctVerdictTemplatesFillTheSubjectFactAndPassTheValidator(t *testing
 	tpl, patterns := acctPack(t)
 	for _, verdict := range []string{"ACHIEVED", "NOT_ACHIEVED"} {
 		f := facts(acctOutcome, verdict)
-		f.Facts = []contracts.ExplanationFactsV3FactsItem{{FactId: "f1", Kind: "profile.identifier", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "ending 7216", SourceLabel: "SYNTHETIC", AsOf: "2026-11-12T09:50:00Z"}}
+		f.Facts = []contracts.ExplanationFactsV4FactsItem{{FactId: "f1", Kind: "profile.identifier", FactStatus: contracts.ExplanationFactsV4FactsItemFactStatusKNOWN, ValueMasked: "ending 7216", SourceLabel: "SYNTHETIC", AsOf: "2026-11-12T09:50:00Z"}}
 		r, err := explanation.Fallback(tpl, f)
 		if err != nil {
 			t.Fatalf("%s: %v", verdict, err)

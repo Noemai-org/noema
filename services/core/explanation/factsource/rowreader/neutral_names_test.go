@@ -21,7 +21,7 @@ var renamedNames = map[string]string{
 	"REVERSED_CONFIRMED": string(contracts.EnumsV3TransactionClassificationCOMPENSATIONCONFIRMED),
 }
 
-func document(t *testing.T, f contracts.ExplanationFactsV3) string {
+func document(t *testing.T, f contracts.ExplanationFactsV4) string {
 	t.Helper()
 	raw, err := json.Marshal(f)
 	if err != nil {
