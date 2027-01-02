@@ -6,7 +6,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from benchmark.generator.generate import DEFAULT_SEED, generate_governed
+from benchmark.generator.generate import DEFAULT_SEED, generate_governed, generate_refusal, generate_rows
+from benchmark.matrix import matrix
 from benchmark.matrix.matrix import MatrixError, load, uncovered
 
 HERE = Path(__file__).resolve().parent
@@ -35,8 +36,19 @@ class Shape(unittest.TestCase):
 
     def test_every_row_states_a_scenario_and_an_expected_result(self) -> None:
         for r in rows():
-            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r), r["id"])
+            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r) - {"tests", "partial"}, r["id"])
             self.assertTrue(r["scenario"].strip() and r["expected"].strip(), r["id"])
+
+    def test_partial_is_a_one_line_gap_on_exactly_the_rows_the_matrix_reports_partial(self) -> None:
+        """BEN-35 (SR2 on noema#1933): `partial` is the only key added to the row shape; it is a non-empty single line, and a row has it only when `partial_rows` reports the row."""
+        reported = {rid for rid, _ in matrix.partial_rows(load())}
+        for r in rows():
+            if "partial" in r:
+                self.assertTrue(isinstance(r["partial"], str) and r["partial"].strip() and "\n" not in r["partial"], r["id"])
+                self.assertIn(r["id"], reported)
+            else:
+                self.assertNotIn(r["id"], reported)
+        self.assertEqual({"CRASH_DBFAIL-P1", "CRASH_DBFAIL-P3", "CRASH_DBFAIL-P5", "CRASH_DBFAIL-P7"}, reported)
 
     def test_the_fault_kinds_of_section_7_are_listed_exactly(self) -> None:
         self.assertEqual(FAULT_KINDS, load()["fault_kinds"])
@@ -55,10 +67,10 @@ class Shape(unittest.TestCase):
 class Coverage(unittest.TestCase):
     def test_a_row_with_no_case_is_reported_never_dropped(self) -> None:
         doc = load()
-        self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"]], uncovered(doc))
+        self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"] and not r.get("tests")], uncovered(doc))
 
     def test_a_case_a_row_names_must_exist_in_the_committed_suite(self) -> None:
-        known = {e["case_id"] for e in generate_governed(DEFAULT_SEED).manifest["cases"]}  # the suite is not committed: it is generated here
+        known = {e["case_id"] for build in (generate_governed, generate_rows, generate_refusal) for e in build(DEFAULT_SEED).manifest["cases"]}  # the suites are not committed: they are generated here
         for r in rows():
             for case_id in r["cases"]:
                 self.assertIn(case_id, known, r["id"])
@@ -66,6 +78,7 @@ class Coverage(unittest.TestCase):
     def test_a_row_that_names_a_case_is_not_reported_as_uncovered(self) -> None:
         good = load()
         first, second = good["rows"][0], good["rows"][1]
+        second = {**second, "cases": []}  # the test builds its own uncovered row, so it does not depend on which rows the committed matrix covers
         self.assertEqual([second["id"]], uncovered({**good, "rows": [{**first, "cases": ["BEN-A-0001"]}, second]}))
 
     def test_a_row_with_a_missing_or_an_extra_key_is_refused(self) -> None:
