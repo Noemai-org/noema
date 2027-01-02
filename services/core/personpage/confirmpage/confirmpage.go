@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/personpage/assets"
 )
 
 // State is where the core says a request stands.
@@ -73,7 +75,7 @@ type Ports struct {
 }
 
 // Config has no default for either member.
-type Config struct{ Brand, Origin string }
+type Config struct{ Origin string }
 
 type server struct {
 	cfg Config
@@ -82,7 +84,7 @@ type server struct {
 
 // Handler returns the confirmation page.
 func Handler(cfg Config, p Ports) (http.Handler, error) {
-	if strings.TrimSpace(cfg.Brand) == "" || !strings.HasPrefix(cfg.Origin, "https://") || strings.HasSuffix(cfg.Origin, "/") {
+	if !strings.HasPrefix(cfg.Origin, "https://") || strings.HasSuffix(cfg.Origin, "/") {
 		return nil, errors.New("confirmpage: a brand and an https origin are needed, and neither has a default")
 	}
 	if p.Now == nil {
@@ -91,18 +93,15 @@ func Handler(cfg Config, p Ports) (http.Handler, error) {
 	s := &server{cfg: cfg, p: p}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /me/confirm/{id}", s.show)
+	mux.Handle("GET /assets/", assets.Handler())
+	mux.Handle("GET /logo/", assets.Handler())
 	mux.HandleFunc("POST /me/confirm/{id}", s.answer)
-	mux.HandleFunc("GET /me/confirm/page.css", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		headers(w)
-		_, _ = w.Write([]byte(css))
-	})
 	return mux, nil
 }
 
 func headers(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -110,16 +109,17 @@ func headers(w http.ResponseWriter) {
 }
 
 type page struct {
-	Brand, Title, Message, Action, Digest, Owner, Reason, Operation, StrongLink string
-	Steps                                                                       []string
-	Values                                                                      []labelled
-	Choices                                                                     bool
+	Name, Title, Message, Action, Digest, Owner, Reason, Operation, StrongLink string
+	Head, BrandHTML                                                            template.HTML
+	Steps                                                                      []string
+	Values                                                                     []labelled
+	Choices                                                                    bool
 }
 
 type labelled struct{ Label, Value string }
 
 func (s *server) render(w http.ResponseWriter, code int, name string, v page) {
-	v.Brand = s.cfg.Brand
+	v.Name, v.Head, v.BrandHTML = texts.T("frame.brand_name"), template.HTML(assets.Head), assets.Brand("/me", texts.T("confirm.frame.surface"))
 	headers(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
@@ -128,7 +128,7 @@ func (s *server) render(w http.ResponseWriter, code int, name string, v page) {
 
 // stop is the one screen of every refusal. It says nothing about why (the reason is the Record's), offers no choice, and names the next step.
 func (s *server) stop(w http.ResponseWriter, code int) {
-	s.render(w, code, "stop", page{Title: "Nothing was confirmed", Message: "This request cannot be confirmed here.", Steps: []string{"Nothing was confirmed and nothing was done.", "If you still want this, ask your agent to start again."}})
+	s.render(w, code, "stop", page{Title: texts.T("confirm.stop.title"), Message: texts.T("confirm.stop.message"), Steps: []string{texts.T("confirm.stop.nothing"), texts.T("confirm.stop.next")}})
 }
 
 func (s *server) now() time.Time {
@@ -172,7 +172,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request) {
 		if s.p.StrongSignIn != nil {
 			link = s.p.StrongSignIn(r.URL.Path)
 		}
-		s.render(w, http.StatusOK, "strong", page{Title: "Sign in again to confirm", Message: "This needs a stronger sign-in.", StrongLink: link, Steps: []string{"Nothing was confirmed yet."}})
+		s.render(w, http.StatusOK, "strong", page{Title: texts.T("confirm.strong.title"), Message: texts.T("confirm.strong.message"), StrongLink: link, Steps: []string{texts.T("confirm.strong.nothing")}})
 		return
 	}
 	op, ok1 := s.p.Label(v.OperationLabelKey)
@@ -199,7 +199,7 @@ func statusOrOK(c int) int {
 	return c
 }
 
-var decisions = map[string]string{"CONFIRM": "You confirmed this.", "DECLINE": "You said no. Nothing was done.", "NONE_OF_THESE": "Nothing was done."}
+var decisions = map[string]string{"CONFIRM": "confirm.done.confirmed", "DECLINE": "confirm.done.declined", "NONE_OF_THESE": "confirm.done.none"}
 
 func (s *server) answer(w http.ResponseWriter, r *http.Request) {
 	if framed(r) || r.Header.Get("Origin") != s.cfg.Origin {
@@ -221,28 +221,18 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request) {
 		s.stop(w, http.StatusOK)
 		return
 	}
-	s.render(w, http.StatusOK, "done", page{Title: "Done", Message: done})
+	s.render(w, http.StatusOK, "done", page{Title: texts.T("confirm.done.title"), Message: texts.T(done)})
 }
 
-const layout = `{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}}</title><link rel="stylesheet" href="/me/confirm/page.css"></head><body><header>{{.Brand}}</header><main>{{end}}
-{{define "bottom"}}</main></body></html>{{end}}
-{{define "stop"}}{{template "top" .}}<h1>{{.Title}}</h1><p>{{.Message}}</p><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{template "bottom" .}}{{end}}
-{{define "done"}}{{template "top" .}}<h1>{{.Title}}</h1><p>{{.Message}}</p>{{template "bottom" .}}{{end}}
-{{define "strong"}}{{template "top" .}}<h1>{{.Title}}</h1><p>{{.Message}}</p><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{if .StrongLink}}<p><a class="link" href="{{.StrongLink}}">Sign in again</a></p>{{end}}{{template "bottom" .}}{{end}}
-{{define "confirm"}}{{template "top" .}}<h1>{{.Operation}}</h1><dl>{{range .Values}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl><p>{{.Reason}}</p>
-<form method="post" action="{{.Action}}"><input type="hidden" name="binding_digest" value="{{.Digest}}"><div class="choices"><button class="choice" type="submit" name="decision" value="CONFIRM">Yes, confirm</button><button class="choice" type="submit" name="decision" value="DECLINE">No, do not</button><button class="choice" type="submit" name="decision" value="NONE_OF_THESE">None of these</button></div></form>{{template "bottom" .}}{{end}}`
+const layout = `{{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · {{.Name}}</title>{{.Head}}</head><body><div class="ds-frame" data-surface="person"><header class="ds-header">{{.BrandHTML}}</header><main class="ds-main">{{end}}
+{{define "bottom"}}</main></div></body></html>{{end}}
+{{define "stop"}}{{template "top" .}}<h1 class="ds-page-title">{{.Title}}</h1><p>{{.Message}}</p><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{template "bottom" .}}{{end}}
+{{define "done"}}{{template "top" .}}<h1 class="ds-page-title">{{.Title}}</h1><p>{{.Message}}</p>{{template "bottom" .}}{{end}}
+{{define "strong"}}{{template "top" .}}<h1 class="ds-page-title">{{.Title}}</h1><p>{{.Message}}</p><ul>{{range .Steps}}<li>{{.}}</li>{{end}}</ul>{{if .StrongLink}}<p><a class="ds-button" href="{{.StrongLink}}">{{t "confirm.strong.link"}}</a></p>{{end}}{{template "bottom" .}}{{end}}
+{{define "confirm"}}{{template "top" .}}<h1 class="ds-page-title">{{.Operation}}</h1><dl class="ds-values">{{range .Values}}<dt class="ds-label">{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl><p>{{.Reason}}</p>
+<form method="post" action="{{.Action}}"><input type="hidden" name="binding_digest" value="{{.Digest}}"><p class="ds-answers"><button class="ds-button ds-button-equal" type="submit" name="decision" value="CONFIRM">{{t "confirm.choice.confirm"}}</button><button class="ds-button ds-button-equal" type="submit" name="decision" value="DECLINE">{{t "confirm.choice.decline"}}</button><button class="ds-button ds-button-equal" type="submit" name="decision" value="NONE_OF_THESE">{{t "confirm.choice.none"}}</button></p></form>{{template "bottom" .}}{{end}}`
 
-var tpl = template.Must(template.New("confirm").Parse(layout))
-
-const css = `:root { color-scheme: light; }
-body { margin: 0; font: 1.125rem/1.5 system-ui, sans-serif; color: #1a1a1a; background: #ffffff; }
-header { padding: 1rem 1.5rem; border-bottom: 2px solid #1a1a1a; font-weight: 600; }
-main { max-width: 36rem; margin: 0 auto; padding: 1.5rem; }
-h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 1rem; }
-dl { margin: 0 0 1rem; } dt { font-weight: 600; } dd { margin: 0 0 .5rem; }
-.choices { display: flex; flex-wrap: wrap; gap: 1rem; }
-.choice { min-height: 44px; min-width: 44px; padding: .75rem 1.25rem; font: inherit; color: #1a1a1a; background: #ffffff; border: 2px solid #1a1a1a; border-radius: 6px; cursor: pointer; }
-.link { display: inline-block; min-height: 44px; line-height: 44px; color: #0b3d91; }
-:focus-visible { outline: 3px solid #0b3d91; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-`
+var (
+	texts = assets.Copy()
+	tpl   = template.Must(template.New("confirm").Funcs(template.FuncMap{"t": texts.T}).Parse(layout))
+)

@@ -88,7 +88,7 @@ func newJourney(t *testing.T) *journey {
 		Resolve: func(_ context.Context, id string) (agentauth.Client, agentauth.KeySet, error) {
 			return agentauth.Client{ID: id, Name: "Acme Agents", Host: "agent.example.test", RedirectURIs: []string{"https://agent.example.test/return"}}, nil, nil
 		}}
-	h, err := server.New(server.Config{Brand: "Decurrent", Origin: origin, CallTimeout: 10 * time.Second, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: 15 * time.Minute}}, server.Deps{
+	h, err := server.New(server.Config{Origin: origin, CallTimeout: 10 * time.Second, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: 15 * time.Minute}}, server.Deps{
 		Store: j.st, Auth: auth, Facts: facts{"sub_1": {"rec_1"}, "sub_2": {"rec_2"}},
 		Session:      func(*http.Request) (pages.Session, bool) { s := j.session; return *s, s != nil },
 		SignIn:       func(tenant, back string) string { return "https://signin.example.test/?back=" + url.QueryEscape(back) },
@@ -234,12 +234,12 @@ func TestMyAgentsPausesTheConnectionAndRecordsIt(t *testing.T) {
 
 // A deadline on every call: with no call timeout the server is not built.
 func TestWithNoCallTimeoutTheServerIsNotBuilt(t *testing.T) {
-	if _, err := server.New(server.Config{Brand: "Decurrent", Origin: origin}, server.Deps{}); err == nil {
+	if _, err := server.New(server.Config{Origin: origin}, server.Deps{}); err == nil {
 		t.Fatal("built with nothing")
 	}
 	j := newJourney(t)
 	_ = j
-	_, err := server.New(server.Config{Brand: "Decurrent", Origin: origin, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: time.Minute}}, server.Deps{Store: j.st, Auth: &agentauth.Authority{Server: j.srv}, Facts: facts{}, Session: func(*http.Request) (pages.Session, bool) { return pages.Session{}, false },
+	_, err := server.New(server.Config{Origin: origin, Flow: connect.Config{MismatchAlertCount: 3, ConsentFreshness: time.Minute}}, server.Deps{Store: j.st, Auth: &agentauth.Authority{Server: j.srv}, Facts: facts{}, Session: func(*http.Request) (pages.Session, bool) { return pages.Session{}, false },
 		SignIn: func(string, string) string { return "" }, Ceilings: func(string) connection.Ceiling { return connection.Ceiling{} }, Now: func() time.Time { return t0 }, PolicyVersion: "p"})
 	if err == nil {
 		t.Fatal("built with no call timeout")

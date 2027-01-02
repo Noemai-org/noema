@@ -5,6 +5,7 @@ package confirmpage_test
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/personpage/assets"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -41,7 +42,7 @@ func newWorld() *world {
 
 func (w *world) handler(t *testing.T) http.Handler {
 	t.Helper()
-	h, err := confirmpage.Handler(confirmpage.Config{Brand: "Decurrent", Origin: origin}, confirmpage.Ports{
+	h, err := confirmpage.Handler(confirmpage.Config{Origin: origin}, confirmpage.Ports{
 		Session: func(*http.Request) (confirmpage.Session, bool) {
 			if w.session == nil {
 				return confirmpage.Session{}, false
@@ -288,7 +289,7 @@ func TestE27EveryStateMeetsTheStructuralChecks(t *testing.T) {
 		set(w)
 		h := w.handler(t)
 		body := get(h, path, nil).Body.String()
-		for _, must := range []string{`<html lang="en">`, "<title>", "<main", "Decurrent", `name="viewport"`} {
+		for _, must := range []string{`<html lang="en">`, "<title>", "<main", "Decurrent", `class="ds-brand"`, `/assets/tokens.css`, `name="viewport"`} {
 			if !strings.Contains(body, must) {
 				t.Errorf("%s: missing %q", name, must)
 			}
@@ -307,10 +308,15 @@ func TestE27EveryStateMeetsTheStructuralChecks(t *testing.T) {
 			}
 		}
 	}
-	css := get(w0(t), "/me/confirm/page.css", nil).Body.String()
-	for _, must := range []string{":focus-visible", "min-height: 44px", "prefers-reduced-motion"} {
-		if !strings.Contains(css, must) {
-			t.Errorf("the style sheet lacks %q", must)
+	parts, tokens := get(assets.Handler(), "/assets/parts.css", nil).Body.String(), get(assets.Handler(), "/assets/tokens.css", nil).Body.String()
+	for _, must := range []string{":focus-visible", "min-height: var(--target)"} {
+		if !strings.Contains(parts, must) {
+			t.Errorf("the parts style sheet lacks %q", must)
+		}
+	}
+	for _, must := range []string{"--target: 2.75rem", "prefers-reduced-motion"} {
+		if !strings.Contains(tokens, must) {
+			t.Errorf("the tokens style sheet lacks %q", must)
 		}
 	}
 }
@@ -318,8 +324,8 @@ func TestE27EveryStateMeetsTheStructuralChecks(t *testing.T) {
 func w0(t *testing.T) http.Handler { return newWorld().handler(t) }
 
 // The handler has no default brand or origin.
-func TestTheHandlerNeedsABrandAndAnHTTPSOrigin(t *testing.T) {
-	for _, c := range []confirmpage.Config{{}, {Brand: "Decurrent"}, {Brand: "Decurrent", Origin: "http://x"}, {Origin: origin}} {
+func TestTheHandlerNeedsAnHTTPSOrigin(t *testing.T) {
+	for _, c := range []confirmpage.Config{{}, {Origin: "http://x"}, {Origin: origin}} {
 		if _, err := confirmpage.Handler(c, confirmpage.Ports{}); err == nil {
 			t.Errorf("%+v built", c)
 		}
@@ -337,7 +343,7 @@ func TestAViewForAnotherRequestIsNotShown(t *testing.T) {
 
 // Time only through the clock interface: the handler does not build without a clock.
 func TestTheHandlerNeedsAClock(t *testing.T) {
-	if _, err := confirmpage.Handler(confirmpage.Config{Brand: "Decurrent", Origin: origin}, confirmpage.Ports{}); err == nil {
+	if _, err := confirmpage.Handler(confirmpage.Config{Origin: origin}, confirmpage.Ports{}); err == nil {
 		t.Fatal("built with no clock")
 	}
 }

@@ -1,6 +1,8 @@
 package pages
 
 import (
+	"html/template"
+
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/personpage/assets"
 	"github.com/Noemai-org/noema/services/core/personpage/connect"
 	"github.com/Noemai-org/noema/services/core/personpage/connection"
 )
@@ -72,7 +75,6 @@ type Ports struct {
 
 // Config has no default for either member: the handler refuses to start without them.
 type Config struct {
-	Brand  string
 	Origin string
 }
 
@@ -86,8 +88,8 @@ type server struct {
 
 // Handler returns the pages.
 func Handler(cfg Config, p Ports) (http.Handler, error) {
-	if strings.TrimSpace(cfg.Brand) == "" || !strings.HasPrefix(cfg.Origin, "https://") || strings.HasSuffix(cfg.Origin, "/") {
-		return nil, errors.New("pages: a brand and an https origin are needed, and neither has a default")
+	if !strings.HasPrefix(cfg.Origin, "https://") || strings.HasSuffix(cfg.Origin, "/") {
+		return nil, errors.New("pages: an https origin is needed and has no default")
 	}
 	if p.Now == nil {
 		return nil, errors.New("pages: a clock is needed (time only through the clock interface)")
@@ -100,18 +102,15 @@ func Handler(cfg Config, p Ports) (http.Handler, error) {
 	mux.HandleFunc("POST /connect/consent", s.consent)
 	mux.HandleFunc("GET /connect/device", s.device)
 	mux.HandleFunc("GET /me/agents", s.agents)
+	mux.Handle("GET /assets/", assets.Handler())
+	mux.Handle("GET /logo/", assets.Handler())
 	mux.HandleFunc("POST /me/agents/act", s.act)
-	mux.HandleFunc("GET /connect/page.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		headers(w)
-		_, _ = w.Write([]byte(css))
-	})
 	return mux, nil
 }
 
 func headers(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -119,17 +118,18 @@ func headers(w http.ResponseWriter) {
 }
 
 type view struct {
-	Brand, Title, Message, Enterprise, Token, Reference, Link, LinkText string
-	Steps                                                               []string
-	Offer                                                               connection.Offer
-	Agent                                                               string
-	Cards, OperatorCards                                                []Card
-	Actions                                                             []string
-	Operator, ShowAgent                                                 bool
+	Title, Message, Enterprise, Token, Reference, Link, LinkText, Name string
+	Head, BrandHTML                                                    template.HTML
+	Steps                                                              []string
+	Offer                                                              connection.Offer
+	Agent                                                              string
+	Cards, OperatorCards                                               []Card
+	Actions                                                            []string
+	Operator, ShowAgent                                                bool
 }
 
 func (s *server) render(w http.ResponseWriter, code int, name string, v view) {
-	v.Brand = s.cfg.Brand
+	v.Name, v.Head, v.BrandHTML = texts.T("frame.brand_name"), template.HTML(assets.Head), assets.Brand("/me/agents", s.t("connect.frame.surface"))
 	headers(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
@@ -138,7 +138,7 @@ func (s *server) render(w http.ResponseWriter, code int, name string, v view) {
 
 // failure is the one page of a connect failure (8.3C.8): what happened, that nothing was connected, what is known, the next step and a reference. The reason of the Record is never shown.
 func (s *server) failure(w http.ResponseWriter, ss Session, known, next string) {
-	s.render(w, http.StatusOK, "failure", view{Title: "Nothing was connected", Message: "We could not connect this agent.", Steps: []string{"Nothing was connected.", known, next}, Reference: s.reference(ss)})
+	s.render(w, http.StatusOK, "failure", view{Title: s.t("connect.failure.title"), Message: s.t("connect.failure.message"), Steps: []string{s.t("connect.failure.nothing"), known, next}, Reference: s.reference(ss)})
 }
 
 func (s *server) reference(ss Session) string {
@@ -149,6 +149,9 @@ func (s *server) reference(ss Session) string {
 	}
 	return "ref-" + string(b)
 }
+
+// t is the person copy: a missing key is an error.
+func (s *server) t(key string, kv ...string) string { return texts.T(key, kv...) }
 
 func (s *server) now() time.Time {
 	return s.p.Now()
@@ -184,7 +187,7 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 		ctx := r.Context()
 		agent, offer, policy, err := s.p.Agents.Resolve(ctx, ss.Tenant, r.URL.Query().Get("request"), r.URL.Query().Get("client_id"))
 		if err != nil {
-			s.failure(w, ss, "We could not find the agent's request.", "Start again from the agent.")
+			s.failure(w, ss, s.t("connect.known.request_missing"), s.t("connect.next.start_again"))
 			return
 		}
 		handle := r.URL.Query().Get("invitation")
@@ -192,7 +195,7 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 		if handle != "" {
 			pk, perr := s.p.Flow.Peek(ctx, handle, s.now())
 			if perr != nil {
-				s.failure(w, ss, "The invitation cannot be used.", "Ask your organisation for a new one, or start from the agent.")
+				s.failure(w, ss, s.t("connect.known.invitation_unusable"), s.t("connect.next.new_invitation"))
 				return
 			}
 			e = connect.EntryOpenLink
@@ -202,19 +205,19 @@ func (s *server) start(entry connect.Entry) http.HandlerFunc {
 		}
 		c, err := s.p.Flow.Begin(ctx, connect.Request{Tenant: ss.Tenant, Subject: ss.Subject, Entry: e, Invitation: handle, Agent: agent, Offer: offer, PolicyVersion: policy, Device: false, RequestRef: r.URL.Query().Get("request")}, s.now())
 		if err != nil {
-			s.failure(w, ss, "Your sign-in did not lead to one record, or the agent is not approved.", "Ask your organisation for help, or start again from the agent.")
+			s.failure(w, ss, s.t("connect.known.no_record"), s.t("connect.next.ask_org"))
 			return
 		}
 		tok, err := s.p.Pending.Put(ctx, c)
 		if err != nil {
-			s.failure(w, ss, "We could not keep your answer.", "Start again from the agent.")
+			s.failure(w, ss, s.t("connect.known.answer_not_kept"), s.t("connect.next.start_again"))
 			return
 		}
 		agentName := ""
 		if c.ShowAgentBeforeApproval {
 			agentName = c.Agent.Publisher
 		}
-		s.render(w, http.StatusOK, "consent", view{Title: "Connect this agent", Token: tok, Offer: c.Offered, Agent: agentName, ShowAgent: agentName != "", Enterprise: s.p.Directory.EnterpriseName(ctx, ss.Tenant)})
+		s.render(w, http.StatusOK, "consent", view{Title: s.t("connect.consent.title"), Token: tok, Offer: c.Offered, Agent: agentName, ShowAgent: agentName != "", Enterprise: s.p.Directory.EnterpriseName(ctx, ss.Tenant)})
 	}
 }
 
@@ -222,11 +225,11 @@ func (s *server) invitation(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	pk, err := s.p.Flow.Peek(ctx, r.PathValue("handle"), s.now())
 	if err != nil {
-		s.render(w, http.StatusOK, "failure", view{Title: "This invitation cannot be used", Message: "This invitation cannot be used.", Steps: []string{"Nothing was connected.", "Ask your organisation for a new invitation."}})
+		s.render(w, http.StatusOK, "failure", view{Title: s.t("connect.invitation.unusable.title"), Message: s.t("connect.invitation.unusable.message"), Steps: []string{s.t("connect.failure.nothing"), s.t("connect.next.new_invitation_only")}})
 		return
 	}
 	back := "/connect/start?invitation=" + url.QueryEscape(r.PathValue("handle")) + "&request=" + url.QueryEscape(r.URL.Query().Get("request"))
-	s.render(w, http.StatusOK, "invitation", view{Title: "Connect an agent", Enterprise: s.p.Directory.EnterpriseName(ctx, pk.Tenant), Link: s.p.SignIn(pk.Tenant, back), LinkText: "Continue to sign in"})
+	s.render(w, http.StatusOK, "invitation", view{Title: s.t("connect.invitation.title"), Enterprise: s.p.Directory.EnterpriseName(ctx, pk.Tenant), Link: s.p.SignIn(pk.Tenant, back), LinkText: s.t("connect.invitation.continue")})
 }
 
 func (s *server) consent(w http.ResponseWriter, r *http.Request) {
@@ -246,25 +249,25 @@ func (s *server) consent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	c, found, err := s.p.Pending.Take(ctx, r.PostForm.Get("token"))
 	if err != nil || !found || c.Tenant != ss.Tenant || c.Subject != ss.Subject {
-		s.failure(w, ss, "This answer was not for this sign-in, or was already used.", "Start again from the agent.")
+		s.failure(w, ss, s.t("connect.known.answer_unusable"), s.t("connect.next.start_again"))
 		return
 	}
 	if r.PostForm.Get("decision") != "connect" {
-		s.render(w, http.StatusOK, "failure", view{Title: "Nothing was connected", Message: "You declined.", Steps: []string{"Nothing was connected.", "The agent has no access.", "You can connect it later from the agent."}, Reference: s.reference(ss)})
+		s.render(w, http.StatusOK, "failure", view{Title: s.t("connect.failure.title"), Message: s.t("connect.declined.message"), Steps: []string{s.t("connect.failure.nothing"), s.t("connect.declined.no_access"), s.t("connect.declined.later")}, Reference: s.reference(ss)})
 		return
 	}
 	choice := connection.Choice{Look: r.PostForm["look"], Change: r.PostForm["change"], Sensitive: r.PostForm["sensitive"]}
 	if !within(choice.Look, c.Offered.Look) || !within(choice.Change, c.Offered.Change) || !within(choice.Sensitive, c.Offered.Sensitive) {
-		s.failure(w, ss, "A choice was not one the agent offered.", "Start again from the agent.")
+		s.failure(w, ss, s.t("connect.known.choice_not_offered"), s.t("connect.next.start_again"))
 		return
 	}
 	if len(choice.Sensitive) > 0 && !ss.Strong {
-		s.failure(w, ss, "A sensitive choice needs a stronger sign-in.", "Sign in again with the stronger step, then start from the agent.")
+		s.failure(w, ss, s.t("connect.known.needs_strong"), s.t("connect.next.strong"))
 		return
 	}
 	conn, err := s.p.Flow.Complete(ctx, c, choice, s.now())
 	if err != nil {
-		s.failure(w, ss, "Something changed while you were choosing.", "Start again from the agent; you will be asked again.")
+		s.failure(w, ss, s.t("connect.known.changed"), s.t("connect.next.start_again_asked"))
 		return
 	}
 	back := ""
@@ -275,10 +278,10 @@ func (s *server) consent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if back != "" {
-		s.render(w, http.StatusOK, "done", view{Title: "You are connected", Message: "You are connected.", Steps: []string{"The agent can do only what you chose.", "You can pause it or change this at any time."}, Link: back, LinkText: "Return to the agent"})
+		s.render(w, http.StatusOK, "done", view{Title: s.t("connect.done.title"), Message: s.t("connect.done.message"), Steps: []string{s.t("connect.done.limits"), s.t("connect.done.change")}, Link: back, LinkText: s.t("connect.return.link")})
 		return
 	}
-	s.render(w, http.StatusOK, "done", view{Title: "You are connected", Message: "You are connected.", Steps: []string{"The agent can do only what you chose.", "You can pause it or change this at any time."}, Link: "/me/agents", LinkText: "My agents", Agent: conn.Ref})
+	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.done.title"), Message: s.t("connect.done.message"), Steps: []string{s.t("connect.done.limits"), s.t("connect.done.change")}, Link: "/me/agents", LinkText: s.t("connect.agents.title"), Agent: conn.Ref})
 }
 
 func within(chosen, offered []string) bool {
@@ -299,7 +302,7 @@ func (s *server) device(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, http.StatusOK, "invitation", view{Title: "Connect an agent on another device", Enterprise: s.p.Directory.EnterpriseName(r.Context(), ss.Tenant), Message: "Check that this is the agent you started, then continue."})
+	s.render(w, http.StatusOK, "invitation", view{Title: s.t("connect.device.title"), Enterprise: s.p.Directory.EnterpriseName(r.Context(), ss.Tenant), Message: s.t("connect.device.message")})
 }
 
 func (s *server) agents(w http.ResponseWriter, r *http.Request) {
@@ -309,13 +312,13 @@ func (s *server) agents(w http.ResponseWriter, r *http.Request) {
 	}
 	cards, err := s.p.Directory.Connections(r.Context(), ss.Tenant, ss.Subject)
 	if err != nil {
-		s.failure(w, ss, "We could not read your agents.", "Try again in a moment.")
+		s.failure(w, ss, s.t("connect.known.agents_unread"), s.t("connect.next.retry"))
 		return
 	}
-	v := view{Title: "My agents", Cards: cards, Actions: actions, Operator: ss.Operator}
+	v := view{Title: s.t("connect.agents.title"), Cards: cards, Actions: actions, Operator: ss.Operator}
 	if ss.Operator {
 		if v.OperatorCards, err = s.p.Directory.OperatorList(r.Context(), ss.Tenant); err != nil {
-			s.failure(w, ss, "We could not read the list.", "Try again in a moment.")
+			s.failure(w, ss, s.t("connect.known.list_unread"), s.t("connect.next.retry"))
 			return
 		}
 	}
@@ -338,8 +341,8 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.p.Changes.Change(r.Context(), ss, r.PostForm.Get("ref"), r.PostForm.Get("action"))
 	if err != nil {
-		s.failure(w, ss, "That did not change.", "Try again, or ask your organisation.")
+		s.failure(w, ss, s.t("connect.act.failed"), s.t("connect.next.retry_or_ask"))
 		return
 	}
-	s.render(w, http.StatusOK, "done", view{Title: "My agents", Message: res, Link: "/me/agents", LinkText: "Back to My agents"})
+	s.render(w, http.StatusOK, "done", view{Title: s.t("connect.agents.title"), Message: res, Link: "/me/agents", LinkText: s.t("connect.agents.back")})
 }

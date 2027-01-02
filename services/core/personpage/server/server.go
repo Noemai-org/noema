@@ -19,9 +19,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/personpage/store"
 )
 
-// Config has no default for the brand, the origin or the flow's counts and lifetimes.
+// Config has no default for the origin or the flow's counts and lifetimes.
 type Config struct {
-	Brand  string
 	Origin string
 	Flow   connect.Config
 	// CallTimeout bounds every request, and so every database call under it (a deadline on every call). It is a Founder value with no default.
@@ -62,7 +61,7 @@ func New(cfg Config, d Deps) (http.Handler, error) {
 	}
 	a := &adapter{d: d, cfg: cfg}
 	flow := connect.New(cfg.Flow, connect.Ports{Records: d.Facts, Keys: d.Store, Invites: d.Store, Store: d.Store, Record: d.Store, Vet: vet, Ceilings: d.Ceilings, Device: d.Device})
-	h, err := pages.Handler(pages.Config{Brand: cfg.Brand, Origin: cfg.Origin}, pages.Ports{Flow: flow, Agents: a, Directory: a, Pending: d.Store, Changes: a, Finish: a.finish,
+	h, err := pages.Handler(pages.Config{Origin: cfg.Origin}, pages.Ports{Flow: flow, Agents: a, Directory: a, Pending: d.Store, Changes: a, Finish: a.finish,
 		Session: d.Session, SignIn: d.SignIn, StrongSignIn: d.StrongSignIn, Device: d.Device, Now: d.Now})
 	if err != nil {
 		return nil, err
