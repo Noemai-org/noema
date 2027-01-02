@@ -75,6 +75,8 @@ type evaluation struct {
 	firstRead bool
 	// firstWhy names which side of an empty first set was empty (A1390), a fixed vocabulary: none_authorized, none_runnable or none_both. For the reader of the stop only; it changes no decision.
 	firstWhy string
+	// switchOff is set by T3 when the tenant's kill switch is on for a write (A2381). T6 ends the evaluation with WRITES_DISABLED when nothing at T4 to T6 refused.
+	switchOff bool
 }
 
 func (e *evaluation) steps() decide.Steps {
@@ -171,9 +173,31 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	if !enabled {
+		// A2381: a refusal outranks a hold. The same three questions T4 to T6 ask are asked here, and when one of them would refuse, T3 passes and that step refuses, so the action is recorded as the
+		// REJECT it is. With nothing to refuse, or when the answer cannot be read (an unclear case is a hold), the kill switch stops the write here as before. Should T4 to T6 then not refuse after
+		// all, T6 stops it (switchOff), so the switch never lets a write through.
+		e.switchOff = true
+		if e.refusalApplies(ctx) {
+			return decide.Continue()
+		}
 		return e.refuse(decide.T3WritesEnabled)
 	}
 	return decide.Continue()
+}
+
+// refusalApplies asks T4, T5 and T6 whether one of them would refuse this request (A2381). A port that is not wired, an intent that is not loaded and a question that cannot be answered are
+// "no": an unclear case is a hold, and the kill switch stops the write.
+func (e *evaluation) refusalApplies(ctx context.Context) bool {
+	p := e.svc.Ports
+	if e.intent == nil || p.Capabilities == nil || p.Scope == nil || p.Authority == nil {
+		return false
+	}
+	for _, gate := range []func(context.Context) decide.StepResult{e.t4, e.t5, e.t6} {
+		if r := gate(ctx); !r.GoesOn() {
+			return r.Err() == nil // a refusal: yes; a step that could not run: no
+		}
+	}
+	return false
 }
 
 // t4: a capability the intent asks for must be registered and not prohibited. A capability the registry does not know has no adapter and is refused the same way.
@@ -215,6 +239,9 @@ func (e *evaluation) t6(ctx context.Context) decide.StepResult {
 	}
 	if !ok {
 		return e.refuse(decide.T6TechnicalAuthority)
+	}
+	if e.switchOff {
+		return e.refuse(decide.T3WritesEnabled) // nothing at T4 to T6 refused, so the kill switch holds the write (A2381)
 	}
 	return decide.Continue()
 }

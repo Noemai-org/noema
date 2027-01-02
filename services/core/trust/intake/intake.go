@@ -118,6 +118,9 @@ func (s *Service) evaluate(ctx context.Context, r Request, step *stepScope) (Res
 // CONFIRM that T13 recorded carries its decision ID and the confirmation request it names; a REJECT of a declined approval (A435) and an ESCALATE (A534) carry their decision ID alone.
 func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	d, trace := decide.EvaluateBound(ctx, e.version, steps, e.bb)
+	if e.switchOff && d.StoppedByKillSwitch() && len(trace) > 0 && trace[len(trace)-1].Step != decide.T3WritesEnabled {
+		trace = killSwitchTrace(trace) // T6 held it after T4 to T6 passed a second time
+	}
 	return e.finish(ctx, d, trace)
 }
 
@@ -168,4 +171,16 @@ func (s *Service) newEvaluation(r Request, intentID string, version int) (*evalu
 		return nil, fmt.Errorf("intake: %w", err)
 	}
 	return &evaluation{svc: s, req: r, intentID: intentID, version: version, now: now, bb: bb, snapshotID: r.EvidenceSnapshotID}, nil
+}
+
+// killSwitchTrace puts the kill switch's stop where it belongs in the trace: at T3, after the steps before it passed. The switch is decided at T3 but stated after T4 to T6 found nothing to
+// refuse (A2381), so the evaluation ended at T6; the trace of that evaluation is the trace of a stop at T3, as it was before the order changed.
+func killSwitchTrace(trace []decide.TraceEntry) []decide.TraceEntry {
+	out := make([]decide.TraceEntry, 0, int(decide.T3WritesEnabled))
+	for _, t := range trace {
+		if t.Step < decide.T3WritesEnabled {
+			out = append(out, t)
+		}
+	}
+	return append(out, decide.TraceEntry{Step: decide.T3WritesEnabled, Result: decide.StepTerminal})
 }

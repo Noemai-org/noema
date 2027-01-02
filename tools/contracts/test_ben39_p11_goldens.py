@@ -1,3 +1,4 @@
+# Deliberate change, 1 Jan 2027 (EXP-01, A2382): the view serves reconstruction.v6, so the golden bodies are validated against v6; the same two bodies are checked, nothing is loosened.
 """BEN-39 P11 (ruling A1681; REQ-AUD-003, REQ-AUD-001; AGENT-13): the golden bodies the Go view writes (services/core/record/reconstruct/testdata) validate against reconstruction.v5.
 They ship with the view (noema#1594); the schema and its own tests ship in the contracts change. SYNTHETIC values only (AGENT-25)."""
 import copy
@@ -27,7 +28,7 @@ def schemas():
 
 def errors(body):
     s, reg = schemas()
-    return [e.message for e in StrictValidator(s["reconstruction.v5.json"], registry=reg).iter_errors(body)]
+    return [e.message for e in StrictValidator(s["reconstruction.v6.json"], registry=reg).iter_errors(body)]
 
 class Ben39P11Goldens(unittest.TestCase):
     def setUp(self):
