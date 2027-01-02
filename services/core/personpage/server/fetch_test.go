@@ -5,6 +5,7 @@ package server_test
 import (
 	"context"
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +84,44 @@ func TestTheFetcherNeedsAllItsParts(t *testing.T) {
 	}{"no client": {nil, "example.test", 1, time.Second}, "no domain": {&http.Client{}, "", 1, time.Second}, "no cap": {&http.Client{}, "example.test", 0, time.Second}, "no timeout": {&http.Client{}, "example.test", 1, 0}} {
 		if _, err := server.NewFetcher(args.c, args.d, args.max, args.to); err == nil {
 			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+type rt func(*http.Request) (*http.Response, error)
+
+func (f rt) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func answer(code int, loc, body string) *http.Response {
+	h := http.Header{}
+	if loc != "" {
+		h.Set("Location", loc)
+	}
+	return &http.Response{StatusCode: code, Header: h, Body: io.NopCloser(strings.NewReader(body))}
+}
+
+// The scheme and the redirect are checked by the fetcher itself, not left to the transport or the status.
+func TestTheFetcherItselfRefusesPlainHTTPAndFollowsNoRedirect(t *testing.T) {
+	var seen []string
+	f, err := server.NewFetcher(&http.Client{Transport: rt(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, r.URL.String())
+		if r.URL.Path == "/hop" {
+			return answer(http.StatusFound, "https://example.test/landed", ""), nil
+		}
+		return answer(http.StatusOK, "", "ok"), nil
+	})}, "example.test", 1024, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f(context.Background(), "http://example.test/a"); err == nil || len(seen) != 0 {
+		t.Fatalf("plain http was sent: %v %v", err, seen)
+	}
+	if _, err := f(context.Background(), "https://example.test/hop"); err == nil {
+		t.Fatal("a redirect was accepted")
+	}
+	for _, u := range seen {
+		if strings.HasSuffix(u, "/landed") {
+			t.Fatalf("the redirect was followed: %v", seen)
 		}
 	}
 }

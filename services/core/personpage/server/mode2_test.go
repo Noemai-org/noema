@@ -146,7 +146,12 @@ func TestEachFailedCheckRefusesAndTheSubjectIsNeverReturned(t *testing.T) {
 			return w.claims(t, func(c map[string]any) { delete(c, "scope") }), client, w.jkt
 		},
 		"the issuer is on another domain": func(w *world2, _ *server.Mode2) (string, string, string) {
-			w.docs["https://example.test/.well-known/poppy.json"] = strings.Replace(w.docs["https://example.test/.well-known/poppy.json"], iss, "https://auth.evil.test", 1)
+			evil := "https://auth.evil.test"
+			w.docs["https://example.test/.well-known/poppy.json"] = strings.Replace(w.docs["https://example.test/.well-known/poppy.json"], iss, evil, 1)
+			w.docs[evil+"/.well-known/oauth-authorization-server"] = strings.ReplaceAll(w.docs[iss+"/.well-known/oauth-authorization-server"], iss, evil)
+			w.docs[evil+"/jwks.json"] = w.docs[iss+"/jwks.json"]
+			w.docs["https://example.test/.well-known/oauth-protected-resource"] = strings.ReplaceAll(w.docs["https://example.test/.well-known/oauth-protected-resource"], iss, evil)
+			w.tok = w.claims(t, func(c map[string]any) { c["iss"] = evil })
 			return w.tok, client, w.jkt
 		},
 		"no skew is configured": func(w *world2, m *server.Mode2) (string, string, string) {

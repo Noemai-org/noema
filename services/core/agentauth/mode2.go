@@ -120,7 +120,7 @@ type EnterpriseToken struct {
 	Record  string
 }
 
-// VerifyEnterpriseToken checks an access token from the enterprise's own server against its key set: signature, issuer, audience, the agent it was issued to, an expiry, a subject and a key
+// VerifyEnterpriseToken checks an access token from the enterprise's own server against its key set: signature, issuer, audience, the agent it was issued to, an expiry, an issue time not in the future, a token id, a scope, a subject and a key
 // binding equal to the thumbprint of the key the agent just proved.
 func VerifyEnterpriseToken(tok string, set KeySet, o TokenOptions, now time.Time) (EnterpriseToken, error) {
 	if o.Skew <= 0 {
@@ -131,12 +131,23 @@ func VerifyEnterpriseToken(tok string, set KeySet, o TokenOptions, now time.Time
 		return EnterpriseToken{}, ErrRefused
 	}
 	exp, okExp := num(p.claims, "exp")
+	iat, okIat := num(p.claims, "iat")
 	cnf, _ := p.claims["cnf"].(map[string]any)
 	if str(p.claims, "iss") != o.Issuer || str(p.claims, "aud") != o.Resource || str(p.claims, "client_id") != o.ClientID || str(p.claims, "sub") == "" ||
-		!okExp || !now.Before(exp.Add(o.Skew)) || o.KeyThumbprint == "" || str(cnf, "jkt") != o.KeyThumbprint {
+		!okExp || !now.Before(exp.Add(o.Skew)) || !okIat || iat.After(now.Add(o.Skew)) || str(p.claims, "jti") == "" || strings.TrimSpace(str(p.claims, "scope")) == "" ||
+		o.KeyThumbprint == "" || str(cnf, "jkt") != o.KeyThumbprint {
 		return EnterpriseToken{}, ErrRefused
 	}
 	scopes := strings.Fields(str(p.claims, "scope"))
 	slices.Sort(scopes)
 	return EnterpriseToken{Subject: str(p.claims, "sub"), Scopes: scopes, Expires: exp}, nil
+}
+
+// TokenKeyID is the key id a token names in its header, or "" when it names none or is not a token. It is read before the signature is checked, only to decide which key set to look in.
+func TokenKeyID(tok string) string {
+	p, ok := parse(tok)
+	if !ok {
+		return ""
+	}
+	return str(p.header, "kid")
 }
