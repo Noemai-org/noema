@@ -75,7 +75,7 @@ function Verbs() {
   return <Table caption={useStr("block.verbs.caption")} head={head} literalCols={[0]} rows={verbs.map((v) => [v, useStr(`verb.${v}.does`), useStr(`verb.${v}.availability`)])} />;
 }
 function Endpoints() {
-  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "attest", "runs", "faults", "reset", "sign", "receipts", "held", "decide"];
+  const ids = ["propose", "follow", "scenarios", "validate", "attacks", "conformance", "readiness", "attest", "qualify", "runs", "faults", "reset", "sign", "receipts", "held", "decide"];
   const head = [useStr("block.endpoints.route"), useStr("block.endpoints.purpose"), useStr("block.endpoints.availability")];
   return <Table caption={useStr("block.endpoints.caption")} head={head} literalCols={[0]} rows={ids.map((i) => [useStr(`endpoint.${i}.route`), useStr(`endpoint.${i}.purpose`), useStr(`endpoint.${i}.availability`)])} />;
 }
@@ -126,6 +126,7 @@ function Simple({ id, fields }: { id: string; fields: readonly string[] }) {
 }
 const RunForm = () => <Simple id="run" fields={["deployment_id", "scenario_id"]} />;
 const ResetForm = () => <Simple id="reset" fields={["deployment_id"]} />;
+const QualifyForm = () => <Simple id="qualify" fields={["deployment_id", "connector_id", "command"]} />;
 const AttestForm = () => <Simple id="attest" fields={["deployment_id"]} />;
 const FaultForm = () => <Simple id="fault" fields={["deployment_id", "fault_id"]} />;
 const ReceiptsForm = () => <Simple id="receipts" fields={["deployment_id", "correlation"]} />;
@@ -169,6 +170,7 @@ export const BLOCKS: Record<string, () => ReactNode> = {
   "form-run": RunForm,
   "form-reset": ResetForm,
   "form-attest": AttestForm,
+  "form-qualify": QualifyForm,
   "form-fault": FaultForm,
   "form-sign": SignForm,
   "form-receipts": ReceiptsForm,

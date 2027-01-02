@@ -71,7 +71,7 @@ export const REGISTRY: readonly Screen[] = [
   sbx("sandbox-scenarios", "/sandbox/scenarios", ["starters", "results"], ["starter-scenarios", "form-run"]),
   sbx("sandbox-faults", "/sandbox/faults", ["plans", "reset"], ["fault-plans", "form-fault", "form-reset"]),
   sbx("sandbox-break", "/sandbox/break-it", ["runner", "results"], ["form-attack", "attack-results"]),
-  sbx("sandbox-conformance", "/sandbox/conformance", ["results", "readiness"], ["form-conformance", "form-readiness", "form-attest", "conformance-statuses"]),
+  sbx("sandbox-conformance", "/sandbox/conformance", ["results", "readiness"], ["form-conformance", "form-readiness", "form-attest", "form-qualify", "conformance-statuses"]),
   sbx("sandbox-requests", "/sandbox/requests", ["list"], ["form-heldlist", "form-held"]),
   sbx("sandbox-request", "/sandbox/requests/:requestId", ["detail", "receipt"], ["nine-stages", "form-receipts"], { nav: false }),
   sbx("sandbox-keys", "/sandbox/keys", ["credentials"]),
