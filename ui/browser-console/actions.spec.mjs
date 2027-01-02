@@ -73,14 +73,14 @@ test("the emergency stop: a question, no fresh sign-in, a stop that is shown as 
   await signInAs(page, "ops-person");
   const banner = page.getByRole("banner");
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
-  await banner.getByRole("button", { name: "Stop Noema" }).click();
-  const ask = banner.getByRole("group", { name: "Stop Noema" });
+  await banner.getByRole("button", { name: "Stop Decurrent" }).click();
+  const ask = banner.getByRole("group", { name: "Stop Decurrent" });
   await expect(ask).toContainText("A stop does not need a fresh sign-in.");
-  await expect(ask.getByRole("button", { name: "Yes, stop Noema" })).toBeFocused();
+  await expect(ask.getByRole("button", { name: "Yes, stop Decurrent" })).toBeFocused();
   await assertAccessible(page);
   await shot(page, "console-stop-question");
-  await ask.getByRole("button", { name: "Yes, stop Noema" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Noema is stopped" })).toBeVisible();
+  await ask.getByRole("button", { name: "Yes, stop Decurrent" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Decurrent is stopped" })).toBeVisible();
   await expect(banner.getByText("Emergency stop: ON. Nothing new is sent.")).toBeVisible();
   await assertAccessible(page);
   await shot(page, "console-stopped");
@@ -92,12 +92,12 @@ test("the emergency stop: a question, no fresh sign-in, a stop that is shown as 
   await expect(card.getByRole("button", { name: "Change the mode" })).toBeDisabled();
   await shot(page, "console-raise-refused");
   // the release asks for a fresh sign-in
-  await banner.getByRole("button", { name: "Release Noema" }).click();
-  await expect(banner.getByRole("group", { name: "Release Noema" })).toContainText("You will be asked to sign in again.");
+  await banner.getByRole("button", { name: "Release Decurrent" }).click();
+  await expect(banner.getByRole("group", { name: "Release Decurrent" })).toContainText("You will be asked to sign in again.");
   await shot(page, "console-release-question");
-  await banner.getByRole("button", { name: "Yes, release Noema" }).click();
+  await banner.getByRole("button", { name: "Yes, release Decurrent" }).click();
   await pickPerson(page, "ops-person");
-  await expect(page.getByRole("status").filter({ hasText: "Noema is released" })).toContainText("Nothing that was held is sent again");
+  await expect(page.getByRole("status").filter({ hasText: "Decurrent is released" })).toContainText("Nothing that was held is sent again");
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
   await shot(page, "console-released");
 });
@@ -105,11 +105,11 @@ test("the emergency stop: a question, no fresh sign-in, a stop that is shown as 
 test("a person whose sign-in the provider did not renew cannot release: the signed login time is what counts", async ({ page }) => {
   await signInAs(page, "stale-person");
   const banner = page.getByRole("banner");
-  await banner.getByRole("button", { name: "Stop Noema" }).click();
-  await banner.getByRole("button", { name: "Yes, stop Noema" }).click();
+  await banner.getByRole("button", { name: "Stop Decurrent" }).click();
+  await banner.getByRole("button", { name: "Yes, stop Decurrent" }).click();
   await expect(banner.getByText("Emergency stop: ON. Nothing new is sent.")).toBeVisible();
-  await banner.getByRole("button", { name: "Release Noema" }).click();
-  await banner.getByRole("button", { name: "Yes, release Noema" }).click();
+  await banner.getByRole("button", { name: "Release Decurrent" }).click();
+  await banner.getByRole("button", { name: "Yes, release Decurrent" }).click();
   await pickPerson(page, "stale-person"); // asked for a fresh login; the provider signs the old time
   const alert = page.getByRole("alert").filter({ hasText: "Not done." });
   await expect(alert).toContainText("That sign-in was not accepted. Nothing was changed.");
@@ -118,8 +118,8 @@ test("a person whose sign-in the provider did not renew cannot release: the sign
   // a person with a fresh sign-in releases it, so the next spec starts with the stop off
   await page.getByRole("button", { name: "Sign out" }).click();
   await signInAs(page, "ops-person");
-  await banner.getByRole("button", { name: "Release Noema" }).click();
-  await banner.getByRole("button", { name: "Yes, release Noema" }).click();
+  await banner.getByRole("button", { name: "Release Decurrent" }).click();
+  await banner.getByRole("button", { name: "Yes, release Decurrent" }).click();
   await pickPerson(page, "ops-person");
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
 });
@@ -146,8 +146,8 @@ test("a wrong role gets the one plain answer and no control: an auditor reads an
 test("a second confirmation, a reload of the return address and a forged return each do nothing", async ({ page }) => {
   await signInAs(page, "ops-person");
   const banner = page.getByRole("banner");
-  await banner.getByRole("button", { name: "Stop Noema" }).click();
-  await banner.getByRole("button", { name: "Yes, stop Noema" }).click();
+  await banner.getByRole("button", { name: "Stop Decurrent" }).click();
+  await banner.getByRole("button", { name: "Yes, stop Decurrent" }).click();
   await expect(banner.getByText("Emergency stop: ON. Nothing new is sent.")).toBeVisible();
   const csrf = await csrfOf(page);
   const headers = { "X-Noema-CSRF": csrf, Origin: new URL(page.url()).origin, "Content-Type": "application/json" };
@@ -158,8 +158,8 @@ test("a second confirmation, a reload of the return address and a forged return 
   await assertAccessible(page);
   await shot(page, "console-nothing-waiting");
   expect((await page.request.get("/console/v1/actions/callback?code=x&state=y", { maxRedirects: 0 })).status()).toBe(303);
-  await banner.getByRole("button", { name: "Release Noema" }).click();
-  await banner.getByRole("button", { name: "Yes, release Noema" }).click();
+  await banner.getByRole("button", { name: "Release Decurrent" }).click();
+  await banner.getByRole("button", { name: "Yes, release Decurrent" }).click();
   await pickPerson(page, "ops-person");
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
 });
@@ -167,11 +167,11 @@ test("a second confirmation, a reload of the return address and a forged return 
 test("the stop and the release work on a phone: 320 CSS pixels, touch targets of 44 pixels, nothing off the screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await signInAs(page, "ops-person");
-  const stop = page.getByRole("banner").getByRole("button", { name: "Stop Noema" });
+  const stop = page.getByRole("banner").getByRole("button", { name: "Stop Decurrent" });
   await expect(stop).toBeVisible();
   expect((await stop.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await stop.click();
-  const yes = page.getByRole("button", { name: "Yes, stop Noema" });
+  const yes = page.getByRole("button", { name: "Yes, stop Decurrent" });
   expect((await yes.boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await assertAccessible(page);

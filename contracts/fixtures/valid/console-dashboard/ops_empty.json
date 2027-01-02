@@ -97,10 +97,10 @@
       "change": "No comparison"
     },
     "verified_resolutions": {
-      "name": "Verified resolutions",
+      "name": "Verified completions",
       "current": {
         "metric_id": "dash.verified_resolutions",
-        "name": "Verified resolutions",
+        "name": "Verified completions",
         "status": "NO_DATA",
         "value": null,
         "text": "No data",
@@ -109,7 +109,7 @@
       },
       "previous": {
         "metric_id": "dash.verified_resolutions",
-        "name": "Verified resolutions",
+        "name": "Verified completions",
         "status": "NO_DATA",
         "value": null,
         "text": "No data",

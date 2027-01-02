@@ -199,7 +199,7 @@ func TestEveryAnalyticsNumberEqualsAnIndependentQueryAndTheTwoCurrenciesStayApar
 	}
 	// how the nine ended, by one SQL CASE expression over the stored states and verdicts
 	rows, err := s.admin.Query(ctx(t), `SELECT CASE
-		WHEN i.state = 'COMPLETED' AND EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id) AND NOT EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id AND v.verdict <> 'ACHIEVED' AND v.verified_at = (SELECT max(x.verified_at) FROM outcome_verdict x WHERE x.receipt_id = v.receipt_id)) THEN 'Verified resolution'
+		WHEN i.state = 'COMPLETED' AND EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id) AND NOT EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id AND v.verdict <> 'ACHIEVED' AND v.verified_at = (SELECT max(x.verified_at) FROM outcome_verdict x WHERE x.receipt_id = v.receipt_id)) THEN 'Verified completion'
 		WHEN i.state = 'COMPLETED' THEN 'Answered without an action'
 		WHEN i.state = 'REJECTED' THEN 'Refused' WHEN i.state = 'ESCALATED' THEN 'Handed off' WHEN i.state = 'EXPIRED' THEN 'Expired'
 		WHEN EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id AND v.verdict = 'UNKNOWN') THEN 'Open: outcome unknown'

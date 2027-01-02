@@ -115,7 +115,7 @@ function LiveOverlay({ context }: { context: HostContext }) {
   };
 
   const question = view.question && (view.question.event === "clarification" ? view.state === "needs_input" : view.state === "needs_confirmation") ? view.question : undefined;
-  return createElement("main", { className: "overlay", "aria-label": "Noema" },
+  return createElement("main", { className: "overlay", "aria-label": "Decurrent" },
     createElement(DemoHeader),
     createElement("section", { "aria-label": "Messages", "aria-live": "polite" },
       lost ? createElement("p", { role: "status" }, "Connection lost.") : null,

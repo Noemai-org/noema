@@ -111,7 +111,7 @@ export function HealthScreen({ f, refreshSeconds, refreshKey }: Props) {
   }
   return h("main", { id: "main" },
     h("h1", null, screenLabel("health")), // the name of the screen in the navigation, so the heading and the link say one thing (WCAG 2.4.6)
-    data ? h("p", { className: "console-summary" }, `System health, read from Noema's stored records as of ${clockTime(data.asOf)}. Numbers never come from logs.`) : null,
+    data ? h("p", { className: "console-summary" }, `System health, read from Decurrent's stored records as of ${clockTime(data.asOf)}. Numbers never come from logs.`) : null,
     lost && data ? h("p", { role: "status", className: "console-lost" }, `This screen is as of ${clockTime(data.asOf)}. Live updates are lost.`) : null,
     body);
 }

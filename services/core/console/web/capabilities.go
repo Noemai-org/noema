@@ -50,7 +50,7 @@ var refusalWords = map[string]string{
 	"UNCHANGED":                  "That is the setting already in force. Nothing changes.",
 	"INVALID_CONFIG":             "That setting is not allowed.",
 	"SEGMENT_UNSUPPORTED":        "A setting for one part of a capability is not supported yet.",
-	"UNAVAILABLE":                "We could not reach Noema's control service. Nothing was changed.",
+	"UNAVAILABLE":                "We could not reach Decurrent's control service. Nothing was changed.",
 	"NOT_WAITING":                approvalRefusalsText("NOT_WAITING"),
 	"REQUEST_EXPIRED":            approvalRefusalsText("REQUEST_EXPIRED"),
 	"NOT_SET_UP":                 approvalRefusalsText("NOT_SET_UP"),
@@ -211,7 +211,7 @@ func (h *handler) capabilities(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0, len(facts.Capabilities))
 	for _, f := range facts.Capabilities {
 		highest, by := limits(f)
-		evidence := map[string]any{"status": "NOT_NEEDED", "text": "A synthetic tenant needs no evidence record."}
+		evidence := map[string]any{"status": "NOT_NEEDED", "text": "A bench tenant needs no evidence record."}
 		switch {
 		case f.Synthetic:
 		case f.EvidenceMet:

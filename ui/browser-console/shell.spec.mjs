@@ -8,13 +8,13 @@ const ops = ["Dashboard", "Analytics", "Capabilities", "Handoffs", "Actions", "H
 test("a person signs in and the shell shows the tenant, the badge, the switch, the time and only the screens of their role", async ({ page, context }) => {
   const first = await page.goto("/");
   expect(first.headers()["content-security-policy"]).toContain("default-src 'none'");
-  await expect(page.getByRole("heading", { name: "Noema console" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Decurrent console" })).toBeVisible();
   await assertAccessible(page);
   await signInAs(page, "ops-person");
   await expect(page).toHaveURL(/\/$/u);
   const banner = page.getByRole("banner");
   await expect(banner.getByText("Synthetic tenant A")).toBeVisible();
-  await expect(banner.getByText("SYNTHETIC", { exact: true })).toBeVisible();
+  await expect(banner.getByText("SYNTHETIC")).toHaveCount(0); // R24: no screen says SYNTHETIC
   await expect(banner.getByText("Emergency stop: off")).toBeVisible();
   await expect(banner.getByText(/^As of /u)).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Screens" });

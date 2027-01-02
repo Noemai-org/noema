@@ -4,6 +4,6 @@ import { parseNoemaResolutionV1, type NoemaResolutionV1 } from "./contract_types
 export function parseVerifiedResolution(value: unknown): NoemaResolutionV1 {
   const resolution = parseNoemaResolutionV1(value);
   const allAchieved = resolution.verdicts.length > 0 && resolution.verdicts.every((item) => item.verdict === "ACHIEVED");
-  if (resolution.verified !== allAchieved) throw new Error("Invalid resolution");
+  if (resolution.verified !== allAchieved) throw new Error("Invalid completion record");
   return resolution;
 }
