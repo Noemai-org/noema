@@ -106,11 +106,11 @@ class ScaleLogic(unittest.TestCase):
     def test_a_family_below_its_target_is_named_never_dropped(self) -> None:
         _, shortfalls = small_scale()
         self.assertEqual(shortfalls, [], "R9, R11, R12 and S5 have archetypes now (lib_families.py), so no defined family is short")
-        scaling.DEFINED_FAMILIES = (*DEFINED_FAMILIES, "R99")  # a family with no archetype is still named, never dropped (set and put back by hand: the benchmark lint bans a mock library)
+        setattr(scaling, "DEFINED_FAMILIES", (*DEFINED_FAMILIES, "R99"))  # a family with no archetype is still named, never dropped (set and put back by hand: the benchmark lint bans a mock library)
         try:
             _, shortfalls = plan_scaled(SEED, 200, 3)  # not the cached small_scale()
         finally:
-            scaling.DEFINED_FAMILIES = DEFINED_FAMILIES
+            setattr(scaling, "DEFINED_FAMILIES", DEFINED_FAMILIES)
         self.assertEqual({s.scope for s in shortfalls}, {"family R99"})
         self.assertTrue(all(s.have == 0 for s in shortfalls))
 
