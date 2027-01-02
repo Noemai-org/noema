@@ -1,6 +1,6 @@
 package read
 
-// UI-08 (REQ-UI-003, REQ-SEC-004; INV-07, INV-12; O9 of docs#485; A2381): one action's hold, of the console's own tenant, through console_held_t (migration 0243). The console holds no privilege on the tables
+// UI-08 (REQ-UI-003, REQ-SEC-004; INV-07, INV-12; O9 of docs#485; A2381): one action's hold, of the console's own tenant, through console_held_t (migration 0241). The console holds no privilege on the tables
 // and the function takes no tenant: the tenant is the login's (INV-12). Another tenant's action, and an action with no hold, read the same: none. Nothing is written and no clock is read: the expiry is
 // returned and the caller judges it.
 

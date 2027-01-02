@@ -5,12 +5,12 @@
 # is dispatched once, on the head that carries the final fin pack (#1292 and the A1229 pack change); its recordings are reduced into services/model/tests/fixtures/replay/<run id> and pin that pack.
 #
 # workflow_dispatch only. Two jobs:
-#   dry-run  no Environment, no secret, no provider call. It prints the token count of each request and the per-run ceiling, so the reviewer sees the cost BEFORE approving the next job.
-#   run      `environment: bench-live` (a required reviewer: every run waits for the founder's approval before any step starts and before the key is exposed). The key is the Environment's
+#   dry-run  no Environment, no secret, no provider call. It prints the token count of each request and the per-run ceiling, so whoever starts the next job sees the cost first.
+#   run      `environment: bench-live`. A2482 (31 Dec 2026): no approval is needed for a paid run, and any agent may start one at any time. The Environment's required reviewer is a repository setting that this file does not hold: while it is set, a run still waits for a click before any step starts, and it is for the Founder to remove. The key is the Environment's
 #            secret OPENAI_API_KEY; it is in the `env:` of ONE step and is never printed, written to a file or put in an argument.
 # Inputs reach the shell only through `env:`, and are validated before use. The spend is bounded: the runner reuses the budget guard of benchmark/bakeoff/live_run.py, counts
-# `prior_spent_micros` (the spending of earlier runs against the same cap; at least 326693 is already spent, noema#338), and the hard stop cannot exceed the USD 5 of the Architect's
-# sync of 10 Nov 2026. `leakscan` runs over the whole output before anything is uploaded; only the recordings and the run record are uploaded, never a log. A run that made no provider
+# `prior_spent_micros` (the spending of earlier runs against the same cap; at least 326693 is already spent, noema#338), and the hard stop input is checked to 1 to 5 dollars below (the USD 5 of the Architect's
+# sync of 10 Nov 2026 is a logged figure under A2482, not a gate; the check is code and is changed by its owner). `leakscan` runs over the whole output before anything is uploaded; only the recordings and the run record are uploaded, never a log. A run that made no provider
 # call is NOT RUN, never a pass. Nothing here reads or mounts benchmark-heldout (INV-22). Linux runner only.
 name: bench-live-compile
 on:

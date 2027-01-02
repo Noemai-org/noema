@@ -1,7 +1,7 @@
--- 0243: the stored hold of an action and the once-only decision an operator takes on it (UI-08; O9 of docs#485, Interim; A2381; REQ-TRU-017, REQ-TRU-007, REQ-SEC-004, REQ-AUD-001; INV-03, INV-04, INV-07, INV-11,
+-- 0241: the stored hold of an action and the once-only decision an operator takes on it (UI-08; O9 of docs#485, Interim; A2381; REQ-TRU-017, REQ-TRU-007, REQ-SEC-004, REQ-AUD-001; INV-03, INV-04, INV-07, INV-11,
 -- INV-12, INV-17; AGENT-08, AGENT-16). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
--- PLACEHOLDER NUMBER above the highest claimed on an open pull request on 30 Dec 2026 (0242, noema#2040); the later pull request to merge renumbers (A2304, A2355) and `Migrate` accepts a gap.
+-- Number: main's highest (0240) plus one, taken at this push with the release in the next (R47 of 2 Jan 2027, A2237): the later pull request to merge renumbers and `Migrate` accepts a gap.
 --
 -- held_action: one row for a hold Trust made on an action, with what an operator is shown and must be able to rely on: the action in plain words, the hold reason (a reason code and its words), the
 -- evidence snapshot (masked facts), the policy version, the release condition (O4), the state of the action when it was held (NOT_COMMITTED, NOT_SENT or SENT_RESULT_UNKNOWN), the reason an override is

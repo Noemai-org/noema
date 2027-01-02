@@ -2,7 +2,7 @@
 HOLD_DECISION_RECORDED, the one Record event an operator's decision on a held action writes (override, refuse, re-check, or a recorded outcome).
 
 O9: the Record keeps the hold reason, the evidence snapshot, the override reason, the approver, the time, the policy version and the resulting decision. The approver and the time are the event's own
-actor and `at`. The hold reason and the evidence snapshot are in the hold's own stored row (migration 0243); the event carries their hash, so the Record proves what the operator was shown. The operator's
+actor and `at`. The hold reason and the evidence snapshot are in the hold's own stored row (migration 0241); the event carries their hash, so the Record proves what the operator was shown. The operator's
 words are carried as a hash (AGENT-13: no free text of a person in the Record; the text itself is the decision row's, checked against this hash). A recorded outcome is the operator's attestation and
 never a verdict (INV-04). The type and the definition go into v5 byte for byte (A1062) and into v6 (A1828). The minor is numbered after 4.18 (noema#1797), the highest claimed on an open pull
 request on 30 Dec 2026; the pull request that merges second renumbers (A2304). SYNTHETIC data only (AGENT-25)."""

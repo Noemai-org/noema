@@ -1,5 +1,5 @@
 // Package heldstore is Trust's own store of holds (UI-08; O9 of docs#485; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-11, INV-12; AGENT-16): it writes the row of a hold and reads the latest hold of an action,
-// in the caller's transaction on Trust's own tenant login. The tenant is the login's: the row security of migration 0243 refuses a row of another tenant, and a read of another tenant's finds none. The version
+// in the caller's transaction on Trust's own tenant login. The tenant is the login's: the row security of migration 0241 refuses a row of another tenant, and a read of another tenant's finds none. The version
 // of a hold is the database's, made from the row's content; nothing here chooses it.
 //
 // May import: the standard library, pgx and trust/held.

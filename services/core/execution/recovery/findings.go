@@ -55,7 +55,7 @@ func (f RecordFindings) Latest(ctx context.Context, r Request) (Finding, error) 
 	if !ok {
 		return Finding{}, nil
 	}
-	out := Finding{LastDispatchAt: atOf(*last)}
+	out := Finding{LastDispatchAt: atOf(*last), Capability: capability}
 	var found *chain.Row
 	var payload contracts.RecordEventV4EffectFindingPayload
 	for i := range rows {

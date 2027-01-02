@@ -31,6 +31,7 @@ var ownerRegistry = map[string]string{
 // superuser-migrated database on 22 Dec 2026 and reviewed against the migrations that grant each.
 var reviewedGrants = map[string]map[string]string{
 	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI", "record_append": "S"},
+	"agent_request_nonce":        {},
 	"approval_packet":            {"trust_rw": "SI", "record_append": "S"},
 	"capability_mode_config":     {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"confirmation_answer":        {"trust_rw": "SI", "record_append": "S"},
@@ -56,9 +57,9 @@ var reviewedGrants = map[string]map[string]string{
 	"exposure_release":           {"trust_rw": "S", "record_append": "S"},
 	"grant_mode_binding":         {"trust_rw": "SI", "execution_rw": "S", "record_append": "S"},
 	"grant_spend":                {"trust_rw": "S", "execution_rw": "SI", "outcome_rw": "S", "noema_migrator": "S"},
-	"held_action":                {"trust_rw": "SI", "record_append": "S"}, // 0243: Trust writes a hold; the owner of the functions reads it for the console and the decision
-	"held_release":               {"trust_rw": "SI"},                       // 0244: Trust writes it when it makes the fresh decision an override asked for; once for an override
-	"held_decision":              {"trust_rw": "S", "record_append": "SI"}, // 0243: the admin emitter's two functions write it (Record first); Trust reads it to make a fresh decision
+	"held_action":                {"trust_rw": "SI", "record_append": "S"}, // 0241: Trust writes a hold; the owner of the functions reads it for the console and the decision
+	"held_release":               {"trust_rw": "SI"},                       // 0242: Trust writes it when it makes the fresh decision an override asked for; once for an override
+	"held_decision":              {"trust_rw": "S", "record_append": "SI"}, // 0241: the admin emitter's two functions write it (Record first); Trust reads it to make a fresh decision
 	"handoff_opened":             {"outcome_rw": "S", "record_append": "SI"},
 	"handoff_setting":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "SI"},
 	"handoff_verified":           {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "SI", "orchestrator_rw": "S", "record_append": "S"},
@@ -95,7 +96,7 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"bind_tenant_pack":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0054)"},
 	"console_shell_t":             {executors: "record_append", guard: "takes no tenant (o_tenant_id is a result): the tenant is console_login_tenant(), the mapping of the connecting login by session_user, and a login with none is refused inside (42501) (migration 0230)", test: "platform/db/console_read_test.go: TestEachLoginSeesOnlyItsOwnTenant"},
 	"handoff_one":                 {executors: "record_append", guard: "only its owner can execute it, inside functions that take the tenant from the login (migration 0205)"},
-	"held_decide_lock_t":          {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0243)", test: "platform/db/held_action_test.go: TestOnlyTheAdminEmitterReachesTheDecisionFunctions"},
+	"held_decide_lock_t":          {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0241)", test: "platform/db/held_action_test.go: TestOnlyTheAdminEmitterReachesTheDecisionFunctions"},
 	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0205)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
 	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0206)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
 	"outcome_record_verdict":      {executors: "outcome_rw", guard: "p_tenant is ignored for the write: the tenant is the login's (record_login_tenant) and the FORCE policy of outcome_verdict refuses another (migration 0007, 0018)", test: "outcome/store/tenant_binding_test.go: TestAnOutcomeLoginCannotRecordAVerdictForAnotherTenant"},
@@ -122,6 +123,7 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"capability_mode_tenant_class_t":   {how: "login_tenant", executors: "record_append,record_emitter"},
 	"confirmation_tenant_guard":        {how: "session_user"},
 	"context_snapshot_guard":           {how: "session_user"},
+	"edge_login_tenant":                {how: "session_user"}, // 0219: no runtime role executes it; only the claim calls it, as its owner
 	"decision_login_tenant":            {how: "session_user", executors: "evidence_rw,execution_rw,noema_migrator,orchestrator_rw,outcome_rw,record_append,trust_rw"},
 	"decision_record_tenant_guard":     {how: "session_user"},
 	"effect_slot_login_tenant":         {how: "session_user"},

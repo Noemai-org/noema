@@ -1,11 +1,11 @@
--- 0244: the once-only release of an overridden hold to a fresh decision of Trust (UI-08; O4 and O9 of docs#485, Interim; A2381; REQ-TRU-017, REQ-TRU-001, REQ-SEC-004, REQ-AUD-001; INV-03, INV-07, INV-11, INV-12,
+-- 0242: the once-only release of an overridden hold to a fresh decision of Trust (UI-08; O4 and O9 of docs#485, Interim; A2381; REQ-TRU-017, REQ-TRU-001, REQ-SEC-004, REQ-AUD-001; INV-03, INV-07, INV-11, INV-12,
 -- INV-17; AGENT-08, AGENT-16). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
--- PLACEHOLDER NUMBER, the one after 0243 (held_action); the later pull request to merge renumbers (A2304) and `Migrate` accepts a gap.
+-- PLACEHOLDER NUMBER, the one after 0241 (held_action); the later pull request to merge renumbers (A2304) and `Migrate` accepts a gap.
 --
 -- held_release: one row when Trust has made the fresh decision that an override asked for. An override is the exact-bound approval of a hold's release condition (O9); it releases nothing by itself, and it
 -- is spent once: Trust decides afresh on the whole intent, and this row names that NEW decision and the override's own Record event. A trigger holds the row to the stored override (the decision row of
--- 0243: kind OVERRIDE, that event, that hold), so an event that is not the override's, a refusal, a re-check, a recorded outcome or a hold of another tenant releases nothing, and to a decision that is not the
+-- 0241: kind OVERRIDE, that event, that hold), so an event that is not the override's, a refusal, a re-check, a recorded outcome or a hold of another tenant releases nothing, and to a decision that is not the
 -- decision that was held (no retry without a new decision and a new grant, AGENT-08). The primary key is the once-only: a second fresh decision on one override is refused by the database. The time is the
 -- writer's (no default). Insert-only: no row is edited, deleted or truncated by any role. It issues no grant and dispatches nothing; Trust's own path does, if the fresh decision is an ALLOW.
 --
