@@ -13,7 +13,7 @@ let behind = 0;
 const byHand = [];
 const LAST = join(ROOT, "design/pages/last.json");
 if (!existsSync(LAST)) remember();
-const last = JSON.parse(readFileSync(LAST, "utf8"));
+const last = Object.fromEntries(Object.entries(JSON.parse(readFileSync(LAST, "utf8"))).map(([surface, sections]) => [surface, flatten(sections)]));
 for (const screen of SCREENS) {
   const copy = JSON.parse(readFileSync(join(ROOT, `design/copy/${screen.surface}.json`), "utf8"));
   const read = (key) => { const at = key.indexOf("."); const words = copy[key.slice(0, at)]?.[key.slice(at + 1)]; if (words === undefined) throw new Error(`design/copy/${screen.surface}.json has no ${key}`); return words; };
@@ -42,12 +42,14 @@ if (!check) remember();
 console.log(behind ? `\n${behind} pages ${check ? "still have the old words. Run npm run copy." : "have the new words. Run npm run fit to see that they still fit."}` : "Every page has the words in design/copy.");
 process.exit(check && behind ? 1 : 0);
 
-/** design/pages/last.json holds the words as they are on the pages now, so the next change can be found. */
+/** design/pages/last.json holds the words as they are on the pages now, laid out like design/copy, so the next change can be found. */
 function remember() {
   const all = {};
-  for (const name of readdirSync(join(ROOT, "design/copy")).filter((f) => f.endsWith(".json"))) {
-    const sections = JSON.parse(readFileSync(join(ROOT, "design/copy", name), "utf8"));
-    all[name.slice(0, -5)] = Object.fromEntries(Object.entries(sections).flatMap(([section, words]) => Object.entries(words).map(([key, text]) => [`${section}.${key}`, text])));
-  }
-  writeFileSync(LAST, `${JSON.stringify(all, null, 0)}\n`);
+  for (const name of readdirSync(join(ROOT, "design/copy")).filter((f) => f.endsWith(".json")).sort()) all[name.slice(0, -5)] = JSON.parse(readFileSync(join(ROOT, "design/copy", name), "utf8"));
+  writeFileSync(LAST, `${JSON.stringify(all, null, 2)}\n`);
+}
+
+/** {"section": {"key": "words"}} as {"section.key": "words"}, the way a page names them. */
+function flatten(sections) {
+  return Object.fromEntries(Object.entries(sections).flatMap(([section, words]) => Object.entries(words).map(([key, text]) => [`${section}.${key}`, text])));
 }
