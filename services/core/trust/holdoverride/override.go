@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"time"
 	"unicode/utf8"
 )
@@ -74,21 +75,7 @@ type Authorised struct {
 }
 
 // maskedReason is the only form of the reason that is recorded beside the hash: its length, never its words (REC-18).
-func maskedReason(n int) string { return "[" + itoa(n) + " characters, masked]" }
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
-}
+func maskedReason(n int) string { return "[" + strconv.Itoa(n) + " characters, masked]" }
 
 // Authorise checks every rule and returns what the Record carries. It refuses on the first rule broken, and decides nothing else: the fresh Trust decision and the new grant follow.
 func Authorise(c Config, r Request, now time.Time) (Authorised, error) {

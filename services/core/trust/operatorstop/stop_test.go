@@ -101,13 +101,13 @@ func TestTheScopesMapOntoTheExistingBrakesOnlyWhereOneExists(t *testing.T) {
 // Refusal first: a stop that covers the request refuses it with OPERATOR_STOP before anything else is evaluated; a stop that does not cover it changes nothing.
 func TestAStopThatCoversARequestRefusesItWithOperatorStop(t *testing.T) {
 	tenantStop := []operatorstop.Engaged{{Scope: operatorstop.ScopeTenant}}
-	opStop := []operatorstop.Engaged{{Scope: operatorstop.ScopeOperation, Key: "fin.cap.create_escalation_case"}}
+	opStop := []operatorstop.Engaged{{Scope: operatorstop.ScopeOperation, Key: "cap.operation_a"}}
 	for name, c := range map[string]struct {
 		stops []operatorstop.Engaged
 		want  bool
 	}{"tenant stop": {tenantStop, true}, "covering operation stop": {opStop, true}, "another operation": {[]operatorstop.Engaged{{Scope: operatorstop.ScopeOperation, Key: "other.cap"}}, false},
 		"no stop": {nil, false}, "an operation stop with no key covers nothing": {[]operatorstop.Engaged{{Scope: operatorstop.ScopeOperation}}, false}} {
-		d := operatorstop.Evaluate(c.stops, "fin.cap.create_escalation_case")
+		d := operatorstop.Evaluate(c.stops, "cap.operation_a")
 		if d.Refused != c.want || (c.want && d.Reason != "OPERATOR_STOP") || (!c.want && d.Reason != "") {
 			t.Errorf("%s: %+v, want refused=%v", name, d, c.want)
 		}

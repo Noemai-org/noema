@@ -99,7 +99,7 @@ func TestAfterAnUnknownWriteAnOverrideMayOnlyVerifyReadOnly(t *testing.T) {
 		"a write with a new grant and no proof":        {Write: true, GrantID: "gnt_2"},
 		"a write with proof and the last grant":        {Write: true, GrantID: "gnt_1", VerifiedNotApplied: true},
 		"a write with proof and no grant":              {Write: true, VerifiedNotApplied: true},
-		"proof of both is a contradiction": {Write: true, GrantID: "gnt_2", VerifiedNotApplied: true, VerifiedApplied: true},
+		"proof of both is a contradiction":             {Write: true, GrantID: "gnt_2", VerifiedNotApplied: true, VerifiedApplied: true},
 		"proof of applied is not proof of not applied": {Write: true, GrantID: "gnt_2", VerifiedApplied: true},
 	} {
 		if got := holdoverride.Next(prior, a); got != holdoverride.ReadOnlyVerification {
