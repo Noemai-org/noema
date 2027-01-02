@@ -1,0 +1,20 @@
+{
+  "not_single_use.json": "const",
+  "single_use_missing.json": "required",
+  "action_hash_missing.json": "required",
+  "action_hash_not_sha256.json": "pattern",
+  "action_hash_many.json": "type",
+  "session_missing.json": "required",
+  "origin_missing.json": "required",
+  "key_is_trusts.json": "pattern",
+  "key_without_number.json": "pattern",
+  "signature_missing.json": "required",
+  "carries_decision.json": "additionalProperties",
+  "carries_grant.json": "additionalProperties",
+  "carries_csrf.json": "additionalProperties",
+  "source_enterprise_provider.json": "const",
+  "auth_method_unknown.json": "enum",
+  "auth_methods_empty.json": "minItems",
+  "no_expiry.json": "required",
+  "no_issue_time.json": "required"
+}

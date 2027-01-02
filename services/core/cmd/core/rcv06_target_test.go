@@ -79,13 +79,27 @@ func rcvBuild(t *testing.T, module string) string {
 
 func rcvFreeAddr(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	return rcvFreeAddrs(t, 1)[0]
+}
+
+// rcvFreeAddrs takes n loopback addresses that differ: every listener stays open until all n are read, so the operating system cannot hand the same port out twice (REL-03, noema#1987). A port
+// can still be taken by another process between the close and the use; that window is the caller's.
+func rcvFreeAddrs(t *testing.T, n int) []string {
+	t.Helper()
+	listeners := make([]net.Listener, 0, n)
+	addrs := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listeners = append(listeners, l)
+		addrs = append(addrs, l.Addr().String())
 	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	return addr
+	for _, l := range listeners {
+		_ = l.Close()
+	}
+	return addrs
 }
 
 // rcvTarget is one running target process: its runtime URL, the two runtime credential files the connector reads, and the bench client.
@@ -123,7 +137,8 @@ func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 	tg := &rcvTarget{ReadFile: write("read", "synthetic-read-"+tag), WriteFile: write("write", "synthetic-write-"+tag), benchCred: "synthetic-bench-" + tag, log: &rcvLog{}}
 	benchFile := write("bench", tg.benchCred)
 	dsnFile := write("dsn", dsn)
-	runtime, bench := rcvFreeAddr(t), rcvFreeAddr(t)
+	pair := rcvFreeAddrs(t, 2)
+	runtime, bench := pair[0], pair[1]
 	tg.URL, tg.benchURL = "http://"+runtime, "http://"+bench
 	prefix := strings.ToUpper(strings.TrimPrefix(filepath.Base(module), "mock_"))
 	cmd := exec.Command(bin)

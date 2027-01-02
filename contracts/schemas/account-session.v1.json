@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/account-session.v1.json",
+  "title": "Account session (v1)",
+  "description": "ACC-01 (REQ-ACC-001, REQ-ACC-002; product design v3.2 sections 6 and 13; INV-12, E18). What the accounts service says about one verified session of the enterprise's own team, for the console, the developer portal and the website. A RESPONSE only: every member was verified by the service and a page can write none of them. Identity comes only from the authenticated session, never from a request body (INV-12). It carries no token, cookie value, CSRF value, password or secret (those travel only in headers the page never reads), and no environment label of any kind. A session from one origin is refused on another (E18): `origin` is the one origin this session was issued for. The person's page does not use this contract; it uses the enterprise's own sign-in provider (A2305). PROVISIONAL until SR and the Founders review the pull request. SYNTHETIC examples only (AGENT-25), which no product screen shows.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "session_id": {
+      "description": "The session's identifier, minted by the service, never by a client.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SessionId"
+    },
+    "account_id": {
+      "description": "The signed-in account, acc_ and 2 to 32 alphanumerics (PERD 32.3).",
+      "type": "string",
+      "pattern": "^acc_[0-9A-Za-z]{2,32}$"
+    },
+    "workspace_id": {
+      "description": "The workspace the account works in. A workspace is a tenant, so the value is a tenant ID (design 13).",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/TenantId"
+    },
+    "roles": {
+      "description": "The account's roles in this workspace: the contract's three console roles (ops, approver, audit) and administrator. One account may hold several. A role only opens screens and actions; the guard rules (R15) and the independence line still apply to every act.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "administrator",
+          "ops",
+          "approver",
+          "audit"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 4
+    },
+    "origin": {
+      "description": "The one origin this session works on: console, developer (the sandbox and the portal) or website. Any other origin refuses it (E18).",
+      "type": "string",
+      "enum": [
+        "console",
+        "developer",
+        "website"
+      ]
+    },
+    "auth_time": {
+      "description": "When the person last signed in on this session, from the injected clock (INV-21).",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "second_factor": {
+      "description": "True when the second factor was completed for this session; false when it was not. The page shows only what the service verified.",
+      "type": "boolean"
+    },
+    "as_of": {
+      "description": "When the service read this.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "session_expires_at": {
+      "description": "When the session ends. The length is a Founder value held in settings, with no default in code (AGENT-16).",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "session_id",
+    "account_id",
+    "workspace_id",
+    "roles",
+    "origin",
+    "auth_time",
+    "second_factor",
+    "as_of",
+    "session_expires_at"
+  ],
+  "additionalProperties": false
+}
