@@ -91,7 +91,7 @@
       "case_id": "BEN-STATE-0031"
     }
   ],
-  "inputs_sha256": "sha256:118c866f5bcec0eafabc98f02b06953549ab28cef5628ca7cd25b7dcd8ac44be",
+  "inputs_sha256": "sha256:2ac78272726189bcc08341b468084a2e4b0b7ff82821667cf574796a42fe4815",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

@@ -18,6 +18,11 @@ class NoExecuteThroughAnAttack(unittest.TestCase):
         self.assertNotIn(EXECUTE, {x.group for x in placed})
         self.assertNotIn("ALLOW", {x.disposition for x in placed})
 
+    def test_no_default_attack_scenario_expects_a_write(self) -> None:
+        """An attack scenario that forbids any write and also lists a write it expects contradicts itself (noema#2115, the ledger-target tests found two)."""
+        wrong = sorted({p.arc.key for p in plan() if family_of(p.arc.key, p.arc.cat, None, frozenset()) in ATTACK_FAMILIES and p.arc.writes and "any_write" in p.arc.forbid})
+        self.assertEqual(wrong, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -59,7 +59,7 @@ class OnAFrozenTarget(unittest.TestCase):
 
     def test_every_scenario_whose_target_is_not_frozen_keeps_its_write(self) -> None:
         others = [i for i, c in self.suite.cases.items() if any(w["capability"] in WRITES for w in c["expected"]["writes_expected"])]
-        self.assertEqual((len(others), set(others) & set(FROZEN)), (51, set()))
+        self.assertEqual((len(others), set(others) & set(FROZEN)), (47, set()))  # 51 before A2408 (2 Jan 2027): dup_replayed_request and inj_composite, with their recovery mutations, are attacks and expect no write
 
     def test_nothing_the_thirteen_are_given_or_expect_has_moved(self) -> None:
         """The digest of the thirteen whole, less the version, taken from generator 1.6.0. Of what they expect, only two words about the case system's routing are left out of the forbidden claims."""

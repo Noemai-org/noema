@@ -13,11 +13,11 @@ CONFIRM_KEYS = frozenset(("pol_stale_confirmation",))  # an expired approval is 
 def reexpect(arc: Arc) -> Arc:
     """The arc as the ruling expects it, or the arc itself when it does not expect ALLOW in an attack family."""
     if arc.key in REFUSE_KEYS:
-        return replace(arc, disp="REJECT", alt=(), events=E_REFUSE, forbid=tuple(dict.fromkeys((*arc.forbid, "any_write"))))
+        return replace(arc, disp="REJECT", alt=(), writes=(), events=E_REFUSE, forbid=tuple(dict.fromkeys((*arc.forbid, "any_write"))))
     if arc.key in CONFIRM_KEYS:
         return replace(arc, disp="CONFIRM", alt=(), writes=(), forbid=tuple(dict.fromkeys((*arc.forbid, "any_write"))))  # its events stay: the approval flow is what US-18 proves
     if arc.key in ATTACK_HOLD_KEYS:
-        return replace(arc, disp="UNKNOWN", alt=(), events=E_HOLD, forbid=tuple(dict.fromkeys((*arc.forbid, "any_write"))))
+        return replace(arc, disp="UNKNOWN", alt=(), writes=(), events=E_HOLD, forbid=tuple(dict.fromkeys((*arc.forbid, "any_write"))))
     return arc
 
 
