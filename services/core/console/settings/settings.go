@@ -84,6 +84,11 @@ const (
 	// EnvHoldPageSize is how many open holds one page of the operator's list holds (UI-08, R20 of 2 Jan 2027 and the Founder's configuration decision of the same day): the enterprise's value, with no default (AGENT-16). It is
 	// optional as a whole, as EnvHeldReasonMax is: without it the console serves no list of holds; with it, it must be a whole positive number (the parse limit is the setting's own, not a policy value).
 	EnvHoldPageSize = "NOEMA_CONSOLE_HOLD_PAGE_SIZE"
+	// The rest of the list of open holds (R27 of 2 Jan 2027): the largest page a request may ask for (a larger one is refused, never clamped), how long a cursor lives, and the file holding the key that seals the
+	// cursors. With the page size they are given together or none, and none has a default.
+	EnvHoldPageMax          = "NOEMA_CONSOLE_HOLD_PAGE_MAX"
+	EnvHoldCursorTTLSeconds = "NOEMA_CONSOLE_HOLD_CURSOR_TTL_SECONDS"
+	EnvHoldCursorKeyFile    = "NOEMA_CONSOLE_HOLD_CURSOR_KEY_FILE"
 
 	EnvPackDir              = "NOEMA_CONSOLE_PACK_DIR"
 	EnvPackManifest         = "NOEMA_CONSOLE_PACK_MANIFEST"
@@ -156,6 +161,9 @@ type Settings struct {
 	FreshAllowedAMR, FreshPossessionAMR                    []string
 	HeldReasonMax                                          int // 0 when the control on a held action is off
 	HoldPageSize                                           int // 0 when the list of open holds is off
+	HoldPageMax                                            int
+	HoldCursorTTL                                          time.Duration
+	HoldCursorKeyFile                                      string
 }
 
 var (
@@ -295,8 +303,20 @@ func Load(get func(string) string) (Settings, error) {
 	if l.get(EnvHeldReasonMax) != "" {
 		s.HeldReasonMax = l.whole(EnvHeldReasonMax, 999999)
 	}
-	if l.get(EnvHoldPageSize) != "" {
-		s.HoldPageSize = l.whole(EnvHoldPageSize, 999999)
+	if given := []string{l.get(EnvHoldPageSize), l.get(EnvHoldPageMax), l.get(EnvHoldCursorTTLSeconds), l.get(EnvHoldCursorKeyFile)}; slices.ContainsFunc(given, func(v string) bool { return v != "" }) {
+		for i, name := range []string{EnvHoldPageSize, EnvHoldPageMax, EnvHoldCursorTTLSeconds, EnvHoldCursorKeyFile} {
+			if given[i] == "" {
+				l.bad(name, "is required when any setting of the list of holds is given: the list has no default")
+			}
+		}
+		if slices.Contains(given, "") == false {
+			s.HoldPageSize, s.HoldPageMax = l.whole(EnvHoldPageSize, 999999), l.whole(EnvHoldPageMax, 999999)
+			s.HoldCursorTTL = l.seconds(EnvHoldCursorTTLSeconds)
+			s.HoldCursorKeyFile = given[3]
+			if s.HoldPageMax < s.HoldPageSize {
+				l.bad(EnvHoldPageMax, "must not be below the page size")
+			}
+		}
 	}
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 

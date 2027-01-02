@@ -42,7 +42,7 @@ class ConsoleHoldListV1(ContractModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: ConsoleHoldListV1SchemaVersion
     holds: list[ConsoleHoldListV1HoldSummary]
-    next_cursor: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_-]{1,256}\\Z')] | None
+    next_cursor: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_.-]{1,512}\\Z')] | None
 
 
 ConsoleHoldListV1HoldSummary.model_rebuild()

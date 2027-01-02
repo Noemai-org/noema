@@ -67,7 +67,7 @@ func unknownHold() web.HeldFacts {
 
 func heldRig(t *testing.T, f *fakeHeld, max int, extra ...func(*web.Config)) (*rig, *fakeOps) {
 	t.Helper()
-	ac, ops := &fakeAC{}, newOps()
+	ops := newOps()
 	ops.held = opsclient.HeldAnswer{Decided: true, Decision: "REFUSE", DecidedAt: t0}
 	r := newRigWith(t, rigOpts{actions: true, ops: ops, reads: newReads(), mutate: func(c *web.Config) {
 		heldRigConfig(t, c, f)

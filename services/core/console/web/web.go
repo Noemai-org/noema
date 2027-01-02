@@ -109,6 +109,11 @@ type Config struct {
 	// The operator's list of open holds (UI-08, R20 of 2 Jan 2027): HoldList reads one page and HoldPageSize is the enterprise's own page size, with no default (AGENT-16). Given together: without both the route is the one 404.
 	HoldList     HoldLister
 	HoldPageSize int
+	// HoldPageMax is the largest page a request may ask for (a larger one is refused, never clamped); HoldCursorKey seals the cursors (at least 32 bytes, read from a secret file); HoldCursorTTL is how long a cursor
+	// lives. All four and HoldList are given together or none, each a value of the enterprise's with no default (AGENT-16, R27 of 2 Jan 2027).
+	HoldPageMax   int
+	HoldCursorKey []byte
+	HoldCursorTTL time.Duration
 }
 
 const (
@@ -155,6 +160,9 @@ func New(c Config) (http.Handler, error) {
 		return nil, errors.New("web: the actions, the ops client, the settings source and the history bound are all given or none")
 	}
 	if err := heldConfigOK(c); err != nil {
+		return nil, err
+	}
+	if err := holdListConfigOK(c); err != nil {
 		return nil, err
 	}
 	if (c.Analytics == nil) != (c.Definitions == nil) {
