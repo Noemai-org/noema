@@ -53,6 +53,7 @@ from .progress import Progress
 from .publication import found_in
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
+from . import swarm_run
 from .support import CONVERSATION_ROLE
 from .waiting_handoffs import opened, waits_for_a_person, write_begun
 from .trigger import TriggerTimeout, await_event
@@ -957,7 +958,7 @@ def _write(path: Path, doc: Json) -> None:
 
 
 def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
-              only: set[str] | None = None, progress: Progress | None = None) -> Json:
+              only: set[str] | None = None, progress: Progress | None = None, swarm_cases: list[Json] | None = None) -> Json:
     cases = [lc for lc in suite.cases if only is None or lc.case["case_id"] in only]
     cases.sort(key=lambda lc: any(e["event"].startswith(f"{TRIGGER_EVENT}:") for e in lc.case["events_timeline"]))  # a publication is for good, so the cases that make one come last; the others keep their order
     unmet = preflight(env)
@@ -971,6 +972,8 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
                 progress.end(lc.case["case_id"], result["status"])
             _write(out / "results" / f"{lc.case['case_id']}.json", result)
             results.append(result)
+    if swarm_cases and not unmet:  # BEN-35 (R15): several principals' sessions in one case, after the single-principal cases
+        swarm_run.write_results(out, swarm_run.run_swarm_cases(env, swarm_cases))
     if env.governed_writes:
         _write(out / "exposure.json", {r["case_id"]: _exposure_at_run_end(env, r["case_id"]) for r in results})
     _write(out / "reconstructions.json", dict(sorted(env.reconstructions.items())))  # the initial phase of each completed case, for the G1 package (A444); stamped later by package_artifacts

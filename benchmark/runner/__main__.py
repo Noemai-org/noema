@@ -40,6 +40,7 @@ from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
 from . import custodian
+from . import swarm_run
 from .run import run_suite
 from .waiting_handoffs import OPENED_BY
 from .suite import SuiteError, load_suite
@@ -148,6 +149,7 @@ def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--variant-tenant", action="append", default=[], metavar="NAME=TENANT", help="the tenant that plays a variant of a three-tenant case (revocable_no_envelope, envelope_full, finality_undeclared; A1343), repeatable")
     p.add_argument("--provider", action="append", default=[], help="a model provider used in this run (repeatable)")
     p.add_argument("--only", action="append", help="run only this case id (repeatable)")
+    p.add_argument("--swarm-cases", type=Path, help="the swarm cases written by `python -m benchmark.generator.swarm_cases` (BEN-35); run after the suite's cases, results in swarm-results.json")
     p.add_argument("--only-file", type=Path, help="run only the case ids in this file, one per line (BEN-29)")
     p.add_argument("--standin-url", help="the Noema-side stand-in for the Tushe-held data (bench_net); with the bench credential it provides the fixture loader. Evidence from such a run is labelled stand-in")
     p.add_argument("--standin-tenant-url", action="append", default=[], metavar="TENANT=URL", help="the stand-in of one more tenant, where that tenant's fixture is loaded (A1402), repeatable; a tenant not named here is loaded into --standin-url")
@@ -340,7 +342,7 @@ def _run(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     try:
         with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
             summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
-                                only=selected, progress=progress)
+                                only=selected, progress=progress, swarm_cases=swarm_run.load(args.swarm_cases) if args.swarm_cases else None)
     except Exception as error:
         if not args.cases_dir:
             raise

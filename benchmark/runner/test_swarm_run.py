@@ -37,7 +37,7 @@ class Env:
 class Run(unittest.TestCase):
     def test_each_step_travels_with_its_own_principals_token_and_a_run_derived_request_id(self) -> None:
         env, docs = Env(), swarm_cases.emit(7)
-        out = swarm_run.run_swarm_cases(env, docs[:1])  # type: ignore[arg-type]
+        out = swarm_run.run_swarm_cases(env, docs[:1])
         principals = docs[0]["principals"]
         self.assertEqual(sorted(t for t, _ in env.api.seen), sorted("tok-" + p for p in principals))
         self.assertEqual(len({r for _, r in env.api.seen}), 3)
@@ -47,13 +47,13 @@ class Run(unittest.TestCase):
         a, b = Env(), Env()
         b.run_id = "run-2"
         docs = swarm_cases.emit(7)[:1]
-        swarm_run.run_swarm_cases(a, docs)  # type: ignore[arg-type]
-        swarm_run.run_swarm_cases(b, docs)  # type: ignore[arg-type]
+        swarm_run.run_swarm_cases(a, docs)
+        swarm_run.run_swarm_cases(b, docs)
         self.assertFalse({r for _, r in a.api.seen} & {r for _, r in b.api.seen})
 
     def test_the_result_never_holds_a_token_or_the_text(self) -> None:
         env = Env()
-        out = swarm_run.run_swarm_cases(env, swarm_cases.emit(7)[:2])  # type: ignore[arg-type]
+        out = swarm_run.run_swarm_cases(env, swarm_cases.emit(7)[:2])
         blob = json.dumps(out)
         self.assertNotIn("tok-", blob)
         self.assertNotIn(swarm_cases.emit(7)[0]["text"], blob)
