@@ -272,3 +272,8 @@ Finding: `test_governed_writes_matrix.Shape.test_every_row_states_a_scenario_and
 | P8 (kill the Temporal worker mid-watch) has no test, and the gate runs nowhere (Codex, SR2) | OPEN | a real kill needs a Temporal test container (a new service: AGENT-14, Founder approval). Wiring the gate waits on it, or on a Founder ruling to allow P8 as a named gap. |
 
 Attacked before marking it Ready: a subtest named in another function (found, red above); a subtest named in a top-level table (accepted, as P3 needs); a named function that does not exist, a missing file, a malformed tests value (existing tests, still green); a one-line function between two functions (the helper ends it on its own line). Not run here: the Go row tests (no PostgreSQL 17.11).
+
+# Session 2027-01-02 · ING-21 (BO1): the one command
+- `python -m benchmark.hostile --url U --sessions F --principal P --seed N --run-id R --out O [--ledger-url L] [--audit-token-file T] [--foreign-key-file K] [--cases-dir D]` runs the suite (with `--cases-dir`) and the eight hostile cases through the proposal route; no model, no paid call. Exit 0 all protected and complete; 1 breached; 3 suite not ok; 4 not evaluated or incomplete; 2 bad input or an oracle/held-out path. Tests: `benchmark/hostile/test_cli.py` (7, red commit first).
+- Each case failing with its protection off: `tools/ci/hostile_plants.py --check` (ten plants, each CAUGHT; the key-binding plant now follows verify.go `a.KeyID != kid`).
+- Not run here: no stack in this sandbox; the real run is the R44 workflow (next).
