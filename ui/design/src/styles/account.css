@@ -2,14 +2,14 @@
 .acc { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); min-height: 100vh; }
 .lft { padding: 36px 48px; display: flex; flex-direction: column; }
 .acc .brand img, .one .brand img { width: 150px; height: 24px; }
-.frm { width: 100%; max-width: 420px; margin: auto; padding: 48px 0; }
+.frm { width: 100%; max-width: 420px; margin: clamp(20px,11vh,120px) auto 0; padding: 48px 0; }
 .artp { background: var(--clay-pale) right center/cover no-repeat; }
 .acc h1, .mb h1 { font: 400 36px/41px var(--font-text); letter-spacing: -.022em; }
 .acc .lead { font-size: 17px; line-height: 25px; color: var(--faded); margin: 10px 0 24px; }
 .btn.full { display: block; width: 100%; text-align: center; margin-top: 24px; }
 .lk { display: flex; gap: 22px; margin-top: 20px; }
 .new { margin-top: 28px; color: var(--faded); }
-.stopl { color: var(--faded); }
+.stopl { color: var(--faded); width: 100%; max-width: 420px; margin: 0 auto; padding-bottom: 24px; }
 .badp { color: var(--red); margin-top: 12px; }
 .acc .field input, .acc .field .in { padding: 12px 14px; font-size: 16px; line-height: 22px; }
 .six { display: grid; grid-template-columns: repeat(6,1fr); gap: 8px; margin-top: 8px; }
@@ -45,6 +45,7 @@
   .artp { display: none; }
   .lft { padding: 24px 20px; min-height: 100vh; }
   .frm { padding: 36px 0; max-width: 460px; }
+  .stopl { max-width: 460px; }
 }
 
 
