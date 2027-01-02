@@ -119,10 +119,20 @@ def main(argv: list[str]) -> int:
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--marked", action="store_true")
     mode.add_argument("--list", action="store_true")
+    mode.add_argument("--apply", metavar="NAME", help="write ONE named plant into the checkout and leave it there (the live hostile run builds its stack from it, R44)")
     args = ap.parse_args(argv)
     if args.list:
         for p in PLANTS:
             print(p.name, p.path, p.test)
+        return 0
+    if args.apply is not None:
+        plant = BY_NAME.get(args.apply)
+        if plant is None:
+            print(f"--apply: no plant is named {args.apply!r}; the names are {sorted(BY_NAME)}", file=sys.stderr)
+            return 2
+        path = CORE / plant.path
+        path.write_text(apply(path.read_text(encoding="utf-8"), plant), encoding="utf-8")
+        print(f"plant {plant.name} written to {plant.path}")
         return 0
     if args.check:
         return check()
