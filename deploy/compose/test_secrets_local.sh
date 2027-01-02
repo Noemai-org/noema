@@ -27,6 +27,25 @@ cp "$here/secrets_local.sh" "$here/tls_local.sh" "$work/"
 ( cd "$work" && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null && cp secrets/emitter_logins/ten_aa__core-edge first && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null )
 cmp -s "$work/first" "$work/secrets/emitter_logins/ten_aa__core-edge" || fail "a second run changed an existing secret"
 [ "$(cat "$work"/secrets/emitter_logins/* | sort -u | wc -l)" = "2" ] || fail "two logins share a secret"
+# SEC-15 (DEBT-13): every tenant login and power login has its own secret, power_logins/<group>__<tenant>: six groups for each tenant, all different from each other, from the emitter logins'
+# secrets and from every other secret file, never the retired shared tenant password, and kept on a second run.
+[ "$(ls "$work/secrets/power_logins" | wc -l)" = "12" ] || fail "power_logins: want 12 files (six groups, two tenants), got $(ls "$work/secrets/power_logins" 2>&1 | wc -l)"
+for t in ten_aa ten_bb; do for g in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+  [ -s "$work/secrets/power_logins/${g}__${t}" ] || fail "power_logins/${g}__${t} was not made"
+done; done
+[ "$(cat "$work"/secrets/power_logins/* "$work"/secrets/emitter_logins/* "$work"/secrets/noema_core_password "$work"/secrets/temporal_password "$work"/secrets/noema_migrator_password "$work"/secrets/noema_verify_password "$work"/secrets/evidence_verify_password | sort -u | wc -l)" = "19" ] || fail "a power login shares a secret with another login"
+[ ! -e "$work/secrets/noema_tenant_login_password" ] || fail "the retired shared tenant-login password was made again"
+for f in "$work"/secrets/power_logins/*; do
+  printf '%s' "$(cat "$f")" | grep -Eq '^[0-9a-f]{48}$' || fail "$f is not 48 hexadecimal characters (a DSN would need quoting otherwise)"
+  [ "$(stat -c %a "$f")" = "644" ] || fail "$f is not mode 644 (postgres reads it as its own user, as it does the emitter files)"
+done
+cp "$work/secrets/power_logins/trust_rw__ten_aa" "$work/power.first"
+( cd "$work" && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null )
+cmp -s "$work/power.first" "$work/secrets/power_logins/trust_rw__ten_aa" || fail "a second run changed an existing power login secret"
+( cd "$work" && NOEMA_TENANTS="ten_aa ten_bb ten_cc" sh secrets_local.sh >/dev/null )
+cmp -s "$work/power.first" "$work/secrets/power_logins/trust_rw__ten_aa" || fail "adding a tenant changed an existing power login secret"
+[ -s "$work/secrets/power_logins/record_read__ten_cc" ] || fail "a tenant added later got no power login secret"
+rm -rf "$work/secrets/power_logins/"*__ten_cc "$work/secrets/emitter_logins/ten_cc__core-edge"
 # Trust's two Ed25519 signing seeds (SEC-09, SEC-20) are made, distinct, and kept on a second run.
 for f in grant_signing_seed_a grant_signing_seed_b; do
   [ -s "$work/secrets/$f" ] || fail "secrets/$f was not made"
@@ -97,7 +116,7 @@ pw_work="$(mktemp -d)"; cp "$here/secrets_local.sh" "$here/tls_local.sh" "$pw_wo
 [ -d "$pw_work/secrets/policy_publisher_logins" ] && [ -z "$(ls "$pw_work/secrets/policy_publisher_logins")" ] || fail "publisher: files were made without NOEMA_POLICY_PUBLISHER, or the folder is missing"
 ( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null ) || fail "publisher: the script failed with the setting"
 [ "$(ls "$pw_work/secrets/policy_publisher_logins" | tr '\n' ' ')" = "ten_aa ten_bb " ] || fail "publisher: one secret per tenant was not made"
-[ "$(cat "$pw_work"/secrets/policy_publisher_logins/ten_aa "$pw_work"/secrets/policy_publisher_logins/ten_bb "$pw_work"/secrets/noema_tenant_login_password | sort -u | wc -l)" = "3" ] || fail "publisher: two of its secrets, or one and the tenant password, are equal"
+[ "$(cat "$pw_work"/secrets/policy_publisher_logins/ten_aa "$pw_work"/secrets/policy_publisher_logins/ten_bb "$pw_work"/secrets/power_logins/trust_rw__ten_aa | sort -u | wc -l)" = "3" ] || fail "publisher: two of its secrets, or one and the tenant password, are equal"
 first="$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")"
 ( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null )
 [ "$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")" = "$first" ] || fail "publisher: an existing secret was replaced"

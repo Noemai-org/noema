@@ -1,0 +1,7 @@
+# Session 2026-12-28 · ING-17 (decision envelope) · IO: SR's conditions on noema#1859
+
+## Session summary
+- Merged `claude/ing-01-contracts` (#1860, its head moved: the nonce test and `main`); no conflicts. `go vet ./trust/decide` and `go test ./trust/decide` pass.
+- A1737 (SR's condition 4): red `cac086b68` re-run locally in a clean detached worktree (Go 1.24.13): `go test ./trust/decide` fails in `TestAMalformedEnvelopeIsRefusedNeverHashed` at `envelope_form_test.go:58`, for example `an envelope with an empty limit read gives ("sha256:3be7…", <nil>), want ErrEnvelopeIncomplete` (and 26 more malformed forms). Not observed in CI: queue (A770).
+- SR's condition 3 (finding 2 of SR2, partly fixed): NOT fixed here, needs a ruling. `EnvelopeHash`/`InputHash` tie the authority's tenant and deployment to the envelope's and the envelope's `evaluated_at` to the input's clock. The envelope's `pack_version` and `policy_version` are semantic versions (`1.0.0`), but `DecisionInput.PackVersion` and `PolicyVersions[].Version` carry the `id@version` form the grants and the recorder use (`fin.pack@1.0.0`, `fin.pol` `3.1`); no ID says how one maps to the other, and a comparison written now would invent the mapping. `DecisionInput` has no tenant at all, so the tenant cannot be compared without a new field (a hash-form change). The check and its test are owed with the envelope builder, once the mapping is ruled (Architect). Until then nothing in production calls `Envelope` (a nil envelope keeps the v1 hash form).
+- Debt entries: none. Conflicts raised: none new.
