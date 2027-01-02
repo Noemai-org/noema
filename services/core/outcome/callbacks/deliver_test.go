@@ -49,17 +49,17 @@ func (p *fakePoster) Post(ctx context.Context, body []byte) (int, error) {
 	return f(ctx)
 }
 
-type fakeLedger struct {
+type fakeSent struct {
 	mu   sync.Mutex
 	done map[string]bool
 }
 
-func (l *fakeLedger) Delivered(_ context.Context, id string) (bool, error) {
+func (l *fakeSent) WasSent(_ context.Context, id string) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.done[id], nil
 }
-func (l *fakeLedger) MarkDelivered(_ context.Context, id string) error {
+func (l *fakeSent) MarkSent(_ context.Context, id string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.done[id] = true
@@ -76,9 +76,9 @@ func fact(kind callbacks.Kind, rec string) callbacks.Fact {
 	return f
 }
 
-func newDeliverer(t *testing.T, rec fakeRecord, p *fakePoster, budget int, timeout time.Duration) (*callbacks.Deliverer, *fakeLedger) {
+func newDeliverer(t *testing.T, rec fakeRecord, p *fakePoster, budget int, timeout time.Duration) (*callbacks.Deliverer, *fakeSent) {
 	t.Helper()
-	l := &fakeLedger{done: map[string]bool{}}
+	l := &fakeSent{done: map[string]bool{}}
 	d, err := callbacks.New(callbacks.Config{RetryBudget: budget, Timeout: timeout}, rec, fakeSigner{}, p, l)
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestTheSummaryIsATemplateAndNeverCarriesReasonText(t *testing.T) {
 			t.Errorf("%s: the summary names the reason word %q", k, s)
 		}
 	}
-	if _, err := callbacks.Summary(callbacks.KindHeld, "the customer asked us to wait, account 1234567890"); err == nil {
+	if _, err := callbacks.Summary(callbacks.KindHeld, "a person asked us to wait, account 1234567890"); err == nil {
 		t.Error("a reason outside the list was accepted")
 	}
 	if _, err := callbacks.Summary("action.paused", ""); err == nil {
@@ -218,8 +218,18 @@ func TestTheSummaryIsATemplateAndNeverCarriesReasonText(t *testing.T) {
 // AGENT-16: no default. A budget or a timeout that is not positive is refused at construction.
 func TestNoDefaultsForTheBudgetOrTheTimeout(t *testing.T) {
 	for _, c := range []callbacks.Config{{}, {RetryBudget: 3}, {Timeout: time.Second}, {RetryBudget: -1, Timeout: time.Second}} {
-		if _, err := callbacks.New(c, fakeRecord{}, fakeSigner{}, &fakePoster{}, &fakeLedger{done: map[string]bool{}}); err == nil {
+		if _, err := callbacks.New(c, fakeRecord{}, fakeSigner{}, &fakePoster{}, &fakeSent{done: map[string]bool{}}); err == nil {
 			t.Errorf("config %+v accepted", c)
 		}
+	}
+}
+
+// 429 is the receiver asking for time, not a refusal: it is tried again with the same event.
+func TestATooManyRequestsAnswerIsRetried(t *testing.T) {
+	p := &fakePoster{script: []func(context.Context) (int, error){func(context.Context) (int, error) { return 429, nil }}}
+	d, _ := newDeliverer(t, fakeRecord{have: map[string]bool{"recev_HELD001": true}}, p, 2, time.Second)
+	res, err := d.Deliver(context.Background(), fact(callbacks.KindHeld, "recev_HELD001"))
+	if err != nil || !res.Delivered || res.Attempts != 2 {
+		t.Fatalf("result %+v, err %v; want delivered on the second attempt", res, err)
 	}
 }
