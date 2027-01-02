@@ -171,8 +171,12 @@ func (a *Authority) token(w http.ResponseWriter, r *http.Request) {
 	}
 	now := a.Now()
 	c, ok := a.client(r, now)
+	if !ok {
+		refuse(w, "invalid_grant")
+		return
+	}
 	jkt, okKey := a.key(r, "/token", now)
-	if !ok || !okKey || r.PostForm.Get("grant_type") != "authorization_code" || a.Issue == nil {
+	if !okKey || r.PostForm.Get("grant_type") != "authorization_code" || a.Issue == nil {
 		refuse(w, "invalid_grant")
 		return
 	}
