@@ -60,10 +60,12 @@ const (
 var now2 = time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
 
 type world2 struct {
-	docs map[string]string
-	ent  *ecdsa.PrivateKey
-	jkt  string
-	tok  string
+	at    time.Time
+	calls map[string]int
+	docs  map[string]string
+	ent   *ecdsa.PrivateKey
+	jkt   string
+	tok   string
 }
 
 func newWorld2(t *testing.T) *world2 {
@@ -73,32 +75,36 @@ func newWorld2(t *testing.T) *world2 {
 	pub := jwk(&ent.PublicKey)
 	pub["kid"] = "e1"
 	keys, _ := json.Marshal(map[string]any{"keys": []any{pub}})
-	w := &world2{ent: ent, jkt: jkt, docs: map[string]string{
+	w := &world2{at: now2, calls: map[string]int{}, ent: ent, jkt: jkt, docs: map[string]string{
 		"https://example.test/.well-known/poppy.json":               `{"protocol_version":"1.0","organization":{"name":"Example","domain":"example.test"},"auth":{"issuer":"` + iss + `"},"apis":[{"type":"openapi"}]}`,
 		"https://example.test/.well-known/oauth-protected-resource": `{"resource":"https://example.test","authorization_servers":["` + iss + `"]}`,
 		iss + "/.well-known/oauth-authorization-server":             `{"issuer":"` + iss + `","protected_resources":["https://example.test"],"grant_types_supported":["refresh_token"],"revocation_endpoint":"` + iss + `/revoke","pushed_authorization_request_endpoint":"` + iss + `/par"}`,
 		iss + "/jwks.json": string(keys),
 	}}
-	w.tok = sign(t, ent, map[string]any{"iss": iss, "aud": "https://example.test", "sub": "subject-1", "client_id": client, "scope": "orders:read", "exp": now2.Add(10 * time.Minute).Unix(), "jti": "t1", "cnf": map[string]any{"jkt": jkt}})
+	w.tok = sign(t, ent, map[string]any{"iss": iss, "aud": "https://example.test", "sub": "subject-1", "client_id": client, "scope": "orders:read", "exp": now2.Add(10 * time.Minute).Unix(), "iat": now2.Unix(), "jti": "t1", "cnf": map[string]any{"jkt": jkt}})
 	return w
 }
+
+func (w *world2) clock() time.Time { return w.at }
 
 func (w *world2) mode2() *server.Mode2 {
 	return &server.Mode2{
 		Fetch: func(_ context.Context, url string) ([]byte, error) {
+			w.calls[url]++
 			if d, ok := w.docs[url]; ok {
 				return []byte(d), nil
 			}
 			return nil, errors.New("not found")
 		},
 		KeysURL: func(issuer string) string { return issuer + "/jwks.json" },
-		Skew:    30 * time.Second, Now: func() time.Time { return now2 },
+		Domain:  host, KeyTTL: 300 * time.Second, KeyRefresh: 60 * time.Second,
+		Skew: 30 * time.Second, Now: w.clock,
 	}
 }
 
 func TestAnEnterpriseTokenIsAdmittedAfterEveryDocumentChecks(t *testing.T) {
 	w := newWorld2(t)
-	got, err := w.mode2().Admit(context.Background(), host, w.tok, client, w.jkt)
+	got, err := w.mode2().Admit(context.Background(), w.tok, client, w.jkt)
 	if err != nil || got.Subject != "subject-1" || len(got.Scopes) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -127,6 +133,22 @@ func TestEachFailedCheckRefusesAndTheSubjectIsNeverReturned(t *testing.T) {
 			return w.tok, "https://other.example/agent.json", w.jkt
 		},
 		"the token is not a token": func(w *world2, _ *server.Mode2) (string, string, string) { return "abc", client, w.jkt },
+		"the token has no jti": func(w *world2, _ *server.Mode2) (string, string, string) {
+			return w.claims(t, func(c map[string]any) { delete(c, "jti") }), client, w.jkt
+		},
+		"the token has no iat": func(w *world2, _ *server.Mode2) (string, string, string) {
+			return w.claims(t, func(c map[string]any) { delete(c, "iat") }), client, w.jkt
+		},
+		"the token was issued in the future": func(w *world2, _ *server.Mode2) (string, string, string) {
+			return w.claims(t, func(c map[string]any) { c["iat"] = now2.Add(time.Hour).Unix() }), client, w.jkt
+		},
+		"the token has no scope": func(w *world2, _ *server.Mode2) (string, string, string) {
+			return w.claims(t, func(c map[string]any) { delete(c, "scope") }), client, w.jkt
+		},
+		"the issuer is on another domain": func(w *world2, _ *server.Mode2) (string, string, string) {
+			w.docs["https://example.test/.well-known/poppy.json"] = strings.Replace(w.docs["https://example.test/.well-known/poppy.json"], iss, "https://auth.evil.test", 1)
+			return w.tok, client, w.jkt
+		},
 		"no skew is configured": func(w *world2, m *server.Mode2) (string, string, string) {
 			m.Skew = 0
 			return w.tok, client, w.jkt
@@ -135,7 +157,7 @@ func TestEachFailedCheckRefusesAndTheSubjectIsNeverReturned(t *testing.T) {
 		w := newWorld2(t)
 		m := w.mode2()
 		tok, c, jkt := mutate(w, m)
-		if got, err := m.Admit(context.Background(), host, tok, c, jkt); err == nil || got.Subject != "" {
+		if got, err := m.Admit(context.Background(), tok, c, jkt); err == nil || got.Subject != "" {
 			t.Errorf("%s: admitted %+v", name, got)
 		}
 	}
@@ -147,4 +169,77 @@ func TestIncompleteMode2IsRefusedAtStart(t *testing.T) {
 			t.Errorf("%s: valid", name)
 		}
 	}
+}
+
+// claims signs a token like the good one, after mutate.
+func (w *world2) claims(t *testing.T, mutate func(map[string]any)) string {
+	c := map[string]any{"iss": iss, "aud": "https://example.test", "sub": "subject-1", "client_id": client, "scope": "orders:read", "exp": now2.Add(10 * time.Minute).Unix(), "iat": now2.Unix(), "jti": "t2",
+		"cnf": map[string]any{"jkt": w.jkt}}
+	mutate(c)
+	return sign(t, w.ent, c)
+}
+
+// R48: the tenant's configured domain binds, whatever the discovery file says.
+func TestTheTenantsConfiguredDomainBindsTheAdmission(t *testing.T) {
+	w := newWorld2(t)
+	m := w.mode2()
+	m.Domain = "other.test"
+	if got, err := m.Admit(context.Background(), w.tok, client, w.jkt); err == nil || got.Subject != "" {
+		t.Fatalf("a token of another domain was admitted: %+v", got)
+	}
+}
+
+// R48: keys are cached for the configured time; an unknown key id refreshes at most once per the configured interval; a key missing from the set is refused; nothing stale is used past the limit.
+func TestKeysAreCachedRefreshedOnceAndNeverUsedStale(t *testing.T) {
+	w := newWorld2(t)
+	m := w.mode2()
+	keys := iss + "/jwks.json"
+	for i := 0; i < 3; i++ {
+		if _, err := m.Admit(context.Background(), w.tok, client, w.jkt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w.calls[keys] != 1 {
+		t.Fatalf("the key set was fetched %d times inside the cache time", w.calls[keys])
+	}
+	other := ec(t) // a token under a key id the set does not have
+	h, _ := json.Marshal(map[string]any{"alg": "ES256", "kid": "e2", "typ": "at+jwt"})
+	unknown := resign(t, other, h, w.tok)
+	for i := 0; i < 3; i++ {
+		if _, err := m.Admit(context.Background(), unknown, client, w.jkt); err == nil {
+			t.Fatal("a token under an unknown key id was admitted")
+		}
+	}
+	if w.calls[keys] != 1 {
+		t.Fatalf("an unknown key id refetched inside the refresh interval (%d fetches)", w.calls[keys])
+	}
+	w.at = now2.Add(61 * time.Second)
+	if _, err := m.Admit(context.Background(), unknown, client, w.jkt); err == nil || w.calls[keys] != 2 {
+		t.Fatalf("after the interval an unknown key id should refresh once and still refuse (%d fetches, %v)", w.calls[keys], err)
+	}
+	// the server goes down: inside the cache time the cached key still serves, past it nothing does
+	delete(w.docs, keys)
+	w.at = now2.Add(200 * time.Second)
+	fresh := w.claims(t, func(c map[string]any) { c["exp"] = w.at.Add(time.Hour).Unix(); c["iat"] = w.at.Unix() })
+	if _, err := m.Admit(context.Background(), fresh, client, w.jkt); err != nil {
+		t.Fatalf("a cached key inside its time should serve while the server is down: %v", err)
+	}
+	w.at = now2.Add(61*time.Second + 301*time.Second)
+	fresh = w.claims(t, func(c map[string]any) { c["exp"] = w.at.Add(time.Hour).Unix(); c["iat"] = w.at.Unix() })
+	if _, err := m.Admit(context.Background(), fresh, client, w.jkt); err == nil {
+		t.Fatal("a stale key served past its cache time")
+	}
+}
+
+// resign makes a token with header h and the payload of tok, signed by k.
+func resign(t *testing.T, k *ecdsa.PrivateKey, h []byte, tok string) string {
+	t.Helper()
+	parts := strings.Split(tok, ".")
+	in := b64(h) + "." + parts[1]
+	d := sha256.Sum256([]byte(in))
+	r, s, err := ecdsa.Sign(rand.Reader, k, d[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in + "." + b64(append(pad32(r.Bytes()), pad32(s.Bytes())...))
 }
