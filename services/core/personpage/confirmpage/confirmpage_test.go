@@ -347,3 +347,19 @@ func TestTheHandlerNeedsAClock(t *testing.T) {
 		t.Fatal("built with no clock")
 	}
 }
+
+// E5 (SR2 finding on noema#2136): an answer posted from inside a frame is refused and reaches no one, even with the right origin and the right digest.
+func TestE5AnAnswerPostedFromAFrameIsRefused(t *testing.T) {
+	for _, dest := range []string{"iframe", "frame", "embed", "object"} {
+		w := newWorld()
+		r := httptest.NewRequest("POST", origin+path, strings.NewReader(answerForm("CONFIRM", w.view.BindingDigest).Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Sec-Fetch-Dest", dest)
+		rec := httptest.NewRecorder()
+		w.handler(t).ServeHTTP(rec, r)
+		if rec.Code != http.StatusForbidden || len(w.answers) != 0 {
+			t.Errorf("%s: %d, answers %v", dest, rec.Code, w.answers)
+		}
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/personpage/assets"
 	"github.com/Noemai-org/noema/services/core/personpage/connect"
 	"github.com/Noemai-org/noema/services/core/personpage/connection"
 	"github.com/Noemai-org/noema/services/core/personpage/pages"
@@ -223,8 +224,13 @@ func TestMyAgentsPausesTheConnectionAndRecordsIt(t *testing.T) {
 	if ref == nil || !strings.Contains(body, "Pause this agent for me") {
 		t.Fatalf("%s", body)
 	}
-	if rec := j.post("/me/agents/act", url.Values{"ref": {ref[1]}, "action": {"pause"}}); rec.Code != 200 {
+	rec := j.post("/me/agents/act", url.Values{"ref": {ref[1]}, "action": {"pause"}})
+	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	// SR2 on noema#2136: every word on the screen comes from the copy file, never a literal in Go.
+	if done, ok := assets.Copy().Lookup("connect.act.done"); !ok || done == "" || !strings.Contains(rec.Body.String(), done) || strings.Contains(rec.Body.String(), "Done.") {
+		t.Fatalf("the screen's message is not the copy key's text: %q %v", done, rec.Body.String())
 	}
 	cs, _ := j.st.ConnectionsOf(j.ctx(), "rec_1")
 	if len(cs) != 1 || cs[0].State != connection.StatePausedByYou {
