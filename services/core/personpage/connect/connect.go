@@ -327,7 +327,7 @@ func (f *Flow) Begin(ctx context.Context, r Request, now time.Time) (Consent, er
 		if reason == "" {
 			return Consent{}, err
 		}
-		return Consent{}, f.fail(ctx, r.Tenant, r.Subject, r.Invitation, reason, r.Device, now)
+		return Consent{}, f.fail(ctx, r.Tenant, r.Subject, digestOf(r.Invitation), reason, r.Device, now)
 	}
 	o := offered(r.Offer, f.p.Ceilings(r.Tenant))
 	c := Consent{Person: person, Tenant: r.Tenant, Agent: r.Agent, Entry: r.Entry, Offered: o, PolicyVersion: r.PolicyVersion, Binding: bind(r.Agent, person, r.Tenant, o, r.PolicyVersion), Device: r.Device, ShowAgentBeforeApproval: r.Device, subject: r.Subject, At: now}
