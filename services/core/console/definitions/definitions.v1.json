@@ -175,7 +175,7 @@
   {
    "metric_id": "ana.verified_resolution_rate",
    "name": "Verified completion rate",
-   "section": "Resolution",
+   "section": "Completion",
    "definition": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim).",
    "computability": "NOT_COMPUTABLE",
    "numerator": "actions with a required action that ended ACHIEVED",
@@ -184,7 +184,7 @@
   {
    "metric_id": "ana.handoff_rate",
    "name": "Handoff rate",
-   "section": "Resolution",
+   "section": "Completion",
    "definition": "Ended actions with a required action that ended in a verified handoff, over all ended actions with a required action.",
    "computability": "NOT_COMPUTABLE",
    "numerator": "ended actions with a required action whose handoff reached ESCALATED by verified delivery or an operator opening (A1852, A1879)",
@@ -193,7 +193,7 @@
   {
    "metric_id": "ana.refusal_rate",
    "name": "Refusal rate",
-   "section": "Resolution",
+   "section": "Completion",
    "definition": "Ended actions with a required action that Trust refused, over all ended actions with a required action.",
    "computability": "NOT_COMPUTABLE",
    "numerator": "ended actions with a required action with a decision of outcome REJECT",
@@ -202,7 +202,7 @@
   {
    "metric_id": "ana.unknown_rate",
    "name": "Unknown-outcome rate",
-   "section": "Resolution",
+   "section": "Completion",
    "definition": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action.",
    "computability": "NOT_COMPUTABLE",
    "numerator": "ended actions with a required action whose latest verdict is UNKNOWN",
@@ -211,7 +211,7 @@
   {
    "metric_id": "ana.answered_no_action",
    "name": "Questions answered without an action",
-   "section": "Resolution",
+   "section": "Completion",
    "definition": "Requests that were answered and ended without Decurrent acting: no action was granted and no outcome was checked.",
    "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "count of investigations in state COMPLETED with no decision_grant and no outcome_verdict",
@@ -220,7 +220,7 @@
   {
    "metric_id": "ana.handoff_decisions",
    "name": "Handoff decisions (a disposition, not a delivered handoff)",
-   "section": "Resolution",
+   "section": "Completion",
    "definition": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff.",
    "computability": "COMPUTABLE",
    "numerator": "count of distinct correlation_id with a decision_record of outcome ESCALATE in the period",
@@ -301,7 +301,7 @@
   {
    "metric_id": "ana.why_stopped.handoff",
    "name": "Why Decurrent stopped: handoff reasons",
-   "section": "Why Noema stopped",
+   "section": "Why Decurrent stopped",
    "definition": "Reasons on ESCALATE decisions, ranked, in the pack's plain words.",
    "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "count of ESCALATE decisions per reason code, mapped through the pack's reason catalogue meaning",
@@ -310,7 +310,7 @@
   {
    "metric_id": "ana.why_stopped.refusal",
    "name": "Why Decurrent stopped: refusal reasons",
-   "section": "Why Noema stopped",
+   "section": "Why Decurrent stopped",
    "definition": "Reasons on REJECT decisions, ranked, in the pack's plain words.",
    "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "count of REJECT decisions per reason code mapped as above",
@@ -319,7 +319,7 @@
   {
    "metric_id": "ana.why_stopped.clarification",
    "name": "Why Decurrent stopped: clarification reasons",
-   "section": "Why Noema stopped",
+   "section": "Why Decurrent stopped",
    "definition": "Reasons on CLARIFY decisions, ranked, in the pack's plain words.",
    "computability": "COMPUTABLE_WITH_CAVEAT",
    "numerator": "count of CLARIFY decisions per reason code mapped as above",
