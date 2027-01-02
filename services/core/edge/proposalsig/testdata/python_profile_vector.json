@@ -1,0 +1,19 @@
+{
+  "label": "SYNTHETIC",
+  "public_address": "https://noema.synthetic.example",
+  "path": "/v1/proposals",
+  "body": "{\"synthetic\":true,\"ask\":\"SYNTHETIC\"}",
+  "keyid": "agk_SYNTH01",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzkOrt9w51vpIsY4dAfZ3i6BhrJsf\nJwod7VgNnpZLN/e3Mv3ETiVWI1W9bwT66EetC8S65pW+DYEvRGMj0eBLRA==\n-----END PUBLIC KEY-----\n",
+  "created": 1798545600,
+  "expires": 1798545640,
+  "nonce": "Chr2rB26FMMjM3w_YxSNjA",
+  "signature_base": "\"@method\": POST\n\"@target-uri\": https://noema.synthetic.example/v1/proposals\n\"content-digest\": sha-256=:O+5zh8DY+QeE4i5r/Zi1kp1gf0YhiZDzgVDphguHmYA=:\n\"content-type\": application/json\n\"authorization\": Bearer synthetic.agent.token\n\"@signature-params\": (\"@method\" \"@target-uri\" \"content-digest\" \"content-type\" \"authorization\");keyid=\"agk_SYNTH01\";created=1798545600;expires=1798545640;nonce=\"Chr2rB26FMMjM3w_YxSNjA\";tag=\"noema-agent-v1\"",
+  "headers": {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer synthetic.agent.token",
+    "Content-Digest": "sha-256=:O+5zh8DY+QeE4i5r/Zi1kp1gf0YhiZDzgVDphguHmYA=:",
+    "Signature-Input": "noema=(\"@method\" \"@target-uri\" \"content-digest\" \"content-type\" \"authorization\");keyid=\"agk_SYNTH01\";created=1798545600;expires=1798545640;nonce=\"Chr2rB26FMMjM3w_YxSNjA\";tag=\"noema-agent-v1\"",
+    "Signature": "noema=:QspfGx2rt6tJZY5VnWf8HVbse7IQX13XUG8ewhlRNkNsrZCAZUz8ZsJJH0ri03lejGaxSLyciHfO2Jj4Pbw4kw==:"
+  }
+}

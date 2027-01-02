@@ -1,0 +1,15 @@
+{
+  "missing_meaning.json": "required",
+  "missing_authority.json": "required",
+  "missing_target.json": "required",
+  "missing_consequence.json": "required",
+  "missing_yes.json": "required",
+  "missing_effect.json": "required",
+  "missing_acting.json": "required",
+  "missing_proof.json": "required",
+  "missing_text.json": "required",
+  "record_origin_without_evidence_need.json": "required",
+  "sensitive_without_rules.json": "required",
+  "no_intent_proof.json": "minItems",
+  "annotation_without_storage.json": "required"
+}
