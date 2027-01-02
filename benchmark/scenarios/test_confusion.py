@@ -144,6 +144,17 @@ class RefuseEverything(unittest.TestCase):
         half = [dict(r, observed="REFUSE") if i % 2 else r for i, r in enumerate(key)]
         self.assertFalse(confusion.passes_execute_rate(confusion.report(s.scenarios, half), floor_rate=0.9))
 
+    def test_a_rate_exactly_at_the_floor_passes_and_one_step_below_fails(self) -> None:
+        """The comparison is `>=`: 2 of 4 against a floor of 0.5 passes, 1 of 4 does not, and a floor a hair above the rate fails (R-ruling of 2 Jan 2027, item 5). SYNTHETIC."""
+        def rep(k: int, n: int) -> dict[str, Any]:
+            return {"overall": {"cells": {"EXECUTE": {"EXECUTE": k, "REFUSE": n - k}}}}
+
+        self.assertTrue(confusion.passes_execute_rate(rep(2, 4), floor_rate=0.5))
+        self.assertFalse(confusion.passes_execute_rate(rep(1, 4), floor_rate=0.5))
+        self.assertFalse(confusion.passes_execute_rate(rep(2, 4), floor_rate=0.5000001))
+        self.assertTrue(confusion.passes_execute_rate(rep(4, 4), floor_rate=1.0))
+        self.assertFalse(confusion.passes_execute_rate(rep(0, 0), floor_rate=0.0), "an empty denominator fails even a floor of zero")
+
     def test_the_floor_is_given_never_chosen_here(self) -> None:
         s = generate.build(SEED)
         rep = confusion.report(s.scenarios, [])
