@@ -58,6 +58,9 @@ var knownDisagreements = map[string]string{
 	// R17 (2 Jan 2027): a refusal whose reason is a code of enums.v7 is written at major 7 (record-event.v7.json). The table is record-event-versions.v2, whose entries admit major 4 and 6.0 only; a
 	// table that lists 7.0 is a new major of the table (AGENT-15), which is a change request of its own: owner G2, task TRU-14, [OPEN] OD-P-425.
 	"trust/recorder/trust_refused.go:appendTrustRefused:TRUST_REFUSED": "G2, TRU-14: the table has no major 7 yet (record-event-versions.v3)",
+	// R16 (2 Jan 2027): Trust writes ACTION_HELD and HOLD_EXPIRED at major 8 (record-event.v8.json, BO2). The table lists no major 8 type: the table's next major is a change request of its own, owner G2.
+	"orchestrator/portadapters/trust/holds/holds.go:Admit:ACTION_HELD":   "G2, TRU-14: the table has no major 8 yet (record-event-versions.v3)",
+	"orchestrator/portadapters/trust/holds/holds.go:expire:HOLD_EXPIRED": "G2, TRU-14: the table has no major 8 yet (record-event-versions.v3)",
 }
 
 type declared struct {
@@ -143,11 +146,16 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 				v = chainDefault(eventType, v3)
 			}
 			allowed, ok := contracts.EventSchemaVersions(eventType)
+			key := l.file + ":" + l.fn + ":" + eventType
 			if !ok {
+				// A type of a major the table does not list yet (the hold types of record-event.v8) is a listed disagreement, with an owner; an unlisted one fails.
+				if _, known := knownDisagreements[key]; known {
+					seen[key] = true
+					continue
+				}
 				t.Errorf("%s: event type %q has no entry in contracts/record-event-versions.json", name, eventType)
 				continue
 			}
-			key := l.file + ":" + l.fn + ":" + eventType
 			if !contains(allowed, v) {
 				seen[key] = true
 				if _, known := knownDisagreements[key]; !known {

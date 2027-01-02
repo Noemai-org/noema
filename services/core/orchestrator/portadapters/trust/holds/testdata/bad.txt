@@ -1,0 +1,6 @@
+package bad
+
+// SYNTHETIC fixture of the structural test: a non-terminal hold event is appended with no CheckEvent before it.
+func write(a appender, tx tx) {
+	_, _ = a.Append(nil, tx, chain.Event{EventType: "ACTION_HELD"})
+}

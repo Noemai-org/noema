@@ -262,6 +262,34 @@ The second kind named here before, a later step refused before the policy, is re
 - Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
 - Do not touch: the signatures of the three functions without a new read.
 
+# Session 2026-12-31 15:30 WAT · TRU-14 (the hold ceiling)
+
+## Session summary
+- What changed: new package `services/core/trust/hold`: `Limits` (per tenant, per principal, maximum age), `Admit` (refuses with `hold_ceiling_full`, naming the tenant first), `Expired` (void at the maximum age, and a hold dated after now is void). No default in code: a zero or negative limit fails `Validate` with `ErrLimitNotSet` and `Admit` then admits nothing. The Founder-approved values (100, 10, 60 minutes) appear only in the tests, which inject them.
+- Tests (REQ-TRU-010, REQ-STM-001): 8 tests, red first (build failed: no package), green after. Hand mutants run, each fails a test: tenant off-by-one, principal off-by-one, future hold kept, age boundary, unset tenant limit accepted.
+- Not done: the held-event cap (not approved; a one-line proposal is below), the wiring of the ceiling into the hold route (no hold route exists on main), the contract word `hold_ceiling_full` in a reason list (it comes with the enums version for SECURITY_SIGNAL; until then it is a package constant, not a contract word).
+- Proposal, held-event cap (Founder's value, one line): a per-hold cap on the number of events a hold may append before it is void, as a config field `max_events_per_hold` with no default in code; tests inject. I propose no number.
+
+## Pre-work for the next agent
+- Next: SECURITY_SIGNAL in a new enums version; the OPERATOR_STOP hold; wire `hold.Admit` where a hold is created.
+
+## Hold reason word, settled (Founder ruling 12, 31 Dec 2026)
+- The overflow reason is `hold_ceiling_full`. The earlier word held the banned term "queue" and tripped the neutrality guard (INV-14, A1051). The approved numbers (100 per tenant, 10 per principal, 60 minutes) do not change. No `tools/ci` exemption is needed.
+
+# Session 2027-01-01 08:00 WAT · TRU-14 (held-event cap)
+
+## Session summary
+- Built `services/core/trust/hold/eventcap.go`: `EventLimits{MaxEventsPerHold}`, `Validate()` (not positive → `ErrLimitNotSet`), `AdmitEvent(l, held)` (fails closed on an unset cap or a negative count; reason `hold_event_cap_full`). Not wired into any route; no default in code. Test first (`eventcap_test.go`, build failed before the code); 3 hand mutants run, each fails a test: the boundary `>=` made `>`, the validity check `<= 0` made `< 0`, the negative-count guard removed.
+- Proposal for the Founder (one line, a PROPOSAL, not a value in code; the numbers come from your approved ceiling of 100 holds per tenant, and the count of events is my estimate):
+
+| Field | Proposed | Why | What would change it |
+|---|---|---|---|
+| `max_events_per_hold` | 50 | A hold normally carries a handful of events (created, a clarification and its answer, a confirmation request and its answer, a release or an expiry). 50 is about five times that, so no honest hold meets it, and it bounds a repeated-answer flood to 50 × 100 = 5,000 held events per tenant at the approved ceiling. | A benchmark hold that legitimately needs more, or a measured storage cost at 5,000 events per tenant. |
+
+## Pre-work for the next agent
+- The cap is wired nowhere: the route that creates a hold does not exist on `main` yet.
+||||||| 0fc857d85
+
 # Session 2026-12-31 17:00 WAT · TRU-14 (enums.v7: CAPABILITY_NOT_ENABLED and SECURITY_SIGNAL)
 
 ## Session summary
@@ -368,3 +396,43 @@ The second kind named here before, a later step refused before the policy, is re
 
 ## Pre-work for the next agent
 - Exact next step: `hold.Admit` (R16, R20), the operator stop (R21), NO_AUTHORITY_ROUTE (R18), the O9 override (R19).
+
+# Session 2027-01-02 03:00 WAT · TRU-14 (hold.Admit over the Record, R16 and R20; stacked on noema#2140)
+
+## Session summary
+- What changed: `orchestrator/portadapters/trust/holds` (package `holds`): `Admit` writes ACTION_HELD (major 8, actor `end_user:<principal>`, written by `core-trust`) Record-first in the same transaction as the ceiling check, under a per-tenant advisory lock, so simultaneous asks never exceed a ceiling; the counts are read from the Record (R20: an open hold is an ACTION_HELD with no HOLD_RELEASED, HOLD_REFUSED or HOLD_EXPIRED that names it); `ExpireDue` writes HOLD_EXPIRED once per hold; `List` is the operator's page of open holds with a cursor. The ceilings (`trust/hold.Limits`) and the page size are `Config` fields: `New` refuses a missing one, no default exists in code. Migration `0243_record_read_open_holds.sql` (the number a claim; EL reads it): two tenant-bound read functions and two partial indexes, EXECUTE for `record_read` only; `platform/db/record_paths_test.go` lists them.
+- A proposal is held once: the event ID comes from tenant and proposal, so a second ask returns the same hold and writes nothing (O4). A later hold of the same proposal after it closed is therefore a new proposal.
+- Tests (REQ-TRU-010, REQ-STM-001, REQ-AUD-001; INV-03, INV-11, INV-21; EC-E16; real PostgreSQL): `holds/holds_test.go`, `holds/reasons_test.go` (the words are the contract's own). Hand mutants run and caught: no lock (simultaneous test fails), counts forced to zero, expiry always true.
+- For BO2: the ACTION_HELD actor is `end_user:usr_...` and its object_ref is the proposal; HOLD_EXPIRED is written by `core-trust` with actor `core-trust`. IO's release writes HOLD_RELEASED and HOLD_REFUSED with `held_event_id` of the ACTION_HELD; the counts and the list treat any of the three as closing.
+- Not built, with cause: the HTTP route that serves `List` (needs a response contract and a path in the authorization matrix, and a public area is an Architect decision, `edge.publicAreas`); wiring `Admit` into the intake's HOLD outcomes (needs that route's decision for the over-ceiling reason, `hold_ceiling_full`, which is not a core reason code); OPERATOR_STOP scopes (R21), NO_AUTHORITY_ROUTE (R18) and the O9 override on the Trust side (R19): each adds a core reason code or a contract major (enums.v8, decision-record.v6, record-event.v9) or a permission, and none was started.
+
+## Pre-work for the next agent
+- Exact next step: `enums.v8` with NO_AUTHORITY_ROUTE and OPERATOR_STOP, then decision-record.v6, then the O5 guard.
+
+# Session 2027-01-02 04:00 WAT · TRU-14 (held-event cap with terminal-event exemption, refuse at the cap; Founder configuration decision of 2 Jan 2027)
+
+## Session summary
+- Mapped my row ("held-event cap with terminal-event exemption and refuse-at-cap") onto `trust/hold` and `holds.Store`. No value is set or defaulted: `hold.EventLimits.MaxEventsPerHold` stays a config field (`holds.Config.Events`); the decision's table, which I was not given in full, names no number for it, so the field stays unset in code and tests inject a SYNTHETIC 3.
+- `hold.Terminal` (HOLD_RELEASED, HOLD_REFUSED, HOLD_EXPIRED) and `hold.AdmitEventOf`: a terminal event is admitted at and over the cap and with no cap set; any other event is refused at the cap (`hold_event_cap_full`), and for want of a cap. A negative count admits nothing.
+- `holds.Store.CheckEvent(ctx, proposalID, eventType)`: the count is read from the Record (every event whose object is the proposal, ACTION_HELD included); returns `*EventCapFullError` at the cap, `ErrConfig` while the cap is unset, nil for a terminal event. The expiry sweep needs no check, and a test shows a hold at its cap is still closed.
+- Tests (REQ-TRU-010, REQ-AUD-001; INV-21): `trust/hold/eventcap_test.go`, `holds/events_test.go`. Hand mutants run and caught: exemption removed, cap off by one, count forced to zero, config check removed.
+- Named gaps: (1) which events count toward the cap is my reading (every event on the proposal's object_ref); the Founder's table row should confirm it. (2) No route or writer calls `CheckEvent` yet: the only writers of non-terminal events on a hold are BO2's and IO's, and wiring it is their one-line call. (3) The cap's number is the Founder's.
+
+## Pre-work for the next agent
+- Exact next step: the writer of each non-terminal hold event calls `Store.CheckEvent` before its append.
+
+# Session 2027-01-02 07:00 WAT · TRU-14 (R27 to R37: enums.v8, hold caps, O5 guard, operator stop, O9 override; stacked on noema#2140)
+
+## Session summary
+- (1) `enums.v8.json` (AGENT-15): v7 plus NO_AUTHORITY_ROUTE, OPERATOR_STOP, HOLD_CEILING_FULL, HOLD_EVENT_CAP_FULL; fixtures, INVENTORY row and migration note, LEGACY and legacy-versions excuse for v7, state-registry row, shape_refusals, regenerated models; `tools/contracts/test_enums_v8.py` (red first). Two older tests that named the newest enums now name v8, deliberately (`test_a2285_enums_v5.py`, `test_a2315_enums_v6.py`). The lower-case hold words are replaced by the codes (`trust/hold`), and a test holds them to the file. No contract carries the four codes yet: `decision-record.v6` and a record-event major that lists them are the next change, so Trust's writable list (`trust/decide/reason.go`) is still the 27 of v7; that is a named gap, not built here.
+- (2) `trust/handoffroute` (R29): Check returns REFUSE with NO_AUTHORITY_ROUTE when the pack names no role or no active principal holds it; a directory fault is an error, never a guess. Gap: no pack field names a role for a handoff today (the pack.v4 change request, R43, is another agent's), and the directory port has no adapter; the recorder does not call it yet.
+- (3) `trust/operatorstop` (R21, R30): permission `operator.stop`; release needs a sign-in inside a configured age (no default); never expires; tenant scope is the kill switch's brake kind, operation scope is the CAPABILITY brake kind (my mapping of "operation"; please confirm), deployment scope has no EXE-12 brake: `ErrNoBrakeForScope`, a named gap. Refusal-first `Evaluate` returns OPERATOR_STOP. Not wired into the intake for the same reason as (2).
+- (4) `hold.Admit` reports HOLD_CEILING_FULL over a ceiling, and `holds.Store.Admit` also checks both event caps with ACTION_HELD counted (R35).
+- (5) The paged store read for open holds is `holds.Store.List` (no route; IO's `GET /console/v1/holds` is the only one, R31). Migration 0243 is edited in place (unmerged) to add `record_count_hold_events_t`.
+- (6) `trust/holdoverride` (R19, R33): permission, exact binding of the approval, maker is not the checker, re-authentication age and reason cap from config (no default), masked reason plus hash of the typed words, and `Next`: after UNKNOWN only read-only verification, a second write needs a verified not-applied result and a new grant.
+- (7) `holds/structure_test.go`: a Go AST test fails when a function builds a non-terminal hold event with no `CheckEvent` before it (mutant caught). The caps are `Config.Events`, required by `New`; tests inject the Founder's 50 and 5000 as SYNTHETIC test values.
+- SR conditions on 2140: the stale `version.go` comment is fixed on that branch; the two 0240 files stay for C1 to renumber.
+- Hand mutants caught: caps (exemption, off by one, count zero), stop (future sign-in, stale age, capability mapping, empty key), override (maker, age, operator binding, same grant, applied proof, hash), route (holder count, empty role), structural (CheckEvent removed from Admit).
+
+## Pre-work for the next agent
+- Exact next step: `decision-record.v6` and a record-event major that carry enums.v8, then the recorder writes the refusals of (2) and (3); the pack field for a handoff's role (pack.v4, R43).

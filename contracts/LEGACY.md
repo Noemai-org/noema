@@ -114,3 +114,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 ## Excused: `decision-record.v4.json` (TRU-14, A2381, A2410)
 
 `decision-record.v5` is v4 with its enums reference moved to `enums.v7`: it can carry the reasons `CAPABILITY_NOT_ENABLED` and `SECURITY_SIGNAL`, and nothing else changes. v4 stays correct for every record that carries neither. It becomes legacy when a ruling moves the Record writers to v5.
+
+## Excused: `enums.v7.json` (TRU-14, R28)
+
+`enums.v8` is v7 plus four core reason codes, `NO_AUTHORITY_ROUTE`, `OPERATOR_STOP`, `HOLD_CEILING_FULL` and `HOLD_EVENT_CAP_FULL`. Every list and value of v7 stays correct, and no contract reads v8 yet: the Decision Record adopts it by its own new version. v7 becomes legacy when a ruling moves the other contracts to v8.

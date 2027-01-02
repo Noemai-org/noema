@@ -105,12 +105,15 @@ func TestTheVerifierReadsDirectlyAndHoldsNothingElse(t *testing.T) {
 func TestExactlyTheExpectedRolesCallEachRecordFunction(t *testing.T) {
 	powers := []string{"evidence_rw", "execution_rw", "orchestrator_rw", "outcome_rw", "record_append", "record_emitter", "trust_rw"}
 	want := map[string][]string{
-		"record_insert_t":        powers,
-		"record_lock_head_t":     powers,
-		"record_read_chain_t":    {"record_append", "record_read"},
-		"record_read_freezes_t":  {"record_append", "record_read"},
-		"record_login_tenant":    {"record_append"},
-		"provision_tenant_login": {"record_append"},
+		"record_insert_t":            powers,
+		"record_lock_head_t":         powers,
+		"record_read_chain_t":        {"record_append", "record_read"},
+		"record_read_freezes_t":      {"record_append", "record_read"},
+		"record_read_open_holds_t":   {"record_append", "record_read"},
+		"record_count_open_holds_t":  {"record_append", "record_read"},
+		"record_count_hold_events_t": {"record_append", "record_read"},
+		"record_login_tenant":        {"record_append"},
+		"provision_tenant_login":     {"record_append"},
 	}
 	for fn, roles := range want {
 		got := executors(t, fn)
