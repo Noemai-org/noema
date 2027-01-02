@@ -148,3 +148,8 @@ Also tried: a login of tenant B naming A's outage with B's genuine event (refuse
 ## Pre-work for the next agent
 - Exact next step: [noema#1797](https://github.com/Noemai-org/noema/pull/1797) is stacked on [noema#1958](https://github.com/Noemai-org/noema/pull/1958); merge the base first.
 - Do not touch: reconstruction.v4 to v6.
+
+# Session 2027-01-02 · TRU-RELEASE-2b · R36: the view writes the major that carries all its events
+- `reconstruct.SchemaVersion` is `7.0` (was `5.0`). reconstruction.v7 binds DECISION_MADE and SIGNING_OUTAGE_RECOVERED to their payloads, which the view already served; a body that says 5.0 while it carries them names a major that does not bind them. Events are never dropped to keep 5.0: that would lose evidence (R36 of 2 Jan 2027).
+- Red first: `TestTheViewWritesTheMajorThatCarriesAllItsEvents` (seen failing: the view wrote "5.0"). Then the goldens were regenerated (`-update`), the Go major test now expects major 7, `tools/contracts/test_ben39_p11_goldens.py` validates the goldens against reconstruction.v7, and the compatibility matrix (`test_ben39_p11_matrix.py`) has the v7 row and column: no older body is accepted as v7 (each names its own major), and v7's two bodies are accepted by no older major.
+- Local note: the core's test database failed ("not yet accepting connections") because the disk was full; clearing the Go build cache freed it. Nothing in the code was changed for that.
