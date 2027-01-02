@@ -199,6 +199,7 @@ func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
 		"compose_held_evidence.go":     "the held-evidence appends: not plumbed",
 		"compose_outcomewatch.go":      "the Outcome watch sweep's appends: a background sweep, not a request stage; not plumbed",
 		"compose_packset_wire.go":      "the pack set's appends: not plumbed",
+		"compose_signing_outage.go":    "the signing-outage tracker's own summary append: it reports to nobody on purpose (a tracker that reported to itself would count its own retries as refused work, SEC-24)",
 		"compose_recorder_facts.go":    "the Trust recorder-facts appends: not plumbed",
 		"recorder.go":                  "the orchestrator's investigation state appends: not plumbed",
 		"wire_gateway.go":              "the Input Gateway's appends: not plumbed",

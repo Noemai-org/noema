@@ -40,6 +40,8 @@ type orchestratorRecorder struct {
 	proposals map[string]*investigations.Store
 	// pools is the per-tenant orchestrator logins the stores run on, kept for recovery's reader (A696).
 	pools map[string]*pgxpool.Pool
+	// signer is the orchestrator's key ring (core-workflows): the signing-outage tracker signs its summary event with it (SEC-24).
+	signer chain.Signer
 	// waits is told of each investigation that begins to wait for an answer, after its move is committed (AMB-05, compose_lapses.go); nil tells nobody.
 	waits func(ctx context.Context, tenantID, investigationID string, version int64)
 	// waitsTime is told of each investigation that begins to wait for a time (OUT-04, wait_continuation.go); nil tells nobody.
@@ -152,7 +154,7 @@ func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 		stores[tenant] = newStore(pool, clk, ids, ring, inputs)
 		proposals[tenant] = newStore(pool, clk, ids, ring, proposalInputs)
 	}
-	return &orchestratorRecorder{stores: stores, proposals: proposals, pools: pools}, closer, nil
+	return &orchestratorRecorder{stores: stores, proposals: proposals, pools: pools, signer: ring}, closer, nil
 }
 
 func newStore(pool *pgxpool.Pool, clk clock.Clock, ids chain.IDSource, ring *signing.Ring, inputs investigations.Inputs) *investigations.Store {

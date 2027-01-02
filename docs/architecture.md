@@ -10,6 +10,7 @@ This file describes what was built. It never defines architecture, requirements 
 |---|---|---|---|
 | `migrations/`, `platform/db` | Forward-only SQL migrations, per-power roles, immutability triggers; `db.Migrate`, `db.OpenAsRole` | REQ-DATA-001, REQ-AUD-001 | PERD §38, §32.4 |
 | `record/chain` | Append `record-event.v3` events to the per-tenant hash chain inside the caller's transaction; `Verify` | REQ-AUD-001 | PERD v1.17 §32.1, §32.4; SoT §43.6 |
+| `record/outage`, `platform/signoutage`, `cmd/core/compose_signing_outage.go` | What a signing outage refused (table `signing_outage`, migration 0237), and the one `SIGNING_OUTAGE_RECOVERED` summary event after recovery. The port is `platform/signoutage`; the tracker is composed for each tenant on its own `orchestrator_rw` login, with a call timeout from configuration and no default, and is off until both settings are given | REQ-AUD-001, REQ-SEC-001, REQ-SEC-004 | SoT §47.4; A2133, A2401 |
 | `platform/ids` | Prefixed ULIDs from the clock interface | (PERD §32.3) | PERD §32.3 |
 | `platform/sigverify` | Version- and algorithm-aware verifier of grants and Record events: the algorithm is pinned per key ID, HMAC verifies only for replay and audit, a retired key authorises nothing new. Not yet wired into the live path (SEC-19 and SEC-20 do that) | REQ-SEC-005, REQ-AUD-006 | SoT §47.4 (v1.18, F-5) |
 | `execution/controller` | Spend-and-dispatch E1 to E11, classification, sweeper; every dependency is a port | REQ-EXE-001..008 | PERD §27 |
