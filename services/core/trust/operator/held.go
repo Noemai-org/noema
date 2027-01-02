@@ -19,7 +19,7 @@ const (
 // outcome only, what they say they saw. The words themselves are not in the hash text: their hash is, so the token binds the exact words without carrying them.
 type HeldAction struct {
 	Ref        string // inv_...
-	Version    string // h and 64 letters: the hold's version (migration 0243)
+	Version    string // h and 64 letters: the hold's version (migration 0241)
 	Decision   string // OVERRIDE, REFUSE, RECHECK or RECORD_OUTCOME
 	ReasonHash string // sha256: and 64 lower-case hex digits
 	Observed   string // HAPPENED or DID_NOT_HAPPEN for RECORD_OUTCOME; empty otherwise

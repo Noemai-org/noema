@@ -29,7 +29,7 @@ import (
 const heldMap = `{"groups":{"noema-ops":"ops","noema-holders":"ops","noema-deciders":"ops","noema-approvers":"approver","noema-audit":"audit"},` +
 	`"permissions":{"noema-holders":["held.override","held.decide"],"noema-deciders":["held.decide"]}}`
 
-// the version of a hold is `h` and 64 letters, made by the database (migration 0243); the sign-in is bound to it, so a version of another shape cannot be signed for
+// the version of a hold is `h` and 64 letters, made by the database (migration 0241); the sign-in is bound to it, so a version of another shape cannot be signed for
 var heldVersion = "h" + strings.Repeat("a", 64)
 
 const otherVersion = "hbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
