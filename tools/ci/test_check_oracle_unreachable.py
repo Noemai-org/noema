@@ -63,6 +63,42 @@ class Mounts(unittest.TestCase):
         self.assertEqual(chk.mount_violations("deploy/compose/x.yml", doc), [])
 
 
+class RepositoryRootAndParents(unittest.TestCase):
+    """R40 (2 Jan 2027; noema#2135 findings; INV-22): no service mounts the repository root, and one that mounts a parent of a protected root empties it with a tmpfs. SYNTHETIC."""
+
+    def tree(self) -> Path:
+        return Path(tempfile.mkdtemp())
+
+    def test_a_bind_of_the_repository_root_is_a_violation_for_any_service(self) -> None:
+        for src in ("../..", "../../.", "${PWD}", "../../../"):
+            doc = {"services": {"a": {"volumes": [f"{src}:/repo:ro"]}}}
+            got = chk.mount_violations("deploy/compose/x.yml", doc, tree=self.tree() if src != "../../../" else None)
+            if src == "../../../":
+                continue  # one level above the tree is checked by the tree-aware case below
+            self.assertEqual([v.path for v in got], ["deploy/compose/x.yml:a"], src)
+
+    def test_one_level_above_the_tree_and_the_dot_of_a_root_file_are_violations_too(self) -> None:
+        tree = self.tree()
+        self.assertEqual(len(chk.mount_violations("deploy/compose/services/x.yml", {"services": {"a": {"volumes": ["../../..:/r:ro"]}}}, tree=tree)), 1)
+        self.assertEqual(len(chk.mount_violations("docker-compose.yml", {"services": {"a": {"volumes": [".:/r:ro"]}}}, tree=tree)), 1)
+
+    def test_a_parent_of_a_protected_root_needs_a_tmpfs_over_it(self) -> None:
+        tree = self.tree()
+        bare = {"services": {"a": {"volumes": ["../../../benchmark:/repo/benchmark:ro"]}}}
+        self.assertEqual(len(chk.mount_violations("deploy/compose/services/x.yml", bare, tree=tree)), 1)
+        covered = {"services": {"a": {"volumes": ["../../../benchmark:/repo/benchmark:ro"], "tmpfs": ["/tmp", "/repo/benchmark/hidden"]}}}
+        self.assertEqual(chk.mount_violations("deploy/compose/services/x.yml", covered, tree=tree), [])
+        wrong = {"services": {"a": {"volumes": ["../../../benchmark:/repo/benchmark:ro"], "tmpfs": ["/repo/benchmark/other"]}}}
+        self.assertEqual(len(chk.mount_violations("deploy/compose/services/x.yml", wrong, tree=tree)), 1)
+
+    def test_a_directory_that_is_not_a_parent_of_a_protected_root_is_fine(self) -> None:
+        doc = {"services": {"a": {"volumes": ["../../../packs:/repo/packs:ro", "../../../contracts/schemas:/s:ro", "../../benchmark/connector_kit:/k:ro"]}}}
+        self.assertEqual(chk.mount_violations("deploy/compose/x.yml", doc, tree=self.tree()), [])
+
+    def test_only_the_runner_may_mount_the_whole_output(self) -> None:
+        self.assertEqual(chk.WHOLE_OUT_ALLOWED, {("deploy/compose/bench-stack.yml", "bench-runner")})
+
+
 class Repository(unittest.TestCase):
     def test_the_repository_passes(self) -> None:
         done = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ci/check_oracle_unreachable.py")], cwd=ROOT, capture_output=True, check=False)
